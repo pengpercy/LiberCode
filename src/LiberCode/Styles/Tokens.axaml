@@ -1,0 +1,66 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="using:LiberCode.ViewModels"
+                    x:DataType="vm:ViewModelBase">
+    <CornerRadius x:Key="CardRadius">10</CornerRadius>
+    <CornerRadius x:Key="ControlRadius">6</CornerRadius>
+    <Thickness x:Key="Hairline">1</Thickness>
+    <Thickness x:Key="CompactPadding">8,4</Thickness>
+    <Thickness x:Key="CardPadding">12,9</Thickness>
+    <FontFamily x:Key="InterfaceFont">.AppleSystemUIFont, PingFang SC, Segoe UI, Inter, Noto Sans CJK SC</FontFamily>
+    <FontFamily x:Key="CodeFont">SF Mono, Menlo, Cascadia Mono, DejaVu Sans Mono, monospace</FontFamily>
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#ECF1F7" />
+            <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#F5F7FA" />
+            <SolidColorBrush x:Key="SurfaceCardBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#F1F3F6" />
+            <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#F8F9FB" />
+            <SolidColorBrush x:Key="BorderHairlineBrush" Color="#D8E0EB" />
+            <SolidColorBrush x:Key="PrimaryTextBrush" Color="#172131" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#53637A" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#005BC8" />
+            <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#08778B" />
+            <SolidColorBrush x:Key="SelectedRowBrush" Color="#E2EDFE" />
+            <SolidColorBrush x:Key="HoverBrush" Color="#E9EEF6" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#18724D" />
+            <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#E5F3EA" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#8B5106" />
+            <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FDF0DA" />
+            <SolidColorBrush x:Key="DangerBrush" Color="#AE344D" />
+            <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FDEBF0" />
+            <SolidColorBrush x:Key="PurpleBrush" Color="#7745AA" />
+            <SolidColorBrush x:Key="PurpleSurfaceBrush" Color="#EFE7F8" />
+            <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#F5F7FA" />
+            <Color x:Key="SystemAccentColor">#005BC8</Color>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#1E1F23" />
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#24272E" />
+            <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#25282E" />
+            <SolidColorBrush x:Key="SurfaceCardBrush" Color="#202226" />
+            <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#2A2D34" />
+            <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#212327" />
+            <SolidColorBrush x:Key="BorderHairlineBrush" Color="#393F49" />
+            <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F2F4F8" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A4AFBF" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#74B5FF" />
+            <SolidColorBrush x:Key="AccentForegroundBrush" Color="#101F30" />
+            <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#79CEE7" />
+            <SolidColorBrush x:Key="SelectedRowBrush" Color="#253B57" />
+            <SolidColorBrush x:Key="HoverBrush" Color="#313743" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#82CFA6" />
+            <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#243D32" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#F4C376" />
+            <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#433520" />
+            <SolidColorBrush x:Key="DangerBrush" Color="#F597A7" />
+            <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#462B33" />
+            <SolidColorBrush x:Key="PurpleBrush" Color="#C5A5F4" />
+            <SolidColorBrush x:Key="PurpleSurfaceBrush" Color="#392E49" />
+            <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#25282E" />
+            <Color x:Key="SystemAccentColor">#74B5FF</Color>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -1,0 +1,40 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:LiberCode"
+             xmlns:vm="using:LiberCode.ViewModels"
+             x:Class="LiberCode.App"
+             x:DataType="vm:MainWindowViewModel"
+             Name="LiberCode"
+             RequestedThemeVariant="Default">
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="关于 LiberCode" Command="{Binding OpenAboutCommand}" />
+            <NativeMenuItemSeparator />
+            <NativeMenuItem Header="设置…" Gesture="Cmd+," Command="{Binding ToggleSettingsCommand}" />
+        </NativeMenu>
+    </NativeMenu.Menu>
+    <Application.DataTemplates>
+        <local:ViewLocator />
+    </Application.DataTemplates>
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://LiberCode/Styles/Tokens.axaml" />
+                <ResourceInclude Source="avares://LiberCode/Styles/Icons.axaml" />
+                <ResourceInclude Source="avares://LiberCode/Styles/LinuxWindowDecorations.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <Fluent2Theme DensityStyle="Compact" />
+        <StyleInclude Source="avares://LiberCode/Styles/Controls.axaml" />
+        <StyleInclude Source="avares://LiberCode/Styles/WindowsWindowDecorations.axaml" />
+        <Style Selector="FlyoutPresenter">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="FlyoutPresenter.solid">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+        </Style>
+    </Application.Styles>
+</Application>

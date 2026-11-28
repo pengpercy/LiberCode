@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Classes="card" Padding="9,7">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="2,0">
+                <Path Classes="icon" Data="{StaticResource DeviceIcon}" />
+                <TextBlock Grid.Column="1" Text="{Binding ActiveThread?.DeviceLabel, TargetNullValue=local}" FontSize="12" />
+                <Button Classes="ghost tool" ToolTip.Tip="打开项目文件" AutomationProperties.Name="打开项目文件" Command="{Binding SelectInspectorTabCommand}" Grid.Column="2" CommandParameter="Files"><Path Classes="icon" Data="{StaticResource FolderIcon}" /></Button>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+                <Button Classes="soft row" ToolTip.Tip="在文件检查器中打开项目" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Path Classes="icon accent" Data="{StaticResource CodeIcon}" />
+                        <TextBlock Text="{Binding DetailsEditor, StringFormat='在 {0} 中打开'}" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Classes="ghost tool" ToolTip.Tip="选择编辑器" AutomationProperties.Name="选择编辑器">
+                    <Path Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <StackPanel Spacing="3">
+                                <Button Classes="ghost row" Content="VS Code" Click="SelectEditor" />
+                                <Button Classes="ghost row" Content="Rider" Click="SelectEditor" />
+                                <Button Classes="ghost row" Content="Finder" Click="SelectEditor" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+            <Button Classes="ghost row" Click="ToggleScript">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="icon" Data="{StaticResource PlusIcon}" />
+                    <TextBlock Text="添加项目脚本" />
+                </StackPanel>
+            </Button>
+            <StackPanel Spacing="5" IsVisible="{Binding IsScriptEditorOpen}">
+                <TextBox Classes="compact" Text="{Binding ProjectScript}" PlaceholderText="项目脚本命令" />
+                <Button Classes="soft" Content="保存" HorizontalAlignment="Right" Command="{Binding SaveProjectScriptCommand}" />
+            </StackPanel>
+            <StackPanel IsVisible="{Binding IsDemoConversation}" Spacing="6">
+                <Border Classes="rule" />
+                <ToggleButton x:Name="BranchDisclosure" Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                        <Path Classes="icon" Data="{StaticResource BranchIcon}" />
+                        <TextBlock Grid.Column="1" Text="feat/session-history" FontSize="12" />
+                        <Path Grid.Column="2" Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
+                    </Grid>
+                </ToggleButton>
+                <TextBlock Classes="muted mono" Text="history-worktree" Margin="29,0,4,2"
+                           IsVisible="{Binding #BranchDisclosure.IsChecked}" TextWrapping="Wrap" />
+                <ToggleButton x:Name="CommitDisclosure" Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                        <Path Classes="icon" Data="{StaticResource BranchIcon}" />
+                        <TextBlock Grid.Column="1" Text="提交" FontSize="12" />
+                        <Path Grid.Column="2" Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
+                    </Grid>
+                </ToggleButton>
+                <TextBlock Classes="muted mono" Text="72faee3 · Persist history atomically" Margin="29,0,4,2"
+                           IsVisible="{Binding #CommitDisclosure.IsChecked}" TextWrapping="Wrap" />
+                <Button Classes="ghost row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Diff">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                        <Path Classes="icon" Data="{StaticResource FileIcon}" />
+                        <TextBlock Grid.Column="1" Text="改动 · 对比 origin/main" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Classes="mono" Text="+17" Foreground="{DynamicResource SuccessBrush}" FontSize="11" />
+                        <TextBlock Grid.Column="3" Classes="mono" Text="-6" Foreground="{DynamicResource DangerBrush}" FontSize="11" />
+                    </Grid>
+                </Button>
+                <Border Classes="rule" />
+                <TextBlock Classes="section" Margin="2,4,0,0" Text="会话关系" />
+                <ToggleButton Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsChecked="{Binding IsPreviousAgentsOpen}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                        <Path Classes="icon" Data="{StaticResource ChatIcon}" />
+                        <TextBlock Grid.Column="1" Text="之前的智能体" />
+                        <Path Grid.Column="2" Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
+                    </Grid>
+                </ToggleButton>
+                <StackPanel IsVisible="{Binding IsPreviousAgentsOpen}" Spacing="6" Margin="5,0,3,4">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
+                        <TextBlock Text="✳" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                        <Ellipse Grid.Column="1" Width="4" Height="4" Fill="{DynamicResource SuccessBrush}" />
+                        <TextBlock Grid.Column="2" Text="核对会话存储的契约" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="7 分钟" Classes="muted" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
+                        <TextBlock Text="‹/›" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                        <Ellipse Grid.Column="1" Width="4" Height="4" Fill="{DynamicResource SuccessBrush}" />
+                        <TextBlock Grid.Column="2" Text="检查取消时的写入路径" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="3 分钟" Classes="muted" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
+                        <TextBlock Text="Λ" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                        <Ellipse Grid.Column="1" Width="4" Height="4" Fill="{DynamicResource SuccessBrush}" />
+                        <TextBlock Grid.Column="2" Text="整理回归测试结果" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="16 秒" Classes="muted" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

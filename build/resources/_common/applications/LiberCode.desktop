@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=LiberCode
+Comment=Native cross-platform AI coding & agent orchestration workbench
+Exec=/opt/LiberCode/LiberCode %U
+Icon=LiberCode
+Type=Application
+Categories=Development;IDE;
+Terminal=false
+StartupWMClass=LiberCode

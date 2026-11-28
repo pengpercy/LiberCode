@@ -1,0 +1,80 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:chrome="using:Avalonia.Controls.Chrome" xmlns:vm="using:LiberCode.ViewModels"
+                    x:DataType="vm:ViewModelBase">
+    <ControlTheme x:Key="LinuxCaptionButton" TargetType="Button">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Background="{TemplateBinding Background}" Content="{TemplateBinding Content}"
+                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="LinuxCaptionOnRight" TargetType="chrome:WindowDrawnDecorations">
+        <Setter Property="DefaultTitleBarHeight" Value="40" />
+        <Setter Property="DefaultFrameThickness" Value="5" />
+        <Setter Property="DefaultShadowThickness" Value="0" />
+        <Setter Property="Template">
+            <WindowDrawnDecorationsTemplate>
+                <chrome:WindowDrawnDecorationsContent>
+                    <chrome:WindowDrawnDecorationsContent.Underlay>
+                        <Panel x:Name="PART_TitleBar" Height="{TemplateBinding TitleBarHeight}" VerticalAlignment="Top"
+                               IsVisible="{TemplateBinding HasTitleBar}" Background="Transparent"
+                               chrome:WindowDecorationProperties.ElementRole="TitleBar" />
+                    </chrome:WindowDrawnDecorationsContent.Underlay>
+                    <chrome:WindowDrawnDecorationsContent.Overlay>
+                        <StackPanel x:Name="CaptionButtons" Height="{TemplateBinding TitleBarHeight}" VerticalAlignment="Top"
+                                    Orientation="Horizontal" HorizontalAlignment="Right" IsVisible="{TemplateBinding HasTitleBar}">
+                            <Button x:Name="PART_MinimizeButton" Height="40" Theme="{StaticResource LinuxCaptionButton}"
+                                    chrome:WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="最小化" ToolTip.Tip="最小化">
+                                <Border Width="11" Height="1" Background="{DynamicResource PrimaryTextBrush}" />
+                            </Button>
+                            <Button x:Name="PART_MaximizeButton" Height="40" Theme="{StaticResource LinuxCaptionButton}"
+                                    IsVisible="{Binding $parent[Window].CanMaximize, FallbackValue=True}"
+                                    chrome:WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="最大化或还原"
+                                    ToolTip.Tip="最大化或还原">
+                                <Path x:Name="CaptionMaximizeGlyph" Classes="icon" Width="11" Height="11" Data="M2,2 H12 V12 H2 Z" />
+                            </Button>
+                            <Button x:Name="PART_CloseButton" Height="40" Theme="{StaticResource LinuxCaptionButton}"
+                                    chrome:WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="关闭" ToolTip.Tip="关闭">
+                                <Path Classes="icon" Width="11" Height="11" Data="{StaticResource CloseIcon}" />
+                            </Button>
+                        </StackPanel>
+                    </chrome:WindowDrawnDecorationsContent.Overlay>
+                </chrome:WindowDrawnDecorationsContent>
+            </WindowDrawnDecorationsTemplate>
+        </Setter>
+        <Style Selector="^ /template/ StackPanel#CaptionButtons > Button">
+            <Setter Property="Width" Value="46" />
+        </Style>
+        <Style Selector="^:not(:has-minimize) /template/ Button#PART_MinimizeButton, ^:not(:has-maximize) /template/ Button#PART_MaximizeButton">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:maximized /template/ Path#CaptionMaximizeGlyph">
+            <Setter Property="Data" Value="M2,5 H9 V12 H2 Z M4,5 V2 H12 V9 H9" />
+        </Style>
+        <Style Selector="^ /template/ Button#PART_CloseButton:pointerover">
+            <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="LinuxCaptionOnLeft" TargetType="chrome:WindowDrawnDecorations"
+                  BasedOn="{StaticResource LinuxCaptionOnRight}">
+        <Style Selector="^ /template/ StackPanel#CaptionButtons">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+        </Style>
+        <Style Selector="^ /template/ StackPanel#CaptionButtons > Button">
+            <Setter Property="Width" Value="24" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

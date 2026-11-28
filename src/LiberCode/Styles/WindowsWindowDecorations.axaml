@@ -1,0 +1,39 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome">
+    <!-- Windows 11 Fluent2 PART_MaximizeButton template override (avoids LocalValue Path lock & AVLN2207) -->
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton">
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border x:Name="ChromeMaximizeSurface"
+                        Background="{TemplateBinding Background}"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch">
+                    <Panel Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path x:Name="MaximizeSquareGlyph"
+                              Data="M 1.5,1.5 H 8.5 A 1,1 0 0 1 9.5,2.5 V 8.5 A 1,1 0 0 1 8.5,9.5 H 1.5 A 1,1 0 0 1 0.5,8.5 V 2.5 A 1,1 0 0 1 1.5,1.5 Z"
+                              Stroke="{DynamicResource PrimaryTextBrush}"
+                              StrokeThickness="1"
+                              Fill="Transparent" />
+                        <Path x:Name="RestoreDoubleSquareGlyph"
+                              Data="M 1.5,3 H 7 A 1,1 0 0 1 8,4 V 8.5 A 1,1 0 0 1 7,9.5 H 1.5 A 1,1 0 0 1 0.5,8.5 V 4 A 1,1 0 0 1 1.5,3 Z M 3,3 V 1.5 A 1,1 0 0 1 4,0.5 H 8.5 A 1,1 0 0 1 9.5,1.5 V 6.5 A 1,1 0 0 1 8.5,7.5 H 8"
+                              Stroke="{DynamicResource PrimaryTextBrush}"
+                              StrokeThickness="1"
+                              Fill="Transparent" />
+                    </Panel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton /template/ Path#RestoreDoubleSquareGlyph">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations:maximized /template/ Button#PART_MaximizeButton /template/ Path#MaximizeSquareGlyph">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations:maximized /template/ Button#PART_MaximizeButton /template/ Path#RestoreDoubleSquareGlyph">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+</Styles>

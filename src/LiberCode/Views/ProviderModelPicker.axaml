@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels"
+             x:Class="LiberCode.Views.ProviderModelPicker" x:DataType="vm:MainWindowViewModel">
+    <Border Classes="popup" Width="580" Padding="0" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,36" KeyDown="HandlePickerKey">
+            <Grid ColumnDefinitions="51,*,200" Height="350">
+                <Border Background="{DynamicResource InspectorBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                        BorderThickness="0,0,1,0" CornerRadius="9,0,0,0" Padding="6,7">
+                    <ScrollViewer VerticalScrollBarVisibility="Hidden">
+                        <ItemsControl ItemsSource="{Binding PickerProviders}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerProvider">
+                                <Button Classes="ghost" Classes.selected="{Binding IsSelected}" Width="37" Height="34" Margin="0,0,0,1"
+                                        Padding="0" HorizontalContentAlignment="Center" ToolTip.Tip="{Binding Label}"
+                                        AutomationProperties.Name="{Binding Label}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectProviderCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Border CornerRadius="6" Width="24" Height="24" Background="{DynamicResource SelectedRowBrush}">
+                                        <TextBlock Text="{Binding Glyph}" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="13"
+                                                   Foreground="{DynamicResource AccentBrush}" />
+                                    </Border>
+                                </Button>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+                <Grid Grid.Column="1" RowDefinitions="35,1,Auto,*" Margin="10,6,10,8" RowSpacing="5">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                        <Path Classes="icon accent" Data="{StaticResource SearchIcon}" />
+                        <TextBox Grid.Column="1" x:Name="ModelSearchField" Classes="flat" FontSize="12" VerticalAlignment="Center"
+                                 Text="{Binding ModelSearch}" PlaceholderText="搜索模型…" AutomationProperties.Name="搜索模型" />
+                    </Grid>
+                    <Border Grid.Row="1" Background="{DynamicResource AccentBrush}" />
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="2,2,6,1">
+                        <TextBlock Classes="section" Text="{Binding BrowsingProvider?.Label, TargetNullValue=模型}" />
+                        <TextBlock Grid.Column="1" Classes="muted" Text="快捷键" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="3" IsVisible="{Binding HasPickerModels}">
+                        <ItemsControl ItemsSource="{Binding PickerModels}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerModel">
+                                <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Margin="0,0,0,3"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectModelCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                                        <Path Classes="icon accent" Data="{StaticResource CodeIcon}" Width="13" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Model.Label}" />
+                                        <Path Grid.Column="2" Classes="icon accent" Data="{StaticResource CheckIcon}" Width="11"
+                                              IsVisible="{Binding IsSelected}" />
+                                        <Border Grid.Column="3" Background="{DynamicResource SubtleSurfaceBrush}" Padding="5,1" CornerRadius="4">
+                                            <TextBlock Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" />
+                                        </Border>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="3" Classes="muted" Text="没有匹配的模型" IsVisible="{Binding !HasPickerModels}" VerticalAlignment="Top" />
+                </Grid>
+                <Border Grid.Column="2" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1,0,0,0" Padding="10,10">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Thinking Level" FontWeight="SemiBold" FontSize="12" />
+                        <TextBlock Classes="muted" Text="{Binding SelectedModel?.Label}" />
+                        <Border Classes="rule" Margin="0,2" />
+                        <ItemsControl ItemsSource="{Binding PickerEfforts}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerEffort">
+                                <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Margin="0,0,0,3" Padding="8,6"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectEffortCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Label}" />
+                                        <Path Grid.Column="1" Classes="icon accent" Data="{StaticResource CheckIcon}" Width="11"
+                                              IsVisible="{Binding IsSelected}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ToggleSwitch IsVisible="{Binding SupportsFastMode}" IsChecked="{Binding IsFastMode}" Content="Fast mode"
+                                      FontSize="11" AutomationProperties.Name="Fast mode" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Border Grid.Row="1" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                    BorderThickness="0,1,0,0" CornerRadius="0,0,9,9" Padding="9,3">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                    <ToggleButton Classes="ghost" Content="Multi-model" IsChecked="{Binding IsMultiModel}" />
+                    <Button Classes="ghost" Grid.Column="1" HorizontalAlignment="Left" Content="提供方设置" Click="OpenProviders" />
+                    <Button Classes="soft" Grid.Column="2" Command="{Binding TogglePermissionsPopoverCommand}" AutomationProperties.Name="权限模式">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Classes="icon" Data="{StaticResource ShieldIcon}" Width="12" />
+                            <TextBlock Text="{Binding ActiveRuntimeModeLabel}" />
+                            <Path Classes="icon" Data="{StaticResource UpIcon}" Width="10" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+            <Border Classes="popup" Width="330" Margin="0,0,9,42" Grid.RowSpan="2"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding IsPermissionsPopoverOpen}">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="Permissions" FontWeight="SemiBold" />
+                        <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="关闭权限选择" AutomationProperties.Name="关闭权限选择" Command="{Binding TogglePermissionsPopoverCommand}" Grid.Column="1"><Path Classes="icon xs" Data="{StaticResource CloseIcon}" /></Button>
+                    </Grid>
+                    <Border Background="{DynamicResource SubtleSurfaceBrush}" Padding="2" CornerRadius="{StaticResource ControlRadius}">
+                        <UniformGrid Columns="4">
+                            <RadioButton Classes="permission" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" IsChecked="{Binding IsApprovalMode, Mode=OneWay}" Tag="ApprovalRequired"
+                                    Command="{Binding SelectRuntimeModeCommand}" CommandParameter="ApprovalRequired" AutomationProperties.Name="需审批"
+                                    PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                <Path Classes="icon" Data="{StaticResource LockIcon}" />
+                            </RadioButton>
+                            <RadioButton Classes="permission" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" IsChecked="{Binding IsAutoAcceptMode, Mode=OneWay}" Tag="AutoAcceptEdits"
+                                    Command="{Binding SelectRuntimeModeCommand}" CommandParameter="AutoAcceptEdits" AutomationProperties.Name="自动接受编辑"
+                                    PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                <Path Classes="icon" Data="{StaticResource PenIcon}" />
+                            </RadioButton>
+                            <RadioButton Classes="permission" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" IsChecked="{Binding IsAutoMode, Mode=OneWay}" Tag="Auto"
+                                    Command="{Binding SelectRuntimeModeCommand}" CommandParameter="Auto" AutomationProperties.Name="智能自动"
+                                    PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                <Path Classes="icon" Data="{StaticResource ShieldIcon}" />
+                            </RadioButton>
+                            <RadioButton Classes="permission" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" IsChecked="{Binding IsFullAccessMode, Mode=OneWay}" Tag="FullAccess"
+                                    Command="{Binding SelectRuntimeModeCommand}" CommandParameter="FullAccess" AutomationProperties.Name="完全访问"
+                                    PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                <Path Classes="icon" Data="{StaticResource ShieldOffIcon}" />
+                            </RadioButton>
+                        </UniformGrid>
+                    </Border>
+                    <TextBlock Text="{Binding ActiveRuntimeModeLabel}" FontSize="12" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding PermissionDescription}" Classes="muted" TextWrapping="Wrap" MinHeight="32" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

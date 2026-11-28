@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:views="using:LiberCode.Views"
+             x:Class="LiberCode.Views.Composer" x:DataType="vm:MainWindowViewModel">
+    <Grid Margin="40,0,26,12" MaxWidth="746">
+        <Border x:Name="InputCard" Classes="card" Background="{DynamicResource CanvasBackgroundBrush}">
+            <StackPanel>
+                <Border IsVisible="{Binding HasQueuedPrompts}" Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="9,9,0,0">
+                    <StackPanel Margin="6,3" Spacing="5">
+                        <ToggleButton Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                      IsChecked="{Binding IsQueueExpanded}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                <Path Classes="icon" Data="{StaticResource ListIcon}" />
+                                <TextBlock Grid.Column="1" Text="{Binding QueuedPrompts.Count, StringFormat='{}{0} 条排队消息'}" />
+                                <TextBlock Grid.Column="2" Text="管理" Foreground="{DynamicResource AccentBrush}" />
+                            </Grid>
+                        </ToggleButton>
+                        <StackPanel IsVisible="{Binding IsQueueExpanded}" Spacing="5">
+                            <ScrollViewer MaxHeight="124">
+                                <ItemsControl ItemsSource="{Binding QueuedPrompts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:QueuedPrompt">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                                <Button Classes="ghost row" Content="{Binding Text}"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).EditQueuedPromptCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="1" ToolTip.Tip="上移" AutomationProperties.Name="上移"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PromoteQueuedPromptCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <Path Classes="icon xs" Data="{StaticResource UpIcon}" />
+                                                </Button>
+                                                <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="2" ToolTip.Tip="移出队列" AutomationProperties.Name="移出队列"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CancelQueuedPromptCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <Path Classes="icon xs" Data="{StaticResource CloseIcon}" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Button Classes="soft" Content="发送下一条" HorizontalAlignment="Right" IsVisible="{Binding !IsActiveThreadRunning}"
+                                    Command="{Binding RunQueuedPromptCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <StackPanel Margin="10,9,10,8" Spacing="7">
+                    <ItemsControl ItemsSource="{Binding Attachments}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                            <Button Classes="ghost selected" Margin="0,0,5,1" ToolTip.Tip="移除附件"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveAttachmentCommand}"
+                                    CommandParameter="{Binding}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Path Classes="icon" Data="{StaticResource FileIcon}" Width="11" />
+                                    <TextBlock Text="{Binding}" />
+                                    <Path Classes="icon" Data="{StaticResource CloseIcon}" Width="10" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBox x:Name="MessageInput" Classes="flat" MinHeight="45" MaxHeight="140" AcceptsReturn="True"
+                             TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="13"
+                             PlaceholderText="输入消息，@ 引用文件，$ 选择技能，/ 使用命令"
+                             AutomationProperties.Name="输入消息" />
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                        <Button Classes="ghost tool" Click="AttachFile" ToolTip.Tip="添加附件" AutomationProperties.Name="添加附件">
+                            <Path Classes="icon" Data="{StaticResource PaperclipIcon}" />
+                        </Button>
+                        <TextBlock Grid.Column="1" Text="语音输入预览" Classes="muted" IsVisible="{Binding IsRecordingVoice}" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
+                            <Button Classes="ghost" Background="{DynamicResource SubtleSurfaceBrush}" Command="{Binding ToggleModelPickerCommand}"
+                                    ToolTip.Tip="选择模型与推理强度" AutomationProperties.Name="选择模型与推理强度">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding ActiveProviderGlyph}" FontSize="11" />
+                                    <TextBlock Text="{Binding ActiveModelTriggerLabel}" FontSize="11.5" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="ghost" Classes.selected="{Binding ShowPermissionsChip}" Content="{Binding ActiveRuntimeModeLabel}"
+                                    IsVisible="{Binding ShowPermissionsChip}" Command="{Binding ToggleModelPickerCommand}"
+                                    ToolTip.Tip="当前会话权限与默认设置不同" />
+                            <Button Classes="ghost tool" ToolTip.Tip="语音输入" AutomationProperties.Name="语音输入" Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><Path Classes="icon" Data="{StaticResource MicIcon}" /></Button>
+                            <Button Classes="ghost selected" Content="Steer" Command="{Binding SteerCommand}" IsVisible="{Binding CanSteer}"
+                                    ToolTip.Tip="发送到当前运行中的会话" />
+                            <Button Classes="primary tool" Command="{Binding SendPromptCommand}" ToolTip.Tip="发送" AutomationProperties.Name="发送">
+                                <Path Classes="icon" Data="{StaticResource SendIcon}" Stroke="{DynamicResource AccentForegroundBrush}" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <Popup x:Name="ModelPopup" PlacementTarget="{Binding #InputCard}" Placement="TopEdgeAlignedRight"
+               VerticalOffset="-7" IsOpen="{Binding IsModelPickerOpen, Mode=TwoWay}" IsLightDismissEnabled="True" Opened="OpenModelPopup">
+            <views:ProviderModelPicker x:Name="ModelPicker" />
+        </Popup>
+    </Grid>
+</UserControl>

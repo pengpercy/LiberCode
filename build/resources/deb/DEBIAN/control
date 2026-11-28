@@ -1,0 +1,8 @@
+Package: libercode
+Version: 0.1.0
+Section: devel
+Priority: optional
+Architecture: amd64
+Installed-Size: 0
+Maintainer: LiberCode Maintainers <dev@libercode.dev>
+Description: Native cross-platform AI coding and agent orchestration desktop workbench

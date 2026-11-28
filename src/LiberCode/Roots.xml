@@ -1,0 +1,3 @@
+<linker>
+  <assembly fullname="Avalonia.Themes.Fluent2" preserve="all" />
+</linker>

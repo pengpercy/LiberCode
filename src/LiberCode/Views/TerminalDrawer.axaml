@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.TerminalDrawer"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Background="{DynamicResource TerminalBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0">
+        <Grid RowDefinitions="25,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4" Margin="7,0">
+                <Button Classes="ghost" FontSize="11" Padding="3,0" Command="{Binding ToggleTerminalCommand}"
+                        AutomationProperties.Name="展开或折叠终端">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Path Classes="icon" Data="{StaticResource TerminalIcon}" Width="13" Height="11" />
+                        <TextBlock Text="{Binding ActiveTerminal?.Title, TargetNullValue=Terminal 1}" />
+                        <Path Classes="icon" Data="{StaticResource ChevronIcon}" Width="8" Height="8" IsVisible="{Binding !IsTerminalOpen}" />
+                        <Path Classes="icon" Data="{StaticResource DownIcon}" Width="8" Height="8" IsVisible="{Binding IsTerminalOpen}" />
+                    </StackPanel>
+                </Button>
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                              IsVisible="{Binding IsTerminalOpen}">
+                    <ItemsControl ItemsSource="{Binding Terminals}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TerminalTab">
+                            <Button Classes="ghost" Content="{Binding Title}" Padding="5,1" FontSize="11"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectTerminalCommand}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="新终端" AutomationProperties.Name="新终端" Command="{Binding AddTerminalCommand}" Grid.Column="2"><Path Classes="icon xs" Data="{StaticResource PlusIcon}" /></Button>
+                <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="关闭活动终端" AutomationProperties.Name="关闭活动终端" Command="{Binding CloseTerminalCommand}" Grid.Column="3" IsVisible="{Binding IsTerminalOpen}"><Path Classes="icon xs" Data="{StaticResource CloseIcon}" /></Button>
+            </Grid>
+            <Border Grid.Row="1" IsVisible="{Binding IsTerminalOpen}" Height="168" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                    BorderThickness="0,1,0,0" Background="{DynamicResource CanvasBackgroundBrush}">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer Grid.Row="0" Padding="13,8">
+                        <SelectableTextBlock Classes="mono" Text="{Binding ActiveTerminal?.Output}" FontSize="11.5" TextWrapping="Wrap" />
+                    </ScrollViewer>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0" Padding="8,4">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                            <TextBlock Grid.Column="0" Classes="mono" Text="›" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBox Grid.Column="1" Classes="mono" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                                     PlaceholderText="输入命令并按回车执行..."
+                                     Text="{Binding TerminalCommandInput}">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding ExecuteTerminalCommandCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <Button Grid.Column="2" Classes="ghost" Content="运行" FontSize="11" Padding="6,2"
+                                    Command="{Binding ExecuteTerminalCommandCommand}" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

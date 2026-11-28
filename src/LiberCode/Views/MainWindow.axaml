@@ -1,0 +1,126 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LiberCode.ViewModels" xmlns:views="using:LiberCode.Views"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        x:Class="LiberCode.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
+        Title="LiberCode" Icon="/Assets/Branding/app_ico.ico"
+        Width="1440" Height="900" MinWidth="930" MinHeight="570"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        WindowDecorations="Full" Background="{DynamicResource CanvasBackgroundBrush}">
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="文件">
+                <NativeMenu>
+                    <NativeMenuItem Header="添加项目" Command="{Binding OpenAddProjectCommand}" />
+                    <NativeMenuItem Header="新建会话" Gesture="Cmd+N" Command="{Binding OpenNewThreadCommand}" />
+                </NativeMenu>
+            </NativeMenuItem>
+            <NativeMenuItem Header="显示">
+                <NativeMenu>
+                    <NativeMenuItem Header="侧边栏" Command="{Binding ToggleSidebarCommand}" />
+                    <NativeMenuItem Header="检查器" Command="{Binding ToggleRightPanelCommand}" />
+                    <NativeMenuItem Header="终端" Command="{Binding ToggleTerminalCommand}" />
+                </NativeMenu>
+            </NativeMenuItem>
+            <NativeMenuItem Header="会话">
+                <NativeMenu>
+                    <NativeMenuItem Header="搜索会话" Gesture="Cmd+K" Command="{Binding OpenSearchCommand}" />
+                    <NativeMenuItem Header="会话详情" Command="{Binding ToggleThreadDetailsCommand}" />
+                </NativeMenu>
+            </NativeMenuItem>
+        </NativeMenu>
+    </NativeMenu.Menu>
+    <Grid RowDefinitions="40,*,Auto" ColumnDefinitions="Auto,*,Auto">
+        <Border Grid.ColumnSpan="3" Background="{DynamicResource TitleBarBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1"
+                chrome:WindowDecorationProperties.ElementRole="TitleBar" PointerPressed="TitleBarPointerPressed" />
+        <Grid Grid.Column="0" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Stretch">
+            <Border Width="{Binding LeftCaptionInset}" IsVisible="{Binding UsesLeftWindowChrome}" />
+            <Image Source="/Assets/Branding/app_icon.png" Width="20" Height="20" Margin="14,0,8,0"
+                   IsVisible="{Binding UsesRightWindowChrome}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="4,0,6,0" VerticalAlignment="Center"
+                        chrome:WindowDecorationProperties.ElementRole="User">
+                <Button Classes="ghost tool" ToolTip.Tip="切换侧边栏" AutomationProperties.Name="切换侧边栏" Command="{Binding ToggleSidebarCommand}" ><Path Classes="icon" Data="{StaticResource SidebarIcon}" /></Button>
+                <TextBlock Text="LiberCode" FontWeight="SemiBold" FontSize="12" Margin="4,0,4,0"/>
+                <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="上一个会话" AutomationProperties.Name="上一个会话" Click="PreviousThread"><Path Classes="icon xs" Data="{StaticResource LeftIcon}" /></Button>
+                <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="下一个会话" AutomationProperties.Name="下一个会话" Click="NextThread"><Path Classes="icon xs" Data="{StaticResource RightIcon}" /></Button>
+            </StackPanel>
+            <Border Grid.Column="2" Width="1" HorizontalAlignment="Right" Background="{DynamicResource BorderHairlineBrush}"
+                    IsVisible="{Binding IsSidebarOpen}" />
+        </Grid>
+        <Grid Grid.Column="1" ColumnDefinitions="*,Auto" Margin="12,0,8,0">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="muted" FontSize="12" Text="{Binding ActiveThread?.ProjectName, TargetNullValue=LiberCode}" />
+                <TextBlock Classes="muted" Text="/" />
+                <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding ActiveThread?.Title, TargetNullValue=新会话}"
+                           MaxWidth="380" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                        chrome:WindowDecorationProperties.ElementRole="User">
+                <!-- 非打扰式顶栏常驻升级胶囊（仅 HasUpdateAvailable 时显现，下载中原地显示百分比） -->
+                <Button Classes="soft" FontSize="11" Padding="8,3"
+                        IsVisible="{Binding HasUpdateAvailable}"
+                        Content="{Binding UpdatePillText}"
+                        ToolTip.Tip="有可用更新，点击查看详情">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="solid">
+                            <StackPanel Width="320" Spacing="10" Margin="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="发现新版本" FontWeight="SemiBold" FontSize="13" />
+                                    <Border Grid.Column="1" Background="{DynamicResource SelectedRowBrush}" CornerRadius="4" Padding="6,2">
+                                        <TextBlock Text="{Binding AvailableUpdateVersion}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                    </Border>
+                                </Grid>
+                                <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="6" Padding="8" MaxHeight="160">
+                                    <ScrollViewer>
+                                        <TextBlock Text="{Binding UpdateReleaseNotes}" FontSize="11.5" TextWrapping="Wrap" />
+                                    </ScrollViewer>
+                                </Border>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress}" IsVisible="{Binding IsDownloadingUpdate}" Height="4" />
+                                <TextBlock Text="{Binding UpdateStatusText}" Classes="muted" FontSize="11" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                                    <Button Classes="soft" Content="重新检查" FontSize="11.5" Command="{Binding CheckForUpdateCommand}" />
+                                    <Button Classes="primary" Content="立即更新" FontSize="11.5" Command="{Binding DownloadUpdateCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Classes="ghost tool" ToolTip.Tip="会话详情" AutomationProperties.Name="会话详情" Command="{Binding ToggleThreadDetailsCommand}" x:Name="ClosedPanelDetailsButton" Classes.selected="{Binding IsThreadDetailsOpen}" IsVisible="{Binding !IsRightPanelOpen}"><Path Classes="icon" Data="{StaticResource DetailsIcon}" /></Button>
+                <Button Classes="ghost tool" ToolTip.Tip="终端" AutomationProperties.Name="终端" Command="{Binding ToggleTerminalCommand}" Classes.selected="{Binding IsTerminalOpen}" IsVisible="{Binding !IsRightPanelOpen}"><Path Classes="icon" Data="{StaticResource TerminalPanelIcon}" /></Button>
+                <Button Classes="ghost tool" ToolTip.Tip="右侧检查器" AutomationProperties.Name="右侧检查器" Command="{Binding ToggleRightPanelCommand}" IsVisible="{Binding !IsRightPanelOpen}"><Path Classes="icon" Data="{StaticResource InspectorIcon}" /></Button>
+                <Button Classes="ghost tool" ToolTip.Tip="会话详情" AutomationProperties.Name="会话详情" Command="{Binding ToggleThreadDetailsCommand}" x:Name="SplitPanelDetailsButton" Classes.selected="{Binding IsThreadDetailsOpen}" IsVisible="{Binding ShowThreadHeaderDetails}"><Path Classes="icon" Data="{StaticResource DetailsIcon}" /></Button>
+            </StackPanel>
+        </Grid>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" Margin="0,0,8,0"
+                    HorizontalAlignment="Right" chrome:WindowDecorationProperties.ElementRole="User">
+            <Button Classes="ghost tool" ToolTip.Tip="最大化检查器" AutomationProperties.Name="最大化检查器" Command="{Binding ToggleRightPanelMaximizedCommand}" IsVisible="{Binding ShowThreadHeaderDetails}"><Path Classes="icon" Data="{StaticResource MaximizeIcon}" /></Button>
+            <Button Classes="ghost tool" ToolTip.Tip="还原检查器" AutomationProperties.Name="还原检查器" Command="{Binding ToggleRightPanelMaximizedCommand}" IsVisible="{Binding IsRightPanelMaximized}"><Path Classes="icon" Data="{StaticResource RestoreIcon}" /></Button>
+            <Button Classes="ghost tool" ToolTip.Tip="终端" AutomationProperties.Name="终端" Command="{Binding ToggleTerminalCommand}" Classes.selected="{Binding IsTerminalOpen}" IsVisible="{Binding IsRightPanelOpen}"><Path Classes="icon" Data="{StaticResource TerminalPanelIcon}" /></Button>
+            <Button Classes="ghost tool" ToolTip.Tip="关闭右侧检查器" AutomationProperties.Name="关闭右侧检查器" Command="{Binding ToggleRightPanelCommand}" Classes.selected="{Binding IsRightPanelOpen}" IsVisible="{Binding IsRightPanelOpen}"><Path Classes="icon" Data="{StaticResource InspectorIcon}" /></Button>
+            <Border Width="138" IsVisible="{Binding UsesRightWindowChrome}" />
+        </StackPanel>
+
+        <views:WorkspaceSidebar Grid.Row="1" Grid.RowSpan="2" x:Name="Sidebar" Width="244" IsVisible="{Binding IsSidebarOpen}" />
+        <Thumb Grid.Row="1" Grid.RowSpan="2" Grid.Column="0" Width="5" HorizontalAlignment="Right"
+               Background="Transparent" Cursor="SizeWestEast" DragDelta="ResizeSidebar"
+               IsVisible="{Binding IsSidebarOpen}" />
+        <Grid Grid.Row="1" Grid.Column="1" x:Name="ConversationPane" IsVisible="{Binding !IsRightPanelMaximized}" ClipToBounds="False">
+            <Grid ColumnDefinitions="*,Auto">
+                <Grid RowDefinitions="*,Auto">
+                    <views:MessagesTimeline />
+                    <views:Composer Grid.Row="1" />
+                </Grid>
+                <views:ThreadDetails x:Name="DetailsPane" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0"
+                                     Width="286" ZIndex="2" IsVisible="{Binding IsThreadDetailsOpen}" />
+            </Grid>
+        </Grid>
+        <views:RightPanelTabs Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" x:Name="Inspector" Width="450"
+                              IsVisible="{Binding IsRightPanelOpen}" />
+        <Thumb Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" Width="5" HorizontalAlignment="Left"
+               Background="Transparent" Cursor="SizeWestEast" DragDelta="ResizeInspector"
+               IsVisible="{Binding ShowThreadHeaderDetails}" />
+        <views:TerminalDrawer Grid.Row="2" Grid.Column="1" x:Name="Terminal" />
+        <views:WorkspaceFlyout Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3"
+                              ZIndex="10" IsVisible="{Binding IsOverlayOpen}" />
+    </Grid>
+</Window>

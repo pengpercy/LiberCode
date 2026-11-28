@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.WorkspaceSidebar"
+             x:DataType="vm:MainWindowViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="SessionRow" x:DataType="vm:ThreadRow">
+            <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Padding="8,5"
+                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectThreadCommand}"
+                    CommandParameter="{Binding Thread}">
+                <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="1">
+                    <Border Grid.RowSpan="3" Width="2" HorizontalAlignment="Left" Margin="-8,0,0,0"
+                            CornerRadius="1" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsSelected}" />
+                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4">
+                        <Border CornerRadius="4" Padding="3,0" Background="{DynamicResource SelectedRowBrush}">
+                            <TextBlock Text="{Binding Thread.ProjectMonogram}" FontSize="9" FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentBrush}" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Classes="muted" Text="⌗" IsVisible="{Binding Thread.IsPinned}" />
+                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Thread.ProjectName}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Status}" FontSize="10" Margin="5,0,0,0" />
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Thread.Title}" FontSize="12"
+                               FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4">
+                        <Path Classes="icon" Data="{StaticResource DeviceIcon}" Width="10" Height="10" />
+                        <TextBlock Classes="muted" FontSize="10" Text="{Binding Thread.DeviceLabel}" />
+                        <Ellipse Width="5" Height="5" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsRunning}" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Text="{Binding ProviderGlyphs}"
+                               Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+            BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="10,10,10,8">
+                <Button Classes="soft row" Command="{Binding OpenSearchCommand}" AutomationProperties.Name="搜索会话">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                        <Path Classes="icon" Data="{StaticResource SearchIcon}" />
+                        <TextBlock Grid.Column="1" Classes="muted" Text="搜索会话" />
+                        <Border Grid.Column="2" Background="{DynamicResource HoverBrush}" Padding="5,1" CornerRadius="4">
+                            <TextBlock Text="{Binding SearchShortcut}" Classes="muted" FontSize="10" />
+                        </Border>
+                    </Grid>
+                </Button>
+                <Button Grid.Column="1" Classes="soft tool" ToolTip.Tip="添加项目" AutomationProperties.Name="添加项目" Command="{Binding OpenAddProjectCommand}">
+                    <Path Classes="icon" Data="{StaticResource FolderIcon}" />
+                </Button>
+                <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="新建会话" AutomationProperties.Name="新建会话" Command="{Binding OpenNewThreadCommand}">
+                    <Path Classes="icon" Data="{StaticResource ComposeIcon}" />
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="3">
+                    <TextBlock Classes="section" Text="最近会话" Margin="8,7,0,2" />
+                    <ItemsControl ItemsSource="{Binding RecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="2" Margin="8,0">
+                <Border Classes="rule" />
+                <ToggleButton Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              IsChecked="{Binding IsRunningSectionOpen}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <TextBlock Classes="section" Text="运行中"/>
+                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding RunningThreads.Count}" />
+                        <Panel Grid.Column="2">
+                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource DownIcon}" IsVisible="{Binding IsRunningSectionOpen}" />
+                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource ChevronIcon}" IsVisible="{Binding !IsRunningSectionOpen}" />
+                        </Panel>
+                    </Grid>
+                </ToggleButton>
+                <ScrollViewer IsVisible="{Binding IsRunningSectionOpen}" MaxHeight="155">
+                    <ItemsControl ItemsSource="{Binding RunningThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                </ScrollViewer>
+                <ToggleButton Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              IsChecked="{Binding IsSettledSectionOpen}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <TextBlock Classes="section" Text="已收尾"/>
+                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding SettledThreads.Count}" />
+                        <Panel Grid.Column="2">
+                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource DownIcon}" IsVisible="{Binding IsSettledSectionOpen}" />
+                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource ChevronIcon}" IsVisible="{Binding !IsSettledSectionOpen}" />
+                        </Panel>
+                    </Grid>
+                </ToggleButton>
+                <ScrollViewer IsVisible="{Binding IsSettledSectionOpen}" MaxHeight="120">
+                    <ItemsControl ItemsSource="{Binding SettledThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                </ScrollViewer>
+            </StackPanel>
+
+            <Border Grid.Row="3" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0" Padding="6,4">
+                <UniformGrid Columns="6">
+                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="设置" AutomationProperties.Name="设置" Command="{Binding ToggleSettingsCommand}" ><Path Classes="icon" Data="{StaticResource SettingsIcon}" /></Button>
+                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="Pull requests" AutomationProperties.Name="Pull requests" Command="{Binding ShowToolCommand}" CommandParameter="Pull requests"><Path Classes="icon" Data="{StaticResource BranchIcon}" /></Button>
+                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="Issues" AutomationProperties.Name="Issues" Command="{Binding ShowToolCommand}" CommandParameter="Issues"><Path Classes="icon" Data="{StaticResource IssueIcon}" /></Button>
+                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="定时任务" AutomationProperties.Name="定时任务" Command="{Binding ShowToolCommand}" CommandParameter="定时任务"><Path Classes="icon" Data="{StaticResource ClockIcon}" /></Button>
+                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="用量" AutomationProperties.Name="用量" Command="{Binding ShowToolCommand}" CommandParameter="用量"><Path Classes="icon" Data="{StaticResource ChartIcon}" /></Button>
+                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="检查更新" AutomationProperties.Name="检查更新" Command="{Binding ShowToolCommand}" CommandParameter="检查更新"><Path Classes="icon" Data="{StaticResource RefreshIcon}" /></Button>
+                </UniformGrid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

@@ -1,0 +1,222 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
+        x:Class="LiberCode.Views.SettingsWindow" x:DataType="vm:SettingsViewModel"
+        Title="设置 · LiberCode" Width="860" Height="620" MinWidth="730" MinHeight="490" WindowStartupLocation="CenterOwner"
+        Icon="/Assets/Branding/app_ico.ico" ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        WindowDecorations="Full" Background="{DynamicResource InspectorBackgroundBrush}">
+    <Grid ColumnDefinitions="220,*" RowDefinitions="40,*">
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource TitleBarBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1"
+                chrome:WindowDecorationProperties.ElementRole="TitleBar" PointerPressed="TitleBarPointerPressed" />
+        <Grid ColumnDefinitions="Auto,Auto,*">
+            <Border x:Name="LeftCaptionSpace" Width="78" />
+            <Image x:Name="SmallAppIcon" Source="/Assets/Branding/app_icon.png" Width="20" Height="20" Margin="12,0,8,0" />
+            <TextBlock Grid.Column="2" Text="Settings" FontWeight="SemiBold" FontSize="13" Margin="2,0,0,0" />
+        </Grid>
+        <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Margin="20,0,0,0">
+            <TextBlock Text="{Binding SelectedPage?.Glyph}" Foreground="{DynamicResource AccentBrush}" FontSize="15" Margin="0,0,10,0" />
+            <TextBlock Grid.Column="1" Text="{Binding SelectedPage?.Name, TargetNullValue=设置}" FontWeight="SemiBold" FontSize="16" />
+            <Border x:Name="RightCaptionSpace" Grid.Column="2" Width="138" />
+        </Grid>
+        <Border Grid.Row="1" Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                BorderThickness="0,0,1,0">
+            <Grid RowDefinitions="Auto,*" Margin="10,5,8,8">
+                <TextBox x:Name="SettingsSearch" Classes="compact" Text="{Binding Search}" PlaceholderText="⌕  搜索设置"
+                         AutomationProperties.Name="搜索设置" />
+                <ScrollViewer Grid.Row="1" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding VisibleGroups}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsGroup">
+                            <StackPanel Spacing="1">
+                                <TextBlock Text="{Binding Name}" Classes="section" Margin="4,3,0,2" FontSize="10" />
+                                <ItemsControl ItemsSource="{Binding Pages}">
+                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsPage">
+                                        <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Padding="5,1" Height="19"
+                                                AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Label}"
+                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).SelectPageCommand}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Border Width="15" Height="15" Background="{Binding IconBrush}" CornerRadius="4">
+                                                    <TextBlock Text="{Binding Glyph}" Foreground="White" FontSize="10"
+                                                               HorizontalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Column="1" Grid.Row="1" RowDefinitions="43,*">
+            <Border Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="20,0" ColumnSpacing="11">
+                    <TextBlock Text="Scope" FontWeight="SemiBold" FontSize="11.5" />
+                    <Border Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="2"
+                            Background="{DynamicResource SubtleSurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                            CornerRadius="{StaticResource ControlRadius}">
+                        <StackPanel Orientation="Horizontal" Spacing="1">
+                            <Button Classes="ghost" Classes.selected="{Binding IsDeviceScope}" Content="Device"
+                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Device" />
+                            <Button Classes="ghost" Classes.selected="{Binding IsEnvironmentScope}" Content="Environment"
+                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Environment" />
+                            <Button Classes="ghost" Classes.selected="{Binding IsProjectScope}" Content="Project"
+                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Project" />
+                            <Button Classes="ghost" Classes.selected="{Binding IsCheckoutScope}" Content="Checkout"
+                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Checkout" />
+                        </StackPanel>
+                    </Border>
+                    <Button Grid.Column="2" Classes="soft" Content="Restore defaults" FontSize="11" VerticalAlignment="Center"
+                            Command="{Binding RestoreDefaultsCommand}" />
+                </Grid>
+            </Border>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="20,12,20,16" Spacing="13">
+                    <TextBlock Text="没有匹配的设置" Classes="muted" IsVisible="{Binding !HasMatches}" />
+                    <StackPanel IsVisible="{Binding IsProvidersPage}" Spacing="9">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Configured instances" FontSize="14" FontWeight="SemiBold" />
+                            <Button Grid.Column="1" Classes="primary" Content="+ Add instance" Click="FocusProviderCatalog" />
+                        </Grid>
+                        <Border Classes="card" IsVisible="{Binding ShowConfiguredInstances}">
+                            <StackPanel Margin="11,0">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9" MinHeight="47">
+                                    <Border Width="28" Height="28" CornerRadius="7" Background="#46699D" VerticalAlignment="Center">
+                                        <Path Classes="icon" Data="{StaticResource CodeIcon}" Stroke="White" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                        <TextBlock Text="Codex · Personal" FontWeight="SemiBold" />
+                                        <TextBlock Text="App Server · Signed in with ChatGPT" Classes="muted" />
+                                    </StackPanel>
+                                    <Border Grid.Column="2" VerticalAlignment="Center" CornerRadius="4" Padding="8,3" Background="{DynamicResource SuccessSurfaceBrush}">
+                                        <TextBlock Text="✓ Ready" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                                    </Border>
+                                    <Button Grid.Column="3" Classes="ghost tool" VerticalAlignment="Center" Content="···"
+                                            Command="{Binding ConfigureProviderCommand}" CommandParameter="{Binding CodexProvider}"
+                                            AutomationProperties.Name="配置 Codex" />
+                                </Grid>
+                                <Border Classes="rule" />
+                                <Grid ColumnDefinitions="*,2*,Auto" MinHeight="35" ColumnSpacing="7">
+                                    <TextBlock Text="Executable" FontSize="12" />
+                                    <TextBlock Grid.Column="1" Classes="muted mono" Text="/opt/homebrew/bin/codex" TextTrimming="CharacterEllipsis" />
+                                    <Button Grid.Column="2" Classes="soft" Content="Browse…" VerticalAlignment="Center" Padding="9,2"
+                                            Command="{Binding ConfigureProviderCommand}" CommandParameter="{Binding CodexProvider}" />
+                                </Grid>
+                                <Border Classes="rule" />
+                                <Grid ColumnDefinitions="*,2*,Auto" MinHeight="35" ColumnSpacing="7">
+                                    <TextBlock Text="Authentication" FontSize="12" />
+                                    <TextBlock Grid.Column="1" Classes="muted" Text="ChatGPT OAuth" />
+                                    <Button Grid.Column="2" Classes="soft" Content="Manage…" VerticalAlignment="Center" Padding="9,2"
+                                            Command="{Binding ConfigureProviderCommand}" CommandParameter="{Binding CodexProvider}" />
+                                </Grid>
+                                <Border Classes="rule" />
+                                <Grid ColumnDefinitions="*,*,*" MinHeight="46" ColumnSpacing="11">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Usage limits" FontSize="12" />
+                                        <TextBlock Text="Refreshes in 2h 14m" Classes="muted" FontSize="10" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="5-hour limit" Classes="muted" />
+                                            <TextBlock Grid.Column="1" Text="42%" Classes="muted" />
+                                        </Grid>
+                                        <ProgressBar Value="42" Height="5" Foreground="{DynamicResource AccentBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="Weekly limit" Classes="muted" />
+                                            <TextBlock Grid.Column="1" Text="18%" Classes="muted" />
+                                        </Grid>
+                                        <ProgressBar Value="18" Height="5" Foreground="{DynamicResource AccentBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border Classes="rule" />
+                                <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="44" ColumnSpacing="9">
+                                    <Border Width="24" Height="24" CornerRadius="6" Background="#687DA4" VerticalAlignment="Center">
+                                        <Path Classes="icon" Data="{StaticResource CodeIcon}" Stroke="White" Width="12" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                        <TextBlock Text="Codex · Work" FontWeight="SemiBold" FontSize="12" />
+                                        <TextBlock Text="API key · Keychain" Classes="muted" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="2" Classes="compactSwitch" IsChecked="{Binding IsWorkProviderEnabled}" OnContent="" OffContent=""
+                                                  VerticalAlignment="Center" AutomationProperties.Name="启用 Codex Work" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" Padding="11" IsVisible="{Binding HasSelectedProvider}">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding SelectedProvider?.Instance.DisplayName}" FontWeight="SemiBold" />
+                                    <Button Classes="ghost tool" ToolTip.Tip="关闭提供方设置" AutomationProperties.Name="关闭提供方设置" Command="{Binding ConfigureProviderCommand}" Grid.Column="1"><Path Classes="icon" Data="{StaticResource CloseIcon}" /></Button>
+                                </Grid>
+                                <TextBox Classes="compact" PlaceholderText="CLI 可执行文件路径" Text="{Binding ProviderPath}" />
+                                <Button Classes="primary" Content="保存" HorizontalAlignment="Right" Command="{Binding SaveProviderCommand}" />
+                            </StackPanel>
+                        </Border>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,7,0,0">
+                            <TextBlock x:Name="ProviderCatalogHeading" Text="Provider catalog" FontSize="14" FontWeight="SemiBold" />
+                            <Button Grid.Column="1" Classes="ghost" Content="Refresh detection" Foreground="{DynamicResource AccentBrush}"
+                                    Command="{Binding RefreshDetectionCommand}" />
+                        </Grid>
+                        <Border Classes="card" Padding="6,3">
+                            <ItemsControl ItemsSource="{Binding VisibleProviders}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsProvider">
+                                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1" Margin="4,0" Padding="0,2">
+                                        <Button Classes="ghost row"
+                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ConfigureProviderCommand}"
+                                                CommandParameter="{Binding}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7" MinHeight="26">
+                                                <Border Width="23" Height="23" CornerRadius="5" Background="{Binding IconBrush}">
+                                                    <TextBlock Text="{Binding Glyph}" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Instance.DisplayName}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                                                <Path Grid.Column="3" Classes="icon" Data="{StaticResource ChevronIcon}" Width="8" />
+                                            </Grid>
+                                        </Button>
+                                    </Border>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <TextBlock Classes="muted" Text="{Binding ProviderFeedback}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding VisibleCards}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
+                            <StackPanel Spacing="6" Margin="0,0,0,12">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5" />
+                                <Border Classes="card" Padding="11,0">
+                                    <ItemsControl ItemsSource="{Binding Rows}">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingRowViewModel">
+                                            <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1" Padding="0,4">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="31">
+                                                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <Grid Grid.Column="1" Width="140" VerticalAlignment="Center">
+                                                        <ComboBox HorizontalAlignment="Stretch" Classes="compact" ItemsSource="{Binding Options}"
+                                                                  IsVisible="{Binding IsChoice}" SelectedItem="{Binding Value}" AutomationProperties.Name="{Binding Name}" />
+                                                        <ToggleSwitch Classes="compactSwitch" HorizontalAlignment="Right" OnContent="" OffContent=""
+                                                                      IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled}"
+                                                                      AutomationProperties.Name="{Binding Name}" />
+                                                        <TextBox Classes="compact" IsVisible="{Binding IsText}" Text="{Binding Value}"
+                                                                 AutomationProperties.Name="{Binding Name}" />
+                                                    </Grid>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                            </StackPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

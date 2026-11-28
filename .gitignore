@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+build/LiberCode/
+build/LiberCode.app/
+build/LiberCode.AppDir/
+build/*.zip
+build/*.dmg
+build/*.AppImage
+build/*.deb
+build/*.rpm
+build/appimagetool
+.nuget/
