@@ -11,7 +11,8 @@ public sealed class TerminalSession : IDisposable
 {
     private readonly Process _process;
     private readonly CancellationTokenSource _cts = new();
-    private bool _disposed;
+    private int _disposed;
+    private readonly SemaphoreSlim _writeGate = new(1);
 
     public string Id { get; }
     public string WorkingDirectory { get; }
@@ -48,9 +49,19 @@ public sealed class TerminalSession : IDisposable
 
     public async Task WriteCommandAsync(string command, CancellationToken ct = default)
     {
-        if (_disposed || _process.HasExited) return;
-        await _process.StandardInput.WriteLineAsync(command.AsMemory(), ct);
-        await _process.StandardInput.FlushAsync(ct);
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (_process.HasExited)
+                throw new InvalidOperationException("The shell session has exited.");
+            await _process.StandardInput.WriteLineAsync(command.AsMemory(), ct);
+            await _process.StandardInput.FlushAsync(ct);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     private async Task PumpStreamAsync(StreamReader reader, CancellationToken ct)
@@ -64,12 +75,12 @@ public sealed class TerminalSession : IDisposable
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+        catch (IOException) { }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _cts.Cancel();
         try
         {
@@ -77,7 +88,15 @@ public sealed class TerminalSession : IDisposable
                 _process.Kill(entireProcessTree: true);
         }
         catch { }
-        _process.Dispose();
-        _cts.Dispose();
+        _writeGate.Wait();
+        try
+        {
+            _process.Dispose();
+            _cts.Dispose();
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 }

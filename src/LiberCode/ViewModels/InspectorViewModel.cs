@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,7 +13,11 @@ public sealed record InspectorFolder(string Path, IReadOnlyList<InlineFileRefere
 
 public sealed partial class TerminalTab : ObservableObject, IDisposable
 {
-    private readonly TerminalSession? _session;
+    private readonly Task<TerminalSession>? _session;
+    private bool _disposed;
+
+    [ObservableProperty]
+    private bool _isSelected;
     private readonly List<string> _lines = [];
 
     public string Id { get; }
@@ -31,38 +36,67 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
         if (!string.IsNullOrWhiteSpace(workingDirectory))
         {
-            try
+            _session = Task.Run(() =>
             {
-                _session = new TerminalSession(id, workingDirectory);
-                _session.OutputReceived += line =>
-                {
-                    Dispatcher.UIThread.Post(() => AppendLine(line));
-                };
-            }
-            catch
-            {
-                // Fallback to static output if shell spawn fails in headless test
-            }
+                var session = new TerminalSession(id, workingDirectory);
+                session.OutputReceived += line => Dispatcher.UIThread.Post(() => AppendLine(line));
+                return session;
+            });
+            _ = ReportStartupAsync(_session);
+        }
+    }
+
+    private async Task ReportStartupAsync(Task<TerminalSession> startup)
+    {
+        try { await startup; }
+        catch (Exception error)
+        {
+            Dispatcher.UIThread.Post(() => AppendLine(error.Message));
         }
     }
 
     public async Task RunCommandAsync(string command)
     {
-        if (string.IsNullOrWhiteSpace(command)) return;
+        if (string.IsNullOrWhiteSpace(command) || _disposed) return;
         AppendLine($"› {command}");
-        if (_session is not null)
-            await _session.WriteCommandAsync(command);
+        if (_session is null)
+        {
+            AppendLine(UiText.T("静态终端预览"));
+            return;
+        }
+
+        try
+        {
+            var session = await _session;
+            if (!_disposed)
+                await Task.Run(() => session.WriteCommandAsync(command));
+        }
+        catch (Exception error)
+        {
+            Dispatcher.UIThread.Post(() => AppendLine(error.Message));
+        }
     }
 
     private void AppendLine(string line)
     {
+        if (_disposed) return;
         _lines.Add(line);
         if (_lines.Count > 300)
             _lines.RemoveRange(0, _lines.Count - 300);
         Output = string.Join('\n', _lines);
     }
 
-    public void Dispose() => _session?.Dispose();
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_session is { } startup)
+            _ = Task.Run(async () =>
+            {
+                try { (await startup).Dispose(); }
+                catch { /* Startup failures are reported by ReportStartupAsync. */ }
+            });
+    }
 }
 
 public sealed partial class MainWindowViewModel
@@ -74,11 +108,11 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _terminalCommandInput = "";
 
-    public IReadOnlyList<InlineFileReference> InspectorFiles => ActiveTurns.SelectMany(turn => turn.Record.ReferencedFiles)
+    public IReadOnlyList<InlineFileReference> InspectorFiles => !IsStaticPreview ? _liveFiles : ActiveTurns.SelectMany(turn => turn.Record.ReferencedFiles)
         .DistinctBy(file => file.FullPath).ToArray();
     public IReadOnlyList<InspectorFolder> InspectorFolders => InspectorFiles
         .GroupBy(file => Path.GetDirectoryName(file.FullPath) ?? "")
-        .Select(group => new InspectorFolder(FolderLabel(group.Key), group.ToArray())).ToArray();
+        .Select(group => new InspectorFolder(IsStaticPreview ? FolderLabel(group.Key) : Path.GetRelativePath(InspectorWorkingDirectory, group.Key), group.ToArray())).ToArray();
     private static string FolderLabel(string path) => path.Length == 0 ? "工作区" :
         path.StartsWith(DemoConversation.Root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             ? Path.GetRelativePath(DemoConversation.Root, path) : path;
@@ -96,11 +130,11 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(IsFilesTab),
-        nameof(IsPreviewTab), nameof(IsSideThreadTab))]
+        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab))]
     private string _activeRightPanelTab = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InspectorFileText), nameof(InspectorDiffLines))]
+    [NotifyPropertyChangedFor(nameof(InspectorFileText), nameof(InspectorDiffLines), nameof(InspectorFileLines), nameof(HasMediaPreview))]
     private InlineFileReference? _activeInspectorFile;
 
     [ObservableProperty]
@@ -119,7 +153,9 @@ public sealed partial class MainWindowViewModel
     private string _displayedPreviewAddress = "http://localhost:5173/history";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
     private string _detailsEditor = "VS Code";
+    public string DetailsEditorLabel => string.Format(UiText.T("在 {0} 中打开"), DetailsEditor);
 
     [ObservableProperty]
     private string _projectScript = "";
@@ -134,10 +170,18 @@ public sealed partial class MainWindowViewModel
     public bool IsPreviewTab => ActiveRightPanelTab == "Preview";
     public bool IsSideThreadTab => ActiveRightPanelTab == "Side Thread";
 
-    public IReadOnlyList<DiffLine> InspectorDiffLines => _liveDiffLines.Count > 0
+    public IReadOnlyList<DiffLine> InspectorDiffLines => !IsStaticPreview
         ? _liveDiffLines
         : ActiveInspectorFile?.FileName switch
         {
+            "ProviderModelPicker.axaml" =>
+            [
+                new("40", " ", "<StackPanel>"),
+                new("41", "-", "  <TextBox />"),
+                new("41", "+", "  <TextBox Name=\"ModelSearchField\" />"),
+                new("42", "+", "  <ItemsControl ItemsSource=\"{Binding PickerModels}\" />"),
+                new("43", " ", "</StackPanel>")
+            ],
             "SessionHistoryStore.cs" =>
             [
                 new("40", " ", "await using var tx = connection.BeginTransaction();"),
@@ -157,52 +201,149 @@ public sealed partial class MainWindowViewModel
             _ => []
         };
 
-    partial void OnActiveInspectorFileChanged(InlineFileReference? value)
+    private IReadOnlyList<InlineFileReference> _liveFiles = [];
+    private string _liveFileText = "";
+    private int _workspaceRequest;
+    private int _fileRequest;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMediaPreview))]
+    private Bitmap? _inspectorImage;
+
+    [ObservableProperty]
+    private string _inspectorWorkspaceStatus = "";
+
+    private string InspectorWorkingDirectory
     {
-        _liveDiffLines = [];
-        if (value is { FullPath.Length: > 0 } && File.Exists(value.FullPath))
-            _ = LoadLiveDiffAsync(value.FullPath);
+        get
+        {
+            var project = Projects.FirstOrDefault(item => item.Id == ActiveThread?.ProjectId);
+            if (project is not null)
+            {
+                var (_, _, _, location) = project;
+                if (Path.IsPathFullyQualified(location))
+                    return location;
+            }
+
+            return Environment.CurrentDirectory;
+        }
     }
 
-    private async Task LoadLiveDiffAsync(string fullPath)
+    private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request)
     {
-        var dir = Path.GetDirectoryName(fullPath);
-        if (string.IsNullOrWhiteSpace(dir)) return;
         try
         {
-            var raw = await _gitWorkspace.GetUnifiedDiffAsync(dir, Path.GetFileName(fullPath));
-            var parsed = UnifiedDiffParser.Parse(raw)
-                .Select(d => new DiffLine(d.LineNumber, d.Prefix, d.Content))
+            var paths = await _gitWorkspace.ListWorkspaceFilesAsync(root);
+            var files = paths.Select(path => new FileInfo(Path.Combine(root, path)))
+                .Where(file => file.Exists)
+                .Select(file => new InlineFileReference(file.Name, file.FullName, null,
+                    $"{file.Length:N0} B", file.Extension.TrimStart('.').ToUpperInvariant()))
                 .ToArray();
-            if (parsed.Length > 0)
+
+            DiffLine[] lines = [];
+            if (surface == "Diff")
             {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    _liveDiffLines = parsed;
-                    OnPropertyChanged(nameof(InspectorDiffLines));
-                });
+                var raw = await _gitWorkspace.GetUnifiedDiffAsync(root);
+                lines = UnifiedDiffParser.Parse(raw)
+                    .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Content)).ToArray();
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (request != _workspaceRequest) return;
+                _liveFiles = files;
+                _liveDiffLines = lines;
+                OnPropertyChanged(nameof(InspectorFiles));
+                OnPropertyChanged(nameof(InspectorFolders));
+                OnPropertyChanged(nameof(InspectorDiffLines));
+                InspectorWorkspaceStatus = surface == "Diff"
+                    ? lines.Length == 0 ? "没有可显示的 Git 差异。" : ""
+                    : files.Length == 0 ? "工作区没有可显示的文件。" : "";
+                if (surface == "Files")
+                    ActiveInspectorFile ??= InspectorFiles.FirstOrDefault();
+            });
+        }
+        catch (Exception error)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (request == _workspaceRequest)
+                    InspectorWorkspaceStatus = error.Message;
+            });
+        }
+    }
+
+    partial void OnActiveInspectorFileChanged(InlineFileReference? value)
+    {
+        if (IsStaticPreview) return;
+        var request = ++_fileRequest;
+        _liveFileText = "";
+        var previous = InspectorImage;
+        InspectorImage = null;
+        previous?.Dispose();
+        if (value is not null)
+        {
+            var root = InspectorWorkingDirectory;
+            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request));
+        }
+    }
+
+    private async Task LoadInspectorFileAsync(string root, string path, int request)
+    {
+        Bitmap? image = null;
+        string text = "";
+        try
+        {
+            using var stream = File.OpenRead(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" or ".ico")
+            {
+                if (stream.Length <= 10 * 1024 * 1024)
+                    image = Bitmap.DecodeToWidth(stream, 1024);
+                else
+                    text = "图像超过 10 MB，无法预览。";
+            }
+            else
+            {
+                using var reader = new StreamReader(stream);
+                var buffer = new char[64 * 1024 + 1];
+                var length = await reader.ReadBlockAsync(buffer.AsMemory());
+                var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
+                    .ReplaceLineEndings("\n").Split('\n');
+                text = string.Join('\n', lines.Take(200).Select((line, index) => $"{index + 1,4}  {line}"));
+                if (length == buffer.Length || lines.Length > 200)
+                    text += "\n预览已截断。";
             }
         }
-        catch { }
+        catch (Exception error)
+        {
+            text = error.Message;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (request != _fileRequest)
+            {
+                image?.Dispose();
+                return;
+            }
+            _liveFileText = text;
+            InspectorImage = image;
+            OnPropertyChanged(nameof(InspectorFileText));
+            OnPropertyChanged(nameof(InspectorFileLines));
+        });
     }
 
     public string InspectorFileText
     {
         get
         {
-            if (ActiveInspectorFile is { FullPath.Length: > 0 } file && File.Exists(file.FullPath))
-            {
-                try
-                {
-                    var lines = File.ReadLines(file.FullPath).Take(200).ToArray();
-                    return string.Join('\n', lines.Select((line, idx) => $"{idx + 1,4}  {line}"));
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (!IsStaticPreview) return _liveFileText;
 
             return ActiveInspectorFile?.FileName switch
             {
+                "ProviderModelPicker.axaml" => "40  <StackPanel Spacing=\"8\">\n41    <TextBox Name=\"ModelSearchField\" />\n42    <ItemsControl ItemsSource=\"{Binding PickerModels}\" />\n43  </StackPanel>",
+                "Composer.axaml" => "7  <Grid Margin=\"40,0,26,20\">\n8    <Border Classes=\"card\">\n9      <TextBox Name=\"MessageInput\" AcceptsReturn=\"True\" />\n10   </Border>",
                 "SessionHistoryStore.cs" => "40  await using var tx = connection.BeginTransaction();\n41  await SaveEntryAsync(entry, tx, ct);\n42  await tx.CommitAsync(ct);\n43  return entry.Id;",
                 "SessionHistoryStoreTests.cs" => "38  [Fact]\n39  public async Task CancelledWritePreservesPriorSnapshot()\n40  {\n41      await AssertPriorEntryRemainsVisibleAsync();\n42  }",
                 _ => ""
@@ -230,13 +371,26 @@ public sealed partial class MainWindowViewModel
     {
         ActiveRightPanelTab = tab;
         IsRightPanelOpen = true;
-        if (tab is "Diff" or "Files")
+        if (IsStaticPreview && tab is ("Diff" or "Files"))
             ActiveInspectorFile ??= InspectorFiles.FirstOrDefault();
+        if (tab == "Terminal")
+        {
+            IsTerminalOpen = false;
+            EnsureTerminal();
+        }
+        if (tab == "Side Thread" && SideThread is null && ActiveThread is { } thread)
+            SelectSideThread(thread);
     }
 
     [RelayCommand]
     private void OpenFileInRightPanel(InlineFileReference file)
     {
+        // Reselect by path, updating the target line without adding a duplicate tab.
+        var previous = OpenFiles.FirstOrDefault(item => item.FullPath == file.FullPath);
+        if (previous is null)
+            OpenFiles.Add(file);
+        else if (previous != file)
+            OpenFiles[OpenFiles.IndexOf(previous)] = file;
         ActiveInspectorFile = file;
         SelectInspectorTab("Files");
     }
@@ -252,20 +406,26 @@ public sealed partial class MainWindowViewModel
     private void ToggleTerminal()
     {
         IsTerminalOpen = !IsTerminalOpen;
-        if (IsTerminalOpen && Terminals.Count == 0)
-            AddTerminal();
+        if (IsTerminalOpen)
+            EnsureTerminal();
     }
 
     [RelayCommand]
     private void AddTerminal()
     {
+        CreateTerminal();
+        if (!IsInspectorTerminal)
+            IsTerminalOpen = true;
+    }
+
+    private void CreateTerminal()
+    {
         var number = _nextTerminal++;
-        var cwd = Environment.CurrentDirectory;
+        var cwd = IsStaticPreview ? DemoConversation.Root : InspectorWorkingDirectory;
         var initial = $"LiberCode Shell · {cwd}";
-        var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial, cwd);
+        var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial, IsStaticPreview ? null : cwd);
         Terminals.Add(terminal);
         ActiveTerminal = terminal;
-        IsTerminalOpen = true;
     }
 
     [RelayCommand]
@@ -273,11 +433,24 @@ public sealed partial class MainWindowViewModel
     {
         var cmd = TerminalCommandInput.Trim();
         if (cmd.Length == 0) return;
-        if (ActiveTerminal is null)
-            AddTerminal();
         TerminalCommandInput = "";
-        if (ActiveTerminal is not null)
-            await ActiveTerminal.RunCommandAsync(cmd);
+        await RunInTerminalAsync(cmd);
+    }
+
+    public async Task RunInTerminalAsync(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return;
+        EnsureTerminal();
+        if (!IsInspectorTerminal)
+            IsTerminalOpen = true;
+        if (ActiveTerminal is { } terminal)
+            await terminal.RunCommandAsync(command);
+    }
+
+    partial void OnActiveTerminalChanged(TerminalTab? oldValue, TerminalTab? newValue)
+    {
+        if (oldValue is not null) oldValue.IsSelected = false;
+        if (newValue is not null) newValue.IsSelected = true;
     }
 
     [RelayCommand]
@@ -294,14 +467,21 @@ public sealed partial class MainWindowViewModel
         closing.Dispose();
         ActiveTerminal = Terminals.Count == 0 ? null : Terminals[Math.Clamp(index - 1, 0, Terminals.Count - 1)];
         if (Terminals.Count == 0)
+        {
             IsTerminalOpen = false;
+            if (InspectorTabs.FirstOrDefault(tab => tab.Id == "Terminal") is { } tab)
+                CloseInspectorTab(tab);
+        }
     }
 
     [RelayCommand]
     private void SendSideReply()
     {
-        if (!string.IsNullOrWhiteSpace(SideReply))
+        if (SideThread is { } thread && !string.IsNullOrWhiteSpace(SideReply))
         {
+            if (!_sideRepliesByThread.TryGetValue(thread.ThreadId, out var replies))
+                _sideRepliesByThread.Add(thread.ThreadId, replies = []);
+            replies.Add(SideReply.Trim());
             SideReplies.Add(SideReply.Trim());
             SideReply = "";
         }
@@ -318,7 +498,25 @@ public sealed partial class MainWindowViewModel
         if (switchedThread)
         {
             ActiveInspectorFile = null;
+            OpenFiles.Clear();
+            SideThread = null;
             SideReplies.Clear();
+            SideReply = "";
+            if (IsSideThreadTab && ActiveThread is { } thread)
+                SelectSideThread(thread);
+        }
+        if (!IsStaticPreview)
+        {
+            if (switchedThread)
+            {
+                _liveFiles = [];
+                _liveDiffLines = [];
+                OnPropertyChanged(nameof(InspectorFiles));
+                OnPropertyChanged(nameof(InspectorFolders));
+                OnPropertyChanged(nameof(InspectorDiffLines));
+                RefreshLiveInspector();
+            }
+            return;
         }
         OnPropertyChanged(nameof(InspectorFiles));
         OnPropertyChanged(nameof(InspectorFolders));

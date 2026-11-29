@@ -13,21 +13,25 @@ public sealed record IssueSummary(int Number, string Title, string State, string
 public sealed class GitHubSourceControlService
 {
     public async Task<IReadOnlyList<PullRequestSummary>> ListOpenPullRequestsAsync(string workingDirectory, CancellationToken ct = default)
-    {
-        var (code, stdout) = await RunGhAsync(workingDirectory, ["pr", "list", "--state", "open", "--json", "number,title,state,url,headRefName", "--limit", "20"], ct);
-        if (code != 0 || string.IsNullOrWhiteSpace(stdout))
-            return [];
-
-        return ParsePullRequestsJson(stdout);
-    }
+        => (await GetOpenPullRequestsAsync(workingDirectory, ct)).Items;
 
     public async Task<IReadOnlyList<IssueSummary>> ListOpenIssuesAsync(string workingDirectory, CancellationToken ct = default)
-    {
-        var (code, stdout) = await RunGhAsync(workingDirectory, ["issue", "list", "--state", "open", "--json", "number,title,state,url", "--limit", "20"], ct);
-        if (code != 0 || string.IsNullOrWhiteSpace(stdout))
-            return [];
+        => (await GetOpenIssuesAsync(workingDirectory, ct)).Items;
 
-        return ParseIssuesJson(stdout);
+    public async Task<(IReadOnlyList<PullRequestSummary> Items, string? Error)> GetOpenPullRequestsAsync(
+        string workingDirectory, CancellationToken ct = default)
+    {
+        var (stdout, error) = await RunGhAsync(workingDirectory,
+            ["pr", "list", "--state", "open", "--json", "number,title,state,url,headRefName", "--limit", "20"], ct);
+        return (error is null ? ParsePullRequestsJson(stdout) : [], error);
+    }
+
+    public async Task<(IReadOnlyList<IssueSummary> Items, string? Error)> GetOpenIssuesAsync(
+        string workingDirectory, CancellationToken ct = default)
+    {
+        var (stdout, error) = await RunGhAsync(workingDirectory,
+            ["issue", "list", "--state", "open", "--json", "number,title,state,url", "--limit", "20"], ct);
+        return (error is null ? ParseIssuesJson(stdout) : [], error);
     }
 
     public static IReadOnlyList<PullRequestSummary> ParsePullRequestsJson(string json)
@@ -71,7 +75,7 @@ public sealed class GitHubSourceControlService
         return list;
     }
 
-    private static async Task<(int ExitCode, string StdOut)> RunGhAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct)
+    private static async Task<(string StdOut, string? Error)> RunGhAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct)
     {
         var psi = new ProcessStartInfo("gh")
         {
@@ -84,17 +88,33 @@ public sealed class GitHubSourceControlService
         foreach (var arg in args)
             psi.ArgumentList.Add(arg);
 
+        psi.Environment["GH_PROMPT_DISABLED"] = "1";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            using var p = Process.Start(psi);
-            if (p is null) return (-1, string.Empty);
-            var stdout = await p.StandardOutput.ReadToEndAsync(ct);
-            await p.WaitForExitAsync(ct);
-            return (p.ExitCode, stdout);
+            using var process = Process.Start(psi);
+            if (process is null) return ("", "无法启动 GitHub CLI (gh)。");
+            try
+            {
+                var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+                var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+                await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token));
+                var error = (await stderr).Trim();
+                return process.ExitCode == 0 ? (await stdout, null)
+                    : ("", error.Length == 0 ? "无法读取 GitHub 仓库数据。" : error);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { }
+                ct.ThrowIfCancellationRequested();
+                return ("", "GitHub CLI 请求超时。");
+            }
         }
-        catch
+        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
-            return (-1, string.Empty);
+            return ("", "无法启动 GitHub CLI (gh)。请确认已安装 gh，且项目目录存在。");
         }
     }
 }

@@ -41,6 +41,17 @@ public sealed class GitWorkspaceService
         return new GitDiffSummary(totalAdded, totalRemoved, files);
     }
 
+    public async Task<IReadOnlyList<string>> ListWorkspaceFilesAsync(string workingDirectory, CancellationToken ct = default)
+    {
+        var (code, stdout, error) = await RunGitAsync(workingDirectory,
+            ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], ct);
+        if (code != 0)
+            throw new IOException(error.Trim());
+
+        return stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+    }
+
     public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default)
     {
         var args = relativePath is null

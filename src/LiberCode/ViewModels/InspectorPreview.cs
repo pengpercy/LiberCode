@@ -1,0 +1,221 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Integrations;
+
+namespace LiberCode.ViewModels;
+
+public sealed record InspectorTab(string Id, string Label, string Icon, bool IsSelected);
+public sealed record InspectorFileLine(int Number, string Text, bool IsTarget);
+
+public sealed partial class MainWindowViewModel
+{
+    public static readonly (string Id, string Label, string Icon)[] Surfaces =
+    [
+        ("Preview", "浏览器", "GlobeIcon"), ("Terminal", "终端", "TerminalIcon"),
+        ("Files", "文件", "FolderIcon"), ("Diff", "差异", "CodeIcon"),
+        ("PR", "拉取请求", "BranchIcon"), ("Linked", "已关联项", "LinkIcon"),
+        ("Devices", "设备", "DeviceIcon"), ("Side Thread", "侧聊", "ChatIcon")
+    ];
+
+    private readonly List<string> _panelOrder = [];
+    private readonly Dictionary<string, List<string>> _sideRepliesByThread = [];
+    public ObservableCollection<InspectorTab> InspectorTabs { get; } = [];
+    public ObservableCollection<InlineFileReference> OpenFiles { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta))]
+    private ThreadRecord? _sideThread;
+
+    [ObservableProperty]
+    private string _previewFeedback = "";
+
+    [ObservableProperty]
+    private string _selectedDevice = "Desktop";
+
+    [ObservableProperty]
+    private bool _showPullRequestChecks;
+
+    public IReadOnlyList<string> DevicePresets { get; } = ["Desktop", "iPhone 17 Pro", "Pixel 9"];
+
+    public bool IsInspectorTerminal => ActiveRightPanelTab == "Terminal";
+    public bool IsPullRequestTab => ActiveRightPanelTab == "PR";
+    public bool IsLinkedItemsTab => ActiveRightPanelTab == "Linked";
+    public bool IsDevicesTab => ActiveRightPanelTab == "Devices";
+    public bool HasMediaPreview => IsStaticPreview ? ActiveInspectorFile?.FileTypeBadge == "PNG" : InspectorImage is not null;
+
+    private readonly GitHubSourceControlService _inspectorGitHub = new();
+
+    [ObservableProperty]
+    private IReadOnlyList<PullRequestSummary> _inspectorPullRequests = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<IssueSummary> _inspectorLinkedIssues = [];
+
+    [ObservableProperty]
+    private string _inspectorGitHubStatus = "";
+
+    private void RefreshLiveInspector()
+    {
+        if (IsStaticPreview) return;
+        var request = ++_workspaceRequest;
+        var surface = ActiveRightPanelTab;
+        var root = InspectorWorkingDirectory;
+        if (surface is "Files" or "Diff")
+        {
+            InspectorWorkspaceStatus = "正在读取工作区…";
+            _ = Task.Run(() => LoadWorkspaceInspectorAsync(root, surface, request));
+        }
+        else if (surface is "PR" or "Linked")
+        {
+            InspectorPullRequests = [];
+            InspectorLinkedIssues = [];
+            InspectorGitHubStatus = "正在读取 GitHub…";
+            _ = Task.Run(() => LoadGitHubInspectorAsync(root, surface, request));
+        }
+    }
+
+    private async Task LoadGitHubInspectorAsync(string root, string surface, int request)
+    {
+        IReadOnlyList<PullRequestSummary> pullRequests = [];
+        IReadOnlyList<IssueSummary> issues = [];
+        string? status;
+        try
+        {
+            if (surface == "PR")
+            {
+                (pullRequests, status) = await _inspectorGitHub.GetOpenPullRequestsAsync(root);
+                if (pullRequests.Count == 0) status ??= "此仓库没有打开的拉取请求。";
+            }
+            else
+            {
+                (issues, status) = await _inspectorGitHub.GetOpenIssuesAsync(root);
+                if (issues.Count == 0) status ??= "此仓库没有打开的 Issue。";
+            }
+        }
+        catch (Exception error)
+        {
+            status = error.Message;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (request != _workspaceRequest) return;
+            InspectorPullRequests = pullRequests;
+            InspectorLinkedIssues = issues;
+            InspectorGitHubStatus = status ?? "";
+        });
+    }
+
+    public string SideThreadTitle => UiText.T(SideThread?.Title ?? "侧聊");
+    public string SideThreadPreview => SideThread?.Turns.LastOrDefault()?.AssistantMarkdown is { } text ? UiText.T(text) : "";
+    public ProviderDriverKind? SideThreadProvider => SideThread?.Selection.Driver;
+    public string SideThreadMeta => SideThread is { } thread ? $"{thread.ProjectName} · {thread.Selection.ModelId}" : "";
+
+    public IReadOnlyList<InspectorFileLine> InspectorFileLines
+    {
+        get
+        {
+            var target = ActiveInspectorFile?.LineRange?.TrimStart('L') ?? "";
+            var end = target.IndexOfAny(['–', '-', ':']);
+            if (end >= 0)
+                target = target[..end];
+
+            var lines = InspectorFileText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return lines.Select(line =>
+            {
+                var trimmed = line.TrimStart();
+                var separator = trimmed.IndexOf(' ');
+                if (separator < 0 || !int.TryParse(trimmed.AsSpan(0, separator), out var number))
+                    return new InspectorFileLine(0, trimmed, false);
+                return new InspectorFileLine(number, trimmed[Math.Min(separator + 2, trimmed.Length)..], target == number.ToString());
+            }).ToArray();
+        }
+    }
+
+    partial void OnActiveRightPanelTabChanged(string value)
+    {
+        if (value.Length > 0 && !_panelOrder.Contains(value))
+            _panelOrder.Add(value);
+        RefreshInspectorTabs();
+        RefreshLiveInspector();
+    }
+
+    private void RefreshInspectorTabs()
+    {
+        InspectorTabs.Clear();
+        foreach (var id in _panelOrder)
+        {
+            var surface = Surfaces.First(item => item.Id == id);
+            InspectorTabs.Add(new InspectorTab(id, UiText.T(surface.Label), surface.Icon, id == ActiveRightPanelTab));
+        }
+    }
+
+    public void MoveInspectorTab(InspectorTab source, InspectorTab target, bool after)
+    {
+        if (source.Id == target.Id || !_panelOrder.Remove(source.Id))
+            return;
+        var index = _panelOrder.IndexOf(target.Id);
+        _panelOrder.Insert(index < 0 ? _panelOrder.Count : index + (after ? 1 : 0), source.Id);
+        RefreshInspectorTabs();
+    }
+
+    [RelayCommand]
+    private void CloseInspectorTab(InspectorTab tab)
+    {
+        var index = _panelOrder.IndexOf(tab.Id);
+        if (index < 0)
+            return;
+        _panelOrder.RemoveAt(index);
+        if (tab.Id == ActiveRightPanelTab)
+            ActiveRightPanelTab = _panelOrder.Count == 0 ? "" : _panelOrder[Math.Max(0, index - 1)];
+        else
+            RefreshInspectorTabs();
+    }
+
+    [RelayCommand]
+    private void CloseFile(InlineFileReference file)
+    {
+        var index = OpenFiles.IndexOf(file);
+        if (index < 0)
+            return;
+        OpenFiles.RemoveAt(index);
+        if (ActiveInspectorFile?.FullPath == file.FullPath)
+            ActiveInspectorFile = OpenFiles.Count == 0 ? null : OpenFiles[Math.Max(0, index - 1)];
+    }
+
+    [RelayCommand]
+    private void OpenRelatedThread(ThreadRecord thread)
+    {
+        SelectSideThread(thread);
+        SelectInspectorTab("Side Thread");
+    }
+
+    private void SelectSideThread(ThreadRecord thread)
+    {
+        SideThread = thread;
+        SideReply = "";
+        SideReplies.Clear();
+        foreach (var message in _sideRepliesByThread.GetValueOrDefault(thread.ThreadId) ?? [])
+            SideReplies.Add(message);
+    }
+
+    public void ShowInspectorFeedback(string message) => PreviewFeedback = UiText.T(message);
+
+    [RelayCommand]
+    private void DockTerminal()
+    {
+        if (InspectorTabs.FirstOrDefault(tab => tab.Id == "Terminal") is { } tab)
+            CloseInspectorTab(tab);
+        IsTerminalOpen = true;
+        EnsureTerminal();
+    }
+
+    private void EnsureTerminal()
+    {
+        if (Terminals.Count == 0)
+            CreateTerminal();
+    }
+}
