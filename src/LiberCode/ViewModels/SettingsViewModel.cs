@@ -788,7 +788,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 [
                     new("LiberCode",
                     [
-                        new("更新通道", "当前版本 0.1.0 · 本地开发构建。", "稳定版", "稳定版", "预览版"),
+                        new("更新通道", "选择接收哪些桌面版本。", "稳定版", "稳定版", "预览版"),
                         new("开源许可证", "查看随构建发布的第三方许可信息。", "Open Source Licenses")
                     ])
                 ])

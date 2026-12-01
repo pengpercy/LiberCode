@@ -43,8 +43,13 @@
         <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
     </Style>
     <Style Selector="local|FindTextBlock">
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Cursor" Value="IBeam" />
         <Setter Property="SelectionBrush" Value="{DynamicResource AccentSelectionBrush}" />
+    </Style>
+    <Style Selector="StackPanel.markdownTextSurface">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="IBeam" />
     </Style>
     <Style Selector="ToggleSwitch.compactSwitch">
         <Setter Property="Width" Value="42" />

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -12,6 +11,9 @@ public sealed class DropdownMotion : AvaloniaObject
 {
     public static readonly AttachedProperty<bool> AnimateOpenProperty =
         AvaloniaProperty.RegisterAttached<DropdownMotion, Popup, bool>("AnimateOpen");
+
+    public static readonly AttachedProperty<double> OpenStartOpacityProperty =
+        AvaloniaProperty.RegisterAttached<DropdownMotion, Popup, double>("OpenStartOpacity", coerce: (_, value) => Math.Clamp(value, 0, 1));
 
     private static readonly AttachedProperty<Opening?> OpeningProperty =
         AvaloniaProperty.RegisterAttached<DropdownMotion, Popup, Opening?>("Opening");
@@ -33,6 +35,8 @@ public sealed class DropdownMotion : AvaloniaObject
 
     public static bool GetAnimateOpen(Popup popup) => popup.GetValue(AnimateOpenProperty);
     public static void SetAnimateOpen(Popup popup, bool value) => popup.SetValue(AnimateOpenProperty, value);
+    public static double GetOpenStartOpacity(Popup popup) => popup.GetValue(OpenStartOpacityProperty);
+    public static void SetOpenStartOpacity(Popup popup, double value) => popup.SetValue(OpenStartOpacityProperty, value);
 
     private static void Opened(object? sender, EventArgs args)
     {
@@ -59,23 +63,27 @@ public sealed class DropdownMotion : AvaloniaObject
     private sealed class Opening(Visual content, TopLevel topLevel, Popup popup)
     {
         private readonly double _opacity = content.Opacity;
+        private readonly double _startOpacity = GetOpenStartOpacity(popup);
         private readonly ITransform? _transform = content.RenderTransform;
         private readonly MatrixTransform _offset = new();
-        private long _started;
+        private readonly double _startOffset = popup.Placement is PlacementMode.Top or PlacementMode.TopEdgeAlignedLeft
+            or PlacementMode.TopEdgeAlignedRight ? 5 : -5;
+        private TimeSpan? _firstFrame;
 
         public void Start()
         {
             // Animate only the popup surface, keeping the trigger and the popup window at their final size.
-            _started = Stopwatch.GetTimestamp();
             content.SetCurrentValue(Visual.RenderTransformProperty, _offset);
             ApplyProgress(0);
             topLevel.RequestAnimationFrame(NextFrame);
         }
 
-        private void NextFrame(TimeSpan _)
+        private void NextFrame(TimeSpan frameTime)
         {
             if (popup.GetValue(OpeningProperty) != this) return;
-            var fraction = Math.Min(1, Stopwatch.GetElapsedTime(_started).TotalMilliseconds / 175);
+            // Initial layout may take time. Give the visible transition its full duration from the first frame.
+            _firstFrame ??= frameTime;
+            var fraction = Math.Min(1, (frameTime - _firstFrame.Value).TotalMilliseconds / 175);
             if (fraction >= 1)
             {
                 Cancel(popup);
@@ -87,8 +95,8 @@ public sealed class DropdownMotion : AvaloniaObject
 
         private void ApplyProgress(double progress)
         {
-            content.SetCurrentValue(Visual.OpacityProperty, _opacity * progress);
-            _offset.Matrix = (_transform?.Value ?? Matrix.Identity) * Matrix.CreateTranslation(0, -5 * (1 - progress));
+            content.SetCurrentValue(Visual.OpacityProperty, _opacity * (_startOpacity + (1 - _startOpacity) * progress));
+            _offset.Matrix = (_transform?.Value ?? Matrix.Identity) * Matrix.CreateTranslation(0, _startOffset * (1 - progress));
         }
 
         public void Restore()

@@ -19,11 +19,9 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
     public string Icon => Entries.Where(entry => !entry.IsReasoning).Select(entry => entry.Item.Kind)
         .Distinct().Take(2).ToArray() switch
         {
-            [] => "ChatIcon",
-            [ActivityKind.Command] => "TerminalIcon",
-            [ActivityKind.FileEdit] => "PenIcon",
-            [ActivityKind.ReadOrSearch or ActivityKind.Search] => "SearchIcon",
-            _ => "ListIcon"
+            [] => TurnActivityViewModel.IconFor(ActivityKind.Reasoning),
+            [var kind] when kind != ActivityKind.Tool => TurnActivityViewModel.IconFor(kind),
+            _ => "WorkHammerIcon"
         };
 
     [ObservableProperty]

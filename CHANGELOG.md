@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Opens the model picker on press and checks provider availability in the background. Keeps the popup anchored when switching models and animates the provider rail as search text is entered or cleared.
+- Shows full model names in the composer, tightens the model picker layout, and replaces Send with Stop while a conversation is running.
+- Improves conversation text selection and adds an editing context menu. Uses rounded selection highlights.
+- Updates activity step icons and moves disclosure arrows to the right, with room for hover timestamps.
+
 ## 0.1.0
 
 - Initial LiberCode architecture: .NET 10 + Avalonia 12.2 + NativeAOT cross-platform desktop workbench.

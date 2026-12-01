@@ -22,46 +22,48 @@
     </UserControl.Styles>
     <Border Classes="popup" Width="552" Padding="0" CornerRadius="10" ClipToBounds="True">
         <Grid RowDefinitions="Auto,Auto" KeyDown="HandlePickerKey">
-            <Grid ColumnDefinitions="43,1,*,1,215" Height="344">
-                <Border Background="{DynamicResource SidebarBackgroundBrush}">
-                    <Grid RowDefinitions="*,Auto" Margin="4,7,4,6">
-                        <ScrollViewer VerticalScrollBarVisibility="Hidden">
-                            <ItemsControl ItemsSource="{Binding PickerProviders}">
-                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerProvider">
-                                    <Button Classes="ghost" Classes.selected="{Binding IsSelected}" Width="34" Height="31" Margin="0,0,0,1"
-                                            Padding="0" CornerRadius="6" HorizontalContentAlignment="Center" ToolTip.Tip="{Binding Label}"
-                                            AutomationProperties.Name="{Binding Label}"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectProviderCommand}"
-                                            CommandParameter="{Binding}">
-                                        <Grid Width="34" Height="31">
-                                            <Panel Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <local:ProviderLogo Driver="{Binding Provider?.Driver}" Width="18" Height="18" />
-                                                <local:SymbolIcon Classes="icon accent" IconKey="FavoriteIcon" IsVisible="{Binding IsFavorites}"
-                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Panel>
-                                            <Border Width="3" Height="19" CornerRadius="1.5" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                    Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsSelected}" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                        <Button Grid.Row="1" Classes="ghost tool" Width="32" Height="28" Margin="1,4,1,0" CornerRadius="7"
-                                Click="OpenProviders" ToolTip.Tip="{local:UiString '提供方设置'}" AutomationProperties.Name="{local:UiString '提供方设置'}">
-                            <local:SymbolIcon Classes="icon xs" IconKey="PlusIcon" />
-                        </Button>
-                    </Grid>
-                </Border>
-                <Border Grid.Column="1" Background="{DynamicResource BorderHairlineBrush}" />
-                <Grid Grid.Column="2" RowDefinitions="42,1,Auto,*" Margin="9,6,11,8">
+            <Grid ColumnDefinitions="Auto,*,1,215" Height="344">
+                <local:AnimatedDisclosure x:Name="ProviderRail" Orientation="Horizontal" IsExpanded="{Binding ShowPickerProviders}">
+                    <Border Width="44" Background="{DynamicResource SidebarBackgroundBrush}"
+                            BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,1,0">
+                        <Grid RowDefinitions="*,Auto" Margin="4,7,4,6">
+                            <ScrollViewer VerticalScrollBarVisibility="Hidden">
+                                <ItemsControl ItemsSource="{Binding PickerProviders}">
+                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerProvider">
+                                        <Button Classes="ghost" Classes.selected="{Binding IsSelected}" Width="34" Height="31" Margin="0,0,0,1"
+                                                Padding="0" CornerRadius="6" HorizontalContentAlignment="Center" ToolTip.Tip="{Binding Label}"
+                                                AutomationProperties.Name="{Binding Label}"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectProviderCommand}"
+                                                CommandParameter="{Binding}">
+                                            <Grid Width="34" Height="31">
+                                                <Panel Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <local:ProviderLogo Driver="{Binding Provider?.Driver}" Width="18" Height="18" />
+                                                    <local:SymbolIcon Classes="icon accent" IconKey="FavoriteIcon" IsVisible="{Binding IsFavorites}"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Panel>
+                                                <Border Width="3" Height="19" CornerRadius="1.5" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsSelected}" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Button Grid.Row="1" Classes="ghost tool" Width="32" Height="28" Margin="1,4,1,0" CornerRadius="7"
+                                    Click="OpenProviders" ToolTip.Tip="{local:UiString '提供方设置'}" AutomationProperties.Name="{local:UiString '提供方设置'}">
+                                <local:SymbolIcon Classes="icon xs" IconKey="PlusIcon" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </local:AnimatedDisclosure>
+                <Grid Grid.Column="1" RowDefinitions="28,1,*" Margin="9,6,11,8">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
-                        <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="12" Height="12" />
-                        <TextBox Grid.Column="1" x:Name="ModelSearchField" Classes="flat" FontSize="13" VerticalAlignment="Center"
+                        <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" x:Name="ModelSearchField" Classes="flat" FontSize="13" Height="22" MinHeight="0"
+                                 VerticalAlignment="Center" VerticalContentAlignment="Center"
                                  Text="{Binding ModelSearch}" PlaceholderText="{local:UiString '搜索模型…'}" AutomationProperties.Name="{local:UiString '搜索模型'}" />
                     </Grid>
                     <Border Grid.Row="1" Background="{DynamicResource BorderHairlineBrush}" />
-                    <TextBlock Grid.Row="2" Classes="section" Margin="2,6,4,3" Text="{Binding BrowsingProvider?.Label}" />
-                    <ScrollViewer Grid.Row="3" IsVisible="{Binding HasPickerModels}">
+                    <ScrollViewer Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasPickerModels}">
                         <ItemsControl x:Name="ModelRows" ItemsSource="{Binding PickerModels}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerModel">
                                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,1">
@@ -86,21 +88,20 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <StackPanel Grid.Row="3" IsVisible="{Binding !HasPickerModels}" Spacing="6" Margin="2,5,2,0">
+                    <StackPanel Grid.Row="2" IsVisible="{Binding !HasPickerModels}" Spacing="6" Margin="2,5,2,0">
                         <TextBlock Classes="muted" Text="{Binding PickerEmptyMessage}" TextWrapping="Wrap" />
                         <Button Classes="ghost" HorizontalAlignment="Left" Padding="6,3" IsVisible="{Binding CanOpenPickerProviderSetup}"
                                 Content="{local:UiString '打开提供方设置'}" Click="OpenSelectedProvider" />
                     </StackPanel>
                 </Grid>
-                <Border Grid.Column="3" Background="{DynamicResource BorderHairlineBrush}" />
-                <Border Grid.Column="4" IsVisible="{Binding HasEffortLevels}" Padding="11,10">
+                <Border Grid.Column="2" Background="{DynamicResource BorderHairlineBrush}" />
+                <Border Grid.Column="3" IsVisible="{Binding HasEffortLevels}" Padding="11,10">
                     <Grid RowDefinitions="Auto,*,Auto">
                         <TextBlock Text="{local:UiString '推理强度'}" FontWeight="SemiBold" FontSize="12"
                                    Foreground="{DynamicResource SecondaryTextBrush}" />
                         <ItemsControl Grid.Row="1" ItemsSource="{Binding PickerEfforts}" Margin="0,6,0,0">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerEffort">
-                                <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Height="48" Margin="0,0,0,2" Padding="10,6"
-                                        CornerRadius="6"
+                                <Button Classes="ghost pickerRow" Classes.selected="{Binding IsSelected}" Margin="0,0,0,1"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectEffortCommand}"
                                         CommandParameter="{Binding}">
                                     <Grid ColumnDefinitions="*,Auto">
@@ -118,15 +119,9 @@
             </Grid>
             <Border Grid.Row="1" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
                     BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="10,7">
-                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="0">
-                    <ToggleButton Classes="ghost" Height="25" Padding="8,0" IsChecked="{Binding IsMultiModel}" ToolTip.Tip="{local:UiString '多模型'}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <local:SymbolIcon Classes="icon" IconKey="ListIcon" Width="13" Height="13" />
-                            <TextBlock Text="{local:UiString '多模型'}" FontSize="11" FontWeight="Medium" />
-                        </StackPanel>
-                    </ToggleButton>
-                    <Border Grid.Column="1" Background="{DynamicResource ComposerControlBrush}" CornerRadius="6" Padding="2"
-                            VerticalAlignment="Center" Margin="3,0,0,0" IsVisible="{Binding HasPickerSpeeds}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Background="{DynamicResource ComposerControlBrush}" CornerRadius="6" Padding="2"
+                            VerticalAlignment="Center" IsVisible="{Binding HasPickerSpeeds}">
                         <ItemsControl ItemsSource="{Binding PickerSpeeds}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerSpeed">
@@ -143,7 +138,7 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Border>
-                    <Button Grid.Column="3" Classes="ghost" Height="25" Padding="8,0" Command="{Binding TogglePermissionsPopoverCommand}"
+                    <Button Grid.Column="2" Classes="ghost" Height="25" Padding="8,0" Command="{Binding TogglePermissionsPopoverCommand}"
                             AutomationProperties.Name="{local:UiString '权限模式'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" Width="12" />

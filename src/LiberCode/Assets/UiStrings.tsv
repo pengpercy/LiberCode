@@ -3,7 +3,6 @@
 前进	Forward
 发送	Send
 发送下一条	Send next
-发送到当前运行中的会话	Steer the running conversation
 当前会话权限与默认设置不同	This conversation uses a different permission mode
 添加附件	Add attachment
 移出队列	Remove from queue
@@ -230,6 +229,9 @@ Esc 关闭	Esc to close
 按此项目筛选	Filter by project
 自动收尾	Auto-settle
 复制	Copy
+剪切	Cut
+粘贴	Paste
+全选	Select All
 路径	Path
 分支	Branch
 会话 ID	Conversation ID

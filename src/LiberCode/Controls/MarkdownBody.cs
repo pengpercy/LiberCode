@@ -27,12 +27,42 @@ public sealed class MarkdownBody : ContentControl
 
     internal bool HasBlockSelection => _selectedBlocks is not null;
 
+    internal bool CanCopyBlockSelection
+    {
+        get
+        {
+            if (_selectedBlocks is not { } range) return false;
+            for (var index = range.First; index <= range.Last; index++)
+                if (_findBlocks[index].CanCopy) return true;
+            return false;
+        }
+    }
+
     internal bool ExtendSelection(FindTextBlock anchor, int start, Point position)
     {
         if (_findBlocks.Count < 2 || anchor.TranslatePoint(default, this) is not { } origin) return false;
         if (!HasBlockSelection && new Rect(origin, anchor.Bounds.Size).Contains(position)) return false;
 
-        var nearest = anchor;
+        var nearest = FindNearestBlock(position);
+        if (nearest is null || (!HasBlockSelection && ReferenceEquals(nearest, anchor))) return false;
+        var end = this.TranslatePoint(position, nearest);
+        if (end is null) return false;
+        SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
+        return true;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        // Text blocks already handle their own presses. Start a drag from the nearest block in the gaps.
+        if (!e.Handled && e.Pointer.Type == PointerType.Mouse &&
+            e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+            FindNearestBlock(e.GetPosition(this))?.BeginSelectionFromGap(e);
+    }
+
+    private FindTextBlock? FindNearestBlock(Point position)
+    {
+        FindTextBlock? nearest = null;
         var distance = double.PositiveInfinity;
         foreach (var block in _findBlocks)
         {
@@ -47,11 +77,7 @@ public sealed class MarkdownBody : ContentControl
             if (distance == 0) break;
         }
 
-        if (!HasBlockSelection && ReferenceEquals(nearest, anchor)) return false;
-        var end = this.TranslatePoint(position, nearest);
-        if (end is null) return false;
-        SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
-        return true;
+        return nearest;
     }
 
     internal void SelectAllBlocks()
@@ -155,7 +181,7 @@ public sealed class MarkdownBody : ContentControl
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files)
     {
-        var body = new StackPanel { Spacing = 8 };
+        var body = new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
         var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
         for (var lineIndex = 0; lineIndex < lines.Length;)
         {

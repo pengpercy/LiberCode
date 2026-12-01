@@ -101,7 +101,7 @@
                                         <Border Grid.Column="2" Height="1" Background="{DynamicResource DetailsBorderBrush}" />
                                     </Grid>
                                 </Button>
-                                <StackPanel x:Name="TurnContent" Classes="turn" Spacing="10" Margin="0,0,0,14">
+                                <StackPanel x:Name="TurnContent" Classes="turn" Background="Transparent" Spacing="10" Margin="0,0,0,14">
                                     <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
                                                Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
                                     <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"

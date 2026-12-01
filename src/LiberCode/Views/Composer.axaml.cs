@@ -102,6 +102,10 @@ public partial class Composer : UserControl
 
     private void OpenModelPopup(object? sender, EventArgs args)
     {
+        // Capture the trigger position once per opening so a longer label cannot move the popup.
+        ModelPopup.PlacementRect = ModelPickerButton.TranslatePoint(default, ComposerToolbar) is { } origin
+            ? new Rect(origin, ModelPickerButton.Bounds.Size)
+            : null;
         if (DataContext is MainWindowViewModel workspace) workspace.DismissComposerSuggestions();
         ModelPicker.FocusSearch();
     }

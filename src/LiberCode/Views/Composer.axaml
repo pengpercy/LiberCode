@@ -16,12 +16,6 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
-        <Style Selector="Button.steer:pointerover /template/ ContentPresenter, Button.steer /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource ComposerSendBrush}" />
-        </Style>
-        <Style Selector="Button.steer local|SymbolIcon.icon">
-            <Setter Property="Stroke" Value="{DynamicResource AccentForegroundBrush}" />
-        </Style>
         <Style Selector="Button.stop">
             <Setter Property="Background" Value="{DynamicResource StopFillBrush}" />
         </Style>
@@ -158,12 +152,12 @@
                              VerticalContentAlignment="Top"
                              PlaceholderText="{local:UiString '输入消息，@ 引用文件，$ 选择技能，/ 使用命令'}"
                              AutomationProperties.Name="{local:UiString '输入消息'}" />
-                    <Grid Height="32" ColumnDefinitions="Auto,*,Auto">
-                        <Button Classes="ghost tool" Width="32" Height="30" Click="AttachFile"
+                    <Grid x:Name="ComposerToolbar" MinHeight="32" ColumnDefinitions="Auto,Auto,*,Auto">
+                        <Button Classes="ghost tool" Width="32" Height="30" VerticalAlignment="Center" Click="AttachFile"
                                 ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
                             <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" />
                         </Button>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
                             <Button Classes="ghost tool" Width="30" Height="30" Classes.selected="{Binding IsPlanMode}"
                                     IsVisible="{Binding IsPlanMode}" Command="{Binding ToggleInteractionModeCommand}"
                                     ToolTip.Tip="{local:UiString '切换计划模式'}" AutomationProperties.Name="{local:UiString '切换计划模式'}">
@@ -171,43 +165,42 @@
                             </Button>
                             <TextBlock Text="{local:UiString '语音输入预览'}" Classes="muted" IsVisible="{Binding IsRecordingVoice}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="0">
-                            <Button x:Name="ModelPickerButton" Classes="ghost" Width="176" Height="27" Padding="8,0,7,0"
-                                    CornerRadius="7" HorizontalContentAlignment="Stretch"
-                                    Background="{DynamicResource ComposerControlBrush}" Command="{Binding ToggleModelPickerCommand}"
-                                    ToolTip.Tip="{local:UiString '选择模型与推理强度'}" AutomationProperties.Name="{local:UiString '选择模型与推理强度'}">
-                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-                                    <local:ProviderLogo Driver="{Binding SelectedProvider?.Driver}" Width="15" Height="15" />
-                                    <TextBlock Grid.Column="1" Text="{Binding ActiveModelTriggerLabel}" FontSize="12"
-                                               FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                                    <Panel Grid.Column="2">
-                                        <local:SymbolIcon Classes="icon xs accent" IconKey="BoltIcon" IsVisible="{Binding IsFastSpeed}" />
-                                        <local:SymbolIcon Classes="icon accent" IconKey="UltrafastIcon" Width="13" Height="13" IsVisible="{Binding IsUltrafastSpeed}" />
-                                    </Panel>
-                                    <local:SymbolIcon Grid.Column="3" Classes="icon" IconKey="DownIcon" Width="8" Height="4" />
-                                </Grid>
-                            </Button>
+                        <Button Grid.Column="2" x:Name="ModelPickerButton" Classes="ghost" MinHeight="27" Padding="8,3,7,3"
+                                CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Center" ClickMode="Press"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                                Background="{DynamicResource ComposerControlBrush}" Command="{Binding ToggleModelPickerCommand}"
+                                ToolTip.Tip="{local:UiString '选择模型与推理强度'}" AutomationProperties.Name="{local:UiString '选择模型与推理强度'}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                                <local:ProviderLogo Driver="{Binding SelectedProvider?.Driver}" Width="15" Height="15" />
+                                <TextBlock Grid.Column="1" Text="{Binding ActiveModelTriggerLabel}" FontSize="12"
+                                           FontWeight="Medium" TextWrapping="Wrap" />
+                                <Panel Grid.Column="2" VerticalAlignment="Center">
+                                    <local:SymbolIcon Classes="icon xs accent" IconKey="BoltIcon" IsVisible="{Binding IsFastSpeed}" />
+                                    <local:SymbolIcon Classes="icon accent" IconKey="UltrafastIcon" Width="13" Height="13" IsVisible="{Binding IsUltrafastSpeed}" />
+                                </Panel>
+                                <local:SymbolIcon Grid.Column="3" Classes="icon" IconKey="DownIcon" Width="8" Height="4" />
+                            </Grid>
+                        </Button>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
                             <Button Classes="ghost" Classes.selected="{Binding ShowPermissionsChip}" Content="{Binding ActiveRuntimeModeLabel}"
                                     IsVisible="{Binding ShowPermissionsChip}" Command="{Binding ToggleModelPickerCommand}"
                                     ToolTip.Tip="{local:UiString '当前会话权限与默认设置不同'}" />
                             <Button Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
                                     ToolTip.Tip="{local:UiString '语音输入'}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
-                            <Button Classes="ghost tool circleAction steer" Command="{Binding SteerCommand}" IsVisible="{Binding CanSteer}"
-                                    ToolTip.Tip="{local:UiString '发送到当前运行中的会话'}" AutomationProperties.Name="{local:UiString '发送到当前运行中的会话'}">
-                                <local:SymbolIcon Classes="icon" IconKey="ListIcon" Width="12" Height="12" />
-                            </Button>
-                            <Button Classes="ghost tool circleAction stop" Margin="6,0,0,0" IsVisible="{Binding IsActiveThreadRunning}" Command="{Binding StopPreviewTurnCommand}"
-                                    ToolTip.Tip="{local:UiString '停止生成'}" AutomationProperties.Name="{local:UiString '停止生成'}">
-                                <Rectangle Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="#FFFFFF" />
-                            </Button>
-                            <Button Classes="primary tool" Width="32" Height="32" CornerRadius="16"
-                                    Background="{DynamicResource ComposerSendBrush}" Margin="6,0,0,0"
-                                    Command="{Binding SendPromptCommand}" ToolTip.Tip="{local:UiString '发送'}" AutomationProperties.Name="{local:UiString '发送'}">
-                                <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="13" Height="13"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      Stroke="{DynamicResource AccentForegroundBrush}" />
-                            </Button>
+                            <Panel Width="32" Height="32" Margin="6,0,0,0">
+                                <Button Classes="ghost tool circleAction stop" IsVisible="{Binding IsActiveThreadRunning}" Command="{Binding StopPreviewTurnCommand}"
+                                        ToolTip.Tip="{local:UiString '停止生成'}" AutomationProperties.Name="{local:UiString '停止生成'}">
+                                    <Rectangle Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="#FFFFFF" />
+                                </Button>
+                                <Button Classes="primary tool circleAction" IsVisible="{Binding !IsActiveThreadRunning}"
+                                        Background="{DynamicResource ComposerSendBrush}" Command="{Binding SendPromptCommand}"
+                                        ToolTip.Tip="{local:UiString '发送'}" AutomationProperties.Name="{local:UiString '发送'}">
+                                    <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="13" Height="13"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Stroke="{DynamicResource AccentForegroundBrush}" />
+                                </Button>
+                            </Panel>
                         </StackPanel>
                     </Grid>
                 </StackPanel>
@@ -239,7 +232,8 @@
             </Grid>
           </Border>
         </Popup>
-        <Popup x:Name="ModelPopup" ShouldUseOverlayLayer="True" PlacementTarget="{Binding #ModelPickerButton}" Placement="Top"
+        <Popup x:Name="ModelPopup" local:DropdownMotion.AnimateOpen="True" local:DropdownMotion.OpenStartOpacity="0.3" ShouldUseOverlayLayer="True"
+               PlacementTarget="{Binding #ComposerToolbar}" Placement="Top"
                PlacementConstraintAdjustment="SlideX,SlideY"
                VerticalOffset="-7" IsOpen="{Binding IsModelPickerOpen, Mode=TwoWay}" IsLightDismissEnabled="True" Opened="OpenModelPopup">
             <views:ProviderModelPicker x:Name="ModelPicker" />

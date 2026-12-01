@@ -18,10 +18,11 @@ public sealed class FindTextBlock : SelectableTextBlock
     private int[]? _offsets;
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
+    private MenuItem? _copyMenuItem;
 
     static FindTextBlock() => AffectsRender<FindTextBlock>(FindQueryProperty);
 
-    public FindTextBlock() => ContextRequested += ShowCopyMenu;
+    public FindTextBlock() => ContextRequested += ShowTextMenu;
 
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
@@ -88,6 +89,23 @@ public sealed class FindTextBlock : SelectableTextBlock
         _dragStart = isLeft && e.ClickCount == 1 && e.Pointer.Type == PointerType.Mouse ? SelectionStart : null;
     }
 
+    internal void BeginSelectionFromGap(PointerPressedEventArgs e)
+    {
+        Focus(NavigationMethod.Pointer);
+        OnPointerPressed(e);
+    }
+
+    internal static void DismissSelectionOnBackgroundPress(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is FindTextBlock || sender is not Control surface ||
+            e.GetCurrentPoint(surface).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+            TopLevel.GetTopLevel(surface)?.FocusManager?.GetFocusedElement() is not FindTextBlock focused)
+            return;
+
+        focused.SelectionOwner?.ClearBlockSelection();
+        focused.ClearSelection();
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (_dragStart is { } start && e.Pointer.Captured == this && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
@@ -102,8 +120,8 @@ public sealed class FindTextBlock : SelectableTextBlock
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         _dragStart = null;
-        // Keep the cross-block range when opening the context menu in a different paragraph.
-        if (e.InitialPressMouseButton == MouseButton.Right && SelectionOwner?.HasBlockSelection == true && e.Pointer.Captured == this)
+        // Right-click opens the text menu without moving the selection.
+        if (e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
             e.Pointer.Capture(null);
         base.OnPointerReleased(e);
     }
@@ -128,29 +146,60 @@ public sealed class FindTextBlock : SelectableTextBlock
             CopySelection();
             e.Handled = true;
         }
-        else if (SelectionOwner is { } owner && shortcuts?.SelectAll.Any(gesture => gesture.Matches(e)) == true)
+        else if (shortcuts?.SelectAll.Any(gesture => gesture.Matches(e)) == true)
         {
-            owner.SelectAllBlocks();
+            SelectMessageText();
             e.Handled = true;
         }
         else
             base.OnKeyDown(e);
     }
 
-    private void ShowCopyMenu(object? sender, ContextRequestedEventArgs e)
+    private void ShowTextMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (e.Source != this) return;
-        e.Handled = true;
-        if (!CanCopy && SelectionOwner?.HasBlockSelection != true) return;
+        if (e.Source != this || TextLength == 0) return;
         if (ContextMenu is null)
         {
-            var copy = new MenuItem { InputGesture = TextBox.CopyGesture };
-            copy[!MenuItem.HeaderProperty] = new DynamicResourceExtension("ui:复制");
-            copy.Click += (_, _) => CopySelection();
-            ContextMenu = new ContextMenu { Items = { copy } };
+            var selectAllGesture = Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll.FirstOrDefault();
+            var selectAll = TextMenuItem("全选", selectAllGesture);
+            selectAll.Click += (_, _) => SelectMessageText();
+            _copyMenuItem = TextMenuItem("复制", TextBox.CopyGesture);
+            _copyMenuItem.Click += (_, _) => CopySelection();
+            ContextMenu = new ContextMenu
+            {
+                Items =
+                {
+                    TextMenuItem("剪切", TextBox.CutGesture, isEnabled: false),
+                    _copyMenuItem,
+                    TextMenuItem("粘贴", TextBox.PasteGesture, isEnabled: false),
+                    selectAll
+                }
+            };
         }
+
+        // Restore focus to the message when the menu closes so Copy works after Select All.
+        if (SelectionOwner?.IsKeyboardFocusWithin != true && !IsFocused)
+            Focus(NavigationMethod.Pointer);
+        if (_copyMenuItem is not null)
+            _copyMenuItem.IsEnabled = CanCopy || SelectionOwner?.CanCopyBlockSelection == true;
         ContextMenu.Placement = e.TryGetPosition(this, out _) ? PlacementMode.Pointer : PlacementMode.Bottom;
         ContextMenu.Open(this);
+        e.Handled = true;
+    }
+
+    private static MenuItem TextMenuItem(string label, KeyGesture? gesture, bool isEnabled = true)
+    {
+        var item = new MenuItem { InputGesture = gesture, IsEnabled = isEnabled };
+        item[!MenuItem.HeaderProperty] = new DynamicResourceExtension("ui:" + label);
+        return item;
+    }
+
+    private void SelectMessageText()
+    {
+        if (SelectionOwner is { } owner)
+            owner.SelectAllBlocks();
+        else
+            SelectAll();
     }
 
     private async void CopySelection()
@@ -180,6 +229,13 @@ public sealed class FindTextBlock : SelectableTextBlock
                 foreach (var rect in TextLayout.HitTestTextRange(offset, query.Length))
                     context.FillRectangle(brush, new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height));
         }
-        base.RenderTextLayout(context, origin);
+        // Draw the selection behind the text with rounded corners while retaining Avalonia's text layout.
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        var length = Math.Abs(SelectionEnd - SelectionStart);
+        if (length > 0 && SelectionBrush is { } selectionBrush)
+            foreach (var rect in TextLayout.HitTestTextRange(start, length))
+                context.FillRectangle(selectionBrush, rect.Translate(new Vector(origin.X, origin.Y)), cornerRadius: 2);
+
+        TextLayout.Draw(context, origin);
     }
 }

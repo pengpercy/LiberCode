@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -124,7 +125,10 @@ public sealed partial class MainWindowViewModel
     private bool _hasPickerModels;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPickerProviders))]
     private string _modelSearch = "";
+
+    public bool ShowPickerProviders => string.IsNullOrWhiteSpace(ModelSearch);
 
     [ObservableProperty]
     private PickerProvider? _browsingProvider;
@@ -175,6 +179,8 @@ public sealed partial class MainWindowViewModel
             ?? Providers.FirstOrDefault(item => item.Models.Count > 0);
         if (provider?.Models.FirstOrDefault() is { } model)
             SetModel(provider, model, model.DefaultEffort);
+        else
+            RefreshPicker();
         _ = Settings.RefreshProviderStatusesAsync();
         PermissionDescription = ActiveRuntimeModeDescription;
         Settings.PropertyChanged += (_, args) =>
@@ -183,8 +189,9 @@ public sealed partial class MainWindowViewModel
                 OnPropertyChanged(nameof(ShowPermissionsChip));
             if (args.PropertyName == nameof(SettingsViewModel.ShowEffort))
                 OnPropertyChanged(nameof(ActiveModelTriggerLabel));
-            if (args.PropertyName == nameof(SettingsViewModel.IsRefreshingProviderStatuses) && IsModelPickerOpen)
-                RefreshPicker();
+            if (args.PropertyName == nameof(SettingsViewModel.IsRefreshingProviderStatuses) &&
+                ShowPickerProviders && BrowsingProvider?.Provider is { Models.Count: 0 } emptyProvider)
+                PickerEmptyMessage = Settings.PickerStatus(emptyProvider.InstanceId);
         };
     }
 
@@ -216,15 +223,23 @@ public sealed partial class MainWindowViewModel
     {
         if (value)
         {
-            _pickerProviderId = null;
-            if (ModelSearch.Length > 0) ModelSearch = "";
-            else RefreshPicker();
-            if (!IsStaticPreview && !Settings.IsRefreshingProviderStatuses && Providers.Any(provider => provider.Models.Count == 0))
-                _ = Settings.RefreshProviderStatusesAsync();
+            if (!IsStaticPreview && Providers.Any(provider => provider.Models.Count == 0))
+            {
+                // Let the popup lay out and start animating before probing incomplete provider catalogs.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (IsModelPickerOpen && !Settings.IsRefreshingProviderStatuses && Providers.Any(provider => provider.Models.Count == 0))
+                        _ = Settings.RefreshProviderStatusesAsync();
+                }, DispatcherPriority.Background);
+            }
         }
         else
         {
             IsPermissionsPopoverOpen = false;
+            var wasBrowsing = _pickerProviderId is not null;
+            _pickerProviderId = null;
+            if (ModelSearch.Length > 0) ModelSearch = "";
+            else if (wasBrowsing) RefreshPicker();
         }
     }
 
@@ -509,7 +524,6 @@ public sealed partial class MainWindowViewModel
         ClearComposer();
     }
 
-    [RelayCommand]
     private void Steer()
     {
         if (ComposerImportInProgress()) return;

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using LiberCode.Controls;
 using LiberCode.ViewModels;
 using Avalonia.Controls;
 
@@ -19,6 +20,7 @@ public partial class RightPanelTabs : UserControl
     public RightPanelTabs()
     {
         InitializeComponent();
+        SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
             if (_workspace is not null)

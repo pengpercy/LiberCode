@@ -87,6 +87,7 @@ public partial class MessagesTimeline : UserControl
         DataContextChanged += (_, _) => SetWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) => UpdateMinimapHeight();
         MessageScroll.SizeChanged += (_, _) => UpdateMinimapHeight();
+        MessageScroll.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         Minimap.TurnSelected += SelectMinimapTurn;
         ThreadFindField.AddHandler(KeyDownEvent, HandleFindKeys, RoutingStrategies.Tunnel);
     }

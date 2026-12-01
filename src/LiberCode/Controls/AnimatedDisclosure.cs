@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using LiberCode.Helpers;
 
@@ -12,11 +13,16 @@ public sealed class AnimatedDisclosure : Decorator
     public static readonly StyledProperty<bool> IsExpandedProperty =
         AvaloniaProperty.Register<AnimatedDisclosure, bool>(nameof(IsExpanded));
 
+    public static readonly StyledProperty<Orientation> OrientationProperty =
+        AvaloniaProperty.Register<AnimatedDisclosure, Orientation>(nameof(Orientation), Orientation.Vertical);
+
     private const double DurationMilliseconds = 200;
     private double _progress;
     private double _startProgress;
     private long _started;
     private bool _framePending;
+
+    static AnimatedDisclosure() => AffectsMeasure<AnimatedDisclosure>(OrientationProperty);
 
     public AnimatedDisclosure()
     {
@@ -28,6 +34,12 @@ public sealed class AnimatedDisclosure : Decorator
     {
         get => GetValue(IsExpandedProperty);
         set => SetValue(IsExpandedProperty, value);
+    }
+
+    public Orientation Orientation
+    {
+        get => GetValue(OrientationProperty);
+        set => SetValue(OrientationProperty, value);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -47,7 +59,7 @@ public sealed class AnimatedDisclosure : Decorator
             return;
         }
 
-        // Start at the current height so another click can reverse a transition in place.
+        // Start at the current size so a new toggle can reverse the transition in place.
         _startProgress = _progress;
         _started = Stopwatch.GetTimestamp();
         IsVisible = true;
@@ -65,6 +77,12 @@ public sealed class AnimatedDisclosure : Decorator
     protected override Size MeasureOverride(Size availableSize)
     {
         // Clip full-size content so text wrapping, nested lists, and scroll offsets stay stable.
+        if (Orientation == Orientation.Horizontal)
+        {
+            var content = base.MeasureOverride(new Size(double.PositiveInfinity, availableSize.Height));
+            return new Size(content.Width * _progress, content.Height);
+        }
+
         var natural = base.MeasureOverride(new Size(availableSize.Width, double.PositiveInfinity));
         return new Size(natural.Width, natural.Height * _progress);
     }
@@ -72,7 +90,12 @@ public sealed class AnimatedDisclosure : Decorator
     protected override Size ArrangeOverride(Size finalSize)
     {
         if (Child is { } child)
-            child.Arrange(new Rect(0, 0, finalSize.Width, child.DesiredSize.Height));
+        {
+            var bounds = Orientation == Orientation.Horizontal
+                ? new Rect(finalSize.Width - child.DesiredSize.Width, 0, child.DesiredSize.Width, finalSize.Height)
+                : new Rect(0, 0, finalSize.Width, child.DesiredSize.Height);
+            child.Arrange(bounds);
+        }
         return finalSize;
     }
 

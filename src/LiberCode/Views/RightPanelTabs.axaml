@@ -450,7 +450,7 @@
             </Grid>
 
             <!-- Side chat: 14 px title, parent bubble, composer card with 29×27 send. -->
-            <Grid Grid.Row="1" IsVisible="{Binding IsSideThreadTab}" RowDefinitions="Auto,Auto,*,Auto" Margin="12,14,12,12">
+            <Grid x:Name="SideChat" Grid.Row="1" IsVisible="{Binding IsSideThreadTab}" RowDefinitions="Auto,Auto,*,Auto" Margin="12,14,12,12">
                 <StackPanel Spacing="4">
                     <TextBlock Text="{local:UiString '侧聊'}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <Button Classes="soft" HorizontalAlignment="Left" IsVisible="{Binding CanOpenPreviewSideThread}"

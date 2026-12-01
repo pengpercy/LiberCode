@@ -14,13 +14,16 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         ? Detail.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim().Trim('*', '#', ' ') ?? UiText.T(Item.Title)
         : UiText.T(Item.Title);
     public string Timestamp => TimelineWorkText.Timestamp(Item.Timestamp);
-    public string Icon => Item.Kind switch
+    public string Icon => IconFor(Item.Kind);
+
+    internal static string IconFor(ActivityKind kind) => kind switch
     {
-        ActivityKind.Command => "TerminalIcon",
-        ActivityKind.Reasoning => "ChatIcon",
-        ActivityKind.FileEdit => "PenIcon",
-        ActivityKind.ReadOrSearch or ActivityKind.Search => "SearchIcon",
-        _ => "ListIcon"
+        ActivityKind.Reasoning => "WorkBrainIcon",
+        ActivityKind.ReadOrSearch => "WorkEyeIcon",
+        ActivityKind.FileEdit => "WorkSquarePenIcon",
+        ActivityKind.Command => "WorkTerminalIcon",
+        ActivityKind.Search => "WorkSearchIcon",
+        _ => "WorkWrenchIcon"
     };
     internal bool IsStandalone { get; set; }
     public string RowLabel => IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
