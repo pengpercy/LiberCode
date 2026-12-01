@@ -1,0 +1,160 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views"
+             x:Class="LiberCode.Views.TurnWorkLogView" x:DataType="vm:ChatTurnViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.workTime">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Button.workRow:pointerover TextBlock.workTime, Button.workRow:focus-visible TextBlock.workTime,
+                         Grid.progressRow:pointerover TextBlock.workTime">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.workRow">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="4,3" />
+        </Style>
+        <Style Selector="Button#TurnWorkHeader:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.workRow.workStep">
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+    <UserControl.Resources>
+        <DataTemplate x:Key="WorkActivityTemplate" x:DataType="vm:TurnActivityViewModel">
+            <StackPanel>
+                <Button Classes="ghost row workRow workStep" AutomationProperties.Name="{Binding RowLabel}" Command="{Binding ToggleExpandCommand}">
+                    <Grid ColumnDefinitions="16,Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13" />
+                        <Panel Grid.Column="1" Width="10">
+                            <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsExpanded}" />
+                            <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
+                        </Panel>
+                        <TextBlock Grid.Column="2" Text="{Binding RowLabel}" Classes="muted" FontSize="13" VerticalAlignment="Center"
+                                   TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="{Binding Added}" Classes="mono" IsVisible="{Binding HasDiff}"
+                                   FontSize="10" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="4" Text="{Binding Removed}" Classes="mono" IsVisible="{Binding HasDiff}"
+                                   FontSize="10" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="5" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+                <local:AnimatedDisclosure IsExpanded="{Binding IsExpanded}">
+                    <ContentControl Content="{Binding DetailPresentation}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="vm:TurnActivityViewModel">
+                                <Border CornerRadius="6" Padding="10,6" Background="Transparent"
+                                        Margin="14,2,0,2">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="section" Text="{local:UiString '思考摘要'}" IsVisible="{Binding IsReasoning}"
+                                                   Foreground="{DynamicResource PurpleBrush}" />
+                                        <local:FindTextBlock Classes="mono" Text="{Binding Item.Title}" IsVisible="{Binding IsCommand}"
+                                                             FontSize="11" TextWrapping="Wrap" />
+                                        <local:InlineFileChip File="{Binding File}" IsVisible="{Binding HasFile}" HorizontalAlignment="Left" />
+                                        <ItemsControl ItemsSource="{Binding Item.ChangedFiles}" IsVisible="{Binding IsEdit}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <local:FindTextBlock Classes="mono" Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <local:MarkdownBody SourceText="{Binding Detail}" />
+                                        <Button Classes="soft" Content="{local:UiString '打开差异'}" HorizontalAlignment="Right" IsVisible="{Binding HasFile}"
+                                                Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
+                                                CommandParameter="{Binding File}" />
+                                        <StackPanel IsVisible="{Binding HasCommandOutput}" Spacing="4">
+                                            <Button Classes="ghost row" Command="{Binding ToggleOutputCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <Panel>
+                                                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsOutputExpanded}" />
+                                                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsOutputExpanded}" />
+                                                    </Panel>
+                                                    <TextBlock Classes="muted" Text="{local:UiString '终端输出'}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <local:AnimatedDisclosure IsExpanded="{Binding IsOutputExpanded}">
+                                                <Border Background="{DynamicResource TerminalBackgroundBrush}" CornerRadius="6"
+                                                        Padding="10,8">
+                                                    <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
+                                                        <local:FindTextBlock Classes="mono" Text="{Binding Item.CommandOutput}" FontSize="11.5" />
+                                                    </ScrollViewer>
+                                                </Border>
+                                            </local:AnimatedDisclosure>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </local:AnimatedDisclosure>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <StackPanel Spacing="4">
+        <StackPanel IsVisible="{Binding ShowWorkHeader}">
+            <Button x:Name="TurnWorkHeader" Classes="ghost row workRow" Command="{Binding ToggleWorkCommand}" Cursor="Hand"
+                    AutomationProperties.Name="{Binding WorkedDuration}">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
+                    <TextBlock Text="{Binding WorkedDuration}" Classes="muted" FontSize="13" />
+                    <Panel Grid.Column="1" Width="12">
+                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkExpanded}" />
+                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkExpanded}" />
+                    </Panel>
+                    <TextBlock Grid.Column="3" Text="{Binding WorkTimestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+            <Border Classes="rule" Margin="0,6,0,0" />
+        </StackPanel>
+        <TextBlock Text="{local:UiString '正在处理…'}" Classes="muted" IsVisible="{Binding IsLive}" FontSize="12" />
+        <local:AnimatedDisclosure IsExpanded="{Binding ShowWorkDetails}">
+            <ItemsControl ItemsSource="{Binding PresentedWorkRows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.DataTemplates>
+                    <DataTemplate x:DataType="vm:TurnProgressViewModel" DataType="vm:TurnProgressViewModel">
+                        <Grid Classes="progressRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,4,4,4">
+                            <local:MarkdownBody Turn="{Binding Turn}" SourceText="{Binding Markdown}" FontSize="14"
+                                                FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" />
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:DataType="vm:TurnActivityViewModel" DataType="vm:TurnActivityViewModel">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WorkActivityTemplate}" />
+                    </DataTemplate>
+                    <DataTemplate x:DataType="vm:TurnActivityGroupViewModel" DataType="vm:TurnActivityGroupViewModel">
+                        <StackPanel Spacing="3">
+                            <Button Classes="ghost row workRow" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding Label}">
+                                <Grid ColumnDefinitions="16,Auto,*,Auto" ColumnSpacing="6">
+                                    <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13" />
+                                    <Panel Grid.Column="1" Width="10">
+                                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsExpanded}" />
+                                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
+                                    </Panel>
+                                    <TextBlock Grid.Column="2" Text="{Binding Label}" Classes="muted" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                            <local:AnimatedDisclosure IsExpanded="{Binding IsExpanded}">
+                                <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1,0,0,0" Margin="8,0,0,0" Padding="8,0,0,0">
+                                    <local:WorkGroupScrollViewer MaxHeight="288" ClipToBounds="True" Focusable="True"
+                                                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                                 AllowAutoHide="False" AutomationProperties.Name="{local:UiString '活动步骤'}">
+                                        <ItemsControl ItemsSource="{Binding PresentedEntries}" ItemTemplate="{StaticResource WorkActivityTemplate}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.6" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </local:WorkGroupScrollViewer>
+                                </Border>
+                            </local:AnimatedDisclosure>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.DataTemplates>
+            </ItemsControl>
+        </local:AnimatedDisclosure>
+    </StackPanel>
+</UserControl>

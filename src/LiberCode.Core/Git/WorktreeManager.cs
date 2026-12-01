@@ -65,6 +65,7 @@ public sealed class WorktreeManager
         IReadOnlyList<string> args,
         CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var psi = new ProcessStartInfo("git")
         {
             WorkingDirectory = workingDirectory,
@@ -81,6 +82,15 @@ public sealed class WorktreeManager
         if (process is null)
             return (-1, string.Empty, "Failed to start git process.");
 
+        using var stop = ct.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        });
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = process.StandardError.ReadToEndAsync(ct);
         await process.WaitForExitAsync(ct);

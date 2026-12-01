@@ -36,7 +36,15 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
         ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var psi = new ProcessStartInfo(_executable)
+        if (Kind == ProviderDriverKind.Cursor && request.Configuration?.LoginMethod == "sdk")
+        {
+            await foreach (var item in ProviderSetup.ExecuteCursorSdkTurnAsync(request, cancellationToken))
+                yield return item;
+            yield break;
+        }
+        if (Kind is not (ProviderDriverKind.Pi or ProviderDriverKind.OpenCode) && request.Attachments is { Count: > 0 } files)
+            request = request with { Prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files) };
+        var psi = new ProcessStartInfo(request.Launch?.Executable ?? _executable)
         {
             WorkingDirectory = request.WorkingDirectory,
             UseShellExecute = false,
@@ -45,6 +53,7 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+        request.Launch?.Apply(psi);
         foreach (var arg in _argBuilder(request))
             psi.ArgumentList.Add(arg);
 
@@ -52,7 +61,7 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
         string? startError = null;
         try
         {
-            proc = Process.Start(psi);
+            proc = Process.Start(ProviderSetup.WrapRemote(psi, request.Launch));
         }
         catch (Exception ex)
         {
@@ -67,6 +76,8 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
 
         using (proc)
         {
+            using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
+            var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
             while (await proc.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
             {
                 if (!string.IsNullOrWhiteSpace(line))
@@ -74,7 +85,10 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
             }
 
             await proc.WaitForExitAsync(cancellationToken);
-            yield return new ProviderStreamEvent(ProviderStreamEventKind.Completed, string.Empty);
+            await stderr;
+            yield return proc.ExitCode == 0
+                ? new ProviderStreamEvent(ProviderStreamEventKind.Completed, string.Empty)
+                : new ProviderStreamEvent(ProviderStreamEventKind.Error, $"CLI 退出码 {proc.ExitCode}。");
         }
     }
 }

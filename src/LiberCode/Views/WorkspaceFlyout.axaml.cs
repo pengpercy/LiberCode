@@ -1,9 +1,7 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -11,13 +9,6 @@ namespace LiberCode.Views;
 public partial class WorkspaceFlyout : UserControl
 {
     public WorkspaceFlyout() => InitializeComponent();
-
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-        if (change.Property == IsVisibleProperty && IsVisible && DataContext is MainWindowViewModel { IsSearchOpen: true })
-            Dispatcher.UIThread.Post(() => SearchField.Focus());
-    }
 
     private void DismissOverlay(object? sender, PointerPressedEventArgs args)
     {

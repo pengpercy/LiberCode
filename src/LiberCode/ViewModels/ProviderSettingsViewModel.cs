@@ -1,0 +1,460 @@
+using System.ComponentModel;
+using System.Data.Common;
+using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed record ProviderLoginOption(string Id, string Label);
+
+public sealed partial class SettingsViewModel
+{
+    private readonly ProviderSetup _providerSetup;
+    private readonly ProviderSecrets _providerSecrets;
+    private CancellationTokenSource? _providerCheck;
+    private CancellationTokenSource? _providerRefresh;
+    private ProviderDetection? _draftDetection;
+    private string _providerCredentialProfileId = "";
+    private bool _loadingProvider;
+
+    [ObservableProperty] private bool _isNewProvider;
+    [ObservableProperty] private bool _isDetectingProvider;
+    [ObservableProperty] private string _providerHome = "";
+    [ObservableProperty] private string _providerArguments = "";
+    [ObservableProperty] private string _providerServer = "";
+    [ObservableProperty] private string _providerSecret = "";
+    [ObservableProperty] private string _providerProject = "";
+    [ObservableProperty] private string _providerRegion = "";
+    [ObservableProperty] private string _providerRegistryId = "";
+    [ObservableProperty] private string _providerAuthMethodId = "";
+    [ObservableProperty] private string _providerCustomModels = "";
+    [ObservableProperty] private ProviderLoginOption? _providerLoginOption;
+
+    internal bool IsRefreshingProviderStatuses => _providerRefresh is not null;
+
+    internal string PickerStatus(string instanceId)
+    {
+        var provider = _allProviders.FirstOrDefault(row => row.Instance.InstanceId == instanceId);
+        if (IsRefreshingProviderStatuses && provider?.Health is null)
+            return UiText.T("正在检测安装和登录状态…");
+        return provider?.Health is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
+            ? UiText.T("提供方未返回可用模型") : provider?.StatusText ?? UiText.T("未检测");
+    }
+
+    internal void OpenProviderSettings(string? instanceId)
+    {
+        OpenPage("Providers");
+        if (instanceId is not null)
+            OpenProviderInstance(_allProviders.FirstOrDefault(row => row.Instance.InstanceId == instanceId));
+    }
+
+    private ProviderDriverKind Driver => SelectedProvider?.Instance.Driver ?? ProviderDriverKind.Codex;
+    public string ProviderDefaultExecutable => ProviderSetup.DefaultExecutable(Driver);
+    public string ProviderTitle => IsNewProvider ? UiText.T("配置提供方") : UiText.T("提供方实例");
+    public string ProviderSaveLabel => UiText.T(IsNewProvider ? "添加提供方" : "保存");
+    public bool ShowProviderHome => !IsManagedCodex && Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude;
+    public string ProviderHomeLabel => Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
+    public bool ShowProviderServer => !IsRemoteProvider && (Driver is ProviderDriverKind.OpenCode || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key");
+    public bool ShowProviderRegistryId => Driver == ProviderDriverKind.AcpRegistry;
+    public bool ShowProviderCloud => !IsRemoteProvider && Driver == ProviderDriverKind.Antigravity && ProviderLoginOption?.Id is "oauth-business" or "agent-platform";
+    public bool ShowProviderSecret => !IsRemoteProvider && (Driver is ProviderDriverKind.Cursor or ProviderDriverKind.Grok or ProviderDriverKind.Kiro
+        || Driver == ProviderDriverKind.OpenCode && !string.IsNullOrWhiteSpace(ProviderServer)
+        || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key"
+        || Driver == ProviderDriverKind.Antigravity && ProviderLoginOption?.Id is "gemini-api-key" or "agent-platform");
+    public string ProviderSecretLabel => UiText.T(Driver == ProviderDriverKind.OpenCode ? "服务器密码" : "API 密钥");
+    public bool HasLoginOptions => LoginOptions.Count > 0;
+    public IReadOnlyList<ProviderLoginOption> LoginOptions { get; private set; } = [];
+
+    private IReadOnlyList<ProviderLoginOption> BuildLoginOptions() => Driver switch
+    {
+        ProviderDriverKind.Codex => [Option("managed", "连接 ChatGPT（独立账号目录）"), Option("browser", "使用现有 Codex 目录"), Option("device", "使用设备代码登录")],
+        ProviderDriverKind.Claude => [Option("subscription", "Claude 订阅"), Option("console", "Anthropic Console"), Option("api-key", "API 密钥")],
+        ProviderDriverKind.Cursor => [Option("sdk", "Cursor SDK"), Option("cli", "现有 Cursor CLI")],
+        ProviderDriverKind.Antigravity => [Option("oauth-personal", "Google 账号"), Option("oauth-business", "Gemini Enterprise"),
+            Option("gemini-api-key", "Gemini API 密钥"), Option("agent-platform", "Agent Platform (Vertex AI)")],
+        _ => []
+    };
+    public bool CanOpenProviderGuide => ProviderSetup.SetupUrl(Driver) is not null;
+    private ProviderAuthMethod? AcpAuth => _draftDetection?.AuthMethods?.FirstOrDefault(method =>
+        string.IsNullOrWhiteSpace(ProviderAuthMethodId) || method.Id == ProviderAuthMethodId.Trim());
+    public bool CanSignInToProvider => _draftDetection?.Instance.IsAvailable == true
+        && (Driver != ProviderDriverKind.AcpRegistry || AcpAuth is { Type: "terminal" or "agent" or "" })
+        && !(Driver == ProviderDriverKind.OpenCode && ShowProviderSecret)
+        && !(ShowProviderSecret && (Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity || ProviderSecret.Length > 0));
+    public bool HasProviderFeedback => ProviderFeedback.Length > 0;
+    public string ProviderSetupHint => UiText.T(Driver switch
+    {
+        ProviderDriverKind.Cursor when IsCursorSdk => "使用 Cursor 账户登录，或输入 Cursor API 密钥。",
+        ProviderDriverKind.Pi => "打开 Pi 后输入 /login，或按模型提供方要求配置 API 密钥。",
+        ProviderDriverKind.OpenCode => "留空使用本地 OpenCode；连接已有服务器时填写地址和可选密码。模型账号在 OpenCode 中配置。",
+        ProviderDriverKind.AcpRegistry => "从注册表选择并安装智能体，或填写已安装的本地命令。",
+        ProviderDriverKind.Codex when IsManagedCodex => "浏览器授权后，此实例会使用独立的 Codex 账号目录。",
+        ProviderDriverKind.Codex => "使用 Codex 登录，或在 CODEX_HOME 中配置模型提供方及其凭据。",
+        ProviderDriverKind.Muse => "在终端运行 Muse 登录，然后回到这里重新检测。",
+        _ => "留空使用自动检测路径。可以先保存，安装或登录后再检测。"
+    });
+
+    private static ProviderLoginOption Option(string id, string label) => new(id, UiText.T(label));
+
+    [RelayCommand]
+    private void OpenAddProvider()
+    {
+        CloseOverlays();
+        IsAddProviderOpen = true;
+    }
+
+    [RelayCommand]
+    private void ChooseProvider(SettingsProvider? provider) => OpenProviderForm(provider, isNew: true);
+
+    [RelayCommand]
+    private void OpenProviderInstance(SettingsProvider? provider) => OpenProviderForm(provider, isNew: false);
+
+    private void OpenProviderForm(SettingsProvider? provider, bool isNew)
+    {
+        if (provider is null) return;
+        CloseOverlays();
+        _loadingProvider = true;
+        IsNewProvider = isNew;
+        var instance = provider.Instance;
+        if (isNew && _allProviders.Any(item => item.Instance.InstanceId == instance.InstanceId))
+        {
+            var suffix = 2;
+            while (_allProviders.Any(item => item.Instance.InstanceId == $"{instance.InstanceId}-{suffix}")) suffix++;
+            instance = instance with { InstanceId = $"{instance.InstanceId}-{suffix}", DisplayName = $"{instance.DisplayName} {suffix}" };
+        }
+        SelectedProvider = provider with { Instance = instance };
+        var config = instance.Configuration ?? new();
+        _providerCredentialProfileId = isNew ? Guid.NewGuid().ToString("N") : config.CredentialProfileId;
+        ReadProviderDevice(config, isNew);
+        ProviderPath = config.BinaryPath;
+        ProviderDisplayName = instance.DisplayName;
+        ProviderHome = config.HomePath;
+        ProviderArguments = config.LaunchArguments;
+        ProviderServer = config.ServerUrl;
+        ProviderProject = config.CloudProject;
+        ProviderRegion = config.CloudRegion;
+        ReadRegistryConfiguration(config, isNew);
+        ProviderAuthMethodId = Driver == ProviderDriverKind.AcpRegistry ? config.LoginMethod : "";
+        ProviderCustomModels = config.CustomModels;
+        LoginOptions = BuildLoginOptions();
+        OnPropertyChanged(nameof(LoginOptions));
+        var loginMethod = Driver switch
+        {
+            ProviderDriverKind.Cursor when IsRemoteProvider || !isNew && config.LoginMethod.Length == 0 => "cli",
+            ProviderDriverKind.Codex when IsRemoteProvider || !isNew && config.LoginMethod.Length == 0 => "browser",
+            _ => config.LoginMethod
+        };
+        ProviderLoginOption = LoginOptions.FirstOrDefault(option => option.Id == loginMethod) ?? LoginOptions.FirstOrDefault();
+        ProviderFeedback = "";
+        try { ProviderSecret = isNew ? "" : _providerSecrets.Read(instance.InstanceId); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ProviderFeedback = UiText.T("无法读取提供方凭据。");
+        }
+        _loadingProvider = false;
+        NotifyProviderFields();
+        IsProviderInstanceOpen = true;
+        if (ShowRegistryBrowser && _registryAgents.Count == 0) RefreshAcpRegistryCommand.Execute(null);
+        if (!ShowRegistryBrowser || _registryVersion.Length > 0) _ = DetectProviderAsync();
+    }
+
+    private ProviderInstanceInfo ReadProviderDraft(ProviderInstanceInfo source) => source with
+    {
+        DisplayName = string.IsNullOrWhiteSpace(ProviderDisplayName) ? source.DisplayName : ProviderDisplayName.Trim(),
+        Configuration = new ProviderConfiguration(ShowLocalProviderExecutable ? ProviderPath.Trim() : "", ProviderHome.Trim(), ProviderArguments.Trim(),
+            Driver == ProviderDriverKind.AcpRegistry ? ProviderAuthMethodId.Trim() : ProviderLoginOption?.Id ?? "", ShowProviderServer ? ProviderServer.Trim() : "", ProviderProject.Trim(), ProviderRegion.Trim(),
+            ShowRegistryBrowser ? ProviderRegistryId.Trim() : "", ProviderCustomModels.Trim(),
+            ShowRegistryBrowser ? _registryVersion : "", ShowRegistryBrowser ? _registryDistribution : "",
+            SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId)
+    };
+
+    partial void OnProviderPathChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderHomeChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderArgumentsChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderSecretChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderProjectChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderRegionChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderRegistryIdChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderAuthMethodIdChanged(string value) => OnPropertyChanged(nameof(CanSignInToProvider));
+    partial void OnProviderCustomModelsChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderServerChanged(string value) { InvalidateProviderCheck(); NotifyProviderFields(); }
+    partial void OnProviderLoginOptionChanged(ProviderLoginOption? value)
+    {
+        if (!_loadingProvider)
+        {
+            SignInToProviderCancelCommand.Execute(null);
+            ProviderAuthorizationUrl = null;
+        }
+        InvalidateProviderCheck();
+        NotifyProviderFields();
+    }
+    partial void OnProviderFeedbackChanged(string value) => OnPropertyChanged(nameof(HasProviderFeedback));
+
+    private void NotifyProviderFields()
+    {
+        if (_loadingProvider) return;
+        foreach (var property in new[] { nameof(ProviderDefaultExecutable), nameof(ProviderTitle), nameof(ProviderSaveLabel),
+            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderServer), nameof(ShowProviderRegistryId),
+            nameof(ShowProviderCloud), nameof(ShowProviderSecret), nameof(ProviderSecretLabel), nameof(HasLoginOptions),
+            nameof(CanOpenProviderGuide), nameof(CanSignInToProvider), nameof(ProviderSetupHint),
+            nameof(ShowRegistryBrowser), nameof(ShowLocalProviderExecutable), nameof(IsRemoteProvider), nameof(CanBrowseProviderExecutable), nameof(IsCursorSdk), nameof(IsManagedCodex), nameof(CanDisconnectProviderAccount), nameof(ShowCursorSdkInstall), nameof(ShowProviderBrowserLogin) })
+            OnPropertyChanged(property);
+    }
+
+    private void CancelProviderDetection()
+    {
+        _providerCheck?.Cancel();
+        _providerCheck = null;
+        IsDetectingProvider = false;
+        _draftDetection = null;
+        OnPropertyChanged(nameof(CanSignInToProvider));
+        OnPropertyChanged(nameof(CanDisconnectProviderAccount));
+    }
+
+    private void InvalidateProviderCheck()
+    {
+        if (_loadingProvider) return;
+        CancelProviderDetection();
+        ProviderFeedback = "";
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task DetectProviderAsync()
+    {
+        if (!IsProviderInstanceOpen || SelectedProvider is not { } selected) return;
+        CancelProviderDetection();
+        var instance = ReadProviderDraft(selected.Instance);
+        if (ShowRegistryBrowser && instance.Configuration!.RegistryVersion.Length == 0)
+        {
+            ProviderFeedback = UiText.T("请先安装选中的 ACP 智能体。");
+            return;
+        }
+        var secret = ShowProviderSecret ? ProviderSecret.Trim() : "";
+        if (ProviderSetup.Validate(instance.Driver, instance.Configuration!, secret) is { } message)
+        {
+            ProviderFeedback = UiText.T(message);
+            return;
+        }
+        using var check = new CancellationTokenSource();
+        _providerCheck = check;
+        IsDetectingProvider = true;
+        ProviderFeedback = UiText.T("正在检测安装和登录状态…");
+        try
+        {
+            var detected = await Task.Run(() => _providerSetup.DetectAsync(instance, secret, check.Token));
+            if (_providerCheck != check) return;
+            _draftDetection = detected;
+            var status = new SettingsProvider(detected.Instance, detected.Health).StatusText;
+            ProviderFeedback = string.IsNullOrEmpty(detected.Executable) ? status : $"{status}\n{detected.Executable}";
+            if (Driver == ProviderDriverKind.AcpRegistry && AcpAuth is { } method)
+            {
+                ProviderFeedback += $"\n{method.Label}";
+                if (method.EnvironmentVariables.Count > 0)
+                    ProviderFeedback += $"\n{UiText.T("需要设置环境变量")}: {string.Join(", ", method.EnvironmentVariables)}";
+            }
+            OnPropertyChanged(nameof(CanSignInToProvider));
+            OnPropertyChanged(nameof(CanDisconnectProviderAccount));
+        }
+        catch (OperationCanceledException) when (check.IsCancellationRequested) { }
+        finally
+        {
+            if (_providerCheck == check)
+            {
+                _providerCheck = null;
+                IsDetectingProvider = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void SaveProviderInstance()
+    {
+        if (SelectedProvider is not { } selected) return;
+        var instance = ReadProviderDraft(selected.Instance);
+        if (ShowRegistryBrowser && instance.Configuration!.RegistryVersion.Length == 0)
+        {
+            ProviderFeedback = UiText.T("请先安装选中的 ACP 智能体。");
+            return;
+        }
+        var secret = ShowProviderSecret ? ProviderSecret.Trim() : "";
+        if (ProviderSetup.Validate(instance.Driver, instance.Configuration!, secret) is { } message)
+        {
+            ProviderFeedback = UiText.T(message);
+            return;
+        }
+        var detection = _draftDetection;
+        var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [] })
+            : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable);
+        try
+        {
+            var previousSecret = _providerSecrets.Read(instance.InstanceId);
+            if (previousSecret != secret) _providerSecrets.Write(instance.InstanceId, secret);
+            try { ReplaceProvider(row, persist: true); }
+            catch
+            {
+                if (previousSecret != secret) _providerSecrets.Write(instance.InstanceId, previousSecret);
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DbException)
+        {
+            ProviderFeedback = UiText.T("无法保存提供方配置或凭据。");
+            return;
+        }
+        ProviderDeviceFilter = SelectedProviderDevice;
+        CloseOverlays();
+        if (detection is null) _ = RefreshProviderStatusesAsync();
+    }
+
+    [RelayCommand]
+    private void RemoveProviderInstance()
+    {
+        if (IsNewProvider || SelectedProvider is not { } selected) return;
+        try
+        {
+            var remaining = _allProviders.Where(row => row.Instance.InstanceId != selected.Instance.InstanceId).ToArray();
+            var previousSecret = _providerSecrets.Read(selected.Instance.InstanceId);
+            _providerSecrets.Write(selected.Instance.InstanceId, "");
+            try { ProviderConfigurationChanged?.Invoke(remaining.Select(row => row.Instance).ToArray()); }
+            catch
+            {
+                if (previousSecret.Length > 0) _providerSecrets.Write(selected.Instance.InstanceId, previousSecret);
+                throw;
+            }
+            if (selected.Instance.Driver == ProviderDriverKind.Cursor) _providerSetup.LogoutCursorSdk(ProviderSetup.OwnedCredentialId(selected.Instance));
+            SyncProviders(remaining);
+            CloseOverlays();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DbException)
+        {
+            ProviderFeedback = UiText.T("无法移除提供方配置或凭据。");
+        }
+    }
+
+    public event Action<IReadOnlyList<ProviderInstanceInfo>>? ProviderConfigurationChanged;
+
+    private void ReplaceProvider(SettingsProvider provider, bool persist)
+    {
+        var next = _allProviders.ToList();
+        var index = next.FindIndex(row => row.Instance.InstanceId == provider.Instance.InstanceId);
+        if (index < 0) next.Add(provider);
+        else next[index] = provider;
+        if (persist) ProviderConfigurationChanged?.Invoke(next.Select(row => row.Instance).ToArray());
+        SyncProviders(next);
+    }
+
+    private void SyncProviders(IReadOnlyList<SettingsProvider> rows)
+    {
+        _allProviders.Clear();
+        _allProviders.AddRange(rows);
+        UpdateVisibleProviders();
+        ProvidersChanged?.Invoke(rows.Select(item => item.Instance).ToArray());
+    }
+
+    [RelayCommand]
+    public async Task RefreshProviderStatusesAsync()
+    {
+        _providerRefresh?.Cancel();
+        using var refresh = new CancellationTokenSource();
+        _providerRefresh = refresh;
+        OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
+        var snapshot = _allProviders.ToArray();
+        try
+        {
+            await Task.WhenAll(snapshot.Select(async provider =>
+            {
+                ProviderDetection result;
+                try
+                {
+                    result = await Task.Run(() => _providerSetup.DetectAsync(provider.Instance,
+                        _providerSecrets.Read(provider.Instance.InstanceId), refresh.Token));
+                }
+                catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    result = new(provider.Instance, ProviderHealth.Unverified);
+                }
+                // A concurrent edit or removal owns the newer row.
+                if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
+                    ReplaceProvider(new(result.Instance, result.Health, result.Executable), persist: false);
+            }));
+        }
+        finally
+        {
+            if (_providerRefresh == refresh) _providerRefresh = null;
+            OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
+        }
+    }
+
+    [RelayCommand]
+    private void OpenProviderGuide()
+    {
+        if (ProviderSetup.SetupUrl(Driver) is { } url)
+            TryOpenProviderAction(() => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task SignInToProviderAsync(CancellationToken ct)
+    {
+        if (!CanSignInToProvider || SelectedProvider is not { } selected) return;
+        var instance = ReadProviderDraft(selected.Instance);
+        if (IsCursorSdk)
+        {
+            await SignInCursorSdkAsync(instance, ct);
+            return;
+        }
+        if (IsManagedCodex)
+        {
+            await SignInManagedCodexAsync(instance, ct);
+            return;
+        }
+        if (Driver == ProviderDriverKind.AcpRegistry && AcpAuth is { } method)
+        {
+            try
+            {
+                if (_providerSetup.CreateLaunch(instance, "", forTurn: false) is not { } launch) return;
+                if (method.Type == "terminal")
+                {
+                    NativeProviderLogin.Open(ProviderSetup.WrapRemoteLogin(launch with
+                    {
+                        Arguments = [.. launch.Arguments, .. method.Arguments]
+                    }) ?? throw new InvalidOperationException("Could not start provider login."));
+                    ProviderFeedback = UiText.T("请在终端完成登录，再返回这里重新检测。");
+                }
+                else
+                {
+                    ProviderFeedback = UiText.T("请完成提供方的登录提示…");
+                    if (await _providerSetup.AuthenticateAcpAsync(launch, method, ct) && IsProviderInstanceOpen)
+                        await DetectProviderAsync();
+                    else if (IsProviderInstanceOpen)
+                        ProviderFeedback = UiText.T("无法完成此提供方的登录。");
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or Win32Exception or InvalidOperationException or System.Text.Json.JsonException)
+            {
+                if (IsProviderInstanceOpen) ProviderFeedback = UiText.T("无法完成此提供方的登录。");
+            }
+            return;
+        }
+        TryOpenProviderAction(() =>
+        {
+            var login = _providerSetup.CreateLogin(instance, ProviderLoginOption?.Id == "device");
+            if (login is null) return;
+            NativeProviderLogin.Open(login);
+            ProviderFeedback = UiText.T("请在终端完成登录，再返回这里重新检测。");
+        });
+    }
+
+    private void TryOpenProviderAction(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
+        {
+            ProviderFeedback = UiText.T("无法打开安装指南或登录终端。");
+        }
+    }
+}

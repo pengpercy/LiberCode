@@ -3,6 +3,9 @@
   <id>dev.libercode.app</id>
   <name>LiberCode</name>
   <summary>Native cross-platform AI coding &amp; agent orchestration workbench</summary>
+  <description>
+    <p>Connect local coding agents, manage project conversations, and inspect tool output and file changes.</p>
+  </description>
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
   <launchable type="desktop-id">dev.libercode.app.desktop</launchable>

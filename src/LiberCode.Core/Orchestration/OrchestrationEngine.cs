@@ -9,7 +9,11 @@ public interface IOrchestrationEngine
     IReadOnlyList<ThreadRecord> ListThreads();
     ThreadRecord? GetThread(string threadId);
     ThreadRecord CreateThread(string projectId, string projectName, string title, ModelSelection selection, RuntimeMode defaultMode = RuntimeMode.Auto);
-    ChatTurnRecord AppendTurn(string threadId, string userPrompt, string assistantReply, ModelSelection selection, IReadOnlyList<TurnActivityItem>? activities = null, IReadOnlyList<InlineFileReference>? files = null);
+    ThreadRecord ForkThread(ThreadRecord source, string turnId, string title);
+    ChatTurnRecord AppendTurn(string threadId, string userPrompt, string assistantReply, ModelSelection selection,
+        IReadOnlyList<TurnActivityItem>? activities = null, IReadOnlyList<InlineFileReference>? files = null,
+        IReadOnlyList<MessageAttachment>? attachments = null, TurnExecutionInfo? execution = null, TurnWorkLog? workLog = null,
+        TurnReplyReference? replyTo = null);
     ThreadRecord SwitchModel(string threadId, ModelSelection newSelection);
     ThreadRecord SetRuntimeMode(string threadId, RuntimeMode mode);
     IReadOnlyList<OrchestrationEvent> GetEvents(string threadId);
@@ -21,6 +25,12 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
     private readonly List<OrchestrationEvent> _events = [];
     private readonly Lock _sync = new();
     private long _seq;
+
+    public InMemoryOrchestrationEngine(IReadOnlyList<ThreadRecord>? initialThreads = null)
+    {
+        if (initialThreads is not null)
+            foreach (var thread in initialThreads) _threads[thread.ThreadId] = thread;
+    }
 
     public IReadOnlyList<ThreadRecord> ListThreads() => _threads.Values.ToList();
 
@@ -64,7 +74,9 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
         string assistantReply,
         ModelSelection selection,
         IReadOnlyList<TurnActivityItem>? activities = null,
-        IReadOnlyList<InlineFileReference>? files = null)
+        IReadOnlyList<InlineFileReference>? files = null,
+        IReadOnlyList<MessageAttachment>? attachments = null, TurnExecutionInfo? execution = null, TurnWorkLog? workLog = null,
+        TurnReplyReference? replyTo = null)
     {
         lock (_sync)
         {
@@ -80,7 +92,9 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
                 WorkedDurationLabel: "工作了 18 秒",
                 Timestamp: DateTime.Now.ToString("HH:mm"),
                 Activities: activities ?? [],
-                ReferencedFiles: files ?? []);
+                ReferencedFiles: files ?? [],
+                Attachments: attachments,
+                Execution: execution, WorkLog: workLog, ReplyTo: replyTo);
 
             var drivers = existing.ParticipatingDrivers.Contains(selection.Driver)
                 ? existing.ParticipatingDrivers
@@ -88,8 +102,8 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
 
             var updated = existing with
             {
-                Selection = selection,
-                Status = ThreadStatus.Completed,
+                Selection = execution is null ? selection : existing.Selection,
+                Status = execution?.Status ?? ThreadStatus.Completed,
                 UpdatedRelative = "刚刚",
                 ParticipatingDrivers = drivers,
                 Turns = [.. existing.Turns, turn]
@@ -98,6 +112,17 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
             _threads[threadId] = updated;
             RecordEvent(threadId, "turn.completed", JsonSerializer.Serialize(turn, LiberCodeJsonContext.Default.ChatTurnRecord));
             return turn;
+        }
+    }
+
+    public ThreadRecord ForkThread(ThreadRecord source, string turnId, string title)
+    {
+        lock (_sync)
+        {
+            var fork = ThreadFork.Create(source, turnId, title);
+            _threads[fork.ThreadId] = fork;
+            RecordEvent(fork.ThreadId, "thread.created", JsonSerializer.Serialize(fork, LiberCodeJsonContext.Default.ThreadRecord));
+            return fork;
         }
     }
 

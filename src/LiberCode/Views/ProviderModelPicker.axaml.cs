@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -25,11 +26,17 @@ public partial class ProviderModelPicker : UserControl
     }
 
     private void OpenProviders(object? sender, RoutedEventArgs args)
+        => ShowProviderSettings(null);
+
+    private void OpenSelectedProvider(object? sender, RoutedEventArgs args)
+        => ShowProviderSettings((DataContext as MainWindowViewModel)?.BrowsingProvider?.Provider?.InstanceId);
+
+    private void ShowProviderSettings(string? instanceId)
     {
         if (DataContext is MainWindowViewModel workspace)
         {
-            workspace.Settings.OpenPage("Providers");
             workspace.IsModelPickerOpen = false;
+            workspace.Settings.OpenProviderSettings(instanceId);
             workspace.IsSettingsOpen = true;
         }
     }
@@ -44,6 +51,12 @@ public partial class ProviderModelPicker : UserControl
         if (args.KeyModifiers == modifier && index is >= 0 and < 9 && index < workspace.PickerModels.Count)
         {
             workspace.SelectModelCommand.Execute(workspace.PickerModels[index]);
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Down && ModelSearchField.IsFocused &&
+                 ModelRows.GetVisualDescendants().OfType<Button>().FirstOrDefault() is { } first)
+        {
+            first.Focus();
             args.Handled = true;
         }
         else if (args.Key == Key.Escape)

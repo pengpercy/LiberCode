@@ -1,8 +1,152 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using LiberCode.ViewModels;
 using Avalonia.Controls;
 
 namespace LiberCode.Views;
 
 public partial class RightPanelTabs : UserControl
 {
-    public RightPanelTabs() => InitializeComponent();
+    private MainWindowViewModel? _workspace;
+    private PointerPressedEventArgs? _tabPress;
+    private Point _tabPressPoint;
+    private InspectorTab? _draggingTab;
+    private static readonly DataFormat<string> PanelDrag = DataFormat.CreateStringApplicationFormat("libercode-panel-id");
+
+    public RightPanelTabs()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (_workspace is not null)
+                _workspace.PropertyChanged -= WorkspaceChanged;
+            _workspace = DataContext as MainWindowViewModel;
+            if (_workspace is not null)
+                _workspace.PropertyChanged += WorkspaceChanged;
+        };
+    }
+
+    private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsFilesTab)) ||
+            _workspace?.IsFilesTab != true)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var lines = _workspace.InspectorFileLines;
+            for (var index = 0; index < lines.Count; index++)
+                if (lines[index].IsTarget && FileLines.ContainerFromIndex(index) is Control line)
+                {
+                    line.BringIntoView();
+                    break;
+                }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void HandleLauncherShortcut(object? sender, KeyEventArgs args)
+    {
+        if (_workspace is not { IsInspectorGuide: true } workspace || args.KeyModifiers != KeyModifiers.None)
+            return;
+        var tab = args.Key switch
+        {
+            Key.B => "Preview", Key.T => "Terminal", Key.F => "Files", Key.D => "Diff",
+            Key.P => "PR", Key.L => "Linked", Key.M => "Devices", Key.S => "Side Thread", _ => null
+        };
+        if (tab is not null)
+        {
+            workspace.SelectInspectorTabCommand.Execute(tab);
+            args.Handled = true;
+        }
+    }
+
+    private void EnableTabDrag(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button || button.Tag is true)
+            return;
+
+        button.Tag = true;
+        button.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                _tabPress = e;
+                _tabPressPoint = e.GetPosition(this);
+            }
+        }, RoutingStrategies.Tunnel);
+        button.PointerReleased += (_, _) => _tabPress = null;
+        button.PointerMoved += StartTabDrag;
+        DragDrop.SetAllowDrop(button, true);
+        button.AddHandler(DragDrop.DragOverEvent, ShowTabDropTarget);
+        button.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ClearTabDropTarget(button));
+        button.AddHandler(DragDrop.DropEvent, DropTab);
+    }
+
+    private async void StartTabDrag(object? sender, PointerEventArgs args)
+    {
+        if (_tabPress is not { } start || sender is not Button { DataContext: InspectorTab tab } ||
+            !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+
+        var delta = args.GetPosition(this) - _tabPressPoint;
+        if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 7)
+            return;
+
+        _tabPress = null;
+        _draggingTab = tab;
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.Create(PanelDrag, tab.Id));
+        try
+        {
+            await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move);
+        }
+        finally
+        {
+            _draggingTab = null;
+        }
+    }
+
+    private void ShowTabDropTarget(object? sender, DragEventArgs args)
+    {
+        if (sender is not Button { DataContext: InspectorTab target } button)
+            return;
+        ClearTabDropTarget(button);
+        var valid = _draggingTab is { } source && source.Id != target.Id &&
+            args.DataTransfer.TryGetValue(PanelDrag) == source.Id;
+        args.DragEffects = valid ? DragDropEffects.Move : DragDropEffects.None;
+        if (valid)
+            button.Classes.Add(args.GetPosition(button).X >= button.Bounds.Width / 2 ? "panel-drop-after" : "panel-drop-before");
+        args.Handled = true;
+    }
+
+    private static void ClearTabDropTarget(Button button)
+    {
+        button.Classes.Remove("panel-drop-after");
+        button.Classes.Remove("panel-drop-before");
+    }
+
+    private void DropTab(object? sender, DragEventArgs args)
+    {
+        if (sender is not Button { DataContext: InspectorTab target } button)
+            return;
+        ClearTabDropTarget(button);
+        if (_draggingTab is { } source && args.DataTransfer.TryGetValue(PanelDrag) == source.Id)
+        {
+            _workspace?.MoveInspectorTab(source, target, args.GetPosition(button).X >= button.Bounds.Width / 2);
+            args.DragEffects = DragDropEffects.Move;
+            args.Handled = true;
+        }
+    }
+
+    private void OpenIssues(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace)
+        {
+            workspace.Settings.OpenPage("Issues");
+            workspace.IsSettingsOpen = true;
+        }
+    }
 }

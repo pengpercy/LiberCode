@@ -1,0 +1,746 @@
+上移	Move up
+后退	Back
+前进	Forward
+发送	Send
+发送下一条	Send next
+发送到当前运行中的会话	Steer the running conversation
+当前会话权限与默认设置不同	This conversation uses a different permission mode
+添加附件	Add attachment
+移出队列	Remove from queue
+移除附件	Remove attachment
+管理	Manage
+语音输入	Dictation
+语音输入预览	Dictation preview
+输入消息	Message
+输入消息，@ 引用文件，$ 选择技能，/ 使用命令	Message, @ for files, $ for skills, / for commands
+选择模型与推理强度	Choose model and reasoning
+选择模型	Choose model
+上一个会话	Previous conversation
+下一个会话	Next conversation
+会话	Conversation
+会话详情	Conversation details
+侧边栏	Sidebar
+关闭右侧检查器	Close right sidebar
+切换侧边栏	Toggle sidebar
+发现新版本	New version available
+右侧检查器	Toggle right sidebar
+搜索会话	Search conversations
+文件	Files
+新建会话	New conversation
+显示	View
+最大化检查器	Maximize right sidebar
+有可用更新，点击查看详情	An update is available
+检查器	Right sidebar
+添加项目	Add project
+立即更新	Update now
+终端	Terminal
+还原检查器	Restore right sidebar
+重新检查	Check again
+›  添加取消与重试的回归测试。	›  Add regression tests for cancellation and retry.
+✓  在同一个事务中写入记录和快照。	✓  Write records and snapshots in the same transaction.
+会话时间轴导航	Timeline navigation
+允许一次	Allow once
+在本地测试库运行迁移？	Run migrations on the local test database?
+密文	Secret
+思考摘要	Reasoning
+打开差异	Open diff
+拒绝	Deny
+接受计划	Accept plan
+滚动到底部	Jump to latest
+确认	Confirm
+终端输出	Terminal output
+输入演示密文	Enter a sample secret
+关闭权限选择	Close permissions
+完全访问	Full access
+快捷键	Shortcuts
+提供方设置	Provider settings
+搜索模型	Search models
+搜索模型…	Search models…
+智能自动	Auto
+权限模式	Permissions
+没有匹配的模型	No matching models
+暂无收藏模型	No favorite models yet
+提供方未返回可用模型	The provider returned no available models
+打开提供方设置	Open provider settings
+自动接受编辑	Auto-accept edits
+需审批	Ask for approval
+侧聊	Side chat
+刷新预览	Refresh preview
+发送侧聊回复	Send side reply
+回复侧聊…	Reply in side chat…
+工作区改动	Workspace changes
+工作树文件	Workspace files
+差异	Diff
+已回滚	Rolled back
+已提交	Committed
+打开面板	Open panel
+本地预览地址	Local preview address
+没有可比较的文件	No files to compare
+浏览器	Browser
+选择差异文件	Select diff file
+CLI 可执行文件路径	CLI executable path
+⌕  搜索设置	⌕  Search settings
+保存	Save
+关闭提供方设置	Close provider settings
+取消	Cancel
+启用 Codex Work	Enable Codex Work
+恢复此分类的默认设置？	Restore defaults for this section?
+恢复设备默认设置	Restore device defaults
+恢复默认设置	Restore defaults
+搜索设置	Search settings
+没有匹配的设置	No matching settings
+设置	Settings
+配置 Codex	Configure Codex
+关闭活动终端	Close active terminal
+展开或折叠终端	Toggle terminal drawer
+新终端	New terminal
+输入命令并按回车执行...	Type a command and press Enter…
+运行	Run
+之前的智能体	Previous agents
+服务	Servers
+智能体 · LiberCode	Agent · LiberCode
+在浏览器中打开 localhost:5173	Open localhost:5173 in the browser panel
+服务 localhost:5173	Servers localhost:5173
+会话关系	Conversation relationships
+在文件检查器中打开项目	Open project in the file inspector
+打开项目文件	Open project files
+提交	Commits
+改动 · 对比 origin/main	Changes · Against origin/main
+整理回归测试结果	Summarize regression tests
+核对会话存储的契约	Review session storage contracts
+检查取消时的写入路径	Inspect the cancelled-write path
+添加项目脚本	Add project script
+选择编辑器	Choose editor
+项目脚本命令	Project script command
+Esc 关闭	Esc to close
+克隆远程仓库	Clone remote repository
+关闭	Close
+创建会话	Create conversation
+填写 Git 仓库地址	Enter Git repository address
+填写新项目位置	Enter project location
+当前设备 · local	Current device · local
+打开本地文件夹	Open local folder
+文件夹路径或仓库地址	Folder path or repository address
+新建项目	Create project
+无匹配会话	No matching conversations
+查找标题、项目或消息…	Find a title, project or message…
+浏览…	Browse…
+输入消息，或用 @ 引用文件	Message, or use @ to reference files
+返回	Back
+选择会话项目	Choose a project
+选择智能体	Choose an agent
+选择现有工作区	Select existing workspace
+定时任务	Scheduled tasks
+已收尾	Settled
+撤销收尾	Un-settle
+显示所有项目	Show all projects
+检查更新	Check for updates
+用量	Usage
+置顶	Pin
+运行中	Working
+关闭标签	Close tab
+关闭文件	Close file
+停靠到底部	Dock below
+拉取请求	Pull requests
+检查结果	Checks
+查看差异	View diff
+已关联项	Linked items
+设备	Devices
+本机设备预览	Local device preview
+查看已关联项	View linked items
+通用	General
+外观	Appearance
+对话	Chat
+差异与拉取请求	Diffs & pull requests
+语音	Voice
+截图	SnapShots
+智能体	Agents
+智能体提供方	Providers
+线程	Threads
+项目	Projects
+源码托管与议题	Source control & issues
+工作树	Worktrees
+连接	Connections
+环境	Environments
+共享与访问权限	Sharing & access
+密钥	Secrets
+维护	Maintenance
+实验室	Labs
+关于	About
+归档	Archive
+诊断	Diagnostics
+开源许可证	Open source licenses
+议题	Issues
+语言	Language
+选择此设备的界面语言。	Choose the language used by this device.
+默认编辑器	Default editor
+用此编辑器打开文件和项目。	Open files and projects in this editor.
+通知	Notifications
+在任务完成或受阻时显示桌面通知。	Show desktop notifications for completed or blocked turns.
+更新通道	Update channel
+选择接收哪些桌面版本。	Select which desktop builds to receive.
+主题	Theme
+选择配色主题，也可以跟随系统。	Choose a color theme or follow the system.
+对话宽度	Chat width
+设置消息区域的最大宽度。	Set the maximum width of the message lane.
+界面字号	Interface text size
+调整标签和控件的字号。	Adjust the size of labels and controls.
+代码字体	Code font
+选择代码块和差异视图的字体。	Select the font for code blocks and diffs.
+跟随系统	System
+浅色	Light
+深色	Dark
+稳定版	Stable
+预览版	Preview
+启用	Enable
+停用	Disable
+默认	Default
+紧凑	Compact
+标准	Standard
+舒适	Comfortable
+简体中文	简体中文
+系统等宽字体	System mono
+发送消息	Send message
+选择发送草稿的按键。	Choose the key that sends your draft.
+跟进消息	Follow-up behavior
+选择运行期间新消息的处理方式。	Choose how new input is handled during a running turn.
+显示推理强度	Show model effort
+在模型按钮上显示推理强度。	Include effort in the model trigger.
+工具调用详情	Tool call details
+选择工作记录的显示方式。	Choose how work activity is displayed.
+排队	Queue
+中途引导	Steer
+折叠	Collapsed
+展开	Expanded
+作用域	Scope
+此设备	Device
+自定义…	Custom…
+取消置顶	Unpin
+收尾	Settle
+唤醒会话	Wake conversation
+暂缓	Snooze
+30 分钟	30 minutes
+1 小时	1 hour
+明天	Tomorrow
+暂缓时长（分钟）	Snooze duration in minutes
+在此分支中新建会话	New conversation on branch
+重命名	Rename conversation
+重新生成标题	Regenerate title
+标记为未读	Mark unread
+按此项目筛选	Filter by project
+自动收尾	Auto-settle
+复制	Copy
+路径	Path
+分支	Branch
+会话 ID	Conversation ID
+项目设置	Project settings
+删除	Delete
+归档所选会话？	Archive selected conversations?
+删除所选会话？	Delete selected conversations?
+再展示 {0} 个	Show {0} more
+等待审批	Waiting for approval
+排队中	Queued
+刚刚	Just now
+18 分钟	18m
+3 分钟	3m
+7 分钟	7m
+3 小时	3h
+5 小时	5h
+7 小时	7h
+1 天	1d
+3 天	3d
+5 天	5d
+6 天	6d
+7 天	7d
+差异视图的键盘导航	Keyboard navigation in diff
+验证 macOS 打包	Validate macOS packaging
+整理命令输出	Organize command output
+改善文件引用预览	Improve inline file previews
+检查 ARM64 构建	Check the ARM64 build
+整理发布说明	Prepare release notes
+检查启动性能	Check startup performance
+优化提供方切换	Improve provider switching
+调整差异视图标题栏	Adjust the diff header
+比较 Linux 软件包	Compare Linux packages
+检查侧栏键盘快捷键	Check sidebar keyboard shortcuts
+整理测试摘要	Summarize tests
+更新打包说明	Update packaging notes
+核对界面文案	Review interface copy
+已完成检查，结果已汇总到主会话。	Review complete. The findings are in the main conversation.
+当前为静态预览。	This is a static preview.
+静态终端预览	Static terminal preview
+已更新本地浏览器预览。	Local browser preview updated.
+收藏	Favorites
+响应更快，费用更高	Faster responses at a higher cost
+响应最快，费用更高	Fastest responses at a higher cost
+默认响应速度	Default response speed
+执行受限命令或修改工作区前，先请求确认。	Ask before restricted commands or workspace changes.
+自动接受文件修改，其余受限操作前询问。	Allow edits and ask before other restricted actions.
+由提供方自动批准常规操作，必要时请求确认。	The provider approves routine actions and asks when needed.
+允许直接执行命令与文件修改，无需逐次审批。	Allow commands and edits without individual approvals.
+代码	Code
+今天	Today
+正在处理…	Working…
+停止生成	Stop generating
+复制回复	Copy response
+预览媒体	Preview media
+在首选编辑器中打开	Open in preferred editor
+在集成浏览器中打开	Open in integrated browser
+在 Finder 中显示	Reveal in Finder
+在文件管理器中显示	Reveal in file manager
+复制相对路径	Copy relative path
+复制完整路径	Copy full path
+编辑器打开预览	Open in editor preview
+文件位置预览	File location preview
+工作了 34 秒	Worked for 34 seconds
+工作了 4 秒	Worked for 4 seconds
+工作了 18 秒	Worked for 18 seconds
+补充提供方切换的测试。	Add tests for provider switching.
+让模型选择器更易浏览，并支持键盘操作。	Make the model picker easier to browse and support keyboard navigation.
+核对 arm64 和 x64 的打包流程。	Review the arm64 and x64 packaging flows.
+读取 ProviderModelPicker.axaml	Read ProviderModelPicker.axaml
+检查模型列表和键盘焦点的入口。	Inspect the model list and initial keyboard focus.
+搜索模型筛选和键盘导航。	Find model filtering and keyboard navigation.
+检查键盘焦点的切换顺序	Check keyboard focus order
+在保持提供方导航的同时，打开弹出面板后聚焦搜索框。	Focus search when the picker opens while preserving provider navigation.
+更新模型列表和焦点处理。	Update the model list and focus handling.
+从输入框恢复键盘焦点。	Restore keyboard focus to the composer.
+退出码 0	Exit code 0
+已读取并搜索	Read and searched
+已运行 2 条命令	Ran 2 commands
+已更改 2 个文件	Edited 2 files
+1 条思考摘要	1 reasoning summary
+本轮已停止。	This turn was stopped.
+已添加中途引导。	Steering message added.
+新会话	New conversation
+模型	Models
+暂无改动	No changes
+暂无文件	No file selected
+在 {0} 中打开	Open in {0}
+{0} 条排队消息	{0} queued messages
+读取与搜索	Read and search
+命令	Command
+文件编辑	File edit
+Pull Request 模板	Pull request template
+agent-device 路径	agent-device path
+为新任务预选运行时间类型。	Choose a schedule type for new tasks.
+主机地址	Host address
+从远程分支创建	Create from remote branch
+仓库与审查	Repositories and review
+任务触发方式	Task trigger
+会话归档时	When archived
+会话生命周期	Conversation lifecycle
+保存诊断日志的位置。	Location for diagnostic logs.
+允许访客访问共享会话。	Allow guests to access shared conversations.
+全局与局部映射	Global and context shortcuts
+全局查找会话。	Find conversations across the workspace.
+冲突检测	Conflict detection
+凭据存储	Credential storage
+创建后脚本	Post-creation script
+创建和清理	Creation and cleanup
+区域	Region
+发现当前宿主机上的 Android Emulator。	Discover Android Emulator on this host.
+发现当前宿主机上的 iOS Simulator。	Discover iOS Simulator on this host.
+受限	Limited
+后台活动档位	Background activity
+启动和暂停语音输入。	Start or pause dictation.
+启动时检测本机 CLI 与认证状态。	Detect installed CLIs and sign-in status at startup.
+启动时清理缓存	Clear cache at startup
+启用内联 HTML 预览。	Enable inline HTML previews.
+启用远程配对预览。	Enable the remote pairing preview.
+命令策略	Command policy
+在 Composer 中启用语音入口。	Show the dictation button in the composer.
+在改动旁展示审查评论。	Show review comments alongside changes.
+在检索结果中包含已归档项目。	Include archived projects in the results.
+填写主机名或网络地址。	Enter a hostname or network address.
+填写模板或审查指南的路径。	Enter the template or review guide path.
+存储与日志	Storage and logs
+安装	Install
+实验性功能	Experimental features
+密钥提供方	Secret provider
+将捕获结果添加到正在编辑的消息。	Add the capture to the current draft.
+就绪	Ready
+工作树创建完成后执行。	Run after creating the worktree.
+工作树根目录	Worktree root
+差异布局	Diff layout
+差异显示	Diff display
+已保存当前作用域中的配置预览。	Saved the preview configuration for this scope.
+已刷新当前环境的提供方目录。	Refreshed the provider catalog for this environment.
+平板	Tablet
+应用于新会话。	Apply to new conversations.
+应用于生成的提交描述。	Apply to generated commit descriptions.
+开发、测试或检查项目时执行。	Run when developing, testing or checking the project.
+归档会话	Archived conversations
+归档搜索	Search archive
+归档长时间未活动的会话。	Archive conversations after a period of inactivity.
+当前版本 0.1.0 · 本地开发构建。	Current version 0.1.0 · Local development build.
+忽略空白	Ignore whitespace
+手动	Manual
+手机	Phone
+打开新建会话面板。	Open the new conversation panel.
+持续	Continuous
+指定允许或拒绝执行的命令。	Specify allowed or blocked commands.
+按项目或会话名称匹配。	Match by project or conversation name.
+捕获	Capture
+捕获范围	Capture area
+探测 Android Emulator	Detect Android Emulator
+探测 iOS Simulator	Detect iOS Simulator
+控制何时删除闲置工作树。	Choose when to remove inactive worktrees.
+控制后台会话活动。	Control background conversation activity.
+控制诊断日志详细程度。	Control diagnostic logging detail.
+提交风格	Commit style
+新建工作树的父目录。	Parent directory for new worktrees.
+日志导出目录	Log export directory
+日志级别	Log level
+显示已归档项目	Show archived projects
+显示已连接提供方的使用情况。	Show usage for connected providers.
+显示额外的智能体编排控件。	Show additional agent orchestration controls.
+查看随构建发布的第三方许可信息。	View third-party licenses shipped with the build.
+桌面	Desktop
+检查 HMAC 签名后接受任务。	Verify the HMAC signature before accepting a task.
+模拟器	Simulators
+比较内容时忽略仅有空白变化的行。	Ignore whitespace-only changes in comparisons.
+浏览器 Profile	Browser profile
+清理策略	Cleanup policy
+源码托管服务	Source control provider
+用于本地网页预览。	Use for local web previews.
+用于配对远程环境。	Use to pair a remote environment.
+用于预览的视口尺寸。	Choose the preview viewport size.
+用量限额监控	Usage limit monitoring
+用首条用户消息生成会话名称。	Generate a title from the first message.
+登录	Sign in
+监视路径下的工作区。	Watch workspaces under this path.
+移除过期的临时文件。	Remove stale temporary files.
+空闲压缩	Idle compaction
+空闲时压缩对话上下文。	Compact context when the conversation is idle.
+窗口	Window
+管理侧边栏项目标识。	Manage project icons in the sidebar.
+系统凭据存储	System credential store
+系统语音	System speech
+编辑快捷键时检查重复绑定。	Check for conflicting shortcuts when editing.
+自动	Automatic
+自动命名	Automatic naming
+自动探测	Automatic detection
+自定义	Custom
+自由格式	Free form
+行内评论	Inline comments
+触发快捷键	Activation shortcut
+计划与触发	Schedule and triggers
+设备工具可执行文件的位置。	Path to the device tool executable.
+设备预设	Device preset
+语音听写	Dictation
+语音引擎	Speech engine
+跟踪文件夹	Watched folder
+过滤规则	Filter rules
+运行权限	Runtime permissions
+远程宿主机	Remote host
+连接方式	Connection method
+选择窗口或屏幕区域。	Choose a window or screen region.
+选择系统凭据存储或 1Password。	Choose the system credential store or 1Password.
+选择系统语音识别或本地模型。	Choose system speech recognition or a local model.
+选择统一或并排视图。	Choose unified or split view.
+选择默认的账号接入服务。	Choose the default account provider.
+选用浏览器数据配置。	Choose browser data configuration.
+配置兼容 ACP 的智能体。	Configure ACP-compatible agents.
+附加到 Composer	Attach to composer
+限制可触发任务的事件。	Limit which events can trigger tasks.
+项目图标与颜色	Project icon and color
+项目脚本	Project scripts
+预览设置	Preview settings
+验证 Webhook 签名	Verify webhook signatures
+高级编排	Advanced orchestration
+默认使用远程分支的最新提交。	Use the latest remote branch commit by default.
+默认权限模式	Default permissions
+默认预览端口	Default preview port
+本地应用	Local app
+桌面进程和本地数据目录。	Desktop process and local data directory.
+连接状态和提供方可用性。	Connection status and provider availability.
+上游参考源码和供应商图标。	Upstream reference source and provider icons.
+界面控件图标。	Interface control icons.
+会话限额 · 2 小时 14 分钟后重置	Session limit · Resets in 2h 14m
+每周限额 · 周四重置	Weekly limit · Resets Thursday
+推理强度	Thinking level
+多模型	Multiple models
+配置的实例	Configured instances
+添加实例	Add instance
+提供方目录	Provider catalog
+刷新检测	Refresh detection
+计划建议	Proposed plan
+请求密文	Secret requested
+已确认密文输入	Secret confirmed
+待确认	Pending
+计划已接受	Plan accepted
+需要审批	Approval required
+已拒绝	Denied
+已允许一次	Allowed once
+Tab 切换	Tab to switch
+切换收藏	Toggle favorite
+在侧聊中打开	Open in side chat
+在主会话区打开	Open in main conversation
+复制会话 ID	Copy conversation ID
+切换计划模式	Toggle plan mode
+计划模式	Plan mode
+压缩上下文	Compact context
+审查改动	Review changes
+清空草稿	Clear draft
+编辑文档	Edit documents
+已压缩示例会话上下文。	Sample conversation context compacted.
+检查 Native AOT 启动	Check Native AOT startup
+正在整理验证结果…	Preparing verification results…
+智能体有一个问题	The agent has a question
+允许运行示例测试命令？	Allow the sample test command?
+应先验证哪部分交互？	Which interaction should be checked first?
+模型切换	Model switching
+键盘导航	Keyboard navigation
+你当前检出了另一个分支。	You're currently checked out on another branch.
+从 {0} 切换	Handed off from {0}
+1 个终端进程正在运行	1 terminal process running
+改进差异视图中的键盘焦点	Improve keyboard focus in diff
+Google Cloud 项目	Google Cloud project
+Registry 智能体 ID（可选）	Registry agent ID (optional)
+位于	on
+使用提供方默认值	Provider default
+可执行文件	Executable
+启动参数	Launch arguments
+多个 ID 用逗号分隔	Separate multiple IDs with commas
+安装与配置指南	Setup guide
+尚未添加智能体提供方	No agent providers added
+应用设置到	Apply settings to
+恢复	Restore
+打开登录终端	Open sign-in terminal
+提供方实例	Provider instances
+显示名称	Browse…
+服务器地址	Server URL
+服务器密码	Server password
+添加提供方	Add provider
+添加环境	Add environment
+点击右上角「添加提供方」，选择并配置你需要使用的模型提供方。	Choose Add provider to set up an agent for this device.
+登录方式	Sign-in method
+移除实例	Remove instance
+继续	Continue
+自定义模型 ID	Custom model IDs
+设置范围	Settings scope
+返回选择提供方	Back to providers
+重新检测	Check again
+高级	Advanced
+配置提供方	Configure provider
+未检测到 CLI	CLI not found
+未检测	Not checked
+未登录	Signed out
+已连接	Connected
+无法确认状态	Status unverified
+需要配置	Configuration required
+API 密钥	API key
+在浏览器中登录	Sign in in browser
+使用设备代码登录	Sign in with a device code
+Claude 订阅	Claude subscription
+Google 账号	Google account
+Gemini API 密钥	Gemini API key
+正在检测安装和登录状态…	Checking installation and sign-in…
+请在终端完成登录，再返回这里重新检测。	Complete sign-in in the terminal, then return and check again.
+无法打开安装指南或登录终端。	Could not open the setup guide or terminal.
+无法读取提供方凭据。	Could not read the provider credential.
+无法保存提供方配置或凭据。	Could not save the provider configuration or credential.
+无法移除提供方配置或凭据。	Could not remove the provider configuration or credential.
+打开 Pi 后输入 /login，或按模型提供方要求配置 API 密钥。	Open Pi and run /login, or configure an API key for your model provider.
+留空使用本地 OpenCode；连接已有服务器时填写地址和可选密码。模型账号在 OpenCode 中配置。	Leave the URL blank to use local OpenCode, or enter an existing server URL and optional password. Set up model accounts in OpenCode.
+可从 ACP Registry 查找智能体，安装后填写它的本地命令和参数。按智能体文档完成授权。	Find an agent in the ACP Registry, install it, and enter its local command and arguments. Follow the agent's documentation to sign in.
+使用 Codex 登录，或在 CODEX_HOME 中配置模型提供方及其凭据。	Sign in with Codex, or configure a model provider and its credentials in CODEX_HOME.
+在终端运行 Muse 登录，然后回到这里重新检测。	Sign in to Muse in the terminal, then return and check again.
+留空使用自动检测路径。可以先保存，安装或登录后再检测。	Leave the path blank for automatic detection. You can save now and check again after installation or sign-in.
+启动参数中的引号未闭合。	Close the quote in the launch arguments.
+服务器地址必须是有效的 HTTP 或 HTTPS URL。	Enter a valid HTTP or HTTPS server URL.
+请输入本地 ACP 可执行文件。	Enter the local ACP executable.
+请输入 Gemini API 密钥。	Enter a Gemini API key.
+请输入 Google Cloud 项目和区域。	Enter the Google Cloud project and region.
+请输入 API 密钥，或填写 Google Cloud 项目和区域。	Enter an API key or a Google Cloud project and region.
+选择可执行文件	Select executable
+ACP 登录方式 ID	ACP sign-in method ID
+登录提供方	Sign in to provider
+需要设置环境变量	Set these environment variables
+请完成提供方的登录提示…	Complete the provider's sign-in prompt…
+无法完成此提供方的登录。	Could not sign in to this provider.
+使用本地命令	Use a local command
+搜索 ACP Registry	Search ACP Registry
+刷新目录	Refresh registry
+选择 ACP 智能体	Select an ACP agent
+选择分发方式	Select a distribution
+安装并检测	Install and check
+取消安装	Cancel installation
+预编译二进制	Prebuilt binary
+正在读取 ACP Registry…	Loading the ACP Registry…
+无法读取 ACP Registry。请检查网络后重试。	Could not read the ACP Registry. Check your connection and retry.
+正在安装	Installing
+安装完成，正在检测智能体。	Installed. Checking the agent.
+已取消安装。	Installation cancelled.
+无法安装 ACP 智能体。	Could not install the ACP agent.
+请先安装选中的 ACP 智能体。	Install the selected ACP agent first.
+从注册表选择并安装智能体，或填写已安装的本地命令。	Install an agent from the registry, or enter a local command.
+现有 Cursor CLI	Existing Cursor CLI
+安装 Cursor SDK	Install Cursor SDK
+打开 Cursor 登录页	Open Cursor sign-in page
+取消登录	Cancel sign-in
+正在安装 Cursor SDK…	Installing Cursor SDK…
+无法安装 Cursor SDK。请检查 Node.js、npm 和网络。	Could not install Cursor SDK. Check Node.js, npm, and your connection.
+正在获取 Cursor 登录链接…	Preparing Cursor sign-in…
+在浏览器完成 Cursor 登录，状态将自动更新。	Finish Cursor sign-in in the browser. Status updates automatically.
+Cursor 登录未完成，请重试。	Cursor sign-in did not complete. Try again.
+使用 Cursor 账户登录，或输入 Cursor API 密钥。	Sign in with a Cursor account or enter a Cursor API key.
+添加 SSH 设备	Add SSH device
+SSH 主机或别名	SSH host or alias
+打开 SSH 终端	Open SSH terminal
+验证并添加	Verify and add
+SSH 设备不可用	SSH device unavailable
+运行设备	Run on device
+远程工作目录	Remote working directory
+请输入有效的 SSH 主机或别名。	Enter a valid SSH host or alias.
+正在连接 SSH 设备…	Connecting to the SSH device…
+无法连接。请先在终端确认主机身份和 SSH 登录，再重试。	Could not connect. Verify the host and sign in over SSH in a terminal, then retry.
+无法连接或保存 SSH 设备。	Could not connect to or save the SSH device.
+请检查 SSH 主机名，并确认已安装 OpenSSH。	Check the SSH host and confirm OpenSSH is installed.
+无法打开 SSH 终端。	Could not open the SSH terminal.
+此 SSH 设备使用远程 CLI 和设备上的凭据。	This device uses its remote CLI and host-local credentials.
+连接 ChatGPT（独立账号目录）	Connect ChatGPT (separate profile)
+使用现有 Codex 目录	Use an existing Codex home
+浏览器授权后，此实例会使用独立的 Codex 账号目录。	Authorize in your browser. This instance has a separate Codex account profile.
+正在获取 ChatGPT 登录链接…	Preparing ChatGPT sign-in…
+在浏览器完成 ChatGPT 登录，状态将自动更新。	Finish ChatGPT sign-in in the browser. Status updates automatically.
+ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try again.
+打开浏览器授权	Authorize in browser
+退出账号	Sign out
+无法退出此提供方账号。	Could not sign out of this provider account.
+选择项目	Select project
+项目图标	Project icon
+在会话列表中显示。	Shown in the session list.
+选择图标	Choose icon
+选择文件	Choose file
+恢复自动图标	Restore automatic icon
+选择项目图标	Choose project icon
+选择项目图标文件	Choose project icon file
+图像文件	Image files
+无法保存项目图标。	Could not save the project icon.
+无法读取图像。请选择最大 8 MB、边长不超过 4096 像素的图像。	Could not read the image. Choose an image up to 8 MB and 4096 pixels on each side.
+符号	Symbols
+表情	Emoji
+字母	Letters
+颜色	Color
+图标类型	Icon type
+输入一个或两个字母、数字或汉字。	Enter one or two letters, digits, or Chinese characters.
+文件夹	Folder
+网页	Web
+机器人	Robot
+星标	Star
+显示器	Display
+云端	Cloud
+锁	Lock
+盾牌	Shield
+图表	Chart
+闪电	Lightning
+灰色	Gray
+红色	Red
+橙色	Orange
+琥珀色	Amber
+黄色	Yellow
+青柠色	Lime
+绿色	Green
+翡翠色	Emerald
+蓝绿色	Teal
+青色	Cyan
+天蓝色	Sky blue
+蓝色	Blue
+靛蓝色	Indigo
+紫罗兰色	Violet
+紫色	Purple
+品红色	Fuchsia
+粉色	Pink
+玫瑰色	Rose
+正在查找…	Searching…
+未找到匹配的项目文件	No matching project files
+当前智能体没有匹配的技能	No matching skills for this agent
+未找到匹配的命令	No matching commands
+无法读取当前项目文件	Could not read the current project files
+无法读取智能体能力	Could not read agent capabilities
+切换会话模型	Switch model for this conversation
+运行技能	Run skill
+运行智能体命令	Run agent command
+每条消息最多添加 100 个附件。	Add up to 100 attachments per message.
+此 SSH 提供方无法接收这些本地附件。	This SSH provider cannot receive these local attachments.
+当前智能体不支持图像附件。请移除图片或切换智能体。	This agent does not support image attachments. Remove the images or switch agents.
+图片大小不能超过 10 MB。	Images must be 10 MB or less.
+无法读取附件或图片。	Could not read the attachment or image.
+粘贴的图片.png	Pasted image.png
+文件附件大小不能超过 50 MB。	Files must be 50 MB or less.
+每条消息中的图片总大小不能超过 80 MB。	Images must total 80 MB or less per message.
+正在准备附件，请稍候。	Preparing attachments…
+当前模型不支持图像附件。请移除图片或切换模型。	This model does not support image attachments. Remove the images or switch models.
+拖入的图片.png	Dropped image.png
+子智能体	Subagents
+打开父会话	Open parent conversation
+收到子智能体结果	Subagent results received
+已交接会话上下文	Context handed off
+等待回复…	Waiting for a reply…
+提供方未返回完成状态。	The provider ended without reporting completion.
+正在启动	Starting
+等待处理	Waiting
+已取消	Cancelled
+已中断	Interrupted
+停止	Stop
+发送消息到此会话…	Send a Message to This Conversation…
+来自会话	From conversation
+目标会话不存在或已归档。	The target conversation does not exist or is archived.
+目标会话需要先选择一个已配置的模型。	Choose a configured model in the target conversation.
+目标会话的工作目录不可用。	The target conversation's working directory is unavailable.
+请输入 1 到 100000 个字符。	Enter 1 to 100,000 characters.
+搜索	Search
+清除搜索	Clear search
+会话搜索结果	Thread search results
+正在搜索会话消息…	Searching thread messages…
+你	You
+在会话中查找	Find in conversation
+上一处匹配	Previous match
+下一处匹配	Next match
+上下文已压缩	Context compacted
+本轮已中断	Turn interrupted
+本轮执行失败	Turn failed
+历史预览	History preview
+历史思考步骤	Recorded reasoning step
+上一轮	Previous turn
+下一轮	Next turn
+用户消息	User message
+显示完整消息	Show full message
+收起消息	Show less
+加载更早的轮次	Load earlier turns
+已工作	Worked
+工作了 {0}	Worked for {0}
+继续工作	Continued
+继续工作了 {0}	Continued for {0}
+{0} 毫秒	{0}ms
+{0} 秒	{0}s
+{0} 分 {1} 秒	{0}m {1}s
+{0} 小时 {1} 分 {2} 秒	{0}h {1}m {2}s
+思考（×{0}）	Thought (×{0})
+已运行 {0} 条命令	Ran {0} commands
+已更改 {0} 个文件	Changed {0} files
+已读取 {0} 个文件	Read {0} files
+已搜索 {0} 次	Searched {0} times
+已使用 {0} 个工具	Used {0} tools
+执行了 {0} 项其他操作	Performed {0} other actions
+思考	Thought
+活动步骤	Tool calls
+复制消息	Copy message
+从这条消息分叉	Fork from this response
+回复这条消息	Reply to this response
+{0} 的分叉	{0} fork
+正在回复	Replying to
+取消回复	Cancel reply
+查看被回复的消息	Go to the replied message
+取消置顶会话	Unpin thread
+暂缓会话	Snooze thread
+收尾会话	Settle thread
+静态预览 · v{0}	Static preview · v{0}
+正在检查更新…	Checking for updates…
+发现新版本 {0}	Update available {0}
+当前已是最新版本 · v{0}	Up to date · v{0}
+检查更新失败：{0}	Update check failed: {0}
+未报告模型	Not reported
+{0} 小时 {1} 分	{0}h {1}m

@@ -1,0 +1,68 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class SidebarSearchTests
+{
+    [Fact]
+    public void ThreadFindCountsLiteralOccurrencesWithoutSearchingLinkDestinations()
+    {
+        var visible = ThreadFind.VisibleMarkdown("**Check the build** [check the build](https://hidden.example/needle)");
+        Assert.Equal([0, 16], ThreadFind.Occurrences(visible, "CHECK THE BUILD"));
+        Assert.Empty(ThreadFind.Occurrences(visible, "hidden.example"));
+        Assert.Equal([0], ThreadFind.Occurrences("don’t restart", "don't"));
+        Assert.Equal([0, 3], ThreadFind.Occurrences("导航 导航", "导航"));
+        Assert.Empty(ThreadFind.Occurrences("café", "cafe"));
+    }
+
+    [Fact]
+    public void MetadataRanksWordStartsAheadOfMidwordMatchesAndFindsBranchAndPr()
+    {
+        var workspace = new InMemoryOrchestrationEngine();
+        var middle = Entry("Homework notes");
+        var prefix = Entry("WORKTREE cleanup");
+        var whole = Entry("Fix work status", "refs/heads/feature/session-index", "#42 Update the index");
+        var entries = new[] { middle, prefix, whole };
+        Assert.Equal([whole, prefix, middle], new ThreadSearchQuery("work").RankMetadata(entries).Select(hit => hit.Entry));
+        Assert.Equal(ThreadSearchField.Branch,
+            Assert.Single(new ThreadSearchQuery("session-index").RankMetadata(entries)).Field);
+        Assert.Equal(ThreadSearchField.PullRequest,
+            Assert.Single(new ThreadSearchQuery("PR #42").RankMetadata(entries)).Field);
+        Assert.Equal(ThreadSearchField.Project,
+            Assert.Single(new ThreadSearchQuery("Café").RankMetadata([whole])).Field);
+        Assert.Equal(whole, Assert.Single(new ThreadSearchQuery("sta tus").RankMetadata(entries)).Entry);
+        Assert.Equal(whole, Assert.Single(new ThreadSearchQuery("sttaus").RankMetadata(entries)).Entry);
+        return;
+
+        ThreadSearchEntry Entry(string title, string? branch = null, string? pr = null)
+        {
+            var thread = workspace.CreateThread("p", "Cafe", title,
+                new("test", ProviderDriverKind.Codex, "test", ""));
+            return new(thread, title, "Cafe", branch, pr);
+        }
+    }
+
+    [Fact]
+    public void MessageMatchesIdentifyExactTurnAndRoleAndSearchVisibleCjkAndMarkdown()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var model = new ModelSelection("test", ProviderDriverKind.Codex, "test", "");
+        var thread = engine.CreateThread("p", "Project", "Thread", model);
+        var first = engine.AppendTurn(thread.ThreadId, "整理键盘导航", "Use [café menu](https://example.local/secret-path).", model);
+        engine.AppendTurn(thread.ThreadId, "café after the second menu", "Review drafts later.", model);
+        var stored = engine.GetThread(thread.ThreadId)!;
+
+        var exact = Assert.Single(new ThreadSearchQuery("\"cafe menu\"").FindMessages(stored));
+        Assert.Equal(first.TurnId, exact.TurnId);
+        Assert.False(exact.IsUser);
+        Assert.Contains("café menu", exact.Snippet);
+        Assert.Empty(new ThreadSearchQuery("secret-path").FindMessages(stored));
+        var chinese = Assert.Single(new ThreadSearchQuery("导航").FindMessages(stored));
+        Assert.True(chinese.IsUser);
+        Assert.Equal(first.TurnId, chinese.TurnId);
+        Assert.Empty(new ThreadSearchQuery("fts").FindMessages(stored));
+        Assert.False(new ThreadSearchQuery("ui").CanSearchMessages);
+    }
+}

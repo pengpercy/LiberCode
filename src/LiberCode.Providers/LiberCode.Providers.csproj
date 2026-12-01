@@ -13,6 +13,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LiberCode.Core.Tests" />
+    <EmbeddedResource Include="Scripts/cursor-sdk.mjs" LogicalName="LiberCode.Providers.cursor-sdk.mjs" />
     <ProjectReference Include="..\LiberCode.Contracts\LiberCode.Contracts.csproj" />
     <ProjectReference Include="..\LiberCode.Core\LiberCode.Core.csproj" />
   </ItemGroup>

@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Helpers;
 using LiberCode.Providers;
 
@@ -11,7 +13,12 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
     private readonly IOrchestrationEngine _engine;
+    private SqliteOrchestrationEngine? PersistentEngine => IsStaticPreview ? null : _engine as SqliteOrchestrationEngine;
     private bool _syncingThread;
+    private readonly ProviderSetup _providerSetup;
+    private readonly ProviderSecrets _providerSecrets;
+    public bool IsStaticPreview { get; }
+    public bool IsImportedPreview { get; }
     private readonly Dictionary<string, ChatTurnViewModel> _turnModels = [];
 
     public bool UsesLeftWindowChrome => DesktopWindowChrome.ButtonsOnLeft;
@@ -52,10 +59,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private async Task CheckForUpdateAsync()
     {
-        UpdateStatusText = "正在检查更新…";
+        var current = LiberCode.Core.Updates.AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
+        if (IsStaticPreview)
+        {
+            UpdateStatusText = string.Format(UiText.T("静态预览 · v{0}"), current.ToString(3));
+            return;
+        }
+        UpdateStatusText = UiText.T("正在检查更新…");
         try
         {
-            var current = LiberCode.Core.Updates.AppVersionProvider.GetCurrentVersion();
             var found = await _updateService.CheckForUpdateAsync(current);
             if (found is not null)
             {
@@ -63,17 +75,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 AvailableUpdateVersion = found.Version.ToString(3);
                 UpdateReleaseNotes = found.ReleaseNotes;
                 HasUpdateAvailable = true;
-                UpdateStatusText = $"发现新版本 {found.TagName}";
+                UpdateStatusText = string.Format(UiText.T("发现新版本 {0}"), found.TagName);
             }
             else
             {
                 HasUpdateAvailable = false;
-                UpdateStatusText = $"当前已是最新版本 (v{current.ToString(3)})";
+                UpdateStatusText = string.Format(UiText.T("当前已是最新版本 · v{0}"), current.ToString(3));
             }
         }
         catch (Exception ex)
         {
-            UpdateStatusText = $"检查更新失败：{ex.Message}";
+            UpdateStatusText = string.Format(UiText.T("检查更新失败：{0}"), ex.Message);
         }
     }
 
@@ -107,69 +119,213 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    public IReadOnlyList<ProviderInstanceInfo> Providers { get; }
-    public ObservableCollection<ChatTurnViewModel> ActiveTurns { get; } = [];
+    public IReadOnlyList<ProviderInstanceInfo> Providers { get; private set; }
+    private readonly TimelineTurns _activeTurns = new();
+    public ObservableCollection<ChatTurnViewModel> ActiveTurns => _activeTurns;
+
+    private sealed class TimelineTurns : ObservableCollection<ChatTurnViewModel>
+    {
+        public void ReplaceWith(IEnumerable<ChatTurnViewModel> turns)
+        {
+            CheckReentrancy();
+            Items.Clear();
+            foreach (var turn in turns) Items.Add(turn);
+            // Rebinding a conversation needs one layout invalidation, even for hundreds of turns.
+            OnPropertyChanged(new(nameof(Count)));
+            OnPropertyChanged(new("Item[]"));
+            OnCollectionChanged(new(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+        }
+    }
     public SettingsViewModel Settings { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsDemoConversation))]
+    [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsPlanMode))]
     private ThreadRecord? _activeThread;
 
     [ObservableProperty]
     private bool _isSidebarOpen = true;
 
     [ObservableProperty]
-    private bool _isThreadDetailsOpen = true;
+    private bool _isThreadDetailsOpen;
 
     [ObservableProperty]
     private bool _isSettingsOpen;
 
     [ObservableProperty]
-    private bool _isPreviousAgentsOpen = true;
+    private bool _isPreviousAgentsOpen;
 
-    public bool IsDemoConversation => _exampleThreadId is not null && ActiveThread?.ThreadId == _exampleThreadId;
-    public string ConversationTitle => IsDemoConversation ? "Session history" : ActiveThread?.Title ?? "新会话";
+    public string ConversationTitle => UiText.T(ActiveThread?.Title ?? "新会话");
 
     public bool CanSteer => ActiveThread?.Status == ThreadStatus.Running;
     public bool IsActiveThreadRunning => ActiveThread is not null && IsRunning(ActiveThread);
     public static bool IsRunning(ThreadRecord thread) => thread.Status is
         ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting;
 
-    public MainWindowViewModel(IOrchestrationEngine engine)
+    public MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview = false) : this(engine, staticPreview, null) { }
+
+    internal MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview, PreviewConversationSnapshot? snapshot)
     {
         _engine = engine;
-        Providers = BuiltInProviderCatalog.GetDefaultInstances();
-        Settings = new SettingsViewModel(Providers);
+        IsStaticPreview = staticPreview;
+        IsImportedPreview = staticPreview && snapshot is not null;
+        if (IsImportedPreview) _previewThreadId = snapshot!.MainThreadId;
+        _threadMailbox = new ThreadMailbox(engine);
+        _delegations = new DelegationCoordinator(engine, ExecuteDelegatedAsync, IsImportedPreview ? snapshot?.Agents : null);
+        _delegations.TaskChanged += AgentTaskChanged;
+        var catalog = BuiltInProviderCatalog.GetDefaultInstances();
+        var providerData = staticPreview
+            ? Path.Combine(Path.GetTempPath(), $"libercode-providers-{Environment.ProcessId}")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode");
+        _providerSetup = new ProviderSetup(providerData);
+        _providerSecrets = new ProviderSecrets(Path.Combine(providerData, "provider-credentials"));
+        Providers = LoadConfiguredProviders(PersistentEngine, catalog);
+        Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
+        Settings.ProjectIconChanged += SaveProjectIcon;
+        Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
+        Settings.ProviderDevicesChanged += devices =>
+        {
+            if (PersistentEngine is { } sqliteStore)
+                sqliteStore.WriteSetting("providers.devices", JsonSerializer.Serialize(devices.ToList(), LiberCodeJsonContext.Default.ListProviderDevice));
+        };
+        Settings.ProviderConfigurationChanged += updated =>
+        {
+            if (PersistentEngine is { } sqliteStore)
+                SaveConfiguredProviders(sqliteStore, updated);
+        };
+        Settings.ProvidersChanged += updated =>
+        {
+            Providers = updated;
+            OnPropertyChanged(nameof(Providers));
+            OnPropertyChanged(nameof(SessionProviders));
+            ApplyConfiguredProviders();
+            ResumeQueuedThreadMessages();
+        };
+        if (PersistentEngine is { } sqlite)
+        {
+            var preferences = Settings.Sections
+                .Where(page => page.Name is "General" or "Appearance")
+                .SelectMany(page => page.Cards.SelectMany(card => card.Rows))
+                .Where(row => row.Name is "语言" or "主题")
+                .ToArray();
+            foreach (var row in preferences)
+            {
+                var key = row.Name == "语言" ? "language" : "theme";
+                if (sqlite.ReadSetting(key) is { } value)
+                    row.Value = value;
+                row.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(SettingRowViewModel.Value))
+                        sqlite.WriteSetting(key, row.Value);
+                };
+            }
+        }
         InitializePicker();
         LoadWorkspace();
+        RestoreThreadMailbox();
     }
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            CloseThreadFind();
+            DismissComposerSuggestions();
+            _suggestionText = null;
+            _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+            AttachmentFeedback = "";
+            if (oldValue is not null)
+            {
+                _drafts[oldValue.ThreadId] = ComposerText;
+                if (ReplyDraft is { } reply) _replyDrafts[oldValue.ThreadId] = reply;
+                else _replyDrafts.Remove(oldValue.ThreadId);
+                _draftAttachments[oldValue.ThreadId] = Attachments.ToArray();
+            }
+            ReplyDraft = newValue is not null ? _replyDrafts.GetValueOrDefault(newValue.ThreadId) : null;
+            ComposerText = newValue is not null ? _drafts.GetValueOrDefault(newValue.ThreadId, "") : "";
+            Attachments.Clear();
+            if (newValue is not null && _draftAttachments.Remove(newValue.ThreadId, out var attachments))
+                foreach (var attachment in attachments)
+                    Attachments.Add(attachment);
+
             foreach (var turn in ActiveTurns)
                 turn.SecretText = "";
-            ActiveTurns.Clear();
-            if (newValue is not null)
-            {
-                foreach (var record in newValue.Turns)
-                    AddTurnModel(record);
-            }
+            ResetTimelineHistory(newValue);
 
             SyncThreadSelection(newValue);
             UpdateThreadRows();
             NotifyQueue();
+            ResetAgentPages();
+            RefreshAgentRuns();
         }
+        if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
+            QueueThreadFind(preserveSelection: true);
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
+        RefreshPendingAction();
     }
 
-    private void AddTurnModel(ChatTurnRecord record)
+    private void AddTurnModel(ChatTurnRecord record) => ActiveTurns.Add(GetTurnModel(record));
+
+    private ChatTurnViewModel GetTurnModel(ChatTurnRecord record)
     {
-        if (!_turnModels.TryGetValue(record.TurnId, out var model) || model.Record != record)
-            _turnModels[record.TurnId] = model = new ChatTurnViewModel(record, record.TurnId == _exampleTurnId);
-        ActiveTurns.Add(model);
+        if (!_turnModels.TryGetValue(record.TurnId, out var model) || !model.IsLive && model.Record != record)
+            _turnModels[record.TurnId] = model = new ChatTurnViewModel(record)
+            {
+                IsWorkExpanded = Settings.ExpandToolDetails,
+                HistoricalAgents = IsImportedPreview && ActiveThread is { } thread
+                    ? _delegations.ListByParent(thread.ThreadId)
+                        .Where(task => task.ParentRunId == record.TurnId).Select(task => new AgentRunRow(task, null)).ToArray()
+                    : []
+            };
+        return model;
     }
+
+    private static IReadOnlyList<ProviderInstanceInfo> LoadConfiguredProviders(
+        SqliteOrchestrationEngine? sqlite, IReadOnlyList<ProviderInstanceInfo> catalog)
+    {
+        var raw = sqlite?.ReadSetting("providers.configured");
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+
+        if (raw.TrimStart().StartsWith('['))
+        {
+            try
+            {
+                return JsonSerializer.Deserialize(raw, LiberCodeJsonContext.Default.ListProviderInstanceInfo)?
+                    .Where(item => !string.IsNullOrWhiteSpace(item.InstanceId) &&
+                        item.InstanceId.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') && Enum.IsDefined(item.Driver))
+                    .Select(WithoutProviderStatus).DistinctBy(item => item.InstanceId).ToArray() ?? [];
+            }
+            catch (JsonException) { return []; }
+        }
+
+        // Earlier builds stored one tab-separated row per driver. Recover their path override.
+        var byId = catalog.ToDictionary(item => item.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var list = new List<ProviderInstanceInfo>();
+        foreach (var line in raw.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split('\t');
+            if (!byId.TryGetValue(parts[0], out var template)) continue;
+            var name = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1] : template.DisplayName;
+            var binary = parts.Length > 2 && (parts[2].Contains('/') || parts[2].Contains('\\')) ? parts[2] : "";
+            list.Add(template with { DisplayName = name, Configuration = new(BinaryPath: binary) });
+        }
+        return list;
+    }
+
+    private static IReadOnlyList<ProviderDevice> LoadProviderDevices(SqliteOrchestrationEngine? sqlite)
+    {
+        var raw = sqlite?.ReadSetting("providers.devices");
+        if (string.IsNullOrEmpty(raw)) return [];
+        try { return JsonSerializer.Deserialize(raw, LiberCodeJsonContext.Default.ListProviderDevice) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    private static ProviderInstanceInfo WithoutProviderStatus(ProviderInstanceInfo item) =>
+        item with { IsAvailable = false, IsAuthenticated = false, Models = [] };
+
+    private static void SaveConfiguredProviders(SqliteOrchestrationEngine sqlite, IReadOnlyList<ProviderInstanceInfo> providers) =>
+        sqlite.WriteSetting("providers.configured", JsonSerializer.Serialize(
+            providers.Select(WithoutProviderStatus).ToList(), LiberCodeJsonContext.Default.ListProviderInstanceInfo));
 
     private void SyncThreadSelection(ThreadRecord? thread)
     {
@@ -183,6 +339,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             var model = provider?.Models.FirstOrDefault(item => item.Id == thread.Selection.ModelId);
             if (provider is not null && model is not null)
                 SetModel(provider, model, thread.Selection.Effort);
+            else if (string.IsNullOrEmpty(thread.Selection.InstanceId) && SessionProviders.FirstOrDefault() is { } first)
+                SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
+            else
+            {
+                SelectedProvider = null;
+                SelectedModel = null;
+                SelectedEffort = "";
+                RefreshPicker();
+                OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+            }
             ActiveRuntimeMode = thread.RuntimeMode;
         }
         finally
@@ -197,8 +363,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (index >= 0)
         {
             var previous = Threads[index];
-            if (_demoThreads.Contains(thread.ThreadId))
-                thread = thread with { DeviceLabel = previous.DeviceLabel, IsPinned = previous.IsPinned, IsSettled = previous.IsSettled };
+            thread = thread with { Title = previous.Title, IsPinned = previous.IsPinned, IsSettled = previous.IsSettled };
             if (preserveTimeline)
                 thread = thread with { Turns = previous.Turns, Status = previous.Status, UpdatedRelative = previous.UpdatedRelative };
             Threads[index] = thread;
@@ -212,6 +377,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void ToggleThreadDetails() => IsThreadDetailsOpen = !IsThreadDetailsOpen;
+
+    [ObservableProperty]
+    private bool _showInlineThreadDetails;
 
     [RelayCommand]
     private void ToggleSettings() => IsSettingsOpen = !IsSettingsOpen;

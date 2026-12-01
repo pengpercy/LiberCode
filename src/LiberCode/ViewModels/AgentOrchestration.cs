@@ -1,0 +1,335 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Mcp;
+using LiberCode.Core.Orchestration;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed record AgentRunRow(DelegatedTaskRecord Task, PendingPreviewAction? Approval)
+{
+    public string Status => UiText.T(Approval is not null ? "需要审批" : Task.State switch
+    {
+        DelegatedTaskState.Starting => "正在启动", DelegatedTaskState.Running => "运行中",
+        DelegatedTaskState.Waiting => "等待处理", DelegatedTaskState.Completed => "已完成",
+        DelegatedTaskState.Failed => "失败", DelegatedTaskState.Cancelled => "已取消", _ => "已中断"
+    });
+    public bool CanStop => Task.IsActive && !Task.IsNative;
+    public bool IsActive => Task.IsActive;
+}
+
+public sealed partial class MainWindowViewModel
+{
+    private const int AgentInitialCount = 6;
+    private const int AgentPageCount = 12;
+    private int _activeAgentLimit = AgentInitialCount;
+    private int _previousAgentLimit = AgentInitialCount;
+
+    private readonly DelegationCoordinator _delegations;
+    private readonly HashSet<string> _wakingParents = [];
+    private readonly HashSet<string> _restartAfterSteer = [];
+    private readonly CancellationTokenSource _hostLifetime = new();
+    private string? _viewedAgentId;
+
+    public ObservableCollection<AgentRunRow> ActiveAgentRuns { get; } = [];
+    public ObservableCollection<AgentRunRow> FinishedAgentRuns { get; } = [];
+    public ObservableCollection<AgentRunRow> VisibleActiveAgentRuns { get; } = [];
+    public ObservableCollection<AgentRunRow> VisibleFinishedAgentRuns { get; } = [];
+    public int PreviousAgentCount => FinishedAgentRuns.Count;
+    private int HiddenActiveAgentCount => ActiveAgentRuns.Count - VisibleActiveAgentRuns.Count;
+    private int HiddenPreviousAgentCount => PreviousAgentCount - VisibleFinishedAgentRuns.Count;
+    public bool CanShowMoreActiveAgents => HiddenActiveAgentCount > 0;
+    public bool CanShowMorePreviousAgents => HiddenPreviousAgentCount > 0;
+    public string ActiveAgentsMoreLabel => ShowMoreLabel(HiddenActiveAgentCount, AgentPageCount);
+    public string PreviousAgentsMoreLabel => ShowMoreLabel(HiddenPreviousAgentCount, AgentPageCount);
+    public bool HasPreviousAgents => PreviousAgentCount > 0;
+    public bool HasParentAgent => ActiveThread is { } thread && _delegations.FindByChild(thread.ThreadId) is not null;
+    public bool HasAgentLineage => HasPreviousAgents || HasParentAgent || ActiveAgentRuns.Count > 0;
+    public bool IsViewingNativeAgent => _viewedAgentId is { } id && _delegations.GetTask(id)?.IsNative == true;
+    public bool IsSideReplyAvailable => !IsViewingNativeAgent && !IsImportedPreview;
+    public bool HasSideApproval => SideThread is { } thread && _pendingActions.ContainsKey(thread.ThreadId);
+    public PendingPreviewAction? SideApproval => SideThread is { } thread ? _pendingActions.GetValueOrDefault(thread.ThreadId) : null;
+
+    internal void CloseOrchestration()
+    {
+        _delegations.TaskChanged -= AgentTaskChanged;
+        CancelSidebarSearch();
+        CloseThreadFind();
+        _hostLifetime.Cancel();
+        _delegations.Dispose();
+
+    }
+
+    private ProviderOrchestrator? CreateOrchestrator(ThreadRecord thread, string runId, ModelSelection selection,
+        string directory, ProviderLaunch launch, CancellationToken ct, out OrchestratorPipe? pipe)
+    {
+        pipe = null;
+        if (IsStaticPreview || launch.Remote is not null || Environment.ProcessPath is not { } executable)
+            return null;
+        var supportsMcp = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude or
+            ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry ||
+            selection.Driver == ProviderDriverKind.Cursor && Providers.FirstOrDefault(provider =>
+                provider.InstanceId == selection.InstanceId)?.Configuration?.LoginMethod == "sdk";
+        if (!supportsMcp) return null;
+        var scope = new OrchestratorScope(thread with { Selection = selection }, runId, directory);
+        var server = new OrchestratorMcpServer(_engine, _delegations, () => Providers, scope, CreateThreadCommunication(scope));
+        pipe = new OrchestratorPipe(server, ct);
+        var arguments = new List<string>();
+        if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
+            arguments.Add(Path.GetFullPath(Environment.GetCommandLineArgs()[0]));
+        arguments.AddRange(["--mcp-bridge", pipe.Name]);
+        return new(executable, arguments.ToArray());
+    }
+
+    private async Task<DelegationResult> ExecuteDelegatedAsync(DelegationExecution execution, CancellationToken ct) =>
+        await Dispatcher.UIThread.InvokeAsync(() => RunDelegatedOnUiAsync(execution, ct));
+
+    private async Task<DelegationResult> RunDelegatedOnUiAsync(DelegationExecution execution, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_hostLifetime.IsCancellationRequested) return new(DelegatedTaskState.Interrupted, null);
+        var thread = execution.Thread;
+        if (!Threads.Any(item => item.ThreadId == thread.ThreadId)) Threads.Insert(0, thread);
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(ct, _hostLifetime.Token);
+        var id = thread.ThreadId;
+        _liveRuns.Add(id, run);
+        ThreadStatus result = ThreadStatus.Failed;
+        try
+        {
+            var submission = new ComposerSubmission(execution.Prompt, [], thread.Selection.InstanceId, []);
+            result = await RunProviderTurnAsync(thread, submission, thread.Selection, run.Token);
+            while (result == ThreadStatus.Completed && !run.IsCancellationRequested)
+            {
+                var pending = PendingAgentResults(id);
+                if (pending.Length > 0)
+                {
+                    var current = Threads.FirstOrDefault(item => item.ThreadId == id) ?? thread;
+                    var wake = BuildAgentWake(current.Selection, pending);
+                    result = await RunProviderTurnAsync(current, wake, current.Selection, run.Token, pending);
+                    if (result == ThreadStatus.Completed)
+                        foreach (var task in pending) _delegations.MarkWakeDelivered(task.TaskId);
+                    continue;
+                }
+                if (!HasRunningAgentChildren(id)) break;
+                SetLiveThreadStatus(id, ThreadStatus.Waiting);
+                _delegations.ReportRunState(id, DelegatedTaskState.Waiting);
+                await _delegations.AwaitChildUpdateAsync(id, run.Token);
+            }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested) { result = ThreadStatus.Interrupted; }
+        finally
+        {
+            _liveRuns.Remove(id);
+            if (result != ThreadStatus.Completed) _delegations.CancelChildren(id);
+            SetLiveThreadStatus(id, result);
+        }
+        var summary = Threads.FirstOrDefault(item => item.ThreadId == id)?.Turns.LastOrDefault()?.AssistantMarkdown;
+        return new(ToDelegationState(result), summary);
+    }
+
+    private static DelegatedTaskState ToDelegationState(ThreadStatus state) => state switch
+    {
+        ThreadStatus.Completed => DelegatedTaskState.Completed, ThreadStatus.Failed => DelegatedTaskState.Failed,
+        ThreadStatus.Cancelled => DelegatedTaskState.Cancelled, ThreadStatus.Interrupted => DelegatedTaskState.Interrupted,
+        ThreadStatus.Preparing or ThreadStatus.Starting or ThreadStatus.Queued => DelegatedTaskState.Starting,
+        ThreadStatus.Waiting => DelegatedTaskState.Waiting, _ => DelegatedTaskState.Running
+    };
+
+    private bool HasRunningAgentChildren(string id) => _delegations.ListByParent(id).Any(task => !task.IsNative && task.IsActive);
+
+    private void AgentTaskChanged(DelegatedTaskRecord changed)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_hostLifetime.IsCancellationRequested) return;
+            var task = _delegations.GetTask(changed.TaskId) ?? changed;
+            if (task.ChildThreadId is { } childId && _engine.GetThread(childId) is { } child)
+            {
+                if (!Threads.Any(item => item.ThreadId == childId)) Threads.Insert(0, child);
+                else if (!_liveRuns.ContainsKey(childId) && !task.IsActive)
+                    SetLiveThreadStatus(childId, task.State switch
+                    {
+                        DelegatedTaskState.Completed => ThreadStatus.Completed, DelegatedTaskState.Cancelled => ThreadStatus.Cancelled,
+                        DelegatedTaskState.Failed => ThreadStatus.Failed, _ => ThreadStatus.Interrupted
+                    });
+                if (!task.IsActive && (task.State == DelegatedTaskState.Completed || _restartAfterSteer.Remove(childId)))
+                    TryRunNextQueuedPrompt(childId);
+            }
+            RefreshAgentRuns();
+            if (_viewedAgentId == task.TaskId && task.IsNative) SideThread = NativeAgentThread(task);
+            if (!task.IsActive && !task.IsNative && !_liveRuns.ContainsKey(task.ParentThreadId))
+                ContinueAfterAgentUpdate(task.ParentThreadId);
+        });
+    }
+
+    private DelegatedTaskRecord[] PendingAgentResults(string parent)
+    {
+        var pending = _delegations.ListByParent(parent)
+            .Where(task => !task.IsActive && task.WakeParent && !task.WakeDelivered).ToArray();
+        if (pending.Length == 0) return [];
+        // The delivery receipt is committed with the reply so a crash between the two writes cannot replay it.
+        var delivered = _engine.GetThread(parent)?.Turns
+            .SelectMany(turn => turn.Execution?.DeliveredTaskIds ?? []).ToHashSet() ?? [];
+        foreach (var task in pending.Where(task => delivered.Contains(task.TaskId)))
+            _delegations.MarkWakeDelivered(task.TaskId);
+        return pending.Where(task => !delivered.Contains(task.TaskId)).ToArray();
+    }
+
+    private static ComposerSubmission BuildAgentWake(ModelSelection selection, IReadOnlyList<DelegatedTaskRecord> tasks)
+    {
+        var text = string.Join("\n\n", tasks.Select(task =>
+        {
+            var summary = task.Summary ?? "No summary was returned.";
+            return $"Task {task.TaskId} ({task.Title}) — {task.State}:\n{(summary.Length <= 6000 ? summary : summary[..6000] + "…")}";
+        }));
+        return new("The delegated agents reported these outcomes. Continue the user's task using their results.\n\n" + text,
+            [], selection.InstanceId, [], IsAgentWake: true);
+    }
+
+    private void ContinueAfterAgentUpdate(string parentId)
+    {
+        if (_hostLifetime.IsCancellationRequested || _liveRuns.ContainsKey(parentId) || _wakingParents.Contains(parentId) ||
+            Threads.FirstOrDefault(item => item.ThreadId == parentId) is not { } parent || _archivedThreads.Contains(parentId)) return;
+        var pending = PendingAgentResults(parentId);
+        if (pending.Length > 0)
+        {
+            var selection = parent.Turns.LastOrDefault(turn => turn.Execution?.Started == true)?.Execution?.Selection
+                ?? parent.Selection;
+            if (Providers.Any(item => item.InstanceId == selection.InstanceId))
+                _ = WakeParentAsync(parent, pending, selection);
+            else
+            {
+                SetLiveThreadStatus(parentId, ThreadStatus.Completed);
+                TryRunNextQueuedPrompt(parentId);
+            }
+            return;
+        }
+        if (HasRunningAgentChildren(parentId))
+        {
+            SetLiveThreadStatus(parentId, ThreadStatus.Waiting);
+            return;
+        }
+        if (parent.Status == ThreadStatus.Waiting) SetLiveThreadStatus(parentId, ThreadStatus.Completed);
+        TryRunNextQueuedPrompt(parentId);
+    }
+
+    private async Task WakeParentAsync(ThreadRecord parent, DelegatedTaskRecord[] tasks, ModelSelection selection)
+    {
+        _wakingParents.Add(parent.ThreadId);
+        ThreadStatus status;
+        try
+        {
+            status = await RunProviderTurnsAsync(parent, BuildAgentWake(selection, tasks), [selection], tasks);
+        }
+        finally { _wakingParents.Remove(parent.ThreadId); }
+        // A failed wake stays available in the task history and may retry on the next user turn.
+        if (status == ThreadStatus.Completed) ContinueAfterAgentUpdate(parent.ThreadId);
+        else if (status == ThreadStatus.Failed && !HasRunningAgentChildren(parent.ThreadId))
+            TryRunNextQueuedPrompt(parent.ThreadId);
+    }
+
+    private void RefreshAgentRuns(bool refreshLabels = false)
+    {
+        var projected = ActiveThread is { } thread
+            ? _delegations.ListByParent(thread.ThreadId).Select(task => new AgentRunRow(task,
+                task.ChildThreadId is { } child ? _pendingActions.GetValueOrDefault(child) : null)).ToArray() : [];
+        SyncVisibleRows(ActiveAgentRuns, projected.Where(row => row.IsActive));
+        SyncVisibleRows(FinishedAgentRuns, projected.Where(row => !row.IsActive));
+        RefreshVisibleAgentRuns(refreshLabels);
+        OnPropertyChanged(nameof(HasParentAgent));
+        OnPropertyChanged(nameof(HasSideApproval));
+        OnPropertyChanged(nameof(SideApproval));
+    }
+
+    private void ResetAgentPages()
+    {
+        _activeAgentLimit = _previousAgentLimit = AgentInitialCount;
+        IsPreviousAgentsOpen = false;
+    }
+
+    internal void ShowMoreAgents(bool previous)
+    {
+        if (previous)
+        {
+            if (!CanShowMorePreviousAgents) return;
+            _previousAgentLimit += AgentPageCount;
+        }
+        else
+        {
+            if (!CanShowMoreActiveAgents) return;
+            _activeAgentLimit += AgentPageCount;
+        }
+        RefreshVisibleAgentRuns();
+    }
+
+    internal void RefreshVisibleAgentRuns(bool refreshLabels = false)
+    {
+        SyncVisibleRows(VisibleActiveAgentRuns, ActiveAgentRuns.Take(_activeAgentLimit), refreshLabels);
+        SyncVisibleRows(VisibleFinishedAgentRuns, FinishedAgentRuns.Take(_previousAgentLimit), refreshLabels);
+        OnPropertyChanged(nameof(PreviousAgentCount));
+        OnPropertyChanged(nameof(HasPreviousAgents));
+        OnPropertyChanged(nameof(HasAgentLineage));
+        OnPropertyChanged(nameof(CanShowMoreActiveAgents));
+        OnPropertyChanged(nameof(CanShowMorePreviousAgents));
+        OnPropertyChanged(nameof(ActiveAgentsMoreLabel));
+        OnPropertyChanged(nameof(PreviousAgentsMoreLabel));
+    }
+
+    [RelayCommand]
+    private void StopAgentRun(AgentRunRow row) => _delegations.Cancel(row.Task.TaskId);
+
+    [RelayCommand]
+    private void OpenParentAgent()
+    {
+        if (ActiveThread is { } thread && _delegations.FindByChild(thread.ThreadId) is { } task &&
+            Threads.FirstOrDefault(item => item.ThreadId == task.ParentThreadId) is { } parent)
+            SelectThread(parent);
+    }
+
+    [RelayCommand]
+    private void OpenPreviewSideThreadInMain()
+    {
+        if (IsImportedPreview && SideThread is { } thread && _engine.GetThread(thread.ThreadId) is not null)
+            SelectThread(thread);
+    }
+
+    public bool CanOpenPreviewSideThread => IsImportedPreview && SideThread is { } thread &&
+        thread.ThreadId != ActiveThread?.ThreadId && _delegations.FindByChild(thread.ThreadId) is not null;
+
+    internal void OpenAgentRun(AgentRunRow row, bool inMainPane)
+    {
+        var task = _delegations.GetTask(row.Task.TaskId) ?? row.Task;
+        var thread = task.IsNative ? NativeAgentThread(task) : Threads.FirstOrDefault(item => item.ThreadId == task.ChildThreadId);
+        if (thread is null) return;
+        if (inMainPane && !task.IsNative)
+        {
+            SelectThread(thread);
+            return;
+        }
+        OpenRelatedThread(thread);
+        _viewedAgentId = task.TaskId;
+        OnPropertyChanged(nameof(IsViewingNativeAgent));
+        OnPropertyChanged(nameof(IsSideReplyAvailable));
+        OnPropertyChanged(nameof(HasSideApproval));
+        OnPropertyChanged(nameof(SideApproval));
+    }
+
+    private void ClearViewedAgent()
+    {
+        _viewedAgentId = null;
+        OnPropertyChanged(nameof(IsViewingNativeAgent));
+        OnPropertyChanged(nameof(IsSideReplyAvailable));
+    }
+
+    private ThreadRecord? NativeAgentThread(DelegatedTaskRecord task)
+    {
+        var parent = Threads.FirstOrDefault(thread => thread.ThreadId == task.ParentThreadId);
+        if (parent is null) return null;
+        var turn = new ChatTurnRecord(task.TaskId, "", task.Summary ?? new AgentRunRow(task, null).Status, task.Selection.Driver.ToString(),
+            task.Selection.ModelId, "", task.CreatedAt.ToLocalTime().ToString("HH:mm"), [], []);
+        return parent with { ThreadId = task.TaskId, Title = task.Title, Selection = task.Selection, Turns = [turn] };
+    }
+}

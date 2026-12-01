@@ -6,42 +6,81 @@ using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
-internal static class ProviderPresentation
+public sealed record PickerProvider(ProviderInstanceInfo? Provider, string Label, bool IsSelected)
 {
-    public static string Glyph(ProviderDriverKind driver) => driver switch
+    public bool IsFavorites => Provider is null;
+}
+public sealed record PickerSpeed(string Label, bool IsSelected)
+{
+    public bool IsStandard => Label == "Standard";
+    public bool IsFast => Label == "Fast";
+    public bool IsUltra => Label == "Ultrafast";
+    public string Description => UiText.T(Label switch
     {
-        ProviderDriverKind.Codex => "‹/›",
-        ProviderDriverKind.Claude => "✳",
-        ProviderDriverKind.Antigravity => "Λ",
-        ProviderDriverKind.AcpRegistry => "R",
-        _ => driver.ToString()[..1]
-    };
+        "Fast" => "响应更快，费用更高",
+        "Ultrafast" => "响应最快，费用更高",
+        _ => "默认响应速度"
+    });
+}
+public sealed record PickerModel(ProviderInstanceInfo Provider, ModelDescriptor Model, string Shortcut, bool IsSelected, bool IsFavorite = false)
+{
+    public string FavoriteIcon => IsFavorite ? "FavoriteIcon" : "StarIcon";
 }
 
-public sealed record PickerProvider(ProviderInstanceInfo? Provider, string Label, string Glyph, bool IsSelected);
-public sealed record PickerModel(ProviderInstanceInfo Provider, ModelDescriptor Model, string Shortcut, bool IsSelected);
 public sealed record PickerEffort(string Label, bool IsSelected);
-public sealed record QueuedPrompt(Guid Id, string Text, ModelSelection Selection, IReadOnlyList<string> Attachments);
+public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSubmission Submission)
+{
+    public string Text => Submission.Text;
+    public bool CanEdit => Submission.ThreadDelivery is null;
+    public string DisplayText => Text.Length > 0 ? Text : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
+}
 
 public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<string, ObservableCollection<QueuedPrompt>> _queues = [];
     private readonly List<PickerModel> _parallelModels = [];
+    private readonly HashSet<(string Provider, string Model)> _favorites =
+        [("codex", "gpt-6.2-sol"), ("claude", "claude-sonnet-4-6")];
+    private readonly Dictionary<string, string> _drafts = [];
+    private readonly Dictionary<string, ComposerAttachment[]> _draftAttachments = [];
+    private int _composerImports;
+    // Null follows the active model or first configured provider. Empty selects Favorites explicitly.
+    private string? _pickerProviderId;
+
     private readonly ObservableCollection<QueuedPrompt> _emptyQueue = [];
 
     public ObservableCollection<PickerProvider> PickerProviders { get; } = [];
     public ObservableCollection<PickerModel> PickerModels { get; } = [];
     public ObservableCollection<PickerEffort> PickerEfforts { get; } = [];
-    public ObservableCollection<string> Attachments { get; } = [];
+    public ObservableCollection<PickerSpeed> PickerSpeeds { get; } = [];
+    private readonly Dictionary<(string Thread, string Provider, string Model), string> _speedBySelection = [];
+    public bool HasPickerSpeeds => PickerSpeeds.Count > 0;
+    public ObservableCollection<ComposerAttachment> Attachments { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAttachmentFeedback))]
+    private string _attachmentFeedback = "";
+
+    public bool HasAttachmentFeedback => AttachmentFeedback.Length > 0;
+
+    internal void BeginComposerImport() => _composerImports++;
+    internal void EndComposerImport() => _composerImports--;
+
+    private bool ComposerImportInProgress()
+    {
+        if (_composerImports == 0) return false;
+        AttachmentFeedback = UiText.T("正在准备附件，请稍候。");
+        return true;
+    }
     public ObservableCollection<QueuedPrompt> QueuedPrompts => ActiveThread is null || !_queues.TryGetValue(ActiveThread.ThreadId, out var queue)
         ? _emptyQueue : queue;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel), nameof(ActiveProviderGlyph))]
+    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel))]
     private ProviderInstanceInfo? _selectedProvider;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel), nameof(SupportsFastMode))]
+    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel), nameof(HasEffortLevels))]
     private ModelDescriptor? _selectedModel;
 
     [ObservableProperty]
@@ -70,7 +109,13 @@ public sealed partial class MainWindowViewModel
     private bool _isQueueExpanded;
 
     [ObservableProperty]
-    private bool _isFastMode;
+    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel), nameof(IsFastSpeed), nameof(IsUltrafastSpeed))]
+    private string _responseSpeed = "Standard";
+
+    public bool IsFastSpeed => ResponseSpeed == "Fast";
+    public bool IsUltrafastSpeed => ResponseSpeed == "Ultrafast";
+
+    private (string Thread, string Provider, string Model) SpeedKey => (ActiveThread?.ThreadId ?? "", SelectedProvider?.InstanceId ?? "", SelectedModel?.Id ?? "");
 
     [ObservableProperty]
     private bool _isMultiModel;
@@ -85,19 +130,25 @@ public sealed partial class MainWindowViewModel
     private PickerProvider? _browsingProvider;
 
     [ObservableProperty]
+    private string _pickerEmptyMessage = "";
+
+    public bool CanOpenPickerProviderSetup => BrowsingProvider?.Provider is { Models.Count: 0 } && ModelSearch.Trim().Length == 0;
+
+    [ObservableProperty]
     private string _permissionDescription = "";
 
     public RuntimeMode DefaultRuntimeMode => Settings.DefaultPermission;
-    public string ActiveModelTriggerLabel => SelectedModel is null ? "选择模型" : $"{SelectedModel.Label} · {SelectedEffort}";
-    public string ActiveProviderGlyph => SelectedProvider is null ? "‹/›" : ProviderPresentation.Glyph(SelectedProvider.Driver);
-    public string ActiveRuntimeModeLabel => ModeLabel(ActiveRuntimeMode);
-    public string ActiveRuntimeModeDescription => ModeDescription(ActiveRuntimeMode);
+    public bool IsSteerByDefault => Settings.FollowUpBehavior == "中途引导";
+    public string ActiveModelTriggerLabel => SelectedModel is not { } model ? UiText.T("选择模型")
+        : Settings.ShowEffort && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
+    public bool HasEffortLevels => SelectedModel?.EffortLevels.Count > 0;
+    public string ActiveRuntimeModeLabel => UiText.T(ModeLabel(ActiveRuntimeMode));
+    public string ActiveRuntimeModeDescription => UiText.T(ModeDescription(ActiveRuntimeMode));
     public bool IsApprovalMode => ActiveRuntimeMode == RuntimeMode.ApprovalRequired;
     public bool IsAutoAcceptMode => ActiveRuntimeMode == RuntimeMode.AutoAcceptEdits;
     public bool IsAutoMode => ActiveRuntimeMode == RuntimeMode.Auto;
     public bool IsFullAccessMode => ActiveRuntimeMode == RuntimeMode.FullAccess;
     public bool ShowPermissionsChip => ActiveRuntimeMode != DefaultRuntimeMode;
-    public bool SupportsFastMode => SelectedModel?.SupportsFastMode == true;
     public bool HasQueuedPrompts => QueuedPrompts.Count != 0;
 
     private static string ModeLabel(RuntimeMode mode) => mode switch
@@ -124,20 +175,39 @@ public sealed partial class MainWindowViewModel
             ?? Providers.FirstOrDefault(item => item.Models.Count > 0);
         if (provider?.Models.FirstOrDefault() is { } model)
             SetModel(provider, model, model.DefaultEffort);
+        _ = Settings.RefreshProviderStatusesAsync();
         PermissionDescription = ActiveRuntimeModeDescription;
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.DefaultPermission))
                 OnPropertyChanged(nameof(ShowPermissionsChip));
+            if (args.PropertyName == nameof(SettingsViewModel.ShowEffort))
+                OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+            if (args.PropertyName == nameof(SettingsViewModel.IsRefreshingProviderStatuses) && IsModelPickerOpen)
+                RefreshPicker();
         };
+    }
+
+    private void ApplyConfiguredProviders()
+    {
+        if (ActiveThread is { } thread && !string.IsNullOrEmpty(thread.Selection.InstanceId))
+            SyncThreadSelection(thread);
+        else if (SessionProviders.FirstOrDefault() is { } first)
+            SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
+        else
+        {
+            SelectedProvider = null;
+            SelectedModel = null;
+            RefreshPicker();
+        }
+        OnPropertyChanged(nameof(ActiveModelTriggerLabel));
     }
 
     private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort)
     {
         SelectedProvider = provider;
-        if (SelectedModel != model)
-            IsFastMode = false;
         SelectedModel = model;
+        ResponseSpeed = _speedBySelection.GetValueOrDefault(SpeedKey, "Standard");
         SelectedEffort = model.EffortLevels.Contains(effort) ? effort : model.DefaultEffort;
         RefreshPicker();
     }
@@ -146,9 +216,11 @@ public sealed partial class MainWindowViewModel
     {
         if (value)
         {
-            BrowsingProvider = PickerProviders.FirstOrDefault(item => item.Provider == SelectedProvider);
-            ModelSearch = "";
-            RefreshPicker();
+            _pickerProviderId = null;
+            if (ModelSearch.Length > 0) ModelSearch = "";
+            else RefreshPicker();
+            if (!IsStaticPreview && !Settings.IsRefreshingProviderStatuses && Providers.Any(provider => provider.Models.Count == 0))
+                _ = Settings.RefreshProviderStatusesAsync();
         }
         else
         {
@@ -163,7 +235,6 @@ public sealed partial class MainWindowViewModel
     }
 
     partial void OnModelSearchChanged(string value) => RefreshPicker();
-    partial void OnBrowsingProviderChanged(PickerProvider? value) => RefreshPicker();
 
     partial void OnIsMultiModelChanged(bool value)
     {
@@ -180,25 +251,40 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPicker()
     {
-        var browsing = BrowsingProvider?.Provider ?? (BrowsingProvider is null ? SelectedProvider : null);
+        var browsing = _pickerProviderId == "" ? null
+            : Providers.FirstOrDefault(item => item.InstanceId == _pickerProviderId)
+                ?? Providers.FirstOrDefault(item => item.InstanceId == SelectedProvider?.InstanceId)
+                ?? SessionProviders.FirstOrDefault() ?? Providers.FirstOrDefault();
 
         PickerProviders.Clear();
-        PickerProviders.Add(new PickerProvider(null, "收藏", "★", browsing is null));
-        foreach (var provider in Providers.OrderBy(item => item.Driver))
-            PickerProviders.Add(new PickerProvider(provider, provider.DisplayName, ProviderPresentation.Glyph(provider.Driver), provider == browsing));
+        PickerProviders.Add(new PickerProvider(null, UiText.T("收藏"), browsing is null));
+        var preferredOrder = new[] { ProviderDriverKind.Codex, ProviderDriverKind.Claude, ProviderDriverKind.Antigravity,
+            ProviderDriverKind.OpenCode, ProviderDriverKind.Pi, ProviderDriverKind.Grok, ProviderDriverKind.Cursor };
+        foreach (var provider in Providers.OrderBy(item =>
+                 Array.IndexOf(preferredOrder, item.Driver) is var index && index >= 0 ? index : preferredOrder.Length))
+            PickerProviders.Add(new PickerProvider(provider, provider.DisplayName, provider == browsing));
+        BrowsingProvider = PickerProviders.First(item => item.IsSelected);
 
-        var candidates = browsing is null
-            ? Providers.Where(item => item.Models.Count > 0).Select(item => (Provider: item, Model: item.Models[0]))
-            : browsing.Models.Select(item => (Provider: browsing, Model: item));
         var term = ModelSearch.Trim();
+        var allModels = SessionProviders.SelectMany(provider => provider.Models.Select(model => (Provider: provider, Model: model)));
+        var candidates = term.Length > 0 ? allModels
+            : browsing is null ? allModels.Where(item => _favorites.Contains((item.Provider.InstanceId, item.Model.Id)))
+            : browsing.Models.Select(model => (Provider: browsing, Model: model));
         PickerModels.Clear();
         foreach (var (provider, model) in candidates.Where(item => item.Model.Label.Contains(term, StringComparison.OrdinalIgnoreCase)
                      || item.Model.Id.Contains(term, StringComparison.OrdinalIgnoreCase)))
         {
-            var selected = IsMultiModel ? _parallelModels.Any(item => item.Model == model) : SelectedModel == model;
-            PickerModels.Add(new PickerModel(provider, model, PickerModels.Count < 9 ? $"{ShortcutModifier}{PickerModels.Count + 1}" : "", selected));
+            var selected = IsMultiModel ? _parallelModels.Any(item => item.Provider.InstanceId == provider.InstanceId && item.Model.Id == model.Id)
+                : SelectedProvider?.InstanceId == provider.InstanceId && SelectedModel?.Id == model.Id;
+            PickerModels.Add(new PickerModel(provider, model,
+                PickerModels.Count < 9 ? $"{ShortcutModifier}{PickerModels.Count + 1}" : "",
+                selected, _favorites.Contains((provider.InstanceId, model.Id))));
         }
         HasPickerModels = PickerModels.Count > 0;
+        PickerEmptyMessage = term.Length > 0 ? UiText.T("没有匹配的模型")
+            : browsing is { Models.Count: 0 } ? Settings.PickerStatus(browsing.InstanceId)
+            : Providers.Count == 0 ? UiText.T("尚未添加智能体提供方") : UiText.T("暂无收藏模型");
+        OnPropertyChanged(nameof(CanOpenPickerProviderSetup));
 
         PickerEfforts.Clear();
         if (SelectedModel is not null)
@@ -206,6 +292,31 @@ public sealed partial class MainWindowViewModel
             foreach (var effort in SelectedModel.EffortLevels)
                 PickerEfforts.Add(new PickerEffort(effort, effort == SelectedEffort));
         }
+        RefreshPickerSpeeds();
+    }
+
+    private void RefreshPickerSpeeds()
+    {
+        // The live catalog can replace this fixture with its per-model service tier descriptors.
+        IReadOnlyList<string> speeds = SelectedModel?.Id switch
+        {
+            "gpt-6.2-sol" => ["Standard", "Fast", "Ultrafast"],
+            "gpt-6.2-astra" => ["Standard", "Fast"],
+            _ when SelectedModel?.SupportsFastMode == true => ["Standard", "Fast"],
+            _ => []
+        };
+        PickerSpeeds.Clear();
+        foreach (var speed in speeds)
+            PickerSpeeds.Add(new PickerSpeed(speed, speed == ResponseSpeed));
+        OnPropertyChanged(nameof(HasPickerSpeeds));
+    }
+
+    [RelayCommand]
+    private void SelectSpeed(PickerSpeed speed)
+    {
+        _speedBySelection[SpeedKey] = speed.Label;
+        ResponseSpeed = speed.Label;
+        RefreshPickerSpeeds();
     }
 
     [RelayCommand]
@@ -217,8 +328,18 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectProvider(PickerProvider provider)
     {
-        BrowsingProvider = provider;
-        ModelSearch = "";
+        _pickerProviderId = provider.Provider?.InstanceId ?? "";
+        if (ModelSearch.Length > 0) ModelSearch = "";
+        else RefreshPicker();
+    }
+
+    [RelayCommand]
+    private void ToggleFavorite(PickerModel item)
+    {
+        var key = (item.Provider.InstanceId, item.Model.Id);
+        if (!_favorites.Add(key))
+            _favorites.Remove(key);
+        RefreshPicker();
     }
 
     [RelayCommand]
@@ -226,7 +347,7 @@ public sealed partial class MainWindowViewModel
     {
         if (IsMultiModel)
         {
-            var index = _parallelModels.FindIndex(model => item.Model == model.Model);
+            var index = _parallelModels.FindIndex(model => item.Provider.InstanceId == model.Provider.InstanceId && item.Model.Id == model.Model.Id);
             if (index >= 0)
                 _parallelModels.RemoveAt(index);
             else
@@ -265,40 +386,125 @@ public sealed partial class MainWindowViewModel
     public void PreviewRuntimeMode(string? modeName)
     {
         PermissionDescription = Enum.TryParse<RuntimeMode>(modeName, out var mode)
-            ? $"{ModeLabel(mode)} · {ModeDescription(mode)}" : ActiveRuntimeModeDescription;
+            ? $"{UiText.T(ModeLabel(mode))} · {UiText.T(ModeDescription(mode))}" : ActiveRuntimeModeDescription;
     }
 
     [RelayCommand]
     private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;
 
+    internal void AddComposerAttachment(string? threadId, ComposerAttachment attachment)
+    {
+        if (threadId != ActiveThread?.ThreadId)
+        {
+            if (threadId is not null && Threads.Any(thread => thread.ThreadId == threadId))
+            {
+                var draft = _draftAttachments.GetValueOrDefault(threadId) ?? [];
+                if (draft.Length < ComposerAttachment.MaxCount && !draft.Any(attachment.Matches) && !ExceedsImageBudget(draft, attachment))
+                    _draftAttachments[threadId] = [.. draft, attachment];
+            }
+            return;
+        }
+        if (Attachments.Any(attachment.Matches)) return;
+        if (Attachments.Count >= ComposerAttachment.MaxCount)
+        {
+            AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
+            return;
+        }
+        if (ExceedsImageBudget(Attachments, attachment))
+        {
+            AttachmentFeedback = UiText.T("每条消息中的图片总大小不能超过 80 MB。");
+            return;
+        }
+        Attachments.Add(attachment);
+    }
+
+    private static bool ExceedsImageBudget(IEnumerable<ComposerAttachment> current, ComposerAttachment added) =>
+        added.IsImage && current.Where(item => item.IsImage).Sum(item => item.SizeBytes) + added.SizeBytes > ComposerAttachment.MaxTotalImageBytes;
+
     [RelayCommand]
-    private void RemoveAttachment(string attachment) => Attachments.Remove(attachment);
+    private void RemoveAttachment(ComposerAttachment attachment)
+    {
+        Attachments.Remove(attachment);
+        AttachmentFeedback = "";
+    }
+
+    private string? ValidateAttachments(IReadOnlyList<ComposerAttachment> files, ModelSelection selection)
+    {
+        if (files.Count == 0 || IsStaticPreview) return null;
+        var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+        var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
+        var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry;
+        if (remote && (!streamsImages || files.Any(file => !file.IsImage)))
+            return UiText.T("此 SSH 提供方无法接收这些本地附件。");
+        if (!files.Any(file => file.IsImage)) return null;
+        if (provider?.Models.FirstOrDefault(model => model.Id == selection.ModelId)?.SupportsImageInput == false)
+            return UiText.T("当前模型不支持图像附件。请移除图片或切换模型。");
+        var supportsImages = selection.Driver switch
+        {
+            ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.OpenCode or ProviderDriverKind.Pi => true,
+            ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry => SelectedProvider?.InstanceId != selection.InstanceId || _activeComposerCapabilities.SupportsImages != false,
+            ProviderDriverKind.Cursor => provider?.Configuration?.LoginMethod == "sdk" && provider.Configuration.RemoteHost.Length == 0,
+            _ => false
+        };
+        return supportsImages ? null : UiText.T("当前智能体不支持图像附件。请移除图片或切换智能体。");
+    }
+
+    private IReadOnlyList<ModelSelection> ComposerSelections(ModelSelection selection) => IsMultiModel && _parallelModels.Count > 0
+        ? _parallelModels.Select(item => new ModelSelection(item.Provider.InstanceId, item.Provider.Driver,
+            item.Model.Id, item.Model == SelectedModel ? SelectedEffort : item.Model.DefaultEffort)).ToArray()
+        : [selection];
 
     [RelayCommand]
     private void SendPrompt()
     {
+        if (ComposerImportInProgress()) return;
         var prompt = ComposerText.Trim();
-        if (prompt.Length == 0 || CurrentSelection() is not { } selection)
+        if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt))
+        {
+            ComposerText = "";
+            DismissComposerSuggestions();
             return;
+        }
+        if ((prompt.Length == 0 && Attachments.Count == 0) || CurrentSelection() is not { } selection)
+            return;
+        var submission = SnapshotComposer(prompt, selection);
+        var selections = IsActiveThreadRunning ? [selection] : ComposerSelections(selection);
+        foreach (var target in selections)
+            if (ValidateAttachments(submission.Attachments, target) is { } feedback)
+            {
+                AttachmentFeedback = feedback;
+                return;
+            }
 
         if (ActiveThread is null)
         {
-            var project = Projects.First();
+            if (Projects.FirstOrDefault() is not { } project)
+            {
+                OpenAddProject();
+                return;
+            }
             var created = _engine.CreateThread(project.Id, project.Name, "新会话", selection, DefaultRuntimeMode);
             Threads.Insert(0, created);
             ActiveThread = created;
+        }
+
+        CommitSelection();
+        if (IsActiveThreadRunning && IsSteerByDefault && CanSteer)
+        {
+            Steer();
+            return;
         }
 
         if (IsActiveThreadRunning)
         {
             if (!_queues.TryGetValue(ActiveThread.ThreadId, out var queue))
                 _queues.Add(ActiveThread.ThreadId, queue = []);
-            queue.Add(new QueuedPrompt(Guid.NewGuid(), prompt, selection, Attachments.ToArray()));
+            queue.Add(new QueuedPrompt(Guid.NewGuid(), selection, submission));
             NotifyQueue();
         }
         else
         {
-            SendPreviewTurn(prompt, selection);
+            SendPreviewTurn(submission, selections);
         }
         ClearComposer();
     }
@@ -306,27 +512,37 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void Steer()
     {
-        if (CanSteer && !string.IsNullOrWhiteSpace(ComposerText) && CurrentSelection() is { } selection)
+        if (ComposerImportInProgress()) return;
+        if (!CanSteer || (string.IsNullOrWhiteSpace(ComposerText) && Attachments.Count == 0) || CurrentSelection() is not { } selection)
+            return;
+        var submission = SnapshotComposer(ComposerText.Trim(), selection);
+        if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
         {
-            SendPreviewTurn(ComposerText.Trim(), selection, steering: true);
-            ClearComposer();
+            AttachmentFeedback = feedback;
+            return;
         }
+        SendPreviewTurn(submission, [selection], steering: true);
+        ClearComposer();
     }
 
     [RelayCommand]
     private void EditQueuedPrompt(QueuedPrompt prompt)
     {
         var index = QueuedPrompts.IndexOf(prompt);
-        if (index < 0)
+        if (index < 0 || !prompt.CanEdit)
             return;
-        if (!string.IsNullOrWhiteSpace(ComposerText) && CurrentSelection() is { } selection)
-            QueuedPrompts[index] = new QueuedPrompt(Guid.NewGuid(), ComposerText.Trim(), selection, Attachments.ToArray());
+        if ((!string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0) && CurrentSelection() is { } selection)
+            QueuedPrompts[index] = new QueuedPrompt(Guid.NewGuid(), selection, SnapshotComposer(ComposerText.Trim(), selection));
         else
             QueuedPrompts.RemoveAt(index);
         ComposerText = prompt.Text;
+        ReplyDraft = prompt.Submission.ReplyTo;
         Attachments.Clear();
-        foreach (var attachment in prompt.Attachments)
+        foreach (var attachment in prompt.Submission.Attachments)
             Attachments.Add(attachment);
+        if (CurrentSelection()?.InstanceId == prompt.Submission.ProviderId)
+            _activeComposerCapabilities = _activeComposerCapabilities with { Actions = prompt.Submission.Actions };
+        AttachmentFeedback = "";
         NotifyQueue();
     }
 
@@ -334,13 +550,20 @@ public sealed partial class MainWindowViewModel
     private void PromoteQueuedPrompt(QueuedPrompt prompt)
     {
         var index = QueuedPrompts.IndexOf(prompt);
-        if (index > 0)
+        if (index > 0 && prompt.Submission.ThreadDelivery is { } delivery)
+        {
+            _threadMailbox.Promote(delivery.RunId);
+            QueuedPrompts.Move(index, 0);
+        }
+        else if (index > 0)
             QueuedPrompts.Move(index, index - 1);
     }
 
     [RelayCommand]
     private void CancelQueuedPrompt(QueuedPrompt prompt)
     {
+        if (prompt.Submission.ThreadDelivery is { } delivery)
+            _threadMailbox.SetStatus(delivery.RunId, ThreadStatus.Cancelled);
         QueuedPrompts.Remove(prompt);
         NotifyQueue();
     }
@@ -350,9 +573,12 @@ public sealed partial class MainWindowViewModel
     {
         if (IsActiveThreadRunning || QueuedPrompts.FirstOrDefault() is not { } prompt)
             return;
-        SendPreviewTurn(prompt.Text, prompt.Selection, queuedAttachments: prompt.Attachments);
-        QueuedPrompts.RemoveAt(0);
-        NotifyQueue();
+        if (ValidateAttachments(prompt.Submission.Attachments, prompt.Selection) is { } feedback)
+        {
+            AttachmentFeedback = feedback;
+            return;
+        }
+        if (ActiveThread is { } thread) TryRunNextQueuedPrompt(thread.ThreadId);
     }
 
     private void NotifyQueue()
@@ -364,87 +590,54 @@ public sealed partial class MainWindowViewModel
     private void ClearComposer()
     {
         ComposerText = "";
+        ReplyDraft = null;
         Attachments.Clear();
+        AttachmentFeedback = "";
+        DismissComposerSuggestions();
         IsRecordingVoice = false;
         IsModelPickerOpen = false;
     }
 
-    private void SendPreviewTurn(string prompt, ModelSelection selection, bool steering = false,
-        IReadOnlyList<string>? queuedAttachments = null)
+    private void SendPreviewTurn(ComposerSubmission submission, IReadOnlyList<ModelSelection> selections, bool steering = false)
     {
-        if (ActiveThread is not { } thread)
-            return;
-
-        var selections = queuedAttachments is null && IsMultiModel && _parallelModels.Count > 0
-            ? _parallelModels.Select(item => new ModelSelection(item.Provider.InstanceId, item.Provider.Driver,
-                item.Model.Id, item.Model == SelectedModel ? SelectedEffort : item.Model.DefaultEffort)).ToArray()
-            : [selection];
-
-        var turns = thread.Turns.ToList();
-        IReadOnlyList<string> attachments = queuedAttachments ?? Attachments;
-        foreach (var target in selections)
+        if (ActiveThread is not { } thread) return;
+        if (IsStaticPreview)
         {
-            var action = steering ? "中途引导" : "会话消息";
-            var attachmentText = attachments.Count > 0 ? $"\n\n附件：{string.Join("、", attachments)}" : "";
-            var turn = _engine.AppendTurn(thread.ThreadId, prompt,
-                $"已添加{action}。静态预览 · **{target.Driver}** · `{target.ModelId}` · {target.Effort}。{attachmentText}",
-                target);
-            turns.Add(turn);
-            AddTurnModel(turn);
+            if (!steering && selections.Count == 1)
+                _ = PlayPreviewTurnAsync(thread, submission, selections[0]);
+            else
+                _ = AddStaticPreviewRepliesAsync(thread, submission, selections, steering);
+            return;
         }
-
-        if (_engine.GetThread(thread.ThreadId) is { } updated)
-            UpdateThread(updated with { Turns = turns });
-
-        // Kick off real CLI/ACP streaming probe execution when a streaming driver is configured
-        _ = RunRealProviderTurnIfAvailableAsync(thread.ThreadId, prompt, selections[0]);
+        if (steering)
+        {
+            if (_liveRuns.TryGetValue(thread.ThreadId, out var run))
+            {
+                if (!_queues.TryGetValue(thread.ThreadId, out var queue))
+                    _queues.Add(thread.ThreadId, queue = []);
+                queue.Insert(0, new QueuedPrompt(Guid.NewGuid(), selections[0], submission));
+                NotifyQueue();
+                _restartAfterSteer.Add(thread.ThreadId);
+                run.Cancel();
+            }
+            return;
+        }
+        _ = RunProviderTurnsAsync(thread, submission, selections);
     }
 
-    private readonly ProviderRouter _providerRouter = new();
-
-    private async Task RunRealProviderTurnIfAvailableAsync(string threadId, string prompt, ModelSelection selection)
+    private async Task AddStaticPreviewRepliesAsync(ThreadRecord thread, ComposerSubmission submission,
+        IReadOnlyList<ModelSelection> selections, bool steering)
     {
-        var driver = _providerRouter.Resolve(selection.Driver);
-        if (driver is null)
-            return;
-
-        // Only execute when explicitly enabled via environment flag or local CLI availability check
-        if (Environment.GetEnvironmentVariable("LIBERCODE_LIVE_CLI") != "1")
-            return;
-
-        var request = new ProviderTurnRequest(
-            WorkingDirectory: Environment.CurrentDirectory,
-            Prompt: prompt,
-            Selection: selection,
-            RuntimeMode: ActiveRuntimeMode,
-            InteractionMode: InteractionMode.Default);
-
-        var sb = new System.Text.StringBuilder();
-        var activities = new List<TurnActivityItem>();
-        try
+        var attachments = await PersistComposerAttachmentsAsync(submission, CancellationToken.None);
+        var turns = (Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId)?.Turns ?? thread.Turns).ToList();
+        foreach (var target in selections)
         {
-            await foreach (var evt in driver.ExecuteTurnAsync(request))
-            {
-                if (evt.Kind == ProviderStreamEventKind.TextDelta)
-                    sb.Append(evt.Text);
-                else if (evt.Kind is ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted)
-                    activities.Add(new TurnActivityItem(Guid.NewGuid().ToString("N"), ActivityKind.Command, evt.ToolName ?? "tool", evt.Text, DateTime.Now.ToString("HH:mm")));
-            }
+            var reply = steering ? UiText.T("已添加中途引导。") : $"静态预览 · **{target.Driver}** · `{target.ModelId}` · {target.Effort}。";
+            var turn = _engine.AppendTurn(thread.ThreadId, submission.Text, reply, target, attachments: attachments, replyTo: submission.ReplyTo);
+            turns.Add(turn);
+            if (ActiveThread?.ThreadId == thread.ThreadId) AddTurnModel(turn);
         }
-        catch (Exception ex)
-        {
-            sb.Append($"\n\n[Provider Error] {ex.Message}");
-        }
-
-        var finalReply = sb.ToString().Trim();
-        if (finalReply.Length > 0)
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                var turn = _engine.AppendTurn(threadId, prompt, finalReply, selection, activities);
-                if (ActiveThread?.ThreadId == threadId)
-                    AddTurnModel(turn);
-            });
-        }
+        if (Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId) is { } current)
+            ReplaceSidebarThread(current with { Turns = turns });
     }
 }

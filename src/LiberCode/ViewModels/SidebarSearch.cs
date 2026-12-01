@@ -1,0 +1,190 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class SidebarSearchRow(
+    ThreadRow row, string hint, string hintText, ThreadSearchQuery query, ThreadMessageHit? message = null) : ObservableObject
+{
+    public ThreadRow Row { get; } = row;
+    public string Hint { get; } = hint;
+    public string HintText { get; } = hintText;
+    public ThreadSearchQuery Query { get; } = query;
+    public ThreadMessageHit? Message { get; } = message;
+    public bool HasHint => Hint.Length > 0;
+
+    [ObservableProperty]
+    private bool _isHighlighted;
+}
+
+public sealed partial class MainWindowViewModel
+{
+    private CancellationTokenSource? _sidebarSearch;
+    private ThreadSearchEntry[] _lastSearchEntries = [];
+    private string? _highlightedSearchThread;
+
+    internal event Action? SidebarSearchFocusRequested;
+    public ObservableCollection<SidebarSearchRow> SearchResults { get; } = [];
+    public bool IsSearchingThreads => !string.IsNullOrWhiteSpace(SearchQuery);
+    public bool ShowSearchStatus => IsSearchingThreads && SearchResults.Count == 0;
+    public string SearchStatus => UiText.T(IsSearchingMessages ? "正在搜索会话消息…" : "无匹配会话");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchingThreads))]
+    private string _searchQuery = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SearchStatus))]
+    private bool _isSearchingMessages;
+
+    [RelayCommand]
+    private void OpenSearch()
+    {
+        CloseOverlay();
+        IsSidebarOpen = true;
+        SidebarSearchFocusRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ClearSearch() => SearchQuery = "";
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        _highlightedSearchThread = null;
+        RefreshSidebarSearch(reset: true);
+    }
+
+    private void RefreshSidebarSearch(bool reset = false)
+    {
+        if (!IsSearchingThreads)
+        {
+            CancelSidebarSearch();
+            _lastSearchEntries = [];
+            SearchResults.Clear();
+            IsSearchingMessages = false;
+            OnPropertyChanged(nameof(ShowSearchStatus));
+            return;
+        }
+        var entries = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+             (_projectFilter is null || _projectFilter == thread.ProjectId)).Select(thread =>
+        {
+            var row = ToThreadRow(thread);
+            return new ThreadSearchEntry(thread, row.Title, row.Project.Name, row.Branch, row.PullRequestLabel);
+        }).ToArray();
+        if (!reset && _lastSearchEntries.SequenceEqual(entries)) return;
+        _lastSearchEntries = entries;
+        CancelSidebarSearch();
+
+        var query = new ThreadSearchQuery(SearchQuery);
+        var metadata = query.RankMetadata(entries);
+        var matched = metadata.Select(hit => hit.Entry.Thread.ThreadId).ToHashSet();
+        SearchResults.Clear();
+        foreach (var hit in metadata)
+            SearchResults.Add(new(ToThreadRow(hit.Entry.Thread), FieldLabel(hit.Field),
+                hit.Field == ThreadSearchField.Title ? "" : hit.Text, query));
+
+        IsSearchingMessages = query.CanSearchMessages && matched.Count < entries.Length;
+        if (IsSearchingMessages)
+        {
+            var source = new CancellationTokenSource();
+            _sidebarSearch = source;
+            _ = CompleteMessageSearchAsync(entries.Where(entry => !matched.Contains(entry.Thread.ThreadId)).ToArray(), query, source);
+        }
+        KeepSearchHighlight();
+        OnPropertyChanged(nameof(ShowSearchStatus));
+    }
+
+    private async Task CompleteMessageSearchAsync(ThreadSearchEntry[] entries, ThreadSearchQuery query, CancellationTokenSource source)
+    {
+        using (source)
+        {
+            var token = source.Token;
+            try
+            {
+                // Metadata updates immediately. Match the loaded transcript off the UI thread after T3's debounce interval.
+                await Task.Delay(120, token);
+                var matches = await Task.Run(() => entries.Select(entry =>
+                {
+                    var hits = query.FindMessages(entry.Thread, token).ToArray();
+                    // Prefer a user message when quality ties, then the newest message.
+                    var best = hits.Reverse().OrderByDescending(hit => hit.Quality).ThenByDescending(hit => hit.IsUser).FirstOrDefault();
+                    return (Entry: entry, Hit: best, Count: hits.Count(hit => hit.Quality == best?.Quality));
+                }).Where(result => result.Hit is not null).OrderByDescending(result => result.Hit!.Quality)
+                    .ThenByDescending(result => result.Count).ToArray(), token);
+                if (_sidebarSearch != source) return;
+                foreach (var (entry, hit, _) in matches)
+                    SearchResults.Add(new(ToThreadRow(entry.Thread), UiText.T(hit!.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
+                KeepSearchHighlight();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally
+            {
+                if (_sidebarSearch == source)
+                {
+                    _sidebarSearch = null;
+                    IsSearchingMessages = false;
+                    OnPropertyChanged(nameof(ShowSearchStatus));
+                }
+            }
+        }
+    }
+
+    private void CancelSidebarSearch()
+    {
+        _sidebarSearch?.Cancel();
+        _sidebarSearch = null;
+    }
+
+    private static string FieldLabel(ThreadSearchField field) => UiText.T(field switch
+    {
+        ThreadSearchField.Branch => "分支",
+        ThreadSearchField.PullRequest => "拉取请求",
+        ThreadSearchField.Project => "项目",
+        ThreadSearchField.Device => "设备",
+        ThreadSearchField.Reference => "会话 ID",
+        _ => ""
+    });
+
+    private void KeepSearchHighlight()
+    {
+        var row = SearchResults.FirstOrDefault(item => item.Row.Thread.ThreadId == _highlightedSearchThread);
+        HighlightSearchResult(row ?? SearchResults.FirstOrDefault());
+    }
+
+    internal void HighlightSearchResult(SidebarSearchRow? result)
+    {
+        if (result is null) return;
+        _highlightedSearchThread = result.Row.Thread.ThreadId;
+        foreach (var row in SearchResults)
+            row.IsHighlighted = row == result;
+    }
+
+    internal SidebarSearchRow? MoveSearchHighlight(int direction)
+    {
+        if (SearchResults.Count == 0) return null;
+        var current = SearchResults.FirstOrDefault(row => row.IsHighlighted);
+        var index = current is null ? 0 : SearchResults.IndexOf(current);
+        var result = SearchResults[(index + direction + SearchResults.Count) % SearchResults.Count];
+        HighlightSearchResult(result);
+        return result;
+    }
+
+    internal bool OpenHighlightedSearchResult()
+    {
+        if (SearchResults.FirstOrDefault(row => row.IsHighlighted) is not { } row) return false;
+        OpenSearchResult(row);
+        return true;
+    }
+
+    [RelayCommand]
+    private void OpenSearchResult(SidebarSearchRow result)
+    {
+        HighlightSearchResult(result);
+        SelectThread(result.Row.Thread);
+        if (result.Message is { } match)
+            OpenThreadFindAt(SearchQuery, match);
+    }
+}

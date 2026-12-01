@@ -3,35 +3,76 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Git;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
-public sealed record ProjectOption(string Id, string Name, string Device, string Location);
 public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Status, bool IsRunning)
 {
-    public string ProviderGlyphs => string.Join("  ", Thread.ParticipatingDrivers.Select(ProviderPresentation.Glyph));
+    public required ProjectOption Project { get; init; }
+    public string Title => UiText.T(Thread.Title);
+    public string Model => Thread.Selection.ModelId;
+    public string ModelLabel => Thread.Selection.ModelId switch
+    {
+        "gpt-6.2-sol" => "GPT-6.2 Sol",
+        "gpt-6.1-sol" => "GPT-6.1 Sol",
+        "claude-sonnet-4-6" => "Claude Sonnet 4.6",
+        "claude-sonnet-5-5" => "Claude Sonnet 5.5",
+        "gemini-4-neon" => "Gemini 4 Neon",
+        "gemini-3.8-flash" => "Gemini 3.8 Flash",
+        "grok-build" => "Grok Build",
+        _ => Thread.Selection.ModelId
+    };
+    public string? Branch => WorkspaceBranch ?? (Thread.Title switch
+    {
+        "差异视图的键盘导航" => "feature/diff-keyboard",
+        "优化提供方切换" => "feature/provider-switcher",
+        "检查 Native AOT 启动" => "main",
+        "验证 macOS 打包" => "release/macos",
+        "检查启动性能" => "perf/startup",
+        _ => null
+    });
+    public string? Worktree => WorkspaceWorktree ?? (Thread.Title switch
+    {
+        "差异视图的键盘导航" => Path.Combine(DemoConversation.Root, ".worktrees", "diff-keyboard"),
+        "优化提供方切换" => Path.Combine(DemoConversation.Root, ".worktrees", "provider-switcher"),
+        "检查启动性能" => Path.Combine(DemoConversation.Root, ".worktrees", "startup"),
+        _ => null
+    });
+    internal string? WorkspaceBranch { get; init; }
+    internal string? WorkspaceWorktree { get; init; }
+    public bool HasBranchMismatch => Thread.Title == "检查 Native AOT 启动";
+    public string? TerminalStatus => Thread.Title == "检查启动性能" ? UiText.T("1 个终端进程正在运行") : null;
+    public string? PreviousProviderLabel => Thread.Title == "优化提供方切换" ? "Claude Code" : null;
+    public string? PullRequestLabel => Thread.Title == "差异视图的键盘导航"
+        ? "#42  " + UiText.T("改进差异视图中的键盘焦点")
+        : null;
+    public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
+    public bool IsUnread { get; init; }
+    public bool IsBatchSelected { get; init; }
 }
 
 public enum WorkspaceOverlay
 {
-    None, Search, AddProject, NewThread, Tool
+    None, AddProject, NewThread, Tool
 }
 
 public sealed partial class MainWindowViewModel
 {
-    private readonly HashSet<string> _demoThreads = [];
-    private string? _exampleThreadId;
-    private string? _exampleTurnId;
+    private const int ShelfInitialCount = 10;
+    private const int ShelfPageCount = 25;
+
+    private readonly string? _previewThreadId;
 
     public ObservableCollection<ThreadRecord> Threads { get; } = [];
     public ObservableCollection<ProjectOption> Projects { get; } = [];
     public ObservableCollection<ThreadRow> RecentThreads { get; } = [];
     public ObservableCollection<ThreadRow> RunningThreads { get; } = [];
     public ObservableCollection<ThreadRow> SettledThreads { get; } = [];
-    public ObservableCollection<ThreadRow> SearchResults { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOverlayOpen), nameof(IsSearchOpen), nameof(IsAddProjectOpen),
+    [NotifyPropertyChangedFor(nameof(IsOverlayOpen), nameof(IsAddProjectOpen),
         nameof(IsNewThreadOpen), nameof(IsToolOpen), nameof(OverlayTitle))]
     private WorkspaceOverlay _overlay;
 
@@ -43,16 +84,182 @@ public sealed partial class MainWindowViewModel
     private string _toolDescription = "";
 
     [ObservableProperty]
-    private string _searchQuery = "";
-
-    [ObservableProperty]
-    private bool _hasSearchResults;
-
-    [ObservableProperty]
     private bool _isRunningSectionOpen = true;
 
     [ObservableProperty]
-    private bool _isSettledSectionOpen;
+    private bool _isSettledSectionOpen = true;
+
+    private readonly Dictionary<string, ThreadUiState> _threadUiStates = [];
+    private bool _creatingThread;
+
+    private readonly HashSet<string> _unreadThreads = [];
+    private readonly HashSet<string> _archivedThreads = [];
+    private readonly HashSet<string> _batchSelection = [];
+    private readonly HashSet<string> _autoSettleDisabled = [];
+    private readonly Dictionary<string, DateTimeOffset> _snoozes = [];
+    private string? _projectFilter;
+    private int _runningLimit = ShelfInitialCount;
+    private int _settledLimit = ShelfInitialCount;
+
+    public ObservableCollection<ThreadRow> VisibleRunningThreads { get; } = [];
+    public ObservableCollection<ThreadRow> VisibleSettledThreads { get; } = [];
+
+    public bool CanShowMoreRunning => RunningThreads.Count > VisibleRunningThreads.Count;
+    public bool CanShowMoreSettled => SettledThreads.Count > VisibleSettledThreads.Count;
+    public string RunningMoreLabel => ShowMoreLabel(RunningThreads.Count - VisibleRunningThreads.Count, ShelfPageCount);
+    public string SettledMoreLabel => ShowMoreLabel(SettledThreads.Count - VisibleSettledThreads.Count, ShelfPageCount);
+    public bool HasProjectFilter => _projectFilter is not null;
+    public bool IsBatchSelection => _batchSelection.Count > 0;
+    public IEnumerable<ThreadRecord> SelectedThreads => Threads.Where(thread => _batchSelection.Contains(thread.ThreadId));
+
+    [RelayCommand]
+    private void ShowMoreRunning()
+    {
+        if (!CanShowMoreRunning) return;
+        _runningLimit += ShelfPageCount;
+        RefreshShelves();
+    }
+
+    [RelayCommand]
+    private void ShowMoreSettled()
+    {
+        if (!CanShowMoreSettled) return;
+        _settledLimit += ShelfPageCount;
+        RefreshShelves();
+    }
+
+    [RelayCommand]
+    private void ClearProjectFilter() => SetProjectFilter(null);
+
+    public void ToggleProjectFilter(ThreadRecord thread) =>
+        SetProjectFilter(_projectFilter == thread.ProjectId ? null : thread.ProjectId);
+
+    private void SetProjectFilter(string? projectId)
+    {
+        if (_projectFilter == projectId) return;
+        _projectFilter = projectId;
+        _runningLimit = _settledLimit = ShelfInitialCount;
+        UpdateThreadRows();
+    }
+
+    public void ToggleThreadSelection(ThreadRecord thread)
+    {
+        if (!_batchSelection.Add(thread.ThreadId))
+            _batchSelection.Remove(thread.ThreadId);
+        UpdateThreadRows();
+    }
+
+    public bool AutoSettleEnabled(ThreadRecord thread) => !_autoSettleDisabled.Contains(thread.ThreadId);
+    public bool IsSnoozed(ThreadRecord thread) => _snoozes.TryGetValue(thread.ThreadId, out var until) && until > DateTimeOffset.Now;
+
+    public void SetAutoSettle(ThreadRecord thread, bool enabled)
+    {
+        if (enabled)
+            _autoSettleDisabled.Remove(thread.ThreadId);
+        else
+            _autoSettleDisabled.Add(thread.ThreadId);
+        PersistThreadUiState(thread);
+    }
+
+    public void Snooze(ThreadRecord thread, DateTimeOffset? until)
+    {
+        if (until is { } date)
+            _snoozes[thread.ThreadId] = date;
+        else
+            _snoozes.Remove(thread.ThreadId);
+        PersistThreadUiState(thread);
+        UpdateThreadRows();
+    }
+
+    public void MarkUnread(ThreadRecord thread)
+    {
+        _unreadThreads.Add(thread.ThreadId);
+        UpdateThreadRows();
+    }
+
+    public void RenameThread(ThreadRecord thread, string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return;
+        PersistentEngine?.RenameThread(thread.ThreadId, title.Trim());
+        ReplaceSidebarThread(thread with { Title = title.Trim() });
+    }
+
+    public void SetPinned(ThreadRecord thread, bool pinned) =>
+        ReplaceSidebarThread(thread with { IsPinned = pinned, IsSettled = pinned ? false : thread.IsSettled });
+
+    public void SetSettled(ThreadRecord thread, bool settled) =>
+        ReplaceSidebarThread(thread with { IsSettled = settled, IsPinned = settled ? false : thread.IsPinned });
+
+    private void ReplaceSidebarThread(ThreadRecord thread)
+    {
+        var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);
+        if (index < 0)
+            return;
+        Threads[index] = thread;
+        PersistThreadUiState(thread);
+        if (ActiveThread?.ThreadId == thread.ThreadId)
+            ActiveThread = thread;
+        if (SideThread?.ThreadId == thread.ThreadId)
+            SideThread = thread;
+        UpdateThreadRows();
+    }
+
+    public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive)
+    {
+        foreach (var thread in threads.ToArray())
+        {
+            _batchSelection.Remove(thread.ThreadId);
+            CancelThreadDeliveries(thread.ThreadId);
+            if (archive)
+            {
+                _archivedThreads.Add(thread.ThreadId);
+                PersistThreadUiState(thread);
+            }
+            else
+            {
+                PersistentEngine?.DeleteThread(thread.ThreadId);
+                _threadUiStates.Remove(thread.ThreadId);
+                Threads.Remove(thread);
+            }
+            if (ActiveThread?.ThreadId == thread.ThreadId)
+                ActiveThread = null;
+            if (!archive)
+            {
+                _drafts.Remove(thread.ThreadId);
+                _draftAttachments.Remove(thread.ThreadId);
+                _queues.Remove(thread.ThreadId);
+            }
+        }
+        ActiveThread ??= Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
+        UpdateThreadRows();
+    }
+
+    public bool CanMoveThread(ThreadRecord source, ThreadRecord target) =>
+        source.ThreadId != target.ThreadId && !source.IsSettled && !target.IsSettled &&
+        !IsRunning(source) && !IsRunning(target) && (!source.IsPinned || target.IsPinned);
+
+    public bool MoveThread(ThreadRecord source, ThreadRecord target, bool insertAfter)
+    {
+        if (!CanMoveThread(source, target))
+            return false;
+
+        // Moving an active item into the pinned shelf also pins it. Use IDs because
+        // the row snapshot may have been replaced while a drag is in progress.
+        var current = Threads.FirstOrDefault(thread => thread.ThreadId == source.ThreadId);
+        var destination = Threads.FirstOrDefault(thread => thread.ThreadId == target.ThreadId);
+        if (current is null || destination is null || !CanMoveThread(current, destination))
+            return false;
+
+        Threads.Remove(current);
+        var moved = current with { IsPinned = destination.IsPinned };
+        Threads.Insert(Threads.IndexOf(destination) + (insertAfter ? 1 : 0), moved);
+        PersistThreadOrder();
+        if (ActiveThread?.ThreadId == moved.ThreadId)
+            ActiveThread = moved;
+        UpdateThreadRows();
+        return true;
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateThread))]
@@ -66,6 +273,9 @@ public sealed partial class MainWindowViewModel
     private string _newThreadPrompt = "";
 
     [ObservableProperty]
+    private string? _newThreadBranch;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProjectFormOpen))]
     private string _projectAction = "";
 
@@ -75,32 +285,20 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _projectFeedback = "";
 
-    public bool CanCreateThread => NewThreadProject is not null && NewThreadProvider?.Models.Count > 0;
+    public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider?.Models.Count > 0;
     public IEnumerable<ProviderInstanceInfo> SessionProviders => Providers.Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
-    public bool IsSearchOpen => Overlay == WorkspaceOverlay.Search;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;
     public bool IsNewThreadOpen => Overlay == WorkspaceOverlay.NewThread;
     public bool IsToolOpen => Overlay == WorkspaceOverlay.Tool;
     public bool IsProjectFormOpen => ProjectAction.Length > 0;
     public string OverlayTitle => Overlay switch
     {
-        WorkspaceOverlay.Search => "搜索会话",
-        WorkspaceOverlay.AddProject => "添加项目",
-        WorkspaceOverlay.NewThread => "新建会话",
+        WorkspaceOverlay.AddProject => UiText.T("添加项目"),
+        WorkspaceOverlay.NewThread => UiText.T("新建会话"),
         WorkspaceOverlay.Tool => ToolName,
         _ => ""
     };
-
-    partial void OnSearchQueryChanged(string value) => UpdateSearchResults();
-
-    [RelayCommand]
-    private void OpenSearch()
-    {
-        SearchQuery = "";
-        UpdateSearchResults();
-        Overlay = WorkspaceOverlay.Search;
-    }
 
     [RelayCommand]
     private void OpenAddProject()
@@ -117,6 +315,8 @@ public sealed partial class MainWindowViewModel
         NewThreadProject = Projects.FirstOrDefault(item => item.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
         NewThreadProvider = SelectedProvider ?? SessionProviders.FirstOrDefault();
         NewThreadPrompt = "";
+        NewThreadBranch = null;
+        ProjectFeedback = "";
         Overlay = WorkspaceOverlay.NewThread;
     }
 
@@ -126,6 +326,17 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ShowTool(string tool)
     {
+        var settingsPage = tool switch
+        {
+            "Pull requests" => "Pull requests", "Issues" => "Issues",
+            "定时任务" => "Scheduled Tasks", "用量" => "Usage", _ => null
+        };
+        if (settingsPage is not null)
+        {
+            Settings.OpenPage(settingsPage);
+            IsSettingsOpen = true;
+            return;
+        }
         ToolName = tool;
         ToolDescription = tool switch
         {
@@ -133,7 +344,6 @@ public sealed partial class MainWindowViewModel
             "Issues" => "当前项目尚未关联 Issue。",
             "定时任务" => "当前项目没有定时任务。",
             "用量" => "Codex · 当前会话尚无用量记录。",
-            "检查更新" => "LiberCode 0.1.0 · 当前为本地开发构建。",
             _ => ""
         };
         Overlay = WorkspaceOverlay.Tool;
@@ -163,33 +373,48 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var name = location.Split('/', '\\', ':')[^1];
-        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && name.Length > 4)
-            name = name[..^4];
-
         var existing = Projects.FirstOrDefault(item => item.Location == location);
         if (existing is null)
         {
-            existing = new ProjectOption(Guid.NewGuid().ToString("N"), name, "local", location);
+            existing = new ProjectOption(Guid.NewGuid().ToString("N"), ProjectNameFromLocation(location), "local", location);
+            PersistentEngine?.WriteSetting($"project.location:{existing.Id}", location);
             Projects.Add(existing);
         }
         OpenNewThread();
         NewThreadProject = existing;
     }
 
+    private static string ProjectNameFromLocation(string location)
+    {
+        var name = location.TrimEnd('/', '\\').Split('/', '\\', ':')[^1];
+        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && name.Length > 4)
+            return name[..^4];
+        return name.Length == 0 ? location : name;
+    }
+
     [RelayCommand]
     private void SelectThread(ThreadRecord thread)
     {
-        ActiveThread = thread;
+        _unreadThreads.Remove(thread.ThreadId);
+        _batchSelection.Clear();
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null)
+            Threads.Add(thread);
+        ActiveThread = current ?? thread;
+        UpdateThreadRows();
         CloseOverlay();
     }
 
     [RelayCommand]
-    private void NewThread()
+    private void NewThread() => _ = CreateWorkspaceThreadAsync();
+
+    private async Task CreateWorkspaceThreadAsync()
     {
+        if (_creatingThread)
+            return;
         var project = NewThreadProject;
         var provider = NewThreadProvider ?? SelectedProvider;
-        var model = provider == SelectedProvider ? SelectedModel : provider?.Models.FirstOrDefault();
+        var model = (provider == SelectedProvider ? SelectedModel : null) ?? provider?.Models.FirstOrDefault();
         if (project is null || provider is null || model is null)
             return;
 
@@ -200,11 +425,81 @@ public sealed partial class MainWindowViewModel
         if (title.Length > 48)
             title = title[..48] + "…";
 
-        var created = _engine.CreateThread(project.Id, project.Name, title, selection, DefaultRuntimeMode);
-        Threads.Insert(0, created);
-        ActiveThread = created;
-        ComposerText = prompt;
-        CloseOverlay();
+        _creatingThread = true;
+        OnPropertyChanged(nameof(CanCreateThread));
+        try
+        {
+            WorktreeCreationResult? worktree = null;
+            string? branch = null;
+            if (PersistentEngine is not null && NewThreadBranch is { Length: > 0 } baseBranch)
+            {
+                worktree = await new WorktreeManager().CreateWorktreeAsync(project.Location,
+                    $"libercode/session-{Guid.NewGuid():N}", baseBranch);
+                if (!worktree.Success)
+                {
+                    ToolName = UiText.T("新建会话");
+                    ToolDescription = worktree.ErrorMessage ?? "";
+                    Overlay = WorkspaceOverlay.Tool;
+                    return;
+                }
+                branch = worktree.BranchName;
+            }
+            else if (PersistentEngine is not null && Directory.Exists(project.Location))
+            {
+                branch = await new GitWorkspaceService().GetCurrentBranchAsync(project.Location);
+            }
+
+            var created = _engine.CreateThread(project.Id, project.Name, title, selection, DefaultRuntimeMode);
+            if (PersistentEngine is not null)
+                _threadUiStates[created.ThreadId] = new ThreadUiState(false, false, false, null, true, null, branch, worktree?.WorktreePath);
+            Threads.Insert(0, created);
+            PersistThreadOrder();
+            ActiveThread = created;
+            ComposerText = prompt;
+            CloseOverlay();
+        }
+        catch (Exception ex)
+        {
+            ToolName = UiText.T("新建会话");
+            ToolDescription = ex.Message;
+            Overlay = WorkspaceOverlay.Tool;
+        }
+        finally
+        {
+            _creatingThread = false;
+            OnPropertyChanged(nameof(CanCreateThread));
+        }
+    }
+
+    private ThreadUiState CaptureThreadUiState(ThreadRecord thread)
+    {
+        var existing = _threadUiStates.GetValueOrDefault(thread.ThreadId);
+        return new ThreadUiState(thread.IsPinned, thread.IsSettled,
+            _archivedThreads.Contains(thread.ThreadId),
+            _snoozes.TryGetValue(thread.ThreadId, out var until) ? until : null,
+            AutoSettleEnabled(thread), existing?.SortIndex, existing?.Branch, existing?.WorktreePath);
+    }
+
+    private void PersistThreadUiState(ThreadRecord thread)
+    {
+        if (PersistentEngine is not { } sqlite)
+            return;
+
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId) ?? thread;
+        var state = CaptureThreadUiState(current);
+        sqlite.WriteThreadUiStates([KeyValuePair.Create(current.ThreadId, state)]);
+        _threadUiStates[current.ThreadId] = state;
+    }
+
+    private void PersistThreadOrder()
+    {
+        if (PersistentEngine is not { } sqlite)
+            return;
+        var states = Threads.Select((thread, index) => KeyValuePair.Create(thread.ThreadId,
+            CaptureThreadUiState(thread) with { SortIndex = index })).ToArray();
+        sqlite.WriteThreadUiStates(states);
+        foreach (var (id, state) in states)
+            _threadUiStates[id] = state;
     }
 
     private ThreadRow ToThreadRow(ThreadRecord thread)
@@ -216,7 +511,44 @@ public sealed partial class MainWindowViewModel
             ThreadStatus.Queued => "排队中",
             _ => thread.UpdatedRelative
         };
-        return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, label, IsRunning(thread));
+        return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), IsRunning(thread))
+        {
+            Project = GetOrAddProject(thread),
+            WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
+            WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
+            IsUnread = _unreadThreads.Contains(thread.ThreadId),
+            IsBatchSelected = _batchSelection.Contains(thread.ThreadId)
+        };
+    }
+
+    private ProjectOption GetOrAddProject(ThreadRecord thread)
+    {
+        if (Projects.FirstOrDefault(project => project.Id == thread.ProjectId) is { } existing)
+            return existing;
+        var location = PersistentEngine?.ReadSetting($"project.location:{thread.ProjectId}") ?? "";
+        return AddProjectOption(thread.ProjectId, thread.ProjectName, thread.DeviceLabel, location);
+    }
+
+    private ProjectOption AddProjectOption(string id, string name, string device, string location)
+    {
+        var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)));
+        var project = new ProjectOption(id, name, device, location, icon);
+        Projects.Add(project);
+        return project;
+    }
+
+    internal void OpenProjectSettings(ProjectOption project)
+    {
+        Settings.SelectedProject = project;
+        Settings.OpenPage("Projects");
+        IsSettingsOpen = true;
+    }
+
+    private void SaveProjectIcon(ProjectOption project, ProjectIconAppearance? icon)
+    {
+        // The shared project updates existing rows and open hover cards in place after the write succeeds.
+        PersistentEngine?.WriteSetting(ProjectIconAppearance.SettingKey(project.Id), icon?.Serialize() ?? "");
+        project.CustomIcon = icon;
     }
 
     private void UpdateThreadRows()
@@ -224,98 +556,116 @@ public sealed partial class MainWindowViewModel
         RecentThreads.Clear();
         RunningThreads.Clear();
         SettledThreads.Clear();
-        foreach (var thread in Threads.OrderByDescending(item => item.IsPinned))
+        // Delegated conversations stay available through the parent, including after they settle.
+        foreach (var thread in Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+                     _delegations.FindByChild(thread.ThreadId) is null &&
+                     (_projectFilter is null || thread.ProjectId == _projectFilter)).OrderByDescending(item => item.IsPinned))
         {
-            var group = thread.IsSettled ? SettledThreads : IsRunning(thread) ? RunningThreads : RecentThreads;
+            var group = thread.IsSettled ? SettledThreads : !thread.IsPinned && IsRunning(thread) ? RunningThreads : RecentThreads;
             group.Add(ToThreadRow(thread));
         }
-        UpdateSearchResults();
+        RefreshShelves();
+        RefreshSidebarSearch();
+        OnPropertyChanged(nameof(HasProjectFilter));
+        OnPropertyChanged(nameof(IsBatchSelection));
     }
 
-    private void UpdateSearchResults()
+    private void RefreshShelves()
     {
-        var term = SearchQuery.Trim();
-        SearchResults.Clear();
-        if (term.Length > 0 && _engine is LiberCode.Core.Persistence.SqliteOrchestrationEngine sqlite)
-        {
-            var matchedIds = sqlite.SearchThreads(term).Select(t => t.ThreadId).ToHashSet(StringComparer.Ordinal);
-            foreach (var thread in Threads.Where(t => matchedIds.Contains(t.ThreadId)))
-                SearchResults.Add(ToThreadRow(thread));
-            HasSearchResults = SearchResults.Count > 0;
-            return;
-        }
+        // The open conversation remains reachable even when it falls outside the visible page.
+        SyncVisibleRows(VisibleRunningThreads, RunningThreads.Where((row, index) => row.IsSelected || index < _runningLimit));
+        SyncVisibleRows(VisibleSettledThreads, SettledThreads.Where((row, index) => row.IsSelected || index < _settledLimit));
+        OnPropertyChanged(nameof(CanShowMoreRunning));
+        OnPropertyChanged(nameof(RunningMoreLabel));
+        OnPropertyChanged(nameof(CanShowMoreSettled));
+        OnPropertyChanged(nameof(SettledMoreLabel));
+    }
 
-        foreach (var thread in Threads)
+    private static string ShowMoreLabel(int hiddenCount, int pageCount) =>
+        string.Format(UiText.T("再展示 {0} 个"), Math.Clamp(hiddenCount, 0, pageCount));
+
+    private static void SyncVisibleRows<T>(ObservableCollection<T> target, IEnumerable<T> rows, bool refreshLabels = false)
+    {
+        // Keep existing items mounted as a page grows, preserving scroll position and focused rows.
+        var index = 0;
+        foreach (var row in rows)
         {
-            if (term.Length == 0 || thread.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                thread.ProjectName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                thread.Turns.Any(turn => turn.UserMessage.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    turn.AssistantMarkdown.Contains(term, StringComparison.OrdinalIgnoreCase)))
-                SearchResults.Add(ToThreadRow(thread));
+            if (index == target.Count)
+                target.Add(row);
+            else if (refreshLabels || !EqualityComparer<T>.Default.Equals(target[index], row))
+                target[index] = row;
+            index++;
         }
-        HasSearchResults = SearchResults.Count > 0;
+        while (target.Count > index) target.RemoveAt(target.Count - 1);
     }
 
     private void LoadWorkspace()
     {
         var threads = _engine.ListThreads();
-        if (threads.Count == 0)
-            threads = CreateDemoThreads();
+        var sqlite = PersistentEngine;
+        if (sqlite is not null)
+        {
+            foreach (var (id, state) in sqlite.ReadThreadUiStates())
+            {
+                _threadUiStates[id] = state;
+                if (state.IsArchived)
+                    _archivedThreads.Add(id);
+                if (!state.AutoSettleEnabled)
+                    _autoSettleDisabled.Add(id);
+                if (state.SnoozedUntil is { } until)
+                    _snoozes[id] = until;
+            }
+        }
 
-        foreach (var thread in threads)
-            Threads.Add(thread);
-        foreach (var group in threads.DistinctBy(thread => thread.ProjectId))
-            Projects.Add(new ProjectOption(group.ProjectId, group.ProjectName, group.DeviceLabel, ""));
-        if (Projects.Count == 0)
-            Projects.Add(new ProjectOption("libercode", "LiberCode", "local", ""));
+        if (threads.Count == 0 && !IsStaticPreview)
+        {
+            var selection = CurrentSelection() ?? new ModelSelection("", ProviderDriverKind.Codex, "", "");
+            var directory = new DirectoryInfo(Environment.CurrentDirectory);
+            var name = directory.Name;
+            sqlite?.WriteSetting("project.location:default-workspace", directory.FullName);
+            threads = [_engine.CreateThread("default-workspace", name, "新会话", selection, DefaultRuntimeMode)];
+        }
 
-        ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _exampleThreadId) ?? Threads.FirstOrDefault();
+        foreach (var thread in threads.OrderBy(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.SortIndex ?? int.MaxValue))
+        {
+            Threads.Add(_threadUiStates.TryGetValue(thread.ThreadId, out var state)
+                ? thread with { IsPinned = state.IsPinned, IsSettled = state.IsSettled }
+                : thread);
+        }
+        foreach (var thread in threads.DistinctBy(thread => thread.ProjectId))
+            GetOrAddProject(thread);
+        if (sqlite is not null)
+        {
+            // Projects can be configured before creating their first session.
+            foreach (var (id, location) in sqlite.ReadProjectLocations())
+                if (!Projects.Any(project => project.Id == id))
+                    AddProjectOption(id, ProjectNameFromLocation(location), "local", location);
+        }
+        if (Projects.Count == 0 && !IsStaticPreview)
+            Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
+        ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _previewThreadId)
+            ?? Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
+        Settings.SelectedProject = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
+        Settings.LanguageChanged += RefreshLanguage;
         UpdateThreadRows();
     }
 
-    private IReadOnlyList<ThreadRecord> CreateDemoThreads()
+    private void RefreshLanguage()
     {
-        var codex = new ModelSelection("codex", ProviderDriverKind.Codex, "gpt-6.2-sol", "High");
-        var agy = new ModelSelection("antigravity", ProviderDriverKind.Antigravity, "gemini-4-neon", "Medium");
-        var claude = new ModelSelection("claude", ProviderDriverKind.Claude, "claude-sonnet-4-6", "Medium");
-
-        ThreadRecord Example(string project, string title, ModelSelection model, string updated,
-            ThreadStatus status = ThreadStatus.Completed, bool settled = false, bool pinned = false)
-        {
-            var thread = _engine.CreateThread(project.ToLowerInvariant().Replace(' ', '-'), project, title, model);
-            _demoThreads.Add(thread.ThreadId);
-            return thread with { DeviceLabel = project == "Local Tools" ? "local" : "station", Status = status,
-                UpdatedRelative = updated, IsSettled = settled, IsPinned = pinned };
-        }
-
-        var history = Example("LiberCode", "会话记录原子写入", codex, "15 分钟", ThreadStatus.Waiting);
-        _exampleThreadId = history.ThreadId;
-        var first = _engine.AppendTurn(history.ThreadId, "取消时会保留上一次会话记录吗？",
-            "会。取消发生在事务提交前时，读取仍返回上一次提交的会话记录。", codex);
-        var latest = _engine.AppendTurn(history.ThreadId, "先完成会话记录原子写入，再跑回归测试。",
-            DemoConversation.Markdown, codex, DemoConversation.Activities, DemoConversation.Files);
-        _exampleTurnId = latest.TurnId;
-        history = history with
-        {
-            Turns = [first with { Timestamp = "10:44" }, latest with { Timestamp = "10:46", WorkedDurationLabel = "工作了 1 分 24 秒" }]
-        };
-
-        var packaging = Example("KeeDesk", "验证 macOS 打包", agy, "3 小时", pinned: true);
-        var packagingTurn = _engine.AppendTurn(packaging.ThreadId, "核对 arm64 和 x64 的打包流程。",
-            "已核对 `package.osx-app.sh` 中的架构检查和签名步骤。", agy);
-
-        return
-        [
-            Example("LiberCode", "检查模型选择器", codex, "7 小时", pinned: true),
-            packaging with { Turns = [packagingTurn] },
-            Example("Local Tools", "整理命令输出", claude, "5 小时"),
-            Example("LiberCode", "改善文件引用预览", agy, "7 小时"),
-            Example("KeeDesk", "检查 ARM64 构建", codex, "1 天"),
-            Example("Release Tools", "整理发布说明", claude, "3 天"),
-            Example("Local Tools", "依赖检查", claude, "3 分钟", ThreadStatus.Running),
-            history,
-            Example("LiberCode", "整理测试摘要", codex, "2 天", settled: true),
-            Example("KeeDesk", "更新打包说明", agy, "4 天", settled: true)
-        ];
+        UpdateThreadRows();
+        RefreshPicker();
+        RefreshSidebarSearch(reset: true);
+        OnPropertyChanged(nameof(SearchStatus));
+        RefreshInspectorTabs();
+        RefreshAgentRuns(refreshLabels: true);
+        foreach (var turn in ActiveTurns)
+            turn.RefreshLanguage();
+        OnPropertyChanged(nameof(ConversationTitle));
+        OnPropertyChanged(nameof(OverlayTitle));
+        OnPropertyChanged(nameof(ActiveRuntimeModeLabel));
+        OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+        OnPropertyChanged(nameof(SideThreadTitle));
+        OnPropertyChanged(nameof(SideThreadPreview));
+        OnPropertyChanged(nameof(DetailsEditorLabel));
     }
 }

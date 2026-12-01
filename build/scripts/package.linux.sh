@@ -31,12 +31,10 @@ ICON_SOURCE="../src/LiberCode/Assets/Branding/app_icon.png"
 ICON_OUT="resources/_common/icons/LiberCode.png"
 mkdir -p "resources/_common/icons"
 
-if [[ -f "$ICON_SOURCE" ]]; then
-    if command -v ffmpeg >/dev/null 2>&1; then
-        ffmpeg -y -hide_banner -loglevel error -i "$ICON_SOURCE" -vf "scale=256:256:flags=lanczos" -frames:v 1 "$ICON_OUT"
-    else
-        cp "$ICON_SOURCE" "$ICON_OUT"
-    fi
+if command -v ffmpeg >/dev/null 2>&1; then
+    ffmpeg -y -hide_banner -loglevel error -i "$ICON_SOURCE" -vf "scale=256:256:flags=lanczos" -frames:v 1 "$ICON_OUT"
+else
+    cp "$ICON_SOURCE" "$ICON_OUT"
 fi
 
 if [[ ! -f "appimagetool" ]]; then

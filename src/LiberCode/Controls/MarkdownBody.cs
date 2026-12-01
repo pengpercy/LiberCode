@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
@@ -15,6 +16,121 @@ public sealed class MarkdownBody : ContentControl
     public static readonly StyledProperty<ChatTurnViewModel?> TurnProperty =
         AvaloniaProperty.Register<MarkdownBody, ChatTurnViewModel?>(nameof(Turn));
 
+    public static readonly StyledProperty<string> SourceTextProperty =
+        AvaloniaProperty.Register<MarkdownBody, string>(nameof(SourceText), "");
+
+    public static readonly StyledProperty<string?> FindQueryProperty =
+        AvaloniaProperty.Register<MarkdownBody, string?>(nameof(FindQuery));
+
+    private readonly List<FindTextBlock> _findBlocks = [];
+    private (int First, int Last)? _selectedBlocks;
+
+    internal bool HasBlockSelection => _selectedBlocks is not null;
+
+    internal bool ExtendSelection(FindTextBlock anchor, int start, Point position)
+    {
+        if (_findBlocks.Count < 2 || anchor.TranslatePoint(default, this) is not { } origin) return false;
+        if (!HasBlockSelection && new Rect(origin, anchor.Bounds.Size).Contains(position)) return false;
+
+        var nearest = anchor;
+        var distance = double.PositiveInfinity;
+        foreach (var block in _findBlocks)
+        {
+            if (block.TranslatePoint(default, this) is not { } topLeft) continue;
+            var bounds = new Rect(topLeft, block.Bounds.Size);
+            var dx = Math.Max(0, Math.Max(bounds.X - position.X, position.X - bounds.Right));
+            var dy = Math.Max(0, Math.Max(bounds.Y - position.Y, position.Y - bounds.Bottom));
+            var squaredDistance = dx * dx + dy * dy;
+            if (squaredDistance >= distance) continue;
+            nearest = block;
+            distance = squaredDistance;
+            if (distance == 0) break;
+        }
+
+        if (!HasBlockSelection && ReferenceEquals(nearest, anchor)) return false;
+        var end = this.TranslatePoint(position, nearest);
+        if (end is null) return false;
+        SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
+        return true;
+    }
+
+    internal void SelectAllBlocks()
+    {
+        if (_findBlocks.Count > 0)
+            SelectBlocks(0, 0, _findBlocks.Count - 1, _findBlocks[^1].TextLength);
+    }
+
+    private void SelectBlocks(int anchor, int start, int extent, int end)
+    {
+        if (anchor > extent) (anchor, start, extent, end) = (extent, end, anchor, start);
+        var previous = _selectedBlocks ?? (anchor, extent);
+        _selectedBlocks = (anchor, extent);
+
+        // Formatters and embedded controls keep their own layouts. Paint a single range across them in reading order.
+        for (var index = Math.Min(previous.First, anchor); index <= Math.Max(previous.Last, extent); index++)
+        {
+            var block = _findBlocks[index];
+            if (index < anchor || index > extent)
+                block.ClearSelection();
+            else
+            {
+                block.SetCurrentValue(SelectableTextBlock.SelectionStartProperty, index == anchor ? start : 0);
+                block.SetCurrentValue(SelectableTextBlock.SelectionEndProperty, index == extent ? end : block.TextLength);
+            }
+        }
+    }
+
+    internal void ClearBlockSelection()
+    {
+        if (_selectedBlocks is not { } range) return;
+        _selectedBlocks = null;
+        for (var index = range.First; index <= range.Last; index++)
+            _findBlocks[index].ClearSelection();
+    }
+
+    internal void ClearUnfocusedSelection()
+    {
+        if (!IsKeyboardFocusWithin && !_findBlocks.Any(block => block.ContextMenu?.IsOpen == true))
+            ClearBlockSelection();
+    }
+
+    internal string? CopyBlockSelection()
+    {
+        if (_selectedBlocks is not { } range) return null;
+        var copied = new System.Text.StringBuilder();
+        for (var index = range.First; index <= range.Last; index++)
+        {
+            var block = _findBlocks[index];
+            var text = block.CopyText();
+            if (copied.Length > 0 && (text.Length > 0 || index < range.Last)) copied.Append(block.SelectionSeparator);
+            copied.Append(text);
+        }
+        return copied.ToString();
+    }
+
+    public string? FindQuery
+    {
+        get => GetValue(FindQueryProperty);
+        set => SetValue(FindQueryProperty, value);
+    }
+
+    internal (FindTextBlock Text, Rect Bounds)? FindOccurrence(int occurrence)
+    {
+        foreach (var block in _findBlocks)
+        {
+            var offsets = block.FindOffsets();
+            if (occurrence < offsets.Length) return (block, block.BoundsForOffset(offsets[occurrence]));
+            occurrence -= offsets.Length;
+        }
+        return null;
+    }
+
+    public string SourceText
+    {
+        get => GetValue(SourceTextProperty);
+        set => SetValue(SourceTextProperty, value);
+    }
+
     public ChatTurnViewModel? Turn
     {
         get => GetValue(TurnProperty);
@@ -24,8 +140,17 @@ public sealed class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TurnProperty)
-            Content = Turn is null ? null : Render(Turn.Record.AssistantMarkdown, Turn.Record.ReferencedFiles);
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty)
+        {
+            ClearBlockSelection();
+            _findBlocks.Clear();
+            Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? []);
+        }
+        else if (change.Property == FindQueryProperty)
+        {
+            // Updating find should paint the realized text again without rebuilding Markdown or file links.
+            foreach (var block in _findBlocks) block.FindQuery = FindQuery;
+        }
     }
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files)
@@ -84,10 +209,13 @@ public sealed class MarkdownBody : ContentControl
 
     private Control BuildCode(string language, string code)
     {
-        var title = new TextBlock { Text = language == "csharp" ? "C#" : language.Length == 0 ? "代码" : language };
+        var title = new TextBlock { Text = language == "csharp" ? "C#" : language.Length == 0 ? "代码" : language, FontSize = 11 };
         title.Classes.Add("muted");
-        var copy = new Button { Content = "复制", HorizontalAlignment = HorizontalAlignment.Right };
+        var copyIcon = new SymbolIcon { IconKey = "CopyIcon", Classes = { "icon" }, Width = 10, Height = 10 };
+        var copy = new Button { Content = copyIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5) };
         copy.Classes.Add("ghost");
+        copy.Classes.Add("tool");
+        ToolTip.SetTip(copy, UiText.T("复制代码"));
         copy.Click += async (_, _) =>
         {
             if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
@@ -100,12 +228,14 @@ public sealed class MarkdownBody : ContentControl
         header.Children.Add(title);
         Grid.SetColumn(copy, 1);
         header.Children.Add(copy);
-        var text = new SelectableTextBlock { Text = code, FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
+        var text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = code, FontSize = 12, LineHeight = 18, TextWrapping = TextWrapping.Wrap };
         text.Classes.Add("mono");
-        var content = new StackPanel { Children = { header, text } };
-        var card = new Border { Padding = new Thickness(10, 3, 10, 8), Child = content };
+        _findBlocks.Add(text);
+        var content = new StackPanel { Spacing = 6, Children = { header, text } };
+        var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = content };
         card.Classes.Add("card");
-        card[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
+        card[!Border.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");
+        card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
         return card;
     }
 
@@ -129,6 +259,8 @@ public sealed class MarkdownBody : ContentControl
             for (var column = 0; column < columns.Length; column++)
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files);
+                if (column > 0) text.SelectionSeparator = "\t";
+                else if (row > 0) text.SelectionSeparator = "\n";
                 if (isHeader)
                     text.FontWeight = FontWeight.SemiBold;
                 var cell = new Border
@@ -171,6 +303,7 @@ public sealed class MarkdownBody : ContentControl
                    lines[index].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
                 content += "\n" + lines[index].Trim();
             var text = InlineText(content, files);
+            if (items.Children.Count > 0) text.SelectionSeparator = "\n";
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
             items.Children.Add(row);
@@ -178,14 +311,17 @@ public sealed class MarkdownBody : ContentControl
         return items;
     }
 
-    private TextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files)
+    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files)
     {
-        var block = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 21, Inlines = new InlineCollection() };
+        var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
+        _findBlocks.Add(block);
         var plain = new System.Text.StringBuilder();
+        var offset = 0;
         for (var index = 0; index < text.Length;)
         {
             var end = index;
             Inline? inline = null;
+            string? inlineLabel = null;
             if (text[index] == '`' && text.IndexOf('`', index + 1) is var codeEnd && codeEnd > index)
             {
                 var code = new Run(text[(index + 1)..codeEnd]);
@@ -205,8 +341,11 @@ public sealed class MarkdownBody : ContentControl
             {
                 var label = text[(index + 1)..labelEnd];
                 var href = text[(labelEnd + 2)..linkEnd];
-                var file = files.FirstOrDefault(item => item.FullPath == href || item.FileName == href || item.FileName == label);
-                inline = file is null ? new Run(label) : new InlineUIContainer(BuildFileLink(label, file));
+                var file = ResolveFileReference(href, files);
+                inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
+                    : Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+                        ? new InlineUIContainer(BuildWebLink(label, uri)) : new Run(label);
+                if (inline is InlineUIContainer) inlineLabel = file is null ? label : InlineFileChip.DisplayLabel(file);
                 end = linkEnd + 1;
             }
 
@@ -219,9 +358,12 @@ public sealed class MarkdownBody : ContentControl
             if (plain.Length > 0)
             {
                 block.Inlines!.Add(new Run(plain.ToString()));
+                offset += plain.Length;
                 plain.Clear();
             }
+            if (inlineLabel is not null) block.AddInlineLabel(offset, inlineLabel);
             block.Inlines!.Add(inline);
+            offset += inline is Run run ? run.Text?.Length ?? 0 : 1;
             index = end;
         }
         if (plain.Length > 0)
@@ -229,39 +371,46 @@ public sealed class MarkdownBody : ContentControl
         return block;
     }
 
-    private Control BuildFileLink(string label, InlineFileReference file)
+    private static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference> files)
     {
-        var name = new TextBlock
+        var colon = href.LastIndexOf(':');
+        var hasLine = colon > 0 && int.TryParse(href.AsSpan(colon + 1), out _);
+        var path = hasLine ? href[..colon] : href;
+        var file = files.FirstOrDefault(item => item.FullPath == path || item.FileName == path);
+        return file is not null && hasLine ? file with { LineRange = "L" + href[(colon + 1)..] } : file;
+    }
+
+    private Button BuildWebLink(string label, Uri uri)
+    {
+        var text = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
+        var isPullRequest = label.StartsWith("PR #", StringComparison.OrdinalIgnoreCase);
+        var isIssue = label.StartsWith("Issue #", StringComparison.OrdinalIgnoreCase);
+        Control content = text;
+        if (isPullRequest || isIssue)
         {
-            Text = file.LineRange is { Length: > 0 } ? $"{label} · {file.LineRange}" : label,
-            TextDecorations = TextDecorations.Underline,
-            FontSize = 12
-        };
-        name[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
-        var badgeText = new TextBlock { Text = file.FileTypeBadge, FontSize = 9, FontWeight = FontWeight.SemiBold };
-        badgeText[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
-        var badge = new Border { Child = badgeText, CornerRadius = new CornerRadius(3), Padding = new Thickness(3, 0) };
-        badge[!Border.BackgroundProperty] = new DynamicResourceExtension("SelectedRowBrush");
-        var link = new Button
-        {
-            Padding = new Thickness(0, 1),
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { badge, name } }
-        };
-        link.Classes.Add("ghost");
-        var path = new TextBlock { Text = file.FullPath, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-        path.Classes.Add("mono");
-        var size = new TextBlock { Text = file.FileSizeLabel };
-        size.Classes.Add("muted");
-        ToolTip.SetTip(link, new StackPanel
-        {
-            Margin = new Thickness(10, 8), MaxWidth = 520, Spacing = 3, Children = { path, size }
-        });
-        ToolTip.SetPlacement(link, PlacementMode.Top);
-        ToolTip.SetShowDelay(link, 180);
+            var icon = new SymbolIcon
+            {
+                IconKey = isPullRequest ? "GitPullRequestIcon" : "IssueIcon",
+                Classes = { "icon", "accent" },
+                Width = 10,
+                Height = 10,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { icon, text } };
+        }
+        var link = new Button { Content = content, Padding = new Thickness(3, 1), Classes = { "ghost" }, Cursor = new Cursor(StandardCursorType.Hand) };
+        link[!Button.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
+        ToolTip.SetTip(link, uri.AbsoluteUri);
+        ToolTip.SetShowDelay(link, 600);
         link.Click += (_, _) =>
         {
             if (TopLevel.GetTopLevel(this)?.DataContext is MainWindowViewModel workspace)
-                workspace.OpenFileInRightPanelCommand.Execute(file);
+            {
+                workspace.PreviewAddress = uri.AbsoluteUri;
+                workspace.RefreshPreviewCommand.Execute(null);
+                workspace.SelectInspectorTabCommand.Execute("Preview");
+            }
         };
         return link;
     }

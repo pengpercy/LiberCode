@@ -1,0 +1,83 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Controls;
+
+internal static class PreviewDialog
+{
+    public static Task<bool> ConfirmAsync(Window owner, string title, string confirm)
+    {
+        var dialog = Create(title, confirm, out var body, out var accept, out var cancel);
+        accept.Click += (_, _) => dialog.Close(true);
+        cancel.Click += (_, _) => dialog.Close(false);
+        return dialog.ShowDialog<bool>(owner);
+    }
+
+    public static Task<int?> AskNumberAsync(Window owner, string title)
+    {
+        var dialog = Create(title, "确认", out var body, out var accept, out var cancel);
+        var input = new NumericUpDown { Minimum = 1, Maximum = 10080, Value = 60 };
+        body.Children.Insert(1, input);
+        accept.Click += (_, _) => dialog.Close((int)(input.Value ?? 60));
+        cancel.Click += (_, _) => dialog.Close();
+        return dialog.ShowDialog<int?>(owner);
+    }
+
+    public static Task<bool> SendThreadMessageAsync(Window owner, string target, Func<string, string?> send)
+    {
+        var dialog = Create("发送消息到此会话…", "发送", out var body, out var accept, out var cancel);
+        var input = new TextBox
+        {
+            AcceptsReturn = true, MinHeight = 100, MaxHeight = 230, MaxLength = 100_000,
+            TextWrapping = TextWrapping.Wrap, PlaceholderText = UiText.T("输入消息")
+        };
+        var error = new TextBlock { IsVisible = false, TextWrapping = TextWrapping.Wrap };
+        body.Children.Insert(1, new TextBlock { Text = target, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap });
+        body.Children.Insert(2, input);
+        body.Children.Insert(3, error);
+        accept.IsDefault = false;
+        accept.IsEnabled = false;
+        input.TextChanged += (_, _) => accept.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
+        accept.Click += (_, _) =>
+        {
+            var feedback = send(input.Text?.Trim() ?? "");
+            if (feedback is null) dialog.Close(true);
+            else
+            {
+                error.Text = feedback;
+                error.IsVisible = true;
+            }
+        };
+        cancel.Click += (_, _) => dialog.Close(false);
+        dialog.Opened += (_, _) => input.Focus();
+        return dialog.ShowDialog<bool>(owner);
+    }
+
+    private static Window Create(string title, string confirm, out StackPanel body, out Button accept, out Button cancel)
+    {
+        accept = new Button { Content = UiText.T(confirm), IsDefault = true, Classes = { "primary" } };
+        cancel = new Button { Content = UiText.T("取消"), IsCancel = true, Classes = { "soft" } };
+        body = new StackPanel
+        {
+            Margin = new Thickness(18),
+            Spacing = 14,
+            Children =
+            {
+                new TextBlock { Text = UiText.T(title), FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 7,
+                    Children = { cancel, accept }
+                }
+            }
+        };
+        return new Window
+        {
+            Title = UiText.T(title), Width = 340, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Content = body
+        };
+    }
+}

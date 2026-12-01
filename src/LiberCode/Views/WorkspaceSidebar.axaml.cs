@@ -1,8 +1,532 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Controls.Presenters;
+using Avalonia.Threading;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
+using LiberCode.Controls;
+using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
 public partial class WorkspaceSidebar : UserControl
 {
-    public WorkspaceSidebar() => InitializeComponent();
+    private PointerPressedEventArgs? _dragStart;
+    private Point _pressLocation;
+    private ThreadRecord? _dragging;
+    private static readonly DataFormat<string> SessionDrag = DataFormat.CreateStringApplicationFormat("libercode-session-id");
+
+    private MainWindowViewModel? _searchWorkspace;
+
+    public WorkspaceSidebar()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
+            _searchWorkspace = Workspace;
+            if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested += FocusThreadSearch;
+        };
+        ThreadSearchField.AddHandler(KeyDownEvent, HandleThreadSearchKey, RoutingStrategies.Tunnel);
+        ThreadSearchField.TextChanged += (_, _) => ThreadSearchScroll.ScrollToHome();
+    }
+
+    internal bool IsSearchFocused => ThreadSearchField.IsFocused;
+
+    private void CheckForUpdates(object? sender, EventArgs args) => Workspace?.CheckForUpdateCommand.Execute(null);
+
+    private void FocusThreadSearch() =>
+        Dispatcher.UIThread.Post(() => ThreadSearchField.Focus(), DispatcherPriority.Loaded);
+
+    private void ClearThreadSearch(object? sender, RoutedEventArgs args)
+    {
+        Workspace?.ClearSearchCommand.Execute(null);
+        ThreadSearchField.Focus();
+    }
+
+    private void HandleThreadSearchKey(object? sender, KeyEventArgs args)
+    {
+        if (args.KeyModifiers != KeyModifiers.None || Workspace is not { IsSearchingThreads: true } workspace ||
+            ThreadSearchField.GetVisualDescendants().OfType<TextPresenter>().Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText)))
+            return;
+
+        if (args.Key == Key.Escape)
+        {
+            workspace.ClearSearchCommand.Execute(null);
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Enter)
+            args.Handled = workspace.OpenHighlightedSearchResult();
+        else if (args.Key is Key.Up or Key.Down && workspace.MoveSearchHighlight(args.Key == Key.Up ? -1 : 1) is { } row)
+        {
+            ThreadSearchList.ContainerFromIndex(workspace.SearchResults.IndexOf(row))?.BringIntoView();
+            args.Handled = true;
+        }
+    }
+
+    private void HighlightThreadSearchRow(object? sender, PointerEventArgs args)
+    {
+        if (sender is Button { DataContext: SidebarSearchRow row }) Workspace?.HighlightSearchResult(row);
+    }
+
+    private void InitializeSearchRow(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SidebarSearchRow row } button || button.Tag is true) return;
+        button.Tag = true;
+        SetupHover(button, row.Row);
+        button.ContextRequested += RequestMenu;
+    }
+
+    private MainWindowViewModel? Workspace => DataContext as MainWindowViewModel;
+
+    private void InitializeRow(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ThreadRow row } button || button.Tag is true)
+            return;
+        button.Tag = true;
+        SetupHover(button, row);
+        button.ContextRequested += RequestMenu;
+        button.AddHandler(PointerPressedEvent, StartDrag, RoutingStrategies.Tunnel);
+        button.AddHandler(PointerMovedEvent, DragRow, RoutingStrategies.Tunnel);
+        button.AddHandler(PointerReleasedEvent, (_, _) => _dragStart = null, RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(button, true);
+        button.AddHandler(DragDrop.DragOverEvent, DragOverRow);
+        button.AddHandler(DragDrop.DragLeaveEvent, (control, _) =>
+        {
+            if (control is Button rowButton)
+                ClearDropHighlight(rowButton);
+        });
+        button.AddHandler(DragDrop.DropEvent, DropOnRow);
+    }
+
+    private void SetupHover(Button button, ThreadRow row)
+    {
+        var card = new StackPanel { Spacing = 0 };
+        var title = new TextBlock
+        {
+            Text = row.Title,
+            FontSize = 12,
+            LineHeight = 15,
+            FontWeight = FontWeight.Medium,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            Margin = new Thickness(0, 0, 0, 7)
+        };
+        title[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("PrimaryTextBrush");
+        card.Children.Add(title);
+        var projectIcon = new ContentControl
+        {
+            Content = row, ContentTemplate = (IDataTemplate)Resources["ProjectHoverBadge"]!, Width = 12, Height = 12
+        };
+        card.Children.Add(HoverMetadataRow(projectIcon, row.Thread.ProjectName));
+        card.Children.Add(HoverMetadataRow("MonitorIcon", row.Thread.DeviceLabel, width: 10, height: 9));
+        if (row.Branch is { } branch)
+            card.Children.Add(HoverMetadataRow("BranchIcon", branch, width: 9, height: 9));
+        if (row.Worktree is { } path)
+            card.Children.Add(HoverMetadataRow("FolderGit2Icon", CompactHomePath(path), wrap: true));
+        if (row.HasBranchMismatch)
+            card.Children.Add(HoverMetadataRow("CircleAlertIcon", UiText.T("你当前检出了另一个分支。"),
+                width: 10, height: 10, wrap: true, brushKey: "WarningBrush", iconBrushKey: "WarningBrush"));
+        card.Children.Add(HoverProviderRow(row));
+        if (row.PreviousProviderLabel is { } previousProvider)
+            card.Children.Add(HoverMetadataRow("ArrowRightLeftIcon", string.Format(UiText.T("从 {0} 切换"), previousProvider),
+                width: 8, height: 9));
+        if (row.TerminalStatus is { } terminalStatus)
+            card.Children.Add(HoverMetadataRow("TerminalIcon", terminalStatus,
+                width: 8, height: 7, iconBrushKey: "SuccessBrush"));
+        if (row.PullRequestLabel is { } pullRequest)
+        {
+            if (card.Children[^1] is Control previous)
+                previous.Margin = new Thickness(0, 0, 0, 3);
+            var divider = new Border { Classes = { "rule" } };
+            card.Children.Add(divider);
+            var footer = HoverMetadataRow("GitPullRequestIcon", pullRequest,
+                width: 9, height: 9,
+                iconBrushKey: "SuccessBrush",
+                brushKey: "PrimaryTextBrush");
+            footer.Margin = new Thickness(0, 5, 0, 0);
+            card.Children.Add(footer);
+        }
+        else if (card.Children[^1] is Control lastRow)
+        {
+            lastRow.Margin = default;
+        }
+
+        ThreadHoverCard.Attach(button, card, row.HasWideHoverCard ? 316 : 256, PlacementMode.RightEdgeAlignedTop);
+    }
+
+    private static Control HoverMetadataRow(
+        string iconKey,
+        string text,
+        double width = 10,
+        double height = 10,
+        bool wrap = false,
+        string brushKey = "SecondaryTextBrush",
+        string iconBrushKey = "SecondaryTextBrush")
+        => HoverMetadataRow(HoverIcon(iconKey, width, height, iconBrushKey), text, wrap, brushKey);
+
+    private static Control HoverMetadataRow(Control icon, string text, bool wrap = false, string brushKey = "SecondaryTextBrush")
+    {
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("22,*"),
+            MinHeight = 15,
+            Margin = new Thickness(0, 0, 0, 5)
+        };
+        icon.Margin = new Thickness((22 - icon.Width) / 2 - 3, (15 - icon.Height) / 2, 0, 0);
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        row.Children.Add(icon);
+        var label = new TextBlock
+        {
+            Text = text,
+            FontSize = 12,
+            LineHeight = 15,
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        label[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(brushKey);
+        Grid.SetColumn(label, 1);
+        row.Children.Add(label);
+        return row;
+    }
+
+    private static Control HoverProviderRow(ThreadRow row)
+    {
+        var provider = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("22,*"),
+            MinHeight = 15,
+            Margin = new Thickness(0, 0, 0, 5)
+        };
+        var logo = new ProviderLogo
+        {
+            Driver = row.Thread.Selection.Driver,
+            Width = 12,
+            Height = 12,
+            Margin = new Thickness(2, 1.5, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        provider.Children.Add(logo);
+        var label = new TextBlock
+        {
+            Text = row.ModelLabel,
+            FontSize = 12,
+            LineHeight = 15,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        label[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("SecondaryTextBrush");
+        Grid.SetColumn(label, 1);
+        provider.Children.Add(label);
+        return provider;
+    }
+
+    private static SymbolIcon HoverIcon(
+        string key,
+        double width,
+        double height,
+        string brushKey)
+    {
+        var icon = new SymbolIcon
+        {
+            IconKey = key,
+            Width = width,
+            Height = height,
+            StrokeThickness = 1.05,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false
+        };
+        icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension(brushKey);
+        return icon;
+    }
+
+    private static string CompactHomePath(string path)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return home.Length > 0 && path.StartsWith(home, StringComparison.Ordinal)
+            ? $"~{path[home.Length..]}"
+            : path;
+    }
+
+    private void OpenThread(object? sender, RoutedEventArgs args)
+    {
+        if (_dragging is null && sender is Button { DataContext: ThreadRow row })
+            Workspace?.SelectThreadCommand.Execute(row.Thread);
+    }
+
+    private void UndoSettle(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: ThreadRow row })
+            Workspace?.SetSettled(row.Thread, false);
+    }
+
+    private void UnpinRow(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: ThreadRow row })
+        {
+            Workspace?.SetPinned(row.Thread, false);
+            args.Handled = true;
+        }
+    }
+
+    private void SettleRow(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: ThreadRow row })
+        {
+            Workspace?.SetSettled(row.Thread, true);
+            args.Handled = true;
+        }
+    }
+
+    private void SnoozeRow(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ThreadRow row } button || Workspace is not { } workspace)
+            return;
+        args.Handled = true;
+        var thread = row.Thread;
+        var menu = new ContextMenu();
+        var parent = button.GetVisualAncestors().OfType<Button>().FirstOrDefault(item => item.Classes.Contains("threadRow"));
+        parent?.Classes.Add("snoozeOpen");
+        menu.Closed += (_, _) => parent?.Classes.Remove("snoozeOpen");
+        Add(menu, "30 分钟", () => workspace.Snooze(thread, DateTimeOffset.Now.AddMinutes(30)));
+        Add(menu, "1 小时", () => workspace.Snooze(thread, DateTimeOffset.Now.AddHours(1)));
+        Add(menu, "明天", () => workspace.Snooze(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+        Add(menu, "自定义…", () => ChooseSnooze(thread));
+        menu.Open(button);
+    }
+
+    private void StartDrag(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ThreadRow row } button ||
+            !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+        // Row actions (pin / snooze / settle) sit inside the row button; their
+        // presses must not start a row drag or toggle batch selection.
+        if (args.Source is Visual source &&
+            source.FindAncestorOfType<Button>(includeSelf: true) is { } pressed &&
+            pressed != button)
+            return;
+        if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
+        {
+            Workspace?.ToggleThreadSelection(row.Thread);
+            args.Handled = true;
+            return;
+        }
+
+        _dragStart = !row.IsRunning && !row.Thread.IsSettled ? args : null;
+        _pressLocation = args.GetPosition(this);
+        // Keep move events on the source row even when the pointer crosses another
+        // conversation before the system drag loop starts.
+        if (_dragStart is not null)
+            args.Pointer.Capture(button);
+    }
+
+    private async void DragRow(object? sender, PointerEventArgs args)
+    {
+        if (_dragStart is not { } start || sender is not Button { DataContext: ThreadRow row } button
+            || !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+        var delta = args.GetPosition(this) - _pressLocation;
+        if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 7)
+            return;
+
+        _dragStart = null;
+        _dragging = row.Thread;
+        args.Pointer.Capture(null);
+        PinnedDragLabel.IsVisible = true;
+        ToolTip.SetIsOpen(button, false);
+        button.Classes.Add("dragging");
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.Create(SessionDrag, row.Thread.ThreadId));
+        try
+        {
+            await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move);
+        }
+        finally
+        {
+            _dragging = null;
+            PinnedDragLabel.IsVisible = false;
+            button.Classes.Remove("dragging");
+        }
+    }
+
+    private void DragOverRow(object? sender, DragEventArgs args)
+    {
+        if (sender is not Button { DataContext: ThreadRow row } button)
+            return;
+        var canMove = _dragging is { } source && args.DataTransfer.TryGetValue(SessionDrag) == source.ThreadId &&
+                      Workspace?.CanMoveThread(source, row.Thread) == true;
+        args.DragEffects = canMove ? DragDropEffects.Move : DragDropEffects.None;
+        ClearDropHighlight(button);
+        if (canMove)
+            button.Classes.Add(args.GetPosition(button).Y >= button.Bounds.Height / 2 ? "drag-after" : "drag-before");
+        args.Handled = true;
+    }
+
+    private static void ClearDropHighlight(Button button)
+    {
+        button.Classes.Remove("drag-after");
+        button.Classes.Remove("drag-before");
+    }
+
+    private void DropOnRow(object? sender, DragEventArgs args)
+    {
+        if (sender is not Button { DataContext: ThreadRow row } button)
+            return;
+        ClearDropHighlight(button);
+        var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
+        if (_dragging is { } source && args.DataTransfer.TryGetValue(SessionDrag) == source.ThreadId &&
+            Workspace?.MoveThread(source, row.Thread, after) == true)
+        {
+            args.DragEffects = DragDropEffects.Move;
+            args.Handled = true;
+        }
+    }
+
+    private void RequestMenu(object? sender, ContextRequestedEventArgs args)
+    {
+        if (sender is not Button button || Workspace is not { } workspace)
+            return;
+        var row = button.DataContext switch
+        {
+            ThreadRow session => session,
+            SidebarSearchRow result => result.Row,
+            _ => null
+        };
+        if (row is null) return;
+        ToolTip.SetIsOpen(button, false);
+        var thread = row.Thread;
+        var menu = new ContextMenu();
+        var batch = workspace.SelectedThreads.ToArray();
+        if (batch.Length > 1 && batch.Any(item => item.ThreadId == thread.ThreadId))
+        {
+            Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
+            Add(menu, "撤销收尾", () => { foreach (var item in batch) workspace.SetSettled(item, false); });
+            Add(menu, "归档", () => ConfirmRemoval(batch, archive: true), batch.All(item => !MainWindowViewModel.IsRunning(item)));
+            Add(menu, "删除", () => ConfirmRemoval(batch, archive: false));
+        }
+        else
+        {
+            if (workspace.ActiveThread is { } source && workspace.CanSendToConversation(thread))
+                Add(menu, "发送消息到此会话…", () => SendThreadMessage(workspace, source, thread));
+            if (row.Branch is { } branch)
+                Add(menu, "在此分支中新建会话", () =>
+                {
+                    workspace.SelectThreadCommand.Execute(thread);
+                    workspace.OpenNewThreadCommand.Execute(null);
+                    workspace.NewThreadBranch = branch;
+                });
+            Add(menu, thread.IsPinned ? "取消置顶" : "置顶", () => workspace.SetPinned(thread, !thread.IsPinned));
+            Add(menu, thread.IsSettled ? "撤销收尾" : "收尾", () => workspace.SetSettled(thread, !thread.IsSettled));
+            if (workspace.IsSnoozed(thread))
+                Add(menu, "唤醒会话", () => workspace.Snooze(thread, null));
+            else if (!row.IsRunning)
+            {
+                var snooze = Add(menu, "暂缓");
+                Add(snooze, "30 分钟", () => workspace.Snooze(thread, DateTimeOffset.Now.AddMinutes(30)));
+                Add(snooze, "1 小时", () => workspace.Snooze(thread, DateTimeOffset.Now.AddHours(1)));
+                Add(snooze, "明天", () => workspace.Snooze(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+                Add(snooze, "自定义…", () => ChooseSnooze(thread));
+            }
+
+            menu.Items.Add(new Separator());
+            Add(menu, "重命名", () => BeginRename(button, row), button.DataContext is ThreadRow);
+            Add(menu, "重新生成标题", () => workspace.RenameThread(thread,
+                thread.Turns.FirstOrDefault()?.UserMessage.Split('\n')[0] ?? thread.Title), thread.Turns.Count > 0);
+            if (!row.IsRunning && thread.Status == ThreadStatus.Completed)
+                Add(menu, "标记为未读", () => workspace.MarkUnread(thread));
+            Add(menu, workspace.HasProjectFilter ? "显示所有项目" : "按此项目筛选", () => workspace.ToggleProjectFilter(thread));
+            var auto = Add(menu, "自动收尾");
+            Add(auto, "启用", () => workspace.SetAutoSettle(thread, true), !workspace.AutoSettleEnabled(thread));
+            Add(auto, "停用", () => workspace.SetAutoSettle(thread, false), workspace.AutoSettleEnabled(thread));
+            var copy = Add(menu, "复制");
+            Add(copy, "路径", () => Copy(row.Worktree ?? DemoConversation.Root));
+            if (row.Branch is { } copyBranch)
+                Add(copy, "分支", () => Copy(copyBranch));
+            Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));
+            Add(copy, "会话 ID", () => Copy(thread.ThreadId));
+            Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
+            menu.Items.Add(new Separator());
+            Add(menu, "归档", () => ConfirmRemoval([thread], archive: true), !row.IsRunning);
+            Add(menu, "删除", () => ConfirmRemoval([thread], archive: false));
+        }
+        args.Handled = true;
+        menu.Open(button);
+    }
+
+    private async void SendThreadMessage(MainWindowViewModel workspace, ThreadRecord source, ThreadRecord target)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner)
+            await PreviewDialog.SendThreadMessageAsync(owner, UiText.T(target.Title),
+                text => workspace.SendToConversation(source, target, text));
+    }
+
+    private static MenuItem Add(ItemsControl menu, string label, Action? action = null, bool enabled = true)
+    {
+        var item = new MenuItem { Header = UiText.T(label), IsEnabled = enabled };
+        if (action is not null)
+            item.Click += (_, _) => action();
+        menu.Items.Add(item);
+        return item;
+    }
+
+    private async void Copy(string value)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(value);
+    }
+
+    private static void BeginRename(Button button, ThreadRow row)
+    {
+        if (button.Parent is not Grid parent || parent.Children.OfType<TextBox>().FirstOrDefault() is not { } input)
+            return;
+        input.Text = row.Title;
+        input.IsVisible = true;
+        input.Focus();
+        input.SelectAll();
+    }
+
+    private void RenameKey(object? sender, KeyEventArgs args)
+    {
+        if (sender is not TextBox { DataContext: ThreadRow row } input || args.Key is not (Key.Enter or Key.Escape))
+            return;
+        if (args.Key == Key.Enter && input.Text is { } title)
+            Workspace?.RenameThread(row.Thread, title);
+        input.IsVisible = false;
+        args.Handled = true;
+    }
+
+    private void EndRename(object? sender, RoutedEventArgs args)
+    {
+        if (sender is TextBox input)
+            input.IsVisible = false;
+    }
+
+    private async void ConfirmRemoval(IReadOnlyList<ThreadRecord> threads, bool archive)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner &&
+            await PreviewDialog.ConfirmAsync(owner, archive ? "归档所选会话？" : "删除所选会话？", archive ? "归档" : "删除"))
+            Workspace?.RemoveThreads(threads, archive);
+    }
+
+    private async void ChooseSnooze(ThreadRecord thread)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner && await PreviewDialog.AskNumberAsync(owner, "暂缓时长（分钟）") is { } minutes)
+            Workspace?.Snooze(thread, DateTimeOffset.Now.AddMinutes(minutes));
+    }
 }

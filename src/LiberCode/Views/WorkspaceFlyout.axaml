@@ -1,117 +1,100 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
+             xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              x:Class="LiberCode.Views.WorkspaceFlyout" x:DataType="vm:MainWindowViewModel">
     <Grid>
         <Border Background="Transparent" PointerPressed="DismissOverlay" />
+
         <Border Classes="popup" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
-                Width="370" IsVisible="{Binding !IsToolOpen}">
-            <StackPanel Spacing="9">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <Panel>
-                        <Path Classes="icon accent" Data="{StaticResource SearchIcon}" IsVisible="{Binding IsSearchOpen}" />
-                        <Path Classes="icon accent" Data="{StaticResource FolderIcon}" IsVisible="{Binding IsAddProjectOpen}" />
-                        <Path Classes="icon accent" Data="{StaticResource ComposeIcon}" IsVisible="{Binding IsNewThreadOpen}" />
-                    </Panel>
-                    <TextBlock Grid.Column="1" Text="{Binding OverlayTitle}" FontWeight="SemiBold" FontSize="13" />
-                    <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="关闭" AutomationProperties.Name="关闭" Command="{Binding CloseOverlayCommand}" Grid.Column="2"><Path Classes="icon xs" Data="{StaticResource CloseIcon}" /></Button>
+                Width="264" IsVisible="{Binding IsAddProjectOpen}" Padding="0" CornerRadius="10">
+            <StackPanel>
+                <Grid Height="36" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{local:UiString '添加项目'}" FontSize="13" LineHeight="19"
+                               VerticalAlignment="Center" Margin="13,0,0,0" />
+                    <Button Grid.Column="1" Classes="ghost tool" Width="22" Height="22" Margin="0,0,8,0"
+                            ToolTip.Tip="{local:UiString '关闭'}" AutomationProperties.Name="{local:UiString '关闭'}"
+                            Command="{Binding CloseOverlayCommand}"><local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" /></Button>
                 </Grid>
-                <Border Classes="rule" />
-                <StackPanel IsVisible="{Binding IsSearchOpen}" Spacing="7">
-                    <TextBox Classes="compact" x:Name="SearchField" Text="{Binding SearchQuery}" PlaceholderText="查找标题、项目或消息…" />
-                    <TextBlock Classes="section" Text="会话" />
-                    <ScrollViewer MaxHeight="290">
-                        <ItemsControl ItemsSource="{Binding SearchResults}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ThreadRow">
-                                    <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Padding="8,6"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectThreadCommand}"
-                                            CommandParameter="{Binding Thread}">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <Path Classes="icon accent" Data="{StaticResource ChatIcon}" />
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Text="{Binding Thread.Title}" TextTrimming="CharacterEllipsis" />
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <TextBlock Classes="muted" Text="{Binding Thread.ProjectName}" />
-                                                    <TextBlock Classes="muted" Text="·" />
-                                                    <TextBlock Classes="muted" Text="{Binding Thread.DeviceLabel}" />
-                                                    <TextBlock Classes="muted" Text="·" />
-                                                    <TextBlock Classes="muted" Text="{Binding Status}" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                    <TextBlock Classes="muted" Text="无匹配会话" IsVisible="{Binding !HasSearchResults}" />
-                    <TextBlock Classes="muted" Text="Esc 关闭" />
-                </StackPanel>
-                <StackPanel IsVisible="{Binding IsAddProjectOpen}" Spacing="8">
-                    <StackPanel IsVisible="{Binding !IsProjectFormOpen}" Spacing="5">
-                        <Button Classes="ghost row" Background="{DynamicResource SubtleSurfaceBrush}" Command="{Binding ChooseProjectActionCommand}" CommandParameter="打开本地文件夹">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                <Path Classes="icon accent" Data="{StaticResource FolderIcon}" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="打开本地文件夹" />
-                                    <TextBlock Classes="muted" Text="选择现有工作区" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-                        <Button Classes="ghost row" Background="{DynamicResource SubtleSurfaceBrush}" Command="{Binding ChooseProjectActionCommand}" CommandParameter="克隆远程仓库">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                <Path Classes="icon accent" Data="{StaticResource LinkIcon}" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="克隆远程仓库" />
-                                    <TextBlock Classes="muted" Text="填写 Git 仓库地址" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-                        <Button Classes="ghost row" Background="{DynamicResource SubtleSurfaceBrush}" Command="{Binding ChooseProjectActionCommand}" CommandParameter="新建项目">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                <Path Classes="icon accent" Data="{StaticResource PlusIcon}" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="新建项目" />
-                                    <TextBlock Classes="muted" Text="填写新项目位置" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-                        <TextBlock Classes="muted" Text="当前设备 · local" Margin="0,7,0,0" />
-                    </StackPanel>
-                    <StackPanel IsVisible="{Binding IsProjectFormOpen}" Spacing="8">
-                        <TextBlock Text="{Binding ProjectAction}" FontWeight="SemiBold" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                            <TextBox Classes="compact" Text="{Binding ProjectLocation}" PlaceholderText="文件夹路径或仓库地址" />
-                            <Button Grid.Column="1" Classes="soft" Content="浏览…" Click="BrowseFolder" />
+                <Border Classes="rule" Width="244" HorizontalAlignment="Left" Margin="10,0" />
+                <StackPanel IsVisible="{Binding !IsProjectFormOpen}" Spacing="3" Margin="8,8,8,8">
+                    <Button Classes="ghost row" Height="33" Padding="9,0" CornerRadius="6"
+                            Command="{Binding ChooseProjectActionCommand}" CommandParameter="打开本地文件夹">
+                        <Grid ColumnDefinitions="13.33,7,*">
+                            <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="13.33" Height="11.33"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{local:UiString '打开本地文件夹'}" FontSize="12"
+                                       LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center" />
                         </Grid>
-                        <TextBlock Classes="muted" Text="{Binding ProjectFeedback}" TextWrapping="Wrap" />
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Button Classes="ghost" Content="返回" Command="{Binding OpenAddProjectCommand}" />
-                            <Button Grid.Column="1" Classes="primary" Content="添加项目" Command="{Binding AddProjectCommand}" />
+                    </Button>
+                    <Button Classes="ghost row" Height="33" Padding="9,0" CornerRadius="6"
+                            Command="{Binding ChooseProjectActionCommand}" CommandParameter="克隆远程仓库">
+                        <Grid ColumnDefinitions="13.33,7,*">
+                            <local:SymbolIcon Classes="icon" IconKey="LinkIcon" Width="13.33" Height="11.33"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{local:UiString '克隆远程仓库'}" FontSize="12"
+                                       LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center" />
                         </Grid>
-                    </StackPanel>
+                    </Button>
+                    <Button Classes="ghost row" Height="33" Padding="9,0" CornerRadius="6"
+                            Command="{Binding ChooseProjectActionCommand}" CommandParameter="新建项目">
+                        <Grid ColumnDefinitions="13.33,7,*">
+                            <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="13.33" Height="11.33"
+                                  VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{local:UiString '新建项目'}" FontSize="12"
+                                       LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
                 </StackPanel>
-                <StackPanel IsVisible="{Binding IsNewThreadOpen}" Spacing="8">
+                <StackPanel IsVisible="{Binding IsProjectFormOpen}" Spacing="8" Margin="12,8,12,12">
+                    <TextBlock Text="{Binding ProjectAction}" FontWeight="SemiBold" FontSize="12" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBox Classes="compact" Text="{Binding ProjectLocation}" PlaceholderText="{local:UiString '文件夹路径或仓库地址'}" />
+                        <Button Grid.Column="1" Classes="soft" Content="{local:UiString '浏览…'}" Click="BrowseFolder" />
+                    </Grid>
+                    <TextBlock Classes="muted" Text="{Binding ProjectFeedback}" TextWrapping="Wrap" FontSize="11" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Button Classes="ghost" Content="{local:UiString '返回'}" Command="{Binding OpenAddProjectCommand}" />
+                        <Button Grid.Column="1" Classes="primary" Content="{local:UiString '添加项目'}" Command="{Binding AddProjectCommand}" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="popup" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
+                Width="292" IsVisible="{Binding IsNewThreadOpen}" Padding="0" CornerRadius="10">
+            <StackPanel>
+                <Grid Height="36" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{local:UiString '新建会话'}" FontSize="13" LineHeight="19"
+                               VerticalAlignment="Center" Margin="13,0,0,0" />
+                    <Button Grid.Column="1" Classes="ghost tool" Width="22" Height="22" Margin="0,0,8,0"
+                            ToolTip.Tip="{local:UiString '关闭'}" AutomationProperties.Name="{local:UiString '关闭'}"
+                            Command="{Binding CloseOverlayCommand}"><local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" /></Button>
+                </Grid>
+                <Border Classes="rule" Width="272" HorizontalAlignment="Left" Margin="10,0" />
+                <StackPanel Spacing="8" Margin="10,8,10,12">
                     <ComboBox Classes="compact" HorizontalAlignment="Stretch" ItemsSource="{Binding Projects}"
-                              SelectedItem="{Binding NewThreadProject}" AutomationProperties.Name="选择会话项目">
+                              SelectedItem="{Binding NewThreadProject}" AutomationProperties.Name="{local:UiString '选择会话项目'}">
                         <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectOption">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Path Classes="icon accent" Data="{StaticResource FolderIcon}" />
+                                <local:ProjectBadge Appearance="{Binding Icon}" Width="14" Height="14" />
                                 <TextBlock Text="{Binding Name}" />
                                 <TextBlock Classes="muted" Text="{Binding Device}" />
                             </StackPanel>
                         </DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
                     <TextBox Classes="compact" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding NewThreadPrompt}"
-                             PlaceholderText="输入消息，或用 @ 引用文件" />
+                             PlaceholderText="{local:UiString '输入消息，或用 @ 引用文件'}" />
+                    <TextBlock Text="{Binding NewThreadBranch}" Classes="muted mono" FontSize="11" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <ComboBox Classes="compact" ItemsSource="{Binding SessionProviders}" SelectedItem="{Binding NewThreadProvider}"
-                                  HorizontalAlignment="Stretch" AutomationProperties.Name="选择智能体">
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="{local:UiString '选择智能体'}">
                             <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ProviderInstanceInfo">
-                                <TextBlock Text="{Binding DisplayName}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6"><local:ProviderLogo Driver="{Binding Driver}" Width="15" Height="15" /><TextBlock Text="{Binding DisplayName}" /></StackPanel>
                             </DataTemplate></ComboBox.ItemTemplate>
                         </ComboBox>
-                        <Button Grid.Column="1" Classes="primary" Content="创建会话" Command="{Binding NewThreadCommand}" IsEnabled="{Binding CanCreateThread}" />
+                        <Button Grid.Column="1" Classes="primary" Content="{local:UiString '创建会话'}" Command="{Binding NewThreadCommand}" IsEnabled="{Binding CanCreateThread}" />
                     </Grid>
                 </StackPanel>
             </StackPanel>
@@ -122,7 +105,7 @@
             <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{Binding OverlayTitle}" FontWeight="SemiBold" />
-                    <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="关闭" AutomationProperties.Name="关闭" Command="{Binding CloseOverlayCommand}" Grid.Column="1"><Path Classes="icon xs" Data="{StaticResource CloseIcon}" /></Button>
+                    <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="{local:UiString '关闭'}" AutomationProperties.Name="{local:UiString '关闭'}" Command="{Binding CloseOverlayCommand}" Grid.Column="1"><local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" /></Button>
                 </Grid>
                 <Border Classes="rule" />
                 <TextBlock Classes="muted" Text="{Binding ToolDescription}" TextWrapping="Wrap" />

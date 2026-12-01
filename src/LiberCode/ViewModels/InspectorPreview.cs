@@ -26,7 +26,8 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<InlineFileReference> OpenFiles { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta))]
+    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta),
+        nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread))]
     private ThreadRecord? _sideThread;
 
     [ObservableProperty]
@@ -109,8 +110,19 @@ public sealed partial class MainWindowViewModel
         });
     }
 
+    public IReadOnlyList<ChatTurnRecord> PreviewSideTurns => IsImportedPreview ? SideThread?.Turns ?? [] : [];
+
     public string SideThreadTitle => UiText.T(SideThread?.Title ?? "侧聊");
-    public string SideThreadPreview => SideThread?.Turns.LastOrDefault()?.AssistantMarkdown is { } text ? UiText.T(text) : "";
+    public string SideThreadPreview
+    {
+        get
+        {
+            var turn = SideThread?.Turns.LastOrDefault();
+            if (turn is not null && _turnModels.TryGetValue(turn.TurnId, out var model) && model.IsLive)
+                return model.StreamingText.Length > 0 ? model.StreamingText : UiText.T("等待回复…");
+            return turn is null ? "" : UiText.T(turn.AssistantMarkdown);
+        }
+    }
     public ProviderDriverKind? SideThreadProvider => SideThread?.Selection.Driver;
     public string SideThreadMeta => SideThread is { } thread ? $"{thread.ProjectName} · {thread.Selection.ModelId}" : "";
 
@@ -195,8 +207,10 @@ public sealed partial class MainWindowViewModel
 
     private void SelectSideThread(ThreadRecord thread)
     {
+        ClearViewedAgent();
         SideThread = thread;
         SideReply = "";
+        SideMessageFeedback = "";
         SideReplies.Clear();
         foreach (var message in _sideRepliesByThread.GetValueOrDefault(thread.ThreadId) ?? [])
             SideReplies.Add(message);

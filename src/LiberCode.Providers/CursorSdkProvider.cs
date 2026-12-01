@@ -1,0 +1,218 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LiberCode.Contracts;
+
+namespace LiberCode.Providers;
+
+internal sealed record CursorSdkCredential(string Key, long ExpiresAt);
+internal sealed record CursorSdkLoginRequest(string DisplayName);
+internal sealed record CursorSdkTurnInput(string Cwd, string StoreDirectory, string Prompt, string ModelId,
+    string RuntimeMode, string Mode, string? AgentId, IReadOnlyList<CursorSdkImage> Images, ProviderOrchestrator? Orchestrator);
+internal sealed record CursorSdkImage(string Data, string MimeType);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(CursorSdkCredential))]
+[JsonSerializable(typeof(CursorSdkLoginRequest))]
+[JsonSerializable(typeof(CursorSdkTurnInput))]
+internal partial class CursorSdkJson : JsonSerializerContext;
+
+public sealed partial class ProviderSetup
+{
+    public const string CursorSdkVersion = "1.5.2";
+    private static readonly HttpClient CursorHttp = new(new HttpClientHandler { AllowAutoRedirect = false });
+    private static readonly SemaphoreSlim CursorSdkInstallGate = new(1);
+    private string CursorSdkRoot => Path.Combine(dataDirectory, "cursor-sdk", CursorSdkVersion);
+    private ProviderSecrets CursorSdkCredentials => new(Path.Combine(dataDirectory, "provider-credentials"));
+    private string CursorSdkScript => Path.Combine(CursorSdkRoot, "cursor-sdk.mjs");
+    private string CursorSdkReceipt => Path.Combine(CursorSdkRoot, "ready");
+    private string CursorSdkPackage => Path.Combine(CursorSdkRoot, "node_modules", "@cursor", "sdk", "package.json");
+    public bool HasCursorSdk => FindCommand("node") is not null && File.Exists(CursorSdkReceipt) && File.Exists(CursorSdkScript) && File.Exists(CursorSdkPackage);
+
+    public async Task InstallCursorSdkAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(4));
+        var ct = timeout.Token;
+        await CursorSdkInstallGate.WaitAsync(ct);
+        try
+        {
+            if (HasCursorSdk) return;
+            var environment = new Dictionary<string, string> { ["PATH"] = SearchPath };
+            var node = FindCommand("node") ?? throw new InvalidOperationException("Node.js 22.13 or newer is required.");
+            var version = await RunAsync(new(node, [], environment), ["--version"], ct);
+            if (!Version.TryParse(version.Output.Trim().TrimStart('v'), out var parsed) || parsed < new Version(22, 13))
+                throw new InvalidOperationException("Node.js 22.13 or newer is required.");
+            Directory.CreateDirectory(CursorSdkRoot);
+            var npm = FindNpm(environment);
+            var installed = await RunAsync(npm, ["install", "--prefix", CursorSdkRoot, "--no-audit", "--no-fund", "--no-save", "--", $"@cursor/sdk@{CursorSdkVersion}"], ct);
+            if (installed.ExitCode != 0 || !File.Exists(CursorSdkPackage)) throw new InvalidOperationException("Could not install the Cursor SDK.");
+            using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(CursorSdkPackage, ct));
+            if (Text(manifest.RootElement, "version") != CursorSdkVersion) throw new InvalidDataException("Unexpected Cursor SDK version.");
+            RefreshCursorSdkBridge();
+            var checkedModule = await RunAsync(new(node, [], environment), [CursorSdkScript, "check"], ct);
+            if (checkedModule.ExitCode != 0 || Text(Json(checkedModule.Output.Trim()), "type") != "ready")
+                throw new InvalidOperationException("Node.js could not load the Cursor SDK.");
+            await File.WriteAllTextAsync(CursorSdkReceipt, CursorSdkVersion, ct);
+        }
+        finally { CursorSdkInstallGate.Release(); }
+    }
+
+    public async Task<bool> LoginCursorSdkAsync(string instanceId, string displayName, Action<Uri> onAuthorization, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        var ct = timeout.Token;
+        var launch = CursorSdkLaunch("login") ?? throw new InvalidOperationException("Cursor SDK is not installed.");
+        using var rpc = new RpcProcess(launch, [], ct);
+        await rpc.SendAsync(JsonSerializer.Serialize(new CursorSdkLoginRequest(displayName), CursorSdkJson.Default.CursorSdkLoginRequest), ct);
+        while (await rpc.ReadLineAsync(ct) is { } line)
+        {
+            var frame = Json(line);
+            switch (Text(frame, "type"))
+            {
+                case "authorization":
+                    if (Uri.TryCreate(Text(frame, "url"), UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps
+                        && link.UserInfo.Length == 0 && (link.Host is "cursor.com" or "www.cursor.com"))
+                        onAuthorization(link);
+                    else return false;
+                    break;
+                case "credential":
+                    var key = Text(frame, "key");
+                    var expiresAt = Field(frame, "expiresAt");
+                    if (key.Length == 0 || expiresAt.ValueKind != JsonValueKind.Number || !expiresAt.TryGetInt64(out var expiry)) return false;
+                    var (state, _) = await ReadCursorSdkStatusAsync(key, ct);
+                    if (state != ProviderHealth.Ready) return false;
+                    ct.ThrowIfCancellationRequested();
+                    CursorSdkCredentials.Write(CursorSdkSecretId(instanceId), JsonSerializer.Serialize(new CursorSdkCredential(key, expiry), CursorSdkJson.Default.CursorSdkCredential));
+                    return true;
+                case "error":
+                    return false;
+            }
+        }
+        return false;
+    }
+
+    public void LogoutCursorSdk(string instanceId) => CursorSdkCredentials.Write(CursorSdkSecretId(instanceId), "");
+
+    private static string CursorSdkSecretId(string instanceId) => "cursor-sdk:" + instanceId;
+
+    private string CursorSdkKey(string instanceId, string configured)
+    {
+        if (configured.Length > 0) return configured;
+        var stored = CursorSdkCredentials.Read(CursorSdkSecretId(instanceId));
+        if (stored.Length > 0 && JsonSerializer.Deserialize(stored, CursorSdkJson.Default.CursorSdkCredential) is { } credential
+            && credential.ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            return credential.Key;
+        return Environment.GetEnvironmentVariable("CURSOR_API_KEY")?.Trim() ?? "";
+    }
+
+    private ProviderLaunch? CursorSdkLaunch(string action)
+    {
+        if (!HasCursorSdk || FindCommand("node") is not { } node) return null;
+        RefreshCursorSdkBridge();
+        return new(node, [CursorSdkScript, action], new Dictionary<string, string>
+        {
+            ["PATH"] = SearchPath, ["CURSOR_BACKEND_URL"] = "https://api.cursor.com", ["CURSOR_WEBSITE_URL"] = "https://cursor.com"
+        });
+    }
+
+    private void RefreshCursorSdkBridge()
+    {
+        using var script = typeof(ProviderSetup).Assembly.GetManifestResourceStream("LiberCode.Providers.cursor-sdk.mjs")
+            ?? throw new InvalidOperationException("Cursor SDK adapter is missing.");
+        using var buffer = new MemoryStream();
+        script.CopyTo(buffer);
+        var current = buffer.ToArray();
+        if (File.Exists(CursorSdkScript) && File.ReadAllBytes(CursorSdkScript).AsSpan().SequenceEqual(current)) return;
+        // Upgrade the bridge independently of the pinned SDK package and preserve active sessions.
+        var staging = CursorSdkScript + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(staging, current);
+            File.Move(staging, CursorSdkScript, overwrite: true);
+        }
+        finally { File.Delete(staging); }
+    }
+
+    private ProviderLaunch? CreateCursorSdkTurn(ProviderInstanceInfo instance, string secret)
+    {
+        var launch = CursorSdkLaunch("turn");
+        if (launch is null) return null;
+        var key = CursorSdkKey(OwnedCredentialId(instance), secret);
+        if (key.Length == 0) return null;
+        var environment = new Dictionary<string, string>(launch.Environment) { ["LIBERCODE_CURSOR_KEY"] = key };
+        return launch with { Environment = environment };
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(string key, CancellationToken ct)
+    {
+        if (key.Length == 0) return (ProviderHealth.SignedOut, []);
+        // The installed SDK executes turns. The public endpoints give us health and model inventory without starting an agent.
+        using var account = await GetCursorAsync("/v1/me", key, ct);
+        if (account.StatusCode == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+        using var catalogue = await GetCursorAsync("/v1/models", key, ct);
+        if (catalogue.StatusCode == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+        if (!catalogue.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
+        await using var stream = await catalogue.Content.ReadAsStreamAsync(ct);
+        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        var inventory = Models(Field(json.RootElement, "items"), ProviderDriverKind.Cursor, item => Text(item, "id"), "displayName");
+        return (account.IsSuccessStatusCode || inventory.Count > 0 ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+    }
+
+    private static async Task<HttpResponseMessage> GetCursorAsync(string path, string key, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.cursor.com" + path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        return await CursorHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+    }
+
+    internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteCursorSdkTurnAsync(ProviderTurnRequest request,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var launch = request.Launch ?? throw new InvalidOperationException("Cursor SDK is not installed or signed in.");
+        var state = request.SessionDirectory ?? throw new InvalidOperationException("Missing Cursor session directory.");
+        Directory.CreateDirectory(state);
+        var agentId = request.ResumeSessionId;
+        var files = request.Attachments ?? [];
+        var images = new List<CursorSdkImage>();
+        foreach (var image in files.Where(file => file.IsImage))
+            images.Add(new(Convert.ToBase64String(await File.ReadAllBytesAsync(image.FilePath, ct)), image.MimeType));
+        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
+        var input = new CursorSdkTurnInput(request.WorkingDirectory, Path.Combine(state, "store"), prompt,
+            request.Selection.ModelId, request.RuntimeMode.ToString(), request.InteractionMode == InteractionMode.Plan ? "plan" : "agent", agentId, images, request.Orchestrator);
+        using var rpc = new RpcProcess(launch, [], ct);
+        await rpc.SendAsync(JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput), ct);
+        while (await rpc.ReadLineAsync(ct) is { } line)
+        {
+            var frame = Json(line);
+            switch (Text(frame, "type"))
+            {
+                case "agent":
+                    var id = Text(frame, "id");
+                    if (ProviderOrchestrationEvents.IsSessionId(id))
+                        yield return new(ProviderStreamEventKind.SessionIdentity, id);
+                    break;
+                case "text": yield return new(ProviderStreamEventKind.TextDelta, Text(frame, "text")); break;
+                case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
+                case "tool-start": yield return new(ProviderStreamEventKind.ToolCallStarted, Text(frame, "name"), Text(frame, "name")); break;
+                case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
+                case "completed": yield return new(ProviderStreamEventKind.Completed, ""); yield break;
+                case "error":
+                    yield return new(ProviderStreamEventKind.Error, Text(frame, "code") == "authentication"
+                        ? "Cursor SDK 需要重新登录。" : "Cursor SDK 未能完成本轮会话。");
+                    yield break;
+            }
+        }
+        yield return new(ProviderStreamEventKind.Error, "Cursor SDK 在返回结果前退出。");
+    }
+
+    public string CursorSessionDirectory(string threadId, string instanceId)
+    {
+        var key = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{threadId}\0{instanceId}"));
+        return Path.Combine(dataDirectory, "cursor-sessions", Convert.ToHexString(key));
+    }
+}

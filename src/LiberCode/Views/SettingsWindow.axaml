@@ -1,47 +1,196 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:local="using:LiberCode.Controls" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LiberCode.Views.SettingsWindow" x:DataType="vm:SettingsViewModel"
-        Title="设置 · LiberCode" Width="860" Height="620" MinWidth="730" MinHeight="490" WindowStartupLocation="CenterOwner"
-        Icon="/Assets/Branding/app_ico.ico" ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
-        WindowDecorations="Full" Background="{DynamicResource InspectorBackgroundBrush}">
-    <Grid ColumnDefinitions="220,*" RowDefinitions="40,*">
-        <Border Grid.ColumnSpan="2" Background="{DynamicResource TitleBarBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1"
+        x:Name="SettingsRoot" Title="{Binding Breadcrumb}" Width="900" Height="760" MinWidth="710" MinHeight="480" WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="34"
+        WindowDecorations="Full" Background="{DynamicResource SettingsBackgroundBrush}">
+    <Window.Styles>
+        <Style Selector="Button.historyButton:disabled local|SymbolIcon.icon">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+        <Style Selector="Border.settingAnchor:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Border.settingAnchor.selected">
+            <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+        </Style>
+        <Style Selector="Border.settingAnchor.selected local|SymbolIcon.icon, Border.settingAnchor Button.resetSetting local|SymbolIcon.icon">
+            <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.settingAnchor Button.navRow:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <!-- Inset groups share the same neutral surface in both appearances. -->
+        <Style Selector="Border.setCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
+        </Style>
+        <Style Selector="Border.settingRow">
+            <Setter Property="BorderBrush" Value="{DynamicResource ContentDividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+        <Style Selector="ItemsControl.settingRows ContentPresenter:nth-child(1) > Border.settingRow">
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.scopeChip">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.menuItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.menuItem /template/ ContentPresenter">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="ContentPresenter.Background" Duration="0:0:0.10" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.menuItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource DropdownHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.menuItem.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.menuItem.selected local|SymbolIcon.icon">
+            <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Grid.providerDialogActions > Button">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.destructive">
+            <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.dialogSecondary">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="TextBlock.fieldLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.menuTitle">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="13,12,0,0" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Border.menuRule">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource ContentDividerBrush}" />
+            <Setter Property="Margin" Value="10,9,10,0" />
+        </Style>
+    </Window.Styles>
+    <Grid ColumnDefinitions="220,*" RowDefinitions="34,*">
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource AccessoryToolbarBackgroundBrush}"
                 chrome:WindowDecorationProperties.ElementRole="TitleBar" PointerPressed="TitleBarPointerPressed" />
+        <Border Grid.RowSpan="2" Background="{DynamicResource SidebarBackgroundBrush}" IsHitTestVisible="False" />
+        <Border Grid.Column="1" Classes="toolbarDivider" />
         <Grid ColumnDefinitions="Auto,Auto,*">
             <Border x:Name="LeftCaptionSpace" Width="78" />
             <Image x:Name="SmallAppIcon" Source="/Assets/Branding/app_icon.png" Width="20" Height="20" Margin="12,0,8,0" />
-            <TextBlock Grid.Column="2" Text="Settings" FontWeight="SemiBold" FontSize="13" Margin="2,0,0,0" />
+            <TextBlock Grid.Column="2" Classes="windowTitle" Text="{local:UiString '设置'}" FontWeight="SemiBold" FontSize="12" Margin="2,0,0,0" IsVisible="{Binding #SmallAppIcon.IsVisible}" />
         </Grid>
-        <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Margin="20,0,0,0">
-            <TextBlock Text="{Binding SelectedPage?.Glyph}" Foreground="{DynamicResource AccentBrush}" FontSize="15" Margin="0,0,10,0" />
-            <TextBlock Grid.Column="1" Text="{Binding SelectedPage?.Name, TargetNullValue=设置}" FontWeight="SemiBold" FontSize="16" />
-            <Border x:Name="RightCaptionSpace" Grid.Column="2" Width="138" />
+        <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Margin="12,0,0,0">
+            <StackPanel Classes="windowControls" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                        chrome:WindowDecorationProperties.ElementRole="User">
+                <Button Classes="ghost tool historyButton" Width="26" Command="{Binding GoBackCommand}"
+                        ToolTip.Tip="{local:UiString '后退'}" AutomationProperties.Name="{local:UiString '后退'}">
+                    <local:SymbolIcon Classes="icon" IconKey="LeftIcon" Width="14" Height="14" />
+                </Button>
+                <Button Classes="ghost tool historyButton" Width="26" Command="{Binding GoForwardCommand}"
+                        ToolTip.Tip="{local:UiString '前进'}" AutomationProperties.Name="{local:UiString '前进'}">
+                    <local:SymbolIcon Classes="icon" IconKey="RightIcon" Width="14" Height="14" />
+                </Button>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Classes="windowTitle" Text="{Binding Breadcrumb}" Margin="10,0,0,0"
+                       FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+            <Border x:Name="RightCaptionSpace" Grid.Column="2" />
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
-                BorderThickness="0,0,1,0">
-            <Grid RowDefinitions="Auto,*" Margin="10,5,8,8">
-                <TextBox x:Name="SettingsSearch" Classes="compact" Text="{Binding Search}" PlaceholderText="⌕  搜索设置"
-                         AutomationProperties.Name="搜索设置" />
-                <ScrollViewer Grid.Row="1" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding VisibleGroups}">
+        <Border Grid.RowSpan="2" Classes="windowDivider" />
+        <Border Grid.Row="1" Padding="0,0,1,0">
+            <Grid RowDefinitions="Auto,*">
+                <Grid Height="31" Margin="11,14,12,0">
+                    <TextBox x:Name="SettingsSearch" Classes="compact" Height="31" Padding="30,0,8,0"
+                             FontSize="12" Text="{Binding Search}" PlaceholderText="{local:UiString '搜索设置'}"
+                             AutomationProperties.Name="{local:UiString '搜索设置'}" />
+                    <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="11.25" Height="11.25"
+                          StrokeThickness="1.2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Margin="9.875,0,0,0" IsHitTestVisible="False" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" Margin="0,15,0,1" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding VisibleGroups}" Margin="10,4,13,8">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsGroup">
-                            <StackPanel Spacing="1">
-                                <TextBlock Text="{Binding Name}" Classes="section" Margin="4,3,0,2" FontSize="10" />
+                            <StackPanel>
+                                <!-- The v2 continuous column uses one flat navigation list, without group captions. -->
                                 <ItemsControl ItemsSource="{Binding Pages}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsPage">
-                                        <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Padding="5,1" Height="19"
-                                                AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Label}"
-                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).SelectPageCommand}"
-                                                CommandParameter="{Binding}">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <Border Width="15" Height="15" Background="{Binding IconBrush}" CornerRadius="4">
-                                                    <TextBlock Text="{Binding Glyph}" Foreground="White" FontSize="10"
-                                                               HorizontalAlignment="Center" />
-                                                </Border>
-                                                <TextBlock Text="{Binding Name}" FontSize="11" />
-                                            </StackPanel>
-                                        </Button>
+                                      <Border Classes="settingAnchor" Classes.selected="{Binding IsSelected}"
+                                              Height="25" Margin="0,0,0,2" CornerRadius="7">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Button Classes="ghost row navRow" Height="25" Padding="9,0,6,0"
+                                                    AutomationProperties.Name="{Binding Heading}" Click="SelectAnchor">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                    <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}"
+                                                          Width="13" Height="13" StrokeThickness="1.2" StrokeLineCap="Round"
+                                                          StrokeJoin="Round" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Heading}" FontSize="11"
+                                                               LineHeight="16" Height="16" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </Button>
+                                            <Button Grid.Column="1" Classes="ghost tool resetSetting" Width="24" Height="24"
+                                                    VerticalAlignment="Center"
+                                                    IsVisible="{Binding IsModified}"
+                                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RequestResetCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="{local:UiString '恢复设备默认设置'}" AutomationProperties.Name="{local:UiString '恢复设备默认设置'}">
+                                                <local:SymbolIcon Classes="icon" IconKey="ResetSettingIcon"
+                                                      Width="9" Height="9" StrokeThickness="1" />
+                                            </Button>
+                                        </Grid>
+                                      </Border>
                                     </DataTemplate></ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
@@ -51,172 +200,595 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Column="1" Grid.Row="1" RowDefinitions="43,*">
-            <Border Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="Auto,*,Auto" Margin="20,0" ColumnSpacing="11">
-                    <TextBlock Text="Scope" FontWeight="SemiBold" FontSize="11.5" />
-                    <Border Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="2"
-                            Background="{DynamicResource SubtleSurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderHairlineBrush}"
-                            CornerRadius="{StaticResource ControlRadius}">
-                        <StackPanel Orientation="Horizontal" Spacing="1">
-                            <Button Classes="ghost" Classes.selected="{Binding IsDeviceScope}" Content="Device"
-                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Device" />
-                            <Button Classes="ghost" Classes.selected="{Binding IsEnvironmentScope}" Content="Environment"
-                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Environment" />
-                            <Button Classes="ghost" Classes.selected="{Binding IsProjectScope}" Content="Project"
-                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Project" />
-                            <Button Classes="ghost" Classes.selected="{Binding IsCheckoutScope}" Content="Checkout"
-                                    FontSize="11" Padding="7,3" Command="{Binding SelectScopeCommand}" CommandParameter="Checkout" />
-                        </StackPanel>
-                    </Border>
-                    <Button Grid.Column="2" Classes="soft" Content="Restore defaults" FontSize="11" VerticalAlignment="Center"
-                            Command="{Binding RestoreDefaultsCommand}" />
-                </Grid>
-            </Border>
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="20,12,20,16" Spacing="13">
-                    <TextBlock Text="没有匹配的设置" Classes="muted" IsVisible="{Binding !HasMatches}" />
-                    <StackPanel IsVisible="{Binding IsProvidersPage}" Spacing="9">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Configured instances" FontSize="14" FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Classes="primary" Content="+ Add instance" Click="FocusProviderCatalog" />
-                        </Grid>
-                        <Border Classes="card" IsVisible="{Binding ShowConfiguredInstances}">
-                            <StackPanel Margin="11,0">
-                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9" MinHeight="47">
-                                    <Border Width="28" Height="28" CornerRadius="7" Background="#46699D" VerticalAlignment="Center">
-                                        <Path Classes="icon" Data="{StaticResource CodeIcon}" Stroke="White" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                        <TextBlock Text="Codex · Personal" FontWeight="SemiBold" />
-                                        <TextBlock Text="App Server · Signed in with ChatGPT" Classes="muted" />
-                                    </StackPanel>
-                                    <Border Grid.Column="2" VerticalAlignment="Center" CornerRadius="4" Padding="8,3" Background="{DynamicResource SuccessSurfaceBrush}">
-                                        <TextBlock Text="✓ Ready" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
-                                    </Border>
-                                    <Button Grid.Column="3" Classes="ghost tool" VerticalAlignment="Center" Content="···"
-                                            Command="{Binding ConfigureProviderCommand}" CommandParameter="{Binding CodexProvider}"
-                                            AutomationProperties.Name="配置 Codex" />
-                                </Grid>
-                                <Border Classes="rule" />
-                                <Grid ColumnDefinitions="*,2*,Auto" MinHeight="35" ColumnSpacing="7">
-                                    <TextBlock Text="Executable" FontSize="12" />
-                                    <TextBlock Grid.Column="1" Classes="muted mono" Text="/opt/homebrew/bin/codex" TextTrimming="CharacterEllipsis" />
-                                    <Button Grid.Column="2" Classes="soft" Content="Browse…" VerticalAlignment="Center" Padding="9,2"
-                                            Command="{Binding ConfigureProviderCommand}" CommandParameter="{Binding CodexProvider}" />
-                                </Grid>
-                                <Border Classes="rule" />
-                                <Grid ColumnDefinitions="*,2*,Auto" MinHeight="35" ColumnSpacing="7">
-                                    <TextBlock Text="Authentication" FontSize="12" />
-                                    <TextBlock Grid.Column="1" Classes="muted" Text="ChatGPT OAuth" />
-                                    <Button Grid.Column="2" Classes="soft" Content="Manage…" VerticalAlignment="Center" Padding="9,2"
-                                            Command="{Binding ConfigureProviderCommand}" CommandParameter="{Binding CodexProvider}" />
-                                </Grid>
-                                <Border Classes="rule" />
-                                <Grid ColumnDefinitions="*,*,*" MinHeight="46" ColumnSpacing="11">
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Usage limits" FontSize="12" />
-                                        <TextBlock Text="Refreshes in 2h 14m" Classes="muted" FontSize="10" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="5-hour limit" Classes="muted" />
-                                            <TextBlock Grid.Column="1" Text="42%" Classes="muted" />
-                                        </Grid>
-                                        <ProgressBar Value="42" Height="5" Foreground="{DynamicResource AccentBrush}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="Weekly limit" Classes="muted" />
-                                            <TextBlock Grid.Column="1" Text="18%" Classes="muted" />
-                                        </Grid>
-                                        <ProgressBar Value="18" Height="5" Foreground="{DynamicResource AccentBrush}" />
-                                    </StackPanel>
-                                </Grid>
-                                <Border Classes="rule" />
-                                <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="44" ColumnSpacing="9">
-                                    <Border Width="24" Height="24" CornerRadius="6" Background="#687DA4" VerticalAlignment="Center">
-                                        <Path Classes="icon" Data="{StaticResource CodeIcon}" Stroke="White" Width="12" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                                        <TextBlock Text="Codex · Work" FontWeight="SemiBold" FontSize="12" />
-                                        <TextBlock Text="API key · Keychain" Classes="muted" />
-                                    </StackPanel>
-                                    <ToggleSwitch Grid.Column="2" Classes="compactSwitch" IsChecked="{Binding IsWorkProviderEnabled}" OnContent="" OffContent=""
-                                                  VerticalAlignment="Center" AutomationProperties.Name="启用 Codex Work" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                        <Border Classes="card" Padding="11" IsVisible="{Binding HasSelectedProvider}">
-                            <StackPanel Spacing="8">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding SelectedProvider?.Instance.DisplayName}" FontWeight="SemiBold" />
-                                    <Button Classes="ghost tool" ToolTip.Tip="关闭提供方设置" AutomationProperties.Name="关闭提供方设置" Command="{Binding ConfigureProviderCommand}" Grid.Column="1"><Path Classes="icon" Data="{StaticResource CloseIcon}" /></Button>
-                                </Grid>
-                                <TextBox Classes="compact" PlaceholderText="CLI 可执行文件路径" Text="{Binding ProviderPath}" />
-                                <Button Classes="primary" Content="保存" HorizontalAlignment="Right" Command="{Binding SaveProviderCommand}" />
-                            </StackPanel>
-                        </Border>
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,7,0,0">
-                            <TextBlock x:Name="ProviderCatalogHeading" Text="Provider catalog" FontSize="14" FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Classes="ghost" Content="Refresh detection" Foreground="{DynamicResource AccentBrush}"
-                                    Command="{Binding RefreshDetectionCommand}" />
-                        </Grid>
-                        <Border Classes="card" Padding="6,3">
-                            <ItemsControl ItemsSource="{Binding VisibleProviders}">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsProvider">
-                                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1" Margin="4,0" Padding="0,2">
-                                        <Button Classes="ghost row"
-                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ConfigureProviderCommand}"
-                                                CommandParameter="{Binding}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7" MinHeight="26">
-                                                <Border Width="23" Height="23" CornerRadius="5" Background="{Binding IconBrush}">
-                                                    <TextBlock Text="{Binding Glyph}" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                                </Border>
-                                                <TextBlock Grid.Column="1" Text="{Binding Instance.DisplayName}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
-                                                <Path Grid.Column="3" Classes="icon" Data="{StaticResource ChevronIcon}" Width="8" />
+        <Grid Grid.Column="1" Grid.Row="1">
+            <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" ScrollChanged="TrackAnchor" BringIntoViewOnFocusChange="False">
+                <StackPanel Margin="24,21,23,16">
+                    <TextBlock Text="{local:UiString '没有匹配的设置'}" Classes="muted" IsVisible="{Binding !HasMatches}" />
+                    <ItemsControl x:Name="SettingsSections" ItemsSource="{Binding Sections}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsPage">
+                            <StackPanel Tag="{Binding Name}" Margin="0,0,0,26">
+                                <TextBlock Text="{Binding Heading}" FontSize="13" FontWeight="SemiBold" LineHeight="15" Height="15" />
+                                <!-- Scope selector: project chip, “located in”, environment chip. -->
+                                <Grid IsVisible="{Binding SupportsScope}" Margin="0,21,0,0" Height="32" x:Name="SectionScope">
+                                    <Grid
+                                          DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                          x:DataType="vm:SettingsViewModel">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" MaxWidth="142" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" MaxWidth="131" />
+                                            <ColumnDefinition Width="0.01*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{local:UiString '应用设置到'}" FontSize="12"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <Button Grid.Column="1" Classes="scopeChip dropdownTrigger" MaxWidth="142" HorizontalAlignment="Stretch" Height="32"
+                                                AutomationProperties.Name="{Binding ScopePrimaryLabel}">
+                                            <Button.Flyout>
+                                                <Flyout Placement="BottomEdgeAlignedLeft" Opening="PrepareDropdownFlyout" Opened="OpenScopeMenu">
+                                                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                                                            BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                                            CornerRadius="10" Width="{Binding ScopeMenuWidth}"
+                                                            BoxShadow="0 6 18 0 #40000000">
+                                                        <StackPanel>
+                                                            <TextBlock Classes="menuTitle" Text="{local:UiString '设置范围'}" />
+                                                            <Border Classes="menuRule" />
+                                                            <ItemsControl ItemsSource="{Binding ScopeMenuItems}" Margin="8,7,8,8">
+                                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsMenuOption">
+                                                                    <Button Classes="menuItem" Classes.selected="{Binding IsSelected}"
+                                                                            Height="33" Margin="0,0,0,3" Tag="{Binding Value}"
+                                                                            Click="ChooseScopeOption" ToolTip.Tip="{Binding Label}">
+                                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                                            <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
+                                                                                  Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
+                                                                                  StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
+                                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                                                                       FontWeight="Medium" VerticalAlignment="Center"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                        </Grid>
+                                                                    </Button>
+                                                                </DataTemplate></ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                <local:SymbolIcon Classes="icon" IconKey="{Binding ScopePrimaryIcon}" Width="12" Height="12"
+                                                      Stroke="{DynamicResource PrimaryTextBrush}" StrokeThickness="1.2"
+                                                      VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ScopePrimaryLabel}" FontSize="10"
+                                                           FontWeight="Medium" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
                                             </Grid>
                                         </Button>
-                                    </Border>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Border>
-                        <TextBlock Classes="muted" Text="{Binding ProviderFeedback}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <ItemsControl ItemsSource="{Binding VisibleCards}">
-                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
-                            <StackPanel Spacing="6" Margin="0,0,0,12">
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5" />
-                                <Border Classes="card" Padding="11,0">
-                                    <ItemsControl ItemsSource="{Binding Rows}">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingRowViewModel">
-                                            <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1" Padding="0,4">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="31">
-                                                    <StackPanel Spacing="3" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" />
-                                                        <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="2" Text="{local:UiString '位于'}" FontSize="12"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   VerticalAlignment="Center" Margin="11,0,5,0"
+                                                   IsVisible="{Binding ShowScopeSecondary}" />
+                                        <Button Grid.Column="3" Classes="scopeChip dropdownTrigger" MaxWidth="131" HorizontalAlignment="Stretch" Height="32"
+                                                IsVisible="{Binding ShowScopeSecondary}"
+                                                AutomationProperties.Name="{Binding ScopeSecondaryLabel}">
+                                            <Button.Flyout>
+                                                <Flyout Placement="BottomEdgeAlignedLeft" Opening="PrepareDropdownFlyout" Opened="OpenScopeMenu">
+                                                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                                                            BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                                            CornerRadius="10" Width="{Binding ScopeMenuWidth}"
+                                                            BoxShadow="0 6 18 0 #40000000">
+                                                        <StackPanel>
+                                                            <TextBlock Classes="menuTitle" Text="{local:UiString '设置范围'}" />
+                                                            <Border Classes="menuRule" />
+                                                            <ItemsControl ItemsSource="{Binding ScopeMenuItems}" Margin="8,7,8,8">
+                                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsMenuOption">
+                                                                    <Button Classes="menuItem" Classes.selected="{Binding IsSelected}"
+                                                                            Height="33" Margin="0,0,0,3" Tag="{Binding Value}"
+                                                                            Click="ChooseScopeOption" ToolTip.Tip="{Binding Label}">
+                                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                                            <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
+                                                                                  Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
+                                                                                  StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
+                                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                                                                       FontWeight="Medium" VerticalAlignment="Center"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                        </Grid>
+                                                                    </Button>
+                                                                </DataTemplate></ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                <local:SymbolIcon Classes="icon" IconKey="{Binding ScopeSecondaryIcon}" Width="12" Height="12"
+                                                      Stroke="{DynamicResource PrimaryTextBrush}" StrokeThickness="1.2"
+                                                      VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ScopeSecondaryLabel}" FontSize="10"
+                                                           FontWeight="Medium" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </Button>
+                                        <Button Grid.Column="5" Classes="primary" Height="32" MinWidth="0" Padding="10,0"
+                                                Margin="12,0,0,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                IsVisible="{Binding #SectionScope.((vm:SettingsPage)DataContext).IsProviderSection, Mode=OneWay}"
+                                                Command="{Binding OpenAddProviderCommand}" AutomationProperties.Name="{local:UiString '添加提供方'}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <local:SymbolIcon IconKey="PlusIcon" Width="10" Height="10" StrokeThickness="1.6"
+                                                      Stroke="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{local:UiString '添加提供方'}" FontSize="12" FontWeight="Medium"
+                                                           Foreground="{DynamicResource AccentForegroundBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                                <Grid IsVisible="{Binding IsProviderSection}" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+                                    <TextBlock Text="{local:UiString '提供方实例'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                DataContext="{Binding #SettingsRoot.((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel">
+                                        <ComboBox Classes="compact" ItemsSource="{Binding ProviderDevices}" SelectedItem="{Binding ProviderDeviceFilter}"
+                                                  IsVisible="{Binding HasRemoteProviderDevices}" MinWidth="120"
+                                                  AutomationProperties.Name="{local:UiString '运行设备'}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="contracts:ProviderDevice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Classes="ghost" Padding="8,3" Content="{local:UiString '添加 SSH 设备'}"
+                                                Command="{Binding OpenAddEnvironmentCommand}" />
+                                        <Button Classes="ghost" Padding="8,3" IsVisible="{Binding HasVisibleProviders}"
+                                                Content="{local:UiString '重新检测'}" Command="{Binding RefreshProviderStatusesCommand}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border Classes="setCard" IsVisible="{Binding IsProviderSection}" Margin="0,13,0,0" Padding="13,0">
+                                    <StackPanel>
+                                        <StackPanel Spacing="6" Margin="6,24" HorizontalAlignment="Center"
+                                                    IsVisible="{Binding !$parent[Window].((vm:SettingsViewModel)DataContext).HasVisibleProviders}">
+                                            <TextBlock Text="{local:UiString '尚未添加智能体提供方'}" FontSize="13" FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center" />
+                                            <TextBlock Text="{local:UiString '点击右上角「添加提供方」，选择并配置你需要使用的模型提供方。'}"
+                                                       FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                       HorizontalAlignment="Center" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ItemsControl Classes="settingRows" ItemsSource="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).VisibleProviders}"
+                                                      IsVisible="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).HasVisibleProviders}">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsProvider">
+                                            <Border Classes="settingRow">
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="13" Height="60" Margin="4,0,7,0">
+                                                    <local:ProviderLogo Driver="{Binding Instance.Driver}" Width="22" Height="22" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="7">
+                                                        <TextBlock Text="{Binding Instance.DisplayName}" FontSize="13" FontWeight="SemiBold" LineHeight="19" />
+                                                        <TextBlock Text="{Binding Instance.Subtitle}" FontSize="11" LineHeight="16"
+                                                                   Foreground="{DynamicResource SecondaryTextBrush}" />
                                                     </StackPanel>
-                                                    <Grid Grid.Column="1" Width="140" VerticalAlignment="Center">
-                                                        <ComboBox HorizontalAlignment="Stretch" Classes="compact" ItemsSource="{Binding Options}"
-                                                                  IsVisible="{Binding IsChoice}" SelectedItem="{Binding Value}" AutomationProperties.Name="{Binding Name}" />
-                                                        <ToggleSwitch Classes="compactSwitch" HorizontalAlignment="Right" OnContent="" OffContent=""
-                                                                      IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled}"
-                                                                      AutomationProperties.Name="{Binding Name}" />
-                                                        <TextBox Classes="compact" IsVisible="{Binding IsText}" Text="{Binding Value}"
-                                                                 AutomationProperties.Name="{Binding Name}" />
-                                                    </Grid>
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                        <Ellipse Width="6" Height="6" Fill="{Binding StatusDotBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding StatusText}" Width="118" FontSize="11"
+                                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                                   VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="3" Classes="ghost tool" Width="32" Height="32"
+                                                            VerticalAlignment="Center"
+                                                            Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).OpenProviderInstanceCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip.Tip="{local:UiString '提供方实例'}"
+                                                            AutomationProperties.Name="{local:UiString '提供方实例'}">
+                                                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9"
+                                                              StrokeThickness="1.2" />
+                                                    </Button>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </Border>
+                                <Border Classes="setCard" IsVisible="{Binding IsProjectSection}" Margin="0,21,0,0" Padding="16,0">
+                                    <StackPanel DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="48">
+                                            <TextBlock Text="{local:UiString '项目'}" FontSize="13" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1" Classes="compact" Width="200" Height="31" VerticalAlignment="Center"
+                                                      ItemsSource="{Binding ProjectOptions}" SelectedItem="{Binding SelectedProject}"
+                                                      AutomationProperties.Name="{local:UiString '选择项目'}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ProjectOption">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <local:ProjectBadge Appearance="{Binding Icon}" Width="15" Height="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </Grid>
+                                        <Border Classes="settingRow">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="62">
+                                                <StackPanel VerticalAlignment="Center" Margin="0,8" Spacing="3">
+                                                    <TextBlock Text="{local:UiString '项目图标'}" FontSize="13" FontWeight="Medium" />
+                                                    <TextBlock Text="{local:UiString '在会话列表中显示。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="7">
+                                                    <local:ProjectBadge Appearance="{Binding SelectedProject.Icon}" Width="24" Height="24" VerticalAlignment="Center" />
+                                                    <Button Classes="soft" Height="30" Padding="9,0" Click="ChooseProjectIcon"
+                                                            Content="{local:UiString '选择图标'}" />
+                                                    <Button Classes="soft" Height="30" Padding="9,0" Click="ChooseProjectIconFile"
+                                                            Content="{local:UiString '选择文件'}" />
+                                                    <Button Classes="ghost tool" Width="28" Height="30" Click="ResetProjectIcon"
+                                                            IsVisible="{Binding SelectedProject.HasCustomIcon}"
+                                                            ToolTip.Tip="{local:UiString '恢复自动图标'}"
+                                                            AutomationProperties.Name="{local:UiString '恢复自动图标'}">
+                                                        <local:SymbolIcon Classes="icon" IconKey="ResetSettingIcon" Width="13" Height="13" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding ProjectIconFeedback}" IsVisible="{Binding !!ProjectIconFeedback}"
+                                                   Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}" Margin="{Binding CardsMargin}">
+                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
+                                        <StackPanel Spacing="6" Margin="0,0,0,12">
+                                            <TextBlock Text="{Binding Heading}" IsVisible="{Binding HasTitle}" FontWeight="SemiBold" FontSize="13.5" />
+                                            <Border Classes="setCard" Padding="13,0">
+                                                <ItemsControl Classes="settingRows" ItemsSource="{Binding Rows}">
+                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingRowViewModel">
+                                                        <Border Classes="settingRow">
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="64" Margin="4,0,7,0">
+                                                                <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,12,0,12">
+                                                                    <TextBlock Text="{Binding Heading}" FontSize="13" FontWeight="Medium" LineHeight="19" TextWrapping="Wrap" />
+                                                                    <TextBlock Text="{Binding Help}" FontSize="12" LineHeight="18"
+                                                                               Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                                <Grid Grid.Column="1" Width="170" VerticalAlignment="Center">
+                                                                    <ComboBox HorizontalAlignment="Stretch" Classes="compact" Height="31" MinHeight="0"
+                                                                              Padding="10,0" FontSize="11" IsVisible="{Binding IsComboBox}"
+                                                                              ItemsSource="{Binding DisplayOptions}" SelectedItem="{Binding DisplayValue}"
+                                                                              AutomationProperties.Name="{Binding Heading}" />
+                                                                    <ToggleSwitch Classes="compactSwitch" Width="40" Height="22"
+                                                                                  HorizontalAlignment="Right" OnContent="" OffContent=""
+                                                                                  IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled}"
+                                                                                  AutomationProperties.Name="{Binding Heading}" />
+                                                                    <TextBox Classes="compact" Height="28" MinHeight="0" FontSize="12"
+                                                                             Padding="10,0" IsVisible="{Binding IsText}" Text="{Binding Value}"
+                                                                             AutomationProperties.Name="{Binding Heading}" />
+                                                                    <Button Classes="soft row dropdownTrigger" Height="31" Padding="10,0"
+                                                                            Foreground="{DynamicResource PrimaryTextBrush}"
+                                                                            FontSize="11" IsVisible="{Binding IsMenu}"
+                                                                            AutomationProperties.Name="{Binding Heading}">
+                                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                            <TextBlock Text="{Binding DisplayValue}" TextTrimming="CharacterEllipsis" />
+                                                                            <local:SymbolIcon Grid.Column="1" Classes="icon" IconKey="DownIcon"
+                                                                                              Width="9" Height="5" VerticalAlignment="Center" />
+                                                                        </Grid>
+                                                                        <Button.Flyout>
+                                                                            <MenuFlyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" ItemsSource="{Binding MenuOptions}"
+                                                                                        Opening="PrepareDropdownFlyout">
+                                                                                <MenuFlyout.FlyoutPresenterTheme>
+                                                                                    <ControlTheme TargetType="MenuFlyoutPresenter"
+                                                                                                  BasedOn="{StaticResource {x:Type MenuFlyoutPresenter}}">
+                                                                                        <Setter Property="MinWidth" Value="170" />
+                                                                                        <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+                                                                                    </ControlTheme>
+                                                                                </MenuFlyout.FlyoutPresenterTheme>
+                                                                                <MenuFlyout.ItemContainerTheme>
+                                                                                    <ControlTheme TargetType="MenuItem" x:DataType="vm:SettingsMenuOption"
+                                                                                                  BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                                                        <Setter Property="Header" Value="{Binding}" />
+                                                                                        <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                                                                                        <Setter Property="Command" Value="{Binding Owner.ChooseOptionCommand}" />
+                                                                                        <Setter Property="CommandParameter" Value="{Binding Value}" />
+                                                                                        <Setter Property="HeaderTemplate">
+                                                                                            <DataTemplate x:DataType="vm:SettingsMenuOption">
+                                                                                                <Grid ColumnDefinitions="13,13,*" ColumnSpacing="7">
+                                                                                                    <local:SymbolIcon Classes="icon accent" IconKey="CheckIcon"
+                                                                                                                      IsVisible="{Binding IsSelected}" VerticalAlignment="Center" />
+                                                                                                    <local:SymbolIcon Grid.Column="1" Classes="icon" IconKey="{Binding Icon}"
+                                                                                                                      VerticalAlignment="Center" />
+                                                                                                    <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="12" />
+                                                                                                </Grid>
+                                                                                            </DataTemplate>
+                                                                                        </Setter>
+                                                                                    </ControlTheme>
+                                                                                </MenuFlyout.ItemContainerTheme>
+                                                                            </MenuFlyout>
+                                                                        </Button.Flyout>
+                                                                    </Button>
+                                                                </Grid>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Border x:Name="SettingsEndSpace" IsHitTestVisible="False" />
                 </StackPanel>
             </ScrollViewer>
+        </Grid>
+
+        <!-- Settings overlays: add provider, provider instance, add environment, reset confirmation. -->
+        <Grid Grid.ColumnSpan="2" Grid.RowSpan="2" Background="{DynamicResource ScrimBrush}" IsVisible="{Binding IsAddProviderOpen}"
+              PointerPressed="DismissOverlay">
+            <Border Width="500" Height="420" Background="{DynamicResource SurfaceCardBrush}"
+                    BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1" CornerRadius="10"
+                    BoxShadow="0 12 28 0 #59000000" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    ClipToBounds="True">
+                <Grid RowDefinitions="56,*">
+                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{local:UiString '添加提供方'}" FontSize="16" FontWeight="SemiBold"
+                                       Margin="18,0,0,0" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost tool" Width="28" Height="28" Margin="0,0,14,0"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding CloseOverlaysCommand}"
+                                    AutomationProperties.Name="{local:UiString '关闭'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CloseIcon" Width="9" Height="9"
+                                      StrokeThickness="1.2" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding CatalogProviders}" Margin="16,12,16,14">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsProvider">
+                                <Button Height="46" Margin="0,0,0,6" Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                        CornerRadius="7" Padding="12,0" HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ChooseProviderCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <local:ProviderLogo Driver="{Binding Instance.Driver}" Width="20" Height="20" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{Binding Instance.DisplayName}" FontSize="13" FontWeight="Medium" />
+                                            <TextBlock Text="{Binding Instance.Subtitle}" FontSize="11"
+                                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="ChevronIcon" Width="8" Height="8"
+                                              StrokeThickness="1.2" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.ColumnSpan="2" Grid.RowSpan="2" Background="{DynamicResource ScrimBrush}" IsVisible="{Binding IsProviderInstanceOpen}"
+              PointerPressed="DismissOverlay">
+            <Border Width="500" Margin="0,30" Background="{DynamicResource SurfaceCardBrush}"
+                    BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1" CornerRadius="10"
+                    BoxShadow="0 10 24 0 #59000000" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+                <Grid RowDefinitions="52,*,Auto">
+                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding ProviderTitle}" FontSize="16" FontWeight="SemiBold"
+                                       Margin="18,0,0,0" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost tool" Width="30" Height="30" Margin="0,0,14,0"
+                                    VerticalAlignment="Center" Command="{Binding CloseOverlaysCommand}"
+                                    AutomationProperties.Name="{local:UiString '关闭'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CloseIcon" Width="9" Height="9" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="18,15,18,12" Spacing="11">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <local:ProviderLogo Driver="{Binding SelectedProvider?.Instance.Driver}" Width="22" Height="22" />
+                                <TextBlock Text="{Binding SelectedProvider?.Instance.DisplayName}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Spacing="5">
+                                <TextBlock Classes="fieldLabel" Text="{local:UiString '显示名称'}" />
+                                <TextBox Classes="compact" Text="{Binding ProviderDisplayName}" AutomationProperties.Name="{local:UiString '显示名称'}" />
+                            </StackPanel>
+                            <StackPanel Spacing="5">
+                                <TextBlock Classes="fieldLabel" Text="{local:UiString '运行设备'}" />
+                                <ComboBox Classes="compact" ItemsSource="{Binding ProviderDevices}" SelectedItem="{Binding SelectedProviderDevice}"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="{local:UiString '运行设备'}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="contracts:ProviderDevice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="5" IsVisible="{Binding IsRemoteProvider}">
+                                <TextBlock Classes="fieldLabel" Text="{local:UiString '远程工作目录'}" />
+                                <TextBox Classes="compact" Text="{Binding RemoteProviderDirectory}" PlaceholderText="~"
+                                         AutomationProperties.Name="{local:UiString '远程工作目录'}" />
+                            </StackPanel>
+                            <StackPanel Spacing="5" IsVisible="{Binding ShowLocalProviderExecutable}">
+                                <TextBlock Classes="fieldLabel" Text="{local:UiString '可执行文件'}" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox Classes="compact" Text="{Binding ProviderPath}" PlaceholderText="{Binding ProviderDefaultExecutable}"
+                                             AutomationProperties.Name="{local:UiString '可执行文件'}" />
+                                    <Button Grid.Column="1" Classes="dialogSecondary" Padding="10,0" Content="{local:UiString '浏览…'}" Click="BrowseProviderExecutable" IsVisible="{Binding CanBrowseProviderExecutable}" />
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="5" IsVisible="{Binding ShowProviderHome}">
+                                <TextBlock Classes="fieldLabel" Text="{Binding ProviderHomeLabel}" />
+                                <TextBox Classes="compact" Text="{Binding ProviderHome}" PlaceholderText="{local:UiString '使用提供方默认值'}"
+                                         AutomationProperties.Name="{Binding ProviderHomeLabel}" />
+                            </StackPanel>
+                            <StackPanel Spacing="7" IsVisible="{Binding ShowProviderRegistryId}">
+                                <CheckBox Content="{local:UiString '使用本地命令'}" IsChecked="{Binding UseLocalAcpCommand}" />
+                                <StackPanel Spacing="7" IsVisible="{Binding ShowRegistryBrowser}">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox Classes="compact" Text="{Binding RegistrySearch}" PlaceholderText="{local:UiString '搜索 ACP Registry'}"
+                                                 AutomationProperties.Name="{local:UiString '搜索 ACP Registry'}" />
+                                        <Button Grid.Column="1" Classes="dialogSecondary" Padding="10,0" Content="{local:UiString '刷新目录'}"
+                                                Command="{Binding RefreshAcpRegistryCommand}" />
+                                    </Grid>
+                                    <ComboBox Classes="compact" ItemsSource="{Binding RegistryMatches}" SelectedItem="{Binding SelectedRegistryAgent}"
+                                              PlaceholderText="{local:UiString '选择 ACP 智能体'}" AutomationProperties.Name="{local:UiString '选择 ACP 智能体'}"
+                                              HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="providers:AcpRegistryAgent">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Name}" />
+                                                    <TextBlock Classes="muted" Text="{Binding Version}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <TextBlock Classes="muted" Text="{Binding SelectedRegistryAgent?.Description}" TextWrapping="Wrap" />
+                                    <ComboBox Classes="compact" ItemsSource="{Binding RegistryDistributions}" SelectedItem="{Binding SelectedRegistryDistribution}"
+                                              PlaceholderText="{local:UiString '选择分发方式'}" AutomationProperties.Name="{local:UiString '选择分发方式'}"
+                                              HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RegistryDistributionOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <Button Classes="dialogSecondary" Content="{local:UiString '安装并检测'}" Padding="10,4"
+                                                IsEnabled="{Binding CanInstallRegistryAgent}" Command="{Binding InstallAcpRegistryAgentCommand}" />
+                                        <Button Classes="ghost" Content="{local:UiString '取消安装'}" IsVisible="{Binding InstallAcpRegistryAgentCommand.IsRunning}"
+                                                Command="{Binding InstallAcpRegistryAgentCancelCommand}" />
+                                    </StackPanel>
+                                    <TextBlock Classes="muted" Text="{Binding RegistryInstallVersion}" TextWrapping="Wrap" />
+                                    <TextBlock Classes="muted" Text="{Binding RegistryFeedback}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Spacing="5" IsVisible="{Binding HasLoginOptions}">
+                                <TextBlock Classes="fieldLabel" Text="{local:UiString '登录方式'}" />
+                                <ComboBox Classes="compact" ItemsSource="{Binding LoginOptions}" SelectedItem="{Binding ProviderLoginOption}"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="{local:UiString '登录方式'}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ProviderLoginOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="5" IsVisible="{Binding ShowProviderServer}">
+                                <TextBlock Classes="fieldLabel" Text="{local:UiString '服务器地址'}" />
+                                <TextBox Classes="compact" Text="{Binding ProviderServer}" AutomationProperties.Name="{local:UiString '服务器地址'}" />
+                            </StackPanel>
+                            <StackPanel Spacing="5" IsVisible="{Binding ShowProviderSecret}">
+                                <TextBlock Classes="fieldLabel" Text="{Binding ProviderSecretLabel}" />
+                                <TextBox Classes="compact" PasswordChar="●" Text="{Binding ProviderSecret}" AutomationProperties.Name="{Binding ProviderSecretLabel}" />
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding ShowProviderCloud}">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Classes="fieldLabel" Text="{local:UiString 'Google Cloud 项目'}" />
+                                    <TextBox Classes="compact" Text="{Binding ProviderProject}" AutomationProperties.Name="{local:UiString 'Google Cloud 项目'}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="5">
+                                    <TextBlock Classes="fieldLabel" Text="{local:UiString '区域'}" />
+                                    <TextBox Classes="compact" Text="{Binding ProviderRegion}" AutomationProperties.Name="{local:UiString '区域'}" />
+                                </StackPanel>
+                            </Grid>
+                            <Expander Header="{local:UiString '高级'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Classes="fieldLabel" Text="{local:UiString '启动参数'}" />
+                                    <TextBox Classes="compact" Text="{Binding ProviderArguments}" AutomationProperties.Name="{local:UiString '启动参数'}" />
+                                    <StackPanel Spacing="5" IsVisible="{Binding ShowProviderRegistryId}">
+                                        <TextBlock Classes="fieldLabel" Text="{local:UiString 'ACP 登录方式 ID'}" />
+                                        <TextBox Classes="compact" Text="{Binding ProviderAuthMethodId}" AutomationProperties.Name="{local:UiString 'ACP 登录方式 ID'}" />
+                                    </StackPanel>
+                                    <TextBlock Classes="fieldLabel" Text="{local:UiString '自定义模型 ID'}" />
+                                    <TextBox Classes="compact" Text="{Binding ProviderCustomModels}" PlaceholderText="{local:UiString '多个 ID 用逗号分隔'}"
+                                             AutomationProperties.Name="{local:UiString '自定义模型 ID'}" />
+                                </StackPanel>
+                            </Expander>
+                            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ProviderSetupHint}" />
+                            <WrapPanel Orientation="Horizontal">
+                                <Button Classes="dialogSecondary" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '安装 Cursor SDK'}"
+                                        IsVisible="{Binding ShowCursorSdkInstall}" Command="{Binding InstallCursorSdkCommand}" />
+                                <Button Classes="dialogSecondary" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '打开浏览器授权'}"
+                                        IsVisible="{Binding ShowProviderBrowserLogin}" Command="{Binding OpenProviderSignInPageCommand}" />
+                                <Button Classes="ghost" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '退出账号'}"
+                                        IsVisible="{Binding CanDisconnectProviderAccount}" IsEnabled="{Binding !SignInToProviderCommand.IsRunning}"
+                                        Command="{Binding DisconnectProviderAccountCommand}" />
+                                <Button Classes="ghost" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '取消登录'}"
+                                        IsVisible="{Binding SignInToProviderCommand.IsRunning}" Command="{Binding SignInToProviderCancelCommand}" />
+                                <Button Classes="dialogSecondary" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '重新检测'}"
+                                        IsEnabled="{Binding !IsDetectingProvider}" Command="{Binding DetectProviderCommand}" />
+                                <Button Classes="dialogSecondary" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '登录提供方'}"
+                                        IsVisible="{Binding CanSignInToProvider}" Command="{Binding SignInToProviderCommand}" />
+                                <Button Classes="ghost" Padding="9,4" Margin="0,0,6,4" Content="{local:UiString '安装与配置指南'}"
+                                        IsVisible="{Binding CanOpenProviderGuide}" Command="{Binding OpenProviderGuideCommand}" />
+                            </WrapPanel>
+                            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ProviderFeedback}" IsVisible="{Binding HasProviderFeedback}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Classes="providerDialogActions">
+                            <Button Classes="ghost" Content="{local:UiString '返回选择提供方'}" IsVisible="{Binding IsNewProvider}" Command="{Binding OpenAddProviderCommand}" />
+                            <Button Classes="ghost" Content="{local:UiString '移除实例'}" IsVisible="{Binding !IsNewProvider}" Command="{Binding RemoveProviderInstanceCommand}" />
+                            <Button Grid.Column="2" Classes="dialogSecondary" Padding="10,0" Content="{local:UiString '取消'}"
+                                    Command="{Binding CloseOverlaysCommand}" />
+                            <Button Grid.Column="3" Classes="primary" Padding="12,0" Content="{Binding ProviderSaveLabel}"
+                                    Command="{Binding SaveProviderInstanceCommand}" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.ColumnSpan="2" Grid.RowSpan="2" Background="{DynamicResource ScrimBrush}" IsVisible="{Binding IsAddEnvironmentOpen}"
+              PointerPressed="DismissOverlay">
+            <Border Width="500" Height="380" Background="{DynamicResource SurfaceCardBrush}"
+                    BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1" CornerRadius="10"
+                    BoxShadow="0 10 24 0 #59000000" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowDefinitions="57,*,Auto">
+                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{local:UiString '添加 SSH 设备'}" FontSize="18" FontWeight="SemiBold"
+                                       Margin="19,0,0,0" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost tool" Width="31" Height="31" Margin="0,0,15,0"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding CloseOverlaysCommand}"
+                                    AutomationProperties.Name="{local:UiString '关闭'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CloseIcon" Width="8" Height="8"
+                                      StrokeThickness="1.2" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="19,19,19,0">
+                        <TextBlock Classes="fieldLabel" Text="{local:UiString 'SSH 主机或别名'}" Height="15" />
+                        <TextBox Classes="compact" Height="36" MinHeight="0" FontSize="13" Padding="10,0"
+                                 Margin="0,12,0,0" Text="{Binding EnvironmentConnection}"
+                                 PlaceholderText="user@host" AutomationProperties.Name="{local:UiString 'SSH 主机或别名'}" />
+                        <TextBlock Classes="fieldLabel" Text="{local:UiString '显示名称'}" Height="15" Margin="0,21,0,0" />
+                        <TextBox Classes="compact" Height="36" MinHeight="0" FontSize="13" Padding="10,0"
+                                 Margin="0,12,0,0" Text="{Binding EnvironmentName}"
+                                 AutomationProperties.Name="{local:UiString '显示名称'}" />
+                        <TextBlock Classes="muted" Margin="0,12,0,0" Text="{Binding EnvironmentFeedback}" TextWrapping="Wrap"
+                                   IsVisible="{Binding HasEnvironmentFeedback}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                Spacing="9" Margin="0,0,19,39">
+                        <Button Classes="ghost" Height="34" VerticalContentAlignment="Center" Content="{local:UiString '打开 SSH 终端'}"
+                                Command="{Binding OpenSshEnvironmentTerminalCommand}" />
+                        <Button Classes="dialogSecondary" Width="80" Height="34" Content="{local:UiString '取消'}"
+                                Command="{Binding CloseOverlaysCommand}" />
+                        <Button Classes="primary" Height="34" VerticalContentAlignment="Center" FontSize="12" FontWeight="Medium"
+                                Content="{local:UiString '验证并添加'}" Command="{Binding ContinueAddEnvironmentCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.ColumnSpan="2" Grid.RowSpan="2" Background="Transparent" IsVisible="{Binding IsResetConfirmOpen}"
+              PointerPressed="DismissOverlay">
+            <Border Width="509" Height="179" Background="{DynamicResource SurfaceCardBrush}"
+                    BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1" CornerRadius="10"
+                    BoxShadow="0 10 24 0 #59000000" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="{Binding ResetConfirmTitle}" FontSize="18" FontWeight="SemiBold"
+                               Margin="17,18,0,0" Height="15" VerticalAlignment="Top" />
+                    <TextBlock Text="{Binding ResetConfirmHint}" FontSize="13"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Margin="17,21,17,0" Height="15" VerticalAlignment="Top" TextWrapping="NoWrap" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                                Margin="0,48,19,29">
+                        <Button Classes="dialogSecondary" Width="80" Height="33" Content="{local:UiString '取消'}"
+                                Command="{Binding CancelResetCommand}" />
+                        <Button Classes="destructive" Width="88" Height="33" Content="{local:UiString '恢复'}"
+                                Command="{Binding ConfirmResetCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

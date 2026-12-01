@@ -50,7 +50,9 @@ public enum ActivityKind
     ReadOrSearch,
     Command,
     Reasoning,
-    FileEdit
+    FileEdit,
+    Tool,
+    Search
 }
 
 public sealed record ModelDescriptor(
@@ -59,7 +61,8 @@ public sealed record ModelDescriptor(
     ProviderDriverKind Driver,
     IReadOnlyList<string> EffortLevels,
     string DefaultEffort,
-    bool SupportsFastMode = false);
+    bool SupportsFastMode = false,
+    bool? SupportsImageInput = null);
 
 public sealed record ProviderInstanceInfo(
     string InstanceId,
@@ -68,7 +71,26 @@ public sealed record ProviderInstanceInfo(
     string Subtitle,
     bool IsAvailable,
     bool IsAuthenticated,
-    IReadOnlyList<ModelDescriptor> Models);
+    IReadOnlyList<ModelDescriptor> Models,
+    ProviderConfiguration? Configuration = null);
+
+public sealed record ProviderConfiguration(
+    string BinaryPath = "",
+    string HomePath = "",
+    string LaunchArguments = "",
+    string LoginMethod = "",
+    string ServerUrl = "",
+    string CloudProject = "",
+    string CloudRegion = "",
+    string RegistryAgentId = "",
+    string CustomModels = "",
+    string RegistryVersion = "",
+    string RegistryDistribution = "",
+    string RemoteHost = "",
+    string RemoteWorkingDirectory = "",
+    string CredentialProfileId = "");
+
+public sealed record ProviderDevice(string Host, string Label);
 
 public sealed record ModelSelection(
     string InstanceId,
@@ -91,7 +113,30 @@ public sealed record TurnActivityItem(
     string Timestamp,
     int? AddedLines = null,
     int? RemovedLines = null,
-    string? CommandOutput = null);
+    string? CommandOutput = null,
+    IReadOnlyList<string>? ChangedFiles = null);
+
+public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
+{
+    public bool IsImage => MimeType.StartsWith("image/", StringComparison.Ordinal);
+}
+
+public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
+    string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
+    bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
+    string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false);
+
+public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
+public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);
+
+// A note comes after this many activities in the turn's original order.
+public sealed record TurnProgressMessage(int AfterActivityCount, string Markdown, string Timestamp);
+public sealed record TurnReplyReference(string ThreadId, string TurnId, string Excerpt);
+public sealed record ThreadForkOrigin(string ThreadId, string TurnId);
+
+public sealed record TurnWorkLog(string StartedAt, long? DurationMilliseconds,
+    IReadOnlyList<TurnProgressMessage> ProgressMessages, string FinalMarkdown, bool IsContinuation = false,
+    string? AssistantUpdatedAt = null);
 
 public sealed record ChatTurnRecord(
     string TurnId,
@@ -102,7 +147,10 @@ public sealed record ChatTurnRecord(
     string WorkedDurationLabel,
     string Timestamp,
     IReadOnlyList<TurnActivityItem> Activities,
-    IReadOnlyList<InlineFileReference> ReferencedFiles);
+    IReadOnlyList<InlineFileReference> ReferencedFiles,
+    IReadOnlyList<MessageAttachment>? Attachments = null,
+    TurnExecutionInfo? Execution = null, IReadOnlyList<TurnNotice>? Notices = null, TurnWorkLog? WorkLog = null,
+    TurnReplyReference? ReplyTo = null);
 
 public sealed record ThreadRecord(
     string ThreadId,
@@ -119,7 +167,7 @@ public sealed record ThreadRecord(
     bool IsPinned,
     bool IsSettled,
     IReadOnlyList<ProviderDriverKind> ParticipatingDrivers,
-    IReadOnlyList<ChatTurnRecord> Turns);
+    IReadOnlyList<ChatTurnRecord> Turns, ThreadForkOrigin? ForkedFrom = null);
 
 public sealed record OrchestrationEvent(
     long Sequence,
@@ -131,6 +179,8 @@ public sealed record OrchestrationEvent(
 [JsonSourceGenerationOptions(WriteIndented = false, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ModelDescriptor))]
 [JsonSerializable(typeof(ProviderInstanceInfo))]
+[JsonSerializable(typeof(List<ProviderInstanceInfo>))]
+[JsonSerializable(typeof(List<ProviderDevice>))]
 [JsonSerializable(typeof(ModelSelection))]
 [JsonSerializable(typeof(InlineFileReference))]
 [JsonSerializable(typeof(TurnActivityItem))]

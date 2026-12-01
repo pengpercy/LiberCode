@@ -1,0 +1,69 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private readonly Dictionary<string, TurnReplyReference> _replyDrafts = new(StringComparer.Ordinal);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReplyDraft))]
+    private TurnReplyReference? _replyDraft;
+
+    public bool HasReplyDraft => ReplyDraft is not null;
+    internal event Action<string>? AssistantMessageRequested;
+
+    internal bool BeginReply(ChatTurnViewModel turn)
+    {
+        if (ActiveThread is not { } thread || !turn.HasFinalReply || PendingAction?.IsQuestion == true) return false;
+
+        var opening = ThreadFind.VisibleMarkdown(turn.AssistantMessage).Trim();
+        if (opening.Length == 0) opening = turn.AssistantMessage.Trim();
+        const int maxExcerpt = 800;
+        if (opening.Length > maxExcerpt)
+        {
+            var end = char.IsHighSurrogate(opening[maxExcerpt - 1]) ? maxExcerpt - 1 : maxExcerpt;
+            opening = opening[..end].TrimEnd() + "…";
+        }
+        ReplyDraft = new(thread.ThreadId, turn.Record.TurnId, opening);
+        return true;
+    }
+
+    [RelayCommand]
+    private void CancelReply() => ReplyDraft = null;
+
+    [RelayCommand]
+    private void OpenReplySource(TurnReplyReference? reply)
+    {
+        if (reply is null || Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId) is not { } source) return;
+        if (ActiveThread?.ThreadId != source.ThreadId) SelectThread(source);
+        if (!ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId)) LoadEarlierHistory(reply.TurnId);
+        AssistantMessageRequested?.Invoke(reply.TurnId);
+    }
+
+    internal void ForkFromResponse(ChatTurnViewModel turn)
+    {
+        if (ActiveThread is not { } source || !turn.CanForkResponse) return;
+
+        try
+        {
+            var fork = _engine.ForkThread(source, turn.Record.TurnId,
+                string.Format(UiText.T("{0} 的分叉"), source.Title));
+            if (_threadUiStates.TryGetValue(source.ThreadId, out var state))
+                _threadUiStates[fork.ThreadId] = new ThreadUiState(false, false, false, null, true, null, state.Branch, state.WorktreePath);
+            Threads.Insert(0, fork);
+            PersistThreadOrder();
+            SelectThread(fork);
+        }
+        catch (Exception ex)
+        {
+            ToolName = UiText.T("从这条消息分叉");
+            ToolDescription = ex.Message;
+            Overlay = WorkspaceOverlay.Tool;
+        }
+    }
+}

@@ -5,177 +5,283 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Mcp;
 
-/// <summary>
-/// Zero-reflection, 100% NativeAOT JSON-RPC 2.0 MCP Server exposing LiberCode's
-/// orchestration tools (orchestrator_capabilities, delegate_task, task_status, task_cancel,
-/// lc_thread_list / lc_thread_read / lc_thread_fork) over stdio (--mcp-bridge) or in-process.
-/// </summary>
-public sealed class OrchestratorMcpServer
+public sealed record OrchestratorScope(ThreadRecord Parent, string RunId, string Directory);
+
+/// <summary>Model-facing orchestration tools bound to one host-owned provider run.</summary>
+public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, DelegationCoordinator delegations,
+    Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog, OrchestratorScope scope, ThreadCommunicationTools? communication = null)
 {
-    private readonly IOrchestrationEngine _engine;
-    private readonly DelegationCoordinator _delegations;
-    private readonly Func<IReadOnlyList<ProviderInstanceInfo>> _providerCatalog;
-
-    public OrchestratorMcpServer(
-        IOrchestrationEngine engine,
-        DelegationCoordinator delegations,
-        Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog)
-    {
-        _engine = engine;
-        _delegations = delegations;
-        _providerCatalog = providerCatalog;
-    }
-
     public async Task ServeStdioAsync(TextReader input, TextWriter output, CancellationToken ct = default)
     {
-        while (!ct.IsCancellationRequested && await input.ReadLineAsync(ct) is { } line)
+        using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var writeGate = new SemaphoreSlim(1);
+        var token = connection.Token;
+        var pending = new List<Task>();
+        try
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            var response = await HandleJsonRpcLineAsync(line, ct);
-            if (response is not null)
+            while (await input.ReadLineAsync(token) is { } line)
             {
-                await output.WriteLineAsync(response.AsMemory(), ct);
-                await output.FlushAsync(ct);
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                pending.RemoveAll(task => task.IsCompletedSuccessfully);
+                pending.Add(RespondAsync(line));
             }
+        }
+        finally
+        {
+            connection.Cancel();
+            await Task.WhenAll(pending);
+        }
+
+        async Task RespondAsync(string line)
+        {
+            try
+            {
+                if (await HandleJsonRpcLineAsync(line, token) is not { } response) return;
+                await writeGate.WaitAsync(token);
+                try
+                {
+                    await output.WriteLineAsync(response.AsMemory(), token);
+                    await output.FlushAsync(token);
+                }
+                finally { writeGate.Release(); }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (IOException) { connection.Cancel(); }
         }
     }
 
     public async Task<string?> HandleJsonRpcLineAsync(string jsonLine, CancellationToken ct = default)
     {
+        var id = "null";
         try
         {
             using var doc = JsonDocument.Parse(jsonLine);
             var root = doc.RootElement;
-            var hasId = root.TryGetProperty("id", out var idElem);
-            var idJson = hasId ? idElem.GetRawText() : "null";
-            var method = root.TryGetProperty("method", out var m) ? m.GetString() : null;
-
-            if (!hasId || method is null)
-                return null; // Notification, no response required
-
+            if (!root.TryGetProperty("id", out var identity)) return null;
+            id = identity.GetRawText();
+            ct.ThrowIfCancellationRequested();
+            var method = Text(root, "method");
             if (method == "initialize")
+                return Result(id, """{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"libercode-orchestrator","version":"0.1.0"}}""");
+            if (method == "ping") return Result(id, "{}");
+            if (method == "tools/list") return Result(id, (communication is null ? Tools : Tools[..^2] + "," + ThreadTools + "]}").ReplaceLineEndings(""));
+            if (method != "tools/call") return Error(id, -32601, $"Method not found: {method}");
+            var parameters = Field(root, "params");
+            try
             {
-                return BuildResult(idJson,
-                    """{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"libercode-orchestrator","version":"0.1.0"}}""");
+                var content = await DispatchAsync(Text(parameters, "name") ?? "", Field(parameters, "arguments"), ct);
+                return Result(id, "{\"content\":[{\"type\":\"text\",\"text\":" + Quote(content) + "}]}");
             }
-
-            if (method == "tools/list")
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException)
             {
-                return BuildResult(idJson, BuildToolsListJson());
+                return Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(ex.Message) + "}]}");
             }
-
-            if (method == "tools/call" && root.TryGetProperty("params", out var p))
-            {
-                var toolName = p.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
-                var args = p.TryGetProperty("arguments", out var a) ? a : default;
-                var textResult = await DispatchToolAsync(toolName, args, ct);
-                var escaped = JsonEncodedText.Encode(textResult).ToString();
-                return BuildResult(idJson, "{\"content\":[{\"type\":\"text\",\"text\":\"" + escaped + "\"}]}");
-            }
-
-            return BuildError(idJson, -32601, $"Method not found: {method}");
         }
-        catch (Exception ex)
-        {
-            return BuildError("null", -32603, ex.Message);
-        }
+        catch (JsonException) { return Error(id, -32700, "Invalid JSON-RPC request."); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return Error(id, -32603, ex.Message); }
     }
 
-    private async Task<string> DispatchToolAsync(string toolName, JsonElement args, CancellationToken ct)
+    private async Task<string> DispatchAsync(string name, JsonElement args, CancellationToken ct)
     {
-        switch (toolName)
+        switch (name)
         {
             case "orchestrator_capabilities":
-            {
-                var providers = _providerCatalog();
-                var sb = new StringBuilder();
-                sb.Append("{\"providers\":[");
-                for (var i = 0; i < providers.Count; i++)
-                {
-                    if (i > 0) sb.Append(',');
-                    sb.Append(JsonSerializer.Serialize(providers[i], LiberCodeJsonContext.Default.ProviderInstanceInfo));
-                }
-                sb.Append("]}");
-                return sb.ToString();
-            }
-
+                return "{\"providers\":[" + string.Join(',', providerCatalog().Select(provider => JsonSerializer.Serialize(
+                    provider with { Configuration = null }, LiberCodeJsonContext.Default.ProviderInstanceInfo))) +
+                    "],\"features\":{\"shared\":true,\"worktree\":true,\"linkedEnvironments\":false}}";
             case "delegate_task":
-            {
-                var parentId = GetString(args, "parentThreadId") ?? "root";
-                var projectId = GetString(args, "projectId") ?? "libercode";
-                var projectName = GetString(args, "projectName") ?? "LiberCode";
-                var title = GetString(args, "title") ?? "Delegated Task";
-                var prompt = GetString(args, "task") ?? string.Empty;
-                var isolationStr = GetString(args, "isolation") ?? "shared";
-                var isolation = string.Equals(isolationStr, "worktree", StringComparison.OrdinalIgnoreCase)
-                    ? DelegationIsolation.Worktree
-                    : DelegationIsolation.Shared;
-                var repoRoot = GetString(args, "repoRoot");
-                var modelId = GetString(args, "model") ?? "gpt-6.2-sol";
-                var driverStr = GetString(args, "driver") ?? "Codex";
-                var driver = Enum.TryParse<ProviderDriverKind>(driverStr, true, out var d) ? d : ProviderDriverKind.Codex;
-
-                var selection = new ModelSelection(driver.ToString().ToLowerInvariant(), driver, modelId, "High");
-                var rec = await _delegations.StartDelegationAsync(parentId, projectId, projectName, title, prompt, selection, isolation, repoRoot, ct);
-                return "{\"taskId\":\"" + Esc(rec.TaskId) + "\",\"childThreadId\":\"" + Esc(rec.ChildThreadId) +
-                       "\",\"state\":\"" + rec.State + "\",\"worktreePath\":" +
-                       (rec.WorktreePath is null ? "null" : "\"" + Esc(rec.WorktreePath) + "\"") + "}";
-            }
-
+                return await DelegateAsync(args, ct);
             case "task_status":
-            {
-                var taskId = GetString(args, "taskId") ?? string.Empty;
-                var rec = _delegations.GetTask(taskId);
-                if (rec is null)
-                    return "{\"error\":\"Task not found\"}";
-                return "{\"taskId\":\"" + Esc(rec.TaskId) + "\",\"childThreadId\":\"" + Esc(rec.ChildThreadId) +
-                       "\",\"state\":\"" + rec.State + "\",\"summary\":" +
-                       (rec.Summary is null ? "null" : "\"" + Esc(rec.Summary) + "\"") + "}";
-            }
-
+                return FormatTask(OwnedTask(args));
             case "task_cancel":
-            {
-                var taskId = GetString(args, "taskId") ?? string.Empty;
-                var reason = GetString(args, "reason");
-                var rec = _delegations.CancelTask(taskId, reason);
-                return "{\"taskId\":\"" + Esc(rec.TaskId) + "\",\"state\":\"" + rec.State + "\"}";
-            }
-
+                var task = OwnedTask(args);
+                return FormatTask(delegations.Cancel(task.TaskId, Text(args, "reason")));
+            case "t3_thread_list" or "t3_thread_read" or "t3_thread_send" or "t3_thread_wait" when communication is not null:
+                return await DispatchThreadToolAsync(name, args, ct);
             case "lc_thread_list":
             case "t3_thread_list":
-            {
-                var list = _engine.ListThreads().ToList();
-                return JsonSerializer.Serialize(list, LiberCodeJsonContext.Default.ListThreadRecord);
-            }
-
+                var threads = new[] { scope.Parent.ThreadId }.Concat(delegations.ListByParent(scope.Parent.ThreadId)
+                    .Select(task => task.ChildThreadId).OfType<string>()).Select(engine.GetThread).OfType<ThreadRecord>().ToList();
+                return JsonSerializer.Serialize(threads, LiberCodeJsonContext.Default.ListThreadRecord);
             case "lc_thread_read":
             case "t3_thread_read":
-            {
-                var threadId = GetString(args, "threadId") ?? string.Empty;
-                var thread = _engine.GetThread(threadId);
-                return thread is null
-                    ? "{\"error\":\"Thread not found\"}"
-                    : JsonSerializer.Serialize(thread, LiberCodeJsonContext.Default.ThreadRecord);
-            }
-
+                var id = Text(args, "threadId") ?? throw new ArgumentException("threadId is required.");
+                if (id != scope.Parent.ThreadId && delegations.FindByChild(id)?.ParentThreadId != scope.Parent.ThreadId)
+                    throw new InvalidOperationException("The thread is outside this run's delegation scope.");
+                return JsonSerializer.Serialize(engine.GetThread(id) ?? throw new KeyNotFoundException("Thread not found."),
+                    LiberCodeJsonContext.Default.ThreadRecord);
             default:
-                return "{\"error\":\"Unknown tool: " + Esc(toolName) + "\"}";
+                throw new ArgumentException($"Unknown tool: {name}");
         }
     }
 
-    private static string? GetString(JsonElement elem, string prop) =>
-        elem.ValueKind == JsonValueKind.Object && elem.TryGetProperty(prop, out var val) && val.ValueKind == JsonValueKind.String
-            ? val.GetString()
-            : null;
+    private async Task<string> DelegateAsync(JsonElement args, CancellationToken ct)
+    {
+        var prompt = Text(args, "task");
+        if (string.IsNullOrWhiteSpace(prompt)) throw new ArgumentException("task is required.");
+        var mode = Text(args, "mode") ?? "async";
+        if (mode is not ("async" or "wait")) throw new ArgumentException("mode must be async or wait.");
+        var isolation = Text(args, "isolation") switch
+        {
+            "worktree" => DelegationIsolation.Worktree, null or "shared" => DelegationIsolation.Shared,
+            _ => throw new ArgumentException("isolation must be shared or worktree.")
+        };
+        if (Text(args, "parentThreadId") is { } requestedParent && requestedParent != scope.Parent.ThreadId)
+            throw new InvalidOperationException("Only the current provider run can create children.");
+        var role = Text(args, "role");
+        if (role is not null and not ("implementation" or "research" or "review" or "design" or "test" or "general"))
+            throw new ArgumentException("Unknown delegated task role.");
+        var title = (Text(args, "title") ?? prompt).Split('\n', 2)[0].Trim();
+        if (title.Length > 100) title = title[..100];
+        var selection = ResolveSelection(args);
+        var runtime = ReadMode(Text(args, "runtimeMode"), scope.Parent.RuntimeMode);
+        var interaction = ReadMode(Text(args, "interactionMode"), scope.Parent.InteractionMode);
+        var receipt = Text(args, "clientRequestId");
+        if (receipt?.Length > 200) throw new ArgumentException("clientRequestId is too long.");
+        ct.ThrowIfCancellationRequested();
+        var record = delegations.Start(new(scope.Parent, scope.RunId, scope.Directory, selection,
+            role is not null and not "general" ? $"Act as the {role} sub-agent for this task.\n\n{prompt}" : prompt,
+            title.Length > 0 ? title : "Delegated task", isolation, runtime, interaction, receipt, mode == "async"));
+        if (mode == "async") return FormatTask(delegations.GetTask(record.TaskId)!);
+        var wait = Field(args, "timeoutMs");
+        var delay = wait.ValueKind == JsonValueKind.Number && wait.TryGetDouble(out var ms) && double.IsFinite(ms)
+            ? Math.Clamp(ms, 1, 45000) : 45000;
+        try
+        {
+            var result = await delegations.WaitAsync(record.TaskId, TimeSpan.FromMilliseconds(delay), ct);
+            if (result.Task.IsActive) delegations.EnableWake(record.TaskId);
+            return FormatTask(delegations.GetTask(record.TaskId)!, result.TimedOut);
+        }
+        catch (OperationCanceledException)
+        {
+            // The MCP call ended. The host still owns the child and will deliver its result.
+            delegations.EnableWake(record.TaskId);
+            throw;
+        }
+    }
 
-    private static string Esc(string value) => JsonEncodedText.Encode(value).ToString();
+    private ModelSelection ResolveSelection(JsonElement args)
+    {
+        var target = Field(args, "target");
+        using var decoded = target.ValueKind == JsonValueKind.String ? JsonDocument.Parse(target.GetString()!) : null;
+        if (decoded is not null) target = decoded.RootElement;
+        if (Text(target, "environmentId") is { Length: > 0 })
+            throw new InvalidOperationException("Linked environments are unavailable for this host.");
+        if (Text(target, "projectId") is { } project && project != scope.Parent.ProjectId)
+            throw new InvalidOperationException("A local child must use the parent project.");
+        var parent = scope.Parent.Selection;
+        var providerId = Text(target, "providerInstanceId");
+        var driver = Text(target, "driverKind") ?? Text(args, "driver");
+        var requestedModel = Text(target, "model") ?? Text(args, "model");
+        var providers = providerCatalog();
+        var provider = providerId is not null ? providers.FirstOrDefault(item => item.InstanceId == providerId)
+            : driver is not null && (Enum.TryParse<ProviderDriverKind>(driver, true, out var kind) ||
+                driver == "claudeAgent" && (kind = ProviderDriverKind.Claude) == ProviderDriverKind.Claude)
+                ? providers.FirstOrDefault(item => item.Driver == kind && item.InstanceId == parent.InstanceId)
+                    ?? providers.FirstOrDefault(item => item.Driver == kind && item.IsAvailable)
+                : driver is null ? providers.FirstOrDefault(item => item.InstanceId == parent.InstanceId) : null;
+        if (provider is null) throw new InvalidOperationException("The requested provider is not configured. Use orchestrator_capabilities first.");
+        if (!provider.IsAvailable && provider.InstanceId != parent.InstanceId)
+            throw new InvalidOperationException("The requested provider is unavailable.");
+        if (provider.Configuration?.RemoteHost is { Length: > 0 })
+            throw new InvalidOperationException("An SSH provider cannot run a local child checkout.");
+        if (Field(target, "options") is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) })
+            throw new InvalidOperationException("Provider-specific options are unavailable for delegated runs.");
+        // Only advertise a restricted child when its adapter can enforce that restriction.
+        var runtime = ReadMode(Text(args, "runtimeMode"), scope.Parent.RuntimeMode);
+        var interaction = ReadMode(Text(args, "interactionMode"), scope.Parent.InteractionMode);
+        if ((runtime != RuntimeMode.FullAccess || interaction == InteractionMode.Plan) &&
+            provider.Driver is not (ProviderDriverKind.Codex or ProviderDriverKind.Claude))
+            throw new InvalidOperationException("This provider cannot enforce the requested delegated permission mode.");
+        if ((runtime != RuntimeMode.FullAccess || interaction == InteractionMode.Plan) &&
+            provider.Configuration?.LaunchArguments is { Length: > 0 })
+            throw new InvalidOperationException("Restricted delegation requires a provider without custom launch arguments.");
+        var model = requestedModel ?? (provider.InstanceId == parent.InstanceId ? parent.ModelId : provider.Models.FirstOrDefault()?.Id);
+        var descriptor = provider.Models.FirstOrDefault(item => item.Id == model);
+        if (model is null || descriptor is null && (provider.InstanceId != parent.InstanceId || model != parent.ModelId))
+            throw new InvalidOperationException("The requested model is unavailable for that provider.");
+        return new(provider.InstanceId, provider.Driver, model,
+            provider.InstanceId == parent.InstanceId && model == parent.ModelId ? parent.Effort : descriptor?.DefaultEffort ?? "");
+    }
 
-    private static string BuildResult(string idJson, string resultJson) =>
-        "{\"jsonrpc\":\"2.0\",\"id\":" + idJson + ",\"result\":" + resultJson + "}";
+    private DelegatedTaskRecord OwnedTask(JsonElement args)
+    {
+        var id = Text(args, "taskId") ?? throw new ArgumentException("taskId is required.");
+        if (delegations.GetTask(id) is not { } task || task.ParentThreadId != scope.Parent.ThreadId)
+            throw new KeyNotFoundException("Task not found in the current thread.");
+        return task;
+    }
 
-    private static string BuildError(string idJson, int code, string message) =>
-        "{\"jsonrpc\":\"2.0\",\"id\":" + idJson + ",\"error\":{\"code\":" + code + ",\"message\":\"" + Esc(message) + "\"}}";
+    private string FormatTask(DelegatedTaskRecord task, bool timedOut = false)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            var state = task.State.ToString().ToLowerInvariant();
+            var children = task.ChildThreadId is { } child && delegations.ListByParent(child).Any(item => item.IsActive);
+            json.WriteStartObject();
+            json.WriteString("taskId", task.TaskId);
+            json.WriteString("childThreadId", task.ChildThreadId);
+            json.WriteString("childRunId", task.IsNative ? null : task.TaskId);
+            json.WriteString("childNodeId", task.TaskId);
+            json.WriteString("status", state);
+            json.WriteString("state", task.State.ToString());
+            json.WriteString("workState", children ? "waiting_for_children" : task.IsActive ? "working" : "result_available");
+            json.WriteBoolean("hasPendingChildRuns", children);
+            json.WriteString("latestTerminalRunId", task.IsActive || task.IsNative ? null : task.TaskId);
+            json.WriteString("latestTerminalStatus", task.IsActive ? null : state);
+            json.WriteString("latestTerminalSummary", task.IsActive ? null : task.Summary);
+            json.WriteNull("latestTerminalResultContextTransferId");
+            json.WriteNull("resultContextTransferId");
+            json.WriteString("providerInstanceId", task.Selection.InstanceId);
+            json.WriteString("model", task.Selection.ModelId);
+            json.WriteString("summary", task.Summary);
+            json.WriteString("worktreePath", task.WorktreePath);
+            json.WriteBoolean("hasPendingQuestion", false);
+            if (task.PendingApprovalId is { } approval)
+            {
+                json.WriteStartObject("pendingApproval");
+                json.WriteString("requestId", approval);
+                json.WriteString("kind", "approval_request");
+                json.WriteString("runId", task.TaskId);
+                json.WriteEndObject();
+            }
+            else json.WriteNull("pendingApproval");
+            json.WriteBoolean("waitTimedOut", timedOut);
+            if (task.IsActive && task.WakeParent)
+                json.WriteString("next", "Completion wakes this thread. Continue other work and end your turn when none is left.");
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
 
-    private static string BuildToolsListJson() =>
-        """{"tools":[{"name":"orchestrator_capabilities","description":"List available LiberCode agent providers and models."},{"name":"delegate_task","description":"Delegate a task to a child agent thread with shared or git worktree isolation."},{"name":"task_status","description":"Read the current status and summary of a delegated task."},{"name":"task_cancel","description":"Cancel a running delegated task."},{"name":"lc_thread_list","description":"List LiberCode threads."},{"name":"lc_thread_read","description":"Read a LiberCode thread by id."}]}""";
+    private static T ReadMode<T>(string? value, T inherited) where T : struct, Enum => value is null or "inherit" ? inherited
+        : Enum.GetNames<T>().Any(name => name.Equals(value.Replace("-", ""), StringComparison.OrdinalIgnoreCase)) &&
+            Enum.TryParse<T>(value.Replace("-", ""), true, out var mode) ? mode : throw new ArgumentException("Unknown mode.");
+
+    private static JsonElement Field(JsonElement elem, string prop) =>
+        elem.ValueKind == JsonValueKind.Object && elem.TryGetProperty(prop, out var item) ? item : default;
+    private static string? Text(JsonElement elem, string prop) => Field(elem, prop) is { ValueKind: JsonValueKind.String } item ? item.GetString() : null;
+    private static string Quote(string value) => JsonSerializer.Serialize(value, LiberCodeJsonContext.Default.String);
+    private static string Result(string id, string body) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + body + "}";
+    private static string Error(string id, int code, string message) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(message) + "}}";
+
+    private const string ThreadTools = """
+        {"name":"t3_thread_list","description":"Find existing conversations. Defaults to the current project.","inputSchema":{"type":"object","properties":{"projectId":{"type":"string"},"allProjects":{"type":"boolean"},"titleContains":{"type":"string"},"statuses":{"type":"array","items":{"type":"string"}},"includeSubagents":{"type":"boolean"},"settled":{"type":"boolean"},"cursor":{"type":"integer"},"limit":{"type":"integer"}}}},
+        {"name":"t3_thread_read","description":"Read a page of messages in an existing conversation.","inputSchema":{"type":"object","required":["threadId"],"properties":{"threadId":{"type":"string"},"afterPosition":{"type":"integer"},"limit":{"type":"integer"},"itemId":{"type":"string"},"textOffset":{"type":"integer"},"maxCharsPerItem":{"type":"integer"}}}},
+        {"name":"t3_thread_send","description":"Send a message to an existing conversation using its model and permissions. Auto starts idle targets and queues busy ones. Restart interrupts an active target. To reply, send to the source thread ID.","inputSchema":{"type":"object","required":["threadId","message"],"properties":{"threadId":{"type":"string"},"message":{"type":"string"},"mode":{"enum":["auto","queue","restart"]},"freshContext":{"type":"boolean"},"clientRequestId":{"type":"string"}}}},
+        {"name":"t3_thread_wait","description":"Wait up to 45 seconds for the runId returned by t3_thread_send. A timeout leaves the target running.","inputSchema":{"type":"object","required":["threadId"],"properties":{"threadId":{"type":"string"},"runId":{"type":"string"},"timeoutMs":{"type":"integer"}}}}
+        """;
+
+    private const string Tools = """
+        {"tools":[
+          {"name":"orchestrator_capabilities","description":"List configured LiberCode providers and models for delegation.","inputSchema":{"type":"object","properties":{}}},
+          {"name":"delegate_task","description":"Start a child agent in this thread's project. Async completion wakes this thread. Wait only when the current turn needs the result.","inputSchema":{"type":"object","required":["task"],"properties":{"task":{"type":"string"},"title":{"type":"string"},"role":{"type":"string","enum":["implementation","research","review","design","test","general"]},"target":{"type":"object","properties":{"providerInstanceId":{"type":"string"},"model":{"type":"string"}}},"clientRequestId":{"type":"string"},"mode":{"enum":["async","wait"]},"timeoutMs":{"type":"number","maximum":45000},"isolation":{"enum":["shared","worktree"]},"runtimeMode":{"enum":["inherit","approval-required","auto-accept-edits","auto","full-access"]},"interactionMode":{"enum":["inherit","default","plan"]}}}},
+          {"name":"task_status","description":"Read a child agent's task status.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"}}}},
+          {"name":"task_cancel","description":"Stop a delegated child and its descendants.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"},"reason":{"type":"string"}}}},
+          {"name":"lc_thread_list","description":"List this thread and its delegated children.","inputSchema":{"type":"object","properties":{}}},
+          {"name":"lc_thread_read","description":"Read this thread or its delegated child.","inputSchema":{"type":"object","required":["threadId"],"properties":{"threadId":{"type":"string"}}}}
+        ]}
+        """;
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
@@ -5,7 +6,11 @@ using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
 
-public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
+public sealed record ThreadUiState(
+    bool IsPinned, bool IsSettled, bool IsArchived, DateTimeOffset? SnoozedUntil,
+    bool AutoSettleEnabled, int? SortIndex, string? Branch, string? WorktreePath);
+
+public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
 {
     private readonly string _connectionString;
     private readonly Lock _sync = new();
@@ -44,6 +49,37 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
                 payload_json TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS thread_deliveries (
+                run_id TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS delegated_tasks (
+                task_id TEXT PRIMARY KEY,
+                parent_id TEXT NOT NULL,
+                child_id TEXT,
+                payload_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_delegated_tasks_parent ON delegated_tasks(parent_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_delegated_tasks_child ON delegated_tasks(child_id);
+
+            CREATE TABLE IF NOT EXISTS thread_ui_state (
+                thread_id TEXT PRIMARY KEY,
+                is_pinned INTEGER NOT NULL,
+                is_settled INTEGER NOT NULL,
+                is_archived INTEGER NOT NULL,
+                snoozed_until TEXT,
+                auto_settle INTEGER NOT NULL,
+                sort_index INTEGER,
+                branch TEXT,
+                worktree_path TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS events (
                 sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                 thread_id TEXT NOT NULL,
@@ -69,6 +105,137 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
         conn.Open();
         return conn;
     }
+
+    public string? ReadSetting(string key)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT value FROM app_settings WHERE key = $key;";
+        cmd.Parameters.AddWithValue("$key", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void WriteSetting(string key, string value)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO app_settings (key, value) VALUES ($key, $value)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+            """;
+        cmd.Parameters.AddWithValue("$key", key);
+        cmd.Parameters.AddWithValue("$value", value);
+        cmd.ExecuteNonQuery();
+    }
+
+    public IReadOnlyDictionary<string, string> ReadProjectLocations()
+    {
+        const string prefix = "project.location:";
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT substr(key, $start), value FROM app_settings WHERE substr(key, 1, $length) = $prefix ORDER BY key;";
+        cmd.Parameters.AddWithValue("$start", prefix.Length + 1);
+        cmd.Parameters.AddWithValue("$length", prefix.Length);
+        cmd.Parameters.AddWithValue("$prefix", prefix);
+        using var reader = cmd.ExecuteReader();
+        var locations = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.Read())
+            locations.Add(reader.GetString(0), reader.GetString(1));
+        return locations;
+    }
+
+    public IReadOnlyDictionary<string, ThreadUiState> ReadThreadUiStates()
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT thread_id, is_pinned, is_settled, is_archived, snoozed_until,
+                   auto_settle, sort_index, branch, worktree_path FROM thread_ui_state;
+            """;
+        using var reader = cmd.ExecuteReader();
+        var states = new Dictionary<string, ThreadUiState>(StringComparer.Ordinal);
+        while (reader.Read())
+        {
+            states.Add(reader.GetString(0), new ThreadUiState(
+                reader.GetBoolean(1), reader.GetBoolean(2), reader.GetBoolean(3),
+                reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
+                reader.GetBoolean(5), reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.IsDBNull(8) ? null : reader.GetString(8)));
+        }
+        return states;
+    }
+
+    public void WriteThreadUiStates(IEnumerable<KeyValuePair<string, ThreadUiState>> states)
+    {
+        lock (_sync)
+        {
+            using var conn = OpenConnection();
+            using var tx = conn.BeginTransaction();
+            foreach (var (id, state) in states)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO thread_ui_state VALUES ($id, $pinned, $settled, $archived,
+                        $snoozed, $auto, $sort, $branch, $worktree)
+                    ON CONFLICT(thread_id) DO UPDATE SET is_pinned = excluded.is_pinned,
+                        is_settled = excluded.is_settled, is_archived = excluded.is_archived,
+                        snoozed_until = excluded.snoozed_until, auto_settle = excluded.auto_settle,
+                        sort_index = excluded.sort_index, branch = excluded.branch, worktree_path = excluded.worktree_path;
+                    """;
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$pinned", state.IsPinned);
+                cmd.Parameters.AddWithValue("$settled", state.IsSettled);
+                cmd.Parameters.AddWithValue("$archived", state.IsArchived);
+                cmd.Parameters.AddWithValue("$snoozed", (object?)state.SnoozedUntil?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$auto", state.AutoSettleEnabled);
+                cmd.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public void RenameThread(string threadId, string title)
+    {
+        lock (_sync)
+        {
+            using var conn = OpenConnection();
+            using var tx = conn.BeginTransaction();
+            if (LoadThreadInternal(conn, tx, threadId) is not { } current)
+                return;
+            var record = current with { Title = title };
+            UpsertThreadInternal(conn, tx, record, JsonSerializer.Serialize(record, LiberCodeJsonContext.Default.ThreadRecord));
+            RebuildFtsInternal(conn, tx, record);
+            tx.Commit();
+        }
+    }
+
+    public void DeleteThread(string threadId)
+    {
+        lock (_sync)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            using var tx = conn.BeginTransaction();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                DELETE FROM thread_ui_state WHERE thread_id = $id;
+                DELETE FROM threads_fts WHERE thread_id = $id;
+                DELETE FROM events WHERE thread_id = $id;
+                DELETE FROM threads WHERE thread_id = $id;
+                """;
+            cmd.Parameters.AddWithValue("$id", threadId);
+            cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+    }
+
+    public Task<IReadOnlyList<ThreadRecord>> SearchAsync(string query, CancellationToken cancellationToken = default) =>
+        Task.Run(() => SearchThreads(query), cancellationToken);
 
     public IReadOnlyList<ThreadRecord> ListThreads()
     {
@@ -111,7 +278,7 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            var safeToken = query.Replace("\"", string.Empty).Trim();
+            var safeToken = query.Replace("\"", "\"\"").Trim();
             cmd.CommandText = """
                 SELECT t.payload_json
                 FROM threads_fts f
@@ -165,7 +332,7 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
             using var tx = conn.BeginTransaction();
             var json = JsonSerializer.Serialize(record, LiberCodeJsonContext.Default.ThreadRecord);
             UpsertThreadInternal(conn, tx, record, json);
-            AppendEventInternal(conn, tx, id, "thread.created", json);
+            AppendEventInternal(conn, tx, record.ThreadId, "thread.created", json);
             RebuildFtsInternal(conn, tx, record);
             tx.Commit();
         }
@@ -178,7 +345,9 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
         string assistantReply,
         ModelSelection selection,
         IReadOnlyList<TurnActivityItem>? activities = null,
-        IReadOnlyList<InlineFileReference>? files = null)
+        IReadOnlyList<InlineFileReference>? files = null,
+        IReadOnlyList<MessageAttachment>? attachments = null, TurnExecutionInfo? execution = null, TurnWorkLog? workLog = null,
+        TurnReplyReference? replyTo = null)
     {
         lock (_sync)
         {
@@ -196,7 +365,9 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
                 WorkedDurationLabel: "工作了 18 秒",
                 Timestamp: DateTime.Now.ToString("HH:mm"),
                 Activities: activities ?? [],
-                ReferencedFiles: files ?? []);
+                ReferencedFiles: files ?? [],
+                Attachments: attachments,
+                Execution: execution, WorkLog: workLog, ReplyTo: replyTo);
 
             var drivers = existing.ParticipatingDrivers.Contains(selection.Driver)
                 ? existing.ParticipatingDrivers
@@ -204,8 +375,8 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
 
             var updated = existing with
             {
-                Selection = selection,
-                Status = ThreadStatus.Completed,
+                Selection = execution is null ? selection : existing.Selection,
+                Status = execution?.Status ?? ThreadStatus.Completed,
                 UpdatedRelative = "刚刚",
                 ParticipatingDrivers = drivers,
                 Turns = [.. existing.Turns, turn]
@@ -256,7 +427,9 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
         }
     }
 
-    public ThreadRecord ForkThread(string sourceThreadId, string newTitle)
+    public ThreadRecord ForkThread(ThreadRecord source, string turnId, string title) => ForkThread(source.ThreadId, title, turnId);
+
+    public ThreadRecord ForkThread(string sourceThreadId, string newTitle, string? throughTurnId = null)
     {
         lock (_sync)
         {
@@ -265,17 +438,10 @@ public sealed class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposabl
             var source = LoadThreadInternal(conn, tx, sourceThreadId)
                 ?? throw new KeyNotFoundException($"Thread not found: {sourceThreadId}");
 
-            var forkedId = $"thread:{Guid.NewGuid():N}";
-            var forked = source with
-            {
-                ThreadId = forkedId,
-                Title = newTitle,
-                UpdatedRelative = "刚刚",
-                Status = ThreadStatus.Idle
-            };
+            var forked = ThreadFork.Create(source, throughTurnId, newTitle);
             var json = JsonSerializer.Serialize(forked, LiberCodeJsonContext.Default.ThreadRecord);
             UpsertThreadInternal(conn, tx, forked, json);
-            AppendEventInternal(conn, tx, forkedId, "thread.forked", json);
+            AppendEventInternal(conn, tx, forked.ThreadId, "thread.forked", json);
             RebuildFtsInternal(conn, tx, forked);
             tx.Commit();
             return forked;

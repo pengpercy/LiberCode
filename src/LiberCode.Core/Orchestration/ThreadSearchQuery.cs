@@ -1,0 +1,210 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using LiberCode.Contracts;
+
+namespace LiberCode.Core.Orchestration;
+
+public enum ThreadSearchField { Title, Branch, PullRequest, Project, Device, Reference }
+
+public sealed record ThreadSearchEntry(ThreadRecord Thread, string Title, string Project, string? Branch, string? PullRequest);
+public sealed record ThreadMetadataHit(ThreadSearchEntry Entry, ThreadSearchField Field, string Text, double Score, bool Strong);
+public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality);
+public readonly record struct SearchSpan(int Start, int Length);
+
+/// <summary>Ranks sidebar metadata separately from the best message in each conversation.</summary>
+public sealed class ThreadSearchQuery
+{
+    public const int MaximumLength = 200;
+    private const CompareOptions Fold = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+    private static readonly CompareInfo Comparison = CultureInfo.InvariantCulture.CompareInfo;
+    private static readonly Regex MarkdownLink = new(@"!?\[([^\]]*)\]\([^\r\n)]*\)", RegexOptions.CultureInvariant);
+    private static readonly Regex WhiteSpace = new(@"\s+", RegexOptions.CultureInvariant);
+    private static readonly Regex PullRequestPrefix = new(@"^(?:pr|pull request|pull)\s*(?=#?\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private readonly string[] _words;
+    private readonly string _phrase;
+    private readonly bool _exact;
+
+    public ThreadSearchQuery(string text)
+    {
+        var query = text.Trim();
+        if (query.Length > MaximumLength)
+        {
+            var end = char.IsHighSurrogate(query[MaximumLength - 1]) ? MaximumLength - 1 : MaximumLength;
+            query = query[..end];
+        }
+        _exact = query.Length > 1 && ((query[0] == '"' && query[^1] == '"') || (query[0] == '“' && query[^1] == '”'));
+        if (_exact) query = query[1..^1];
+        _phrase = Normalize(query);
+        _words = _phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public bool CanSearchMessages => _words.Any(word => word.EnumerateRunes().Count() >= 3 ||
+        word.EnumerateRunes().Count() == 2 && word.Any(IsCjk));
+
+    public IReadOnlyList<ThreadMetadataHit> RankMetadata(IReadOnlyList<ThreadSearchEntry> entries)
+    {
+        var ranked = entries.Select(entry => MatchMetadata(entry)).OfType<ThreadMetadataHit>().ToArray();
+        if (!ranked.Any(hit => hit.Strong) && !_exact && _words is [var word] && word.Length >= 4)
+            ranked = entries.Select(entry => MatchMetadata(entry, includeTypos: true)).OfType<ThreadMetadataHit>().ToArray();
+        return ranked.OrderByDescending(hit => hit.Strong).ThenByDescending(hit => hit.Score).ToArray();
+    }
+
+    private ThreadMetadataHit? MatchMetadata(ThreadSearchEntry entry, bool includeTypos = false)
+    {
+        if (_words.Length == 0) return null;
+        var branch = entry.Branch?.Replace("refs/heads/", "", StringComparison.Ordinal);
+        var prQuery = PullRequestPrefix.Replace(_phrase, "").TrimStart('#', ' ');
+        var fields = new (ThreadSearchField Field, string? Text, string[] Words, double Weight)[]
+        {
+            (ThreadSearchField.Title, entry.Title, _words, 1),
+            (ThreadSearchField.PullRequest, entry.PullRequest?.TrimStart('#'), prQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries), 0.95),
+            (ThreadSearchField.Branch, branch, _words, 0.6),
+            (ThreadSearchField.Project, entry.Project, _words, 0.25),
+            (ThreadSearchField.Device, entry.Thread.DeviceLabel, _words, 0.25)
+        };
+
+        // A project or device name may qualify a title or branch in the same query.
+        ThreadMetadataHit? best = null;
+        foreach (var (field, text, words, weight) in fields)
+        {
+            if (string.IsNullOrWhiteSpace(text) || words.Length == 0) continue;
+            var normalized = Normalize(text);
+            var primaryWords = words;
+            if (!_exact && words.Length > 1 && field is ThreadSearchField.Title or ThreadSearchField.Branch or ThreadSearchField.PullRequest)
+            {
+                var qualified = words.Where(word => Comparison.IndexOf(normalized, word, Fold) >= 0).ToArray();
+                if (qualified.Length > 0 && qualified.Length < words.Length &&
+                    words.Except(qualified).All(word => Comparison.IndexOf(entry.Project, word, Fold) >= 0 ||
+                        Comparison.IndexOf(entry.Thread.DeviceLabel, word, Fold) >= 0))
+                    primaryWords = qualified;
+            }
+            var match = Match(normalized, primaryWords, requireWordStart: false);
+            if (match is null && includeTypos && field is ThreadSearchField.Title or ThreadSearchField.Branch &&
+                Regex.Split(normalized, @"[^\p{L}\p{N}]+").Any(word => WithinOneEdit(word, _words[0])))
+            {
+                if (best is null) best = new(entry, field, text, 0.25 * weight, false);
+                continue;
+            }
+            if (match is null || (best is not null && best.Score >= match.Value.Quality * weight)) continue;
+            best = new(entry, field, field == ThreadSearchField.PullRequest ? entry.PullRequest! : text,
+                match.Value.Quality * weight, match.Value.Strong);
+        }
+
+        if (best is not null) return best;
+        return string.Equals(entry.Thread.ThreadId, _phrase, StringComparison.OrdinalIgnoreCase)
+            ? new(entry, ThreadSearchField.Reference, entry.Thread.ThreadId, 10, true)
+            : null;
+    }
+
+    public IEnumerable<ThreadMessageHit> FindMessages(ThreadRecord thread, CancellationToken ct = default)
+    {
+        if (!CanSearchMessages) yield break;
+        foreach (var turn in thread.Turns)
+        {
+            ct.ThrowIfCancellationRequested();
+            // Signals like a delegated-agent wake are not user messages in the searchable transcript.
+            if (turn.Execution?.IsAgentWake != true && MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
+                yield return user;
+            if (MatchMessage(turn.TurnId, turn.AssistantMarkdown, false) is { } assistant)
+                yield return assistant;
+        }
+    }
+
+    public IReadOnlyList<SearchSpan> HighlightSpans(string text)
+    {
+        var spans = new List<SearchSpan>();
+        foreach (var word in _words)
+            for (var start = 0; start < text.Length;)
+            {
+                var index = Comparison.IndexOf(text, word, start, Fold);
+                if (index < 0) break;
+                var length = Math.Min(word.Length, text.Length - index);
+                if (length == 0) break;
+                spans.Add(new(index, length));
+                start = index + length;
+            }
+
+        var merged = new List<SearchSpan>();
+        foreach (var span in spans.OrderBy(span => span.Start))
+        {
+            if (merged.Count > 0 && merged[^1] is var previous && previous.Start + previous.Length >= span.Start)
+                merged[^1] = new(previous.Start, Math.Max(previous.Start + previous.Length, span.Start + span.Length) - previous.Start);
+            else merged.Add(span);
+        }
+        return merged;
+    }
+
+    private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var displayed = Normalize(MarkdownLink.Replace(text, "$1").Replace("**", "").Replace("`", ""));
+        if (Match(displayed, _words, requireWordStart: true) is not { } match) return null;
+
+        var start = Math.Max(0, match.Offset - 24);
+        if (start > 0 && char.IsLowSurrogate(displayed[start])) start--;
+        var length = Math.Min(238, displayed.Length - start);
+        if (start + length < displayed.Length && char.IsHighSurrogate(displayed[start + length - 1])) length--;
+        var snippet = (start > 0 ? "…" : "") + displayed.Substring(start, length) +
+            (start + length < displayed.Length ? "…" : "");
+        return new(turnId, isUser, snippet, match.Quality);
+    }
+
+    private (int Quality, int Offset, bool Strong)? Match(string text, string[] words, bool requireWordStart)
+    {
+        var quality = 3;
+        var first = text.Length;
+        foreach (var word in words)
+        {
+            var best = FindWord(text, word);
+            if (best.Quality == 0 || (requireWordStart && word.Length < 4 && best.Quality == 1)) return null;
+            quality = Math.Min(quality, best.Quality);
+            first = Math.Min(first, best.Offset);
+        }
+
+        var phrase = FindWord(text, string.Join(' ', words));
+        if (_exact && phrase.Quality != 3) return null;
+        if (phrase.Quality == 3) return (quality + 2, phrase.Offset, true);
+        if (phrase.Quality == 2) return (quality + 1, phrase.Offset, true);
+        return (quality, first, quality >= 2);
+    }
+
+    private static (int Quality, int Offset) FindWord(string text, string word)
+    {
+        var best = (Quality: 0, Offset: 0);
+        for (var index = 0; index < text.Length;)
+        {
+            var at = Comparison.IndexOf(text, word, index, Fold);
+            if (at < 0) break;
+            var end = at + word.Length;
+            var cjk = word.Any(IsCjk);
+            var startOfWord = at == 0 || !char.IsLetterOrDigit(text[at - 1]) || cjk;
+            var endOfWord = end >= text.Length || !char.IsLetterOrDigit(text[end]) || cjk;
+            var quality = startOfWord ? endOfWord ? 3 : 2 : 1;
+            if (quality > best.Quality) best = (quality, at);
+            if (quality == 3) break;
+            index = at + 1;
+        }
+        return best;
+    }
+
+    private static bool WithinOneEdit(string left, string right)
+    {
+        if (left.Length < 3 || Math.Abs(left.Length - right.Length) > 1) return false;
+        left = left.ToLowerInvariant();
+        right = right.ToLowerInvariant();
+        var prefix = 0;
+        while (prefix < left.Length && prefix < right.Length && left[prefix] == right[prefix]) prefix++;
+        if (left.Length == right.Length)
+        {
+            if (prefix == left.Length) return false;
+            if (left.AsSpan(prefix + 1).SequenceEqual(right.AsSpan(prefix + 1))) return true;
+            return prefix + 1 < left.Length && left[prefix] == right[prefix + 1] && left[prefix + 1] == right[prefix] &&
+                left.AsSpan(prefix + 2).SequenceEqual(right.AsSpan(prefix + 2));
+        }
+        var (longer, shorter) = left.Length > right.Length ? (left, right) : (right, left);
+        return longer.AsSpan(prefix + 1).SequenceEqual(shorter.AsSpan(prefix));
+    }
+
+    private static bool IsCjk(char ch) => ch is >= '\u3040' and <= '\u30ff' or >= '\u3400' and <= '\u9fff' or >= '\uac00' and <= '\ud7af';
+    private static string Normalize(string value) => WhiteSpace.Replace(value.Trim(), " ").Replace('’', '\'');
+}

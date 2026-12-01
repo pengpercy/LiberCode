@@ -1,0 +1,117 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Data.Common;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class SettingsViewModel
+{
+    public ObservableCollection<ProviderDevice> ProviderDevices { get; } = [];
+    public event Action<IReadOnlyList<ProviderDevice>>? ProviderDevicesChanged;
+
+    [ObservableProperty] private ProviderDevice? _selectedProviderDevice;
+    [ObservableProperty] private ProviderDevice? _providerDeviceFilter;
+    [ObservableProperty] private string _remoteProviderDirectory = "";
+    [ObservableProperty] private string _environmentFeedback = "";
+
+    public bool IsRemoteProvider => SelectedProviderDevice?.Host.Length > 0;
+    public bool CanBrowseProviderExecutable => !IsRemoteProvider;
+    public bool HasRemoteProviderDevices => ProviderDevices.Count > 1;
+    public bool HasEnvironmentFeedback => EnvironmentFeedback.Length > 0;
+
+    public void InitializeProviderDevices(IReadOnlyList<ProviderDevice> devices)
+    {
+        ProviderDevices.Clear();
+        ProviderDevices.Add(new("", UiText.T("此设备")));
+        foreach (var device in devices.Where(device => ProviderSetup.IsValidSshHost(device.Host)).DistinctBy(device => device.Host))
+            ProviderDevices.Add(device);
+        ProviderDeviceFilter = ProviderDevices[0];
+        OnPropertyChanged(nameof(HasRemoteProviderDevices));
+    }
+
+    private void ReadProviderDevice(ProviderConfiguration config, bool isNew)
+    {
+        SelectedProviderDevice = isNew ? ProviderDeviceFilter ?? ProviderDevices[0]
+            : ProviderDevices.FirstOrDefault(device => device.Host == config.RemoteHost) ?? ProviderDevices[0];
+        RemoteProviderDirectory = config.RemoteWorkingDirectory;
+    }
+
+    partial void OnSelectedProviderDeviceChanged(ProviderDevice? value)
+    {
+        if (_loadingProvider) return;
+        if (IsRemoteProvider && Driver == ProviderDriverKind.Cursor && ProviderLoginOption?.Id == "sdk")
+            ProviderLoginOption = LoginOptions.FirstOrDefault(option => option.Id == "cli");
+        if (IsRemoteProvider && Driver == ProviderDriverKind.Codex && ProviderLoginOption?.Id == "managed")
+            ProviderLoginOption = LoginOptions.FirstOrDefault(option => option.Id == "browser");
+        if (IsRemoteProvider && Driver == ProviderDriverKind.AcpRegistry) UseLocalAcpCommand = true;
+        InvalidateProviderCheck();
+        NotifyProviderFields();
+    }
+
+    partial void OnProviderDeviceFilterChanged(ProviderDevice? value) => UpdateVisibleProviders();
+    partial void OnRemoteProviderDirectoryChanged(string value) => InvalidateProviderCheck();
+    partial void OnEnvironmentFeedbackChanged(string value) => OnPropertyChanged(nameof(HasEnvironmentFeedback));
+
+    private void UpdateVisibleProviders()
+    {
+        VisibleProviders.Clear();
+        var host = ProviderDeviceFilter?.Host ?? "";
+        foreach (var row in _allProviders.Where(row => (row.Instance.Configuration?.RemoteHost ?? "") == host))
+            VisibleProviders.Add(row);
+        OnPropertyChanged(nameof(HasVisibleProviders));
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task ContinueAddEnvironmentAsync(CancellationToken ct)
+    {
+        var host = EnvironmentConnection.Trim();
+        if (!ProviderSetup.IsValidSshHost(host))
+        {
+            EnvironmentFeedback = UiText.T("请输入有效的 SSH 主机或别名。");
+            return;
+        }
+        EnvironmentFeedback = UiText.T("正在连接 SSH 设备…");
+        try
+        {
+            if (!await _providerSetup.CheckSshConnectionAsync(host, ct))
+            {
+                EnvironmentFeedback = UiText.T("无法连接。请先在终端确认主机身份和 SSH 登录，再重试。");
+                return;
+            }
+            ct.ThrowIfCancellationRequested();
+            var label = string.IsNullOrWhiteSpace(EnvironmentName) ? host : EnvironmentName.Trim();
+            var added = new ProviderDevice(host, label);
+            var devices = ProviderDevices.Where(device => device.Host.Length > 0 && device.Host != host).Append(added).ToArray();
+            ProviderDevicesChanged?.Invoke(devices);
+            InitializeProviderDevices(devices);
+            ProviderDeviceFilter = added;
+            IsAddEnvironmentOpen = false;
+            _ = RefreshProviderStatusesAsync();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or Win32Exception or InvalidOperationException or DbException)
+        {
+            EnvironmentFeedback = UiText.T("无法连接或保存 SSH 设备。");
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSshEnvironmentTerminal()
+    {
+        var host = EnvironmentConnection.Trim();
+        if (ProviderSetup.CreateSshTerminal(host) is not { } launch)
+        {
+            EnvironmentFeedback = UiText.T("请检查 SSH 主机名，并确认已安装 OpenSSH。");
+            return;
+        }
+        try { NativeProviderLogin.Open(launch); }
+        catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException)
+        {
+            EnvironmentFeedback = UiText.T("无法打开 SSH 终端。");
+        }
+    }
+}

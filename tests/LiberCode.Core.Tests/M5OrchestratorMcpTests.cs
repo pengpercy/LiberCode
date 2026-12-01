@@ -4,6 +4,7 @@ using LiberCode.Contracts;
 using LiberCode.Core.Git;
 using LiberCode.Core.Mcp;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using Xunit;
 
@@ -16,37 +17,217 @@ public sealed class M5OrchestratorMcpTests : IDisposable
     public M5OrchestratorMcpTests() => Directory.CreateDirectory(_tempDir);
 
     [Fact]
-    public async Task OrchestratorMcpServer_HandlesInitializeListAndDelegateLifecycle()
+    public async Task OrchestratorToolsDispatchAndCancelThroughHostPipe()
+    {
+        var (engine, parent, selection) = CreateParent();
+        var entered = new TaskCompletionSource<DelegationExecution>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = new DelegationCoordinator(engine, async (execution, ct) =>
+        {
+            entered.TrySetResult(execution);
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return new(DelegatedTaskState.Completed, "done");
+        });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var mcp = CreateServer(engine, parent, selection, coordinator);
+        using var host = new OrchestratorPipe(mcp, deadline.Token);
+        using var client = new System.IO.Pipes.NamedPipeClientStream(".", host.Name, System.IO.Pipes.PipeDirection.InOut,
+            System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(deadline.Token);
+        using var input = new StreamReader(client, leaveOpen: true);
+        using var output = new StreamWriter(client, leaveOpen: true) { AutoFlush = true };
+
+        async Task<string> ExchangeAsync(string line)
+        {
+            await output.WriteLineAsync(line.AsMemory(), deadline.Token);
+            return (await input.ReadLineAsync(deadline.Token))!;
+        }
+
+        Assert.Contains("libercode-orchestrator", await ExchangeAsync(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"""));
+        Assert.Contains("orchestrator_capabilities", await ExchangeAsync(
+            """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"""));
+        const string dispatch = """
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delegate_task","arguments":{"title":"Child Worker","task":"Summarize the test folder","mode":"wait","timeoutMs":5,"clientRequestId":"repeat","target":{"providerInstanceId":"local-codex","model":"test-model"}}}}
+            """;
+        var response = await ExchangeAsync(dispatch);
+        using var payload = ToolPayload(response);
+        Assert.True(payload.RootElement.GetProperty("waitTimedOut").GetBoolean());
+        var id = payload.RootElement.GetProperty("taskId").GetString()!;
+        var execution = await entered.Task.WaitAsync(deadline.Token);
+        Assert.Equal(_tempDir, execution.Directory);
+        Assert.Equal(selection, execution.Task.Selection);
+        Assert.True(coordinator.GetTask(id)!.IsActive);
+        Assert.Contains(id, await ExchangeAsync(dispatch));
+        Assert.Single(coordinator.ListByParent(parent.ThreadId));
+
+        var another = engine.CreateThread("project", "Project", "Unrelated", selection);
+        var unrelatedMcp = CreateServer(engine, another, selection, coordinator);
+        var query = $$$$"""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"task_status","arguments":{"taskId":"{{{{id}}}}"}}}""";
+        Assert.Contains("outside", await unrelatedMcp.HandleJsonRpcLineAsync(
+            $$$$"""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lc_thread_read","arguments":{"threadId":"{{{{parent.ThreadId}}}}"}}}""", deadline.Token));
+        Assert.Contains("isError", await unrelatedMcp.HandleJsonRpcLineAsync(query, deadline.Token));
+        var cancelled = await ExchangeAsync(query.Replace("task_status", "task_cancel"));
+        Assert.Contains("Cancelled", cancelled);
+        Assert.Equal(DelegatedTaskState.Cancelled, coordinator.GetTask(id)!.State);
+    }
+
+    [Fact]
+    public async Task WaitReturnsAtApprovalAndPublishesFinalResult()
+    {
+        var (engine, parent, selection) = CreateParent();
+        var requestApproval = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var approval = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var coordinator = new DelegationCoordinator(engine, async (_, ct) =>
+        {
+            await requestApproval.Task.WaitAsync(ct);
+            await approval.Task.WaitAsync(ct);
+            return new(DelegatedTaskState.Completed, "verified");
+        });
+        var task = coordinator.Start(new(parent, "run", _tempDir, selection, "Work", "Child", DelegationIsolation.Shared,
+            parent.RuntimeMode, parent.InteractionMode));
+        var wait = coordinator.WaitAsync(task.TaskId, TimeSpan.FromSeconds(5), deadline.Token);
+        coordinator.ReportRunState(task.ChildThreadId!, DelegatedTaskState.Waiting, "approval-1");
+        requestApproval.SetResult();
+        var result = await wait;
+        Assert.False(result.TimedOut);
+        Assert.Equal("approval-1", result.Task.PendingApprovalId);
+        coordinator.ReportRunState(task.ChildThreadId!, DelegatedTaskState.Running);
+        approval.SetResult();
+        result = await coordinator.WaitAsync(task.TaskId, TimeSpan.FromSeconds(5), deadline.Token);
+        Assert.Equal(DelegatedTaskState.Completed, result.Task.State);
+        Assert.Equal("verified", result.Task.Summary);
+        Assert.Null(result.Task.PendingApprovalId);
+    }
+
+    private static (InMemoryOrchestrationEngine Engine, ThreadRecord Parent, ModelSelection Selection) CreateParent()
     {
         var engine = new InMemoryOrchestrationEngine();
-        var coordinator = new DelegationCoordinator(engine);
-        DelegatedTaskRecord? settledEvent = null;
-        coordinator.TaskSettled += rec => settledEvent = rec;
+        var selection = new ModelSelection("local-codex", ProviderDriverKind.Codex, "test-model", "high");
+        var parent = engine.CreateThread("project", "Project", "Parent", selection, RuntimeMode.Auto);
+        return (engine, parent, selection);
+    }
 
-        var mcp = new OrchestratorMcpServer(engine, coordinator, BuiltInProviderCatalog.GetDefaultInstances);
+    private OrchestratorMcpServer CreateServer(InMemoryOrchestrationEngine engine, ThreadRecord parent,
+        ModelSelection selection, DelegationCoordinator coordinator)
+    {
+        var template = BuiltInProviderCatalog.GetDefaultInstances().First(item => item.Driver == selection.Driver);
+        return new(engine, coordinator, () => [template with { InstanceId = selection.InstanceId }],
+            new(parent, "run", _tempDir));
+    }
 
-        var initRes = await mcp.HandleJsonRpcLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""");
-        Assert.NotNull(initRes);
-        Assert.Contains("libercode-orchestrator", initRes);
+    private static JsonDocument ToolPayload(string response)
+    {
+        using var doc = JsonDocument.Parse(response);
+        return JsonDocument.Parse(doc.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!);
+    }
 
-        var listRes = await mcp.HandleJsonRpcLineAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""");
-        Assert.Contains("delegate_task", listRes);
-        Assert.Contains("orchestrator_capabilities", listRes);
+    [Fact]
+    public void SessionHandoffResumesByInstanceAndKeepsThePickerSelectionAcrossRestart()
+    {
+        var path = Path.Combine(_tempDir, "switch.db");
+        var modelA = new ModelSelection("codex-a", ProviderDriverKind.Codex, "first-model", "low");
+        var modelB = modelA with { ModelId = "second-model" };
+        var other = new ModelSelection("claude-a", ProviderDriverKind.Claude, "other-model", "");
+        string id;
+        using (var engine = new SqliteOrchestrationEngine(path))
+        {
+            id = engine.CreateThread("project", "Project", "Switch", modelA).ThreadId;
+            engine.SwitchModel(id, other); // A picker change while the first request is still running.
+            engine.AppendTurn(id, "original question", "original reply", modelA,
+                execution: new(modelA, null, null, "codex-scope", "native-codex-id"));
+            Assert.Equal(other, engine.GetThread(id)!.Selection);
 
-        var delegateRes = await mcp.HandleJsonRpcLineAsync(
-            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delegate_task","arguments":{"parentThreadId":"parent-1","title":"Child Worker","task":"Implement feature","driver":"Codex","model":"gpt-6.2-sol"}}}""");
-        Assert.NotNull(delegateRes);
+            var history = engine.GetThread(id)!.Turns;
+            var sameInstance = ProviderHandoffPlanner.Plan(history, "codex-scope",
+                ProviderHandoffPlanner.FindCheckpoint(history, "codex-scope"));
+            Assert.Equal("native-codex-id", sameInstance.NativeSessionId);
+            Assert.Null(sameInstance.Context);
+            var differentInstance = ProviderHandoffPlanner.Plan(history, "claude-scope", null);
+            Assert.Equal("full_thread_summary", differentInstance.Strategy);
+            Assert.Contains("original question", differentInstance.Context);
 
-        using var doc = JsonDocument.Parse(delegateRes!);
-        var payloadText = doc.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
-        using var payload = JsonDocument.Parse(payloadText);
-        var taskId = payload.RootElement.GetProperty("taskId").GetString()!;
+            engine.AppendTurn(id, "new question", "new reply", other,
+                execution: new(other, modelA, differentInstance.Strategy, "claude-scope", "native-claude-id"));
+            engine.SwitchModel(id, modelB);
+        }
 
-        var cancelRes = await mcp.HandleJsonRpcLineAsync(
-            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"task_cancel\",\"arguments\":{\"taskId\":\"" + taskId + "\",\"reason\":\"User stopped\"}}}");
-        Assert.Contains("Cancelled", cancelRes);
-        Assert.NotNull(settledEvent);
-        Assert.Equal(DelegatedTaskState.Cancelled, settledEvent!.State);
+        using (var engine = new SqliteOrchestrationEngine(path))
+        {
+            var history = engine.GetThread(id)!.Turns;
+            var checkpoint = ProviderHandoffPlanner.FindCheckpoint(history, "codex-scope");
+            var handoff = ProviderHandoffPlanner.Plan(history, "codex-scope", checkpoint);
+            Assert.Equal("native-codex-id", handoff.NativeSessionId);
+            Assert.Equal("delta_since_target_last_seen", handoff.Strategy);
+            Assert.Contains("new question", handoff.Context);
+            Assert.DoesNotContain("original question", handoff.Context);
+            engine.AppendTurn(id, "interrupted request", "partial reply", modelB,
+                execution: new(modelB, other, handoff.Strategy, "codex-scope", Status: ThreadStatus.Interrupted));
+            Assert.Null(ProviderHandoffPlanner.FindCheckpoint(engine.GetThread(id)!.Turns, "codex-scope"));
+            Assert.Equal(ThreadStatus.Interrupted, engine.GetThread(id)!.Status);
+        }
+    }
+
+    [Fact]
+    public async Task RunningDelegationIsRecoveredAsInterruptedAfterHostRestart()
+    {
+        var path = Path.Combine(_tempDir, "delegation.db");
+        var (_, parentTemplate, selection) = CreateParent();
+        var hold = new TaskCompletionSource<DelegationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        string id;
+        using (var engine = new SqliteOrchestrationEngine(path))
+        {
+            var parent = engine.CreateThread(parentTemplate.ProjectId, parentTemplate.ProjectName, "Parent", selection);
+            using var coordinator = new DelegationCoordinator(engine, (_, _) => hold.Task);
+            var running = coordinator.Start(new(parent, "run", _tempDir, selection, "Work", "Child",
+                DelegationIsolation.Shared, parent.RuntimeMode, parent.InteractionMode));
+            id = running.TaskId;
+            Assert.NotNull(engine.GetThread(running.ChildThreadId!));
+        }
+
+        using (var engine = new SqliteOrchestrationEngine(path))
+        using (var recovered = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException("Should not restart automatically")))
+        {
+            var task = recovered.GetTask(id)!;
+            Assert.Equal(DelegatedTaskState.Interrupted, task.State);
+            Assert.Equal(ThreadStatus.Interrupted, engine.GetThread(task.ChildThreadId!)!.Status);
+            Assert.Contains(task.ParentThreadId, recovered.ParentsWithPendingResults());
+        }
+    }
+
+    [Fact]
+    public async Task CodexDriverResumesTheRecordedSessionAndProjectsNativeAgentEvents()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var executable = Path.Combine(_tempDir, "codex-test");
+        var capturedArgs = Path.Combine(_tempDir, "arguments");
+        await File.WriteAllTextAsync(executable, """
+            #!/bin/sh
+            printf '%s\n' "$@" > "$LIBERCODE_TEST_ARGUMENTS"
+            cat <<'FRAME'
+            {"type":"thread.started","thread_id":"test-native-session"}
+            {"type":"item.started","item":{"type":"collab_tool_call","tool":"spawn_agent","receiver_thread_ids":["agent-1"],"prompt":"Read project metadata"}}
+            {"type":"item.completed","item":{"type":"collab_tool_call","agents_states":{"agent-1":{"status":"completed","message":"Metadata read"}}}}
+            {"type":"item.completed","item":{"type":"agent_message","text":"Done"}}
+            {"type":"turn.completed"}
+            FRAME
+            """ + "\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var launch = new ProviderLaunch(executable, [], new Dictionary<string, string> { ["LIBERCODE_TEST_ARGUMENTS"] = capturedArgs });
+        var selection = new ModelSelection("codex", ProviderDriverKind.Codex, "switched-model", "high");
+        var request = new ProviderTurnRequest(_tempDir, "Continue", selection, RuntimeMode.Auto, InteractionMode.Default, launch,
+            ResumeSessionId: "test-native-session", Orchestrator: new("/path/to/bridge", ["--mcp-bridge", "test-pipe"]));
+
+        var events = new List<ProviderStreamEvent>();
+        await foreach (var item in new CodexCliDriver().ExecuteTurnAsync(request)) events.Add(item);
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity && evt.Text == "test-native-session");
+        Assert.Contains(events, evt => evt.Subagent is { Id: "agent-1", Status: ThreadStatus.Completed, Detail: "Metadata read" });
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+        var arguments = await File.ReadAllLinesAsync(capturedArgs);
+        Assert.Contains("mcp_servers.libercode.command=\"/path/to/bridge\"", arguments);
+        Assert.Contains("model_reasoning_effort=\"high\"", arguments);
+        Assert.Equal(["exec", "resume", "--json", "--model", "switched-model", "--", "test-native-session", "Continue"],
+            arguments.SkipWhile(item => item != "exec"));
     }
 
     [Fact]

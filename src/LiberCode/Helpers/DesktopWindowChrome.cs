@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Xml;
 using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 
 namespace LiberCode.Helpers;
 
@@ -16,6 +18,9 @@ internal enum CaptionButtonSide
 
 internal static class DesktopWindowChrome
 {
+    private const double CaptionSpaceFallback = 138;
+    private const int CaptionButtonBounds = 5; // DWMWA_CAPTION_BUTTON_BOUNDS
+    private const uint GetClientAreaAnimation = 0x1042; // SPI_GETCLIENTAREAANIMATION
     private static readonly Lazy<CaptionButtonSide> LinuxSide = new(() =>
         DetectLinuxButtonSide() ?? CaptionButtonSide.Right);
     private static bool _linuxChromeAttached;
@@ -23,6 +28,75 @@ internal static class DesktopWindowChrome
     public static CaptionButtonSide? LinuxButtonSide => OperatingSystem.IsLinux() ? LinuxSide.Value : null;
     public static bool ButtonsOnLeft => OperatingSystem.IsMacOS() || LinuxButtonSide == CaptionButtonSide.Left;
     public static double LeftCaptionInset => OperatingSystem.IsMacOS() ? 78 : (LinuxButtonSide == CaptionButtonSide.Left ? 105 : 0);
+
+    public static void AttachRightCaptionSpace(Window window, Control space)
+    {
+        space.Width = ButtonsOnLeft ? 0 : CaptionSpaceFallback;
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        void Refresh()
+        {
+            if (window.WindowState == WindowState.Minimized)
+                return;
+            if (window.WindowState == WindowState.FullScreen)
+            {
+                space.Width = 0;
+                return;
+            }
+
+            // DWM reports window-relative physical pixels. Convert the protected
+            // region to client DIPs, including the maximized window's hidden border.
+            var inset = CaptionSpaceFallback;
+            if (window.TryGetPlatformHandle() is not { Handle: var handle } || handle == IntPtr.Zero ||
+                DwmGetWindowAttribute(handle, CaptionButtonBounds, out var caption, 16) != 0 ||
+                caption.Right <= caption.Left || !GetWindowRect(handle, out var frame))
+            {
+                space.Width = inset;
+                return;
+            }
+            var clientRight = window.PointToScreen(new Point(window.ClientSize.Width, 0)).X;
+            var width = (clientRight - frame.Left - caption.Left) / window.RenderScaling;
+            if (width is >= 48 and <= 260)
+                inset = Math.Ceiling(width);
+            space.Width = inset;
+        }
+
+        window.Opened += (_, _) => Refresh();
+        window.Activated += (_, _) => Refresh();
+        window.Resized += (_, _) => Refresh();
+        window.ScalingChanged += (_, _) => Dispatcher.UIThread.Post(Refresh, DispatcherPriority.Loaded);
+        window.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == Window.WindowStateProperty)
+                Dispatcher.UIThread.Post(Refresh, DispatcherPriority.Loaded);
+        };
+    }
+
+    public static bool PrefersReducedMotion()
+    {
+        if (OperatingSystem.IsMacOS())
+            return MacAppearance.PrefersReducedMotion();
+        return OperatingSystem.IsWindows() &&
+            SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) && enabled == 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WinRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out WinRect value, int size);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr window, out WinRect value);
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
 
     internal static void AttachLinuxWindowChrome()
     {

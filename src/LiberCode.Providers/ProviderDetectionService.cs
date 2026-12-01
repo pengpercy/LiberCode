@@ -1,0 +1,314 @@
+using System.ComponentModel;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using LiberCode.Contracts;
+
+namespace LiberCode.Providers;
+
+public sealed partial class ProviderSetup
+{
+    private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
+
+    public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default)
+    {
+        var config = instance.Configuration ?? new();
+        ProviderLaunch? launch = null;
+        IReadOnlyList<ProviderAuthMethod>? authMethods = null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(18));
+        var ct = timeout.Token;
+        try
+        {
+            if (Validate(instance.Driver, config, secret) is not null)
+                return Result(ProviderHealth.Misconfigured);
+            if (instance.Driver == ProviderDriverKind.OpenCode && TryServerUri(config.ServerUrl, out var server))
+            {
+                var (state, models) = await ReadOpenCodeServerAsync(server!, secret, ct);
+                return Result(state, models);
+            }
+            if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
+            {
+                launch = CursorSdkLaunch("check");
+                if (launch is null) return Result(ProviderHealth.Missing);
+                var (state, models) = await ReadCursorSdkStatusAsync(CursorSdkKey(OwnedCredentialId(instance), secret), ct);
+                return Result(state, models);
+            }
+            launch = CreateLaunch(instance, secret, forTurn: false);
+            if (launch is null)
+                return Result(config.RemoteHost.Length > 0 ? ProviderHealth.RemoteUnavailable : ProviderHealth.Missing);
+            if (launch.Remote is not null)
+            {
+                var (resolved, remoteHealth) = await ResolveRemoteProviderAsync(launch, ct);
+                launch = resolved;
+                if (launch is null) return Result(remoteHealth);
+            }
+            if (instance.Driver is ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)
+            {
+                var acp = await DetectAcpAsync(instance.Driver, launch, ct);
+                authMethods = acp.Methods;
+                return Result(acp.Health, acp.Models);
+            }
+            var (health, inventory) = instance.Driver switch
+            {
+                ProviderDriverKind.Codex => await DetectCodexAsync(launch, ct),
+                ProviderDriverKind.Muse => await DetectMuseAsync(launch, ct),
+                ProviderDriverKind.Pi => await DetectPiAsync(launch with { Arguments = ParseArguments(config.LaunchArguments) }, ct),
+                _ => await DetectCliAsync(instance.Driver, launch, ct)
+            };
+            return Result(health, inventory);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Result(ProviderHealth.Unverified); }
+        catch (Exception ex) when (ex is Win32Exception or IOException or JsonException or HttpRequestException
+                                   or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            return Result(ProviderHealth.Unverified);
+        }
+
+        ProviderDetection Result(ProviderHealth status, IReadOnlyList<ModelDescriptor>? inventory = null)
+        {
+            var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut || launch is not null;
+            var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
+                ? (inventory ?? []).Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
+            var updated = instance with { IsAvailable = available, IsAuthenticated = status == ProviderHealth.Ready, Models = models };
+            return new(updated, status, launch?.Executable ?? "", authMethods);
+        }
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCodexAsync(ProviderLaunch launch, CancellationToken ct)
+    {
+        using var rpc = new RpcProcess(launch, ["app-server"], ct);
+        if (!await InitializeCodexAsync(rpc, ct)) return (ProviderHealth.Unverified, []);
+        var account = Field(await rpc.RequestAsync("\"method\":\"account/read\",\"params\":{}", false, ct), "result");
+        if (Field(account, "account").ValueKind == JsonValueKind.Null && Field(account, "requiresOpenaiAuth").ValueKind == JsonValueKind.True)
+            return (ProviderHealth.SignedOut, []);
+        if (account.ValueKind != JsonValueKind.Object)
+            return (ProviderHealth.Unverified, []);
+        var inventory = new List<ModelDescriptor>();
+        string cursor = "";
+        for (var page = 0; page < 10; page++)
+        {
+            var args = cursor.Length == 0 ? "{\"limit\":100}" : "{\"limit\":100,\"cursor\":" + Quote(cursor) + "}";
+            var result = Field(await rpc.RequestAsync("\"method\":\"model/list\",\"params\":" + args, false, ct), "result");
+            var data = Field(result, "data");
+            if (data.ValueKind != JsonValueKind.Array) break;
+            foreach (var item in data.EnumerateArray())
+            {
+                var id = Text(item, "model", "id");
+                if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) continue;
+                var efforts = StringArray(Field(item, "supportedReasoningEfforts"), value => Text(value, "reasoningEffort"));
+                var fast = Field(item, "additionalSpeedTiers") is { ValueKind: JsonValueKind.Array } tiers && tiers.GetArrayLength() > 0;
+                var modalities = StringArray(Field(item, "inputModalities"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
+                inventory.Add(Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
+                {
+                    EffortLevels = efforts, DefaultEffort = Text(item, "defaultReasoningEffort"), SupportsFastMode = fast,
+                    SupportsImageInput = modalities.Length > 0 ? modalities.Contains("image", StringComparer.OrdinalIgnoreCase) : null
+                });
+            }
+            var next = Text(result, "nextCursor");
+            if (next.Length == 0 || next == cursor) break;
+            cursor = next;
+        }
+        return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
+            ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectMuseAsync(ProviderLaunch launch, CancellationToken ct)
+    {
+        using var rpc = new RpcProcess(launch, ["serve", "--disable-shell", "--disable-write", "--no-session-log"], ct);
+        var initialized = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"libercode\",\"title\":\"LiberCode\",\"version\":\"1\"},\"capabilities\":{\"requestedCapabilities\":[]}}", false, ct);
+        if (Field(initialized, "result").ValueKind != JsonValueKind.Object) return (ProviderHealth.Unverified, []);
+        await rpc.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}", ct);
+        var result = Field(await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"model/list\",\"params\":{}", false, ct), "result");
+        var inventory = Models(Field(result, "models"), ProviderDriverKind.Muse, item => Text(item, "modelId"), "displayLabel");
+        // MSP can return a cached catalogue even when signed out.
+        return (inventory.Count > 0 ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Unverified, inventory);
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectPiAsync(ProviderLaunch launch, CancellationToken ct)
+    {
+        // The inventory call does not send a prompt or approve the current project.
+        using var rpc = new RpcProcess(launch, ["--mode", "rpc", "--no-session", "--no-approve"], ct);
+        var result = Field(await rpc.RequestAsync("\"type\":\"get_available_models\"", true, ct), "data");
+        var models = Models(Field(result, "models"), ProviderDriverKind.Pi, item =>
+        {
+            var id = Text(item, "id");
+            var provider = Text(item, "provider");
+            return id.Length > 0 && provider.Length > 0 ? $"{provider}/{id}" : "";
+        }, "name");
+        return (models.Count > 0 ? ProviderHealth.Ready : result.ValueKind == JsonValueKind.Object
+            ? ProviderHealth.SignedOut : ProviderHealth.Unverified, models);
+    }
+
+    private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, IReadOnlyList<ProviderAuthMethod> Methods)> DetectAcpAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct)
+    {
+        // Suppress opportunistic browser opening during background health checks.
+        if (!OperatingSystem.IsWindows())
+            launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
+        using var rpc = new RpcProcess(launch, [], ct);
+        var initialized = await InitializeAcpAsync(rpc, ct);
+        if (initialized.ValueKind != JsonValueKind.Object)
+            return (ProviderHealth.Unverified, [], []);
+        var methods = ReadAcpAuthMethods(initialized);
+        var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" + Quote(launch.Remote?.Directory ?? UserHome) + ",\"mcpServers\":[]}", false, ct);
+        var error = Field(response, "error");
+        if (Field(error, "code").ToString() == "-32000" || SignedOut().IsMatch(Text(error, "message")))
+            return (ProviderHealth.SignedOut, [], methods);
+        var session = Field(response, "result");
+        if (Text(session, "sessionId").Length == 0)
+            return (ProviderHealth.Unverified, [], methods);
+        var options = Field(session, "configOptions");
+        if (options.ValueKind == JsonValueKind.Array)
+        {
+            var modelOption = options.EnumerateArray().FirstOrDefault(option => Text(option, "category") == "model");
+            var fromOptions = Models(Field(modelOption, "options"), driver, item => Text(item, "value"), "name");
+            if (fromOptions.Count > 0)
+                return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready, fromOptions, methods);
+        }
+        var inventory = Models(Field(Field(session, "models"), "availableModels"), driver, item => Text(item, "modelId"), "name");
+        return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready, inventory, methods);
+    }
+
+    private static async Task<JsonElement> InitializeAcpAsync(RpcProcess rpc, CancellationToken ct) =>
+        Field(await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"auth\":{\"terminal\":true}}}", false, ct), "result");
+
+    private static IReadOnlyList<ProviderAuthMethod> ReadAcpAuthMethods(JsonElement initialized)
+    {
+        var methods = Field(initialized, "authMethods");
+        if (methods.ValueKind != JsonValueKind.Array) return [];
+        return methods.EnumerateArray().Take(20).Select(method => new ProviderAuthMethod(
+            Text(method, "id"), Text(method, "name", "id"), Text(method, "type"),
+            StringArray(Field(method, "args"), item => item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : ""),
+            StringArray(Field(method, "vars"), item => Text(item, "name"))))
+            .Where(method => method.Id.Length > 0).ToArray();
+    }
+
+    public async Task<bool> AuthenticateAcpAsync(ProviderLaunch launch, ProviderAuthMethod method, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(4));
+        var ct = timeout.Token;
+        using var rpc = new RpcProcess(launch, [], ct);
+        if ((await InitializeAcpAsync(rpc, ct)).ValueKind != JsonValueKind.Object) return false;
+        var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"authenticate\",\"params\":{\"methodId\":" + Quote(method.Id) + "}", false, ct);
+        return Field(response, "result").ValueKind == JsonValueKind.Object;
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCliAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct)
+    {
+        var args = driver switch
+        {
+            ProviderDriverKind.Claude => new[] { "auth", "status" },
+            ProviderDriverKind.Cursor => ["status"],
+            ProviderDriverKind.Grok => ["models"],
+            ProviderDriverKind.Kiro => ["whoami", "--format", "json"],
+            ProviderDriverKind.Fx => ["status", "--json"],
+            ProviderDriverKind.OpenCode => ["auth", "list"],
+            _ => ["--version"]
+        };
+        var result = await RunAsync(launch, args, ct);
+        var text = result.Output + "\n" + result.Error;
+        var json = Json(result.Output.Trim());
+        if (SignedOut().IsMatch(text))
+            return (ProviderHealth.SignedOut, []);
+        switch (driver)
+        {
+            case ProviderDriverKind.Claude:
+                var loggedIn = Field(json, "loggedIn").ValueKind;
+                if (loggedIn == JsonValueKind.False) return (ProviderHealth.SignedOut, []);
+                if (loggedIn != JsonValueKind.True || result.ExitCode != 0) return (ProviderHealth.Unverified, []);
+                return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, ct));
+            case ProviderDriverKind.Kiro:
+                var account = Field(Json(result.Output.TrimStart().Split('\n')[0]), "account");
+                if (account.ValueKind == JsonValueKind.Null) return (ProviderHealth.SignedOut, []);
+                if (result.ExitCode != 0 || account.ValueKind != JsonValueKind.Object) return (ProviderHealth.Unverified, []);
+                var listing = await RunAsync(launch, ["chat", "--list-models", "--format", "json"], ct);
+                return (ProviderHealth.Ready, Models(Field(Json(listing.Output), "models"), driver, item => Text(item, "model_id"), "model_name"));
+            case ProviderDriverKind.Fx:
+                var auth = Text(json, "auth");
+                var defaultModel = Text(json, "model");
+                return (auth == "missing" ? ProviderHealth.SignedOut : auth.Length > 0 ? ProviderHealth.Ready : ProviderHealth.Unverified,
+                    defaultModel.Length > 0 ? [Model(driver, defaultModel, null)] : []);
+            case ProviderDriverKind.Grok:
+                var lines = string.Join('\n', text.Split('\n').Select(line => line.TrimStart())
+                    .Where(line => line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal))
+                    .Select(line => line[2..]));
+                var models = ParseModelLines(lines, driver, id => id.Length > 0);
+                var signedIn = text.Contains("you are logged in", StringComparison.OrdinalIgnoreCase)
+                    || launch.Environment.ContainsKey("XAI_API_KEY") || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("XAI_API_KEY"));
+                return (result.ExitCode == 0 && signedIn ? ProviderHealth.Ready : ProviderHealth.Unverified, models);
+            case ProviderDriverKind.OpenCode:
+                if (text.Contains("0 credentials", StringComparison.OrdinalIgnoreCase)) return (ProviderHealth.SignedOut, []);
+                if (result.ExitCode != 0) return (ProviderHealth.Unverified, []);
+                var list = await RunAsync(launch, ["models"], ct);
+                var openCodeModels = ParseModelLines(list.Output, driver, id => id.Count(ch => ch == '/') == 1);
+                return (list.ExitCode == 0 && openCodeModels.Count > 0 ? ProviderHealth.Ready : ProviderHealth.Unverified, openCodeModels);
+            case ProviderDriverKind.Cursor:
+                return (result.ExitCode == 0 && Regex.IsMatch(text, @"(?i)\b(logged in|signed in|authenticated)\b") ? ProviderHealth.Ready : ProviderHealth.Unverified,
+                    [Model(driver, "auto", "Auto")]);
+            default:
+                return (ProviderHealth.Unverified, []);
+        }
+    }
+
+    private static async Task<IReadOnlyList<ModelDescriptor>> ReadClaudeModelsAsync(ProviderLaunch launch, CancellationToken ct)
+    {
+        // Initialize Claude's control stream, with no prompt and no project MCP servers.
+        string[] args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--setting-sources", "user", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}"];
+        using var defaults = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        defaults.CancelAfter(TimeSpan.FromSeconds(7));
+        var token = defaults.Token;
+        try
+        {
+            using var rpc = new RpcProcess(launch, args, token);
+            await rpc.SendAsync("{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}", token);
+            while (await rpc.ReadLineAsync(token) is { } line)
+            {
+                var response = Field(Json(line), "response");
+                if (Text(response, "request_id") != "models") continue;
+                var catalog = Models(Field(Field(response, "response"), "models"), ProviderDriverKind.Claude,
+                    item => Text(item, "value"), "displayName");
+                if (catalog.Count > 0) return catalog;
+                break;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return [Model(ProviderDriverKind.Claude, "default", "Claude default")];
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(url.AbsoluteUri.TrimEnd('/') + "/provider"));
+        if (password.Length > 0)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:" + password)));
+        using var response = await OpenCodeClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+        if (!response.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        var connected = StringArray(Field(json.RootElement, "connected"), item => item.GetString() ?? "").ToHashSet(StringComparer.Ordinal);
+        if (connected.Count == 0) return (ProviderHealth.SignedOut, []);
+        var inventory = new List<ModelDescriptor>();
+        if (Field(json.RootElement, "all") is { ValueKind: JsonValueKind.Array } providers)
+            foreach (var provider in providers.EnumerateArray())
+            {
+                var name = Text(provider, "id");
+                if (!connected.Contains(name) || Field(provider, "models") is not { ValueKind: JsonValueKind.Object } models) continue;
+                inventory.AddRange(models.EnumerateObject().Select(model => Model(ProviderDriverKind.OpenCode, $"{name}/{model.Name}", Text(model.Value, "name"))));
+            }
+        return (ProviderHealth.Ready, inventory);
+    }
+
+    private static IReadOnlyList<ModelDescriptor> ParseModelLines(string output, ProviderDriverKind driver, Func<string, bool> predicate) =>
+        output.Split('\n').Select(line => line.Trim().Split([' ', '\t'], 2)[0])
+            .Where(id => predicate(id) && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or '/' or ':'))
+            .Distinct(StringComparer.Ordinal).Select(id => Model(driver, id, null)).ToArray();
+
+    private static string[] StringArray(JsonElement array, Func<JsonElement, string> value) =>
+        array.ValueKind == JsonValueKind.Array ? array.EnumerateArray().Select(value).Where(item => item.Length > 0).ToArray() : [];
+
+    private static string Quote(string value) => JsonSerializer.Serialize(value, LiberCodeJsonContext.Default.String);
+}

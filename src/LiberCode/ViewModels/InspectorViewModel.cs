@@ -108,8 +108,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _terminalCommandInput = "";
 
-    public IReadOnlyList<InlineFileReference> InspectorFiles => !IsStaticPreview ? _liveFiles : ActiveTurns.SelectMany(turn => turn.Record.ReferencedFiles)
-        .DistinctBy(file => file.FullPath).ToArray();
+    public IReadOnlyList<InlineFileReference> InspectorFiles => !IsStaticPreview ? _liveFiles :
+        (ActiveThread?.Turns.Take(_historyStart) ?? []).Concat(ActiveTurns.Select(turn => turn.Record))
+        .SelectMany(turn => turn.ReferencedFiles).DistinctBy(file => file.FullPath).ToArray();
     public IReadOnlyList<InspectorFolder> InspectorFolders => InspectorFiles
         .GroupBy(file => Path.GetDirectoryName(file.FullPath) ?? "")
         .Select(group => new InspectorFolder(IsStaticPreview ? FolderLabel(group.Key) : Path.GetRelativePath(InspectorWorkingDirectory, group.Key), group.ToArray())).ToArray();
@@ -218,12 +219,9 @@ public sealed partial class MainWindowViewModel
         get
         {
             var project = Projects.FirstOrDefault(item => item.Id == ActiveThread?.ProjectId);
-            if (project is not null)
-            {
-                var (_, _, _, location) = project;
-                if (Path.IsPathFullyQualified(location))
-                    return location;
-            }
+            var location = project?.Location;
+            if (location is not null && Path.IsPathFullyQualified(location))
+                return location;
 
             return Environment.CurrentDirectory;
         }
@@ -474,11 +472,22 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    [ObservableProperty]
+    private string _sideMessageFeedback = "";
+
     [RelayCommand]
     private void SendSideReply()
     {
+        if (IsViewingNativeAgent) return;
         if (SideThread is { } thread && !string.IsNullOrWhiteSpace(SideReply))
         {
+            if (!IsStaticPreview && ActiveThread is { } source && source.ThreadId != thread.ThreadId)
+            {
+                var feedback = SendToConversation(source, thread, SideReply.Trim());
+                SideMessageFeedback = feedback ?? "";
+                if (feedback is null) SideReply = "";
+                return;
+            }
             if (!_sideRepliesByThread.TryGetValue(thread.ThreadId, out var replies))
                 _sideRepliesByThread.Add(thread.ThreadId, replies = []);
             replies.Add(SideReply.Trim());
@@ -499,9 +508,11 @@ public sealed partial class MainWindowViewModel
         {
             ActiveInspectorFile = null;
             OpenFiles.Clear();
+            ClearViewedAgent();
             SideThread = null;
             SideReplies.Clear();
             SideReply = "";
+            SideMessageFeedback = "";
             if (IsSideThreadTab && ActiveThread is { } thread)
                 SelectSideThread(thread);
         }

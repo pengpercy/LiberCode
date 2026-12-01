@@ -1,10 +1,7 @@
 using Avalonia;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
-using LiberCode.Core.Orchestration;
-using LiberCode.Core.Persistence;
 using LiberCode.Helpers;
-using LiberCode.Providers;
 
 namespace LiberCode;
 
@@ -13,16 +10,19 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args.Contains("--mcp-bridge", StringComparer.OrdinalIgnoreCase))
+        var bridge = Array.IndexOf(args, "--mcp-bridge");
+        if (bridge >= 0)
         {
-            var dbPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".libercode",
-                "libercode.db");
-            using var engine = new SqliteOrchestrationEngine(dbPath);
-            var delegations = new DelegationCoordinator(engine);
-            var mcp = new OrchestratorMcpServer(engine, delegations, BuiltInProviderCatalog.GetDefaultInstances);
-            mcp.ServeStdioAsync(Console.In, Console.Out).GetAwaiter().GetResult();
+            try
+            {
+                if (bridge + 1 >= args.Length) throw new ArgumentException("An active LiberCode run is required.");
+                OrchestratorPipe.ForwardAsync(args[bridge + 1], Console.OpenStandardInput(), Console.OpenStandardOutput()).GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or ArgumentException)
+            {
+                Console.Error.WriteLine(ex.Message);
+                Environment.ExitCode = 1;
+            }
             return;
         }
 
@@ -30,13 +30,16 @@ sealed class Program
         if (!singleInstance.IsPrimaryInstance)
             return;
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
+        BuildAvaloniaApp(preview).StartWithClassicDesktopLifetime(args);
     }
 
-    public static AppBuilder BuildAvaloniaApp()
+    public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(false);
+
+    private static AppBuilder BuildAvaloniaApp(bool preview)
     {
         var windowsOptions = OperatingSystem.IsWindows() ? new Win32PlatformOptions() : null;
-        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions })
+        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions, IsPreview = preview })
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace()

@@ -1,213 +1,230 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.MessagesTimeline" x:DataType="vm:MainWindowViewModel">
-    <Grid ColumnDefinitions="28,*">
-        <ScrollViewer VerticalAlignment="Center" Margin="3,20,0,20" VerticalScrollBarVisibility="Hidden">
-            <ItemsControl ItemsSource="{Binding ActiveTurns}" AutomationProperties.Name="会话时间轴导航">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ChatTurnViewModel">
-                        <Button Classes="ghost" Width="24" Height="13" Padding="0" HorizontalContentAlignment="Left"
-                                Click="JumpToTurn" AutomationProperties.Name="{Binding Record.UserMessage}" ToolTip.Placement="Right"
-                                ToolTip.ShowDelay="100">
-                            <ToolTip.Tip>
-                                <StackPanel Width="286" Spacing="5" Margin="10,9">
-                                    <TextBlock Classes="section" Text="{Binding Record.Timestamp}" />
-                                    <TextBlock Text="{Binding Record.UserMessage}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="3" />
-                                    <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </ToolTip.Tip>
-                            <Border Width="13" Height="2" CornerRadius="1" Margin="3,0,0,0"
-                                    Background="{DynamicResource SecondaryTextBrush}" />
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
-        <ScrollViewer Grid.Column="1" x:Name="MessageScroll" Padding="12,26,26,40" ScrollChanged="OnScrollChanged"
-                      VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
-            <StackPanel MaxWidth="746" HorizontalAlignment="Stretch" Spacing="16">
-                <StackPanel Spacing="3" Margin="0,0,0,2">
-                    <TextBlock Text="{Binding ConversationTitle}" FontSize="19" FontWeight="SemiBold" />
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsActiveThreadRunning}" />
-                        <TextBlock Classes="muted" Text="{Binding ActiveThread?.DeviceLabel, TargetNullValue=local}" />
+    <UserControl.Styles>
+        <Style Selector="StackPanel.assistantActions">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.2" /></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.assistantResponse:pointerover StackPanel.assistantActions,
+                         Border.assistantResponse:focus-within StackPanel.assistantActions">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metaAction">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.activeSearchMatch">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="37,*">
+        <Border Grid.Column="1" IsVisible="{Binding IsThreadFindOpen}" Classes="popup"
+                Width="344" MaxWidth="344" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Margin="6,12,12,4" Padding="8,4" CornerRadius="8" ZIndex="20">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                <TextBox x:Name="ThreadFindField" Classes="flat" MinHeight="25" MaxLength="200" FontSize="12"
+                         Text="{Binding ThreadFindQuery, Mode=TwoWay}" VerticalContentAlignment="Center"
+                         PlaceholderText="{local:UiString '在会话中查找'}" AutomationProperties.Name="{local:UiString '在会话中查找'}" />
+                <TextBlock Grid.Column="1" Text="{Binding ThreadFindCount}" Classes="muted mono" FontSize="11"
+                           MinWidth="36" TextAlignment="Center" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="ghost tool" Width="24" Height="24" Click="PreviousSearchMatch"
+                        IsEnabled="{Binding HasThreadFindMatches}" AutomationProperties.Name="{local:UiString '上一处匹配'}">
+                    <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
+                </Button>
+                <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24" Click="NextSearchMatch"
+                        IsEnabled="{Binding HasThreadFindMatches}" AutomationProperties.Name="{local:UiString '下一处匹配'}">
+                    <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+                </Button>
+                <Button Grid.Column="4" Classes="ghost tool" Width="24" Height="24" Command="{Binding CloseThreadFindCommand}"
+                        AutomationProperties.Name="{local:UiString '关闭'}">
+                    <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                </Button>
+            </Grid>
+        </Border>
+        <Grid x:Name="MinimapArea" Grid.Row="1" VerticalAlignment="Center" Margin="8,0,0,0" RowDefinitions="Auto,Auto,Auto"
+              IsVisible="False" Background="Transparent" PointerWheelChanged="ForwardMinimapWheel">
+            <Grid.Styles>
+                <Style Selector="Button.turnStep">
+                    <Setter Property="Opacity" Value="0" />
+                </Style>
+                <Style Selector="Grid:pointerover > Button.turnStep, Button.turnStep:focus-visible">
+                    <Setter Property="Opacity" Value="1" />
+                </Style>
+            </Grid.Styles>
+            <Button x:Name="MinimapPrevious" Classes="ghost tool turnStep" Width="22" Height="22" Padding="0"
+                    Margin="0,0,0,5" Click="PreviousMinimapTurn" AutomationProperties.Name="{local:UiString '上一轮'}"
+                    ToolTip.Tip="{local:UiString '上一轮'}">
+                <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
+            </Button>
+            <local:TimelineMinimapRail x:Name="Minimap" Grid.Row="1" Focusable="True" MarkBrush="{DynamicResource TertiaryTextBrush}"
+                                       ToolTip.Placement="Right" ToolTip.ShowDelay="160"
+                                       AutomationProperties.Name="{local:UiString '会话时间轴导航'}">
+                <ToolTip.Tip>
+                    <StackPanel x:DataType="vm:ChatTurnViewModel" DataContext="{Binding #Minimap.PreviewTurn}"
+                                Width="286" Spacing="5" Margin="10,9">
+                        <TextBlock Text="{Binding MinimapPrompt}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" MaxLines="3" />
                     </StackPanel>
-                </StackPanel>
-                <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}">
+                </ToolTip.Tip>
+            </local:TimelineMinimapRail>
+            <Button x:Name="MinimapNext" Grid.Row="2" Classes="ghost tool turnStep" Width="22" Height="22" Padding="0"
+                    Margin="0,5,0,0" Click="NextMinimapTurn" AutomationProperties.Name="{local:UiString '下一轮'}"
+                    ToolTip.Tip="{local:UiString '下一轮'}">
+                <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+            </Button>
+        </Grid>
+        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*">
+            <TextBlock Text="{local:UiString '今天'}" Classes="muted" HorizontalAlignment="Center" FontSize="11"
+                       Margin="12,4,26,0" IsVisible="{Binding !IsImportedPreview}" />
+            <ScrollViewer Grid.Row="1" x:Name="MessageScroll" Padding="12,20,26,40" ScrollChanged="OnScrollChanged"
+                          VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
+                <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.6" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChatTurnViewModel">
-                            <StackPanel Spacing="9" Margin="0,0,0,16">
-                                <Border HorizontalAlignment="Right" MaxWidth="530" MinWidth="248" Padding="12,9"
-                                        CornerRadius="{StaticResource CardRadius}" Background="{DynamicResource SubtleSurfaceBrush}">
-                                    <SelectableTextBlock Text="{Binding Record.UserMessage}" FontSize="13" TextWrapping="Wrap" />
-                                </Border>
-                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,5,0,0">
-                                    <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource SelectedRowBrush}">
-                                        <Path Classes="icon accent" Data="{StaticResource CodeIcon}" Width="13" Height="13" />
-                                    </Border>
-                                    <TextBlock Text="{Binding Record.ProviderLabel}" FontWeight="SemiBold" FontSize="12" />
-                                    <TextBlock Classes="muted" Text="{Binding Record.Timestamp}" Margin="10,0,0,0" />
-                                    <TextBlock Classes="muted" Text="{Binding Record.ModelLabel}" />
-                                </StackPanel>
-
-                                <StackPanel IsVisible="{Binding HasActivities}" Spacing="4">
-                                    <Button Classes="ghost row" Padding="0,3" Command="{Binding ToggleWorkCommand}">
-                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="9">
-                                            <TextBlock Text="{Binding Record.WorkedDurationLabel}" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                            <Panel Grid.Column="1">
-                                                <Path Classes="icon" Data="{StaticResource ChevronIcon}" Width="10" Height="10" IsVisible="{Binding !IsWorkExpanded}" />
-                                                <Path Classes="icon" Data="{StaticResource DownIcon}" Width="10" Height="10" IsVisible="{Binding IsWorkExpanded}" />
-                                            </Panel>
-                                            <TextBlock Grid.Column="3" Classes="muted mono" Text="{Binding Record.Timestamp}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Border IsVisible="{Binding IsWorkExpanded}" BorderBrush="{DynamicResource BorderHairlineBrush}"
-                                            BorderThickness="1,0,0,0" Margin="6,0,0,2" Padding="9,0,0,1">
-                                        <StackPanel Spacing="4">
-                                            <Button Classes="ghost row" Command="{Binding ToggleActivitySummaryCommand}">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <Panel>
-                                                        <Path Classes="icon" Data="{StaticResource ChevronIcon}" Width="10" Height="10" IsVisible="{Binding !IsActivitySummaryExpanded}" />
-                                                        <Path Classes="icon" Data="{StaticResource DownIcon}" Width="10" Height="10" IsVisible="{Binding IsActivitySummaryExpanded}" />
-                                                    </Panel>
-                                                    <TextBlock Classes="muted" Text="{Binding ActivitySummary}" />
-                                                </StackPanel>
+                            <StackPanel>
+                                <Button x:Name="LoadEarlier" Classes="ghost" IsVisible="{Binding ShowEarlierHistory}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,10"
+                                        Click="LoadEarlierTurns" AutomationProperties.Name="{local:UiString '加载更早的轮次'}">
+                                    <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+                                        <Border Height="1" Background="{DynamicResource DetailsBorderBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{local:UiString '加载更早的轮次'}" Classes="muted" FontSize="12" />
+                                        <Border Grid.Column="2" Height="1" Background="{DynamicResource DetailsBorderBrush}" />
+                                    </Grid>
+                                </Button>
+                                <StackPanel x:Name="TurnContent" Classes="turn" Spacing="10" Margin="0,0,0,14">
+                                    <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
+                                               Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                                    <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"
+                                               Classes="muted" FontSize="11" HorizontalAlignment="Center" />
+                                    <Border x:Name="SearchUserMessage" Classes.activeSearchMatch="{Binding IsUserSearchMatch}"
+                                            IsVisible="{Binding HasUserBubble}" HorizontalAlignment="Right" MaxWidth="486" MinWidth="248" Padding="15,10"
+                                            CornerRadius="12" Background="{DynamicResource SubtleSurfaceBrush}">
+                                        <StackPanel Spacing="7">
+                                            <Button IsVisible="{Binding !!ReplyTo}" Classes="ghost row" Padding="0,1"
+                                                    Click="OpenSentReplySource" ToolTip.Tip="{local:UiString '查看被回复的消息'}">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                    <local:SymbolIcon Classes="icon xs" IconKey="ReplyMessageIcon" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ReplyTo?.Excerpt}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
                                             </Button>
-                                            <ItemsControl ItemsSource="{Binding Activities}" IsVisible="{Binding IsActivitySummaryExpanded}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:TurnActivityViewModel">
-                                                        <StackPanel Spacing="4" Margin="0,0,0,3">
-                                                            <Button Classes="ghost row" AutomationProperties.Name="{Binding AccessibleTitle}"
-                                                                    Background="{DynamicResource SubtleSurfaceBrush}" Command="{Binding ToggleExpandCommand}">
-                                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="7">
-                                                                    <Panel>
-                                                                        <Path Classes="icon" Data="{StaticResource ChevronIcon}" Width="9" Height="9" IsVisible="{Binding !IsExpanded}" />
-                                                                        <Path Classes="icon" Data="{StaticResource DownIcon}" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
-                                                                    </Panel>
-                                                                    <Panel Grid.Column="1" Width="15">
-                                                                        <Path Classes="icon accent" Data="{StaticResource SearchIcon}" Width="12" IsVisible="{Binding IsRead}" />
-                                                                        <Path Classes="icon" Data="{StaticResource TerminalIcon}" Width="13" IsVisible="{Binding IsCommand}" />
-                                                                        <Path Classes="icon" Stroke="{DynamicResource PurpleBrush}" Data="{StaticResource ChatIcon}" Width="12" IsVisible="{Binding IsReasoning}" />
-                                                                        <Path Classes="icon accent" Data="{StaticResource PenIcon}" Width="12" IsVisible="{Binding IsEdit}" />
-                                                                    </Panel>
-                                                                    <TextBlock Grid.Column="2" Text="{Binding Item.Title}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                                                                    <Border Grid.Column="3" CornerRadius="3" Padding="4,1" IsVisible="{Binding HasDiff}"
-                                                                            Background="{DynamicResource SuccessSurfaceBrush}">
-                                                                        <TextBlock Text="{Binding Added}" Classes="mono" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
-                                                                    </Border>
-                                                                    <Border Grid.Column="4" CornerRadius="3" Padding="4,1" IsVisible="{Binding HasDiff}"
-                                                                            Background="{DynamicResource DangerSurfaceBrush}">
-                                                                        <TextBlock Text="{Binding Removed}" Classes="mono" FontSize="10" Foreground="{DynamicResource DangerBrush}" />
-                                                                    </Border>
-                                                                    <TextBlock Grid.Column="5" Classes="muted mono" Text="{Binding Item.Timestamp}" FontSize="10" />
-                                                                </Grid>
-                                                            </Button>
-                                                            <Border Classes="card" CornerRadius="{StaticResource ControlRadius}" Padding="10,7"
-                                                                    Margin="14,0,0,2" IsVisible="{Binding IsExpanded}">
-                                                                <StackPanel Spacing="6">
-                                                                    <TextBlock Classes="section" Text="思考摘要" IsVisible="{Binding IsReasoning}"
-                                                                               Foreground="{DynamicResource PurpleBrush}" />
-                                                                    <TextBlock Classes="mono" Text="{Binding Item.Title}" IsVisible="{Binding IsCommand}"
-                                                                               FontSize="11" TextWrapping="Wrap" />
-                                                                    <TextBlock Classes="muted mono" Text="{Binding File?.FullPath}" IsVisible="{Binding HasFile}" TextWrapping="Wrap" />
-                                                                    <TextBlock Text="{Binding Item.Detail}" FontSize="12" TextWrapping="Wrap" />
-                                                                    <Button Classes="soft" Content="打开差异" HorizontalAlignment="Right" IsVisible="{Binding HasFile}"
-                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
-                                                                            CommandParameter="{Binding File}" />
-                                                                    <StackPanel IsVisible="{Binding HasCommandOutput}" Spacing="4">
-                                                                        <Button Classes="ghost row" Command="{Binding ToggleOutputCommand}">
-                                                                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                                                                <Panel>
-                                                                                    <Path Classes="icon" Data="{StaticResource ChevronIcon}" Width="9" Height="9" IsVisible="{Binding !IsOutputExpanded}" />
-                                                                                    <Path Classes="icon" Data="{StaticResource DownIcon}" Width="9" Height="9" IsVisible="{Binding IsOutputExpanded}" />
-                                                                                </Panel>
-                                                                                <TextBlock Classes="muted" Text="终端输出" />
-                                                                            </StackPanel>
-                                                                        </Button>
-                                                                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="{StaticResource ControlRadius}"
-                                                                                Padding="8,6" IsVisible="{Binding IsOutputExpanded}">
-                                                                            <SelectableTextBlock Classes="mono" Text="{Binding Item.CommandOutput}" TextWrapping="Wrap" FontSize="11" />
-                                                                        </Border>
-                                                                    </StackPanel>
-                                                                </StackPanel>
-                                                            </Border>
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
+                                            <Button IsVisible="{Binding HasThreadSender}" Classes="ghost" Padding="0,1"
+                                                    Click="OpenMessageSender" ToolTip.Tip="{local:UiString '在侧聊中打开'}">
+                                                <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
+                                                           TextWrapping="Wrap" />
+                                            </Button>
+                                            <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
+                                                    <Button Classes="soft" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
+                                                            AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}">
+                                                        <Grid>
+                                                            <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}" Width="112" Height="82" Stretch="Uniform" />
+                                                            <StackPanel IsVisible="{Binding !Preview}" Orientation="Horizontal" Spacing="5" Margin="3,1">
+                                                                <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
+                                                                <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding !!UserMessage}"
+                                                                   IsExpanded="{Binding IsUserMessageExpanded}">
+                                                <local:FindTextBlock Text="{Binding UserMessage}"
+                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
+                                                                     FontSize="13" LineHeight="19" TextWrapping="Wrap" />
+                                            </local:UserMessageFold>
+                                            <ToggleButton Classes="ghost quietToggle" Padding="6,2" HorizontalAlignment="Right"
+                                                          IsVisible="{Binding #UserMessageFold.CanCollapse}"
+                                                          IsChecked="{Binding IsUserMessageExpanded, Mode=TwoWay}">
+                                                <Panel>
+                                                    <TextBlock Text="{local:UiString '显示完整消息'}" IsVisible="{Binding !IsUserMessageExpanded}" FontSize="11" />
+                                                    <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageExpanded}" FontSize="11" />
+                                                </Panel>
+                                            </ToggleButton>
                                         </StackPanel>
                                     </Border>
-                                </StackPanel>
-                                <local:MarkdownBody Turn="{Binding}" />
-
-                                <StackPanel IsVisible="{Binding ShowExampleCards}" Spacing="9" Margin="0,7,0,0">
-                                    <Border Classes="card" Background="{DynamicResource SubtleSurfaceBrush}" Padding="{StaticResource CardPadding}">
-                                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="7">
-                                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                                <Path Classes="icon accent" Data="{StaticResource ListIcon}" />
-                                                <TextBlock Text="Proposed plan" FontWeight="SemiBold" />
-                                            </StackPanel>
-                                            <Border Grid.Column="1" Background="{DynamicResource SelectedRowBrush}" CornerRadius="5" Padding="8,2">
-                                                <TextBlock Text="{Binding PlanStatus}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                                    <TextBlock Text="{Binding Record.Timestamp}" Classes="muted mono" FontSize="10"
+                                               HorizontalAlignment="Right" />
+                                    <ItemsControl ItemsSource="{Binding TimelineNotices}" IsVisible="{Binding HasTimelineNotices}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TimelineNotice">
+                                                <StackPanel HorizontalAlignment="Center" Spacing="3" Margin="0,0,0,5">
+                                                    <TextBlock Text="{Binding Label}" Classes="muted" FontSize="11" FontWeight="Medium"
+                                                               HorizontalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Detail}" IsVisible="{Binding !!Detail}" FontSize="11"
+                                                               Classes="muted" TextWrapping="Wrap" MaxLines="2" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding HistoricalAgents}" IsVisible="{Binding HasHistoricalAgents}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:AgentRunRow">
+                                                <Button Classes="ghost row" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                        Padding="8,5" Click="OpenHistoricalAgent" ToolTip.Tip="{local:UiString '在侧聊中打开'}">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                        <local:SymbolIcon Classes="icon" IconKey="BotIcon" Width="13" Height="13" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Task.Title}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Classes="muted" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <views:TurnWorkLogView />
+                                    <local:FindTextBlock x:Name="StreamingAssistantMessage" Text="{Binding StreamingText}" IsVisible="{Binding IsLive}" FontSize="14" LineHeight="21"
+                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
+                                                         TextWrapping="Wrap" />
+                                    <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
+                                    <Border Classes="assistantResponse" Background="Transparent" IsVisible="{Binding HasFinalReply}">
+                                        <StackPanel Spacing="6">
+                                            <Border x:Name="SearchAssistantMessage" CornerRadius="5"
+                                                    Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
+                                                <local:MarkdownBody Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
+                                                                    FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}" />
                                             </Border>
-                                            <StackPanel Grid.Row="1" Spacing="5" Margin="2,0,12,0">
-                                                <TextBlock Text="✓  在同一个事务中写入记录和快照。" TextWrapping="Wrap" Classes="muted" />
-                                                <TextBlock Text="›  添加取消与重试的回归测试。" TextWrapping="Wrap" Classes="muted" />
+                                            <StackPanel Classes="assistantActions" Orientation="Horizontal" Spacing="5">
+                                                <Button Classes="ghost tool metaAction" Click="CopyResponse" ToolTip.Tip="{local:UiString '复制消息'}"
+                                                        AutomationProperties.Name="{local:UiString '复制消息'}">
+                                                    <local:SymbolIcon Classes="icon" IconKey="CopyMessageIcon" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Classes="ghost tool metaAction" Click="ForkResponse" IsVisible="{Binding CanForkResponse}"
+                                                        ToolTip.Tip="{local:UiString '从这条消息分叉'}" AutomationProperties.Name="{local:UiString '从这条消息分叉'}">
+                                                    <local:SymbolIcon Classes="icon" IconKey="ForkMessageIcon" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Classes="ghost tool metaAction" Click="ReplyToResponse" ToolTip.Tip="{local:UiString '回复这条消息'}"
+                                                        AutomationProperties.Name="{local:UiString '回复这条消息'}">
+                                                    <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="14" Height="14" />
+                                                </Button>
+                                                <TextBlock Classes="muted" Text="{Binding AssistantTimestamp}" ToolTip.Tip="{Binding AssistantTimestampTooltip}"
+                                                           FontSize="11" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <Button Grid.Row="1" Grid.Column="1" Classes="primary" Content="接受计划"
-                                                    IsEnabled="{Binding CanApprovePlan}" Command="{Binding ApprovePlanCommand}" VerticalAlignment="Bottom" />
-                                        </Grid>
+                                        </StackPanel>
                                     </Border>
-                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="9">
-                                        <Border Classes="card">
-                                            <StackPanel Spacing="6">
-                                                <Border Padding="10,6" Background="{DynamicResource WarningSurfaceBrush}" CornerRadius="9,9,0,0">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <Path Classes="icon" Stroke="{DynamicResource WarningBrush}" Data="{StaticResource ShieldIcon}" />
-                                                        <TextBlock Text="{Binding ApprovalStatus}" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" FontSize="12" />
-                                                    </StackPanel>
-                                                </Border>
-                                                <StackPanel Spacing="7" Margin="10,3,10,9">
-                                                    <TextBlock Text="在本地测试库运行迁移？" FontWeight="Medium" TextWrapping="Wrap" FontSize="12" />
-                                                    <TextBlock Classes="mono muted" Text="dotnet run -- migrate --db test.sqlite" TextWrapping="Wrap" />
-                                                    <WrapPanel HorizontalAlignment="Right">
-                                                        <Button Classes="soft" Content="拒绝" Command="{Binding ResolveApprovalCommand}" CommandParameter="已拒绝"
-                                                                IsEnabled="{Binding CanResolveApproval}" Margin="0,0,4,0"/>
-                                                        <Button Classes="primary" Content="允许一次" Command="{Binding ResolveApprovalCommand}"
-                                                                CommandParameter="已允许一次" IsEnabled="{Binding CanResolveApproval}" />
-                                                    </WrapPanel>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Grid.Column="1" Classes="card" Padding="10,7">
-                                            <StackPanel Spacing="7">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <Path Classes="icon" Stroke="{DynamicResource PurpleBrush}" Data="{StaticResource LockIcon}" />
-                                                    <TextBlock Text="Secret requested" FontWeight="SemiBold" FontSize="12" />
-                                                </StackPanel>
-                                                <TextBlock Classes="muted mono" Text="CHECKPOINT_TEST_KEY" TextWrapping="Wrap" />
-                                                <TextBox Classes="compact" PasswordChar="●" PlaceholderText="输入演示密文" Text="{Binding SecretText}"
-                                                         AutomationProperties.Name="密文" IsVisible="{Binding IsSecretPending}" />
-                                                <Button Classes="soft" Content="确认" HorizontalAlignment="Right" IsVisible="{Binding IsSecretPending}"
-                                                        IsEnabled="{Binding CanSubmitSecret}" Command="{Binding SubmitSecretCommand}" />
-                                                <TextBlock Classes="muted" Text="{Binding SecretStatus}" IsVisible="{Binding !IsSecretPending}" />
-                                            </StackPanel>
-                                        </Border>
-                                    </Grid>
+
                                 </StackPanel>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
-        <Border Grid.Column="1" x:Name="ScrollLatest" Classes="card" IsVisible="False" CornerRadius="14"
-                BoxShadow="0 2 5 0 #260F1C30" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,6">
+            </ScrollViewer>
+        </Grid>
+        <Border Grid.Row="1" Grid.Column="1" x:Name="ScrollLatest" Classes="card" IsVisible="False" CornerRadius="14"
+                BoxShadow="0 2 7 0 #30000000" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,6">
             <Button Classes="ghost" Click="ScrollToLatest" Padding="11,4">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                    <Path Classes="icon" Width="10" Height="10" Data="{StaticResource DownIcon}" />
-                    <TextBlock Text="滚动到底部" FontSize="11" />
+                    <local:SymbolIcon Classes="icon" Width="10" Height="10" IconKey="DownIcon" />
+                    <TextBlock Text="{local:UiString '滚动到底部'}" FontSize="11" />
                 </StackPanel>
             </Button>
         </Border>

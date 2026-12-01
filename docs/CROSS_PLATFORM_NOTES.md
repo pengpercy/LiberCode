@@ -18,7 +18,7 @@
 - 语言设置支持「跟随系统（Match System）」，所有下拉项与 macOS `NativeMenu` 统一走实时本地化集合。
 
 ## 4. 日常调试与跨平台测试习惯
-- NativeAOT 兼容性验证通过后，日常本地及远端（Windows / Linux）迭代调试与截图测试一律使用 `-p:DisableAOT=true` 或 Debug 构建以提速；**仅在正式发版 / Release CI 启用 NativeAOT**。
+- 日常调试、构建和测试均使用托管 .NET，包括 Release 配置。仅 `dotnet publish -c Release -r <RID>` 启用 Native AOT，可用 `-p:DisableAOT=true` 发布托管版本。
 - 在 macOS 上执行跨平台 `-r win-x64` / `-r linux-x64` publish 后，运行一次本地 `dotnet build` 恢复 macOS 的 `project.assets.json`。
 - 远端真机测试完成后清理本地 `/tmp` 截图及远端临时目录/日志。
 
@@ -61,4 +61,5 @@
 
 ## 9. 跨平台应用图标规范
 - **macOS (`app_icon_macos.png` → `App.icns`)**：1024×1024 四周留约 10%（100px）透明安全边距，由 `package.osx-app.sh` 生成 `.icns`。
-- **Windows (`app_ico.ico`) & Linux (`app_icon.png`)**：满铺画布（无外圈透明留白），`app_ico.ico` 包含 `16/24/32/48/64/128/256` 七档多分辨率。
+- **Windows (`app_ico.ico`)**：满铺画布，包含 `16/24/32/48/64/128/256` 七种分辨率，供可执行文件和窗口使用。
+- **Linux (`app_icon.png`)**：满铺画布，供窗口及软件包使用。DEB 和 RPM 的启动器读取 `/usr/share/icons/LiberCode.png`，AppImage 的启动器读取包内的 `dev.libercode.app.png`。

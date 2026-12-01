@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -17,28 +19,73 @@ public partial class MainWindow : Window
 {
     private SettingsWindow? _settingsWindow;
     private MainWindowViewModel? _workspace;
-    private double _sidebarWidth = 244;
-    private double _inspectorWidth = 450;
+    private const double LeftMinimum = 208;
+    private const double RightMinimum = 360;
+    private const double MainMinimum = 360;
+    private const double DetailsMinimum = 1004; // 640 px chat lane + 280 px card + gaps and padding.
+    private const double DetailsExtent = 292;
+    private const double TerminalHeaderExtent = 41;
+    private const double PaneAnimationMilliseconds = 220;
+    private double _sidebarWidth = 256;
+    private double _inspectorWidth = 540;
+    private double _dragWidth;
+    private double _terminalHeight = 220;
+    private double _resizeStartX;
+    private double _resizeStartWidth;
+    private bool _sidebarResizeActive;
+    private bool _inspectorResizeActive;
+    private bool _sidebarResizeStartedOpen;
+    private bool _inspectorResizeStartedOpen;
+    private bool _resizeMoved;
+    private double? _sidebarDragExtent;
+    private double? _inspectorDragExtent;
+    private PaneLayout _paneLayout;
+    private PaneLayout _paneStart;
+    private PaneLayout _paneTarget;
+    private long _paneAnimationStart;
+    private bool _paneFramePending;
+    private bool _paneAnimating;
+
+    private readonly record struct PaneLayout(double Left, double Right, double InspectorHeader,
+        double Details, double Terminal, double TerminalInset)
+    {
+        public PaneLayout Interpolate(PaneLayout target, double progress)
+        {
+            double Move(double start, double end) => start + (end - start) * progress;
+            return new(Move(Left, target.Left), Move(Right, target.Right), Move(InspectorHeader, target.InspectorHeader),
+                Move(Details, target.Details), Move(Terminal, target.Terminal), Move(TerminalInset, target.TerminalInset));
+        }
+    }
 
     public MainWindow()
     {
         InitializeComponent();
         ApplyDesktopChrome(this);
+        DesktopWindowChrome.AttachRightCaptionSpace(this, RightCaptionSpace);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) =>
         {
             if (_workspace is not null)
-                ArrangeInspector(_workspace);
+                UpdatePaneLayout(_workspace);
         };
+        Closed += (_, _) => _paneAnimating = false;
     }
 
-    internal static void ApplyDesktopChrome(Window window)
+    internal static void ApplyDesktopChrome(Window window, double titleBarHeight = 40)
     {
         if (OperatingSystem.IsMacOS())
         {
+            window.Classes.Add("macChrome");
             window.TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
-            MacTitleBarInsets.AttachTrafficLightsCentering(window, titleBarHeight: 40);
+            MacTitleBarInsets.AttachTrafficLightsCentering(window, titleBarHeight: titleBarHeight);
+        }
+        else
+        {
+            // macOS uses the padded bundle icon. Desktop windows use the full-bleed platform asset.
+            var icon = OperatingSystem.IsWindows() ? "app_ico.ico" : "app_icon.png";
+            using var stream = AssetLoader.Open(new Uri($"avares://LiberCode/Assets/Branding/{icon}"));
+            window.Icon = new WindowIcon(stream);
         }
 
         if (DesktopWindowChrome.LinuxButtonSide is { } side)
@@ -62,7 +109,7 @@ public partial class MainWindow : Window
 
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
-        ArrangeInspector(workspace);
+        UpdatePaneLayout(workspace);
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
@@ -77,18 +124,21 @@ public partial class MainWindow : Window
                 break;
             case nameof(MainWindowViewModel.IsRightPanelOpen):
                 MoveDetailsButton(workspace.IsRightPanelOpen);
-                ArrangeInspector(workspace);
-                break;
+                goto case nameof(MainWindowViewModel.IsSidebarOpen);
             case nameof(MainWindowViewModel.IsRightPanelMaximized):
             case nameof(MainWindowViewModel.IsSidebarOpen):
             case nameof(MainWindowViewModel.IsThreadDetailsOpen):
-                ArrangeInspector(workspace);
+            case nameof(MainWindowViewModel.IsTerminalOpen):
+                UpdatePaneLayout(workspace, animate: true);
                 break;
         }
     }
 
     private void MoveDetailsButton(bool split)
     {
+        if (DesktopWindowChrome.PrefersReducedMotion())
+            return;
+
         var source = split ? ClosedPanelDetailsButton : SplitPanelDetailsButton;
         var destination = split ? SplitPanelDetailsButton : ClosedPanelDetailsButton;
         if (source.TranslatePoint(default, this) is not { } from)
@@ -151,57 +201,277 @@ public partial class MainWindow : Window
         _settingsWindow.Show(this);
     }
 
-    private void ArrangeInspector(MainWindowViewModel workspace)
+    private void UpdatePaneLayout(MainWindowViewModel workspace, bool animate = false)
     {
-        var maximized = workspace.IsRightPanelMaximized;
-        var leading = workspace.IsSidebarOpen ? 1 : 0;
-        var conversationSpan = (workspace.IsRightPanelOpen ? 2 : 3) - leading;
-        Grid.SetColumn(ConversationPane, leading);
-        Grid.SetColumnSpan(ConversationPane, conversationSpan);
-        Grid.SetColumn(Inspector, maximized ? leading : 2);
-        Grid.SetColumnSpan(Inspector, maximized ? 3 - leading : 1);
-        Sidebar.Width = ClampSidebarWidth(workspace, _sidebarWidth);
-        Inspector.Width = maximized ? double.NaN : ClampInspectorWidth(workspace, _inspectorWidth);
-        Grid.SetRowSpan(Inspector, maximized ? 1 : 2);
-        Grid.SetColumn(Terminal, leading);
-        Grid.SetColumnSpan(Terminal, maximized ? 3 - leading : conversationSpan);
-        var conversationWidth = Bounds.Width - (workspace.IsSidebarOpen ? Sidebar.Width : 0)
-            - (workspace.IsRightPanelOpen ? Inspector.Width : 0);
-        var reserveDetailsSpace = conversationWidth >= 1010;
-        Grid.SetColumn(DetailsPane, reserveDetailsSpace ? 1 : 0);
-        Terminal.Margin = new Thickness(0, 0, reserveDetailsSpace && workspace.IsThreadDetailsOpen ? 298 : 0, 0);
+        var maximized = workspace.IsRightPanelOpen && workspace.IsRightPanelMaximized;
+        var left = _sidebarDragExtent ?? (workspace.IsSidebarOpen ? ClampSidebarWidth(workspace, _sidebarWidth) : 0);
+        var right = maximized ? Math.Max(0, Bounds.Width - left)
+            : _inspectorDragExtent ?? (workspace.IsRightPanelOpen ? ClampInspectorWidth(left, _inspectorWidth) : 0);
+        var conversationWidth = Bounds.Width - left - right;
+        // Keep the preference while the available chat lane is too narrow for its inline card.
+        // A toolbar click at this width can still open the compact details popup.
+        workspace.ShowInlineThreadDetails = !maximized && workspace.IsThreadDetailsOpen && conversationWidth >= DetailsMinimum;
+        if (conversationWidth >= DetailsMinimum || maximized)
+            DetailsPopup.IsOpen = false;
+        Terminal.DrawerHeight = ClampTerminalHeight(_terminalHeight);
+        var target = new PaneLayout(left, right, maximized ? 0 : right,
+            workspace.ShowInlineThreadDetails ? DetailsExtent : 0,
+            workspace.IsTerminalOpen ? Terminal.DrawerHeight + TerminalHeaderExtent : 0,
+            maximized ? 0 : right);
+        UpdateResizeHandles(workspace);
+
+        if (_paneAnimating && _paneTarget == target)
+            return;
+
+        if (!animate || !IsVisible || DesktopWindowChrome.PrefersReducedMotion() || _paneLayout == target)
+        {
+            _paneAnimating = false;
+            _paneTarget = target;
+            ApplyPaneLayout(target);
+            return;
+        }
+
+        // Retarget from the dimensions already on screen, so rapid reversals never snap.
+        _paneStart = _paneLayout;
+        _paneTarget = target;
+        _paneAnimationStart = Stopwatch.GetTimestamp();
+        _paneAnimating = true;
+        if (!_paneFramePending)
+        {
+            _paneFramePending = true;
+            RequestAnimationFrame(AnimatePanes);
+        }
+    }
+
+    private void AnimatePanes(TimeSpan _)
+    {
+        _paneFramePending = false;
+        if (!_paneAnimating)
+            return;
+
+        var progress = Math.Min(1, Stopwatch.GetElapsedTime(_paneAnimationStart).TotalMilliseconds / PaneAnimationMilliseconds);
+        var eased = 1 - Math.Pow(1 - progress, 3);
+        ApplyPaneLayout(progress == 1 ? _paneTarget : _paneStart.Interpolate(_paneTarget, eased));
+        _paneAnimating = progress < 1;
+        if (_paneAnimating)
+        {
+            _paneFramePending = true;
+            RequestAnimationFrame(AnimatePanes);
+        }
+    }
+
+    private void ApplyPaneLayout(PaneLayout layout)
+    {
+        _paneLayout = layout;
+        PaneGrid.ColumnDefinitions[0].Width = new GridLength(layout.Left);
+        PaneGrid.ColumnDefinitions[2].Width = new GridLength(layout.Right);
+        ConversationPane.ColumnDefinitions[1].Width = new GridLength(layout.Details);
+        PaneGrid.RowDefinitions[2].Height = new GridLength(layout.Terminal);
+        Sidebar.IsVisible = SidebarDivider.IsVisible = layout.Left > 0;
+        Inspector.IsVisible = layout.Right > 0;
+        InspectorDivider.IsVisible = layout.InspectorHeader > 0;
+        DetailsPane.IsVisible = layout.Details > 0;
+        TerminalPane.IsVisible = layout.Terminal > 0;
+        ConversationPane.IsVisible = Bounds.Width - layout.Left - layout.Right > 0.5;
+
+        // Toolbar targets keep their intrinsic width when the body columns collapse.
+        LeadingToolbar.MinWidth = layout.Left;
+        TrailingToolbar.MinWidth = layout.InspectorHeader;
+        TerminalPane.Margin = TerminalGrip.Margin = new Thickness(0, 0, layout.TerminalInset, 0);
+
+        // When the drawer extends under an expanding inspector, keep its content above the drawer.
+        var drawerOverlap = layout.Right > 0 ? 1 - Math.Min(1, layout.TerminalInset / layout.Right) : 0;
+        Inspector.Margin = new Thickness(0, 0, 0, layout.Terminal * drawerOverlap);
+    }
+
+    private void UpdateResizeHandles(MainWindowViewModel workspace)
+    {
+        SidebarResizeHandle.IsVisible = _sidebarResizeActive ? _sidebarResizeStartedOpen : workspace.IsSidebarOpen;
+        SidebarRestoreHandle.IsVisible = !SidebarResizeHandle.IsVisible;
+        InspectorResizeHandle.IsVisible = !workspace.IsRightPanelMaximized &&
+            (_inspectorResizeActive ? _inspectorResizeStartedOpen : workspace.IsRightPanelOpen);
+        InspectorRestoreHandle.IsVisible = _inspectorResizeActive ? !_inspectorResizeStartedOpen : !workspace.IsRightPanelOpen;
+        TerminalGrip.IsVisible = workspace.IsTerminalOpen;
     }
 
     private double ClampSidebarWidth(MainWindowViewModel workspace, double width)
     {
-        if (Bounds.Width <= 0)
-            return Math.Clamp(width, 200, 420);
-        var rightUsed = workspace.IsRightPanelOpen && !workspace.IsRightPanelMaximized ? _inspectorWidth : 0;
-        var max = Math.Max(200, Math.Min(420, Bounds.Width - rightUsed - 390));
-        return Math.Clamp(width, 200, max);
+        var reservedRight = workspace.IsRightPanelOpen && !workspace.IsRightPanelMaximized ? RightMinimum : 0;
+        return Math.Clamp(width, LeftMinimum, Math.Max(LeftMinimum, Bounds.Width - reservedRight - MainMinimum));
     }
 
-    private double ClampInspectorWidth(MainWindowViewModel workspace, double width) =>
-        Bounds.Width <= 0
-            ? Math.Max(292, width)
-            : Math.Clamp(width, 292, Math.Max(292, Bounds.Width - (workspace.IsSidebarOpen ? Sidebar.Width : 0) - 390));
-
-    private void ResizeSidebar(object? sender, VectorEventArgs args)
+    private double ClampInspectorWidth(double sidebarWidth, double width)
     {
-        if (_workspace is { IsSidebarOpen: true } workspace)
-        {
-            _sidebarWidth = ClampSidebarWidth(workspace, Sidebar.Width + args.Vector.X);
-            ArrangeInspector(workspace);
-        }
+        var available = Bounds.Width - sidebarWidth;
+        return Math.Clamp(width, RightMinimum, Math.Max(RightMinimum, Math.Min(Bounds.Width * 0.7, available - MainMinimum)));
     }
 
-    private void ResizeInspector(object? sender, VectorEventArgs args)
+    private double ClampTerminalHeight(double height) => Math.Clamp(height, 120, Math.Max(120, Bounds.Height - 250));
+
+    private void BeginSidebarResize(object? sender, PointerPressedEventArgs args)
     {
-        if (_workspace is { ShowThreadHeaderDetails: true } workspace)
+        if (_sidebarResizeActive || _inspectorResizeActive || _workspace is not { } workspace ||
+            !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+
+        _sidebarResizeActive = true;
+        _resizeMoved = false;
+        _sidebarResizeStartedOpen = workspace.IsSidebarOpen;
+        _resizeStartX = args.GetPosition(this).X;
+        _resizeStartWidth = _paneLayout.Left;
+        _sidebarDragExtent = _resizeStartWidth;
+        UpdatePaneLayout(workspace);
+        if (sender is Avalonia.Input.IInputElement handle)
+            args.Pointer.Capture(handle);
+        args.Handled = true;
+    }
+
+    private void BeginInspectorResize(object? sender, PointerPressedEventArgs args)
+    {
+        if (_sidebarResizeActive || _inspectorResizeActive || _workspace is not { IsRightPanelMaximized: false } workspace ||
+            !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+
+        _inspectorResizeActive = true;
+        _resizeMoved = false;
+        _inspectorResizeStartedOpen = workspace.IsRightPanelOpen;
+        _resizeStartX = args.GetPosition(this).X;
+        _resizeStartWidth = _paneLayout.Right;
+        _inspectorDragExtent = _resizeStartWidth;
+        UpdatePaneLayout(workspace);
+        if (sender is Avalonia.Input.IInputElement handle)
+            args.Pointer.Capture(handle);
+        args.Handled = true;
+    }
+
+    private void ResizeSidebar(object? sender, PointerEventArgs args)
+    {
+        if (!_sidebarResizeActive || _workspace is not { } workspace)
+            return;
+
+        var delta = args.GetPosition(this).X - _resizeStartX;
+        if (Math.Abs(delta) > 2)
+            _resizeMoved = true;
+        if (_resizeMoved)
         {
-            _inspectorWidth = ClampInspectorWidth(workspace, Inspector.Width - args.Vector.X);
-            ArrangeInspector(workspace);
+            _dragWidth = _resizeStartWidth + delta;
+            // Below one quarter of the readable width, animate the pane shut while retaining capture.
+            var collapses = _sidebarResizeStartedOpen && _dragWidth < LeftMinimum / 4;
+            var recovers = _sidebarResizeStartedOpen && _sidebarDragExtent == 0;
+            if (_dragWidth >= LeftMinimum / 4)
+                _sidebarWidth = ClampSidebarWidth(workspace, _dragWidth);
+            _sidebarDragExtent = collapses ? 0 : _dragWidth >= LeftMinimum / 4 ? _sidebarWidth : Math.Max(0, _dragWidth);
+            UpdatePaneLayout(workspace, animate: collapses || recovers);
         }
+        args.Handled = true;
+    }
+
+    private void ResizeInspector(object? sender, PointerEventArgs args)
+    {
+        if (!_inspectorResizeActive ||
+            _workspace is not { IsRightPanelMaximized: false } workspace)
+            return;
+
+        var delta = args.GetPosition(this).X - _resizeStartX;
+        if (Math.Abs(delta) > 2)
+            _resizeMoved = true;
+        if (_resizeMoved)
+        {
+            _dragWidth = _resizeStartWidth - delta;
+            var collapses = _inspectorResizeStartedOpen && _dragWidth < RightMinimum / 4;
+            var recovers = _inspectorResizeStartedOpen && _inspectorDragExtent == 0;
+            if (_dragWidth >= RightMinimum / 4)
+                _inspectorWidth = ClampInspectorWidth(_paneLayout.Left, _dragWidth);
+            _inspectorDragExtent = collapses ? 0 : _dragWidth >= RightMinimum / 4 ? _inspectorWidth : Math.Max(0, _dragWidth);
+            UpdatePaneLayout(workspace, animate: collapses || recovers);
+        }
+        args.Handled = true;
+    }
+
+    private void FinishSidebarResize(object? sender, PointerReleasedEventArgs args)
+    {
+        if (!_sidebarResizeActive || _workspace is not { } workspace)
+            return;
+
+        _sidebarResizeActive = false;
+        _sidebarDragExtent = null;
+        args.Pointer.Capture(null);
+
+        if (!_sidebarResizeStartedOpen)
+        {
+            // The collapsed edge is both a restore affordance and a drag target.
+            _sidebarWidth = ClampSidebarWidth(workspace, _resizeMoved ? _dragWidth : 256);
+            workspace.IsSidebarOpen = true;
+        }
+        else if (_resizeMoved && _dragWidth < LeftMinimum / 4)
+        {
+            workspace.IsSidebarOpen = false;
+        }
+        UpdatePaneLayout(workspace, animate: true);
+        args.Handled = true;
+    }
+
+    private void FinishInspectorResize(object? sender, PointerReleasedEventArgs args)
+    {
+        if (!_inspectorResizeActive || _workspace is not { } workspace)
+            return;
+
+        _inspectorResizeActive = false;
+        _inspectorDragExtent = null;
+        args.Pointer.Capture(null);
+
+        if (!_inspectorResizeStartedOpen)
+        {
+            _inspectorWidth = ClampInspectorWidth(_paneLayout.Left, _resizeMoved ? _dragWidth : 450);
+            workspace.IsRightPanelOpen = true;
+        }
+        else if (_resizeMoved && _dragWidth < RightMinimum / 4)
+        {
+            workspace.IsRightPanelOpen = false;
+        }
+        UpdatePaneLayout(workspace, animate: true);
+        args.Handled = true;
+    }
+
+    private void CancelSidebarResize(object? sender, PointerCaptureLostEventArgs args)
+    {
+        if (!_sidebarResizeActive || _workspace is not { } workspace)
+            return;
+        _sidebarResizeActive = false;
+        _sidebarDragExtent = null;
+        UpdatePaneLayout(workspace, animate: true);
+    }
+
+    private void CancelInspectorResize(object? sender, PointerCaptureLostEventArgs args)
+    {
+        if (!_inspectorResizeActive || _workspace is not { } workspace)
+            return;
+        _inspectorResizeActive = false;
+        _inspectorDragExtent = null;
+        UpdatePaneLayout(workspace, animate: true);
+    }
+
+    private void ResizeTerminal(object? sender, VectorEventArgs args)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        _terminalHeight = ClampTerminalHeight(_paneLayout.Terminal - TerminalHeaderExtent - args.Vector.Y);
+        UpdatePaneLayout(workspace);
+    }
+
+    private void ToggleDetails(object? sender, RoutedEventArgs args)
+    {
+        if (_workspace is not { } workspace || sender is not Button button)
+            return;
+        var available = Bounds.Width - _paneTarget.Left - _paneTarget.Right;
+        if (available >= DetailsMinimum)
+        {
+            workspace.ToggleThreadDetailsCommand.Execute(null);
+            return;
+        }
+
+        DetailsPopup.PlacementTarget = button;
+        DetailsPopup.IsOpen = !DetailsPopup.IsOpen;
     }
 
     internal static void MoveTitleBar(Window window, PointerPressedEventArgs args)
@@ -240,12 +510,19 @@ public partial class MainWindow : Window
         {
             switch (args.Key)
             {
+                case Key.F when !workspace.IsOverlayOpen: workspace.OpenThreadFindCommand.Execute(null); break;
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N: workspace.OpenNewThreadCommand.Execute(null); break;
                 case Key.OemComma: workspace.IsSettingsOpen = true; break;
-                case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen: workspace.SendPromptCommand.Execute(null); break;
+                case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default: return;
             }
+            args.Handled = true;
+        }
+        else if (args.Key == Key.Escape && workspace.IsThreadFindOpen && !workspace.IsOverlayOpen &&
+                 !Sidebar.IsSearchFocused && !Timeline.IsFindComposing)
+        {
+            workspace.CloseThreadFindCommand.Execute(null);
             args.Handled = true;
         }
         else if (args.Key == Key.Escape && workspace.IsOverlayOpen)

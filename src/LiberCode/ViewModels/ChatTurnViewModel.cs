@@ -10,20 +10,38 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public InlineFileReference? File { get; } = file;
     public bool HasFile => File is not null;
     public bool HasCommandOutput => !string.IsNullOrWhiteSpace(Item.CommandOutput);
+    public string Title => IsReasoning && !IsExpanded
+        ? Detail.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim().Trim('*', '#', ' ') ?? UiText.T(Item.Title)
+        : UiText.T(Item.Title);
+    public string Timestamp => TimelineWorkText.Timestamp(Item.Timestamp);
+    public string Icon => Item.Kind switch
+    {
+        ActivityKind.Command => "TerminalIcon",
+        ActivityKind.Reasoning => "ChatIcon",
+        ActivityKind.FileEdit => "PenIcon",
+        ActivityKind.ReadOrSearch or ActivityKind.Search => "SearchIcon",
+        _ => "ListIcon"
+    };
+    internal bool IsStandalone { get; set; }
+    public string RowLabel => IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
+    public string Detail => UiText.T(Item.Detail);
     public bool HasDiff => Item.AddedLines is not null || Item.RemovedLines is not null;
     public string Added => $"+{Item.AddedLines ?? 0}";
     public string Removed => $"-{Item.RemovedLines ?? 0}";
-    public bool IsRead => Item.Kind == ActivityKind.ReadOrSearch;
     public bool IsCommand => Item.Kind == ActivityKind.Command;
     public bool IsReasoning => Item.Kind == ActivityKind.Reasoning;
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
-    public string AccessibleTitle => $"{Item.Kind switch
+
+    private bool _hasOpenedDetails;
+    public TurnActivityViewModel? DetailPresentation => _hasOpenedDetails ? this : null;
+
+    partial void OnIsExpandedChanged(bool value)
     {
-        ActivityKind.ReadOrSearch => "读取与搜索",
-        ActivityKind.Command => "命令",
-        ActivityKind.Reasoning => "思考摘要",
-        _ => "文件编辑"
-    }} · {Item.Title}";
+        OnPropertyChanged(nameof(RowLabel));
+        if (!value || _hasOpenedDetails) return;
+        _hasOpenedDetails = true;
+        OnPropertyChanged(nameof(DetailPresentation));
+    }
 
     [ObservableProperty]
     private bool _isExpanded;
@@ -34,24 +52,167 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     [RelayCommand]
     private void ToggleExpand() => IsExpanded = !IsExpanded;
 
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(Detail));
+    }
+
     [RelayCommand]
     private void ToggleOutput() => IsOutputExpanded = !IsOutputExpanded;
 }
 
+public sealed record TimelineNotice(TurnNotice Notice)
+{
+    public string Label => UiText.T(Notice.Kind switch
+    {
+        TurnNoticeKind.ContextCompaction => "上下文已压缩",
+        TurnNoticeKind.ContextHandoff => "已交接会话上下文",
+        TurnNoticeKind.Interrupted => "本轮已中断",
+        _ => "本轮执行失败"
+    });
+    public string? Detail => Notice.Detail;
+}
+
 public sealed partial class ChatTurnViewModel : ViewModelBase
 {
-    public ChatTurnRecord Record { get; }
-    public IReadOnlyList<TurnActivityViewModel> Activities { get; }
-    public string Summary { get; }
-    public string ActivitySummary { get; }
-    public bool HasActivities => Activities.Count > 0;
-    public bool ShowExampleCards { get; }
+    [ObservableProperty]
+    private bool _isUserMessageExpanded;
 
     [ObservableProperty]
+    private bool _showEarlierHistory;
+
+    [ObservableProperty]
+    private bool _isUserSearchMatch;
+
+    [ObservableProperty]
+    private bool _isAssistantSearchMatch;
+
+    public ChatTurnRecord Record { get; private set; }
+    public IReadOnlyList<AgentRunRow> HistoricalAgents { get; init; } = [];
+    public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
+    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
+    public bool HasTimelineNotices => Record.Notices is { Count: > 0 };
+    public bool HasUserBubble => !IsAgentWake && (UserMessage.Length > 0 || HasMessageAttachments);
+    internal bool HasMinimapPrompt => !IsAgentWake &&
+        (!string.IsNullOrWhiteSpace(Record.UserMessage) || HasMessageAttachments || ExpectsAttachments);
+    internal bool ExpectsAttachments { get; init; }
+    private IReadOnlyList<TurnActivityViewModel> Activities { get; set; }
+    public string Summary
+    {
+        get
+        {
+            var text = AssistantMessage;
+            var paragraphEnd = text.AsSpan(0, Math.Min(161, text.Length)).IndexOf("\n\n", StringComparison.Ordinal);
+            var length = paragraphEnd < 0 ? Math.Min(text.Length, 160) : paragraphEnd;
+            return text[..length].Replace('\n', ' ').Trim() + (paragraphEnd < 0 && text.Length > length ? "…" : "");
+        }
+    }
+    public string MinimapPrompt
+    {
+        get
+        {
+            var text = UserMessage;
+            if (string.IsNullOrWhiteSpace(text)) return UiText.T("用户消息");
+            var end = Math.Min(text.Length, 180);
+            if (end < text.Length && char.IsHighSurrogate(text[end - 1])) end--;
+            return string.Join(' ', text[..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) +
+                (end < text.Length ? "…" : "");
+        }
+    }
+    public IReadOnlyList<SentAttachmentViewModel> MessageAttachments { get; private set; } = [];
+    public bool HasMessageAttachments => MessageAttachments.Count > 0;
+
+    internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
+    {
+        MessageAttachments = attachments?.Select(attachment => new SentAttachmentViewModel(attachment)).ToArray() ?? [];
+        OnPropertyChanged(nameof(MessageAttachments));
+        OnPropertyChanged(nameof(HasMessageAttachments));
+        OnPropertyChanged(nameof(HasUserBubble));
+    }
+
+    public string UserMessage => UiText.T(Record.UserMessage);
+    public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
+    public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
+    public bool IsAgentWake => Record.Execution?.IsAgentWake == true;
+    public string ExecutionChange
+    {
+        get
+        {
+            if (Record.Execution is not { Started: true, PreviousSelection: { } previous } execution) return "";
+            var current = execution.Selection;
+            if (previous == current) return "";
+            var from = FormatSelection(previous, previous.InstanceId != current.InstanceId);
+            var to = FormatSelection(current, previous.InstanceId != current.InstanceId);
+            var label = execution.Handoff is not null && previous.InstanceId != current.InstanceId ? "已交接会话上下文" : "模型切换";
+            return $"{UiText.T(label)} · {from} → {to}";
+        }
+    }
+
+    private static string FormatSelection(ModelSelection selection, bool includeInstance)
+    {
+        var model = includeInstance ? $"{selection.InstanceId} / {selection.ModelId}" : selection.ModelId;
+        return selection.Effort.Length == 0 ? model : $"{model} · {selection.Effort}";
+    }
+
+    internal void SetExecution(TurnExecutionInfo execution)
+    {
+        Record = Record with { Execution = execution };
+        OnPropertyChanged(nameof(ExecutionChange));
+    }
+
+    public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
+    public bool HasFinalReply => !IsLive && !string.IsNullOrWhiteSpace(AssistantMessage);
+    public bool CanForkResponse => HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
+    private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
+    public string AssistantTimestamp => TimelineWorkText.Timestamp(AssistantTimestampSource);
+    public string AssistantTimestampTooltip => TimelineWorkText.TimestampTooltip(AssistantTimestampSource);
+    public TurnReplyReference? ReplyTo => Record.ReplyTo;
+    public string WorkTimestamp => TimelineWorkText.Timestamp(Record.WorkLog?.StartedAt ?? Record.Timestamp);
+    public string WorkedDuration
+    {
+        get
+        {
+            var continuation = Record.WorkLog?.IsContinuation == true;
+            var milliseconds = Record.WorkLog?.DurationMilliseconds;
+            if (milliseconds is null && Record.WorkedDurationLabel.EndsWith(" s", StringComparison.Ordinal) &&
+                long.TryParse(Record.WorkedDurationLabel.AsSpan(0, Record.WorkedDurationLabel.Length - 2), out var seconds) &&
+                seconds is >= 0 and <= long.MaxValue / 1000)
+                milliseconds = seconds * 1000;
+            if (milliseconds is { } duration) return TimelineWorkText.Format(continuation ? "继续工作了 {0}" : "工作了 {0}", TimelineWorkText.Duration(duration));
+            if (Record.WorkedDurationLabel.StartsWith("工作了 ", StringComparison.Ordinal)) return UiText.T(Record.WorkedDurationLabel);
+            return UiText.T(continuation ? "继续工作" : "已工作");
+        }
+    }
+    public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
+    public bool ShowWorkHeader => HasWorkRows && !IsLive &&
+        Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed);
+    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkExpanded);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
+    private bool _isLive;
+
+    [ObservableProperty]
+    private string _streamingText = "";
+
+    private IReadOnlyList<TurnActivityViewModel> _visibleActivities;
+    private readonly Dictionary<string, TurnActivityGroupViewModel> _workGroups = new(StringComparer.Ordinal);
+    private IReadOnlyList<object> _workRows = [];
+    private bool _hasPresentedWork;
+    private bool HasWorkRows => _workRows.Count > 0;
+    public IReadOnlyList<object> PresentedWorkRows => _hasPresentedWork || ShowWorkDetails ? _workRows : [];
+    public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
+    public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(PresentedWorkRows))]
     private bool _isWorkExpanded;
 
-    [ObservableProperty]
-    private bool _isActivitySummaryExpanded = true;
+    partial void OnIsWorkExpandedChanged(bool value) => _hasPresentedWork |= value;
+    partial void OnIsLiveChanged(bool value) => _hasPresentedWork |= value;
+
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanApprovePlan))]
@@ -74,37 +235,167 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool IsSecretPending => SecretStatus.Length == 0;
     public bool CanSubmitSecret => IsSecretPending && !string.IsNullOrWhiteSpace(SecretText);
 
-    public ChatTurnViewModel(ChatTurnRecord record, bool showExampleCards = false)
+    public ChatTurnViewModel(ChatTurnRecord record)
     {
         Record = record;
-        ShowExampleCards = showExampleCards;
-        Activities = record.Activities.Select(item => new TurnActivityViewModel(item,
-            record.ReferencedFiles.FirstOrDefault(file => item.Kind == ActivityKind.FileEdit &&
-                (file.FileName == item.Title || file.FullPath == item.Title)))).ToArray();
+        SetMessageAttachments(record.Attachments);
+        Activities = CreateActivities(record);
+        _visibleActivities = Activities;
+        RebuildWorkRows(Record.WorkLog?.ProgressMessages ?? []);
+    }
 
-        var groups = new List<string>();
-        if (Activities.Any(item => item.IsRead))
-            groups.Add("已读取并搜索");
-        var commands = Activities.Count(item => item.IsCommand);
-        if (commands > 0)
-            groups.Add($"已运行 {commands} 条命令");
-        var edits = Activities.Where(item => item.IsEdit).Select(item => item.Item.Title).Distinct().Count();
-        if (edits > 0)
-            groups.Add($"已更改 {edits} 个文件");
-        var reasoning = Activities.Count(item => item.IsReasoning);
-        if (reasoning > 0)
-            groups.Add($"{reasoning} 条思考摘要");
-        ActivitySummary = string.Join(" · ", groups);
+    private static TurnActivityViewModel[] CreateActivities(ChatTurnRecord record) =>
+        record.Activities.Select(item => new TurnActivityViewModel(item,
+            record.ReferencedFiles.FirstOrDefault(file => item.Kind is ActivityKind.FileEdit or ActivityKind.ReadOrSearch &&
+                (file.FileName == item.Title || file.FullPath == item.Title || item.Title.Contains(file.FileName, StringComparison.Ordinal))))).ToArray();
 
-        var preview = record.AssistantMarkdown.Split("\n\n", 2)[0].Replace('\n', ' ').Trim();
-        Summary = preview.Length <= 160 ? preview : preview[..160] + "…";
+    private void RebuildWorkRows(IReadOnlyList<TurnProgressMessage> progress)
+    {
+        var rows = new List<object>();
+        var activities = new List<TurnActivityViewModel>();
+        var activityIndex = 0;
+        for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
+        {
+            var note = progress[noteIndex];
+            AddActivities(Math.Clamp(note.AfterActivityCount, activityIndex, VisibleActivities.Count));
+            if (!string.IsNullOrWhiteSpace(note.Markdown)) rows.Add(new TurnProgressViewModel(this, note, noteIndex));
+        }
+        AddActivities(VisibleActivities.Count);
+        _workRows = rows;
+        OnPropertyChanged(nameof(ShowWorkHeader));
+        OnPropertyChanged(nameof(ShowWorkDetails));
+        OnPropertyChanged(nameof(PresentedWorkRows));
+
+        void AddActivities(int end)
+        {
+            for (; activityIndex < end; activityIndex++)
+            {
+                var activity = VisibleActivities[activityIndex];
+                if (!activity.IsReasoning || !string.IsNullOrWhiteSpace(activity.Item.Detail)) activities.Add(activity);
+            }
+            if (activities.Count == 1 && !activities[0].IsReasoning)
+            {
+                var entry = activities[0];
+                entry.IsStandalone = true;
+                rows.Add(entry);
+            }
+            else if (activities.Count > 0)
+            {
+                var key = activities[0].Item.Id;
+                if (!_workGroups.TryGetValue(key, out var group)) _workGroups[key] = group = new();
+                foreach (var entry in activities) entry.IsStandalone = false;
+                group.Update(activities.ToArray());
+                rows.Add(group);
+            }
+            activities.Clear();
+        }
+    }
+
+    private readonly List<TurnProgressMessage> _liveProgress = [];
+    private string _liveTextTimestamp = "";
+    private string? _lastAssistantUpdate;
+    internal IReadOnlyList<TurnProgressMessage> ProgressMessages => IsLive ? _liveProgress : Record.WorkLog?.ProgressMessages ?? [];
+
+    internal void AppendReply(string text, bool startsMessage = false)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        if (startsMessage && MoveReplyToWork()) RebuildWorkRows(_liveProgress);
+        if (StreamingText.Length == 0) _liveTextTimestamp = DateTimeOffset.Now.ToString("O");
+        _lastAssistantUpdate = DateTimeOffset.Now.ToString("O");
+        StreamingText += text;
+    }
+
+    private bool MoveReplyToWork()
+    {
+        if (string.IsNullOrWhiteSpace(StreamingText)) return false;
+        _liveProgress.Add(new(VisibleActivities.Count, StreamingText.Trim(), _liveTextTimestamp));
+        StreamingText = "";
+        return true;
+    }
+
+    internal void SetLiveActivities(IReadOnlyList<TurnActivityItem> items)
+    {
+        if (items.Count > VisibleActivities.Count) MoveReplyToWork();
+        var previous = VisibleActivities;
+        _visibleActivities = items.Select((item, index) =>
+            index < previous.Count && previous[index].Item == item ? previous[index] :
+                new TurnActivityViewModel(item, null) { IsExpanded = index < previous.Count && previous[index].IsExpanded }).ToArray();
+        RebuildWorkRows(_liveProgress);
+    }
+
+    internal TurnWorkLog FinishWorkLog(DateTimeOffset start, DateTimeOffset end)
+    {
+        var final = StreamingText.Trim();
+        var progress = _liveProgress.ToArray();
+        // A tool can finish after the last assistant message. Keep that terminal message outside the fold.
+        if (final.Length == 0 && progress.Length > 0)
+        {
+            final = progress[^1].Markdown;
+            progress = progress[..^1];
+        }
+        return new(start.ToString("O"), Math.Max(0, (long)(end - start).TotalMilliseconds), progress, final,
+            AssistantUpdatedAt: _lastAssistantUpdate);
+    }
+
+    internal void Complete(ChatTurnRecord record)
+    {
+        if (!VisibleActivities.Select(activity => activity.Item).SequenceEqual(record.Activities) ||
+            !Record.ReferencedFiles.SequenceEqual(record.ReferencedFiles))
+            _visibleActivities = CreateActivities(record);
+        Activities = VisibleActivities;
+        Record = record;
+        SetMessageAttachments(record.Attachments);
+        // Reset each level when the live response settles. The final reply is outside the work fold.
+        foreach (var group in _workGroups.Values) group.IsExpanded = false;
+        foreach (var activity in Activities) activity.IsExpanded = false;
+        IsWorkExpanded = false;
+        IsLive = false;
+        RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
+        _liveProgress.Clear();
+        OnPropertyChanged(nameof(Record));
+        OnPropertyChanged(nameof(UserMessage));
+        OnPropertyChanged(nameof(AssistantMessage));
+        OnPropertyChanged(nameof(HasFinalReply));
+        OnPropertyChanged(nameof(CanForkResponse));
+        OnPropertyChanged(nameof(AssistantTimestamp));
+        OnPropertyChanged(nameof(AssistantTimestampTooltip));
+        OnPropertyChanged(nameof(ReplyTo));
+        OnPropertyChanged(nameof(WorkTimestamp));
+        OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(IsAgentWake));
+        OnPropertyChanged(nameof(HasUserBubble));
+        OnPropertyChanged(nameof(TimelineNotices));
+        OnPropertyChanged(nameof(HasTimelineNotices));
+        OnPropertyChanged(nameof(HasThreadSender));
+        OnPropertyChanged(nameof(ThreadSenderLabel));
+        OnPropertyChanged(nameof(Driver));
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(MinimapPrompt));
+    }
+
+    internal void RefreshLanguage()
+    {
+        foreach (var group in _workGroups.Values) group.RefreshLanguage();
+        RebuildWorkRows(ProgressMessages);
+        OnPropertyChanged(nameof(UserMessage));
+        OnPropertyChanged(nameof(AssistantMessage));
+        OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(IsAgentWake));
+        OnPropertyChanged(nameof(HasUserBubble));
+        OnPropertyChanged(nameof(TimelineNotices));
+        OnPropertyChanged(nameof(HasTimelineNotices));
+        OnPropertyChanged(nameof(HasThreadSender));
+        OnPropertyChanged(nameof(ThreadSenderLabel));
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(MinimapPrompt));
+        foreach (var activity in Activities)
+            activity.RefreshLanguage();
     }
 
     [RelayCommand]
     private void ToggleWork() => IsWorkExpanded = !IsWorkExpanded;
-
-    [RelayCommand]
-    private void ToggleActivitySummary() => IsActivitySummaryExpanded = !IsActivitySummaryExpanded;
 
     [RelayCommand]
     private void ApprovePlan() => PlanStatus = "计划已接受";

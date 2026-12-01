@@ -1,42 +1,78 @@
 using System.Collections.ObjectModel;
+using Avalonia;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
-public sealed partial class SettingsPage(string name, string label, string glyph, IBrush iconBrush, IReadOnlyList<SettingsCard> cards)
+public sealed partial class SettingsPage(string name, string label, IReadOnlyList<SettingsCard> cards)
     : ViewModelBase
 {
-    public SettingsPage(string name, string label, string glyph, string color, IReadOnlyList<SettingsCard> cards)
-        : this(name, label, glyph, Brush.Parse(color), cards) { }
-
     public string Name { get; } = name;
     public string Label { get; } = label;
-    public string Glyph { get; } = glyph;
-    public IBrush IconBrush { get; } = iconBrush;
+    public string Icon => SettingsNavigationIcons.BySection[Name];
     public IReadOnlyList<SettingsCard> Cards { get; } = cards;
+    public string Heading => UiText.T(Label);
+    public bool SupportsScope => Name is "Providers" or "Threads" or "Keybindings" or "Voice" or "Browser" or "Devices" or "Scheduled Tasks" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
+    public bool IsProviderSection => Name == "Providers";
+    public bool IsProjectSection => Name == "Projects";
+    // The worktree page scopes to checkouts instead of projects and environments.
+    public bool UsesCheckoutScope => Name is "Worktrees";
+    public Thickness CardsMargin => IsProviderSection
+        ? new Thickness(0)
+        : SupportsScope ? new Thickness(0, 42, 0, 0) : new Thickness(0, 21, 0, 0);
+    public bool IsModified => Cards.SelectMany(card => card.Rows).Any(row => row.IsModified);
+
+
+    internal void ObserveRows()
+    {
+        foreach (var row in Cards.SelectMany(card => card.Rows))
+            row.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(SettingRowViewModel.IsModified))
+                    RefreshModified();
+            };
+    }
+
+    internal void RefreshModified() => OnPropertyChanged(nameof(IsModified));
 
     [ObservableProperty]
     private bool _isSelected;
 }
-public sealed record SettingsGroup(string Name, IReadOnlyList<SettingsPage> Pages);
-public sealed record SettingsCard(string Title, IReadOnlyList<SettingRowViewModel> Rows);
-public sealed record SettingsProvider(ProviderInstanceInfo Instance, string Glyph)
+public sealed record SettingsGroup(string Name, IReadOnlyList<SettingsPage> Pages)
 {
-    public IBrush IconBrush => Brush.Parse(Instance.Driver switch
-    {
-        ProviderDriverKind.Codex => "#46699D",
-        ProviderDriverKind.Claude => "#A75A42",
-        ProviderDriverKind.Antigravity => "#884DB6",
-        ProviderDriverKind.AcpRegistry => "#397D8C",
-        ProviderDriverKind.Kiro => "#6958AB",
-        _ => "#5D6C81"
-    });
-
-    public string Status => !Instance.IsAvailable ? "安装" : !Instance.IsAuthenticated ? "登录" : "就绪";
+    public string Heading => UiText.T(Name);
+    public bool HasTitle => Name.Length > 0;
 }
+public sealed record SettingsCard(string Title, IReadOnlyList<SettingRowViewModel> Rows)
+{
+    public string Heading => UiText.T(Title);
+    public bool HasTitle => Title.Length > 0;
+}
+public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHealth? Health = null, string Executable = "")
+{
+    private static readonly IBrush ConnectedDotBrush = new SolidColorBrush(Color.Parse("#78D7A5"));
+    private static readonly IBrush IdleDotBrush = new SolidColorBrush(Color.Parse("#80808A"));
+
+    public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated;
+    public string StatusText => UiText.T(Health switch
+    {
+        ProviderHealth.Missing => "未检测到 CLI",
+        ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
+        ProviderHealth.SignedOut => "未登录",
+        ProviderHealth.Ready => "已连接",
+        ProviderHealth.Unverified or ProviderHealth.ReadyWithUnknownLogin => "无法确认状态",
+        ProviderHealth.Misconfigured => "需要配置",
+        _ => IsConnected ? "已连接" : "未检测"
+    });
+    public IBrush StatusDotBrush => IsConnected ? ConnectedDotBrush : IdleDotBrush;
+}
+
+// One entry in the language, theme or scope menus that the settings overlays render.
+public sealed record SettingsMenuOption(string Label, string Value, string Icon, bool IsSelected, SettingRowViewModel? Owner = null);
 
 public sealed partial class SettingRowViewModel : ViewModelBase
 {
@@ -47,13 +83,63 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public string Description { get; }
     public IReadOnlyList<string> Options { get; }
     public bool IsChoice => Options.Count > 0;
+    public bool IsComboBox => IsChoice && !IsMenu;
     public bool IsToggle { get; }
     public bool IsText => !IsChoice && !IsToggle;
+    public string Heading => UiText.T(Name);
+    public string Help => UiText.T(Description);
+    public bool IsModified => IsToggle ? IsEnabled != _defaultEnabled : Value != _defaultValue;
+    public IReadOnlyList<string> DisplayOptions => Options.Select(UiText.T).ToArray();
+
+    // Language and theme use a pop-up menu so their options can display symbols.
+    public bool IsMenu => Name is "语言" or "主题";
+
+    public IReadOnlyList<SettingsMenuOption> MenuOptions => !IsMenu
+        ? []
+        : Options.Select(option => new SettingsMenuOption(
+            UiText.T(option),
+            option,
+            MenuIcon(option),
+            option == Value,
+            this)).ToArray();
+
+    [RelayCommand]
+    private void ChooseOption(string? option)
+    {
+        if (!string.IsNullOrEmpty(option))
+            Value = option;
+    }
+
+    private string MenuIcon(string option)
+    {
+        if (Name == "主题")
+            return option switch
+            {
+                "深色" => "SettingsMoonIcon",
+                "浅色" => "SettingsSunIcon",
+                _ => "MonitorIcon"
+            };
+        return "SettingsLanguageIcon";
+    }
+
+    partial void OnValueChanged(string value) => OnPropertyChanged(nameof(MenuOptions));
+
+    public string DisplayValue
+    {
+        get => UiText.T(Value);
+        set
+        {
+            if (value is not null)
+                Value = Options.FirstOrDefault(option => UiText.T(option) == value) ?? value;
+        }
+    }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsModified), nameof(DisplayValue))]
     private string _value;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsModified))]
     private bool _isEnabled;
 
     public SettingRowViewModel(string name, string description, string defaultValue = "", params string[] options)
@@ -88,14 +174,49 @@ public sealed partial class SettingRowViewModel : ViewModelBase
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly Dictionary<string, IReadOnlyList<SettingsGroup>> _scopes;
-    private readonly IReadOnlyList<SettingsProvider> _allProviders;
-    private readonly Dictionary<(string Scope, string Instance), string> _providerPaths = [];
-    private readonly Dictionary<string, bool> _workProviderEnabledByScope = [];
+    private readonly List<SettingsProvider> _allProviders;
+    private readonly List<string> _pageHistory = [];
+    private int _pageHistoryIndex = -1;
 
     public string[] Scopes { get; } = ["Device", "Environment", "Project", "Checkout"];
     public ObservableCollection<SettingsGroup> VisibleGroups { get; } = [];
-    public ObservableCollection<SettingsCard> VisibleCards { get; } = [];
+    public ObservableCollection<SettingsPage> Sections { get; } = [];
+    public event Action<SettingsPage>? NavigateRequested;
+    public event Action? LanguageChanged;
+    public event Action<IReadOnlyList<ProviderInstanceInfo>>? ProvidersChanged;
+    internal event Action<ProjectOption, ProjectIconAppearance?>? ProjectIconChanged;
+    public IReadOnlyList<ProjectOption> ProjectOptions { get; }
+
+    [ObservableProperty]
+    private ProjectOption? _selectedProject;
+
+    [ObservableProperty]
+    private string _projectIconFeedback = "";
+
+    partial void OnSelectedProjectChanged(ProjectOption? value) => ProjectIconFeedback = "";
+
+    internal void ApplyProjectIcon(ProjectOption project, ProjectIconAppearance? icon)
+    {
+        ProjectIconFeedback = "";
+        try
+        {
+            ProjectIconChanged?.Invoke(project, icon);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            System.Diagnostics.Trace.TraceError("LiberCode project icon save failed: {0}", ex.Message);
+            ProjectIconFeedback = UiText.T("无法保存项目图标。");
+        }
+    }
+    public string SendShortcut => FindDeviceRow("Chat", "发送消息").Value;
+    public string FollowUpBehavior => FindDeviceRow("Chat", "后续消息处理").Value;
+    public bool ShowEffort => FindDeviceRow("Chat", "显示推理强度").IsEnabled;
+    public bool ExpandToolDetails => FindDeviceRow("Chat", "工具调用详情").Value == "展开";
+    public bool ShowScope => SelectedPage?.SupportsScope == true;
+    public string Breadcrumb => $"{UiText.T("设置")} / {SelectedPage?.Heading ?? UiText.T("通用")}";
     public ObservableCollection<SettingsProvider> VisibleProviders { get; } = [];
+    public IReadOnlyList<SettingsProvider> CatalogProviders { get; }
+    public bool HasVisibleProviders => VisibleProviders.Count > 0;
 
     [ObservableProperty]
     private SettingsPage? _selectedPage;
@@ -125,26 +246,109 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private RuntimeMode _defaultPermission = RuntimeMode.Auto;
 
     [ObservableProperty]
-    private bool _isWorkProviderEnabled = true;
+    private bool _isAddProviderOpen;
 
-    public SettingsProvider? CodexProvider => _allProviders.FirstOrDefault(item => item.Instance.Driver == ProviderDriverKind.Codex);
-    public bool ShowConfiguredInstances => string.IsNullOrWhiteSpace(Search) || "Codex Personal Work".Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase);
-    public bool IsProvidersPage => SelectedPage?.Name == "Providers";
-    public bool HasSelectedProvider => SelectedProvider is not null;
+    [ObservableProperty]
+    private bool _isProviderInstanceOpen;
+
+    [ObservableProperty]
+    private bool _isAddEnvironmentOpen;
+
+    [ObservableProperty]
+    private bool _isResetConfirmOpen;
+
+    [ObservableProperty]
+    private string _providerDisplayName = "";
+
+    [ObservableProperty]
+    private string _environmentConnection = "";
+
+    [ObservableProperty]
+    private string _environmentName = "";
+
+    [ObservableProperty]
+    private string _resetConfirmTitle = "";
+
+    [ObservableProperty]
+    private string _resetConfirmHint = "";
+
+    private SettingsPage? _resetPage;
+
+    public string ScopeLabel => UiText.T(Scope switch
+    {
+        "Environment" => "环境",
+        "Project" => "项目",
+        "Checkout" => "工作树",
+        _ => "此设备"
+    });
+
     public bool IsDeviceScope => Scope == "Device";
     public bool IsEnvironmentScope => Scope == "Environment";
     public bool IsProjectScope => Scope == "Project";
     public bool IsCheckoutScope => Scope == "Checkout";
 
-    public SettingsViewModel(IReadOnlyList<ProviderInstanceInfo> providers)
+    public bool IsCheckoutScopePage => SelectedPage?.UsesCheckoutScope == true;
+    public double ScopeMenuWidth => IsCheckoutScopePage ? 270 : 300;
+    // The checkout pages title their overlay 检出范围, the project scoped ones 设置范围.
+    public string ScopeMenuTitle => UiText.T(IsCheckoutScopePage ? "检出范围" : "设置范围");
+    public bool ShowScopeSecondary => !IsCheckoutScopePage;
+    public string ScopePrimaryLabel => IsCheckoutScopePage
+        ? UiText.T("所有检出")
+        : Scope == "Project" ? UiText.T("station 上的 LiberCode") : UiText.T("所有项目");
+    public string ScopeSecondaryLabel => Scope == "Environment" ? "station" : UiText.T("所有环境");
+    public string ScopePrimaryIcon => IsCheckoutScopePage ? "SettingsFilesIcon" : "FolderIcon";
+    public string ScopeSecondaryIcon => "MonitorIcon";
+
+    // Scope overlays follow the design: three project/environment entries, or two checkout entries.
+    public IReadOnlyList<SettingsMenuOption> ScopeMenuItems => IsCheckoutScopePage
+        ?
+        [
+            new(UiText.T("所有检出"), "Device", "SettingsFilesIcon", Scope != "Checkout"),
+            new("ui/provider-picker", "Checkout", "BranchIcon", Scope == "Checkout")
+        ]
+        :
+        [
+            new(UiText.T("所有项目和环境"), "Device", "GlobeIcon", Scope == "Device"),
+            new(UiText.T("station 上的 LiberCode"), "Project", "FolderIcon", Scope == "Project"),
+            new("station", "Environment", "MonitorIcon", Scope == "Environment")
+        ];
+
+    public SettingsViewModel(IReadOnlyList<ProviderInstanceInfo> providers, IReadOnlyList<ProviderInstanceInfo> catalogProviders,
+        ProviderSetup providerSetup, ProviderSecrets providerSecrets, IReadOnlyList<ProjectOption> projects)
     {
-        _allProviders = providers.Select(provider => new SettingsProvider(provider, ProviderPresentation.Glyph(provider.Driver))).ToArray();
+        ProjectOptions = projects;
+        _providerSetup = providerSetup;
+        _providerSecrets = providerSecrets;
+        _allProviders = providers.Select(provider => new SettingsProvider(provider)).ToList();
+        CatalogProviders = catalogProviders.Select(provider => new SettingsProvider(provider)).ToArray();
+        InitializeProviderDevices([]);
         var groups = BuildGroups();
-        _scopes = Scopes.ToDictionary(scope => scope, _ => CopyGroups(groups));
-        FindDeviceRow("Appearance", "外观模式").PropertyChanged += (_, args) =>
+        _scopes = Scopes.ToDictionary(scope => scope, scope => scope == "Device" ? groups : CopyGroups(groups));
+        // Device-only sections are shared across scope views. A project override must
+        // never create a second Language or Theme preference.
+
+        foreach (var page in _scopes.Values.SelectMany(scope => scope).SelectMany(group => group.Pages).Distinct())
+            page.ObserveRows();
+        var language = FindDeviceRow("General", "语言");
+        language.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(SettingRowViewModel.Value))
+                return;
+            UiText.SetLanguage(language.Value);
+            OnPropertyChanged(nameof(ScopeLabel));
+            RefreshPages(SelectedPage?.Name, rebuildDocument: true);
+            LanguageChanged?.Invoke();
+        };
+
+        FindDeviceRow("Appearance", "主题").PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingRowViewModel.Value))
-                DeviceTheme = FindDeviceRow("Appearance", "外观模式").Value;
+                DeviceTheme = FindDeviceRow("Appearance", "主题").Value;
+        };
+        FindDeviceRow("Chat", "显示推理强度").PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingRowViewModel.IsEnabled))
+                OnPropertyChanged(nameof(ShowEffort));
         };
         FindDeviceRow("Access", "默认权限模式").PropertyChanged += (_, args) =>
         {
@@ -166,7 +370,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private static IReadOnlyList<SettingsGroup> CopyGroups(IReadOnlyList<SettingsGroup> groups) => groups.Select(group =>
         group with
         {
-            Pages = group.Pages.Select(page => new SettingsPage(page.Name, page.Label, page.Glyph, page.IconBrush,
+            Pages = group.Pages.Select(page => !page.SupportsScope ? page : new SettingsPage(page.Name, page.Label,
                 page.Cards.Select(card => card with { Rows = card.Rows.Select(row => row.Copy()).ToArray() }).ToArray())).ToArray()
         }).ToArray();
 
@@ -176,34 +380,37 @@ public sealed partial class SettingsViewModel : ViewModelBase
             oldValue.IsSelected = false;
         if (newValue is not null)
             newValue.IsSelected = true;
-        OnPropertyChanged(nameof(IsProvidersPage));
-        SelectedProvider = null;
-        RefreshCards();
+        OnPropertyChanged(nameof(Breadcrumb));
+        OnPropertyChanged(nameof(ShowScope));
+        RefreshScopeMenu();
     }
 
-    partial void OnSelectedProviderChanged(SettingsProvider? value)
+    private void RefreshScopeMenu()
     {
-        OnPropertyChanged(nameof(HasSelectedProvider));
-        ProviderPath = value is null ? "" : _providerPaths.GetValueOrDefault((Scope, value.Instance.InstanceId),
-            value.Instance.Driver == ProviderDriverKind.Codex ? "/opt/homebrew/bin/codex" : "");
-        ProviderFeedback = "";
+        OnPropertyChanged(nameof(IsCheckoutScopePage));
+        OnPropertyChanged(nameof(ScopeMenuWidth));
+        OnPropertyChanged(nameof(ScopeMenuTitle));
+        OnPropertyChanged(nameof(ShowScopeSecondary));
+        OnPropertyChanged(nameof(ScopePrimaryLabel));
+        OnPropertyChanged(nameof(ScopeSecondaryLabel));
+        OnPropertyChanged(nameof(ScopePrimaryIcon));
+        OnPropertyChanged(nameof(ScopeSecondaryIcon));
+        OnPropertyChanged(nameof(ScopeMenuItems));
     }
 
     partial void OnScopeChanged(string value)
     {
+        OnPropertyChanged(nameof(ScopeLabel));
         OnPropertyChanged(nameof(IsDeviceScope));
         OnPropertyChanged(nameof(IsEnvironmentScope));
         OnPropertyChanged(nameof(IsProjectScope));
         OnPropertyChanged(nameof(IsCheckoutScope));
-        IsWorkProviderEnabled = _workProviderEnabledByScope.GetValueOrDefault(Scope, true);
-        RefreshPages(SelectedPage?.Name);
+        RefreshScopeMenu();
+        RefreshPages(SelectedPage?.Name, rebuildDocument: true);
     }
-
-    partial void OnIsWorkProviderEnabledChanged(bool value) => _workProviderEnabledByScope[Scope] = value;
 
     partial void OnSearchChanged(string value)
     {
-        OnPropertyChanged(nameof(ShowConfiguredInstances));
         RefreshPages(SelectedPage?.Name);
     }
 
@@ -211,84 +418,153 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         Search = "";
         RefreshPages(name);
+        if ((Sections.FirstOrDefault(section => section.Name == name) ?? SelectedPage) is { } page)
+            SelectPage(page);
     }
 
-    [RelayCommand]
-    private void SelectPage(SettingsPage page) => SelectedPage = page;
+    public void SelectPage(SettingsPage page)
+    {
+        // Only deliberate visits enter history. Scrolling and filtering can move the current anchor.
+        if (_pageHistoryIndex < 0 || _pageHistory[_pageHistoryIndex] != page.Name)
+        {
+            var nextIndex = _pageHistoryIndex + 1;
+            _pageHistory.RemoveRange(nextIndex, _pageHistory.Count - nextIndex);
+            _pageHistory.Add(page.Name);
+            _pageHistoryIndex = nextIndex;
+            RefreshHistoryCommands();
+        }
+
+        NavigateToPage(page);
+    }
+
+    private bool CanGoBack() => _pageHistoryIndex > 0;
+    private bool CanGoForward() => _pageHistoryIndex + 1 < _pageHistory.Count;
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    private void GoBack() => NavigateHistory(_pageHistoryIndex - 1);
+
+    [RelayCommand(CanExecute = nameof(CanGoForward))]
+    private void GoForward() => NavigateHistory(_pageHistoryIndex + 1);
+
+    private void NavigateHistory(int index)
+    {
+        if (index < 0 || index >= _pageHistory.Count)
+            return;
+
+        // Resolve the section in the current scope, which may use different view models.
+        var page = Sections.First(section => section.Name == _pageHistory[index]);
+        _pageHistoryIndex = index;
+        if (!VisibleGroups.Any(group => group.Pages.Contains(page)))
+            Search = "";
+        NavigateToPage(page);
+        RefreshHistoryCommands();
+    }
+
+    private void RefreshHistoryCommands()
+    {
+        GoBackCommand.NotifyCanExecuteChanged();
+        GoForwardCommand.NotifyCanExecuteChanged();
+    }
+
+    private void NavigateToPage(SettingsPage page)
+    {
+        SelectedPage = page;
+        NavigateRequested?.Invoke(page);
+    }
+
+    // Scrolling changes the highlighted anchor without requesting another scroll.
+    public void TrackPage(SettingsPage page) => SelectedPage = page;
 
     [RelayCommand]
     private void SelectScope(string scope) => Scope = scope;
 
-    [RelayCommand]
-    private void RestoreDefaults()
+    public void RestoreDefaults(SettingsPage page)
     {
-        if (SelectedPage is not null)
-        {
-            foreach (var row in SelectedPage.Cards.SelectMany(card => card.Rows))
-                row.Reset();
-            if (IsProvidersPage)
-            {
-                foreach (var key in _providerPaths.Keys.Where(key => key.Scope == Scope).ToArray())
-                    _providerPaths.Remove(key);
-                IsWorkProviderEnabled = true;
-            }
-            SelectedProvider = null;
-        }
+        // Each anchor resets its own section in the current scope.
+        foreach (var row in page.Cards.SelectMany(card => card.Rows))
+            row.Reset();
     }
 
     [RelayCommand]
-    private void ConfigureProvider(SettingsProvider? provider) => SelectedProvider = provider;
-
-    [RelayCommand]
-    private void RefreshDetection() => ProviderFeedback = "已刷新当前环境的提供方目录。";
-
-    [RelayCommand]
-    private void SaveProvider()
+    private void OpenAddEnvironment()
     {
-        if (SelectedProvider is not { } provider)
+        CloseOverlays();
+        EnvironmentName = "";
+        EnvironmentConnection = "";
+        EnvironmentFeedback = "";
+        IsAddEnvironmentOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseOverlays()
+    {
+        DisconnectProviderAccountCancelCommand.Execute(null);
+        ContinueAddEnvironmentCancelCommand.Execute(null);
+        InstallCursorSdkCancelCommand.Execute(null);
+        ProviderAuthorizationUrl = null;
+        RefreshAcpRegistryCancelCommand.Execute(null);
+        InstallAcpRegistryAgentCancelCommand.Execute(null);
+        SignInToProviderCancelCommand.Execute(null);
+        CancelProviderDetection();
+        ProviderSecret = "";
+        IsAddProviderOpen = IsProviderInstanceOpen = IsAddEnvironmentOpen = IsResetConfirmOpen = false;
+    }
+
+    [RelayCommand]
+    private void RequestReset(SettingsPage? page)
+    {
+        if (page is null)
             return;
-        _providerPaths[(Scope, provider.Instance.InstanceId)] = ProviderPath.Trim();
-        ProviderFeedback = "已保存当前作用域中的配置预览。";
+        _resetPage = page;
+        ResetConfirmTitle = string.Format(UiText.T("恢复{0}默认设置？"), page.Heading);
+        ResetConfirmHint = string.Format(UiText.T("仅恢复「{0}」分类中的设置。"), page.Heading);
+        IsResetConfirmOpen = true;
     }
 
-    private void RefreshPages(string? preferredPage)
+    [RelayCommand]
+    private void ConfirmReset()
+    {
+        if (_resetPage is { } page)
+            RestoreDefaults(page);
+        _resetPage = null;
+        IsResetConfirmOpen = false;
+    }
+
+    [RelayCommand]
+    private void CancelReset()
+    {
+        _resetPage = null;
+        IsResetConfirmOpen = false;
+    }
+
+    private void RefreshPages(string? preferredPage, bool rebuildDocument = false)
     {
         var term = Search.Trim();
+        var allPages = _scopes[Scope].SelectMany(group => group.Pages).ToArray();
+        if (rebuildDocument || Sections.Count == 0)
+        {
+            Sections.Clear();
+            foreach (var page in allPages)
+                Sections.Add(page);
+        }
+
         VisibleGroups.Clear();
         foreach (var group in _scopes[Scope])
         {
             var pages = group.Pages.Where(page => PageMatches(page, term) ||
-                page.Cards.SelectMany(card => card.Rows).Any(row => row.Matches(term)) ||
-                page.Name == "Providers" && _allProviders.Any(provider => ProviderMatches(provider, term))).ToArray();
+                page.Cards.SelectMany(card => card.Rows).Any(row => row.Matches(term) || row.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) || row.Help.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                page.Name == "Providers" && _allProviders.Any(provider => ProviderMatches(provider, term)) ||
+                page.IsProjectSection && ("项目图标".Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    UiText.T("项目图标").Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
             if (pages.Length > 0)
                 VisibleGroups.Add(group with { Pages = pages });
         }
         var available = VisibleGroups.SelectMany(group => group.Pages).ToArray();
         HasMatches = available.Length > 0;
-        SelectedPage = available.FirstOrDefault(page => page.Name == preferredPage) ?? available.FirstOrDefault();
-        RefreshCards();
-    }
-
-    private void RefreshCards()
-    {
-        VisibleCards.Clear();
-        VisibleProviders.Clear();
-        if (SelectedPage is not { } page)
-            return;
-
-        var term = Search.Trim();
-        var showPage = PageMatches(page, term);
-        foreach (var card in page.Cards)
-        {
-            var rows = showPage ? card.Rows : card.Rows.Where(row => row.Matches(term)).ToArray();
-            if (rows.Count > 0)
-                VisibleCards.Add(card with { Rows = rows });
-        }
-        if (page.Name == "Providers")
-        {
-            foreach (var provider in _allProviders.Where(item => showPage || ProviderMatches(item, term)))
-                VisibleProviders.Add(provider);
-        }
+        var preferred = available.FirstOrDefault(page => page.Name == preferredPage) ?? available.FirstOrDefault();
+        if (preferred is not null && (SelectedPage != preferred || rebuildDocument))
+            NavigateToPage(preferred);
+        OnPropertyChanged(nameof(Breadcrumb));
     }
 
     private static bool PageMatches(SettingsPage page, string term) => page.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -300,58 +576,32 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     private static IReadOnlyList<SettingsGroup> BuildGroups()
     {
-        const string Blue = "#3D72BA";
-        const string Gray = "#5D6C81";
-        const string Violet = "#7659AE";
-        const string Green = "#428365";
-        const string Rust = "#A76043";
-        const string Teal = "#3A7F88";
 
-        return
+        SettingsGroup[] source =
         [
             new("通用与外观",
             [
-                new("General", "通用", "⚙", Gray,
+                new("General", "通用",
                 [
-                    new("通知",
+                    new("",
                     [
-                        new("会话通知", "会话完成、失败或需要审批时发送系统通知。", "关闭", "关闭", "需要审批时", "所有会话"),
-                        new("应用内通知", "应用在前台时显示其他会话的状态提示。", false)
-                    ]),
-                    new("侧边栏",
-                    [
-                        new("项目分组", "合并显示不同环境中的同一仓库。", true),
-                        new("项目排序", "按最近一条用户消息对项目排序。", "最近消息", "最近消息", "项目名称"),
-                        new("运行中分组", "运行中的会话收起到独立分组。", true)
-                    ]),
-                    new("确认操作",
-                    [
-                        new("取消置顶确认", "取消置顶前询问。", false),
-                        new("归档确认", "需要确认后再归档会话。", false),
-                        new("删除确认", "删除会话及聊天记录前询问。", true),
-                        new("终端关闭确认", "关闭终端前检查是否还有运行中的进程。", true),
-                        new("退出快捷键", "选择触发退出的方式。", "长按", "长按", "单按")
-                    ]),
-                    new("应用",
-                    [
-                        new("语言", "设置界面显示语言。", "简体中文", "简体中文", "English", "跟随系统"),
-                        new("默认编辑器", "从会话详情打开工作区时使用。", "VS Code", "VS Code", "Rider", "Finder"),
-                        new("启动行为", "打开应用时恢复工作区。", "恢复上次会话", "恢复上次会话", "打开空工作区"),
-                        new("更新通道", "选择应用更新来源。", "稳定版", "稳定版", "预览版")
+                        new("语言", "选择此设备的界面语言。", "简体中文", "简体中文", "English", "跟随系统"),
+                        new("默认编辑器", "用此编辑器打开文件和项目。", "Rider", "VS Code", "Rider", "Finder"),
+                        new("通知", "在任务完成或受阻时显示桌面通知。", false),
+                        new("更新通道", "选择接收哪些桌面版本。", "稳定版", "稳定版", "预览版")
                     ])
                 ]),
-                new("Appearance", "外观", "◐", Blue,
+                new("Appearance", "外观",
                 [
-                    new("主题",
+                    new("",
                     [
-                        new("外观模式", "设置浅色或深色主题。", "跟随系统", "跟随系统", "浅色", "深色"),
-                        new("强调色", "用于选中状态和主要操作。", "系统蓝", "系统蓝", "青色", "紫色"),
-                        new("界面密度", "设置控件和行之间的间距。", "紧凑", "紧凑", "标准", "舒适"),
-                        new("字体族", "自定义界面字体。", "系统默认"),
-                        new("主题导入", "填写主题文件路径。", "")
+                        new("主题", "选择配色主题，也可以跟随系统。", "跟随系统", "跟随系统", "浅色", "深色"),
+                        new("对话宽度", "设置消息区域的最大宽度。", "舒适", "紧凑", "标准", "舒适"),
+                        new("界面字号", "调整标签和控件的字号。", "默认", "紧凑", "默认", "舒适"),
+                        new("代码字体", "选择代码块和差异视图的字体。", "系统等宽字体", "系统等宽字体", "Menlo", "Cascadia Mono")
                     ])
                 ]),
-                new("Keybindings", "快捷键", "⌘", Violet,
+                new("Keybindings", "快捷键",
                 [
                     new("全局与局部映射",
                     [
@@ -363,7 +613,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ]),
             new("智能体与对话",
             [
-                new("Providers", "智能体提供方", "⇄", Blue,
+                new("Providers", "智能体提供方",
                 [
                     new("提供方设置",
                     [
@@ -372,18 +622,17 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("ACP Registry", "配置兼容 ACP 的智能体。", "默认", "默认", "自定义")
                     ])
                 ]),
-                new("Chat", "对话", "▤", Green,
+                new("Chat", "对话",
                 [
-                    new("Composer",
+                    new("",
                     [
-                        new("默认提供方", "新会话默认使用的智能体。", "Codex", "Codex", "Claude", "Antigravity"),
-                        new("默认模型", "为新会话预选模型。", "GPT-6.2 Sol"),
-                        new("默认推理强度", "应用于支持推理强度的模型。", "High", "Low", "Medium", "High"),
-                        new("发送快捷键", "选择发送消息的键盘操作。", "⌘Enter", "Enter", "⌘Enter"),
-                        new("折叠代码块", "自动折叠较长的 Markdown 代码。", false)
+                        new("发送消息", "选择发送草稿的按键。", "Enter", "Enter", "⌘Enter"),
+                        new("跟进消息", "选择运行期间新消息的处理方式。", "排队", "排队", "中途引导"),
+                        new("显示推理强度", "在模型按钮上显示推理强度。", true),
+                        new("工具调用详情", "选择工作记录的显示方式。", "折叠", "折叠", "展开")
                     ])
                 ]),
-                new("Threads", "线程", "▦", Blue,
+                new("Threads", "线程",
                 [
                     new("会话生命周期",
                     [
@@ -393,7 +642,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("后台活动档位", "控制后台会话活动。", "标准", "受限", "标准", "持续")
                     ])
                 ]),
-                new("Voice", "语音", "♩", Rust,
+                new("Voice", "语音",
                 [
                     new("语音输入",
                     [
@@ -405,16 +654,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ]),
             new("代码与工作区",
             [
-                new("Projects", "项目", "▱", Blue,
+                new("Projects", "项目",
                 [
                     new("项目设置",
                     [
                         new("跟踪文件夹", "监视路径下的工作区。", ""),
-                        new("项目图标与颜色", "管理侧边栏项目标识。", "自动", "自动", "自定义"),
                         new("项目脚本", "开发、测试或检查项目时执行。", "")
                     ])
                 ]),
-                new("Diffs", "差异视图", "◈", Green,
+                new("Diffs", "差异与拉取请求",
                 [
                     new("差异显示",
                     [
@@ -423,7 +671,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("行内评论", "在改动旁展示审查评论。", true)
                     ])
                 ]),
-                new("Worktrees", "工作树", "⑂", Violet,
+                new("Worktrees", "工作树",
                 [
                     new("创建和清理",
                     [
@@ -433,7 +681,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("清理策略", "控制何时删除闲置工作树。", "手动", "手动", "会话归档时")
                     ])
                 ]),
-                new("Source Control", "源码托管", "⌘", Blue,
+                new("Source Control", "源码托管与议题",
                 [
                     new("仓库与审查",
                     [
@@ -445,7 +693,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ]),
             new("工具与自动化",
             [
-                new("Browser", "内嵌预览", "◎", Blue,
+                new("Browser", "浏览器",
                 [
                     new("预览设置",
                     [
@@ -454,7 +702,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("设备预设", "用于预览的视口尺寸。", "桌面", "桌面", "手机", "平板")
                     ])
                 ]),
-                new("Devices", "移动设备", "▯", Gray,
+                new("Devices", "设备",
                 [
                     new("模拟器",
                     [
@@ -463,7 +711,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("agent-device 路径", "设备工具可执行文件的位置。", "")
                     ])
                 ]),
-                new("Scheduled Tasks", "定时任务", "◷", Rust,
+                new("Scheduled Tasks", "定时任务",
                 [
                     new("计划与触发",
                     [
@@ -472,7 +720,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("过滤规则", "限制可触发任务的事件。", "")
                     ])
                 ]),
-                new("SnapShot", "屏幕捕获", "▣", Violet,
+                new("SnapShot", "截图",
                 [
                     new("捕获",
                     [
@@ -483,7 +731,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ]),
             new("连接与安全",
             [
-                new("Connections", "远程环境", "↔", Teal,
+                new("Connections", "环境",
                 [
                     new("远程宿主机",
                     [
@@ -491,7 +739,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("主机地址", "填写主机名或网络地址。", "")
                     ])
                 ]),
-                new("Access", "访问与权限", "♢", Gray,
+                new("Access", "共享与访问权限",
                 [
                     new("运行权限",
                     [
@@ -500,7 +748,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("Guest Share", "允许访客访问共享会话。", false)
                     ])
                 ]),
-                new("Secrets", "密钥管理", "⚿", Rust,
+                new("Secrets", "密钥",
                 [
                     new("凭据存储",
                     [
@@ -510,7 +758,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ]),
             new("维护",
             [
-                new("Archived", "归档", "▣", Gray,
+                new("Archived", "归档",
                 [
                     new("归档会话",
                     [
@@ -518,16 +766,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("显示已归档项目", "在检索结果中包含已归档项目。", true)
                     ])
                 ]),
-                new("Maintenance", "维护与诊断", "✦", Teal,
+                new("Maintenance", "维护",
                 [
                     new("存储与日志",
                     [
                         new("日志级别", "控制诊断日志详细程度。", "Info", "Info", "Debug", "Error"),
-                        new("日志导出目录", "保存 Diagnostics 日志的位置。", ""),
+                        new("日志导出目录", "保存诊断日志的位置。", ""),
                         new("启动时清理缓存", "移除过期的临时文件。", true)
                     ])
                 ]),
-                new("Labs", "实验室", "⚗", Violet,
+                new("Labs", "实验室",
                 [
                     new("实验性功能",
                     [
@@ -536,7 +784,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("高级编排", "显示额外的智能体编排控件。", false)
                     ])
                 ]),
-                new("About", "关于", "ⓘ", Blue,
+                new("About", "关于",
                 [
                     new("LiberCode",
                     [
@@ -545,6 +793,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     ])
                 ])
             ])
+        ];
+        var pages = source.SelectMany(group => group.Pages).ToDictionary(page => page.Name);
+        pages.Add("Diagnostics", new SettingsPage("Diagnostics", "诊断",
+            [new("", [new("本地应用", "桌面进程和本地数据目录。", "LiberCode"), new("环境", "连接状态和提供方可用性。", "station")])]));
+        pages.Add("Open source licenses", new SettingsPage("Open source licenses", "开源许可证",
+            [new("", [new("T3 Code", "上游参考源码和供应商图标。", "MIT"), new("Lucide", "界面控件图标。", "ISC / MIT")])]));
+        pages.Add("Pull requests", new SettingsPage("Pull requests", "拉取请求",
+            [new("", [new("Improve model picker navigation", "LiberCode · #24 · Open", "#24"), new("Validate desktop packaging", "KeeDesk · #118 · Checks passed", "#118")])]));
+        pages.Add("Issues", new SettingsPage("Issues", "议题",
+            [new("", [new("Restore keyboard focus after selection", "LiberCode · #18 · Open", "#18"), new("Review worktree defaults", "LiberCode · #21 · Open", "#21")])]));
+        pages.Add("Usage", new SettingsPage("Usage", "用量", []));
+
+        return
+        [
+            new("", [pages["General"], pages["Appearance"], pages["Chat"], pages["Diffs"], pages["Keybindings"], pages["Voice"], pages["SnapShot"]]),
+            new("智能体", [pages["Providers"], pages["Threads"], pages["Browser"], pages["Devices"], pages["Scheduled Tasks"]]),
+            new("代码", [pages["Projects"], pages["Source Control"], pages["Worktrees"]]),
+            new("连接", [pages["Connections"], pages["Access"], pages["Secrets"]]),
+            new("", [pages["Maintenance"], pages["Labs"], pages["About"], pages["Archived"]]),
+            new("", [pages["Diagnostics"], pages["Open source licenses"], pages["Pull requests"], pages["Issues"], pages["Usage"]])
         ];
     }
 }

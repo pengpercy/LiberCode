@@ -1,22 +1,94 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
+             xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
              x:DataType="vm:MainWindowViewModel">
-    <Border Classes="card" Padding="9,7">
-        <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="2,0">
-                <Path Classes="icon" Data="{StaticResource DeviceIcon}" />
-                <TextBlock Grid.Column="1" Text="{Binding ActiveThread?.DeviceLabel, TargetNullValue=local}" FontSize="12" />
-                <Button Classes="ghost tool" ToolTip.Tip="打开项目文件" AutomationProperties.Name="打开项目文件" Command="{Binding SelectInspectorTabCommand}" Grid.Column="2" CommandParameter="Files"><Path Classes="icon" Data="{StaticResource FolderIcon}" /></Button>
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto">
-                <Button Classes="soft row" ToolTip.Tip="在文件检查器中打开项目" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Path Classes="icon accent" Data="{StaticResource CodeIcon}" />
-                        <TextBlock Text="{Binding DetailsEditor, StringFormat='在 {0} 中打开'}" />
-                    </StackPanel>
+    <UserControl.Resources>
+        <DataTemplate x:Key="AgentHoverTemplate" x:DataType="vm:AgentHoverDetails">
+            <StackPanel Spacing="6">
+                <StackPanel.Styles>
+                    <Style Selector="TextBlock.agentDone"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+                    <Style Selector="TextBlock.agentFailed"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+                    <Style Selector="TextBlock.agentActive"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></Style>
+                    <Style Selector="local|SymbolIcon.agentDone"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /></Style>
+                    <Style Selector="local|SymbolIcon.agentFailed"><Setter Property="Stroke" Value="{DynamicResource DangerBrush}" /></Style>
+                    <Style Selector="local|SymbolIcon.agentActive"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /></Style>
+                </StackPanel.Styles>
+                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                <Grid ColumnDefinitions="12,*" ColumnSpacing="8">
+                    <local:ProviderLogo Driver="{Binding Driver}" Width="12" Height="12" Opacity="0.75" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Model}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </Grid>
+                <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="8">
+                    <local:SymbolIcon Classes="icon" IconKey="{Binding StatusIcon}" Width="12" Height="12"
+                                      Classes.agentDone="{Binding IsCompleted}" Classes.agentFailed="{Binding IsFailed}" Classes.agentActive="{Binding IsActive}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12"
+                               Classes.agentDone="{Binding IsCompleted}" Classes.agentFailed="{Binding IsFailed}" Classes.agentActive="{Binding IsActive}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Elapsed}" Classes="muted" FontSize="12" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Workspace}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AgentWorkspaceLine">
+                            <Grid ColumnDefinitions="12,*" ColumnSpacing="8" Margin="0,0,0,3">
+                                <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="12" Height="12" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="12,*" ColumnSpacing="8" IsVisible="{Binding !!Preview}">
+                    <local:SymbolIcon Classes="icon" IconKey="TerminalIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Preview}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="AgentRunTemplate" x:DataType="vm:AgentRunRow">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                <Button Classes="ghost row" Padding="6,4" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch" Click="OpenAgentRun" ContextRequested="AgentRunMenu"
+                        Loaded="AttachAgentHoverCard">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                        <local:ProviderLogo Driver="{Binding Task.Selection.Driver}" Width="14" Height="14" />
+                        <TextBlock Grid.Column="1" Text="{Binding Task.Title}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Status}" Classes="muted" FontSize="10" />
+                    </Grid>
                 </Button>
-                <Button Grid.Column="1" Classes="ghost tool" ToolTip.Tip="选择编辑器" AutomationProperties.Name="选择编辑器">
-                    <Path Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
+                <Button Grid.Column="1" Classes="ghost" IsVisible="{Binding CanStop}" Padding="5,2"
+                        Content="{local:UiString '停止'}"
+                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).StopAgentRunCommand}"
+                        CommandParameter="{Binding}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Border Classes="card" Padding="0,0,0,6" CornerRadius="13"
+            BorderBrush="{DynamicResource DetailsBorderBrush}" BorderThickness="1"
+            Background="{DynamicResource SurfaceCardBrush}" ClipToBounds="True">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <Grid Height="36" Margin="18,9,22,0" ColumnDefinitions="12.5,10,*,Auto">
+                <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="12.5" Height="11.25"
+                      StrokeThickness="1.125" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding ActiveThread?.DeviceLabel, TargetNullValue=local}"
+                           FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
+                        ToolTip.Tip="{local:UiString '打开项目文件'}" AutomationProperties.Name="{local:UiString '打开项目文件'}"
+                        Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
+                    <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12.5" Height="10.63" />
+                </Button>
+            </Grid>
+
+            <Grid Height="27" Margin="10,2,10,0" ColumnDefinitions="*,39">
+                <Button Classes="ghost row" Padding="8,0" CornerRadius="6"
+                        ToolTip.Tip="{local:UiString '在文件检查器中打开项目'}"
+                        Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
+                    <Grid ColumnDefinitions="12.5,10,*">
+                        <local:SymbolIcon Classes="icon accent" IconKey="CodeIcon" Width="12.5" Height="10"
+                              StrokeThickness="1.125" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding DetailsEditorLabel}" FontSize="12"
+                                   FontWeight="Medium" VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+                <Button Grid.Column="1" Classes="ghost" Width="39" Height="28" Padding="0"
+                        ToolTip.Tip="{local:UiString '选择编辑器'}" AutomationProperties.Name="{local:UiString '选择编辑器'}">
+                    <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="7" Height="3.5" />
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
                             <StackPanel Spacing="3">
@@ -28,74 +100,84 @@
                     </Button.Flyout>
                 </Button>
             </Grid>
-            <Button Classes="ghost row" Click="ToggleScript">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                    <Path Classes="icon" Data="{StaticResource PlusIcon}" />
-                    <TextBlock Text="添加项目脚本" />
-                </StackPanel>
+
+            <Button Classes="ghost row" Height="27" Margin="10,5,10,0" Padding="10,0"
+                    Click="ToggleScript">
+                <Grid ColumnDefinitions="12.5,10,*">
+                    <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="8.75" Height="8.75"
+                          StrokeThickness="1.125" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{local:UiString '添加项目脚本'}" FontSize="12"
+                               FontWeight="Medium" VerticalAlignment="Center" />
+                </Grid>
             </Button>
-            <StackPanel Spacing="5" IsVisible="{Binding IsScriptEditorOpen}">
-                <TextBox Classes="compact" Text="{Binding ProjectScript}" PlaceholderText="项目脚本命令" />
-                <Button Classes="soft" Content="保存" HorizontalAlignment="Right" Command="{Binding SaveProjectScriptCommand}" />
+            <StackPanel Margin="10,5,10,0" Spacing="5" IsVisible="{Binding IsScriptEditorOpen}">
+                <TextBox Classes="compact" Text="{Binding ProjectScript}"
+                         PlaceholderText="{local:UiString '项目脚本命令'}" />
+                <Button Classes="soft" Content="{local:UiString '保存'}" HorizontalAlignment="Right" Command="{Binding SaveProjectScriptCommand}" />
             </StackPanel>
-            <StackPanel IsVisible="{Binding IsDemoConversation}" Spacing="6">
-                <Border Classes="rule" />
-                <ToggleButton x:Name="BranchDisclosure" Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                        <Path Classes="icon" Data="{StaticResource BranchIcon}" />
-                        <TextBlock Grid.Column="1" Text="feat/session-history" FontSize="12" />
-                        <Path Grid.Column="2" Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
-                    </Grid>
-                </ToggleButton>
-                <TextBlock Classes="muted mono" Text="history-worktree" Margin="29,0,4,2"
-                           IsVisible="{Binding #BranchDisclosure.IsChecked}" TextWrapping="Wrap" />
-                <ToggleButton x:Name="CommitDisclosure" Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                        <Path Classes="icon" Data="{StaticResource BranchIcon}" />
-                        <TextBlock Grid.Column="1" Text="提交" FontSize="12" />
-                        <Path Grid.Column="2" Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
-                    </Grid>
-                </ToggleButton>
-                <TextBlock Classes="muted mono" Text="72faee3 · Persist history atomically" Margin="29,0,4,2"
-                           IsVisible="{Binding #CommitDisclosure.IsChecked}" TextWrapping="Wrap" />
-                <Button Classes="ghost row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Diff">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-                        <Path Classes="icon" Data="{StaticResource FileIcon}" />
-                        <TextBlock Grid.Column="1" Text="改动 · 对比 origin/main" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Classes="mono" Text="+17" Foreground="{DynamicResource SuccessBrush}" FontSize="11" />
-                        <TextBlock Grid.Column="3" Classes="mono" Text="-6" Foreground="{DynamicResource DangerBrush}" FontSize="11" />
-                    </Grid>
+
+            <StackPanel IsVisible="{Binding HasAgentLineage}">
+                <Border Height="1" Margin="0,4,0,0" Background="{DynamicResource DetailsDividerBrush}" />
+                <Grid Height="24" Margin="9,3,14,0" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{local:UiString '会话关系'}" FontSize="11" FontWeight="Medium"
+                               Foreground="{DynamicResource SecondaryTextBrush}" Margin="8,0,0,0"
+                               VerticalAlignment="Center" />
+                </Grid>
+
+                <Button Classes="ghost row" Margin="9,3,9,0" IsVisible="{Binding HasParentAgent}"
+                        Content="{local:UiString '打开父会话'}" Command="{Binding OpenParentAgentCommand}" />
+                <ScrollViewer x:Name="ActiveAgentList" MaxHeight="216" Focusable="True" IsTabStop="False"
+                              IsVisible="{Binding !!ActiveAgentRuns.Count}" VerticalScrollBarVisibility="Auto"
+                              AutomationProperties.Name="{local:UiString '会话关系'}">
+                    <ItemsControl ItemsSource="{Binding VisibleActiveAgentRuns}" Margin="8,3,8,0"
+                                  ItemTemplate="{StaticResource AgentRunTemplate}" />
+                </ScrollViewer>
+                <Button x:Name="MoreActiveAgents" Classes="ghost revealMore" Margin="9,0" IsVisible="{Binding CanShowMoreActiveAgents}"
+                        Click="ShowMoreActiveAgents" AutomationProperties.Name="{Binding ActiveAgentsMoreLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
+                        <TextBlock Text="{Binding ActiveAgentsMoreLabel}" />
+                    </StackPanel>
                 </Button>
-                <Border Classes="rule" />
-                <TextBlock Classes="section" Margin="2,4,0,0" Text="会话关系" />
-                <ToggleButton Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsChecked="{Binding IsPreviousAgentsOpen}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                        <Path Classes="icon" Data="{StaticResource ChatIcon}" />
-                        <TextBlock Grid.Column="1" Text="之前的智能体" />
-                        <Path Grid.Column="2" Classes="icon" Data="{StaticResource DownIcon}" Width="10" />
+
+                <ToggleButton x:Name="PreviousAgentsDisclosure" Classes="ghost quietToggle" Height="26" Margin="9,5,9,0" Padding="9,0"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              IsVisible="{Binding HasPreviousAgents}" IsChecked="{Binding IsPreviousAgentsOpen, Mode=TwoWay}">
+                    <Grid ColumnDefinitions="12.5,10,*,Auto,9">
+                        <local:SymbolIcon Classes="icon" IconKey="BotIcon" Width="12.5" Height="10"
+                              StrokeThickness="1.125" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{local:UiString '之前的智能体'}" FontSize="12"
+                                   FontWeight="Medium" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding PreviousAgentCount}" FontSize="10" IsVisible="{Binding !IsPreviousAgentsOpen}"
+                                   LineHeight="15" Foreground="{DynamicResource SecondaryTextBrush}"
+                                   VerticalAlignment="Center" />
+                        <Panel Grid.Column="4" Width="7" Height="3.5" VerticalAlignment="Center">
+                            <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="7" Height="3.5"
+                                  IsVisible="{Binding IsPreviousAgentsOpen}" />
+                            <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="3.5" Height="7"
+                                  IsVisible="{Binding !IsPreviousAgentsOpen}" />
+                        </Panel>
                     </Grid>
                 </ToggleButton>
-                <StackPanel IsVisible="{Binding IsPreviousAgentsOpen}" Spacing="6" Margin="5,0,3,4">
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
-                        <TextBlock Text="✳" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
-                        <Ellipse Grid.Column="1" Width="4" Height="4" Fill="{DynamicResource SuccessBrush}" />
-                        <TextBlock Grid.Column="2" Text="核对会话存储的契约" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" Text="7 分钟" Classes="muted" />
-                    </Grid>
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
-                        <TextBlock Text="‹/›" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
-                        <Ellipse Grid.Column="1" Width="4" Height="4" Fill="{DynamicResource SuccessBrush}" />
-                        <TextBlock Grid.Column="2" Text="检查取消时的写入路径" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" Text="3 分钟" Classes="muted" />
-                    </Grid>
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
-                        <TextBlock Text="Λ" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
-                        <Ellipse Grid.Column="1" Width="4" Height="4" Fill="{DynamicResource SuccessBrush}" />
-                        <TextBlock Grid.Column="2" Text="整理回归测试结果" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" Text="16 秒" Classes="muted" />
-                    </Grid>
-                </StackPanel>
+
+                <local:AnimatedDisclosure IsVisible="{Binding HasPreviousAgents}" IsExpanded="{Binding IsPreviousAgentsOpen}">
+                    <StackPanel>
+                        <ScrollViewer x:Name="PreviousAgentList" MaxHeight="216" Focusable="True" IsTabStop="False"
+                                      VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:UiString '之前的智能体'}">
+                            <ItemsControl ItemsSource="{Binding VisibleFinishedAgentRuns}" Margin="8,3,8,0"
+                                          ItemTemplate="{StaticResource AgentRunTemplate}" />
+                        </ScrollViewer>
+                        <Button x:Name="MorePreviousAgents" Classes="ghost revealMore" Margin="9,0" IsVisible="{Binding CanShowMorePreviousAgents}"
+                                Click="ShowMorePreviousAgents" AutomationProperties.Name="{Binding PreviousAgentsMoreLabel}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
+                                <TextBlock Text="{Binding PreviousAgentsMoreLabel}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </local:AnimatedDisclosure>
             </StackPanel>
         </StackPanel>
+      </ScrollViewer>
     </Border>
 </UserControl>

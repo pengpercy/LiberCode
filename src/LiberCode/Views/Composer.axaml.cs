@@ -1,25 +1,269 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
 public partial class Composer : UserControl
 {
-    public Composer() => InitializeComponent();
+    private bool _editorSyncPosted;
 
-    private void OpenModelPopup(object? sender, EventArgs args) => ModelPicker.FocusSearch();
+    public Composer()
+    {
+        InitializeComponent();
+        MessageInput.PropertyChanged += OnEditorPropertyChanged;
+        MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
+        MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
+        MessageInput.PastingFromClipboard += PasteIntoComposer;
+        DragDrop.SetAllowDrop(InputCard, true);
+        InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
+        InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
+        InputCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) => InputCard.Classes.Set("attachmentDrop", false), handledEventsToo: true);
+        InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
+    }
+
+    internal void FocusEditor() => MessageInput.Focus();
+
+    private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property != TextBox.CaretIndexProperty && args.Property != TextBox.TextProperty) return;
+        if (_editorSyncPosted) return;
+        // The text binding and the native editor set their caret on separate notifications.
+        _editorSyncPosted = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _editorSyncPosted = false;
+            if (MessageInput.IsFocused && DataContext is MainWindowViewModel workspace)
+                workspace.RefreshComposerSuggestions(MessageInput.Text ?? "", MessageInput.CaretIndex);
+        });
+    }
+
+    private void HandleInputKey(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace) return;
+        if (workspace.IsComposerMenuOpen && args.KeyModifiers == KeyModifiers.None)
+        {
+            if (args.Key == Key.Escape)
+            {
+                workspace.DismissComposerSuggestions();
+                args.Handled = true;
+                return;
+            }
+            if (workspace.ActiveComposerSuggestion is { } suggestion)
+            {
+                if (args.Key is Key.Up or Key.Down)
+                {
+                    workspace.MoveComposerSuggestion(args.Key == Key.Up ? -1 : 1);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        var selected = workspace.ActiveComposerSuggestion;
+                        foreach (var container in SuggestionRows.GetRealizedContainers())
+                            if (ReferenceEquals(container.DataContext, selected)) container.BringIntoView();
+                    }, DispatcherPriority.Loaded);
+                    args.Handled = true;
+                    return;
+                }
+                if (args.Key is Key.Enter or Key.Tab)
+                {
+                    AcceptSuggestion(workspace, suggestion);
+                    args.Handled = true;
+                    return;
+                }
+            }
+        }
+        var sendModifiers = workspace.Settings.SendShortcut == "Enter" ? KeyModifiers.None
+            : OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.Key == Key.Enter && args.KeyModifiers == sendModifiers &&
+            (!string.IsNullOrWhiteSpace(workspace.ComposerText) || workspace.Attachments.Count > 0))
+        {
+            workspace.SendPromptCommand.Execute(null);
+            args.Handled = true;
+        }
+    }
+
+    private void ApplySuggestion(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: ComposerSuggestion item } && DataContext is MainWindowViewModel workspace)
+            AcceptSuggestion(workspace, item);
+    }
+
+    private void AcceptSuggestion(MainWindowViewModel workspace, ComposerSuggestion item)
+    {
+        var caret = workspace.ApplyComposerSuggestion(item);
+        if (!workspace.IsModelPickerOpen) MessageInput.Focus();
+        MessageInput.CaretIndex = caret;
+    }
+
+    private void OpenModelPopup(object? sender, EventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace) workspace.DismissComposerSuggestions();
+        ModelPicker.FocusSearch();
+    }
 
     private async void AttachFile(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage)
             return;
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "添加附件", AllowMultiple = true });
-        foreach (var file in files)
+        var threadId = workspace.ActiveThread?.ThreadId;
+        workspace.AttachmentFeedback = "";
+        workspace.BeginComposerImport();
+        try
         {
-            if (!workspace.Attachments.Contains(file.Name))
-                workspace.Attachments.Add(file.Name);
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = UiText.T("添加附件"), AllowMultiple = true });
+            await AttachFilesAsync(workspace, threadId, files);
         }
+        catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
+        finally { workspace.EndComposerImport(); }
+    }
+
+    private async void PasteIntoComposer(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace || args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard }) return;
+        args.Handled = true;
+        var threadId = workspace.ActiveThread?.ThreadId;
+        workspace.AttachmentFeedback = "";
+        workspace.BeginComposerImport();
+        try
+        {
+            using var data = await clipboard.TryGetDataAsync();
+            if (data is not null) await PasteDataAsync(workspace, threadId, data);
+        }
+        catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
+        finally { workspace.EndComposerImport(); }
+    }
+
+    private async Task PasteDataAsync(MainWindowViewModel workspace, string? threadId, IAsyncDataTransfer data)
+    {
+        var files = await data.TryGetFilesAsync();
+        if (files?.OfType<IStorageFile>().Any() == true)
+        {
+            await AttachFilesAsync(workspace, threadId, files);
+            return;
+        }
+        var text = await data.TryGetTextAsync();
+        using var image = await data.TryGetBitmapAsync();
+        if (image is not null && (string.IsNullOrWhiteSpace(text) || Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"))
+            await AttachBitmapAsync(workspace, threadId, image, "粘贴的图片.png");
+        else if (text is not null && threadId == workspace.ActiveThread?.ThreadId && MessageInput.IsFocused)
+        {
+            MessageInput.SelectedText = text;
+        }
+    }
+
+    private static async Task AttachBitmapAsync(MainWindowViewModel workspace, string? threadId, Bitmap bitmap, string name)
+    {
+        using var buffer = new MemoryStream();
+        bitmap.Save(buffer, PngBitmapEncoderOptions.Default);
+        buffer.Position = 0;
+        workspace.AddComposerAttachment(threadId, await ComposerAttachment.ReadAsync(UiText.T(name), buffer));
+    }
+
+    private static bool HasDropAttachment(IDataTransfer data) => data.Formats.Contains(DataFormat.File) || data.Formats.Contains(DataFormat.Bitmap);
+
+    private void DragOverComposer(object? sender, DragEventArgs args)
+    {
+        var acceptsDrop = HasDropAttachment(args.DataTransfer);
+        InputCard.Classes.Set("attachmentDrop", acceptsDrop);
+        if (!acceptsDrop) return;
+        args.DragEffects = DragDropEffects.Copy;
+        args.Handled = true;
+    }
+
+    private async void DropIntoComposer(object? sender, DragEventArgs args)
+    {
+        InputCard.Classes.Set("attachmentDrop", false);
+        if (DataContext is not MainWindowViewModel workspace || !HasDropAttachment(args.DataTransfer))
+            return;
+        args.Handled = true;
+        workspace.AttachmentFeedback = "";
+        var threadId = workspace.ActiveThread?.ThreadId;
+        workspace.BeginComposerImport();
+        try { await DropDataAsync(workspace, threadId, args.DataTransfer); }
+        catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
+        finally { workspace.EndComposerImport(); }
+        if (threadId == workspace.ActiveThread?.ThreadId) MessageInput.Focus();
+    }
+
+    private static async Task DropDataAsync(MainWindowViewModel workspace, string? threadId, IDataTransfer data)
+    {
+        // A native drag can advertise both formats for one file. Prefer its original bytes and name.
+        var files = data.TryGetFiles();
+        if (files?.OfType<IStorageFile>().Any() == true)
+        {
+            await AttachFilesAsync(workspace, threadId, files);
+            return;
+        }
+        if (files is not null)
+            foreach (var item in files) item.Dispose();
+        using var image = data.TryGetBitmap();
+        if (image is not null)
+            await AttachBitmapAsync(workspace, threadId, image, "拖入的图片.png");
+    }
+
+    private static async Task AttachFilesAsync(MainWindowViewModel workspace, string? threadId, IEnumerable<IStorageItem> files)
+    {
+        foreach (var item in files)
+        {
+            using (item)
+            {
+                if (item is not IStorageFile file) continue;
+                if (threadId == workspace.ActiveThread?.ThreadId && workspace.Attachments.Count >= ComposerAttachment.MaxCount)
+                {
+                    workspace.AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
+                    continue;
+                }
+                try
+                {
+                    await using var stream = await file.OpenReadAsync();
+                    workspace.AddComposerAttachment(threadId, await ComposerAttachment.ReadAsync(file.Name, stream));
+                }
+                catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
+            }
+        }
+    }
+
+    private static bool IsAttachmentError(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException;
+
+    private static void ReportAttachmentError(MainWindowViewModel workspace, string? threadId, Exception ex)
+    {
+        if (threadId != workspace.ActiveThread?.ThreadId) return;
+        workspace.AttachmentFeedback = UiText.T(ex is InvalidDataException ? ex.Message switch
+        {
+            "file-size" => "文件附件大小不能超过 50 MB。",
+            "image-size" => "图片大小不能超过 10 MB。",
+            _ => "无法读取附件或图片。"
+        } : "无法读取附件或图片。");
+    }
+
+    private async void PreviewDraftImage(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace && sender is Button { DataContext: ComposerAttachment attachment } && attachment.IsImage &&
+            TopLevel.GetTopLevel(this) is Window owner)
+        {
+            var threadId = workspace.ActiveThread?.ThreadId;
+            try
+            {
+                using var image = attachment.LoadImagePreview();
+                await ShowAttachmentImageAsync(owner, attachment.Name, image);
+            }
+            catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
+        }
+    }
+
+    internal static Task ShowAttachmentImageAsync(Window owner, string title, Bitmap image)
+    {
+        var dialog = new Window
+        {
+            Title = title, Width = 720, Height = 530, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new Image { Source = image, Stretch = Stretch.Uniform, Margin = new Thickness(12) }
+        };
+        dialog.KeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.Close(); };
+        return dialog.ShowDialog(owner);
     }
 }

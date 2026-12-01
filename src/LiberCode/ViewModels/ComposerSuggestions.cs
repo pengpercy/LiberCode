@@ -1,0 +1,358 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Git;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed record ComposerSuggestion(string Label, string Detail, string InsertText, string IconKey)
+{
+    public string DisplayDetail => UiText.T(Detail);
+    public bool IsSelected { get; internal set; }
+}
+
+public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
+    string ProviderId, IReadOnlyList<ProviderComposerAction> Actions, bool IsAgentWake = false,
+    LiberCode.Core.Orchestration.ThreadDelivery? ThreadDelivery = null, TurnReplyReference? ReplyTo = null);
+
+public sealed partial class MainWindowViewModel
+{
+    private readonly record struct ComposerTrigger(char Prefix, string Query, int Start, int End);
+    private ComposerTrigger? _composerTrigger;
+    private string? _suggestionText;
+    private CancellationTokenSource? _suggestionRequest;
+    private int _composerCaret;
+    private int _highlightedSuggestion;
+    private (ProviderInstanceInfo Provider, string Directory, DateTimeOffset Expires, Task<ProviderComposerCapabilities> Result)? _composerInventory;
+    private (string Directory, string Host, DateTimeOffset Expires, Task<IReadOnlyList<string>> Result)? _composerFiles;
+    private ProviderComposerCapabilities _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+
+    [ObservableProperty]
+    private IReadOnlyList<ComposerSuggestion> _composerSuggestions = [];
+
+    [ObservableProperty]
+    private bool _isComposerMenuOpen;
+
+    [ObservableProperty]
+    private string _composerSuggestionStatus = "";
+
+    public bool IsPlanMode => ActiveThread?.InteractionMode == InteractionMode.Plan;
+
+    internal string ComposerDirectory(ThreadRecord? thread) =>
+        thread is not null && _delegations.FindByChild(thread.ThreadId)?.WorkingDirectory is { } childDirectory ? childDirectory :
+        thread is not null &&
+        _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is { Length: > 0 } worktree
+        ? worktree
+        : Projects.FirstOrDefault(project => project.Id == thread?.ProjectId)?.Location is { Length: > 0 } location
+            ? location : Environment.CurrentDirectory;
+
+    partial void OnSelectedProviderChanged(ProviderInstanceInfo? value)
+    {
+        _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+        if (IsComposerMenuOpen)
+            RefreshComposerSuggestions(ComposerText, _composerCaret, force: true);
+    }
+
+    internal void RefreshComposerSuggestions(string text, int caret, bool force = false)
+    {
+        _composerCaret = Math.Clamp(caret, 0, text.Length);
+        if (!force && text == _suggestionText && DetectTrigger(text, _composerCaret) == _composerTrigger)
+            return;
+        CancelSuggestionLookup();
+        _suggestionText = text;
+        _composerTrigger = DetectTrigger(text, _composerCaret);
+        if (_composerTrigger is not { } trigger)
+        {
+            ChangeSuggestions([]);
+            IsComposerMenuOpen = false;
+            return;
+        }
+        _suggestionRequest = new CancellationTokenSource();
+        _ = FindSuggestionsAsync(trigger, _suggestionRequest);
+    }
+
+    private static ComposerTrigger? DetectTrigger(string text, int caret)
+    {
+        var start = caret;
+        while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
+        if (start == caret) return null;
+        var prefix = text[start];
+        var query = text[(start + 1)..caret];
+        if (char.GetUnicodeCategory(prefix) == UnicodeCategory.CurrencySymbol)
+        {
+            if (query.Length > 0 && (char.IsDigit(query[0]) || query[0] is '.' or ',')) return null;
+            prefix = '$';
+        }
+        if (prefix is not ('@' or '$' or '/') || prefix == '/' && (query.Contains('/') || query.Contains('\\')) ||
+            prefix == '@' && (query.Contains('@') || query.StartsWith('"')))
+            return null;
+        return new(prefix, query, start, caret);
+    }
+
+    private async Task FindSuggestionsAsync(ComposerTrigger trigger, CancellationTokenSource lookup)
+    {
+        var ct = lookup.Token;
+        var directory = ComposerDirectory(ActiveThread);
+        ChangeSuggestions(trigger.Prefix == '/' ? FilterSuggestions(LocalComposerCommands(trigger), trigger.Query) : []);
+        ComposerSuggestionStatus = UiText.T("正在查找…");
+        IsComposerMenuOpen = true;
+        try
+        {
+            IEnumerable<ComposerSuggestion> candidates;
+            if (trigger.Prefix == '@')
+            {
+                var remote = SelectedProvider?.Configuration;
+                var paths = await ComposerFilesAsync(directory, remote).WaitAsync(ct);
+                candidates = paths.Select(path => new ComposerSuggestion("@" + path.Split('/')[^1], path,
+                    "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon"));
+            }
+            else
+            {
+                var capabilities = await ComposerInventoryAsync(SelectedProvider, directory).WaitAsync(ct);
+                ct.ThrowIfCancellationRequested();
+                _activeComposerCapabilities = capabilities;
+                var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' && trigger.Start == 0 &&
+                    action.Name is not ("model" or "plan" or "compact" or "clear"));
+                var providerItems = actions.Select(action => new ComposerSuggestion(
+                    action.IsSkill ? (trigger.Prefix == '/' ? "/skill:" : "$") + action.Name : "/" + action.Name,
+                    action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
+                    (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon"));
+                candidates = trigger.Prefix == '/' ? LocalComposerCommands(trigger).Concat(providerItems) : providerItems;
+            }
+            ct.ThrowIfCancellationRequested();
+            ChangeSuggestions(FilterSuggestions(candidates, trigger.Prefix == '@' ? trigger.Query.Replace('\\', '/') : trigger.Query));
+            ComposerSuggestionStatus = UiText.T(trigger.Prefix switch
+            {
+                '@' => "未找到匹配的项目文件", '$' => "当前智能体没有匹配的技能", _ => "未找到匹配的命令"
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            if (!ct.IsCancellationRequested)
+                ComposerSuggestionStatus = UiText.T(trigger.Prefix == '@' ? "无法读取当前项目文件" : "无法读取智能体能力");
+        }
+        finally
+        {
+            if (_suggestionRequest == lookup) _suggestionRequest = null;
+            lookup.Dispose();
+        }
+    }
+
+    private static IEnumerable<ComposerSuggestion> LocalComposerCommands(ComposerTrigger trigger) => trigger.Start == 0
+        ? [new("/model", "切换会话模型", "/model", "BotIcon"), new("/plan", "计划模式", "/plan", "ListIcon")] : [];
+
+    private static IReadOnlyList<ComposerSuggestion> FilterSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) => candidates
+        .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(item => item.Label.AsSpan(1).StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+        .ThenBy(item => item.Label.Length).Take(25).ToArray();
+
+    private static string QuoteComposerPath(string path) => '"' + System.Text.Json.JsonEncodedText.Encode(path,
+        System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString() + '"';
+
+    private Task<ProviderComposerCapabilities> ComposerInventoryAsync(ProviderInstanceInfo? provider, string directory)
+    {
+        if (provider is null || IsStaticPreview) return Task.FromResult(ProviderComposerCapabilities.Empty);
+        if (_composerInventory is { } cache && cache.Provider == provider && cache.Directory == directory && cache.Expires > DateTimeOffset.UtcNow)
+            return cache.Result;
+        var result = _providerSetup.ReadComposerCapabilitiesAsync(provider, directory, _providerSecrets.Read(provider.InstanceId), CancellationToken.None);
+        _composerInventory = (provider, directory, DateTimeOffset.UtcNow.AddSeconds(30), result);
+        return result;
+    }
+
+    private Task<IReadOnlyList<string>> ComposerFilesAsync(string directory, ProviderConfiguration? config)
+    {
+        var host = config?.RemoteHost ?? "";
+        directory = host.Length > 0 ? config!.RemoteWorkingDirectory : directory;
+        if (_composerFiles is { } cache && cache.Host == host && cache.Directory == directory && cache.Expires > DateTimeOffset.UtcNow)
+            return cache.Result;
+        var result = ReadComposerFilesAsync(directory, host);
+        _composerFiles = (directory, host, DateTimeOffset.UtcNow.AddSeconds(12), result);
+        return result;
+    }
+
+    private static async Task<IReadOnlyList<string>> ReadComposerFilesAsync(string directory, string host)
+    {
+        if (host.Length > 0) return await ProviderSetup.ListRemoteComposerFilesAsync(host, directory);
+        if (!Directory.Exists(directory)) return [];
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            return await new GitWorkspaceService().ListWorkspaceFilesAsync(directory, timeout.Token);
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or OperationCanceledException)
+        {
+            return await Task.Run<IReadOnlyList<string>>(() =>
+            {
+                // A plain folder uses the same relative-path menu without traversing linked directories or build caches.
+                var ignored = new HashSet<string>([".git", "node_modules", "bin", "obj", ".venv", ".DS_Store"], StringComparer.OrdinalIgnoreCase);
+                var files = new List<string>();
+                var folders = new Queue<string>();
+                folders.Enqueue(directory);
+                using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                while (folders.TryDequeue(out var folder) && files.Count < 20000 && !budget.IsCancellationRequested)
+                {
+                    foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                    {
+                        if (ignored.Contains(entry.Name)) continue;
+                        if (entry is DirectoryInfo) folders.Enqueue(entry.FullName);
+                        else files.Add(Path.GetRelativePath(directory, entry.FullName).Replace(Path.DirectorySeparatorChar, '/'));
+                        if (files.Count >= 20000 || budget.IsCancellationRequested) break;
+                    }
+                }
+                return files;
+            });
+        }
+    }
+
+    private void ChangeSuggestions(IReadOnlyList<ComposerSuggestion> items)
+    {
+        _highlightedSuggestion = 0;
+        if (items.Count > 0) items[0].IsSelected = true;
+        ComposerSuggestions = items;
+    }
+
+    internal void MoveComposerSuggestion(int direction)
+    {
+        if (ComposerSuggestions.Count == 0) return;
+        var next = (_highlightedSuggestion + direction + ComposerSuggestions.Count) % ComposerSuggestions.Count;
+        var items = ComposerSuggestions.ToArray();
+        items[_highlightedSuggestion] = items[_highlightedSuggestion] with { IsSelected = false };
+        items[next] = items[next] with { IsSelected = true };
+        _highlightedSuggestion = next;
+        ComposerSuggestions = items;
+    }
+
+    internal ComposerSuggestion? ActiveComposerSuggestion => ComposerSuggestions.ElementAtOrDefault(_highlightedSuggestion);
+
+    internal void DismissComposerSuggestions()
+    {
+        CancelSuggestionLookup();
+        IsComposerMenuOpen = false;
+        ChangeSuggestions([]);
+    }
+
+    private void CancelSuggestionLookup()
+    {
+        var lookup = _suggestionRequest;
+        _suggestionRequest = null;
+        lookup?.Cancel();
+    }
+
+    internal int ApplyComposerSuggestion(ComposerSuggestion item)
+    {
+        if (!IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
+            return _composerCaret;
+        var before = ComposerText[..trigger.Start];
+        var after = ComposerText[trigger.End..];
+        DismissComposerSuggestions();
+        if (item.InsertText is "/model" or "/plan")
+        {
+            ComposerText = before + after.TrimStart();
+            RunComposerCommand(item.InsertText);
+            return before.Length;
+        }
+        var insertion = item.InsertText + (after.Length == 0 || !char.IsWhiteSpace(after[0]) ? " " : "");
+        ComposerText = before + insertion + after;
+        return before.Length + insertion.Length;
+    }
+
+    private bool RunComposerCommand(string prompt)
+    {
+        if (prompt == "/model") { IsModelPickerOpen = true; return true; }
+        if (prompt != "/plan" || ActiveThread is null) return false;
+        if (!IsPlanMode) ToggleInteractionMode();
+        return true;
+    }
+
+    private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>
+        new(prompt, Attachments.ToArray(), selection.InstanceId, _activeComposerCapabilities.Actions, ReplyTo: ReplyDraft);
+
+    private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)
+    {
+        if (submission.Attachments.Count == 0) return [];
+        var root = IsStaticPreview ? Path.Combine(Path.GetTempPath(), $"libercode-preview-{Environment.ProcessId}", "attachments")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments");
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(root);
+        else Directory.CreateDirectory(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var attachments = new List<MessageAttachment>(submission.Attachments.Count);
+        foreach (var attachment in submission.Attachments)
+            attachments.Add(await attachment.PersistAsync(root, ct));
+        return attachments;
+    }
+
+    private async Task<(string Prompt, string? Command, string? Arguments, string? TrailingCommandText)> ResolveComposerDispatchAsync(
+        ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct)
+    {
+        var prompt = submission.Text;
+        if (submission.ProviderId != provider.InstanceId || !prompt.StartsWith('/') && !prompt.Any(IsCurrencyPrefix))
+            return (prompt, null, null, null);
+        var actions = submission.Actions;
+        if (actions.Count == 0)
+            actions = (await ComposerInventoryAsync(provider, directory).WaitAsync(ct)).Actions;
+
+        var separator = prompt.AsSpan().IndexOfAny(" \t\n\r");
+        var first = separator < 0 ? prompt : prompt[..separator];
+        if (first.StartsWith('/') && actions.Any(action => !action.IsSkill && first == "/" + action.Name))
+            return (prompt, first[1..], separator < 0 ? "" : prompt[separator..].TrimStart(), null);
+
+        if (provider.Driver == ProviderDriverKind.Claude)
+        {
+            var mentions = actions.Where(action => action.IsSkill).SelectMany(skill =>
+                SkillTokenOffsets(prompt, skill.Name).Select(offset => (Skill: skill, Offset: offset)))
+                .OrderBy(mention => mention.Offset).ToArray();
+            if (mentions.Length > 0)
+            {
+                // Claude expands the slash command in the last content block. Preserve the preceding prompt.
+                var last = mentions[^1];
+                var command = "/" + last.Skill.Name + prompt[(last.Offset + last.Skill.Name.Length + 1)..];
+                var preceding = last.Offset == 0 ? "" : prompt;
+                foreach (var mention in mentions[..^1].Where(mention => mention.Skill.FilePath is not null).DistinctBy(mention => mention.Skill.Name))
+                    preceding += $"\n\nSelected skill ${mention.Skill.Name}: {mention.Skill.FilePath}";
+                return (preceding, null, null, command);
+            }
+        }
+
+        // Resolve $tokens against the same provider catalogue used by the picker. In the middle
+        // of a prompt, a skill's source path lets the agent load the exact selected instructions.
+        foreach (var skill in actions.Where(action => action.IsSkill))
+        {
+            var token = "$" + skill.Name;
+            if (first.Length > 0 && IsCurrencyPrefix(first[0]) && first.AsSpan(1).SequenceEqual(skill.Name) && provider.Driver == ProviderDriverKind.Pi)
+            {
+                return ("/skill:" + skill.Name + prompt[first.Length..], null, null, null);
+            }
+            if (skill.FilePath is not { Length: > 0 } path || !SkillTokenOffsets(submission.Text, skill.Name).Any())
+                continue;
+            var quoted = System.Text.Json.JsonSerializer.Serialize(path, LiberCodeJsonContext.Default.String);
+            prompt += $"\n\nSelected skill {token}: {quoted}";
+        }
+        return (prompt, null, null, null);
+    }
+
+    private static bool IsCurrencyPrefix(char ch) => char.GetUnicodeCategory(ch) == UnicodeCategory.CurrencySymbol;
+
+    private static IEnumerable<int> SkillTokenOffsets(string prompt, string name)
+    {
+        for (var index = 0; index < prompt.Length; index++)
+        {
+            var end = index + 1 + name.Length;
+            if (end <= prompt.Length && IsCurrencyPrefix(prompt[index]) && (index == 0 || char.IsWhiteSpace(prompt[index - 1])) &&
+                prompt.AsSpan(index + 1, name.Length).SequenceEqual(name) &&
+                (end == prompt.Length || char.IsWhiteSpace(prompt[end]) || prompt[end] is ',' or '.' or ';' or ':' or '，' or '。'))
+                yield return index;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleInteractionMode()
+    {
+        if (ActiveThread is { } thread)
+        {
+            ReplaceSidebarThread(thread with { InteractionMode = IsPlanMode ? InteractionMode.Default : InteractionMode.Plan });
+            OnPropertyChanged(nameof(IsPlanMode));
+        }
+    }
+}

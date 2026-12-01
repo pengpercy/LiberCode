@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:LiberCode.Controls"
         xmlns:vm="using:LiberCode.ViewModels"
         x:DataType="vm:ViewModelBase">
     <Style Selector=":is(Window)">
@@ -38,14 +39,52 @@
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
+    <Style Selector=":is(TextBlock).mono">
         <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+    </Style>
+    <Style Selector="local|FindTextBlock">
+        <Setter Property="Cursor" Value="IBeam" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentSelectionBrush}" />
     </Style>
     <Style Selector="ToggleSwitch.compactSwitch">
         <Setter Property="Width" Value="42" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="22" />
         <Setter Property="Padding" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="KnobTransitions">
+            <Transitions>
+                <DoubleTransition Property="Canvas.Left" Duration="0:0:0.14" />
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Width="38" Height="22" HorizontalAlignment="Right" Background="Transparent">
+                    <Border x:Name="SwitchTrack" CornerRadius="11" Background="{DynamicResource ControlPressedBrush}"
+                            BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" />
+                    <!-- Preserve ToggleSwitch's built-in click, keyboard and drag behavior. -->
+                    <Canvas x:Name="PART_SwitchKnob" Width="16" Height="18" HorizontalAlignment="Left"
+                            VerticalAlignment="Center" Margin="2,0,0,0">
+                        <Panel x:Name="PART_MovingKnobs" Width="18" Height="18" Background="Transparent" Canvas.Left="0">
+                            <Border CornerRadius="9" Background="White" BoxShadow="0 1 3 0 #40000000" />
+                        </Panel>
+                    </Canvas>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleSwitch.compactSwitch:checked /template/ Border#SwitchTrack">
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleSwitch.compactSwitch:focus-visible /template/ Border#SwitchTrack">
+        <Setter Property="BorderBrush" Value="{DynamicResource SelectionFocusBrush}" />
+    </Style>
+    <Style Selector="ToggleSwitch.compactSwitch:disabled /template/ Border#SwitchTrack">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="ToggleSwitch.compactSwitch:disabled /template/ Panel#PART_MovingKnobs">
+        <Setter Property="Opacity" Value="0.65" />
     </Style>
     <Style Selector="Button">
         <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
@@ -63,7 +102,10 @@
         <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
     </Style>
-    <Style Selector="Button.ghost.selected, ToggleButton.ghost:checked:checked">
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter, ToggleButton.ghost:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+    </Style>
+    <Style Selector="Button.ghost.selected, Button.ghost.batch, ToggleButton.ghost:checked:checked">
         <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
@@ -93,18 +135,33 @@
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="FontSize" Value="12" />
     </Style>
+    <Style Selector="Button.soft:pointerover /template/ ContentPresenter, ToggleButton.soft:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
+    </Style>
+    <Style Selector="Button.soft:pressed /template/ ContentPresenter, ToggleButton.soft:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+    </Style>
     <Style Selector="Button.primary">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="FontSize" Value="12" />
     </Style>
+    <!-- Primary text buttons have horizontal padding. Icon-only buttons reserve the full glyph slot. -->
+    <Style Selector="Button.primary.tool">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
-        <Setter Property="Opacity" Value="0.85" />
+        <Setter Property="Opacity" Value="0.92" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+        <Setter Property="Opacity" Value="0.82" />
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
@@ -114,6 +171,24 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
+    <Style Selector="Button.revealMore">
+        <Setter Property="Height" Value="26" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.revealMore TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="FlyoutPresenter.compactUpdate">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="10,8" />
+    </Style>
     <Style Selector="Border.card, Border.popup">
         <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
@@ -122,11 +197,24 @@
     </Style>
     <Style Selector="Border.popup">
         <Setter Property="Padding" Value="12" />
-        <Setter Property="BoxShadow" Value="0 8 24 0 #330F1C30" />
+        <Setter Property="BoxShadow" Value="0 5 18 0 #33000000" />
     </Style>
     <Style Selector="Border.rule">
         <Setter Property="Height" Value="1" />
         <Setter Property="Background" Value="{DynamicResource BorderHairlineBrush}" />
+    </Style>
+    <Style Selector="Border.windowDivider, Border.toolbarDivider">
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.windowDivider">
+        <Setter Property="Background" Value="{DynamicResource WindowDividerBrush}" />
+        <Setter Property="Width" Value="1" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Border.toolbarDivider">
+        <Setter Property="Background" Value="{DynamicResource ToolbarDividerBrush}" />
+        <Setter Property="Height" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>
     <Style Selector="TextBox.compact, ComboBox.compact">
         <Setter Property="FontSize" Value="12" />
@@ -146,7 +234,7 @@
         <Setter Property="BorderThickness" Value="{TemplateBinding BorderThickness}" />
     </Style>
     <Style Selector="TextBox.compact:focus /template/ Border#PART_BorderElement">
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SelectionFocusBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="TextBox.flat">
@@ -168,16 +256,44 @@
     <Style Selector="ComboBox /template/ Rectangle#Pill, ComboBox /template/ Border#HighlightBackground">
         <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="ComboBox:dropdownopen /template/ Border#PopupBorder">
+    <Style Selector="ComboBox /template/ Popup#PART_Popup">
+        <Setter Property="local:DropdownMotion.AnimateOpen" Value="True" />
+    </Style>
+    <!-- A dropdown keeps a fixed trigger size through press, release, and popup focus changes. -->
+    <Style Selector="ComboBox:pressed, ComboBox:dropdownopen, Button.dropdownTrigger:pressed, ComboBoxItem:pressed">
+        <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="ComboBox:pressed /template/ Border#Background, ComboBox:dropdownopen /template/ Border#Background">
+        <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Background" Value="{DynamicResource ComboBoxBackgroundPointerOver}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ComboBoxBorderBrushPointerOver}" />
+    </Style>
+    <Style Selector="Button.dropdownTrigger:pressed /template/ ContentPresenter">
+        <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Background" Value="{DynamicResource ComboBoxBackgroundPointerOver}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ComboBoxBorderBrushPointerOver}" />
+    </Style>
+    <!-- Keep popup chrome stable while the pointer moves between the trigger and the menu. -->
+    <Style Selector="ComboBox /template/ Border#PopupBorder">
         <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="7" />
         <Setter Property="Padding" Value="3" />
     </Style>
+    <Style Selector="ComboBox /template/ Border#Background, Button.dropdownTrigger /template/ ContentPresenter,
+                     ComboBoxItem /template/ Border#ItemRoot, MenuItem /template/ Border#LayoutRoot">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Border.Background" Duration="0:0:0.10" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.dropdownTrigger:pointerover:not(:pressed) /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ComboBoxBackgroundPointerOver}" />
+    </Style>
     <!-- 去掉 ComboBoxItem / ListBoxItem 默认左侧 3px 强调色竖条，统一改为柔和圆角整行选中底色 -->
     <Style Selector="ComboBoxItem, ListBoxItem">
-        <Setter Property="FocusAdorner" Value="{x:Null}" />
         <Setter Property="Padding" Value="8,5" />
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="CornerRadius" Value="5" />
@@ -196,7 +312,10 @@
             </ControlTemplate>
         </Setter>
     </Style>
-    <Style Selector="ComboBoxItem:pointerover /template/ Border#ItemRoot, ListBoxItem:pointerover /template/ Border#ItemRoot">
+    <Style Selector="ComboBoxItem:pointerover /template/ Border#ItemRoot">
+        <Setter Property="Background" Value="{DynamicResource DropdownHoverBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ Border#ItemRoot">
         <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     </Style>
     <Style Selector="ComboBoxItem:selected /template/ Border#ItemRoot, ListBoxItem:selected /template/ Border#ItemRoot">
@@ -205,7 +324,16 @@
     <Style Selector="Path.icon">
         <Setter Property="Width" Value="12" />
         <Setter Property="Height" Value="12" />
+        <Setter Property="StrokeThickness" Value="1.2" />
+        <Setter Property="StrokeLineCap" Value="Round" />
+        <Setter Property="StrokeJoin" Value="Round" />
+        <Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="Stretch" Value="Uniform" />
+    </Style>
+    <Style Selector="local|SymbolIcon.icon">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
         <Setter Property="StrokeThickness" Value="1.2" />
         <Setter Property="StrokeLineCap" Value="Round" />
         <Setter Property="StrokeJoin" Value="Round" />
@@ -217,11 +345,33 @@
         <Setter Property="Height" Value="10" />
         <Setter Property="StrokeThickness" Value="1.2" />
     </Style>
+    <Style Selector="local|SymbolIcon.icon.xs">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Height" Value="10" />
+        <Setter Property="StrokeThickness" Value="1.2" />
+    </Style>
     <Style Selector="Path.icon.accent">
         <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
     </Style>
-    <Style Selector="Button.selected Path.icon, RadioButton.permission:checked Path.icon">
+    <Style Selector="local|SymbolIcon.icon.accent">
         <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.selected local|SymbolIcon.icon, RadioButton.permission:checked local|SymbolIcon.icon">
+        <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Window.macChrome[IsActive=False] TextBlock.windowTitle">
+        <Setter Property="Foreground" Value="{DynamicResource TertiaryTextBrush}" />
+    </Style>
+    <Style Selector="Window.macChrome[IsActive=False] StackPanel.windowControls > Button local|SymbolIcon.icon">
+        <Setter Property="Stroke" Value="{DynamicResource TertiaryTextBrush}" />
+    </Style>
+    <Style Selector="Window.macChrome StackPanel.windowControls > Button, Window.macChrome Button.navRow, Window.macChrome Button.terminal-action, Window.macChrome ToggleButton.shelfDisclosure">
+        <Setter Property="FocusAdorner">
+            <Template>
+                <Border Margin="-1" BorderThickness="2" CornerRadius="{StaticResource ControlRadius}"
+                        BorderBrush="{DynamicResource SelectionFocusBrush}" IsHitTestVisible="False" />
+            </Template>
+        </Setter>
     </Style>
     <Style Selector="ToolTip">
         <Setter Property="MaxWidth" Value="560" />
@@ -230,5 +380,12 @@
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
+    </Style>
+    <Style Selector="MenuItem, ContextMenu">
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
     </Style>
 </Styles>

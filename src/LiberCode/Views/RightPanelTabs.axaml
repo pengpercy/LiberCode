@@ -1,79 +1,195 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
+             xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
+             xmlns:integrations="using:LiberCode.Core.Integrations"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
-    <Border Background="{DynamicResource InspectorBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1,0,0,0">
-        <Grid RowDefinitions="38,*">
-            <Border Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="*,Auto" Margin="7,0">
-                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                        <Button Classes="ghost" Classes.selected="{Binding IsDiffTab}" Content="Diff" CommandParameter="Diff" Command="{Binding SelectInspectorTabCommand}" />
-                        <Button Classes="ghost" Classes.selected="{Binding IsFilesTab}" Content="Files" CommandParameter="Files" Command="{Binding SelectInspectorTabCommand}" />
-                        <Button Classes="ghost" Classes.selected="{Binding IsPreviewTab}" Content="Preview" CommandParameter="Preview" Command="{Binding SelectInspectorTabCommand}" />
-                        <Button Classes="ghost" Classes.selected="{Binding IsSideThreadTab}" Content="Side Thread" CommandParameter="Side Thread" Command="{Binding SelectInspectorTabCommand}" />
+    <UserControl.Styles>
+        <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
+        <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
+        <!-- Surface tabs: icon-only chips, 53 px wide; the active chip shrinks to 34 px and gains the selected tint. -->
+        <Style Selector="Button.inspector-tab">
+            <Setter Property="Width" Value="53" /><Setter Property="Height" Value="29" /><Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.inspector-tab.selected"><Setter Property="Width" Value="34" /></Style>
+        <Style Selector="Button.inspector-tab local|SymbolIcon.icon"><Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" /></Style>
+        <!-- Launcher rows in the empty "open a surface" state. -->
+        <Style Selector="Button.launcher-row">
+            <Setter Property="Width" Value="294" /><Setter Property="Height" Value="33" /><Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.launcher-row local|SymbolIcon.icon"><Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" /></Style>
+        <!-- Header actions on the right of the tab strip. -->
+        <Style Selector="Button.panel-action"><Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.panel-action.add"><Setter Property="Height" Value="29" /></Style>
+        <Style Selector="Button.surface-tab">
+            <Setter Property="Height" Value="28" /><Setter Property="Padding" Value="10,0" /><Setter Property="FontSize" Value="11" />
+            <Setter Property="CornerRadius" Value="7" /><Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.chip"><Setter Property="CornerRadius" Value="4" /><Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" /><Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.linked-row">
+            <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Height" Value="47" /><Setter Property="Padding" Value="10,0" /><Setter Property="CornerRadius" Value="6" />
+        </Style>
+    </UserControl.Styles>
+    <Border KeyDown="HandleLauncherShortcut" Background="{DynamicResource InspectorBackgroundBrush}" Padding="1,0,0,0">
+        <Grid RowDefinitions="52,*">
+            <!-- Surface tab strip + panel actions, 52 px tall with a hairline underneath (design: 445 px pane). -->
+            <Border Background="{DynamicResource AccessoryToolbarBackgroundBrush}"
+                    BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="*,Auto,Auto" Margin="8,10,8,0" Height="30" VerticalAlignment="Top">
+                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding InspectorTabs}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorTab">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Classes="ghost inspector-tab" Classes.selected="{Binding IsSelected}" ToolTip.Tip="{Binding Label}"
+                                            AutomationProperties.Name="{Binding Label}" Loaded="EnableTabDrag"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectInspectorTabCommand}" CommandParameter="{Binding Id}">
+                                        <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" />
+                                    </Button>
+                                    <Button Classes="ghost tool" Width="23" Height="29" ToolTip.Tip="{local:UiString '关闭标签'}" AutomationProperties.Name="{local:UiString '关闭标签'}" IsVisible="{Binding IsSelected}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CloseInspectorTabCommand}" CommandParameter="{Binding}">
+                                        <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                                    </Button>
+                                </StackPanel>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <Button Classes="ghost panel-action add" ToolTip.Tip="{local:UiString '打开面板'}" AutomationProperties.Name="{local:UiString '打开面板'}" Grid.Column="1" VerticalAlignment="Top" Margin="8,0,0,0"
+                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="">
+                        <local:SymbolIcon Classes="icon xs" IconKey="PlusIcon" />
+                    </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="12,0,0,0">
+                        <Button Classes="ghost panel-action" ToolTip.Tip="{local:UiString '最大化面板'}" AutomationProperties.Name="{local:UiString '最大化面板'}"
+                                IsVisible="{Binding IsRightPanelOpen}" Command="{Binding ToggleRightPanelMaximizedCommand}">
+                            <local:SymbolIcon Classes="icon" IconKey="MaximizeIcon" />
+                        </Button>
+                        <Button Classes="ghost panel-action" ToolTip.Tip="{local:UiString '停靠到底部'}" AutomationProperties.Name="{local:UiString '停靠到底部'}"
+                                Command="{Binding DockTerminalCommand}">
+                            <local:SymbolIcon Classes="icon" IconKey="TerminalPanelIcon" />
+                        </Button>
+                        <Button Classes="ghost panel-action" ToolTip.Tip="{local:UiString '关闭面板'}" AutomationProperties.Name="{local:UiString '关闭面板'}"
+                                Command="{Binding ToggleRightPanelCommand}">
+                            <local:SymbolIcon Classes="icon" IconKey="InspectorIcon" />
+                        </Button>
                     </StackPanel>
-                    <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="打开面板" AutomationProperties.Name="打开面板" Command="{Binding SelectInspectorTabCommand}" Grid.Column="1" VerticalAlignment="Center" CommandParameter=""><Path Classes="icon xs" Data="{StaticResource PlusIcon}" /></Button>
                 </Grid>
             </Border>
 
-            <StackPanel Grid.Row="1" Width="218" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4" IsVisible="{Binding IsInspectorGuide}">
-                <TextBlock Text="打开面板" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,9" />
-                <Button Classes="ghost row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Preview">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Path Classes="icon" Data="{StaticResource GlobeIcon}" />
-                        <TextBlock Text="浏览器" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="ghost row" Command="{Binding ToggleTerminalCommand}" >
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Path Classes="icon" Data="{StaticResource TerminalIcon}" />
-                        <TextBlock Text="终端" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="ghost row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Path Classes="icon" Data="{StaticResource FolderIcon}" />
-                        <TextBlock Text="文件" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="ghost row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Diff">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Path Classes="icon" Data="{StaticResource CodeIcon}" />
-                        <TextBlock Text="差异" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="ghost row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Side Thread">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Path Classes="icon" Data="{StaticResource ChatIcon}" />
-                        <TextBlock Text="侧聊" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
+            <!-- Launcher: 294 px column, 33 px rows, 3 px apart, shortcut chips on the right. -->
+            <Grid Grid.Row="1" RowDefinitions="214,Auto,*" IsVisible="{Binding IsInspectorGuide}">
+                <StackPanel Grid.Row="1" Width="294" HorizontalAlignment="Center" Spacing="3">
+                    <TextBlock Text="{local:UiString '打开工具面板'}" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Left"
+                               FontWeight="SemiBold" FontSize="14" Margin="0,0,0,14" />
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Preview">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="GlobeIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '浏览器'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="B" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Terminal">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="TerminalIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '终端'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="T" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="FolderIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '文件'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="F" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Diff">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="CodeIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '差异'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="D" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="PR">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="BranchIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '拉取请求'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="P" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Linked">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="LinkIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '已关联项'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="L" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Devices">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="DeviceIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '设备'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="M" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                    <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Side Thread">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="ChatIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '侧聊'}" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="S" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Grid>
 
+            <!-- Diff · unified view: 24 px rows, 38 px gutter, flat add/remove bands. -->
             <ScrollViewer Grid.Row="1" IsVisible="{Binding IsDiffTab}">
-                <StackPanel Margin="13,11" Spacing="9">
-                    <TextBlock Text="工作区改动" FontWeight="SemiBold" />
+                <StackPanel Margin="12,14,12,12" Spacing="10">
+                    <TextBlock Text="{local:UiString '工作区改动'}" FontWeight="SemiBold" FontSize="13" />
                     <ComboBox ItemsSource="{Binding InspectorFiles}" SelectedItem="{Binding ActiveInspectorFile}" Classes="compact"
-                              HorizontalAlignment="Stretch" PlaceholderText="没有可比较的文件" AutomationProperties.Name="选择差异文件">
+                              HorizontalAlignment="Stretch" PlaceholderText="{local:UiString '没有可比较的文件'}" AutomationProperties.Name="{local:UiString '选择差异文件'}">
                         <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:InlineFileReference">
                             <StackPanel Orientation="Horizontal" Spacing="7">
-                                <Path Classes="icon accent" Data="{StaticResource FileIcon}" Width="13" />
-                                <TextBlock Text="{Binding FileName}" />
+                                <local:SymbolIcon Classes="icon accent" IconKey="FileIcon" Width="13" />
+                                <TextBlock Text="{Binding FileName}" FontSize="12" />
                             </StackPanel>
                         </DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Border Classes="card" ClipToBounds="True">
+                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
                         <StackPanel>
-                            <Border Background="{DynamicResource SubtleSurfaceBrush}" Padding="10,6">
-                                <TextBlock Text="{Binding ActiveInspectorFile?.LineRange, TargetNullValue=暂无改动}" Classes="muted mono" />
+                            <Border Background="{DynamicResource SubtleSurfaceBrush}" Padding="9,6">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <local:SymbolIcon Classes="icon accent" IconKey="FileDiffIcon" Width="10" Height="13" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ActiveInspectorFile?.FileName, TargetNullValue=暂无改动}" Classes="mono" FontSize="12" Margin="7,0,0,0" />
+                                    <TextBlock Grid.Column="2" Text="{Binding ActiveInspectorFile?.LineRange}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                </Grid>
                             </Border>
                             <ItemsControl ItemsSource="{Binding InspectorDiffLines}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
-                                    <Grid ColumnDefinitions="38,14,*" MinHeight="25" Margin="0,1">
-                                        <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource SuccessSurfaceBrush}" />
-                                        <Border Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DangerSurfaceBrush}" />
-                                        <TextBlock Classes="muted mono" Margin="7,0" Text="{Binding Number}" />
-                                        <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Marker}" FontSize="11" />
-                                        <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding Source}" FontSize="11" TextWrapping="Wrap" Margin="4,4,7,4" />
+                                    <Grid ColumnDefinitions="38,*" MinHeight="24">
+                                        <Border Grid.ColumnSpan="2" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                        <Border Grid.ColumnSpan="2" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                        <TextBlock Classes="muted mono" Margin="9,0,0,0" Text="{Binding Number}" FontSize="11" VerticalAlignment="Center" />
+                                        <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Source}" FontSize="11" TextWrapping="Wrap" Margin="0,3,6,3" />
                                     </Grid>
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -82,24 +198,40 @@
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- Files: 30 px tree rows with a full-width selected band. -->
             <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFilesTab}">
-                <StackPanel Margin="13,11" Spacing="9">
-                    <TextBlock Text="工作树文件" FontWeight="SemiBold" />
+                <StackPanel Margin="12,14,12,12" Spacing="10">
+                    <ItemsControl ItemsSource="{Binding OpenFiles}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="contracts:InlineFileReference">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,5,4">
+                                <Button Classes="soft" Content="{Binding FileName}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenFileInRightPanelCommand}" CommandParameter="{Binding}" />
+                                <Button Classes="ghost tool" Width="22" Height="22" ToolTip.Tip="{local:UiString '关闭文件'}" AutomationProperties.Name="{local:UiString '关闭文件'}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CloseFileCommand}" CommandParameter="{Binding}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                                </Button>
+                            </StackPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding PreviewFeedback}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{local:UiString '工作树文件'}" Classes="section" />
                     <ItemsControl ItemsSource="{Binding InspectorFolders}">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFolder">
-                            <StackPanel Margin="0,0,0,4">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="4,3">
-                                    <Path Classes="icon" Data="{StaticResource FolderIcon}" Width="13" />
-                                    <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Path}" TextWrapping="Wrap" />
+                            <StackPanel Margin="0,0,0,2">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="9,6">
+                                    <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="10" />
+                                    <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Path}" FontSize="12" TextWrapping="Wrap" />
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding Files}" Margin="12,0,0,0">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="contracts:InlineFileReference">
-                                        <Button Classes="ghost row" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenFileInRightPanelCommand}"
+                                        <Button Classes="ghost row" Height="30" Padding="7,0" HorizontalContentAlignment="Stretch"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenFileInRightPanelCommand}"
                                                 CommandParameter="{Binding}">
-                                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                                <Path Classes="icon accent" Data="{StaticResource FileIcon}" Width="13" />
-                                                <TextBlock Text="{Binding FileName}" />
-                                            </StackPanel>
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <local:SymbolIcon Classes="icon accent" IconKey="FileIcon" Width="10" Height="12" />
+                                                <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="12" />
+                                            </Grid>
                                         </Button>
                                     </DataTemplate></ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -107,47 +239,77 @@
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <Border Classes="rule" />
-                    <TextBlock Text="{Binding ActiveInspectorFile?.FileName, TargetNullValue=暂无文件}" FontWeight="SemiBold" />
-                    <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ActiveInspectorFile?.FileName, TargetNullValue=暂无文件}" FontWeight="SemiBold" FontSize="12" />
+                    <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock Text="{Binding ActiveInspectorFile?.FileTypeBadge}" Classes="muted" />
                         <TextBlock Text="{Binding ActiveInspectorFile?.LineRange}" Classes="muted mono" />
                         <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" />
                     </StackPanel>
-                    <Border Classes="card" Padding="9">
-                        <SelectableTextBlock Classes="mono" Text="{Binding InspectorFileText}" FontSize="11" TextWrapping="Wrap" />
+                    <Grid IsVisible="{Binding HasMediaPreview}">
+                        <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
+                               IsVisible="{Binding IsStaticPreview}" />
+                        <Image Source="{Binding InspectorImage}" MaxWidth="320" MaxHeight="320" HorizontalAlignment="Left"
+                               Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
+                    </Grid>
+                    <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="0"
+                            IsVisible="{Binding !HasMediaPreview}" ClipToBounds="True">
+                        <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
+                                <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                    <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
+                                    <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                    <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- Browser: 31 px address bar, 9 px-radius preview card. -->
             <ScrollViewer Grid.Row="1" IsVisible="{Binding IsPreviewTab}">
-                <StackPanel Margin="13,11" Spacing="12">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                        <Path Classes="icon" Data="{StaticResource GlobeIcon}" />
-                        <TextBox Grid.Column="1" Classes="compact" Text="{Binding PreviewAddress}" PlaceholderText="本地预览地址" />
-                        <Button Classes="ghost tool" ToolTip.Tip="刷新预览" AutomationProperties.Name="刷新预览" Command="{Binding RefreshPreviewCommand}" Grid.Column="2"><Path Classes="icon" Data="{StaticResource RefreshIcon}" /></Button>
-                    </Grid>
-                    <Border Classes="card" Padding="{StaticResource CardPadding}">
+                <StackPanel Margin="12,14,12,12" Spacing="12">
+                    <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                            CornerRadius="6" Height="31" Padding="10,0">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                            <local:SymbolIcon Classes="icon" IconKey="GlobeIcon" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1" Classes="flat" FontSize="12" VerticalContentAlignment="Center" Text="{Binding PreviewAddress}" PlaceholderText="{local:UiString '本地预览地址'}" />
+                            <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '刷新预览'}" AutomationProperties.Name="{local:UiString '刷新预览'}" Command="{Binding RefreshPreviewCommand}" Grid.Column="2" VerticalAlignment="Center">
+                                <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                            CornerRadius="9" Padding="19,17">
                         <StackPanel Spacing="8">
-                            <TextBlock Text="SessionHistory history" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding DisplayedPreviewAddress}" Classes="muted mono" TextWrapping="Wrap" />
+                            <local:SymbolIcon Classes="icon accent" IconKey="GlobeIcon" Width="15" Height="15" HorizontalAlignment="Left" />
+                            <TextBlock Text="{local:UiString '打开本地预览'}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
+                            <TextBlock Text="{local:UiString '启动项目服务后，在上方输入它的地址。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DisplayedPreviewAddress}" Classes="muted mono" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                            CornerRadius="9" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="SessionHistory history" FontSize="13" FontWeight="SemiBold" />
                             <Border Classes="rule" />
-                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                                 <TextBlock Classes="mono muted" Text="cp_012" />
                                 <Border Grid.Column="1" CornerRadius="4" Padding="7,2" Background="{DynamicResource SuccessSurfaceBrush}">
-                                    <TextBlock Text="已提交" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                                    <TextBlock Text="{local:UiString '已提交'}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
                                 </Border>
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                                 <TextBlock Classes="mono muted" Text="cp_011" />
                                 <Border Grid.Column="1" CornerRadius="4" Padding="7,2" Background="{DynamicResource SuccessSurfaceBrush}">
-                                    <TextBlock Text="已提交" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                                    <TextBlock Text="{local:UiString '已提交'}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
                                 </Border>
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                                 <TextBlock Classes="mono muted" Text="cp_010" />
                                 <Border Grid.Column="1" CornerRadius="4" Padding="7,2" Background="{DynamicResource SubtleSurfaceBrush}">
-                                    <TextBlock Text="已回滚" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock Text="{local:UiString '已回滚'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
                                 </Border>
                             </Grid>
                         </StackPanel>
@@ -155,39 +317,206 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <Grid Grid.Row="1" IsVisible="{Binding IsSideThreadTab}" RowDefinitions="*,Auto" Margin="13,11">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Review cancellation handling" FontWeight="SemiBold" FontSize="15" />
-                        <TextBlock Text="PR #42 · Codex" Classes="muted" />
-                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="8">
-                            <StackPanel Spacing="5">
-                                <TextBlock Text="Maya" FontSize="11" FontWeight="SemiBold" />
-                                <TextBlock Text="Check that a cancelled write retains the prior snapshot." TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                        <Border Background="{DynamicResource SelectedRowBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="8">
-                            <StackPanel Spacing="5">
-                                <TextBlock Text="Codex" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
-                                <TextBlock Text="I’ll add a regression case for this path." TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                        <ItemsControl ItemsSource="{Binding SideReplies}">
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
-                                <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="8"
-                                        Margin="0,0,0,5">
-                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+            <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding IsInspectorTerminal}">
+                <Button Classes="ghost" Content="{local:UiString '停靠到底部'}" FontSize="11" HorizontalAlignment="Right" Margin="6,2"
+                        Command="{Binding DockTerminalCommand}" />
+                <views:TerminalDrawer Grid.Row="1" FillAvailableSpace="True" />
+            </Grid>
+
+            <!-- Pull request: live GitHub PR list or static design fixture. -->
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsPullRequestTab}">
+                <StackPanel Margin="12,14,12,12" Spacing="10">
+                    <StackPanel IsVisible="{Binding !IsStaticPreview}" Spacing="8">
+                        <TextBlock Text="{local:UiString '拉取请求'}" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding InspectorPullRequests}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestSummary">
+                                <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                    <StackPanel Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="12" Height="12" Stroke="{DynamicResource SuccessBrush}" />
+                                            <TextBlock Text="{Binding Number, StringFormat='#{0}'}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource SuccessBrush}" />
+                                            <TextBlock Text="{Binding State}" FontSize="11" Classes="muted" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding HeadRefName}" Classes="muted mono" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
                                 </Border>
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
+                    <StackPanel IsVisible="{Binding IsStaticPreview}" Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="13" Height="13" Stroke="{DynamicResource SuccessBrush}" />
+                            <TextBlock Text="Pull request #24" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource SuccessBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="Improve model picker navigation" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="ui/provider-picker → main" Classes="muted mono" FontSize="11" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                            <Border Classes="chip" Background="{DynamicResource AccentSurfaceBrush}" HorizontalAlignment="Left">
+                                <TextBlock Text="{local:UiString '概览'}" FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="10,6" />
+                            </Border>
+                            <Button Classes="ghost surface-tab" Content="{local:UiString '改动'}" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Diff" />
+                            <ToggleButton Classes="ghost surface-tab" Content="{local:UiString '检查'}" IsChecked="{Binding ShowPullRequestChecks}" />
+                        </StackPanel>
+                        <Border Classes="rule" Margin="0,4" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <local:SymbolIcon Classes="icon" IconKey="CheckIcon" Width="12" Height="12" Stroke="{DynamicResource SuccessBrush}" VerticalAlignment="Top" />
+                            <StackPanel Grid.Column="1" Spacing="3">
+                                <TextBlock Text="{local:UiString 'CI 检查已通过'}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{local:UiString '构建 · 测试'}" FontSize="11" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Spacing="4" IsVisible="{Binding ShowPullRequestChecks}" Margin="19,2,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <local:SymbolIcon Classes="icon xs" IconKey="CheckIcon" Stroke="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Build · macOS" FontSize="11" Classes="muted" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <local:SymbolIcon Classes="icon xs" IconKey="CheckIcon" Stroke="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Tests" FontSize="11" Classes="muted" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Text="{local:UiString '切换提供方时保留草稿，并改进模型选择器的键盘导航。'}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Linked items: live GitHub Issues or static design fixture. -->
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLinkedItemsTab}">
+                <StackPanel Margin="12,14,12,12" Spacing="0">
+                    <TextBlock Text="{local:UiString '已关联项'}" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Text="LiberCode  /  当前会话" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0" />
+                    <Border Classes="rule" Margin="0,12" />
+                    <StackPanel IsVisible="{Binding !IsStaticPreview}" Spacing="6">
+                        <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding InspectorLinkedIssues}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:IssueSummary">
+                                <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Medium" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Number, StringFormat='Issue #{0}'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <StackPanel IsVisible="{Binding IsStaticPreview}" Spacing="0">
+                        <Button Classes="ghost linked-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="PR">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                <local:SymbolIcon Classes="icon accent" IconKey="GitPullRequestIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Improve model picker navigation" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="PR #24 · Open" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                </StackPanel>
+                                <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="ChevronIcon" Width="4" Height="7" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button Classes="ghost linked-row" Click="OpenIssues">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                <local:SymbolIcon Classes="icon accent" IconKey="IssueIcon" Width="13" Height="13" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{local:UiString '选择模型后的键盘焦点'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="Issue #18 · Open" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                </StackPanel>
+                                <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="ChevronIcon" Width="4" Height="7" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button Classes="ghost linked-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Side Thread">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                <local:SymbolIcon Classes="icon accent" IconKey="ChatIcon" Width="13" Height="13" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{local:UiString '差异视图的键盘导航'}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{local:UiString '相关会话'}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                </StackPanel>
+                                <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="ChevronIcon" Width="4" Height="7" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Device: 15 px title, 34 px picker, centred empty state. -->
+            <Grid Grid.Row="1" IsVisible="{Binding IsDevicesTab}" RowDefinitions="Auto,Auto,*" Margin="12,14,12,16">
+                <TextBlock Text="{local:UiString '设备'}" FontSize="15" FontWeight="SemiBold" />
+                <ComboBox Grid.Row="1" SelectedItem="{Binding SelectedDevice}" HorizontalAlignment="Stretch" MinHeight="34" Margin="0,12,0,0" Classes="compact"
+                          ItemsSource="{Binding DevicePresets}" AutomationProperties.Name="{local:UiString '选择模拟器'}" />
+                <Border Grid.Row="2" Classes="rule" VerticalAlignment="Top" Margin="0,12,0,0" />
+                <StackPanel Grid.Row="2" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <local:SymbolIcon Classes="icon" IconKey="DeviceIcon" Width="18" Height="25" HorizontalAlignment="Center" />
+                    <TextBlock Text="{local:UiString '本机设备预览'}" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding SelectedDevice}" Classes="muted mono" FontSize="11" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Side chat: 14 px title, parent bubble, composer card with 29×27 send. -->
+            <Grid Grid.Row="1" IsVisible="{Binding IsSideThreadTab}" RowDefinitions="Auto,Auto,*,Auto" Margin="12,14,12,12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{local:UiString '侧聊'}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <Button Classes="soft" HorizontalAlignment="Left" IsVisible="{Binding CanOpenPreviewSideThread}"
+                            Content="{local:UiString '在主会话区打开'}" Command="{Binding OpenPreviewSideThreadInMainCommand}" />
+                    <TextBlock Text="{Binding SideThreadTitle}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Row="1" Classes="rule" Margin="0,10" />
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsImportedPreview}">
+                    <ItemsControl ItemsSource="{Binding PreviewSideTurns}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.5" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="contracts:ChatTurnRecord">
+                                <StackPanel Spacing="6" Margin="0,0,0,14">
+                                    <Border IsVisible="{Binding !!UserMessage}" Background="{DynamicResource SubtleSurfaceBrush}"
+                                            CornerRadius="7" Padding="8,6">
+                                        <local:FindTextBlock Text="{Binding UserMessage}" TextWrapping="Wrap" FontSize="12" />
+                                    </Border>
+                                    <local:MarkdownBody SourceText="{Binding AssistantMarkdown}" IsVisible="{Binding !!AssistantMarkdown}" />
+                                    <TextBlock Classes="muted" FontSize="10" Text="{Binding Timestamp}" HorizontalAlignment="Right" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </ScrollViewer>
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,7,0,0">
-                    <TextBox Classes="compact" Text="{Binding SideReply}" PlaceholderText="回复侧聊…" />
-                    <Button Grid.Column="1" Classes="primary tool" Command="{Binding SendSideReplyCommand}" AutomationProperties.Name="发送侧聊回复">
-                        <Path Classes="icon" Data="{StaticResource SendIcon}" Stroke="{DynamicResource AccentForegroundBrush}" />
-                    </Button>
-                </Grid>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsImportedPreview}">
+                    <StackPanel Spacing="10">
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="9" Padding="12,9">
+                            <local:FindTextBlock Text="{Binding SideThreadPreview}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <local:ProviderLogo Driver="{Binding SideThreadProvider}" Width="15" Height="15" />
+                            <TextBlock Text="{Binding SideThreadMeta}" Classes="muted" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding SideReplies}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                                <local:FindTextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="3" Spacing="8">
+                    <StackPanel IsVisible="{Binding HasSideApproval}" Spacing="6">
+                        <TextBlock Text="{Binding SideApproval.Prompt}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Classes="soft" Content="{local:UiString '拒绝'}"
+                                    Command="{Binding SideApproval.DecideCommand}" CommandParameter="deny" />
+                            <Button Classes="primary" Content="{local:UiString '允许一次'}"
+                                    Command="{Binding SideApproval.DecideCommand}" CommandParameter="allow" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock IsVisible="{Binding !!SideMessageFeedback}" Text="{Binding SideMessageFeedback}"
+                               FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+                    <Border IsVisible="{Binding IsSideReplyAvailable}" Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1"
+                            CornerRadius="9" Padding="10,8" Margin="0,10,0,0">
+                        <Grid RowDefinitions="Auto,Auto">
+                            <TextBox Classes="compact" FontSize="12" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="34"
+                                     Text="{Binding SideReply}" PlaceholderText="{local:UiString '提出一个相关问题…'}" />
+                            <Button Grid.Row="1" Classes="primary tool" Width="29" Height="27" HorizontalAlignment="Right" Margin="0,4,0,0"
+                                    Command="{Binding SendSideReplyCommand}" AutomationProperties.Name="{local:UiString '发送侧聊回复'}">
+                                <local:SymbolIcon Classes="icon" IconKey="SendIcon" Stroke="{DynamicResource AccentForegroundBrush}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </StackPanel>
             </Grid>
         </Grid>
     </Border>

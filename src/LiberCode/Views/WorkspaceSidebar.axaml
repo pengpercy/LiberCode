@@ -1,105 +1,423 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.WorkspaceSidebar"
+             xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels"
+             xmlns:converters="using:Avalonia.Data.Converters" x:Class="LiberCode.Views.WorkspaceSidebar"
              x:DataType="vm:MainWindowViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.searchField">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.searchField:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Border.searchField:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource SelectionFocusBrush}" />
+        </Style>
+        <Style Selector="Grid.settled:pointerover TextBlock.settledAge"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Grid.settled:pointerover Button.undoSettle"><Setter Property="IsVisible" Value="True" /></Style>
+        <Style Selector="Grid.settled:pointerover TextBlock.settledTitle"><Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" /></Style>
+        <Style Selector="Button.drag-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
+        <Style Selector="Button.drag-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" /></Style>
+        <Style Selector="Button.threadRow">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="Button.threadRow:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SessionRowHoverBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SessionRowSelectedBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.batch /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SessionRowSelectedBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.dragging">
+            <Setter Property="BorderBrush" Value="{DynamicResource ToolTipBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.threadRow.dragging /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SessionRowSelectedBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.running TextBlock.threadTitle">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.running local|SymbolIcon.runningStatusIcon">
+            <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.running TextBlock.runningStatus">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Grid.settled:pointerover Button.threadRow /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource SessionRowHoverBrush}" /></Style>
+        <Style Selector="Button.threadRow:pointerover StackPanel.rowIdle, Button.threadRow.snoozeOpen StackPanel.rowIdle">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="StackPanel.rowActions"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Button.threadRow:pointerover StackPanel.rowActions, Button.threadRow:focus-visible StackPanel.rowActions,
+                         Button.threadRow.snoozeOpen StackPanel.rowActions">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="Button.threadRow:focus-visible StackPanel.rowIdle"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Button.rowAction">
+            <Setter Property="Height" Value="20" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.rowAction:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.rowAction TextBlock"><Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" /></Style>
+        <Style Selector="Button.rowAction:pointerover TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.rowAction local|SymbolIcon">
+            <Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.rowAction:pointerover local|SymbolIcon">
+            <Setter Property="Stroke" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="local|SymbolIcon.unpinHover"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Button.unpinAction:pointerover local|SymbolIcon.unpinIdle,
+                         Button.unpinAction:focus-visible local|SymbolIcon.unpinIdle">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Button.unpinAction:pointerover local|SymbolIcon.unpinHover,
+                         Button.unpinAction:focus-visible local|SymbolIcon.unpinHover">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+    </UserControl.Styles>
     <UserControl.Resources>
+        <DataTemplate x:Key="ShelfMoreContent" x:DataType="x:String">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+                <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="12" Height="12" />
+                <TextBlock Text="{Binding}" />
+            </StackPanel>
+        </DataTemplate>
+        <ControlTheme x:Key="ShelfDisclosureTheme" TargetType="ToggleButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <!-- Keep the hit target identical across checked, hovered, and resting states. -->
+                    <Border Background="Transparent">
+                        <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                          Background="{TemplateBinding Background}" IsHitTestVisible="False"
+                                          CornerRadius="6" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+            </Style>
+        </ControlTheme>
+        <DataTemplate x:Key="ProjectHoverBadge" x:DataType="vm:ThreadRow">
+            <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="12" Height="12" />
+        </DataTemplate>
         <DataTemplate x:Key="SessionRow" x:DataType="vm:ThreadRow">
-            <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Padding="8,5"
-                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectThreadCommand}"
-                    CommandParameter="{Binding Thread}">
-                <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="1">
-                    <Border Grid.RowSpan="3" Width="2" HorizontalAlignment="Left" Margin="-8,0,0,0"
-                            CornerRadius="1" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsSelected}" />
-                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4">
-                        <Border CornerRadius="4" Padding="3,0" Background="{DynamicResource SelectedRowBrush}">
-                            <TextBlock Text="{Binding Thread.ProjectMonogram}" FontSize="9" FontWeight="Bold"
-                                       Foreground="{DynamicResource AccentBrush}" />
-                        </Border>
-                        <TextBlock Grid.Column="1" Classes="muted" Text="⌗" IsVisible="{Binding Thread.IsPinned}" />
-                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Thread.ProjectName}" TextTrimming="CharacterEllipsis" />
+            <Grid>
+            <Button Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
+                    Classes.pinned="{Binding Thread.IsPinned}" Classes.running="{Binding IsRunning}"
+                    Height="78" Margin="0,0,0,4" Click="OpenThread" Loaded="InitializeRow">
+                <Grid>
+                    <Grid Height="20" Margin="10,9,10,0" VerticalAlignment="Top"
+                          ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
+                        <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="14.5" Height="14.5"
+                                            VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="rowAction unpinAction" Width="16" Padding="0"
+                                IsVisible="{Binding Thread.IsPinned}" Click="UnpinRow"
+                                ToolTip.Tip="{local:UiString '取消置顶会话'}" AutomationProperties.Name="{local:UiString '取消置顶会话'}">
+                            <Panel Width="12" Height="12">
+                                <local:SymbolIcon Classes="icon unpinIdle" IconKey="PinOutlineIcon" Width="12" Height="12" />
+                                <local:SymbolIcon Classes="icon unpinHover" IconKey="UnpinIcon" Width="12" Height="12" />
+                            </Panel>
+                        </Button>
+                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Thread.ProjectName}" FontSize="12"
+                                   LineHeight="18" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="3" Classes="rowIdle" Orientation="Horizontal" Spacing="5"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <local:SymbolIcon Classes="icon runningStatusIcon" IconKey="CircleDashedIcon" Width="13" Height="13"
+                                              StrokeThickness="1.05" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
+                            <TextBlock Classes="runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
+                            <TextBlock Classes="muted" Text="{Binding Status}" FontSize="12" LineHeight="18"
+                                       VerticalAlignment="Center" IsVisible="{Binding !IsRunning}" />
+                            <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
+                                     VerticalAlignment="Center" IsVisible="{Binding IsUnread}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Classes="rowActions" Orientation="Horizontal"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Classes="rowAction" Click="SnoozeRow" IsVisible="{Binding !IsRunning}"
+                                    ToolTip.Tip="{local:UiString '暂缓会话'}" AutomationProperties.Name="{local:UiString '暂缓会话'}">
+                                <local:SymbolIcon Classes="icon" IconKey="ClockIcon" Width="12" Height="12" />
+                            </Button>
+                            <Button Classes="rowAction" Click="SettleRow"
+                                    ToolTip.Tip="{local:UiString '收尾会话'}" AutomationProperties.Name="{local:UiString '收尾会话'}">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <local:SymbolIcon Classes="icon" IconKey="CheckIcon" Width="10" Height="10" VerticalAlignment="Center" />
+                                    <TextBlock Text="{local:UiString '收尾'}" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
-                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Status}" FontSize="10" Margin="5,0,0,0" />
-                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Thread.Title}" FontSize="12"
-                               FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4">
-                        <Path Classes="icon" Data="{StaticResource DeviceIcon}" Width="10" Height="10" />
-                        <TextBlock Classes="muted" FontSize="10" Text="{Binding Thread.DeviceLabel}" />
-                        <Ellipse Width="5" Height="5" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsRunning}" />
-                    </StackPanel>
-                    <TextBlock Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Text="{Binding ProviderGlyphs}"
-                               Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                    <TextBlock Classes="threadTitle" Text="{Binding Title}" FontSize="14" LineHeight="21" Height="21"
+                               FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                               Margin="10,31,10,0" VerticalAlignment="Top" />
+                    <Grid Height="18" Margin="0,54,10,0" VerticalAlignment="Top">
+                        <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="13.667" Height="11.5"
+                              StrokeThickness="1.05" HorizontalAlignment="Left" VerticalAlignment="Center"
+                              Margin="10.167,0,0,0" Stroke="{DynamicResource TertiaryTextBrush}" />
+                        <TextBlock Classes="muted" Text="{Binding Thread.DeviceLabel}" FontSize="12"
+                                   LineHeight="18" Height="18" VerticalAlignment="Center" Margin="30,0,0,0" />
+                        <ItemsControl HorizontalAlignment="Right" VerticalAlignment="Center"
+                                      ItemsSource="{Binding Thread.ParticipatingDrivers}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="contracts:ProviderDriverKind">
+                                <local:ProviderLogo Driver="{Binding}" Width="15" Height="15" />
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
                 </Grid>
             </Button>
+            <TextBox Classes="compact" Text="{Binding Title, Mode=OneWay}" Margin="10,24" Height="30"
+                     IsVisible="False" KeyDown="RenameKey" LostFocus="EndRename" />
+            </Grid>
         </DataTemplate>
-    </UserControl.Resources>
-    <Border Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
-            BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="Auto,*,Auto,Auto">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="10,10,10,8">
-                <Button Classes="soft row" Command="{Binding OpenSearchCommand}" AutomationProperties.Name="搜索会话">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                        <Path Classes="icon" Data="{StaticResource SearchIcon}" />
-                        <TextBlock Grid.Column="1" Classes="muted" Text="搜索会话" />
-                        <Border Grid.Column="2" Background="{DynamicResource HoverBrush}" Padding="5,1" CornerRadius="4">
-                            <TextBlock Text="{Binding SearchShortcut}" Classes="muted" FontSize="10" />
-                        </Border>
+        <DataTemplate x:Key="SettledRow" x:DataType="vm:ThreadRow">
+            <Grid Classes="settled" ColumnDefinitions="*,Auto" Margin="0,0,0,1">
+                <Button Grid.ColumnSpan="2" Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}"
+                        Classes.batch="{Binding IsBatchSelected}" Height="36"
+                        Click="OpenThread" Loaded="InitializeRow">
+                    <Grid>
+                        <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="14.5" Height="14.5"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10.25,0,0,0" />
+                        <TextBlock Classes="settledTitle" Text="{Binding Title}" FontSize="14" LineHeight="18"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   VerticalAlignment="Center" Margin="35,0,58,0"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                        <TextBlock Text="{Binding Status}" Classes="settledAge" FontSize="12" LineHeight="18"
+                                   Foreground="{DynamicResource TertiaryTextBrush}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
                     </Grid>
                 </Button>
-                <Button Grid.Column="1" Classes="soft tool" ToolTip.Tip="添加项目" AutomationProperties.Name="添加项目" Command="{Binding OpenAddProjectCommand}">
-                    <Path Classes="icon" Data="{StaticResource FolderIcon}" />
+                <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"
+                        FontSize="12" ToolTip.Tip="{local:UiString '撤销收尾'}" AutomationProperties.Name="{local:UiString '撤销收尾'}" IsVisible="False" Click="UndoSettle">
+                    <local:SymbolIcon Classes="icon" IconKey="UndoIcon" />
                 </Button>
-                <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="新建会话" AutomationProperties.Name="新建会话" Command="{Binding OpenNewThreadCommand}">
-                    <Path Classes="icon" Data="{StaticResource ComposeIcon}" />
+                <TextBox Grid.ColumnSpan="2" Classes="compact" Text="{Binding Title, Mode=OneWay}" IsVisible="False"
+                         KeyDown="RenameKey" LostFocus="EndRename" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource SidebarBackgroundBrush}" Padding="0,0,1,0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="{StaticResource MainWindowToolbarHeight}" />
+            </Grid.RowDefinitions>
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="10,10,10,8">
+                <Border Classes="searchField" Height="32" CornerRadius="6" Padding="7,0"
+                        ToolTip.Tip="{Binding SearchShortcut}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                        <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="14" Height="14"
+                                          VerticalAlignment="Center" IsHitTestVisible="False" />
+                        <TextBox Grid.Column="1" x:Name="ThreadSearchField" Classes="flat" FontSize="12"
+                                 MinWidth="0" MinHeight="0" VerticalContentAlignment="Center" MaxLength="200"
+                                 Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="{local:UiString '搜索'}"
+                                 AutomationProperties.Name="{local:UiString '搜索会话'}" />
+                        <Button Grid.Column="2" Classes="ghost tool" Width="21" Height="21" Padding="0"
+                                IsVisible="{Binding IsSearchingThreads}" Click="ClearThreadSearch"
+                                ToolTip.Tip="{local:UiString '清除搜索'}" AutomationProperties.Name="{local:UiString '清除搜索'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <Button Grid.Column="1" Classes="soft tool" ToolTip.Tip="{local:UiString '添加项目'}" AutomationProperties.Name="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}">
+                    <local:SymbolIcon Classes="icon" IconKey="FolderIcon" />
+                </Button>
+                <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" Command="{Binding OpenNewThreadCommand}">
+                    <local:SymbolIcon Classes="icon" IconKey="ComposeIcon" />
                 </Button>
             </Grid>
 
-            <ScrollViewer Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto">
-                <StackPanel Spacing="3">
-                    <TextBlock Classes="section" Text="最近会话" Margin="8,7,0,2" />
+            <ScrollViewer x:Name="ThreadSearchScroll" Grid.Row="1" Grid.RowSpan="2" Padding="8,0" VerticalScrollBarVisibility="Auto"
+                          IsVisible="{Binding IsSearchingThreads}">
+                <StackPanel>
+                    <ItemsControl x:Name="ThreadSearchList" ItemsSource="{Binding SearchResults}"
+                                  AutomationProperties.Name="{local:UiString '会话搜索结果'}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SidebarSearchRow">
+                                <Button Classes="ghost row threadRow" Classes.selected="{Binding IsHighlighted}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Focusable="False"
+                                        PointerEntered="HighlightThreadSearchRow" Loaded="InitializeSearchRow"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenSearchResultCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="8,5">
+                                        <local:ProjectBadge Appearance="{Binding Row.Project.Icon}" Width="14.5" Height="14.5"
+                                                            VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <local:HighlightedSearchText Value="{Binding Row.Title}" Query="{Binding Query}"
+                                                                         FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <Grid IsVisible="{Binding HasHint}" ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                                                <TextBlock Text="{Binding Hint, StringFormat='{}{0}:'}" Classes="muted" FontSize="11" />
+                                                <local:HighlightedSearchText Grid.Column="1" Value="{Binding HintText}" Query="{Binding Query}"
+                                                                             Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <local:ProviderLogo Grid.Column="2" Driver="{Binding Row.Thread.Selection.Driver}"
+                                                            Width="12" Height="12" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding SearchStatus}" Classes="muted" FontSize="12" Margin="8,18"
+                               HorizontalAlignment="Center" TextWrapping="Wrap" IsVisible="{Binding ShowSearchStatus}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsSearchingThreads}">
+                <StackPanel Spacing="4">
+                    <Button Classes="ghost row" Content="{local:UiString '显示所有项目'}" Command="{Binding ClearProjectFilterCommand}" IsVisible="{Binding HasProjectFilter}" />
+                    <Grid Classes="section" x:Name="PinnedDragLabel" IsVisible="False" Margin="8,2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <TextBlock Text="{local:UiString '置顶'}" FontSize="12" LineHeight="18" FontWeight="Medium"
+                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Height="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                    </Grid>
                     <ItemsControl ItemsSource="{Binding RecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
                 </StackPanel>
             </ScrollViewer>
 
-            <StackPanel Grid.Row="2" Margin="8,0">
-                <Border Classes="rule" />
-                <ToggleButton Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            <StackPanel Grid.Row="2" Margin="8,0,8,4" IsVisible="{Binding !IsSearchingThreads}">
+                <Border Classes="rule" Margin="0,0,0,4" />
+                <ToggleButton Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                              Height="32" Margin="2,0" HorizontalAlignment="Stretch"
                               IsChecked="{Binding IsRunningSectionOpen}">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                        <TextBlock Classes="section" Text="运行中"/>
-                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding RunningThreads.Count}" />
-                        <Panel Grid.Column="2">
-                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource DownIcon}" IsVisible="{Binding IsRunningSectionOpen}" />
-                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource ChevronIcon}" IsVisible="{Binding !IsRunningSectionOpen}" />
+                    <Grid ColumnDefinitions="174,34,*">
+                        <TextBlock Text="{local:UiString '运行中'}" FontSize="12" LineHeight="18"
+                                   FontWeight="Medium" Foreground="{DynamicResource SecondaryTextBrush}" Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding RunningThreads.Count}" FontSize="12" LineHeight="18"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
+                        <Panel Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,9,0">
+                            <local:SymbolIcon Classes="icon" Width="8" Height="4" IconKey="DownIcon" IsVisible="{Binding IsRunningSectionOpen}" />
+                            <local:SymbolIcon Classes="icon" Width="4" Height="8" IconKey="ChevronIcon" IsVisible="{Binding !IsRunningSectionOpen}" />
                         </Panel>
                     </Grid>
                 </ToggleButton>
-                <ScrollViewer IsVisible="{Binding IsRunningSectionOpen}" MaxHeight="155">
-                    <ItemsControl ItemsSource="{Binding RunningThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                <ScrollViewer MaxHeight="155">
+                    <ItemsControl ItemsSource="{Binding VisibleRunningThreads}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThreadRow">
+                                <local:AnimatedDisclosure>
+                                    <local:AnimatedDisclosure.IsExpanded>
+                                        <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
+                                            <Binding Path="IsSelected" />
+                                            <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsRunningSectionOpen" />
+                                        </MultiBinding>
+                                    </local:AnimatedDisclosure.IsExpanded>
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SessionRow}" />
+                                </local:AnimatedDisclosure>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </ScrollViewer>
-                <ToggleButton Classes="ghost quietToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                <local:AnimatedDisclosure IsExpanded="{Binding IsRunningSectionOpen}">
+                    <Button x:Name="MoreRunningThreads" Classes="ghost revealMore"
+                            IsVisible="{Binding CanShowMoreRunning}" Command="{Binding ShowMoreRunningCommand}"
+                            Content="{Binding RunningMoreLabel}" ContentTemplate="{StaticResource ShelfMoreContent}" />
+                </local:AnimatedDisclosure>
+                <ToggleButton Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                              Height="32" Margin="2,0" HorizontalAlignment="Stretch"
                               IsChecked="{Binding IsSettledSectionOpen}">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                        <TextBlock Classes="section" Text="已收尾"/>
-                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding SettledThreads.Count}" />
-                        <Panel Grid.Column="2">
-                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource DownIcon}" IsVisible="{Binding IsSettledSectionOpen}" />
-                            <Path Classes="icon" Width="10" Height="10" Data="{StaticResource ChevronIcon}" IsVisible="{Binding !IsSettledSectionOpen}" />
+                    <Grid ColumnDefinitions="174,34,*">
+                        <TextBlock Text="{local:UiString '已收尾'}" FontSize="12" LineHeight="18"
+                                   FontWeight="Medium" Foreground="{DynamicResource SecondaryTextBrush}" Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding SettledThreads.Count}" FontSize="12" LineHeight="18"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
+                        <Panel Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,9,0">
+                            <local:SymbolIcon Classes="icon" Width="8" Height="4" IconKey="DownIcon" IsVisible="{Binding IsSettledSectionOpen}" />
+                            <local:SymbolIcon Classes="icon" Width="4" Height="8" IconKey="ChevronIcon" IsVisible="{Binding !IsSettledSectionOpen}" />
                         </Panel>
                     </Grid>
                 </ToggleButton>
-                <ScrollViewer IsVisible="{Binding IsSettledSectionOpen}" MaxHeight="120">
-                    <ItemsControl ItemsSource="{Binding SettledThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                <ScrollViewer MaxHeight="198">
+                    <ItemsControl ItemsSource="{Binding VisibleSettledThreads}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThreadRow">
+                                <local:AnimatedDisclosure>
+                                    <local:AnimatedDisclosure.IsExpanded>
+                                        <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
+                                            <Binding Path="IsSelected" />
+                                            <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsSettledSectionOpen" />
+                                        </MultiBinding>
+                                    </local:AnimatedDisclosure.IsExpanded>
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SettledRow}" />
+                                </local:AnimatedDisclosure>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </ScrollViewer>
+                <local:AnimatedDisclosure IsExpanded="{Binding IsSettledSectionOpen}">
+                    <Button x:Name="MoreSettledThreads" Classes="ghost revealMore"
+                            IsVisible="{Binding CanShowMoreSettled}" Command="{Binding ShowMoreSettledCommand}"
+                            Content="{Binding SettledMoreLabel}" ContentTemplate="{StaticResource ShelfMoreContent}" />
+                </local:AnimatedDisclosure>
             </StackPanel>
 
-            <Border Grid.Row="3" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0" Padding="6,4">
-                <UniformGrid Columns="6">
-                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="设置" AutomationProperties.Name="设置" Command="{Binding ToggleSettingsCommand}" ><Path Classes="icon" Data="{StaticResource SettingsIcon}" /></Button>
-                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="Pull requests" AutomationProperties.Name="Pull requests" Command="{Binding ShowToolCommand}" CommandParameter="Pull requests"><Path Classes="icon" Data="{StaticResource BranchIcon}" /></Button>
-                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="Issues" AutomationProperties.Name="Issues" Command="{Binding ShowToolCommand}" CommandParameter="Issues"><Path Classes="icon" Data="{StaticResource IssueIcon}" /></Button>
-                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="定时任务" AutomationProperties.Name="定时任务" Command="{Binding ShowToolCommand}" CommandParameter="定时任务"><Path Classes="icon" Data="{StaticResource ClockIcon}" /></Button>
-                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="用量" AutomationProperties.Name="用量" Command="{Binding ShowToolCommand}" CommandParameter="用量"><Path Classes="icon" Data="{StaticResource ChartIcon}" /></Button>
-                    <Button Classes="ghost tool" HorizontalAlignment="Center" ToolTip.Tip="检查更新" AutomationProperties.Name="检查更新" Command="{Binding ShowToolCommand}" CommandParameter="检查更新"><Path Classes="icon" Data="{StaticResource RefreshIcon}" /></Button>
-                </UniformGrid>
+            <Border Grid.Row="3" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="12,0,11,0">
+                <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Button Classes="ghost tool" Width="31" Height="30"
+                                ToolTip.Tip="{local:UiString '设置'}" AutomationProperties.Name="{local:UiString '设置'}"
+                                Command="{Binding ToggleSettingsCommand}">
+                            <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="WorkspaceSettingsIcon" />
+                        </Button>
+                        <Button Classes="ghost tool" Width="31" Height="30"
+                                ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
+                                Command="{Binding ShowToolCommand}" CommandParameter="Pull requests">
+                            <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="BranchIcon" />
+                        </Button>
+                        <Button Classes="ghost tool" Width="31" Height="30"
+                                ToolTip.Tip="{local:UiString '议题'}" AutomationProperties.Name="{local:UiString '议题'}"
+                                Command="{Binding ShowToolCommand}" CommandParameter="Issues">
+                            <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="IssueIcon" />
+                        </Button>
+                        <Button Classes="ghost tool" Width="31" Height="30"
+                                ToolTip.Tip="{local:UiString '定时任务'}" AutomationProperties.Name="{local:UiString '定时任务'}"
+                                Command="{Binding ShowToolCommand}" CommandParameter="定时任务">
+                            <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="CalendarClockIcon" />
+                        </Button>
+                        <Button Classes="ghost tool" Width="31" Height="30"
+                                ToolTip.Tip="{local:UiString '用量'}" AutomationProperties.Name="{local:UiString '用量'}"
+                                Command="{Binding ShowToolCommand}" CommandParameter="用量">
+                            <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="ChartIcon" />
+                        </Button>
+                    </StackPanel>
+                    <Button x:Name="CheckUpdatesButton" Grid.Column="2" Classes="ghost tool" Width="28" Height="30"
+                            ToolTip.Tip="{local:UiString '检查更新'}" AutomationProperties.Name="{local:UiString '检查更新'}">
+                        <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" />
+                        <Button.Flyout>
+                            <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="compactUpdate" Opened="CheckForUpdates">
+                                <StackPanel x:Name="UpdatePopupContent" MaxWidth="220" Spacing="5">
+                                    <TextBlock Text="{Binding UpdateStatusText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                    <Button Classes="ghost row" IsVisible="{Binding HasUpdateAvailable}" Content="{local:UiString '立即更新'}"
+                                            FontSize="12" Padding="6,2" Command="{Binding DownloadUpdateCommand}" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
             </Border>
         </Grid>
     </Border>
