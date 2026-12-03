@@ -2,6 +2,7 @@ using LiberCode.Contracts;
 using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -40,6 +41,36 @@ public sealed class TrackBBackendTests : IDisposable
             Assert.NotEmpty(hits);
             Assert.Contains(hits, h => h.ThreadId == threadId);
         }
+    }
+
+    [Fact]
+    public void ThreadAgeUsesLegacyTimestampAndAdvancesOnlyWithNewActivity()
+    {
+        var dbPath = Path.Combine(_tempDir, "libercode.db");
+        var legacyTime = DateTimeOffset.UtcNow.AddDays(-30);
+        var selection = new ModelSelection("codex", ProviderDriverKind.Codex, "gpt-6.2-sol", "High");
+        using var engine = new SqliteOrchestrationEngine(dbPath);
+        var thread = engine.CreateThread("libercode", "LiberCode", "Legacy conversation", selection);
+
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE threads SET updated_at = $time, payload_json = json_remove(payload_json, '$.lastActivityAt');";
+            command.Parameters.AddWithValue("$time", legacyTime.ToString("O"));
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Equal(legacyTime, engine.GetThread(thread.ThreadId)!.LastActivityAt);
+        Assert.Equal(legacyTime, Assert.Single(engine.ListThreads()).LastActivityAt);
+        Assert.Equal(legacyTime, Assert.Single(engine.SearchThreads("Legacy")).LastActivityAt);
+        Assert.Equal(legacyTime, engine.SetRuntimeMode(thread.ThreadId, RuntimeMode.AutoAcceptEdits).LastActivityAt);
+        Assert.Equal(legacyTime, engine.GetThread(thread.ThreadId)!.LastActivityAt);
+
+        var beforeTurn = DateTimeOffset.UtcNow;
+        engine.AppendTurn(thread.ThreadId, "Update", "Done", selection);
+        using var reloaded = new SqliteOrchestrationEngine(dbPath);
+        Assert.InRange(reloaded.GetThread(thread.ThreadId)!.LastActivityAt!.Value, beforeTurn, DateTimeOffset.UtcNow);
     }
 
     [Fact]

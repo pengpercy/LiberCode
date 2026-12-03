@@ -370,7 +370,7 @@ public sealed class MarkdownBody : ContentControl
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-                        ? new InlineUIContainer(BuildWebLink(label, uri)) : new Run(label);
+                        ? new InlineUIContainer(BuildWebLink(block, label, uri)) : new Run(label);
                 if (inline is InlineUIContainer) inlineLabel = file is null ? label : InlineFileChip.DisplayLabel(file);
                 end = linkEnd + 1;
             }
@@ -406,9 +406,12 @@ public sealed class MarkdownBody : ContentControl
         return file is not null && hasLine ? file with { LineRange = "L" + href[(colon + 1)..] } : file;
     }
 
-    private Button BuildWebLink(string label, Uri uri)
+    private Button BuildWebLink(FindTextBlock paragraph, string label, Uri uri)
     {
-        var text = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+        text.Bind(TextBlock.FontFamilyProperty, paragraph.GetObservable(TextBlock.FontFamilyProperty));
+        text.Bind(TextBlock.FontSizeProperty, paragraph.GetObservable(TextBlock.FontSizeProperty));
+        text.Bind(TextBlock.FontWeightProperty, paragraph.GetObservable(TextBlock.FontWeightProperty));
         text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
         var isPullRequest = label.StartsWith("PR #", StringComparison.OrdinalIgnoreCase);
         var isIssue = label.StartsWith("Issue #", StringComparison.OrdinalIgnoreCase);
@@ -425,7 +428,11 @@ public sealed class MarkdownBody : ContentControl
             };
             content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { icon, text } };
         }
-        var link = new Button { Content = content, Padding = new Thickness(3, 1), Classes = { "ghost" }, Cursor = new Cursor(StandardCursorType.Hand) };
+        var link = new InlineLinkButton(text)
+        {
+            Content = content, Padding = new Thickness(3, 1), Classes = { "ghost" },
+            VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand)
+        };
         link[!Button.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
         ToolTip.SetTip(link, uri.AbsoluteUri);
         ToolTip.SetShowDelay(link, 600);

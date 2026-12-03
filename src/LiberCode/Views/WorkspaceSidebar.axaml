@@ -161,7 +161,8 @@
                                               StrokeThickness="1.05" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
                             <TextBlock Classes="runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
                                        Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
-                            <TextBlock Classes="muted" Text="{Binding Status}" FontSize="12" LineHeight="18"
+                            <local:ThreadAgeTextBlock Classes="muted" Timestamp="{Binding Thread.LastActivityAt}"
+                                       Fallback="{Binding Status}" FontSize="12" LineHeight="18"
                                        VerticalAlignment="Center" IsVisible="{Binding !IsRunning}" />
                             <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
                                      VerticalAlignment="Center" IsVisible="{Binding IsUnread}" />
@@ -216,8 +217,9 @@
                                    Foreground="{DynamicResource SecondaryTextBrush}"
                                    VerticalAlignment="Center" Margin="35,0,58,0"
                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-                        <TextBlock Text="{Binding Status}" Classes="settledAge" FontSize="12" LineHeight="18"
-                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <local:ThreadAgeTextBlock Timestamp="{Binding Thread.LastActivityAt}" Fallback="{Binding Status}"
+                                   Classes="settledAge" FontSize="12" LineHeight="18" HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" Margin="0,0,10,0" />
                     </Grid>
                 </Button>
                 <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"

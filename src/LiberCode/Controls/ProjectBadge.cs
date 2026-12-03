@@ -49,7 +49,6 @@ public sealed class ProjectBadge : Decorator
                 IconKey = icon.Value, Stroke = IconBrush(), StrokeThickness = 1.5,
                 StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round
             },
-            { Image: { } bitmap } => new Image { Source = bitmap, Stretch = Stretch.Uniform },
             _ => null
         };
         InvalidateVisual();
@@ -61,6 +60,16 @@ public sealed class ProjectBadge : Decorator
             return;
 
         var size = Math.Min(Bounds.Width, Bounds.Height);
+        if (icon.Image is { } bitmap)
+        {
+            var scale = Math.Min(Bounds.Width / bitmap.Size.Width, Bounds.Height / bitmap.Size.Height);
+            var imageSize = bitmap.Size * scale;
+            var imageBounds = new Rect(new Point((Bounds.Width - imageSize.Width) / 2, (Bounds.Height - imageSize.Height) / 2), imageSize);
+            var radius = Math.Min(imageSize.Width, imageSize.Height) / 4;
+            using (context.PushClip(new RoundedRect(imageBounds, radius)))
+                context.DrawImage(bitmap, imageBounds);
+            return;
+        }
         if (icon.Kind == ProjectIconKind.Symbol && Child is null)
         {
             var (stroke, fill) = ProjectLucideIcons.Get(icon.Value);

@@ -180,8 +180,9 @@
                             </RadioButton>
                         </UniformGrid>
                     </Border>
-                    <TextBlock Text="{Binding ActiveRuntimeModeLabel}" FontSize="12" FontWeight="Medium" />
-                    <TextBlock Text="{Binding PermissionDescription}" Classes="muted" TextWrapping="Wrap" MinHeight="32" />
+                    <TextBlock Text="{Binding PermissionPreviewLabel}" FontSize="12" FontWeight="Medium" />
+                    <TextBlock Text="{Binding PermissionDescription}" Classes="muted" TextWrapping="Wrap"
+                               LineHeight="14" MinHeight="56" VerticalAlignment="Top" />
                 </StackPanel>
             </Border>
         </Grid>

@@ -89,7 +89,7 @@ public sealed partial class MainWindowViewModel
     private string _selectedEffort = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveRuntimeModeLabel), nameof(ActiveRuntimeModeDescription),
+    [NotifyPropertyChangedFor(nameof(ActiveRuntimeModeLabel), nameof(PermissionPreviewLabel), nameof(PermissionDescription),
         nameof(IsApprovalMode), nameof(IsAutoAcceptMode), nameof(IsAutoMode), nameof(IsFullAccessMode))]
     private RuntimeMode _activeRuntimeMode = RuntimeMode.Auto;
 
@@ -138,7 +138,8 @@ public sealed partial class MainWindowViewModel
     public bool CanOpenPickerProviderSetup => BrowsingProvider?.Provider is { Models.Count: 0 } && ModelSearch.Trim().Length == 0;
 
     [ObservableProperty]
-    private string _permissionDescription = "";
+    [NotifyPropertyChangedFor(nameof(PermissionPreviewLabel), nameof(PermissionDescription))]
+    private RuntimeMode? _hoveredRuntimeMode;
 
     public RuntimeMode DefaultRuntimeMode => Settings.DefaultPermission;
     private bool _draftRuntimeModeChosen;
@@ -147,7 +148,8 @@ public sealed partial class MainWindowViewModel
         : Settings.ShowEffort && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
     public bool HasEffortLevels => SelectedModel?.EffortLevels.Count > 0;
     public string ActiveRuntimeModeLabel => UiText.T(ModeLabel(ActiveRuntimeMode));
-    public string ActiveRuntimeModeDescription => DescribeRuntimeMode(ActiveRuntimeMode);
+    public string PermissionPreviewLabel => UiText.T(ModeLabel(HoveredRuntimeMode ?? ActiveRuntimeMode));
+    public string PermissionDescription => DescribeRuntimeMode(HoveredRuntimeMode ?? ActiveRuntimeMode);
     public bool IsApprovalMode => ActiveRuntimeMode == RuntimeMode.ApprovalRequired;
     public bool IsAutoAcceptMode => ActiveRuntimeMode == RuntimeMode.AutoAcceptEdits;
     public bool IsAutoMode => ActiveRuntimeMode == RuntimeMode.Auto;
@@ -206,7 +208,6 @@ public sealed partial class MainWindowViewModel
         else
             RefreshPicker();
         _ = Settings.RefreshProviderStatusesAsync();
-        PermissionDescription = ActiveRuntimeModeDescription;
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.DefaultPermission))
@@ -269,11 +270,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    partial void OnIsPermissionsPopoverOpenChanged(bool value)
-    {
-        if (value)
-            PermissionDescription = ActiveRuntimeModeDescription;
-    }
+    partial void OnIsPermissionsPopoverOpenChanged(bool value) => HoveredRuntimeMode = null;
 
     partial void OnModelSearchChanged(string value) => RefreshPicker();
 
@@ -285,7 +282,6 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRuntimeModeChanged(RuntimeMode value)
     {
-        PermissionDescription = ActiveRuntimeModeDescription;
         if (!_syncingThread && ActiveThread is { } thread)
         {
             UpdateThread(_engine.SetRuntimeMode(thread.ThreadId, value), preserveTimeline: true);
@@ -430,11 +426,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    public void PreviewRuntimeMode(string? modeName)
-    {
-        PermissionDescription = Enum.TryParse<RuntimeMode>(modeName, out var mode)
-            ? $"{UiText.T(ModeLabel(mode))} · {DescribeRuntimeMode(mode)}" : ActiveRuntimeModeDescription;
-    }
+    public void PreviewRuntimeMode(string? modeName) =>
+        HoveredRuntimeMode = IsPermissionsPopoverOpen && Enum.TryParse<RuntimeMode>(modeName, out var mode) ? mode : null;
 
     [RelayCommand]
     private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;

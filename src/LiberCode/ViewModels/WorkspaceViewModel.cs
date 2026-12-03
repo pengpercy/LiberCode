@@ -680,6 +680,8 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ConversationTitle));
         OnPropertyChanged(nameof(OverlayTitle));
         OnPropertyChanged(nameof(ActiveRuntimeModeLabel));
+        OnPropertyChanged(nameof(PermissionPreviewLabel));
+        OnPropertyChanged(nameof(PermissionDescription));
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
         OnPropertyChanged(nameof(SideThreadTitle));
         OnPropertyChanged(nameof(SideThreadPreview));

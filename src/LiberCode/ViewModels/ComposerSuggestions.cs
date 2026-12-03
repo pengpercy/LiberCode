@@ -52,8 +52,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedProviderChanged(ProviderInstanceInfo? value)
     {
-        PermissionDescription = ActiveRuntimeModeDescription;
-        OnPropertyChanged(nameof(ActiveRuntimeModeDescription));
+        OnPropertyChanged(nameof(PermissionDescription));
         _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
         if (IsComposerMenuOpen)
             RefreshComposerSuggestions(ComposerText, _composerCaret, force: true);

@@ -243,12 +243,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT payload_json FROM threads ORDER BY is_pinned DESC, updated_at DESC;";
+            cmd.CommandText = "SELECT payload_json, updated_at FROM threads ORDER BY is_pinned DESC, updated_at DESC;";
             using var reader = cmd.ExecuteReader();
             var list = new List<ThreadRecord>();
             while (reader.Read())
             {
-                var record = JsonSerializer.Deserialize(reader.GetString(0), LiberCodeJsonContext.Default.ThreadRecord);
+                var record = ReadThread(reader);
                 if (record is not null)
                     list.Add(record);
             }
@@ -262,10 +262,10 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT payload_json FROM threads WHERE thread_id = $id;";
+            cmd.CommandText = "SELECT payload_json, updated_at FROM threads WHERE thread_id = $id;";
             cmd.Parameters.AddWithValue("$id", threadId);
-            var json = cmd.ExecuteScalar() as string;
-            return json is null ? null : JsonSerializer.Deserialize(json, LiberCodeJsonContext.Default.ThreadRecord);
+            using var reader = cmd.ExecuteReader();
+            return reader.Read() ? ReadThread(reader) : null;
         }
     }
 
@@ -280,7 +280,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var cmd = conn.CreateCommand();
             var safeToken = query.Replace("\"", "\"\"").Trim();
             cmd.CommandText = """
-                SELECT t.payload_json
+                SELECT t.payload_json, t.updated_at
                 FROM threads_fts f
                 JOIN threads t ON t.thread_id = f.thread_id
                 WHERE threads_fts MATCH $q
@@ -292,7 +292,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var results = new List<ThreadRecord>();
             while (reader.Read())
             {
-                var rec = JsonSerializer.Deserialize(reader.GetString(0), LiberCodeJsonContext.Default.ThreadRecord);
+                var rec = ReadThread(reader);
                 if (rec is not null)
                     results.Add(rec);
             }
@@ -324,7 +324,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             IsPinned: false,
             IsSettled: false,
             ParticipatingDrivers: [selection.Driver],
-            Turns: []);
+            Turns: []) { LastActivityAt = DateTimeOffset.UtcNow };
 
         lock (_sync)
         {
@@ -378,6 +378,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 Selection = execution is null ? selection : existing.Selection,
                 Status = execution?.Status ?? ThreadStatus.Completed,
                 UpdatedRelative = "刚刚",
+                LastActivityAt = DateTimeOffset.UtcNow,
                 ParticipatingDrivers = drivers,
                 Turns = [.. existing.Turns, turn]
             };
@@ -481,10 +482,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT payload_json FROM threads WHERE thread_id = $id;";
+        cmd.CommandText = "SELECT payload_json, updated_at FROM threads WHERE thread_id = $id;";
         cmd.Parameters.AddWithValue("$id", threadId);
-        var json = cmd.ExecuteScalar() as string;
-        return json is null ? null : JsonSerializer.Deserialize(json, LiberCodeJsonContext.Default.ThreadRecord);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? ReadThread(reader) : null;
+    }
+
+    private static ThreadRecord? ReadThread(SqliteDataReader reader)
+    {
+        var thread = JsonSerializer.Deserialize(reader.GetString(0), LiberCodeJsonContext.Default.ThreadRecord);
+        // Older records stored the absolute timestamp in the SQLite row only.
+        return thread is { LastActivityAt: null } &&
+            DateTimeOffset.TryParse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.None, out var updatedAt)
+            ? thread with { LastActivityAt = updatedAt }
+            : thread;
     }
 
     private static void UpsertThreadInternal(SqliteConnection conn, SqliteTransaction tx, ThreadRecord record, string json)

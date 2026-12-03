@@ -111,6 +111,7 @@ public sealed partial class MainWindowViewModel
         ReplaceSidebarThread(current with
         {
             Status = wasStopped ? ThreadStatus.Interrupted : ThreadStatus.Completed,
+            LastActivityAt = DateTimeOffset.UtcNow,
             Turns = current.Turns.Select(candidate => candidate.TurnId == turn.TurnId ? completed : candidate).ToArray()
         });
 
@@ -342,6 +343,7 @@ public sealed partial class MainWindowViewModel
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
             .Append(finalReply).Where(text => text.Length > 0));
         ChatTurnRecord finished;
+        var completedAt = DateTimeOffset.UtcNow;
         try
         {
             finished = _engine.AppendTurn(id, prompt, transcript, selection, activities.ToArray(), attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo);
@@ -364,6 +366,7 @@ public sealed partial class MainWindowViewModel
         if (Threads.FirstOrDefault(item => item.ThreadId == id) is { } latest)
             ReplaceSidebarThread(latest with
             {
+                LastActivityAt = completedAt,
                 Turns = latest.Turns.Select(item => item.TurnId == turn.TurnId ? finished : item).ToArray()
             });
         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, status);

@@ -19,11 +19,14 @@
                                       VerticalContentAlignment="Center" />
                 </ControlTemplate>
             </Setter>
-            <Style Selector="^:pointerover">
-                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
-            </Style>
             <Style Selector="^:checked">
                 <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+            </Style>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
+            </Style>
+            <Style Selector="^:checked:pointerover">
+                <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
             </Style>
         </ControlTheme>
     </Styles.Resources>
@@ -139,6 +142,8 @@
         <Setter Property="Padding" Value="{StaticResource CompactPadding}" />
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.soft:pointerover /template/ ContentPresenter, ToggleButton.soft:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
@@ -153,6 +158,8 @@
         <Setter Property="Padding" Value="12,4" />
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <!-- Primary text buttons have horizontal padding. Icon-only buttons reserve the full glyph slot. -->
     <Style Selector="Button.primary.tool">

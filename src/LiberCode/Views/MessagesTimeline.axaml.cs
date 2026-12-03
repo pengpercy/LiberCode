@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using LiberCode.Controls;
+using LiberCode.Helpers;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
@@ -35,6 +37,9 @@ public partial class MessagesTimeline : UserControl
     private bool _syncQueued;
     private int _jumpRevision;
     private int? _jumpIndex;
+    private int _scrollRevision;
+    private bool _scrollAnimating;
+    private double? _inputScrollTarget;
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
@@ -88,8 +93,17 @@ public partial class MessagesTimeline : UserControl
         SizeChanged += (_, _) => UpdateMinimapHeight();
         MessageScroll.SizeChanged += (_, _) => UpdateMinimapHeight();
         MessageScroll.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
+        MessageScroll.AddHandler(PointerPressedEvent, InterruptScrollOnPress, RoutingStrategies.Tunnel);
+        MessageScroll.AddHandler(PointerWheelChangedEvent, AnimateWheel, RoutingStrategies.Tunnel);
+        MessageScroll.AddHandler(KeyDownEvent, AnimateScrollKeys, RoutingStrategies.Tunnel);
         Minimap.TurnSelected += SelectMinimapTurn;
         ThreadFindField.AddHandler(KeyDownEvent, HandleFindKeys, RoutingStrategies.Tunnel);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        CancelScroll();
+        base.OnDetachedFromVisualTree(e);
     }
 
     private void SetWorkspace(MainWindowViewModel? workspace)
@@ -105,8 +119,7 @@ public partial class MessagesTimeline : UserControl
         _workspace = workspace;
         if (workspace is null)
         {
-            _jumpIndex = null;
-            _jumpRevision++;
+            CancelScroll();
             RebuildMinimap();
         }
         if (workspace is not null)
@@ -178,17 +191,16 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetThreadScroll(MainWindowViewModel workspace)
     {
+        CancelScroll();
         _threadId = workspace.ActiveThread?.ThreadId;
         _followTail = true;
-        _jumpRevision++;
-        _jumpIndex = null;
         _viewportIndex = 0;
         _hasMeasuredTimeline = false;
         RebuildMinimap();
         MessageScroll.Offset = default;
         UpdateScrollButton();
         if (workspace.ActiveTurns.Count > 1)
-            JumpToIndex(workspace.ActiveTurns.Count - 1, toEnd: true);
+            JumpToIndex(workspace.ActiveTurns.Count - 1, toEnd: true, animate: false);
     }
 
     private int FindDisplayedTurn(string turnId)
@@ -201,7 +213,7 @@ public partial class MessagesTimeline : UserControl
 
     private void OnScrollChanged(object? sender, ScrollChangedEventArgs args)
     {
-        if (MessageScroll is null || ScrollLatest is null)
+        if (MessageScroll is null || ScrollLatest is null || args.Source != MessageScroll)
             return;
 
         if (!_hasMeasuredTimeline)
@@ -209,14 +221,13 @@ public partial class MessagesTimeline : UserControl
             _hasMeasuredTimeline = MessageScroll.Viewport.Height > 0;
             _followTail = DistanceToBottom() <= BottomTolerance;
         }
-        else if (_followTail && (args.ExtentDelta.Y > 0 || args.ViewportDelta.Y < 0))
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_followTail)
-                    MessageScroll.ScrollToEnd();
-            }, DispatcherPriority.Loaded);
-        else if (args.OffsetDelta.Y != 0)
-            _followTail = DistanceToBottom() <= BottomTolerance;
+        else if (!_scrollAnimating && _jumpIndex is null)
+        {
+            if (_followTail && (args.ExtentDelta.Y > 0 || args.ViewportDelta.Y < 0))
+                AnimateScroll(() => MessageScroll.ScrollBarMaximum.Y, 165);
+            else if (args.OffsetDelta.Y != 0)
+                _followTail = DistanceToBottom() <= BottomTolerance;
+        }
 
         UpdateScrollButton();
         if (_syncQueued) return;
@@ -224,7 +235,7 @@ public partial class MessagesTimeline : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             _syncQueued = false;
-            if (_jumpIndex is null) SyncMinimap();
+            if (_jumpIndex is null || _scrollAnimating) SyncMinimap();
         }, DispatcherPriority.Render);
     }
 
@@ -268,8 +279,8 @@ public partial class MessagesTimeline : UserControl
     {
         _currentMinimapIndex = current;
         Minimap.SetViewport(current, first, last);
-        MinimapPrevious.IsEnabled = current > 0;
-        MinimapNext.IsEnabled = current + 1 < _minimapRows.Length && DistanceToBottom() > BottomTolerance;
+        MinimapPrevious.IsEnabled = MinimapNavigationIndex > 0;
+        MinimapNext.IsEnabled = MinimapNavigationIndex + 1 < _minimapRows.Length && DistanceToBottom() > BottomTolerance;
     }
 
     private double DistanceToBottom() => MessageScroll.Extent.Height - MessageScroll.Viewport.Height - MessageScroll.Offset.Y;
@@ -344,12 +355,16 @@ public partial class MessagesTimeline : UserControl
             JumpToIndex(_minimapRows[index], "SearchUserMessage");
     }
 
-    private void PreviousMinimapTurn(object? sender, RoutedEventArgs args) => SelectMinimapTurn(_currentMinimapIndex - 1);
-    private void NextMinimapTurn(object? sender, RoutedEventArgs args) => SelectMinimapTurn(_currentMinimapIndex + 1);
+    private int MinimapNavigationIndex => _jumpIndex is { } row ? MarkerAtOrBefore(row) : _currentMinimapIndex;
+
+    private void PreviousMinimapTurn(object? sender, RoutedEventArgs args) => SelectMinimapTurn(MinimapNavigationIndex - 1);
+    private void NextMinimapTurn(object? sender, RoutedEventArgs args) => SelectMinimapTurn(MinimapNavigationIndex + 1);
 
     private void ForwardMinimapWheel(object? sender, PointerWheelEventArgs args)
     {
         if (args.Delta.Y == 0 || args.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        AnimateWheel(sender, args);
+        if (args.Handled) return;
         if (MessageScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport) return;
         // Use the same platform scroll handler and wheel deltas as the main timeline, including trackpad input.
         viewport.RaiseEvent(new PointerWheelEventArgs(viewport, args.Pointer, this, args.GetPosition(this),
@@ -370,79 +385,201 @@ public partial class MessagesTimeline : UserControl
         if (inserted == 0) return;
         // Keep the first previously visible turn in place as the new page is inserted above it.
         var index = FindDisplayedTurn(oldest.Record.TurnId);
-        if (index >= 0) JumpToIndex(index, "TurnContent", offset: offset);
+        if (index >= 0) JumpToIndex(index, "TurnContent", offset: offset, animate: false);
+    }
+
+    private void InterruptScrollOnPress(object? sender, PointerPressedEventArgs args)
+    {
+        if (!_scrollAnimating && _jumpIndex is null) return;
+        CancelScroll();
+        _followTail = DistanceToBottom() <= BottomTolerance;
+    }
+
+    private void AnimateWheel(object? sender, PointerWheelEventArgs args)
+    {
+        if (args.Delta.Y == 0 || Math.Abs(args.Delta.X) > Math.Abs(args.Delta.Y) ||
+            (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 || HasNestedVerticalScroll(args.Source)) return;
+
+        // Precise trackpads already send a stream of small movements with native inertia.
+        if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
+        {
+            CancelScroll();
+            _followTail = false;
+            return;
+        }
+        args.Handled = AnimateScrollInput(-args.Delta.Y * 50, 140);
+    }
+
+    private void AnimateScrollKeys(object? sender, KeyEventArgs args)
+    {
+        if (args.KeyModifiers != KeyModifiers.None || HasNestedVerticalScroll(args.Source)) return;
+        var delta = args.Key switch
+        {
+            Key.PageUp => -MessageScroll.Viewport.Height,
+            Key.PageDown => MessageScroll.Viewport.Height,
+            Key.Up when args.Source == MessageScroll => -MessageScroll.SmallChange.Height,
+            Key.Down when args.Source == MessageScroll => MessageScroll.SmallChange.Height,
+            _ => 0
+        };
+        if (delta != 0) args.Handled = AnimateScrollInput(delta, 230);
+    }
+
+    private bool HasNestedVerticalScroll(object? source) => source is Visual visual &&
+        visual.GetSelfAndVisualAncestors().TakeWhile(ancestor => ancestor != MessageScroll && ancestor != this)
+            .OfType<ScrollViewer>().Any(scroll => scroll.ScrollBarMaximum.Y > 0);
+
+    private bool AnimateScrollInput(double delta, double duration)
+    {
+        var target = Math.Clamp((_inputScrollTarget ?? MessageScroll.Offset.Y) + delta, 0, MessageScroll.ScrollBarMaximum.Y);
+        if (target == MessageScroll.Offset.Y && !_scrollAnimating && _jumpIndex is null) return false;
+        CancelScroll();
+        _followTail = false;
+        _inputScrollTarget = target;
+        AnimateScroll(() => target, duration, () =>
+        {
+            _inputScrollTarget = null;
+            _followTail = DistanceToBottom() <= BottomTolerance;
+        });
+        return true;
+    }
+
+    private void CancelScroll()
+    {
+        _scrollRevision++;
+        _jumpRevision++;
+        _scrollAnimating = false;
+        _jumpIndex = null;
+        _inputScrollTarget = null;
+    }
+
+    private void SetScrollOffset(double y) =>
+        MessageScroll.Offset = new Vector(MessageScroll.Offset.X, Math.Clamp(y, 0, MessageScroll.ScrollBarMaximum.Y));
+
+    private void AnimateScroll(Func<double> target, double duration, Action? complete = null)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } topLevel || DesktopWindowChrome.PrefersReducedMotion())
+        {
+            SetScrollOffset(target());
+            complete?.Invoke();
+            return;
+        }
+
+        var revision = ++_scrollRevision;
+        var previousFrame = Stopwatch.GetTimestamp();
+        var elapsed = 0.0;
+        var previousProgress = 0.0;
+        _scrollAnimating = true;
+        topLevel.RequestAnimationFrame(Advance);
+
+        void Advance(TimeSpan _)
+        {
+            if (revision != _scrollRevision) return;
+            var now = Stopwatch.GetTimestamp();
+            // Measuring a new range can take longer than a frame. Keep that delay from skipping the motion.
+            elapsed += Math.Min(Stopwatch.GetElapsedTime(previousFrame, now).TotalMilliseconds, 32);
+            previousFrame = now;
+            var time = Math.Min(1, elapsed / duration);
+            var progress = 1 - Math.Pow(1 - time, 3);
+            // Blend from the current offset so new measurements can move a virtualized destination mid-flight.
+            var offset = MessageScroll.Offset.Y;
+            SetScrollOffset(offset + (target() - offset) * ((progress - previousProgress) / (1 - previousProgress)));
+            previousProgress = progress;
+            if (progress < 1)
+                topLevel.RequestAnimationFrame(Advance);
+            else
+            {
+                _scrollAnimating = false;
+                complete?.Invoke();
+            }
+        }
     }
 
     private void JumpToIndex(int index, string? targetName = null, bool toEnd = false, int? occurrence = null,
-        double offset = 24, int? progressIndex = null)
+        double offset = 24, int? progressIndex = null, bool animate = true)
     {
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
+        CancelScroll();
         _followTail = false;
-        _viewportIndex = index;
         _jumpIndex = index;
-        var revision = ++_jumpRevision;
+        var revision = _jumpRevision;
 
-        // Avalonia realizes a distant container before we can position a child inside it.
         Dispatcher.UIThread.Post(() =>
         {
             if (revision != _jumpRevision) return;
-            if (TurnList.ContainerFromIndex(index) is null)
+            if (animate && MessageScroll.Viewport.Height > 0 && !DesktopWindowChrome.PrefersReducedMotion())
             {
-                // A freshly swapped ItemsSource can still have a pending anchor from the old list.
-                TurnList.UpdateLayout();
-                TurnList.ScrollIntoView(index);
+                var distance = Math.Abs(Destination() - MessageScroll.Offset.Y);
+                var duration = Math.Clamp(220 + 40 * distance / MessageScroll.Viewport.Height, 220, 540);
+                AnimateScroll(Destination, duration, () => CompleteJump());
             }
-            CompleteJump();
+            else
+                CompleteJump();
         }, DispatcherPriority.Loaded);
+
+        double Destination() => toEnd ? MessageScroll.ScrollBarMaximum.Y
+            : RealizedOffset(out _) ?? EstimateRowOffset(index, offset, workspace.ActiveTurns.Count);
+
+        double? RealizedOffset(out bool unfolding)
+        {
+            unfolding = false;
+            var row = TurnList.ContainerFromIndex(index);
+            var target = progressIndex is { } note
+                ? row?.GetVisualDescendants().OfType<MarkdownBody>()
+                    .FirstOrDefault(body => body.DataContext is TurnProgressViewModel progress && progress.Index == note)
+                : targetName is null ? row : row?.GetVisualDescendants().OfType<Control>()
+                    .FirstOrDefault(control => control.Name == targetName) ?? row;
+            if (target is null) return null;
+
+            var location = target.TranslatePoint(default, MessageScroll);
+            if (occurrence is { } indexInMessage)
+            {
+                if ((target as MarkdownBody ?? target.GetVisualDescendants().OfType<MarkdownBody>().FirstOrDefault())
+                    ?.FindOccurrence(indexInMessage) is { } match)
+                    location = match.Text.TranslatePoint(match.Bounds.Position, MessageScroll) ?? location;
+                else if ((target as FindTextBlock ?? target.GetVisualDescendants().OfType<FindTextBlock>().FirstOrDefault()) is { } text &&
+                         text.FindOffsets() is var offsets && indexInMessage < offsets.Length)
+                {
+                    var matchBounds = text.BoundsForOffset(offsets[indexInMessage]);
+                    if (target.GetVisualDescendants().OfType<UserMessageFold>().FirstOrDefault() is { IsCollapsed: true } fold &&
+                        matchBounds.Bottom > fold.Bounds.Height)
+                    {
+                        workspace.ActiveTurns[index].IsUserMessageExpanded = true;
+                        unfolding = true;
+                    }
+                    location = text.TranslatePoint(matchBounds.Position, MessageScroll) ?? location;
+                }
+            }
+            return location is { } point ? MessageScroll.Offset.Y + point.Y - offset : null;
+        }
 
         void CompleteJump(int retry = 0)
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (revision != _jumpRevision) return;
-                var row = TurnList.ContainerFromIndex(index);
-                if (row is null && retry < 2)
+                if (revision != _jumpRevision || index >= workspace.ActiveTurns.Count) return;
+                if (TurnList.ContainerFromIndex(index) is null && retry < 2)
                 {
-                    if (index == 0) MessageScroll.ScrollToHome();
+                    // Realize the target if the virtualized extent shifted out from under the animation.
+                    TurnList.UpdateLayout();
                     TurnList.ScrollIntoView(index);
                     CompleteJump(retry + 1);
                     return;
                 }
-                var target = progressIndex is { } note
-                    ? row?.GetVisualDescendants().OfType<MarkdownBody>()
-                        .FirstOrDefault(body => body.DataContext is TurnProgressViewModel progress && progress.Index == note)
-                    : targetName is null ? row : row?.GetVisualDescendants().OfType<Control>()
-                    .FirstOrDefault(control => control.Name == targetName) ?? row;
                 if (toEnd)
                 {
                     _followTail = true;
                     MessageScroll.ScrollToEnd();
                 }
-                else if (target is not null)
+                else
                 {
-                    var location = target.TranslatePoint(default, MessageScroll);
-                    if (occurrence is { } indexInMessage)
+                    var destination = RealizedOffset(out var unfolding);
+                    if (unfolding && retry < 3)
                     {
-                        if ((target as MarkdownBody ?? target.GetVisualDescendants().OfType<MarkdownBody>().FirstOrDefault())
-                            ?.FindOccurrence(indexInMessage) is { } match)
-                            location = match.Text.TranslatePoint(match.Bounds.Position, MessageScroll) ?? location;
-                        else if ((target as FindTextBlock ?? target.GetVisualDescendants().OfType<FindTextBlock>().FirstOrDefault()) is { } text &&
-                                 text.FindOffsets() is var offsets && indexInMessage < offsets.Length)
-                        {
-                            var matchBounds = text.BoundsForOffset(offsets[indexInMessage]);
-                            if (target.GetVisualDescendants().OfType<UserMessageFold>().FirstOrDefault() is { IsCollapsed: true } fold &&
-                                matchBounds.Bottom > fold.Bounds.Height)
-                            {
-                                workspace.ActiveTurns[index].IsUserMessageExpanded = true;
-                                CompleteJump(retry + 1);
-                                return;
-                            }
-                            location = text.TranslatePoint(matchBounds.Position, MessageScroll) ?? location;
-                        }
+                        CompleteJump(retry + 1);
+                        return;
                     }
-                    if (location is { } point)
-                        MessageScroll.Offset = new Vector(0, Math.Clamp(MessageScroll.Offset.Y + point.Y - offset, 0, MessageScroll.ScrollBarMaximum.Y));
+                    if (destination is { } y) SetScrollOffset(y);
                 }
 
                 _jumpIndex = null;
@@ -450,5 +587,25 @@ public partial class MessagesTimeline : UserControl
                 SyncMinimap();
             }, DispatcherPriority.Loaded);
         }
+    }
+
+    private double EstimateRowOffset(int index, double inset, int count)
+    {
+        // The panel estimates the size of unmeasured rows. Anchor its estimate to a nearby measured row
+        // and recompute after each layout as the viewport approaches the destination.
+        var extent = MessageScroll.Extent.Height;
+        if (TurnList.ItemsPanelRoot is VirtualizingStackPanel panel &&
+            panel.FirstRealizedIndex is >= 0 and var first && panel.LastRealizedIndex is >= 0 and var last)
+        {
+            var goingUp = index < first;
+            var anchorIndex = goingUp ? first : last;
+            if (TurnList.ContainerFromIndex(anchorIndex) is { } anchor && anchor.TranslatePoint(default, MessageScroll) is { } location)
+            {
+                var anchorY = MessageScroll.Offset.Y + location.Y;
+                if (goingUp) return anchorY * index / first - inset;
+                return anchorY + (extent - anchorY) * (index - last) / Math.Max(1, count - last) - inset;
+            }
+        }
+        return extent * index / Math.Max(1, count) - inset;
     }
 }

@@ -62,7 +62,7 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
             IsPinned: false,
             IsSettled: false,
             ParticipatingDrivers: [selection.Driver],
-            Turns: []);
+            Turns: []) { LastActivityAt = DateTimeOffset.UtcNow };
 
         _threads[id] = record;
         RecordEvent(id, "thread.created", JsonSerializer.Serialize(record, LiberCodeJsonContext.Default.ThreadRecord));
@@ -106,6 +106,7 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
                 Selection = execution is null ? selection : existing.Selection,
                 Status = execution?.Status ?? ThreadStatus.Completed,
                 UpdatedRelative = "刚刚",
+                LastActivityAt = DateTimeOffset.UtcNow,
                 ParticipatingDrivers = drivers,
                 Turns = [.. existing.Turns, turn]
             };

@@ -28,6 +28,14 @@ public sealed class InlineFileChip : ContentControl
             Content = File is { } file ? Create(file) : null;
     }
 
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var size = base.MeasureOverride(availableSize);
+        if (Content is InlineLinkButton link)
+            TextBlock.SetBaselineOffset(this, TextBlock.GetBaselineOffset(link));
+        return size;
+    }
+
     internal static string DisplayLabel(InlineFileReference file)
     {
         var range = file.LineRange?.TrimStart('L');
@@ -39,7 +47,7 @@ public sealed class InlineFileChip : ContentControl
         var name = new TextBlock { Text = DisplayLabel(file), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         var icon = new SymbolIcon { IconKey = "FileIcon", Classes = { "icon", "xs" }, VerticalAlignment = VerticalAlignment.Center };
         icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
-        var link = new Button
+        var link = new InlineLinkButton(name)
         {
             Classes = { "soft" },
             Height = 23,
@@ -47,6 +55,7 @@ public sealed class InlineFileChip : ContentControl
             Padding = new Thickness(6, 1),
             Margin = new Thickness(2, 0),
             CornerRadius = new CornerRadius(5),
+            VerticalContentAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand),
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { icon, name } }
         };

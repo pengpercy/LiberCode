@@ -167,7 +167,10 @@ public sealed record ThreadRecord(
     bool IsPinned,
     bool IsSettled,
     IReadOnlyList<ProviderDriverKind> ParticipatingDrivers,
-    IReadOnlyList<ChatTurnRecord> Turns, ThreadForkOrigin? ForkedFrom = null);
+    IReadOnlyList<ChatTurnRecord> Turns, ThreadForkOrigin? ForkedFrom = null)
+{
+    public DateTimeOffset? LastActivityAt { get; init; }
+}
 
 public sealed record OrchestrationEvent(
     long Sequence,
