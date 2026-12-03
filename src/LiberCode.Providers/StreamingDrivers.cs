@@ -49,7 +49,8 @@ public sealed record ProviderTurnRequest(
     string? TrailingCommandText = null,
     string? ResumeSessionId = null,
     ProviderOrchestrator? Orchestrator = null,
-    bool IsDelegated = false);
+    bool IsDelegated = false,
+    IReadOnlyList<string>? AdditionalWorkingDirectories = null);
 
 public interface IStreamingProviderDriver : IProviderDriver
 {
@@ -111,6 +112,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         {
             psi.ArgumentList.Add("--resume");
             psi.ArgumentList.Add(request.ResumeSessionId!);
+        }
+        foreach (var directory in request.AdditionalWorkingDirectories ?? [])
+        {
+            psi.ArgumentList.Add("--add-dir");
+            psi.ArgumentList.Add(directory);
         }
         psi.ArgumentList.Add("--permission-mode");
         psi.ArgumentList.Add(PermissionMode(request));

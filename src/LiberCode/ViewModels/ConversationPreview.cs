@@ -1,3 +1,4 @@
+using LiberCode.Core.Projects;
 using LiberCode.Providers;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -203,6 +204,7 @@ public sealed partial class MainWindowViewModel
         var started = false;
         try
         {
+            await RestoreWorktreeBeforeTurnAsync(thread, token);
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             model.SetMessageAttachments(attachments);
             if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
@@ -212,6 +214,7 @@ public sealed partial class MainWindowViewModel
             var directory = ComposerDirectory(thread);
             var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId)
                 ?? throw new InvalidOperationException("请先在设置中添加此提供方。");
+            provider = ProjectProvider(provider, Projects.FirstOrDefault(project => project.Id == thread.ProjectId), directory);
             EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
             var credentials = _providerSecrets.Read(provider.InstanceId);
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
@@ -234,7 +237,10 @@ public sealed partial class MainWindowViewModel
             var canResume = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             var fresh = inbound?.FreshContext == true;
-            var checkpoint = canResume && !fresh ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope) : null;
+            var checkpoint = canResume && !fresh
+                ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope) ??
+                    ImportedCheckpoint(thread, contextHistory, provider, launch, directory, scope)
+                : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
             if (inbound is not null)
             {
@@ -250,11 +256,20 @@ public sealed partial class MainWindowViewModel
             }
             if (!submission.IsAgentWake && deliveredTasks is { Count: > 0 })
                 input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
+            var machine = ProviderSetup.ProjectMachineFor(launch.Remote?.Host);
+            var additionalDirectories = PersistentEngine?.ReadManagedWorktree(directory) is { } workspace && workspace.Host == machine.Host
+                ? workspace.Checkouts.Select(checkout => checkout.Path)
+                    .Where(path => !machine.Contains(directory, path) && machine.Contains(workspace.Root, path)).Distinct().ToArray()
+                : [];
+            if (additionalDirectories.Length > 0)
+                input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
+                    string.Join('\n', additionalDirectories.Select(path => "- " + path));
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
-                IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true);
+                IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
+                AdditionalWorkingDirectories: additionalDirectories);
             sessionScope = canResume ? scope : null;
             sessionId = handoff.NativeSessionId;
             handoffStrategy = handoff.Strategy;

@@ -824,3 +824,105 @@ Muse 使用原生询问规则，计划模式会禁用命令与写入。	Muse use
 ACP 会显示智能体提交的工具审批。工具和自动许可范围由智能体的原生策略决定。	ACP displays approvals requested by the agent. The agent's native policy governs available tools and automatic grants.
 ACP 未提供一次性授权选项，已拒绝该工具请求。	The ACP agent offered no one-time grant. The tool request was declined.
 OpenCode 会显示服务器提交的工具审批。工具和自动许可范围由服务器策略决定。	OpenCode displays approvals requested by the server. The server's policy governs tools and automatic grants.
+全局	Global
+全局操作	Global actions
+恢复全局操作	Use global actions
+项目名称	Project name
+项目名称应为 1 到 120 个字符。	Use 1 to 120 characters for the project name.
+置顶项目	Pin project
+归档项目	Archive project
+取消归档	Unarchive
+从项目选择器隐藏，保留会话和文件。	Hides the project from project pickers and keeps its conversations and files.
+从侧栏添加项目后，可在这里配置。	Choose a project to manage its settings.
+新会话默认值	New conversation defaults
+默认模型	Default model
+使用默认设置	Use default
+工作区	Workspace
+当前检出	Current checkout
+独立工作树	Separate worktree
+项目操作	Project actions
+在此项目的检出或工作树中运行命令。	Run commands in this project's checkout or worktree.
+添加操作	Add action
+删除操作	Delete action
+从 t3.json 导入操作	Import actions from t3.json
+导入	Import
+操作名称	Action name
+操作图标	Action icon
+Shell 命令	Shell command
+预览地址	Preview URL
+运行时打开预览	Open preview when the action runs
+创建工作树后运行	Run after creating a worktree
+后台运行	Run in the background
+收尾时运行	Run when the conversation settles
+收尾时停止	Stop when the conversation settles
+请输入操作名称和命令。	Enter a name and command for this action.
+快捷键格式无效，例如 Ctrl+Shift+R。	Enter a shortcut such as Ctrl+Shift+R.
+此快捷键已被另一个项目操作使用。	Another project action already uses this shortcut.
+请输入有效的 HTTP 或 HTTPS 预览地址。	Enter a valid HTTP or HTTPS preview URL.
+仓库与跟踪文件夹	Repositories and tracked folders
+添加文件夹	Add folder
+跟踪	Track
+Git 仓库	Git repository
+普通文件夹	Folder
+路径不存在	Path is missing
+已达到跟踪文件夹数量上限。	The project has reached its tracked folder limit.
+工作树布局	Worktree layout
+创建工作树布局	Create worktree layout
+移除工作树布局	Remove worktree layout
+批准	Approve
+撤销批准	Revoke approval
+已批准	Approved
+等待批准	Needs approval
+检出与分组	Checkouts and grouping
+分组规则	Grouping rule
+按仓库分组	Group by repository
+按仓库与项目路径分组	Group by repository and project path
+保持独立	Keep separate
+移除项目	Remove project
+确认移除	Confirm removal
+删除项目条目和会话，保留磁盘上的文件。	Remove the project entry and its conversations. Keep its files on disk.
+请先停止此项目中正在运行的会话。	Stop running conversations in this project first.
+项目已移除。	The project was removed.
+项目目录不可用。	The project directory is unavailable.
+无法创建工作树。	Could not create the worktree.
+移除检出	Remove checkout
+移除全部检出	Remove all checkouts
+移除 {0} 及其会话，保留磁盘上的文件。	Remove {0} and its conversations. Keep its files on disk.
+未覆盖操作的项目使用此列表。	Projects use this list when they have no action overrides.
+命令以你的权限运行。修改命令后需要重新批准。	Commands run with your permissions. A changed command requires approval again.
+导入项目与会话	Import projects and conversations
+来源设备	Source device
+扫描会话	Scan conversations
+同时导入会话历史	Include conversation history
+导入所选项目	Import selected projects
+{0} 个会话	{0} conversations
+此设备没有找到可导入的会话。	No importable conversations were found on this device.
+正在扫描设备上的会话…	Scanning for conversations on this device…
+请先选择要导入的项目。	Select the projects to import.
+正在导入项目…	Importing projects…
+项目导入需要本地数据库。	Project imports require the local database.
+已导入 {0} 个项目、{1} 个会话。读取失败 {2} 个。	Imported {0} projects and {1} conversations. Could not read {2} conversations.
+请选择项目所在 SSH 设备上的提供方。	Select a provider on this project's SSH device.
+此项目位于 SSH 设备。可用 @ 浏览远程项目文件。	This project is on an SSH device. Use @ to browse its files.
+请使用此项目的 SSH 设备终端。	Use the terminal for this project's SSH device.
+工作树回收	Worktree cleanup
+闲置后回收	Clean up after inactivity
+收尾或归档后回收	Clean up after settling or archiving
+会话删除后回收	Clean up after deletion
+合并后回收	Clean up after merge
+无改动的会话收尾后回收	Clean up unchanged worktrees after settling
+回收	Clean up
+回收磁盘上的工作树，保留分支和会话。	Clean up the worktree on disk and keep its branch and conversations.
+确认回收	Confirm cleanup
+会话的工作树已不存在。	The conversation's worktree is missing.
+工作树正在被会话或终端使用。	A conversation or terminal is using this worktree.
+工作树已回收。打开会话并发送消息即可恢复。	The worktree was cleaned up. Send a message in the conversation to restore it.
+工作树正在更新，请稍后再试。	The worktree is being updated. Try again shortly.
+纳入工作树	Include in worktrees
+请选择一个现有的文件夹。	Choose an existing folder.
+使用项目默认值	Use project default
+会话工作区	Thread workspace
+本次工作树	Worktree for this thread
+基准分支（可选）	Base branch (optional)
+基准分支	Base branch
+请选择这个会话要使用的仓库。	Choose the repositories for this thread.

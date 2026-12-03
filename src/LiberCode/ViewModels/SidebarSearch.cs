@@ -69,6 +69,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var entries = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+             Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
              (_projectFilter is null || _projectFilter == thread.ProjectId)).Select(thread =>
         {
             var row = ToThreadRow(thread);

@@ -1,0 +1,159 @@
+using Xunit;
+using System.Diagnostics;
+using LiberCode.Contracts;
+using LiberCode.Core.Git;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ProjectSettingsTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-settings-").FullName;
+
+    [Fact]
+    public void LayoutApprovalAppliesOnlyToTheApprovedKindAndExactCommand()
+    {
+        File.WriteAllText(Path.Combine(_root, "t3.json"), """
+            {
+                // Checkout settings shared with T3.
+                "defaultThreadEnvMode": "worktree",
+                "worktreeSubmodules": "none",
+                "scripts": [{ "name": "Build", "command": "make" }],
+                "worktreeLayout": { "create": "make setup", "remove": "make clean" },
+            }
+            """);
+
+        var file = Assert.IsType<ProjectFile>(ProjectFileResult.Read(_root).File);
+        Assert.Equal("worktree", file.DefaultThreadEnvMode);
+        Assert.True(Assert.Single(file.Scripts!).Async);
+        var settings = new ProjectConfiguration().ApproveLayout("create", file.WorktreeLayout!.Create, true);
+        var restored = ProjectConfiguration.Read(settings.Serialize());
+        Assert.True(restored.IsLayoutApproved("create", "make setup"));
+        Assert.False(restored.IsLayoutApproved("create", "make setup-all"));
+        Assert.False(restored.IsLayoutApproved("remove", "make setup"));
+        Assert.False(restored.ApproveLayout("create", "make setup", false).IsLayoutApproved("create", "make setup"));
+    }
+
+    [Fact]
+    public async Task FileListingIncludesTrackedFoldersAndFindsNestedRepositories()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_root, "project")).FullName;
+        var tracked = Directory.CreateDirectory(Path.Combine(_root, "tracked")).FullName;
+        var suggestion = Directory.CreateDirectory(Path.Combine(_root, "suggested")).FullName;
+        var child = Directory.CreateDirectory(Path.Combine(root, "packages", "nested")).FullName;
+        await RunGitAsync(child, "init", "--quiet");
+        File.WriteAllText(Path.Combine(root, "project.code-workspace"), """
+            { "folders": [{ "path": "../suggested", "name": "Docs" }] }
+            """);
+        File.WriteAllText(Path.Combine(tracked, "tracked.txt"), "tracked");
+        File.WriteAllText(Path.Combine(suggestion, "suggested.txt"), "suggested");
+        var settings = new ProjectConfiguration { Folders = [new(tracked, "Tracked")] };
+
+        var folders = ProjectWorkspace.ListFolders(root, settings, null);
+        Assert.Contains(folders, folder => folder.Path == child && folder.Source == "detected" && folder.IsRepository);
+        Assert.Contains(folders, folder => folder.Path == suggestion && folder.Source == "workspace" && folder.Name == "Docs");
+        var files = await ProjectWorkspace.ListFilesAsync(root, settings);
+        Assert.Contains(Path.Combine(tracked, "tracked.txt"), files);
+        Assert.DoesNotContain(Path.Combine(suggestion, "suggested.txt"), files);
+    }
+
+    [Fact]
+    public void RemovingProjectOnlyDeletesItsRegistrationAndSessions()
+    {
+        var database = Path.Combine(_root, "workspace.db");
+        var projectDirectory = Directory.CreateDirectory(Path.Combine(_root, "project")).FullName;
+        var readme = Path.Combine(projectDirectory, "readme.md");
+        File.WriteAllText(readme, "keep");
+        var selection = new ModelSelection("codex", ProviderDriverKind.Codex, "test", "high");
+        using (var engine = new SqliteOrchestrationEngine(database))
+        {
+            engine.CreateThread("one", "First", "First session", selection);
+            engine.CreateThread("two", "Second", "Second session", selection);
+            engine.WriteSettings([
+                ("project.location:one", projectDirectory),
+                ("project.icon:one", "icon"),
+                (ProjectConfiguration.SettingKey("one"), new ProjectConfiguration { DefaultModel = selection }.Serialize()),
+                (ProjectConfiguration.SettingKey("two"), new ProjectConfiguration { Pinned = true }.Serialize())
+            ]);
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(database);
+        Assert.Equal(selection, ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey("one"))).DefaultModel);
+        reopened.DeleteProject("one");
+        Assert.Equal("two", Assert.Single(reopened.ListThreads()).ProjectId);
+        Assert.True(ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey("two"))).Pinned);
+        Assert.Null(reopened.ReadSetting("project.location:one"));
+        Assert.Null(reopened.ReadSetting("project.icon:one"));
+        Assert.Null(reopened.ReadSetting(ProjectConfiguration.SettingKey("one")));
+        Assert.Equal("keep", File.ReadAllText(readme));
+    }
+
+    [Fact]
+    public async Task WorktreeUsesTheProjectSubdirectoryAndBranchSparsePatterns()
+    {
+        var gitRoot = Directory.CreateDirectory(Path.Combine(_root, "repository")).FullName;
+        await RunGitAsync(gitRoot, "init", "--quiet");
+        await RunGitAsync(gitRoot, "config", "user.name", "LiberCode test");
+        await RunGitAsync(gitRoot, "config", "user.email", "test@example.invalid");
+        var project = Directory.CreateDirectory(Path.Combine(gitRoot, "src", "example")).FullName;
+        File.WriteAllText(Path.Combine(project, "included.txt"), "included");
+        File.WriteAllText(Path.Combine(project, "excluded.txt"), "excluded");
+        File.WriteAllText(Path.Combine(gitRoot, "patterns"), "/src/example/included.txt\n");
+        await RunGitAsync(gitRoot, "add", ".");
+        await RunGitAsync(gitRoot, "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+        File.WriteAllText(Path.Combine(gitRoot, "patterns"), "/src/example/excluded.txt\n");
+
+        var result = await new WorktreeManager().CreateWorktreeAsync(project, "test-settings",
+            worktreesRoot: Path.Combine(_root, "worktrees"), sparsePatternsPath: "patterns");
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.EndsWith(Path.Combine("src", "example"), result.WorktreePath);
+        Assert.True(File.Exists(Path.Combine(result.WorktreePath, "included.txt")));
+        Assert.False(File.Exists(Path.Combine(result.WorktreePath, "excluded.txt")));
+    }
+
+    [Fact]
+    public async Task CustomLayoutRequiresSeparateApprovalForCreateAndRollback()
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "custom")).FullName;
+        var worktrees = Path.Combine(_root, "worktrees");
+        var create = OperatingSystem.IsWindows() ? "echo created > started && exit /b 2" : "echo created > started; exit 2";
+        var remove = "echo removed > cleaned";
+        var layout = new ProjectWorktreeLayout(create, remove);
+        var file = new ProjectFile(null, "worktree", null, null, layout, null);
+        var settings = new ProjectConfiguration();
+        var blocked = await ProjectWorkspace.CreateCustomWorktreeAsync(project, settings, file, layout,
+            "fixture", null, CancellationToken.None, worktrees);
+        Assert.False(blocked.Success);
+        Assert.False(File.Exists(Path.Combine(project, "started")));
+
+        settings = settings.ApproveLayout("create", create, true);
+        var failed = await ProjectWorkspace.CreateCustomWorktreeAsync(project, settings, file, layout,
+            "fixture", null, CancellationToken.None, worktrees);
+        Assert.False(failed.Success);
+        Assert.True(File.Exists(Path.Combine(project, "started")));
+        Assert.False(File.Exists(Path.Combine(project, "cleaned")));
+
+        settings = settings.ApproveLayout("remove", remove, true);
+        failed = await ProjectWorkspace.CreateCustomWorktreeAsync(project, settings, file, layout,
+            "fixture", null, CancellationToken.None, worktrees);
+        Assert.False(failed.Success);
+        Assert.True(File.Exists(Path.Combine(project, "cleaned")));
+        Assert.Empty(Directory.EnumerateDirectories(worktrees));
+    }
+
+    private static async Task RunGitAsync(string directory, params string[] args)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = directory, UseShellExecute = false, RedirectStandardError = true
+        };
+        foreach (var argument in args) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, await error);
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}

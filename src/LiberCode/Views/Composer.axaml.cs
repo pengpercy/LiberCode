@@ -114,7 +114,7 @@ public partial class Composer : UserControl
     {
         if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage)
             return;
-        var threadId = workspace.ActiveThread?.ThreadId;
+        var threadId = workspace.ComposerContextId;
         workspace.AttachmentFeedback = "";
         workspace.BeginComposerImport();
         try
@@ -130,7 +130,7 @@ public partial class Composer : UserControl
     {
         if (DataContext is not MainWindowViewModel workspace || args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard }) return;
         args.Handled = true;
-        var threadId = workspace.ActiveThread?.ThreadId;
+        var threadId = workspace.ComposerContextId;
         workspace.AttachmentFeedback = "";
         workspace.BeginComposerImport();
         try
@@ -154,7 +154,7 @@ public partial class Composer : UserControl
         using var image = await data.TryGetBitmapAsync();
         if (image is not null && (string.IsNullOrWhiteSpace(text) || Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"))
             await AttachBitmapAsync(workspace, threadId, image, "粘贴的图片.png");
-        else if (text is not null && threadId == workspace.ActiveThread?.ThreadId && MessageInput.IsFocused)
+        else if (text is not null && threadId == workspace.ComposerContextId && MessageInput.IsFocused)
         {
             MessageInput.SelectedText = text;
         }
@@ -186,12 +186,12 @@ public partial class Composer : UserControl
             return;
         args.Handled = true;
         workspace.AttachmentFeedback = "";
-        var threadId = workspace.ActiveThread?.ThreadId;
+        var threadId = workspace.ComposerContextId;
         workspace.BeginComposerImport();
         try { await DropDataAsync(workspace, threadId, args.DataTransfer); }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
         finally { workspace.EndComposerImport(); }
-        if (threadId == workspace.ActiveThread?.ThreadId) MessageInput.Focus();
+        if (threadId == workspace.ComposerContextId) MessageInput.Focus();
     }
 
     private static async Task DropDataAsync(MainWindowViewModel workspace, string? threadId, IDataTransfer data)
@@ -217,7 +217,7 @@ public partial class Composer : UserControl
             using (item)
             {
                 if (item is not IStorageFile file) continue;
-                if (threadId == workspace.ActiveThread?.ThreadId && workspace.Attachments.Count >= ComposerAttachment.MaxCount)
+                if (threadId == workspace.ComposerContextId && workspace.Attachments.Count >= ComposerAttachment.MaxCount)
                 {
                     workspace.AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
                     continue;
@@ -236,7 +236,7 @@ public partial class Composer : UserControl
 
     private static void ReportAttachmentError(MainWindowViewModel workspace, string? threadId, Exception ex)
     {
-        if (threadId != workspace.ActiveThread?.ThreadId) return;
+        if (threadId != workspace.ComposerContextId) return;
         workspace.AttachmentFeedback = UiText.T(ex is InvalidDataException ? ex.Message switch
         {
             "file-size" => "文件附件大小不能超过 50 MB。",
@@ -250,7 +250,7 @@ public partial class Composer : UserControl
         if (DataContext is MainWindowViewModel workspace && sender is Button { DataContext: ComposerAttachment attachment } && attachment.IsImage &&
             TopLevel.GetTopLevel(this) is Window owner)
         {
-            var threadId = workspace.ActiveThread?.ThreadId;
+            var threadId = workspace.ComposerContextId;
             try
             {
                 using var image = attachment.LoadImagePreview();

@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             x:Class="LiberCode.Views.WorktreeDraftPanel" x:DataType="vm:WorktreeDraftOptions">
+    <StackPanel Spacing="5">
+        <ComboBox Classes="compact" SelectedItem="{Binding WorkspaceMode, Mode=TwoWay}" ItemsSource="{Binding WorkspaceModes}"
+                  AutomationProperties.Name="{local:UiString '会话工作区'}" HorizontalAlignment="Left">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <Expander Header="{local:UiString '本次工作树'}" IsVisible="{Binding UsesWorktree}" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="5">
+                <TextBox Classes="compact" Text="{Binding BaseBranch}" PlaceholderText="{local:UiString '基准分支（可选）'}"
+                         AutomationProperties.Name="{local:UiString '基准分支'}" />
+                <ScrollViewer MaxHeight="142" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !!Repositories.Count}">
+                    <ItemsControl ItemsSource="{Binding Repositories}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DraftRepositoryChoice">
+                            <CheckBox IsChecked="{Binding Included}" Content="{Binding Name}" ToolTip.Tip="{Binding Path}" />
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Status}" />
+            </StackPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Providers;
 
@@ -22,6 +23,29 @@ public sealed partial class ProviderSetup
 
     public static ProviderLaunch? CreateSshTerminal(string host) => IsValidSshHost(host) && FindCommand("ssh") is { } ssh
         ? new(ssh, SshArguments(host, interactive: true), new Dictionary<string, string>()) : null;
+
+    public static ProjectMachine ProjectMachineFor(string? host) => string.IsNullOrEmpty(host) ? ProjectMachine.Local :
+        new ProjectMachine(host, (directory, executable, arguments, input, environment, token) =>
+        {
+            VerifyProjectHost(host);
+            var start = new ProcessStartInfo(executable);
+            foreach (var arg in arguments) start.ArgumentList.Add(arg);
+            return ProjectMachine.RunProcessAsync(WrapRemote(start,
+                new ProviderLaunch(executable, [], environment ?? new Dictionary<string, string>(), new(host, directory))), input, token);
+        });
+
+    public static ProcessStartInfo StartSshProjectShell(string host, string directory)
+    {
+        VerifyProjectHost(host);
+        var start = new ProcessStartInfo("/bin/sh") { RedirectStandardInput = true };
+        start.ArgumentList.Add("-s");
+        return WrapRemote(start, new ProviderLaunch("/bin/sh", [], new Dictionary<string, string>(), new(host, directory)));
+    }
+
+    private static void VerifyProjectHost(string host)
+    {
+        if (!IsValidSshHost(host)) throw new InvalidOperationException("Invalid SSH device.");
+    }
 
     private ProviderLaunch? CreateRemoteLaunch(ProviderInstanceInfo instance, bool forTurn)
     {

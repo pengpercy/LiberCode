@@ -4,17 +4,32 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using LiberCode.Core.Projects;
+using LiberCode.Core.Git;
 
 namespace LiberCode.ViewModels;
 
-public sealed partial class ProjectOption(string id, string name, string device, string location, ProjectIconAppearance? customIcon = null)
+public sealed partial class ProjectOption(string id, string name, string device, string location,
+    ProjectIconAppearance? customIcon = null, ProjectConfiguration? configuration = null)
     : ObservableObject
 {
     private ProjectIconAppearance? _automaticIcon;
     public string Id { get; } = id;
-    public string Name { get; } = name;
-    public string Device { get; } = device;
+    public string Name => Configuration.Title ?? name;
+    public string Device => Configuration.RemoteHost ?? device;
+    public string CheckoutLabel => IsRemote ? $"{Device} · {Location}" : Location;
     public string Location { get; } = location;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Icon), nameof(IsArchived))]
+    private ProjectConfiguration _configuration = configuration ?? new();
+
+    public bool IsArchived => Configuration.Archived;
+    public bool IsRemote => Configuration.RemoteHost is { Length: > 0 };
+    internal GitCheckoutIdentity? CheckoutIdentity { get; set; }
+    internal string GroupKey => CheckoutIdentity is { } identity && Configuration.CheckoutGrouping != "separate"
+        ? Configuration.CheckoutGrouping == "repository" ? $"repository:{identity.Repository}" : $"path:{identity.Repository}:{identity.RelativePath}"
+        : $"project:{Id}";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Icon), nameof(HasCustomIcon), nameof(IconDescription))]
@@ -22,7 +37,7 @@ public sealed partial class ProjectOption(string id, string name, string device,
 
     public ProjectIconAppearance Icon => CustomIcon is { } icon && (icon.Kind != ProjectIconKind.File || icon.Image is not null)
         ? icon
-        : _automaticIcon ??= ProjectFavicon.FindAutomatic(Location) ?? ProjectIconAppearance.FromProjectName(Name);
+        : _automaticIcon ??= (IsRemote ? null : ProjectFavicon.FindAutomatic(Location)) ?? ProjectIconAppearance.FromProjectName(Name);
     public bool HasCustomIcon => CustomIcon is not null;
     public string IconDescription => CustomIcon switch
     {
@@ -37,6 +52,12 @@ public sealed partial class ProjectOption(string id, string name, string device,
     {
         if (icon is null) _automaticIcon = null;
         CustomIcon = icon;
+    }
+
+    internal void ApplyConfiguration(ProjectConfiguration value)
+    {
+        if (value.Title != Configuration.Title) _automaticIcon = null;
+        Configuration = value;
     }
 }
 

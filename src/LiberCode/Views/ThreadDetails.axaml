@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:projects="using:LiberCode.Core.Projects"
              xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
              x:DataType="vm:MainWindowViewModel">
     <UserControl.Resources>
@@ -102,7 +103,7 @@
             </Grid>
 
             <Button Classes="ghost row" Height="27" Margin="10,5,10,0" Padding="10,0"
-                    Click="ToggleScript">
+                    Command="{Binding OpenProjectActionsCommand}">
                 <Grid ColumnDefinitions="12.5,10,*">
                     <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="8.75" Height="8.75"
                           StrokeThickness="1.125" VerticalAlignment="Center" />
@@ -110,11 +111,19 @@
                                FontWeight="Medium" VerticalAlignment="Center" />
                 </Grid>
             </Button>
-            <StackPanel Margin="10,5,10,0" Spacing="5" IsVisible="{Binding IsScriptEditorOpen}">
-                <TextBox Classes="compact" Text="{Binding ProjectScript}"
-                         PlaceholderText="{local:UiString '项目脚本命令'}" />
-                <Button Classes="soft" Content="{local:UiString '保存'}" HorizontalAlignment="Right" Command="{Binding SaveProjectScriptCommand}" />
-            </StackPanel>
+            <ItemsControl Margin="10,0" ItemsSource="{Binding CurrentProjectActions}">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="projects:ProjectAction">
+                    <Button Classes="ghost row" ToolTip.Tip="{Binding Command}"
+                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RunCurrentProjectActionCommand}"
+                            CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <local:ProjectBadge Appearance="{Binding Icon, Converter={x:Static vm:ProjectActionIcon.Badge}}"
+                                                Width="13" Height="13" />
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Button>
+                </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <StackPanel IsVisible="{Binding HasAgentLineage}">
                 <Border Height="1" Margin="0,4,0,0" Background="{DynamicResource DetailsDividerBrush}" />

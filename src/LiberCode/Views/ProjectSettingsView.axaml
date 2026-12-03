@@ -1,0 +1,379 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             xmlns:projects="using:LiberCode.Core.Projects" xmlns:contracts="using:LiberCode.Contracts" xmlns:git="using:LiberCode.Core.Git"
+             x:Class="LiberCode.Views.ProjectSettingsView" x:DataType="vm:SettingsViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.projectCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
+            <Setter Property="Padding" Value="13" />
+        </Style>
+        <Style Selector="TextBlock.projectHeading">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13.5" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Spacing="9" Margin="0,12,0,0">
+        <Border Classes="projectCard" IsVisible="{Binding SupportsProjectImport}">
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{local:UiString '导入项目与会话'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="soft" Content="{local:UiString '打开'}" Command="{Binding OpenProjectImportCommand}"
+                            IsVisible="{Binding !IsProjectImportOpen}" />
+                    <Button Grid.Column="1" Classes="ghost tool" Command="{Binding CloseProjectImportCommand}" IsVisible="{Binding IsProjectImportOpen}"
+                            ToolTip.Tip="{local:UiString '关闭'}" AutomationProperties.Name="{local:UiString '关闭'}">
+                        <local:SymbolIcon Classes="icon" IconKey="CloseIcon" />
+                    </Button>
+                </Grid>
+                <StackPanel Spacing="8" IsVisible="{Binding IsProjectImportOpen}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding !IsProjectImportBusy}">
+                        <ComboBox Classes="compact" ItemsSource="{Binding ProviderDevices}"
+                                  SelectedItem="{Binding ProjectImportDevice, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="{local:UiString '来源设备'}">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ProviderDevice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1" Classes="soft" Content="{local:UiString '扫描会话'}" Command="{Binding ScanImportProjectsCommand}" />
+                    </Grid>
+                    <TextBlock Text="{Binding ProjectImportStatus}" Classes="muted" TextWrapping="Wrap"
+                               IsVisible="{Binding !!ProjectImportStatus}" AutomationProperties.LiveSetting="Polite" />
+                    <StackPanel Spacing="6" IsVisible="{Binding !!ImportProjectChoices.Count}" IsEnabled="{Binding !IsProjectImportBusy}">
+                        <ScrollViewer MaxHeight="224" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding ImportProjectChoices}">
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ImportedProjectChoice">
+                                    <CheckBox IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,2">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Location}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding SessionCount}" Classes="muted" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </CheckBox>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <CheckBox IsChecked="{Binding IncludeProjectSessions}" Content="{local:UiString '同时导入会话历史'}" />
+                            <Button Grid.Column="1" Classes="primary" Content="{local:UiString '导入所选项目'}" Command="{Binding ImportSelectedProjectsCommand}" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <TextBlock Classes="muted" IsVisible="{Binding !HasSelectedProject}"
+                   Text="{local:UiString '从侧栏添加项目后，可在这里配置。'}" />
+        <TextBlock Text="{Binding ProjectSettingsFeedback}" IsVisible="{Binding !!ProjectSettingsFeedback}"
+                       TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Spacing="15">
+            <Border Classes="projectCard" IsVisible="{Binding HasSelectedProject}">
+                <StackPanel Spacing="9">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBlock Text="{local:UiString '置顶项目'}" />
+                        <ToggleSwitch Grid.Column="1" Classes="compactSwitch" OnContent="" OffContent=""
+                                      AutomationProperties.Name="{local:UiString '置顶项目'}" IsChecked="{Binding ProjectPinned}" />
+                    </Grid>
+                    <Border Classes="rule" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{local:UiString '归档项目'}" />
+                            <TextBlock Classes="muted" Text="{local:UiString '从项目选择器隐藏，保留会话和文件。'}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="soft" Content="{Binding ProjectArchiveLabel}"
+                                Command="{Binding ToggleProjectArchiveCommand}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '新会话默认值'}" />
+                <Border Classes="projectCard">
+                    <Grid ColumnDefinitions="*,220" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="9">
+                        <TextBlock Text="{local:UiString '默认模型'}" />
+                        <ComboBox Grid.Column="1" Classes="compact" ItemsSource="{Binding ProjectModelChoices}"
+                                  SelectedItem="{Binding ProjectDefaultModel, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="{local:UiString '默认模型'}">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectModelOption">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Text="{local:UiString '工作区'}" IsVisible="{Binding HasSelectedProject}" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Classes="compact" ItemsSource="{Binding ProjectWorkspaceChoices}"
+                                  SelectedItem="{Binding ProjectWorkspaceMode, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                  IsVisible="{Binding HasSelectedProject}"
+                                  AutomationProperties.Name="{local:UiString '工作区'}">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Classes="projectHeading" Text="{Binding ProjectActionsHeading}" />
+                <Border Classes="projectCard">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{Binding ProjectActionsDescription}" Classes="muted" TextWrapping="Wrap" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                <Button Classes="soft" Content="{local:UiString '恢复全局操作'}" Command="{Binding ResetProjectActionsCommand}"
+                                        IsVisible="{Binding HasProjectActionOverride}" />
+                                <Button Classes="soft" Content="{local:UiString '添加操作'}" Command="{Binding EditProjectActionCommand}" />
+                            </StackPanel>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding ProjectActions}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="projects:ProjectAction">
+                                <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8" Margin="0,4">
+                                    <local:ProjectBadge Appearance="{Binding Icon, Converter={x:Static vm:ProjectActionIcon.Badge}}"
+                                                        Width="15" Height="15" VerticalAlignment="Top" />
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Command}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
+                                        <TextBlock Text="{Binding Shortcut}" Classes="muted" IsVisible="{Binding !!Shortcut}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
+                                        <Button Classes="soft" Content="{local:UiString '运行'}"
+                                                IsVisible="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).CanRunProjectActions}"
+                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RunProjectActionCommand}" CommandParameter="{Binding}" />
+                                        <Button Classes="soft" Content="{local:UiString '编辑'}"
+                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).EditProjectActionCommand}" CommandParameter="{Binding}" />
+                                        <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '删除操作'}" AutomationProperties.Name="{local:UiString '删除操作'}"
+                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).DeleteProjectActionCommand}" CommandParameter="{Binding}">
+                                            <local:SymbolIcon Classes="icon" IconKey="CloseIcon" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Spacing="4" IsVisible="{Binding HasImportableProjectActions}">
+                            <TextBlock Classes="muted" Text="{local:UiString '从 t3.json 导入操作'}" />
+                            <ItemsControl ItemsSource="{Binding ImportableProjectActions}">
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="projects:ProjectAction">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,3">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
+                                        <Button Grid.Column="1" Classes="soft" Content="{local:UiString '导入'}"
+                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ImportProjectActionCommand}" CommandParameter="{Binding}" />
+                                    </Grid>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Spacing="6" IsVisible="{Binding IsProjectActionEditorOpen}" Background="{DynamicResource SubtleSurfaceBrush}" Margin="0,3">
+                            <Grid ColumnDefinitions="*,120" ColumnSpacing="6">
+                                <TextBox Classes="compact" Text="{Binding ActionName}" PlaceholderText="{local:UiString '操作名称'}"
+                                         AutomationProperties.Name="{local:UiString '操作名称'}" />
+                                <ComboBox Grid.Column="1" Classes="compact" ItemsSource="{Binding ProjectActionIcons}"
+                                          SelectedItem="{Binding ActionIcon, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                          AutomationProperties.Name="{local:UiString '操作图标'}" />
+                            </Grid>
+                            <TextBox Classes="compact" Text="{Binding ActionCommand}" PlaceholderText="{local:UiString 'Shell 命令'}" AcceptsReturn="True"
+                                     MinHeight="51" TextWrapping="Wrap" AutomationProperties.Name="{local:UiString 'Shell 命令'}" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                <TextBox Classes="compact" Text="{Binding ActionShortcut}" PlaceholderText="{local:UiString '快捷键'}"
+                                         AutomationProperties.Name="{local:UiString '快捷键'}" />
+                                <TextBox Grid.Column="1" Classes="compact" Text="{Binding ActionPreviewUrl}" PlaceholderText="{local:UiString '预览地址'}"
+                                         AutomationProperties.Name="{local:UiString '预览地址'}" />
+                            </Grid>
+                            <WrapPanel ItemSpacing="12">
+                                <CheckBox IsChecked="{Binding ActionAutoOpenPreview}" Content="{local:UiString '运行时打开预览'}" />
+                                <CheckBox IsChecked="{Binding ActionOnWorktreeCreate}" Content="{local:UiString '创建工作树后运行'}" />
+                                <CheckBox IsChecked="{Binding ActionRunInBackground}" IsVisible="{Binding ActionOnWorktreeCreate}"
+                                          Content="{local:UiString '后台运行'}" />
+                                <CheckBox IsChecked="{Binding ActionOnSettle}" Content="{local:UiString '收尾时运行'}" />
+                                <CheckBox IsChecked="{Binding ActionStopOnSettle}" Content="{local:UiString '收尾时停止'}" />
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button Classes="soft" Content="{local:UiString '取消'}" Command="{Binding CancelProjectActionCommand}" />
+                                <Button Classes="primary" Content="{local:UiString '保存'}" Command="{Binding SaveProjectActionCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock Classes="muted" Text="{Binding ProjectFileError}" IsVisible="{Binding !!ProjectFileError}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '仓库与跟踪文件夹'}" />
+                <Border Classes="projectCard">
+                    <StackPanel Spacing="7">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                            <TextBox Classes="compact" Text="{Binding ProjectFolderInput}" PlaceholderText="{local:UiString '文件夹路径'}"
+                                     AutomationProperties.Name="{local:UiString '文件夹路径'}" />
+                            <Button Grid.Column="1" Classes="soft" Content="{local:UiString '浏览…'}" Click="BrowseFolder" IsVisible="{Binding HasLocalSelectedProject}" />
+                            <Button Grid.Column="1" Classes="soft" Content="{local:UiString '浏览…'}" Command="{Binding BrowseRemoteProjectFolderCommand}"
+                                    IsVisible="{Binding HasRemoteSelectedProject}" />
+                            <Button Grid.Column="2" Classes="soft" Content="{local:UiString '添加文件夹'}" Command="{Binding AddProjectFolderCommand}" />
+                        </Grid>
+                        <ScrollViewer MaxHeight="160" IsVisible="{Binding !!RemoteFolderChoices.Count}">
+                            <ItemsControl ItemsSource="{Binding RemoteFolderChoices}">
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice">
+                                    <Button Classes="ghost row" Content="{Binding Label}" HorizontalAlignment="Stretch"
+                                            Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ChooseRemoteProjectFolderCommand}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding ProjectFolders}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProjectFolderRow">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9" Margin="0,4">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="{Binding Folder.Name}" FontWeight="Medium" />
+                                        <TextBlock Text="{Binding Folder.Path}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder.Path}" />
+                                        <TextBlock Text="{Binding KindLabel}" Classes="muted" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <ToggleButton Classes="soft" Content="{local:UiString '纳入工作树'}"
+                                                      IsChecked="{Binding IncludedInWorktree, Mode=OneWay}"
+                                                      IsVisible="{Binding CanConfigureWorktree}"
+                                                      Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ToggleRepositoryWorktreeCommand}"
+                                                      CommandParameter="{Binding}" />
+                                        <Panel>
+                                            <Button Classes="soft" Content="{local:UiString '跟踪'}" IsVisible="{Binding CanTrack}"
+                                                    Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).TrackWorkspaceFolderCommand}" CommandParameter="{Binding}" />
+                                            <Button Classes="soft" Content="{local:UiString '移除'}" IsVisible="{Binding CanUntrack}"
+                                                    Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).UntrackProjectFolderCommand}" CommandParameter="{Binding}" />
+                                        </Panel>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '工作树回收'}" />
+                <Border Classes="projectCard">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,140" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="7">
+                            <TextBlock Text="{local:UiString '闲置后回收'}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" Classes="compact" ItemsSource="{Binding WorktreeRetentionChoices}"
+                                      SelectedItem="{Binding WorktreeIdleRetention, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Grid.Row="1" Text="{local:UiString '收尾或归档后回收'}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Row="1" Grid.Column="1" Classes="compact" ItemsSource="{Binding WorktreeRetentionChoices}"
+                                      SelectedItem="{Binding WorktreeSettledRetention, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <WrapPanel ItemSpacing="12">
+                            <CheckBox Content="{local:UiString '会话删除后回收'}" IsChecked="{Binding CleanupDeletedWorktrees}" />
+                            <CheckBox Content="{local:UiString '合并后回收'}" IsChecked="{Binding CleanupIntegratedWorktrees}" />
+                            <CheckBox Content="{local:UiString '无改动的会话收尾后回收'}" IsChecked="{Binding CleanupUnchangedWorktrees}" />
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding ManagedWorktrees}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="projects:ManagedProjectWorktree">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,3">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="{Binding Branch}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding ProjectPath}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectPath}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="soft" Content="{local:UiString '回收'}"
+                                            Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RequestWorktreeCleanupCommand}"
+                                            CommandParameter="{Binding}" />
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Spacing="7" IsVisible="{Binding !!WorktreePendingCleanup}">
+                            <TextBlock Text="{Binding WorktreePendingCleanup.ProjectPath}" TextWrapping="Wrap" Classes="mono" />
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="{local:UiString '回收磁盘上的工作树，保留分支和会话。'}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button Classes="soft" Content="{local:UiString '取消'}" Command="{Binding CancelWorktreeCleanupCommand}" />
+                                <Button Classes="primary" Content="{local:UiString '确认回收'}" Command="{Binding ConfirmWorktreeCleanupCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasProjectLayoutCommands}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '工作树布局'}" />
+                <Border Classes="projectCard">
+                    <StackPanel Spacing="8">
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{local:UiString '命令以你的权限运行。修改命令后需要重新批准。'}" />
+                    <ItemsControl ItemsSource="{Binding ProjectLayoutCommands}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProjectLayoutCommand">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9" Margin="0,4">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{Binding Label}" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding Command}" Classes="mono" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Status}" Classes="muted" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="soft" Content="{Binding ButtonLabel}" VerticalAlignment="Center"
+                                        Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ToggleLayoutApprovalCommand}"
+                                        CommandParameter="{Binding}" />
+                            </Grid>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '检出与分组'}" />
+                <Border Classes="projectCard">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                            <TextBlock Text="{Binding SelectedProject.Location}" TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding SelectedProject.Location}" Classes="mono" />
+                            <Button Grid.Column="1" Classes="soft" Content="{local:UiString '刷新'}" Command="{Binding RefreshProjectFilesCommand}" />
+                        </Grid>
+                        <ComboBox Classes="compact" ItemsSource="{Binding ProjectGroupingChoices}"
+                                  SelectedItem="{Binding ProjectCheckoutGrouping, Mode=TwoWay}"
+                                  AutomationProperties.Name="{local:UiString '分组规则'}">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <ItemsControl ItemsSource="{Binding RegisteredProjectCheckouts}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProjectOption">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <Button Classes="ghost row" HorizontalContentAlignment="Stretch" Margin="0,2"
+                                            Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).SelectProjectCheckoutCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                            <local:ProjectBadge Appearance="{Binding Icon}" Width="14" Height="14" />
+                                            <TextBlock Grid.Column="1" Text="{Binding CheckoutLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Grid.Column="1" Classes="soft" Content="{local:UiString '移除检出'}"
+                                            IsVisible="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).HasMultipleProjectCheckouts}"
+                                            Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RequestCheckoutRemovalCommand}"
+                                            CommandParameter="{Binding}" />
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding ProjectCheckouts}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="git:GitWorktreeEntry">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,4">
+                                    <TextBlock Text="{Binding Path}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Branch}" Classes="muted" />
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '移除项目'}" />
+                <Border Classes="projectCard">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ProjectRemovalDescription}" />
+                        <Button Grid.Column="1" Classes="soft" Content="{Binding RemoveProjectLabel}"
+                                Command="{Binding RequestProjectRemovalCommand}" IsVisible="{Binding !IsProjectRemovalPending}"
+                                Foreground="{DynamicResource DangerBrush}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsProjectRemovalPending}">
+                            <Button Classes="soft" Content="{local:UiString '取消'}" Command="{Binding CancelProjectRemovalCommand}" />
+                            <Button Classes="soft" Foreground="{DynamicResource DangerBrush}"
+                                    Content="{local:UiString '确认移除'}" Command="{Binding RemoveProjectCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

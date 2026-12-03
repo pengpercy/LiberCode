@@ -1,0 +1,299 @@
+using System.Diagnostics;
+using LiberCode.Contracts;
+using LiberCode.Core.Git;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+[CollectionDefinition("Managed worktree integration", DisableParallelization = true)]
+public sealed class ManagedWorktreeIntegrationTests;
+
+[Collection("Managed worktree integration")]
+public sealed class ProjectParityTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-parity-").FullName;
+
+    [Fact]
+    public async Task MultipleRepositoriesAreIsolatedRecoveredAndProtectedFromCleanup()
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "project")).FullName;
+        var docs = Path.Combine(project, "docs");
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(docs);
+            File.WriteAllText(Path.Combine(docs, "reference.txt"), "shared");
+        }
+        var nested = await RepositoryAsync(Path.Combine(project, "packages", "nested"));
+        var external = await RepositoryAsync(Path.Combine(_root, "external repo"));
+        var config = new ProjectConfiguration { Folders = [new(external, "External")] };
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "worktrees"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var created = await manager.CreateAsync(project, config, null, "fixture-parity", "fixture-base", timeout.Token);
+        Assert.Equal(2, created.Checkouts.Length);
+        if (!OperatingSystem.IsWindows())
+            Assert.True(File.Exists(Path.Combine(created.ProjectPath, "docs", "reference.txt")));
+        Assert.All(created.Checkouts, checkout => Assert.True(File.Exists(Path.Combine(checkout.Path, "tracked.txt"))));
+        Assert.Contains(created.Checkouts, checkout => checkout.Path == Path.Combine(created.ProjectPath, "packages", "nested"));
+        var externalPath = created.Checkouts.Single(checkout => checkout.Source == external).Path;
+        Assert.False(ProjectWorkspace.ContainsFolder(created.ProjectPath, externalPath));
+        var files = await ProjectWorkspace.ListManagedFilesAsync(created, timeout.Token);
+        Assert.Contains(Path.Combine(externalPath, "tracked.txt"), files);
+        Assert.Contains(Path.Combine(created.ProjectPath, "packages", "nested", "tracked.txt"), files);
+        var actualBranch = await new GitWorkspaceService().GetCurrentBranchAsync(externalPath, timeout.Token);
+        Assert.Equal("fixture-parity", actualBranch);
+
+        var database = Path.Combine(_root, "workspace.sqlite");
+        using (var store = new SqliteOrchestrationEngine(database)) store.WriteManagedWorktree("project", created);
+        using var reopened = new SqliteOrchestrationEngine(database);
+        var workspace = Assert.Single(reopened.ListManagedWorktrees("project"));
+        var novel = Path.Combine(externalPath, "untracked.txt");
+        File.WriteAllText(novel, "keep this local file");
+        await Assert.ThrowsAsync<IOException>(() => manager.RemoveAsync(workspace, config, true, timeout.Token));
+        Assert.True(File.Exists(novel));
+        Assert.True(Directory.Exists(workspace.Checkouts.Single(item => item.Source == nested).Path));
+
+        File.Delete(novel);
+        File.WriteAllText(Path.Combine(externalPath, "tracked.txt"), "new commit");
+        await GitAsync(externalPath, "commit", "-qam", "local change");
+        await Assert.ThrowsAsync<IOException>(() => manager.RemoveAsync(workspace, config, true, timeout.Token));
+        Assert.False(await manager.MeetsGitCleanupRuleAsync(workspace, false, true, timeout.Token));
+        await GitAsync(external, "merge", "--ff-only", "fixture-parity");
+        Assert.True(await manager.MeetsGitCleanupRuleAsync(workspace, false, true, timeout.Token));
+
+        await manager.RemoveAsync(workspace, config, true, timeout.Token);
+        Assert.False(Directory.Exists(workspace.Root));
+        if (!OperatingSystem.IsWindows())
+            Assert.True(File.Exists(Path.Combine(project, "docs", "reference.txt")));
+        Assert.True(File.Exists(Path.Combine(nested, "tracked.txt")));
+        await manager.RestoreAsync(workspace, config, timeout.Token);
+        Assert.True(File.Exists(Path.Combine(externalPath, "tracked.txt")));
+        Assert.Equal(workspace.Branch, await new GitWorkspaceService().GetCurrentBranchAsync(externalPath, timeout.Token));
+        Directory.Delete(externalPath, recursive: true);
+        await manager.RestoreAsync(workspace, config, timeout.Token);
+        Assert.True(File.Exists(Path.Combine(externalPath, "tracked.txt")));
+    }
+
+    [Fact]
+    public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
+    {
+        var project = await RepositoryAsync(Path.Combine(_root, "root"));
+        var nested = await RepositoryAsync(Path.Combine(project, "nested"));
+        await GitAsync(nested, "branch", "already-there");
+        var storage = Path.Combine(_root, "worktrees");
+        var manager = new ManagedProjectWorktrees(storage);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(project, new(), null, "already-there", null, timeout.Token));
+        Assert.Single(await new GitWorkspaceService().ListWorktreesAsync(project, timeout.Token));
+        Assert.Single(await new GitWorkspaceService().ListWorktreesAsync(nested, timeout.Token));
+        Assert.True(!Directory.Exists(storage) || !Directory.EnumerateFileSystemEntries(storage).Any());
+    }
+
+    [Fact]
+    public async Task CustomLayoutUsesCurrentApprovalsAndOriginalArguments()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var project = await RepositoryAsync(Path.Combine(_root, "custom"));
+        const string create = """
+            if git show-ref --verify --quiet "refs/heads/$T3_WORKTREE_BRANCH"; then
+              git worktree add "$T3_WORKTREE_PROJECT_PATH" "$T3_WORKTREE_BRANCH"
+            else
+              git worktree add -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH" "$T3_WORKTREE_BASE"
+            fi
+            """;
+        const string remove = """
+            git worktree remove "$T3_WORKTREE_PROJECT_PATH"
+            """;
+        var file = new ProjectFile(null, "worktree", "none", null, new(create, remove), null);
+        var projectFile = Path.Combine(project, "t3.json");
+        File.WriteAllText(projectFile, System.Text.Json.JsonSerializer.Serialize(new { worktreeLayout = new { create, remove } }));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "worktrees"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(project, new(), file, "custom-test", null, timeout.Token));
+        var approved = new ProjectConfiguration().ApproveLayout("create", create, true);
+        var worktree = await manager.CreateAsync(project, approved, file, "custom-test", null, timeout.Token);
+        await Assert.ThrowsAsync<IOException>(() => manager.RemoveAsync(worktree, approved, true, timeout.Token));
+        Assert.True(Directory.Exists(worktree.ProjectPath));
+        await manager.RemoveAsync(worktree, approved.ApproveLayout("remove", remove, true), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        await manager.RestoreAsync(worktree, approved, timeout.Token);
+        Assert.True(File.Exists(Path.Combine(worktree.ProjectPath, "tracked.txt")));
+    }
+
+    [Fact]
+    public async Task NativeSessionScanReadsOnlyVisibleHistoryAndImportIsIdempotent()
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "source")).FullName;
+        var home = Directory.CreateDirectory(Path.Combine(_root, "codex")).FullName;
+        var logs = Directory.CreateDirectory(Path.Combine(home, "sessions", "2026", "12", "03")).FullName;
+        var provider = new ProviderInstanceInfo("codex-test", ProviderDriverKind.Codex, "Codex", "", true, true, [],
+            new ProviderConfiguration(HomePath: home));
+        var transcript = Path.Combine(logs, "rollout-test.jsonl");
+        File.WriteAllLines(transcript, [
+            System.Text.Json.JsonSerializer.Serialize(new { type = "session_meta", payload = new { id = "logged-session", cwd = project } }),
+            """{"type":"event_msg","payload":{"type":"user_message","message":"Review this change"}}""",
+            """{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Review this change"}]}}""",
+            """{"type":"response_item","payload":{"type":"function_call","name":"bash","arguments":"do not import tool payload"}}""",
+            """{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The change is ready"}]}}"""
+        ]);
+        var setup = new ProviderSetup(_root);
+        var candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+        Assert.Equal(project, candidate.Folder);
+        var history = await setup.ReadNativeSessionAsync(candidate, CancellationToken.None);
+        Assert.Equal(["Review this change", "The change is ready"], history.Messages.Select(item => item.Content));
+        var selection = new ModelSelection("codex-test", ProviderDriverKind.Codex, "model", "");
+        var turn = new ChatTurnRecord("turn", history.Messages[0].Content, history.Messages[1].Content, "Codex", "model", "", "", [], []);
+        var thread = new ThreadRecord("native-thread", "project", "Project", "P", candidate.Title, "Device", ThreadStatus.Completed,
+            "", selection, RuntimeMode.Auto, InteractionMode.Default, false, false, [selection.Driver], [turn]) { LastActivityAt = candidate.UpdatedAt };
+        using var store = new SqliteOrchestrationEngine(Path.Combine(_root, "workspace.db"));
+        Assert.Equal(1, store.ImportProjectHistory("project", project, new(), [thread]));
+        Assert.Equal(0, store.ImportProjectHistory("project", project, new(), [thread with { Title = "overwritten" }]));
+        Assert.Equal(candidate.Title, Assert.Single(store.ListThreads()).Title);
+        Assert.Equal("The change is ready", Assert.Single(Assert.Single(store.SearchThreads("ready")).Turns).AssistantMarkdown);
+    }
+
+    [Fact]
+    public void PiAndClaudeImportsKeepTheActiveBranchAndExcludeInternalEvents()
+    {
+        const string pi = """
+            {"type":"session","id":"pi-id","cwd":"/tmp/pi"}
+            {"type":"message","id":"a","parentId":null,"message":{"role":"user","content":"Question"}}
+            {"type":"message","id":"b","parentId":"a","message":{"role":"assistant","content":"Abandoned branch"}}
+            {"type":"message","id":"c","parentId":"a","message":{"role":"assistant","content":[{"type":"text","text":"Active branch"}]}}
+            """;
+        const string claude = """
+            {"type":"user","sessionId":"claude-id","cwd":"/tmp/claude","message":{"role":"user","content":"Question"}}
+            {"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":"Hidden"}}
+            {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Answer"},{"type":"tool_use","name":"hidden"}]}}
+            """;
+        var piProvider = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", false, false, [], new(RemoteHost: "fixture"));
+        var piHistory = Assert.IsType<NativeSessionHistory>(ProviderSetup.ParseNativeHistory(piProvider, "project/pi.jsonl", pi, DateTimeOffset.Now));
+        Assert.Equal(["Question", "Active branch"], piHistory.Messages.Select(item => item.Content));
+        var claudeProvider = piProvider with { InstanceId = "claude", Driver = ProviderDriverKind.Claude };
+        var claudeHistory = Assert.IsType<NativeSessionHistory>(ProviderSetup.ParseNativeHistory(claudeProvider, "project/claude.jsonl", claude, DateTimeOffset.Now));
+        Assert.Equal(["Question", "Answer"], claudeHistory.Messages.Select(item => item.Content));
+    }
+
+    [Fact]
+    public async Task PerThreadRepositorySelectionOverridesProjectDefaults()
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "project-draft")).FullName;
+        var first = await RepositoryAsync(Path.Combine(project, "one"));
+        var second = await RepositoryAsync(Path.Combine(project, "two"));
+        var settings = new ProjectConfiguration { WorktreeExcludedRepositories = [second] };
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "worktrees"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        // The POSIX layout links excluded repositories back to the project; Windows without
+        // developer mode cannot create these links even though its Git worktrees are supported.
+        if (OperatingSystem.IsWindows()) return;
+        var defaultWorkspace = await manager.CreateAsync(project, settings, null, "default-selection", null, timeout.Token);
+        var selectedWorkspace = await manager.CreateAsync(project, settings, null, "override-selection", null, timeout.Token,
+            selectedRepositories: new HashSet<string>([second], StringComparer.Ordinal));
+        Assert.Equal(first, Assert.Single(defaultWorkspace.Checkouts).Source);
+        Assert.Equal(second, Assert.Single(selectedWorkspace.Checkouts).Source);
+        Assert.Equal([second], settings.WorktreeExcludedRepositories);
+    }
+
+    [Fact]
+    public async Task SquashMergeIsRecognizedOnlyForTheCurrentHeadAndRepository()
+    {
+        var project = await RepositoryAsync(Path.Combine(_root, "squash"));
+        await GitAsync(project, "remote", "add", "origin", "https://github.com/fixture/workspace.git");
+        string? mergedHead = null;
+        var mergeResult = "MERGED";
+        var mergeOwner = "another-user";
+        var mergeBase = "main";
+        var mergeTarget = "github.com/fixture/workspace";
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable != "gh") return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+            if (args[0] == "repo")
+            {
+                return args[2] switch
+                {
+                    "github.com/contributor/workspace" =>
+                        (0, """{"nameWithOwner":"contributor/workspace","defaultBranchRef":{"name":"main"},"parent":{"name":"workspace","owner":{"login":"fixture"}}}""", ""),
+                    "github.com/fixture/workspace" =>
+                        (0, """{"nameWithOwner":"fixture/workspace","defaultBranchRef":{"name":"main"}}""", ""),
+                    _ => throw new InvalidOperationException($"Unexpected repository {args[2]}")
+                };
+            }
+            Assert.Equal("--repo", args[2]);
+            if (args[3] != mergeTarget) return (0, "[]", "");
+            Assert.Contains("merged", args);
+            Assert.Contains("feature-worktree", args);
+            return (0, System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new { state = mergeResult, headRefName = "feature-worktree", baseRefName = mergeBase, headRefOid = mergedHead,
+                    headRepository = new { name = "workspace" }, headRepositoryOwner = new { login = mergeOwner } }
+            }), "");
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "worktrees"), machine);
+        var worktree = await manager.CreateAsync(project, new(), null, "feature-worktree", null, timeout.Token);
+        File.WriteAllText(Path.Combine(worktree.ProjectPath, "tracked.txt"), "merge as squash");
+        await GitAsync(worktree.ProjectPath, "commit", "-qam", "feature commit");
+        mergedHead = await new WorktreeManager().ResolveCommitAsync(worktree.ProjectPath, "HEAD", timeout.Token);
+        await GitAsync(project, "merge", "--squash", "feature-worktree");
+        await GitAsync(project, "commit", "-qm", "squash commit");
+
+        Assert.False(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        mergeOwner = "fixture";
+        mergeResult = "CLOSED";
+        Assert.False(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        mergeResult = "MERGED";
+        mergeBase = "other";
+        Assert.False(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        mergeBase = "main";
+        var rightHead = mergedHead;
+        mergedHead = new string('0', 40);
+        Assert.False(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        mergedHead = rightHead;
+
+        Assert.True(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        await GitAsync(project, "remote", "add", "fork", "git@github.com:contributor/workspace.git");
+        await GitAsync(project, "config", "branch.feature-worktree.pushRemote", "fork");
+        Assert.False(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        mergeOwner = "contributor";
+        Assert.True(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        await GitAsync(project, "remote", "set-url", "origin", "https://github.com/contributor/workspace.git");
+        await GitAsync(project, "config", "--unset", "branch.feature-worktree.pushRemote");
+        await GitAsync(project, "remote", "remove", "fork");
+        Assert.True(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        mergeTarget = "github.com/contributor/workspace";
+        Assert.True(await manager.MeetsGitCleanupRuleAsync(worktree, false, true, timeout.Token));
+        File.WriteAllText(Path.Combine(worktree.ProjectPath, "untracked"), "must remain");
+        await Assert.ThrowsAsync<IOException>(() => manager.RemoveAsync(worktree, new(), true, timeout.Token));
+        File.Delete(Path.Combine(worktree.ProjectPath, "untracked"));
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.Equal("merge as squash", File.ReadAllText(Path.Combine(project, "tracked.txt")));
+    }
+
+    private static async Task<string> RepositoryAsync(string path)
+    {
+        Directory.CreateDirectory(path);
+        await GitAsync(path, "init", "-qb", "main");
+        await GitAsync(path, "config", "user.name", "LiberCode tests");
+        await GitAsync(path, "config", "user.email", "test@example.invalid");
+        await GitAsync(path, "config", "commit.gpgsign", "false");
+        File.WriteAllText(Path.Combine(path, "tracked.txt"), Path.GetFileName(path));
+        await GitAsync(path, "add", "tracked.txt");
+        await GitAsync(path, "commit", "-qm", "fixture");
+        return path;
+    }
+
+    private static async Task GitAsync(string directory, params string[] args)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardError = true };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        var stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, await stderr);
+    }
+
+    public void Dispose() => Directory.Delete(_root, true);
+}

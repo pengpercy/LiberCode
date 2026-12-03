@@ -2,7 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
-using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -47,7 +47,8 @@ public sealed partial class MainWindowViewModel
         thread is not null &&
         _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is { Length: > 0 } worktree
         ? worktree
-        : Projects.FirstOrDefault(project => project.Id == thread?.ProjectId)?.Location is { Length: > 0 } location
+        : (thread is null ? DraftProject : Projects.FirstOrDefault(project => project.Id == thread.ProjectId))
+            ?.Location is { Length: > 0 } location
             ? location : Environment.CurrentDirectory;
 
     partial void OnSelectedProviderChanged(ProviderInstanceInfo? value)
@@ -104,16 +105,18 @@ public sealed partial class MainWindowViewModel
         try
         {
             IEnumerable<ComposerSuggestion> candidates;
+            var provider = SelectedProvider is { } selected ? ProjectProvider(selected, CurrentProject, directory) : null;
             if (trigger.Prefix == '@')
             {
-                var remote = SelectedProvider?.Configuration;
+                var remote = provider?.Configuration;
+                if (CurrentProject?.IsRemote == true && remote is null) throw new InvalidOperationException();
                 var paths = await ComposerFilesAsync(directory, remote).WaitAsync(ct);
                 candidates = paths.Select(path => new ComposerSuggestion("@" + path.Split('/')[^1], path,
                     "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon"));
             }
             else
             {
-                var capabilities = await ComposerInventoryAsync(SelectedProvider, directory).WaitAsync(ct);
+                var capabilities = await ComposerInventoryAsync(provider, directory).WaitAsync(ct);
                 ct.ThrowIfCancellationRequested();
                 _activeComposerCapabilities = capabilities;
                 var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' && trigger.Start == 0 &&
@@ -131,7 +134,10 @@ public sealed partial class MainWindowViewModel
                 '@' => "未找到匹配的项目文件", '$' => "当前智能体没有匹配的技能", _ => "未找到匹配的命令"
             });
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (OperationCanceledException)
+        {
+            if (!ct.IsCancellationRequested) ComposerSuggestionStatus = UiText.T("无法读取当前项目文件");
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             if (!ct.IsCancellationRequested)
@@ -171,43 +177,61 @@ public sealed partial class MainWindowViewModel
         directory = host.Length > 0 ? config!.RemoteWorkingDirectory : directory;
         if (_composerFiles is { } cache && cache.Host == host && cache.Directory == directory && cache.Expires > DateTimeOffset.UtcNow)
             return cache.Result;
-        var result = ReadComposerFilesAsync(directory, host);
+        var workspace = PersistentEngine?.ReadManagedWorktree(directory);
+        if (workspace?.Host != (host.Length > 0 ? host : null)) workspace = null;
+        var settings = host.Length > 0 && CurrentProject is { } project &&
+            project.Configuration.RemoteHost == host && project.Location == directory ? project.Configuration : LocalCheckoutSettings(directory);
+        var result = ReadComposerFilesAsync(directory, host, settings, workspace);
         _composerFiles = (directory, host, DateTimeOffset.UtcNow.AddSeconds(12), result);
         return result;
     }
 
-    private static async Task<IReadOnlyList<string>> ReadComposerFilesAsync(string directory, string host)
+    private static async Task<IReadOnlyList<string>> ReadComposerFilesAsync(string directory, string host, ProjectConfiguration? settings, ManagedProjectWorktree? workspace)
     {
-        if (host.Length > 0) return await ProviderSetup.ListRemoteComposerFilesAsync(host, directory);
+        if (host.Length > 0)
+        {
+            var machine = ProviderSetup.ProjectMachineFor(host);
+            using var lookup = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            directory = await ProjectWorkspace.ResolveFolderAsync(machine, directory, directory, lookup.Token) ?? directory;
+            IEnumerable<string> roots = workspace?.Checkouts.Select(checkout => checkout.Path).Prepend(directory) ?? [directory];
+            if (settings is not null)
+            {
+                var file = await ProjectFileResult.ReadAsync(machine, directory, lookup.Token);
+                var folders = await ProjectWorkspace.ListFoldersAsync(machine, directory, settings, file.File, lookup.Token);
+                roots = roots.Concat(folders.Where(folder => folder.Exists && folder.Source != "workspace").Select(folder => folder.Path));
+            }
+            var filesOnHost = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var root in roots.Distinct(StringComparer.Ordinal))
+            {
+                var names = await ProviderSetup.ListRemoteComposerFilesAsync(host, root);
+                if (names.Count == 0)
+                {
+                    var output = await machine.ShellAsync("""
+                        if [ -d "$1" ]; then
+                            cd "$1" && find . -maxdepth 5 \( -name .git -o -name node_modules \) -prune -o -type f -print0
+                        fi
+                        """, [root], lookup.Token);
+                    names = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+                }
+                foreach (var name in names.Take(20000 - filesOnHost.Count))
+                {
+                    var fullPath = machine.Resolve(name, root);
+                    filesOnHost.Add(machine.Contains(directory, fullPath) ? machine.Relative(directory, fullPath) : fullPath);
+                }
+                if (filesOnHost.Count >= 20000) break;
+            }
+            return filesOnHost.Order(StringComparer.Ordinal).ToArray();
+        }
         if (!Directory.Exists(directory)) return [];
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        try
+        var files = await Task.Run(() => workspace is null ? ProjectWorkspace.ListFilesAsync(directory, settings, timeout.Token)
+            : ProjectWorkspace.ListManagedFilesAsync(workspace, timeout.Token));
+        return files.Select(path =>
         {
-            return await new GitWorkspaceService().ListWorkspaceFilesAsync(directory, timeout.Token);
-        }
-        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or OperationCanceledException)
-        {
-            return await Task.Run<IReadOnlyList<string>>(() =>
-            {
-                // A plain folder uses the same relative-path menu without traversing linked directories or build caches.
-                var ignored = new HashSet<string>([".git", "node_modules", "bin", "obj", ".venv", ".DS_Store"], StringComparer.OrdinalIgnoreCase);
-                var files = new List<string>();
-                var folders = new Queue<string>();
-                folders.Enqueue(directory);
-                using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                while (folders.TryDequeue(out var folder) && files.Count < 20000 && !budget.IsCancellationRequested)
-                {
-                    foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-                    {
-                        if (ignored.Contains(entry.Name)) continue;
-                        if (entry is DirectoryInfo) folders.Enqueue(entry.FullName);
-                        else files.Add(Path.GetRelativePath(directory, entry.FullName).Replace(Path.DirectorySeparatorChar, '/'));
-                        if (files.Count >= 20000 || budget.IsCancellationRequested) break;
-                    }
-                }
-                return files;
-            });
-        }
+            var relative = Path.GetRelativePath(directory, path);
+            return (relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? path : relative)
+                .Replace(Path.DirectorySeparatorChar, '/');
+        }).ToArray();
     }
 
     private void ChangeSuggestions(IReadOnlyList<ComposerSuggestion> items)

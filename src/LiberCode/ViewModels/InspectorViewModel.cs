@@ -1,3 +1,5 @@
+using LiberCode.Providers;
+using LiberCode.Core.Projects;
 using Avalonia.Media.Imaging;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
@@ -22,14 +24,18 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public string Id { get; }
     public string Title { get; }
+    public string? WorkingDirectory { get; }
+    public string? RemoteHost { get; }
 
     [ObservableProperty]
     private string _output;
 
-    public TerminalTab(string id, string title, string initialOutput, string? workingDirectory = null)
+    public TerminalTab(string id, string title, string initialOutput, string? workingDirectory = null, string? remoteHost = null)
     {
         Id = id;
         Title = title;
+        WorkingDirectory = workingDirectory;
+        RemoteHost = remoteHost;
         _output = initialOutput;
         if (!string.IsNullOrWhiteSpace(initialOutput))
             _lines.Add(initialOutput);
@@ -38,7 +44,8 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         {
             _session = Task.Run(() =>
             {
-                var session = new TerminalSession(id, workingDirectory);
+                var session = new TerminalSession(id, workingDirectory, remoteHost is null ? null :
+                    ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory));
                 session.OutputReceived += line => Dispatcher.UIThread.Post(() => AppendLine(line));
                 return session;
             });
@@ -158,12 +165,6 @@ public sealed partial class MainWindowViewModel
     private string _detailsEditor = "VS Code";
     public string DetailsEditorLabel => string.Format(UiText.T("在 {0} 中打开"), DetailsEditor);
 
-    [ObservableProperty]
-    private string _projectScript = "";
-
-    [ObservableProperty]
-    private bool _isScriptEditorOpen;
-
     public bool ShowThreadHeaderDetails => IsRightPanelOpen && !IsRightPanelMaximized;
     public bool IsInspectorGuide => ActiveRightPanelTab.Length == 0;
     public bool IsDiffTab => ActiveRightPanelTab == "Diff";
@@ -214,24 +215,15 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _inspectorWorkspaceStatus = "";
 
-    private string InspectorWorkingDirectory
-    {
-        get
-        {
-            var project = Projects.FirstOrDefault(item => item.Id == ActiveThread?.ProjectId);
-            var location = project?.Location;
-            if (location is not null && Path.IsPathFullyQualified(location))
-                return location;
+    private string InspectorWorkingDirectory => ComposerDirectory(ActiveThread);
 
-            return Environment.CurrentDirectory;
-        }
-    }
-
-    private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request)
+    private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request, ProjectConfiguration? settings, ManagedProjectWorktree? workspace)
     {
         try
         {
-            var paths = await _gitWorkspace.ListWorkspaceFilesAsync(root);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var paths = workspace is null ? await ProjectWorkspace.ListFilesAsync(root, settings, timeout.Token)
+                : await ProjectWorkspace.ListManagedFilesAsync(workspace, timeout.Token);
             var files = paths.Select(path => new FileInfo(Path.Combine(root, path)))
                 .Where(file => file.Exists)
                 .Select(file => new InlineFileReference(file.Name, file.FullName, null,
@@ -241,9 +233,19 @@ public sealed partial class MainWindowViewModel
             DiffLine[] lines = [];
             if (surface == "Diff")
             {
-                var raw = await _gitWorkspace.GetUnifiedDiffAsync(root);
-                lines = UnifiedDiffParser.Parse(raw)
-                    .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Content)).ToArray();
+                var repositories = workspace?.Checkouts.Select(checkout => checkout.Path).Distinct().ToArray() ?? [root];
+                var diffs = new List<DiffLine>();
+                foreach (var repository in repositories.Where(Directory.Exists))
+                {
+                    var raw = await _gitWorkspace.GetUnifiedDiffAsync(repository, ct: timeout.Token);
+                    var change = UnifiedDiffParser.Parse(raw, 400 - diffs.Count);
+                    if (change.Count == 0) continue;
+                    if (repositories.Length > 1) diffs.Add(new("", "", Path.GetRelativePath(root, repository)));
+                    diffs.AddRange(change.Take(400 - diffs.Count)
+                        .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Content)));
+                    if (diffs.Count >= 400) break;
+                }
+                lines = diffs.ToArray();
             }
 
             Dispatcher.UIThread.Post(() =>
@@ -421,7 +423,8 @@ public sealed partial class MainWindowViewModel
         var number = _nextTerminal++;
         var cwd = IsStaticPreview ? DemoConversation.Root : InspectorWorkingDirectory;
         var initial = $"LiberCode Shell · {cwd}";
-        var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial, IsStaticPreview ? null : cwd);
+        var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial,
+            IsStaticPreview ? null : cwd, CurrentProject?.Configuration.RemoteHost);
         Terminals.Add(terminal);
         ActiveTerminal = terminal;
     }
@@ -438,6 +441,11 @@ public sealed partial class MainWindowViewModel
     public async Task RunInTerminalAsync(string command)
     {
         if (string.IsNullOrWhiteSpace(command)) return;
+        if (_worktreeMaintenance.CurrentCount == 0)
+        {
+            ShowInspectorFeedback(UiText.T("工作树正在更新，请稍后再试。"));
+            return;
+        }
         EnsureTerminal();
         if (!IsInspectorTerminal)
             IsTerminalOpen = true;
@@ -460,6 +468,8 @@ public sealed partial class MainWindowViewModel
         if (ActiveTerminal is null)
             return;
         var closing = ActiveTerminal;
+        foreach (var key in _projectActionTerminals.Where(entry => entry.Value.Terminal == closing).Select(entry => entry.Key).ToArray())
+            _projectActionTerminals.Remove(key);
         var index = Terminals.IndexOf(closing);
         Terminals.Remove(closing);
         closing.Dispose();
@@ -499,11 +509,9 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshPreview() => DisplayedPreviewAddress = PreviewAddress.Trim();
 
-    [RelayCommand]
-    private void SaveProjectScript() => IsScriptEditorOpen = false;
-
     private void RefreshInspector(bool switchedThread)
     {
+        OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {
             ActiveInspectorFile = null;

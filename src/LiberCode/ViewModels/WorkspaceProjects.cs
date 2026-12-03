@@ -1,0 +1,373 @@
+using LiberCode.Providers;
+using Avalonia.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Git;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Projects;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private readonly Dictionary<(string Thread, string Action), (TerminalTab Terminal, bool StopOnSettle)> _projectActionTerminals = [];
+    public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived)
+        .OrderByDescending(project => project.Configuration.Pinned).ToArray();
+
+    private ProjectConfiguration? LocalCheckoutSettings(string directory) =>
+        CurrentProject is { IsRemote: false } project && ProjectWorkspace.PathComparer.Equals(project.Location, directory)
+            ? project.Configuration : null;
+
+    private async Task ReadProjectIdentityAsync(ProjectOption project)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            project.CheckoutIdentity = await Task.Run(() => new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
+                .ReadCheckoutIdentityAsync(project.Location, timeout.Token));
+            if (!Projects.Contains(project)) return;
+            OnPropertyChanged(nameof(AvailableProjects));
+            UpdateThreadRows();
+            Settings.RefreshProjectCheckouts();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException) { }
+    }
+
+    private void SaveProjectConfiguration(ProjectOption project, ProjectConfiguration configuration)
+    {
+        if (!Projects.Contains(project))
+            throw new IOException(UiText.T("项目已移除。"));
+        var before = project.Configuration;
+        var changedFolders = before.Folders != configuration.Folders;
+        var updates = new Dictionary<ProjectOption, ProjectConfiguration> { [project] = configuration };
+        if (before.Title != configuration.Title || before.Pinned != configuration.Pinned || before.Archived != configuration.Archived)
+            foreach (var member in Projects.Where(item => item != project && item.GroupKey == project.GroupKey))
+                updates[member] = member.Configuration with
+                {
+                    Title = before.Title != configuration.Title ? configuration.Title : member.Configuration.Title,
+                    Pinned = before.Pinned != configuration.Pinned ? configuration.Pinned : member.Configuration.Pinned,
+                    Archived = before.Archived != configuration.Archived ? configuration.Archived : member.Configuration.Archived
+                };
+        PersistentEngine?.WriteSettings(updates.Select(entry => (ProjectConfiguration.SettingKey(entry.Key.Id), entry.Value.Serialize())));
+        foreach (var (member, settings) in updates)
+            member.ApplyConfiguration(settings);
+        OnPropertyChanged(nameof(AvailableProjects));
+        OnPropertyChanged(nameof(CurrentProjectActions));
+        UpdateThreadRows();
+        if (before.DefaultModel != configuration.DefaultModel && DraftProject == project && ActiveThread is null && configuration.DefaultModel is { } model)
+            ApplyProjectDefaultModel(model);
+        if (before.CheckoutGrouping != configuration.CheckoutGrouping) Settings.RefreshProjectCheckouts();
+        if (configuration.Archived && CurrentProject is { IsArchived: true })
+        {
+            if (_projectFilter == CurrentProject.Id) ClearProjectFilter();
+            if (DraftProject?.IsArchived == true) DraftProject = null;
+            if (ActiveThread is not null)
+                ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+                    Projects.Any(candidate => candidate.Id == thread.ProjectId && !candidate.IsArchived));
+        }
+        if (changedFolders || before.Workspace != configuration.Workspace ||
+            !before.WorktreeExcludedRepositories.SequenceEqual(configuration.WorktreeExcludedRepositories))
+        {
+            if (_projectDraftWorktrees.TryGetValue(project.Id, out var draft)) _ = draft.LoadAsync(_hostLifetime.Token);
+            if (NewThreadProject == project && NewThreadWorktreeOptions is { } options) _ = options.LoadAsync(_hostLifetime.Token);
+        }
+        if (changedFolders && CurrentProject == project)
+        {
+            _composerFiles = null;
+            RefreshLiveInspector();
+        }
+    }
+
+    private void RemoveWorkspaceProjects(IReadOnlyList<ProjectOption> projects)
+    {
+        var ids = projects.Select(project => project.Id).ToHashSet(StringComparer.Ordinal);
+        var threads = Threads.Where(thread => ids.Contains(thread.ProjectId)).ToArray();
+        if (_creatingThread || _worktreeMaintenance.CurrentCount == 0 || threads.Any(IsRunning))
+            throw new InvalidOperationException(UiText.T("请先停止此项目中正在运行的会话。"));
+        foreach (var thread in threads)
+            CancelThreadDeliveries(thread.ThreadId);
+        PersistentEngine?.DeleteProjects(ids);
+        if (_engine is InMemoryOrchestrationEngine memory)
+            foreach (var id in ids) memory.DeleteProject(id);
+
+        if (ActiveThread is { } active && ids.Contains(active.ProjectId))
+            ActiveThread = Threads.FirstOrDefault(thread => !ids.Contains(thread.ProjectId) &&
+                !_archivedThreads.Contains(thread.ThreadId) && Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
+        foreach (var thread in threads)
+        {
+            Threads.Remove(thread);
+            _threadUiStates.Remove(thread.ThreadId);
+            _archivedThreads.Remove(thread.ThreadId);
+            _batchSelection.Remove(thread.ThreadId);
+            _unreadThreads.Remove(thread.ThreadId);
+            _drafts.Remove(thread.ThreadId);
+            _draftAttachments.Remove(thread.ThreadId);
+            _replyDrafts.Remove(thread.ThreadId);
+            _queues.Remove(thread.ThreadId);
+            _snoozes.Remove(thread.ThreadId);
+            _autoSettleDisabled.Remove(thread.ThreadId);
+            foreach (var key in _projectActionTerminals.Keys.Where(key => key.Thread == thread.ThreadId).ToArray())
+                if (_projectActionTerminals.Remove(key, out var terminal)) RemoveActionTerminal(terminal.Terminal);
+            foreach (var turn in thread.Turns) _turnModels.Remove(turn.TurnId);
+        }
+        if (SideThread is { } side && ids.Contains(side.ProjectId)) SideThread = null;
+        if (DraftProject is { } draftProject && ids.Contains(draftProject.Id))
+        {
+            if (ActiveThread is null) ClearComposer();
+            if (ProjectDraftId is { } draft)
+            {
+                _drafts.Remove(draft);
+                _draftAttachments.Remove(draft);
+                _replyDrafts.Remove(draft);
+            }
+            DraftProject = null;
+        }
+        foreach (var project in projects)
+        {
+            Projects.Remove(project);
+            _projectDraftWorktrees.Remove(project.Id);
+        }
+        if (_projectFilter is not null && ids.Contains(_projectFilter)) ClearProjectFilter();
+        OnPropertyChanged(nameof(AvailableProjects));
+        UpdateThreadRows();
+    }
+
+    private void ApplyProjectDefaultModel(ModelSelection? selection)
+    {
+        if (selection is not null &&
+            ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == selection.InstanceId) is { } provider &&
+            provider.Models.FirstOrDefault(model => model.Id == selection.ModelId) is { } model)
+        {
+            SetModel(provider, model, selection.Effort);
+        }
+        else if (CurrentProject is { IsRemote: true } project && SelectedProvider?.Configuration?.RemoteHost != project.Configuration.RemoteHost)
+        {
+            if (SessionProviders.FirstOrDefault() is { } remoteProvider)
+                SetModel(remoteProvider, remoteProvider.Models[0], remoteProvider.Models[0].DefaultEffort);
+            else
+            {
+                SelectedProvider = null;
+                SelectedModel = null;
+                RefreshPicker();
+                OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+            }
+        }
+    }
+
+    public IReadOnlyList<ProjectAction> CurrentProjectActions => CurrentProject is { } project ? Settings.ActionsFor(project) : [];
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void RunCurrentProjectAction(ProjectAction action)
+    {
+        if (CurrentProject is { } project) RunSelectedProjectAction(project, action);
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void OpenProjectActions()
+    {
+        if (CurrentProject is { } project)
+        {
+            OpenProjectSettings(project);
+            Settings.EditProjectActionCommand.Execute(null);
+        }
+    }
+
+    private void RunSelectedProjectAction(ProjectOption project, ProjectAction action)
+    {
+        if (_worktreeMaintenance.CurrentCount == 0)
+        {
+            ShowInspectorFeedback(UiText.T("工作树正在更新，请稍后再试。"));
+            return;
+        }
+        var thread = ActiveThread?.ProjectId == project.Id ? ActiveThread : null;
+        var directory = thread is null ? project.Location : ComposerDirectory(thread);
+        OpenActionTerminal(project, action, directory, thread?.ThreadId);
+    }
+
+    internal bool TryRunProjectShortcut(KeyEventArgs args)
+    {
+        if (CurrentProject is not { } project || IsOverlayOpen || IsModelPickerOpen) return false;
+        if (args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift || args.Key is Key.ImeProcessed or Key.DeadCharProcessed)
+            return false;
+        foreach (var action in Settings.ActionsFor(project))
+        {
+            if (action.Shortcut is not { } shortcut) continue;
+            KeyGesture gesture;
+            try { gesture = KeyGesture.Parse(shortcut); }
+            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException) { continue; }
+            if (!gesture.Matches(args)) continue;
+            RunSelectedProjectAction(project, action);
+            return true;
+        }
+        return false;
+    }
+
+    private void OpenActionTerminal(ProjectOption project, ProjectAction action, string directory, string? threadId)
+    {
+        if (!IsStaticPreview && !project.IsRemote && !Directory.Exists(directory))
+        {
+            ShowInspectorFeedback(UiText.T("项目目录不可用。"));
+            return;
+        }
+        if (threadId is not null && _projectActionTerminals.Remove((threadId, action.Id), out var old))
+            RemoveActionTerminal(old.Terminal);
+        var terminal = new TerminalTab($"terminal-{_nextTerminal++}", action.Name, "",
+            IsStaticPreview ? null : directory, project.Configuration.RemoteHost);
+        Terminals.Add(terminal);
+        ActiveTerminal = terminal;
+        if (!IsInspectorTerminal) IsTerminalOpen = true;
+        if (threadId is not null) _projectActionTerminals[(threadId, action.Id)] = (terminal, action.StopOnSettle);
+        _ = terminal.RunCommandAsync(action.Command);
+        OpenActionPreview(action);
+    }
+
+    private void OpenActionPreview(ProjectAction action)
+    {
+        if (action.AutoOpenPreview && Uri.TryCreate(action.PreviewUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+        {
+            PreviewAddress = url.AbsoluteUri;
+            RefreshPreview();
+            SelectInspectorTabCommand.Execute("Preview");
+        }
+    }
+
+    private void RemoveActionTerminal(TerminalTab terminal)
+    {
+        Terminals.Remove(terminal);
+        terminal.Dispose();
+        if (ActiveTerminal == terminal) ActiveTerminal = Terminals.LastOrDefault();
+    }
+
+    private void RunProjectSettleActions(ThreadRecord thread)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == thread.ProjectId);
+        if (project is null) return;
+        foreach (var (key, running) in _projectActionTerminals.Where(entry => entry.Key.Thread == thread.ThreadId && entry.Value.StopOnSettle).ToArray())
+        {
+            _projectActionTerminals.Remove(key);
+            RemoveActionTerminal(running.Terminal);
+        }
+        if (_threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is { } path)
+            foreach (var action in Settings.ActionsFor(project).Where(action => action.RunOnSettle))
+                OpenActionTerminal(project, action, path, thread.ThreadId);
+    }
+
+    private async Task RunProjectSetupActionsAsync(ProjectOption project, string threadId, string path)
+    {
+        foreach (var action in Settings.ActionsFor(project).Where(action => action.RunOnWorktreeCreate))
+        {
+            if (action.Async || IsStaticPreview)
+            {
+                OpenActionTerminal(project, action, path, threadId);
+                continue;
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(10));
+            var result = await ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost)
+                .RunScriptAsync(path, action.Command, null, timeout.Token);
+            if (result.ExitCode != 0)
+                throw new IOException($"{action.Name} ({result.ExitCode})\n{result.Output}");
+            OpenActionPreview(action);
+        }
+    }
+
+    private async Task<ManagedProjectWorktree?> PrepareProjectWorktreeAsync(ProjectOption project, string? baseBranch,
+        IReadOnlySet<string>? repositories = null, bool? worktreeOverride = null)
+    {
+        if (PersistentEngine is not { } store || project.Location.Length == 0 || worktreeOverride == false) return null;
+        var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromMinutes(12));
+        var projectFile = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
+        var mode = project.Configuration.Workspace ?? projectFile.File?.DefaultThreadEnvMode;
+        if (worktreeOverride != true && repositories is null && baseBranch is null && mode != "worktree")
+        {
+            if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
+            return null;
+        }
+        if (projectFile.Error is { } failure) throw new IOException($"t3.json: {failure}");
+        var branch = $"libercode/session-{Guid.NewGuid():N}";
+        var manager = await WorktreeManagerForAsync(machine, timeout.Token);
+        ManagedProjectWorktree? planned = null;
+        try
+        {
+            var configuration = project.Configuration;
+            var workspace = await Task.Run(() =>
+                manager.CreateAsync(project.Location, configuration, projectFile.File, branch, baseBranch, timeout.Token,
+                    record =>
+                    {
+                        store.WriteManagedWorktree(project.Id, record);
+                        planned = record;
+                    }, repositories), timeout.Token);
+            if (workspace.UsesCustomLayout) store.WriteManagedWorktree(project.Id, workspace);
+            return workspace;
+        }
+        finally
+        {
+            if (planned is not null && !machine.IsRemote && !Directory.Exists(planned.Root))
+                store.ForgetManagedWorktree(planned.ProjectPath);
+            Settings.RefreshManagedWorktrees();
+        }
+    }
+
+    private async Task<ThreadRecord?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection, ComposerSubmission submission)
+    {
+        var prompt = submission.Text;
+        var draft = ProjectDraftId;
+        var mode = ActiveRuntimeMode;
+        var interaction = _draftInteractionMode;
+        _creatingThread = true;
+        OnPropertyChanged(nameof(CanCreateThread));
+        try
+        {
+            var options = DraftProject == project ? ComposerWorktreeOptions : null;
+            var worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
+                options?.SelectedRepositories, options?.WorkspaceOverride);
+            if (!Projects.Contains(project) || project.IsArchived) return null;
+            var created = _engine.CreateThread(project.Id, project.Name, TitleFromPrompt(prompt), selection, mode);
+            if (interaction == InteractionMode.Plan)
+                created = _engine.SetInteractionMode(created.ThreadId, interaction);
+            if (worktree is not null)
+                _threadUiStates[created.ThreadId] = new(false, false, false, null, true, null, worktree.Branch, worktree.ProjectPath);
+            try
+            {
+                if (worktree is not null)
+                    await RunProjectSetupActionsAsync(project, created.ThreadId, worktree.ProjectPath);
+            }
+            finally
+            {
+                Threads.Insert(0, created);
+                PersistThreadOrder();
+                UpdateThreadRows();
+            }
+            if (ActiveThread is null && ProjectDraftId == draft && ComposerText.Trim() == prompt &&
+                Attachments.SequenceEqual(submission.Attachments) && ReplyDraft == submission.ReplyTo)
+                ActiveThread = created;
+            if (draft is not null && _drafts.TryGetValue(draft, out var saved) && saved.Trim() == prompt &&
+                (_draftAttachments.GetValueOrDefault(draft) ?? []).SequenceEqual(submission.Attachments) &&
+                _replyDrafts.GetValueOrDefault(draft) == submission.ReplyTo)
+            {
+                _drafts.Remove(draft);
+                _draftAttachments.Remove(draft);
+                _replyDrafts.Remove(draft);
+            }
+            if (ReferenceEquals(_projectDraftWorktrees.GetValueOrDefault(project.Id), options))
+            {
+                _projectDraftWorktrees.Remove(project.Id);
+                if (DraftProject == project) ShowComposerWorktreeOptions(project);
+            }
+            return created;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or System.Data.Common.DbException or OperationCanceledException)
+        {
+            AttachmentFeedback = ex.Message;
+            return null;
+        }
+        finally
+        {
+            _creatingThread = false;
+            OnPropertyChanged(nameof(CanCreateThread));
+        }
+    }
+}

@@ -1,0 +1,315 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using LiberCode.Contracts;
+
+namespace LiberCode.Providers;
+
+public sealed record NativeSessionCandidate(ProviderInstanceInfo Provider, string File, string Id, string Folder,
+    string Title, DateTimeOffset UpdatedAt);
+
+public sealed record NativeSessionMessage(string Role, string Content, DateTimeOffset CreatedAt);
+public sealed record NativeSessionHistory(NativeSessionCandidate Candidate, string Model, IReadOnlyList<NativeSessionMessage> Messages);
+
+public sealed partial class ProviderSetup
+{
+    private const int NativeSessionLimit = 600;
+    private const int MetadataCharacters = 65536;
+    private const int HistoryCharacters = 16 * 1024 * 1024;
+
+    public static bool SupportsSessionImport(ProviderDriverKind driver) =>
+        driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Pi;
+
+    public async Task<IReadOnlyList<NativeSessionCandidate>> ScanNativeSessionsAsync(ProviderInstanceInfo provider, CancellationToken token)
+    {
+        if (!SupportsSessionImport(provider.Driver)) return [];
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        var root = NativeSessionRoot(provider);
+        var host = provider.Configuration?.RemoteHost ?? "";
+        var candidates = new List<NativeSessionCandidate>();
+        if (host.Length == 0)
+        {
+            if (!Directory.Exists(root)) return [];
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 4,
+                AttributesToSkip = FileAttributes.ReparsePoint };
+            var files = new DirectoryInfo(root).EnumerateFiles("*.jsonl", options)
+                .Where(file => IsNativeTranscript(provider.Driver, Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/')))
+                .Take(10000).OrderByDescending(file => file.LastWriteTimeUtc).Take(NativeSessionLimit).ToArray();
+            foreach (var file in files)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    using var input = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(input);
+                    var metadata = await ReadBoundedAsync(reader, MetadataCharacters, timeout.Token);
+                    if (ParseNativeHistory(provider, Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/'), metadata, file.LastWriteTimeUtc) is { } history)
+                        candidates.Add(history.Candidate);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        else
+        {
+            const string script = """
+                find . -type f -name '*.jsonl' ! -path '*/subagents/*' ! -path '*/tool-results/*' -mtime -365 -exec sh -c '
+                    for file do
+                        printf "%s\000" "$file"
+                        mtime=$(stat -c %Y "$file" 2>/dev/null || stat -f %m "$file" 2>/dev/null)
+                        printf "%s\000" "$mtime"
+                        head -c 65536 "$file" 2>/dev/null
+                        printf "\000"
+                    done
+                ' session-scan {} +
+                """;
+            var data = await ReadSshHistoryAsync(host, root, script, NativeSessionLimit * (MetadataCharacters + 512), timeout.Token);
+            var frames = data.Split('\0');
+            for (var i = 0; i + 3 < frames.Length && candidates.Count < NativeSessionLimit; i += 3)
+            {
+                var file = frames[i];
+                if (file.StartsWith("./", StringComparison.Ordinal)) file = file[2..];
+                if (!IsNativeTranscript(provider.Driver, file)) continue;
+                var mtime = long.TryParse(frames[i + 1], out var seconds) && seconds is > 0 and < 253402300799
+                    ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.UnixEpoch;
+                if (ParseNativeHistory(provider, file, frames[i + 2], mtime) is { } history)
+                    candidates.Add(history.Candidate);
+            }
+        }
+
+        return candidates.GroupBy(item => item.Id, StringComparer.Ordinal)
+            .Select(group => group.MaxBy(item => item.UpdatedAt)!).OrderByDescending(item => item.UpdatedAt).ToArray();
+    }
+
+    public async Task<NativeSessionHistory> ReadNativeSessionAsync(NativeSessionCandidate candidate, CancellationToken token)
+    {
+        if (!IsNativeTranscript(candidate.Provider.Driver, candidate.File))
+            throw new IOException("Invalid native transcript path.");
+        var root = NativeSessionRoot(candidate.Provider);
+        var host = candidate.Provider.Configuration?.RemoteHost ?? "";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        string data;
+        if (host.Length > 0)
+        {
+            var path = "./" + candidate.File;
+            // The scanner returns paths relative to the history directory. Verify the selected
+            // file and all its parents are real entries before reading it on the SSH device.
+            var script = "file=" + ShellToken(path) + """
+                ; [ -f "$file" ] || exit 4
+                p=$file
+                while [ "$p" != . ]; do
+                    [ ! -L "$p" ] || exit 4
+                    p=${p%/*}
+                done
+                head -c 16777216 "$file"
+                """;
+            data = await ReadSshHistoryAsync(host, root, script, HistoryCharacters, timeout.Token);
+        }
+        else
+        {
+            var path = Path.Combine(root, candidate.File);
+            for (var entry = path; entry != root; entry = Path.GetDirectoryName(entry)!)
+                if (new FileInfo(entry).LinkTarget is not null)
+                    throw new IOException("The native transcript is a symbolic link.");
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            data = await ReadBoundedAsync(reader, HistoryCharacters, timeout.Token);
+        }
+
+        var history = ParseNativeHistory(candidate.Provider, candidate.File, data, candidate.UpdatedAt);
+        if (history is null || history.Candidate.Id != candidate.Id || history.Candidate.Folder != candidate.Folder ||
+            !history.Messages.Any(message => message.Role == "user"))
+            throw new IOException("The selected transcript changed or contains no conversation.");
+        return history;
+    }
+
+    private static string NativeSessionRoot(ProviderInstanceInfo provider)
+    {
+        var home = provider.Configuration?.HomePath;
+        var remote = provider.Configuration?.RemoteHost is { Length: > 0 };
+        var defaultHome = provider.Driver switch
+        {
+            ProviderDriverKind.Codex => ".codex",
+            ProviderDriverKind.Claude => ".claude",
+            _ => ".pi/agent"
+        };
+        if (string.IsNullOrWhiteSpace(home))
+            home = remote ? "~/" + defaultHome : Path.Combine(UserHome, defaultHome);
+        if (!remote)
+        {
+            if (home == "~") home = UserHome;
+            else if (home.StartsWith("~/", StringComparison.Ordinal)) home = Path.Combine(UserHome, home[2..]);
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(home, provider.Driver == ProviderDriverKind.Claude ? "projects" : "sessions")));
+        }
+        return home.TrimEnd('/') + (provider.Driver == ProviderDriverKind.Claude ? "/projects" : "/sessions");
+    }
+
+    private static bool IsNativeTranscript(ProviderDriverKind driver, string path)
+    {
+        var parts = path.Split('/');
+        if (parts.Any(part => part is "" or "." or ".." or "subagents" or "tool-results") ||
+            !path.EndsWith(".jsonl", StringComparison.Ordinal) || Path.IsPathRooted(path) || path.Contains('\\'))
+            return false;
+        return driver == ProviderDriverKind.Codex ? parts.Length is >= 1 and <= 4 : parts.Length == 2;
+    }
+
+    private static async Task<string> ReadSshHistoryAsync(string host, string root, string script, int maxCharacters, CancellationToken token)
+    {
+        if (!IsValidSshHost(host)) throw new InvalidOperationException("Invalid SSH device.");
+        var launch = new ProviderLaunch("/bin/sh", [], new Dictionary<string, string>(), new(host, root));
+        using var process = Process.Start(StartInfo(launch, ["-c", script]))
+            ?? throw new IOException("Could not launch OpenSSH.");
+        using var cancel = token.Register(() => ProviderProcess.Stop(process));
+        var errors = ReadBoundedAsync(process.StandardError, 8192, token);
+        try
+        {
+            var output = await ReadBoundedAsync(process.StandardOutput, maxCharacters, token);
+            if (output.Length == maxCharacters) return output;
+            await process.WaitForExitAsync(token);
+            var error = await errors;
+            if (process.ExitCode == 2 && output.Length == 0) return "";
+            if (process.ExitCode != 0) throw new IOException($"SSH transcript read failed ({process.ExitCode}). {error.Trim()}");
+            return output;
+        }
+        finally { ProviderProcess.Stop(process); }
+    }
+
+    private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit, CancellationToken token)
+    {
+        var buffer = new char[Math.Min(8192, limit)];
+        var result = new StringBuilder();
+        while (result.Length < limit)
+        {
+            var count = await reader.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, limit - result.Length)), token);
+            if (count == 0) break;
+            result.Append(buffer, 0, count);
+        }
+        return result.ToString();
+    }
+
+    public static NativeSessionHistory? ParseNativeHistory(ProviderInstanceInfo provider, string file, string data, DateTimeOffset updated)
+    {
+        var parsed = new List<TranscriptEntry>();
+        var driver = provider.Driver;
+        string id = "", folder = "", title = "", model = "";
+        foreach (var line in data.AsSpan().EnumerateLines())
+        {
+            if (line.IsEmpty) continue;
+            JsonDocument document;
+            try { document = JsonDocument.Parse(line.ToString()); }
+            catch (JsonException) { continue; }
+            using (document)
+            {
+                var record = document.RootElement;
+                var type = Text(record, "type");
+                var payload = driver == ProviderDriverKind.Codex ? Field(record, "payload") : record;
+                if (type is "session_meta" or "session")
+                {
+                    var source = Field(payload, "source");
+                    if (Field(source, "subagent").ValueKind != JsonValueKind.Undefined ||
+                        Field(source, "subAgent").ValueKind != JsonValueKind.Undefined) return null;
+                    if (id.Length == 0) id = Text(payload, "id", "session_id");
+                    if (folder.Length == 0) folder = Text(payload, "cwd");
+                }
+                if (driver == ProviderDriverKind.Claude)
+                {
+                    if (Field(record, "isSidechain").ValueKind == JsonValueKind.True ||
+                        Field(record, "isMeta").ValueKind == JsonValueKind.True ||
+                        Field(record, "isCompactSummary").ValueKind == JsonValueKind.True) continue;
+                    if (folder.Length == 0) folder = Text(record, "cwd");
+                    if (id.Length == 0) id = Text(record, "sessionId");
+                    if (Text(record, "customTitle", "aiTitle") is { Length: > 0 } named) title = named;
+                }
+                if (driver == ProviderDriverKind.Pi && type == "session_info" && Text(record, "name") is { Length: > 0 } name)
+                    title = name;
+                if ((type is "turn_context" or "model_change") && Text(payload, "model", "modelId") is { Length: > 0 } selected)
+                    model = selected;
+                var timestamp = DateTimeOffset.TryParse(Text(record, "timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)
+                    ? time : updated;
+                if (timestamp > updated) updated = timestamp;
+                var message = driver == ProviderDriverKind.Codex ? payload : Field(record, "message");
+                var kind = Text(payload, "type");
+                var role = Text(message, "role");
+                var content = "";
+                var canonicalCodex = driver == ProviderDriverKind.Codex && type == "event_msg" && kind == "user_message";
+                if (canonicalCodex)
+                {
+                    role = "user";
+                    content = Text(payload, "message");
+                }
+                else if (driver == ProviderDriverKind.Codex && type == "response_item" && kind == "message" ||
+                    driver == ProviderDriverKind.Claude && type is "user" or "assistant" ||
+                    driver == ProviderDriverKind.Pi && type == "message")
+                {
+                    content = ReadTranscriptText(Field(message, "content"));
+                    if (role == "assistant" && Text(message, "model") is { Length: > 0 } messageModel) model = messageModel;
+                }
+
+                NativeSessionMessage? visible = null;
+                if (role is "user" or "assistant" && !string.IsNullOrWhiteSpace(content) &&
+                    !content.StartsWith("<environment_context>", StringComparison.Ordinal) &&
+                    !content.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal) &&
+                    !content.StartsWith("<local-command-caveat>", StringComparison.Ordinal))
+                    visible = new(role, content.Trim(), timestamp);
+                if (visible is not null || driver == ProviderDriverKind.Pi)
+                    parsed.Add(new(Text(record, "id"), Text(record, "parentId"), visible, canonicalCodex));
+            }
+        }
+
+        if (id.Length == 0 || (provider.Configuration?.RemoteHost is { Length: > 0 }
+                ? !folder.StartsWith('/') : !Path.IsPathFullyQualified(folder))) return null;
+        var entries = driver == ProviderDriverKind.Pi ? ActivePiHistory(parsed) : parsed;
+        var messages = new List<TranscriptEntry>();
+        foreach (var entry in entries.Where(item => item.Message is not null))
+        {
+            if (driver == ProviderDriverKind.Codex && entry.Message!.Role == "user")
+            {
+                var duplicate = messages.FindLastIndex(item => item.Message!.Role == "assistant") + 1;
+                while (duplicate < messages.Count)
+                {
+                    if (messages[duplicate].Message!.Content == entry.Message.Content && messages[duplicate].CanonicalCodex != entry.CanonicalCodex)
+                        break;
+                    duplicate++;
+                }
+                if (duplicate < messages.Count)
+                {
+                    if (entry.CanonicalCodex) messages[duplicate] = entry;
+                    continue;
+                }
+            }
+            messages.Add(entry);
+        }
+
+        if (title.Length == 0) title = messages.FirstOrDefault(item => item.Message!.Role == "user")?.Message!.Content ?? Path.GetFileNameWithoutExtension(file);
+        title = title.Split('\n', 2)[0].Trim();
+        if (title.Length > 120) title = title[..120];
+        return new(new(provider, file, id, folder, title, updated), model,
+            messages.TakeLast(200).Select(entry => entry.Message!).ToArray());
+    }
+
+    private sealed record TranscriptEntry(string Id, string Parent, NativeSessionMessage? Message, bool CanonicalCodex);
+
+    private static IReadOnlyList<TranscriptEntry> ActivePiHistory(List<TranscriptEntry> entries)
+    {
+        var indexed = entries.Where(entry => entry.Id.Length > 0).GroupBy(entry => entry.Id)
+            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+        if (indexed.Count == 0) return entries;
+        var branch = new Stack<TranscriptEntry>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var entry = entries.LastOrDefault(item => item.Id.Length > 0); entry is not null && seen.Add(entry.Id);
+             entry = indexed.GetValueOrDefault(entry.Parent))
+            branch.Push(entry);
+        return branch.ToArray();
+    }
+
+    private static string ReadTranscriptText(JsonElement content) =>
+        content.ValueKind switch
+        {
+            JsonValueKind.String => content.GetString() ?? "",
+            JsonValueKind.Array => string.Join("\n", content.EnumerateArray()
+                .Where(block => Text(block, "type") is "text" or "input_text" or "output_text").Select(block => Text(block, "text"))),
+            _ => ""
+        };
+}

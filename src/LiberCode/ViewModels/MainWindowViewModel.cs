@@ -1,3 +1,4 @@
+using LiberCode.Core.Projects;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -139,7 +140,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public SettingsViewModel Settings { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsPlanMode))]
+    [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsPlanMode),
+        nameof(IsProjectDraftOpen))]
     private ThreadRecord? _activeThread;
 
     [ObservableProperty]
@@ -180,7 +182,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _providerSecrets = new ProviderSecrets(Path.Combine(providerData, "provider-credentials"));
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
+        Settings.InitializeGlobalProjectActions(ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.GlobalActionsKey)));
+        Settings.GlobalProjectActionsChanged += configuration =>
+            PersistentEngine?.WriteSetting(ProjectConfiguration.GlobalActionsKey, configuration.Serialize());
+        Settings.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
+        };
         Settings.ProjectIconChanged += SaveProjectIcon;
+        Settings.ProjectConfigurationChanged += SaveProjectConfiguration;
+        Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;
+        if (PersistentEngine is not null)
+        {
+            Settings.ProjectImportScan = ScanProjectSessionsAsync;
+            Settings.ProjectImportApply = ImportProjectSessionsAsync;
+        }
+        Settings.ManagedWorktreeReader = VisibleProjectWorktreesAsync;
+        Settings.WorktreeCleanupRequested = CleanProjectWorktreeAsync;
+        Settings.ProjectActionRequested += RunSelectedProjectAction;
         Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
         Settings.ProviderDevicesChanged += devices =>
         {
@@ -197,6 +216,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Providers = updated;
             OnPropertyChanged(nameof(Providers));
             OnPropertyChanged(nameof(SessionProviders));
+            OnPropertyChanged(nameof(NewThreadProviders));
+            if (IsNewThreadOpen) SelectNewThreadProvider();
+            Settings.RefreshProjectModels();
             ApplyConfiguredProviders();
             ResumeQueuedThreadMessages();
         };
@@ -222,6 +244,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         InitializePicker();
         LoadWorkspace();
         RestoreThreadMailbox();
+        if (PersistentEngine is not null)
+        {
+            _ = AdoptExistingProjectWorktreesAsync();
+            _ = RunWorktreeMaintenanceAsync();
+        }
     }
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
@@ -232,20 +259,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             DismissComposerSuggestions();
             _suggestionText = null;
             _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
-            AttachmentFeedback = "";
-            if (oldValue is not null)
-            {
-                _drafts[oldValue.ThreadId] = ComposerText;
-                if (ReplyDraft is { } reply) _replyDrafts[oldValue.ThreadId] = reply;
-                else _replyDrafts.Remove(oldValue.ThreadId);
-                _draftAttachments[oldValue.ThreadId] = Attachments.ToArray();
-            }
-            ReplyDraft = newValue is not null ? _replyDrafts.GetValueOrDefault(newValue.ThreadId) : null;
-            ComposerText = newValue is not null ? _drafts.GetValueOrDefault(newValue.ThreadId, "") : "";
-            Attachments.Clear();
-            if (newValue is not null && _draftAttachments.Remove(newValue.ThreadId, out var attachments))
-                foreach (var attachment in attachments)
-                    Attachments.Add(attachment);
+            RestoreComposerDraft(oldValue?.ThreadId ?? ProjectDraftId, newValue?.ThreadId ?? ProjectDraftId);
 
             foreach (var turn in ActiveTurns)
                 turn.SecretText = "";
@@ -261,6 +275,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             QueueThreadFind(preserveSelection: true);
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
+    }
+
+    private void RestoreComposerDraft(string? previous, string? next)
+    {
+        AttachmentFeedback = "";
+        if (previous is not null)
+        {
+            _drafts[previous] = ComposerText;
+            _draftAttachments[previous] = Attachments.ToArray();
+            if (ReplyDraft is { } reply) _replyDrafts[previous] = reply;
+            else _replyDrafts.Remove(previous);
+        }
+        ComposerText = next is not null ? _drafts.GetValueOrDefault(next, "") : "";
+        ReplyDraft = next is not null ? _replyDrafts.GetValueOrDefault(next) : null;
+        Attachments.Clear();
+        if (next is not null && _draftAttachments.Remove(next, out var attachments))
+            foreach (var attachment in attachments)
+                Attachments.Add(attachment);
     }
 
     private void AddTurnModel(ChatTurnRecord record) => ActiveTurns.Add(GetTurnModel(record));

@@ -62,12 +62,28 @@ public sealed partial class MainWindowViewModel
     {
         if (IsStaticPreview) return;
         var request = ++_workspaceRequest;
+        if (CurrentProject?.IsRemote == true)
+        {
+            ActiveInspectorFile = null;
+            _liveFiles = [];
+            _liveDiffLines = [];
+            InspectorPullRequests = [];
+            InspectorLinkedIssues = [];
+            OnPropertyChanged(nameof(InspectorFiles));
+            OnPropertyChanged(nameof(InspectorFolders));
+            OnPropertyChanged(nameof(InspectorDiffLines));
+            InspectorWorkspaceStatus = UiText.T("此项目位于 SSH 设备。可用 @ 浏览远程项目文件。");
+            InspectorGitHubStatus = InspectorWorkspaceStatus;
+            return;
+        }
         var surface = ActiveRightPanelTab;
         var root = InspectorWorkingDirectory;
         if (surface is "Files" or "Diff")
         {
             InspectorWorkspaceStatus = "正在读取工作区…";
-            _ = Task.Run(() => LoadWorkspaceInspectorAsync(root, surface, request));
+            var settings = LocalCheckoutSettings(root);
+            var workspace = PersistentEngine?.ReadManagedWorktree(root);
+            _ = Task.Run(() => LoadWorkspaceInspectorAsync(root, surface, request, settings, workspace));
         }
         else if (surface is "PR" or "Linked")
         {
@@ -229,7 +245,11 @@ public sealed partial class MainWindowViewModel
 
     private void EnsureTerminal()
     {
-        if (Terminals.Count == 0)
+        var host = CurrentProject?.Configuration.RemoteHost;
+        if (ActiveTerminal is { } active && active.RemoteHost == host) return;
+        if (Terminals.LastOrDefault(item => item.RemoteHost == host) is { } matching)
+            ActiveTerminal = matching;
+        else
             CreateTerminal();
     }
 }

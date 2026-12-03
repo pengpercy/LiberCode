@@ -18,29 +18,22 @@ public sealed class TerminalSession : IDisposable
     public string WorkingDirectory { get; }
     public event Action<string>? OutputReceived;
 
-    public TerminalSession(string id, string workingDirectory)
+    public TerminalSession(string id, string workingDirectory, ProcessStartInfo? launch = null)
     {
         Id = id;
-        WorkingDirectory = Directory.Exists(workingDirectory)
+        WorkingDirectory = launch is not null || Directory.Exists(workingDirectory)
             ? workingDirectory
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         var (shell, args) = OperatingSystem.IsWindows()
             ? ("cmd.exe", "/Q")
             : (File.Exists("/bin/zsh") ? "/bin/zsh" : "/bin/sh", "-f -s");
-
-        var psi = new ProcessStartInfo(shell, args)
-        {
-            WorkingDirectory = WorkingDirectory,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            CreateNoWindow = true
-        };
+        var psi = launch ?? new ProcessStartInfo(shell, args) { WorkingDirectory = WorkingDirectory };
+        psi.UseShellExecute = false;
+        psi.RedirectStandardInput = psi.RedirectStandardOutput = psi.RedirectStandardError = true;
+        psi.StandardInputEncoding = new UTF8Encoding(false);
+        psi.StandardOutputEncoding = psi.StandardErrorEncoding = Encoding.UTF8;
+        psi.CreateNoWindow = true;
 
         _process = Process.Start(psi) ?? throw new InvalidOperationException($"Unable to start shell: {shell}");
         _ = PumpStreamAsync(_process.StandardOutput, _cts.Token);

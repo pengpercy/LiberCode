@@ -1,0 +1,184 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Projects;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private static readonly string ManagedWorktreeDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "worktrees");
+
+    private readonly ManagedProjectWorktrees _managedWorktrees = new(ManagedWorktreeDirectory);
+    private readonly SemaphoreSlim _worktreeMaintenance = new(1, 1);
+
+    private async Task<ManagedProjectWorktrees> WorktreeManagerForAsync(ProjectMachine machine, CancellationToken token)
+    {
+        if (!machine.IsRemote) return _managedWorktrees;
+        var storage = machine.Resolve(".libercode/worktrees", await machine.HomeAsync(token));
+        return new ManagedProjectWorktrees(storage, machine);
+    }
+
+    private async Task<IReadOnlyList<ManagedProjectWorktree>> VisibleProjectWorktreesAsync(ProjectOption project, CancellationToken token)
+    {
+        var known = ListProjectWorktrees(project);
+        if (known.Count == 0) return [];
+        var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+        if (!machine.IsRemote) return known.Where(workspace => Directory.Exists(workspace.Root)).ToArray();
+        var manager = await WorktreeManagerForAsync(machine, token);
+        var visible = new List<ManagedProjectWorktree>();
+        foreach (var workspace in known)
+            if (await manager.IsOnDiskAsync(workspace, token)) visible.Add(workspace);
+        return visible;
+    }
+
+    private IReadOnlyList<ManagedProjectWorktree> ListProjectWorktrees(ProjectOption project) =>
+        PersistentEngine?.ListManagedWorktrees(project.Id) ?? [];
+
+    private IEnumerable<ThreadRecord> WorktreeThreads(string path) =>
+        Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path);
+
+    private async Task RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token)
+    {
+        if (_threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is not { } path) return;
+        await _worktreeMaintenance.WaitAsync(token);
+        try
+        {
+            var project = Projects.FirstOrDefault(item => item.Id == thread.ProjectId)
+                ?? throw new IOException(UiText.T("项目已移除。"));
+            var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+            var workspace = PersistentEngine?.ReadManagedWorktree(path);
+            if (workspace is null)
+            {
+                if (!await machine.DirectoryExistsAsync(path, token))
+                    throw new IOException(UiText.T("会话的工作树已不存在。"));
+                return;
+            }
+            var manager = await WorktreeManagerForAsync(machine, token);
+            if (await manager.IsPresentAsync(workspace, token)) return;
+            await manager.RestoreAsync(workspace, project.Configuration, token);
+            await RunProjectSetupActionsAsync(project, thread.ThreadId, workspace.ProjectPath);
+            _composerFiles = null;
+            Settings.RefreshManagedWorktrees();
+            if (ActiveThread?.ThreadId == thread.ThreadId) RefreshLiveInspector();
+        }
+        finally { _worktreeMaintenance.Release(); }
+    }
+
+    private Task CleanProjectWorktreeAsync(ProjectOption project, ManagedProjectWorktree workspace) =>
+        CleanProjectWorktreeAsync(project, workspace, automatic: false, _hostLifetime.Token);
+
+    private async Task CleanProjectWorktreeAsync(ProjectOption project, ManagedProjectWorktree workspace, bool automatic, CancellationToken token)
+    {
+        await _worktreeMaintenance.WaitAsync(token);
+        try
+        {
+            var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+            var threads = WorktreeThreads(workspace.ProjectPath).ToArray();
+            if (!Projects.Contains(project) || _creatingThread ||
+                threads.Any(thread => IsRunning(thread) || _liveRuns.ContainsKey(thread.ThreadId) ||
+                    HasRunningAgentChildren(thread.ThreadId) || _queues.GetValueOrDefault(thread.ThreadId)?.Count > 0 ||
+                    automatic && (thread.ThreadId == ActiveThread?.ThreadId || thread.ThreadId == SideThread?.ThreadId)) ||
+                Terminals.Any(terminal => terminal.RemoteHost == machine.Host && terminal.WorkingDirectory is { } directory &&
+                    machine.Contains(workspace.Root, directory)))
+                throw new InvalidOperationException(UiText.T("工作树正在被会话或终端使用。"));
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(3));
+            var manager = await WorktreeManagerForAsync(machine, timeout.Token);
+            await manager.RemoveAsync(workspace, project.Configuration, allowCustomCommand: true, timeout.Token);
+            if (threads.Length == 0) PersistentEngine?.ForgetManagedWorktree(workspace.ProjectPath);
+            _composerFiles = null;
+            if (ActiveThread is { } active && threads.Any(thread => thread.ThreadId == active.ThreadId)) RefreshLiveInspector();
+        }
+        finally { _worktreeMaintenance.Release(); }
+    }
+
+    private async Task AdoptExistingProjectWorktreesAsync()
+    {
+        if (PersistentEngine is not { } store) return;
+        foreach (var thread in Threads.ToArray())
+        {
+            if (_hostLifetime.IsCancellationRequested) return;
+            if (_threadUiStates.GetValueOrDefault(thread.ThreadId) is not { WorktreePath: { } path, Branch: { } branch } ||
+                Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote) is not { } project ||
+                store.ReadManagedWorktree(path) is not null) continue;
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(20));
+                var workspace = await _managedWorktrees.AdoptSingleWorktreeAsync(project.Location, path, branch, timeout.Token);
+                if (workspace is not null && Projects.Contains(project)) store.WriteManagedWorktree(project.Id, workspace);
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception
+                or System.Data.Common.DbException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceInformation("Existing worktree kept: {0}", ex.Message);
+            }
+        }
+        Settings.RefreshManagedWorktrees();
+    }
+
+    private async Task RunWorktreeMaintenanceAsync()
+    {
+        var token = _hostLifetime.Token;
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                var now = DateTimeOffset.UtcNow;
+                var projects = Projects.Where(project => project.Configuration is
+                    { WorktreeIdleDays: > 0 } or { WorktreeSettledDays: > 0 } or { CleanupDeletedWorktrees: true } or
+                    { CleanupIntegratedWorktrees: true } or { CleanupUnchangedWorktrees: true }).ToArray();
+                foreach (var project in projects)
+                {
+                    var rule = project.Configuration;
+                    foreach (var workspace in ListProjectWorktrees(project))
+                    {
+                        var threads = WorktreeThreads(workspace.ProjectPath).ToArray();
+                        bool IsSettled(ThreadRecord thread) => thread.IsSettled || _archivedThreads.Contains(thread.ThreadId);
+                        bool PastRetention(ThreadRecord thread)
+                        {
+                            if (thread.LastActivityAt is not { } updated) return false;
+                            if (rule.WorktreeIdleDays > 0 && now - updated >= TimeSpan.FromDays(rule.WorktreeIdleDays)) return true;
+                            var settledAt = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.SettledAt ?? updated;
+                            var settledActivity = settledAt > updated ? settledAt : updated;
+                            return IsSettled(thread) && rule.WorktreeSettledDays > 0 &&
+                                now - settledActivity >= TimeSpan.FromDays(rule.WorktreeSettledDays);
+                        }
+
+                        var eligible = threads.Length == 0 ? rule.CleanupDeletedWorktrees : threads.All(PastRetention);
+                        try
+                        {
+                            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+                            var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+                            if (machine.IsRemote && workspace.Host is null) continue;
+                            if (!machine.IsRemote && !Directory.Exists(workspace.Root)) continue;
+                            if (!eligible && threads.Length > 0 && threads.All(thread => thread.Turns.Count > 0 && !IsRunning(thread)))
+                            {
+                                var unchanged = rule.CleanupUnchangedWorktrees && threads.All(IsSettled);
+                                if (unchanged || rule.CleanupIntegratedWorktrees)
+                                {
+                                    var manager = await WorktreeManagerForAsync(machine, timeout.Token);
+                                    eligible = await manager.IsOnDiskAsync(workspace, timeout.Token) &&
+                                        await manager.MeetsGitCleanupRuleAsync(workspace, unchanged, rule.CleanupIntegratedWorktrees, timeout.Token);
+                                }
+                            }
+                            if (eligible)
+                                await CleanProjectWorktreeAsync(project, workspace, automatic: true, token);
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                            or System.ComponentModel.Win32Exception or System.Data.Common.DbException or OperationCanceledException)
+                        {
+                            System.Diagnostics.Trace.TraceInformation("Worktree retained: {0}", ex.Message);
+                        }
+                    }
+                }
+                Settings.RefreshManagedWorktrees();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+}

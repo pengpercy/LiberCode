@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Text.Json;
+using LiberCode.Core.Projects;
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
@@ -64,20 +64,8 @@ internal static partial class ProjectFavicon
         return null;
     }
 
-    private static string[] ConfiguredIcon(string root)
-    {
-        try
-        {
-            var source = ReadSource(Path.Combine(root, "t3.json"));
-            if (source is null) return [];
-            using var json = JsonDocument.Parse(source);
-            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("iconPath", out var property) &&
-                property.ValueKind == JsonValueKind.String && property.GetString()?.Trim() is { Length: > 0 and <= 512 } path)
-                return [path];
-        }
-        catch (JsonException) { }
-        return [];
-    }
+    private static string[] ConfiguredIcon(string root) =>
+        ProjectFileResult.Read(root).File?.IconPath?.Trim() is { Length: > 0 and <= 512 } path ? [path] : [];
 
     private static IEnumerable<string> DeclaredIcons(string root)
     {

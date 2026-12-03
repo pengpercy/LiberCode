@@ -133,6 +133,8 @@ public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);
 public sealed record TurnProgressMessage(int AfterActivityCount, string Markdown, string Timestamp);
 public sealed record TurnReplyReference(string ThreadId, string TurnId, string Excerpt);
 public sealed record ThreadForkOrigin(string ThreadId, string TurnId);
+public sealed record ImportedProviderConversation(string InstanceId, string SessionId, string Folder, string Host,
+    string ConfiguredHome, string LastImportedTurn);
 
 public sealed record TurnWorkLog(string StartedAt, long? DurationMilliseconds,
     IReadOnlyList<TurnProgressMessage> ProgressMessages, string FinalMarkdown, bool IsContinuation = false,
@@ -170,6 +172,7 @@ public sealed record ThreadRecord(
     IReadOnlyList<ChatTurnRecord> Turns, ThreadForkOrigin? ForkedFrom = null)
 {
     public DateTimeOffset? LastActivityAt { get; init; }
+    public ImportedProviderConversation? ImportedConversation { get; init; }
 }
 
 public sealed record OrchestrationEvent(

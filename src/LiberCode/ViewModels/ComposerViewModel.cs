@@ -291,16 +291,17 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPicker()
     {
+        var availableProviders = ProvidersForProject(CurrentProject).ToArray();
         var browsing = _pickerProviderId == "" ? null
-            : Providers.FirstOrDefault(item => item.InstanceId == _pickerProviderId)
-                ?? Providers.FirstOrDefault(item => item.InstanceId == SelectedProvider?.InstanceId)
-                ?? SessionProviders.FirstOrDefault() ?? Providers.FirstOrDefault();
+            : availableProviders.FirstOrDefault(item => item.InstanceId == _pickerProviderId)
+                ?? availableProviders.FirstOrDefault(item => item.InstanceId == SelectedProvider?.InstanceId)
+                ?? SessionProviders.FirstOrDefault() ?? availableProviders.FirstOrDefault();
 
         PickerProviders.Clear();
         PickerProviders.Add(new PickerProvider(null, UiText.T("收藏"), browsing is null));
         var preferredOrder = new[] { ProviderDriverKind.Codex, ProviderDriverKind.Claude, ProviderDriverKind.Antigravity,
             ProviderDriverKind.OpenCode, ProviderDriverKind.Pi, ProviderDriverKind.Grok, ProviderDriverKind.Cursor };
-        foreach (var provider in Providers.OrderBy(item =>
+        foreach (var provider in availableProviders.OrderBy(item =>
                  Array.IndexOf(preferredOrder, item.Driver) is var index && index >= 0 ? index : preferredOrder.Length))
             PickerProviders.Add(new PickerProvider(provider, provider.DisplayName, provider == browsing));
         BrowsingProvider = PickerProviders.First(item => item.IsSelected);
@@ -434,9 +435,10 @@ public sealed partial class MainWindowViewModel
 
     internal void AddComposerAttachment(string? threadId, ComposerAttachment attachment)
     {
-        if (threadId != ActiveThread?.ThreadId)
+        if (threadId != ComposerContextId)
         {
-            if (threadId is not null && Threads.Any(thread => thread.ThreadId == threadId))
+            if (threadId is not null && (Threads.Any(thread => thread.ThreadId == threadId) ||
+                Projects.Any(project => threadId == $"draft:{project.Id}")))
             {
                 var draft = _draftAttachments.GetValueOrDefault(threadId) ?? [];
                 if (draft.Length < ComposerAttachment.MaxCount && !draft.Any(attachment.Matches) && !ExceedsImageBudget(draft, attachment))
@@ -495,9 +497,9 @@ public sealed partial class MainWindowViewModel
         : [selection];
 
     [RelayCommand]
-    private void SendPrompt()
+    private async Task SendPrompt()
     {
-        if (ComposerImportInProgress()) return;
+        if (_creatingThread || ComposerImportInProgress()) return;
         var prompt = ComposerText.Trim();
         if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt))
         {
@@ -518,16 +520,18 @@ public sealed partial class MainWindowViewModel
 
         if (ActiveThread is null)
         {
-            if (Projects.FirstOrDefault() is not { } project)
+            if ((DraftProject is { IsArchived: false } draftProject ? draftProject : AvailableProjects.FirstOrDefault()) is not { } project)
             {
                 OpenAddProject();
                 return;
             }
-            var created = _engine.CreateThread(project.Id, project.Name, "新会话", selection, ActiveRuntimeMode);
-            if (_draftInteractionMode == InteractionMode.Plan)
-                created = _engine.SetInteractionMode(created.ThreadId, InteractionMode.Plan);
-            Threads.Insert(0, created);
-            ActiveThread = created;
+            var created = await CreateProjectThreadFromComposerAsync(project, selection, submission);
+            if (created is null) return;
+            if (ActiveThread?.ThreadId != created.ThreadId)
+            {
+                SendPreviewTurn(submission, selections, target: created);
+                return;
+            }
         }
 
         CommitSelection();
@@ -639,9 +643,10 @@ public sealed partial class MainWindowViewModel
         IsModelPickerOpen = false;
     }
 
-    private void SendPreviewTurn(ComposerSubmission submission, IReadOnlyList<ModelSelection> selections, bool steering = false)
+    private void SendPreviewTurn(ComposerSubmission submission, IReadOnlyList<ModelSelection> selections, bool steering = false,
+        ThreadRecord? target = null)
     {
-        if (ActiveThread is not { } thread) return;
+        if ((target ?? ActiveThread) is not { } thread) return;
         if (IsStaticPreview)
         {
             if (!steering && selections.Count == 1)

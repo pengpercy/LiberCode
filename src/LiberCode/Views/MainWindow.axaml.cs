@@ -518,7 +518,9 @@ public partial class MainWindow : Window
                 case Key.N: workspace.OpenNewThreadCommand.Execute(null); break;
                 case Key.OemComma: workspace.IsSettingsOpen = true; break;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
-                default: return;
+                default:
+                    args.Handled = workspace.TryRunProjectShortcut(args);
+                    return;
             }
             args.Handled = true;
         }
@@ -533,5 +535,7 @@ public partial class MainWindow : Window
             workspace.CloseOverlayCommand.Execute(null);
             args.Handled = true;
         }
+        else
+            args.Handled = workspace.TryRunProjectShortcut(args);
     }
 }

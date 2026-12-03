@@ -65,10 +65,4 @@ public partial class ThreadDetails : UserControl
         if (previous ? !workspace.CanShowMorePreviousAgents : !workspace.CanShowMoreActiveAgents)
             list.Focus(NavigationMethod.Tab);
     }
-
-    private void ToggleScript(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is MainWindowViewModel workspace)
-            workspace.IsScriptEditorOpen = !workspace.IsScriptEditorOpen;
-    }
 }

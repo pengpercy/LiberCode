@@ -1,5 +1,4 @@
-using System.Diagnostics;
-using System.Text;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
 
@@ -8,9 +7,46 @@ public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyL
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
+public sealed record GitCheckoutIdentity(string Repository, string RelativePath);
 
-public sealed class GitWorkspaceService
+public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
+    private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
+    public async Task<GitCheckoutIdentity?> ReadCheckoutIdentityAsync(string directory, CancellationToken ct = default)
+    {
+        if (!_machine.IsAbsolute(directory) || !await _machine.DirectoryExistsAsync(directory, ct)) return null;
+        var (result, location, _) = await RunGitAsync(directory, ["rev-parse", "--show-toplevel", "--show-prefix"], ct);
+        var lines = location.Split('\n');
+        var root = lines[0].TrimEnd('\r');
+        if (result != 0 || lines.Length < 2 || !_machine.IsAbsolute(root)) return null;
+        var (_, remote, _) = await RunGitAsync(directory, ["config", "--get", "remote.origin.url"], ct);
+        var identity = remote.Trim().TrimEnd('/');
+        if (Uri.TryCreate(identity, UriKind.Absolute, out var uri) && uri.Host.Length > 0)
+            identity = uri.Host + "/" + uri.AbsolutePath.TrimStart('/');
+        else if (identity.IndexOf('@') is var at && at >= 0 && identity.IndexOf(':', at) is var colon && colon > at)
+            identity = identity[(at + 1)..colon] + "/" + identity[(colon + 1)..].TrimStart('/');
+        if (identity.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) identity = identity[..^4];
+        if (identity.Length == 0)
+        {
+            var (_, common, _) = await RunGitAsync(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], ct);
+            identity = _machine.IsAbsolute(common.Trim()) ? common.Trim() : root;
+            if (_machine.IsRemote) identity = $"{_machine.Host}:{identity}";
+        }
+        return new(identity, lines[1].TrimEnd('\r', '/'));
+    }
+
+    public async Task<string?> GetRepositoryRootAsync(string workingDirectory, CancellationToken ct = default)
+    {
+        var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
+        return code == 0 ? output.TrimEnd('\r', '\n') : null;
+    }
+
+    public async Task<string?> GetRepositoryPrefixAsync(string workingDirectory, CancellationToken ct = default)
+    {
+        var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-prefix"], ct);
+        return code == 0 ? output.TrimEnd('\r', '\n', '/') : null;
+    }
+
     public async Task<string?> GetCurrentBranchAsync(string workingDirectory, CancellationToken ct = default)
     {
         var (code, stdout, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--abbrev-ref", "HEAD"], ct);
@@ -63,7 +99,7 @@ public sealed class GitWorkspaceService
 
     public async Task<IReadOnlyList<GitWorktreeEntry>> ListWorktreesAsync(string workingDirectory, CancellationToken ct = default)
     {
-        var (code, stdout, _) = await RunGitAsync(workingDirectory, ["worktree", "list", "--porcelain"], ct);
+        var (code, stdout, _) = await RunGitAsync(workingDirectory, ["worktree", "list", "--porcelain", "-z"], ct);
         if (code != 0) return [];
 
         var entries = new List<GitWorktreeEntry>();
@@ -78,9 +114,8 @@ public sealed class GitWorkspaceService
             path = head = branch = null;
         }
 
-        foreach (var line in stdout.Split('\n'))
+        foreach (var trimmed in stdout.Split('\0'))
         {
-            var trimmed = line.Trim();
             if (trimmed.Length == 0)
             {
                 Flush();
@@ -111,30 +146,7 @@ public sealed class GitWorkspaceService
         return s >= e ? string.Empty : string.Join('\n', lines[s..e]);
     }
 
-    private static async Task<(int ExitCode, string StdOut, string StdErr)> RunGitAsync(
-        string workingDirectory,
-        IReadOnlyList<string> args,
-        CancellationToken ct)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        using var process = Process.Start(psi);
-        if (process is null)
-            return (-1, string.Empty, "Failed to start git process.");
-
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
-        var stderrTask = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
-        return (process.ExitCode, await stdoutTask, await stderrTask);
-    }
+    private Task<(int ExitCode, string StdOut, string StdErr)> RunGitAsync(
+        string workingDirectory, IReadOnlyList<string> args, CancellationToken ct) =>
+        _machine.RunAsync(workingDirectory, "git", args, ct);
 }

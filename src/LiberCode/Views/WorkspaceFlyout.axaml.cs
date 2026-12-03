@@ -256,8 +256,8 @@ public partial class WorkspaceFlyout : UserControl
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (workspace.IsNewThreadOpen)
-                    NewThreadPromptField.Focus();
+                if (Workspace == workspace && !workspace.IsOverlayOpen && TopLevel.GetTopLevel(this) is MainWindow window)
+                    window.FindControl<Composer>("ChatComposer")?.FocusEditor();
             }, DispatcherPriority.Loaded);
             return;
         }

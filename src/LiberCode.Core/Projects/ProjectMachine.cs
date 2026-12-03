@@ -1,0 +1,231 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace LiberCode.Core.Projects;
+
+public delegate Task<(int ExitCode, string StdOut, string StdErr)> ProjectCommand(
+    string directory, string executable, IReadOnlyList<string> arguments, string? input,
+    IReadOnlyDictionary<string, string>? environment, CancellationToken token);
+
+public sealed record ProjectEntry(bool IsDirectory, bool IsFile, string? Link)
+{
+    public bool Exists => IsDirectory || IsFile || Link is not null;
+}
+
+public sealed class ProjectMachine(string? host = null, ProjectCommand? command = null)
+{
+    public static ProjectMachine Local { get; } = new();
+    public string? Host { get; } = host;
+    public bool IsRemote => Host is not null;
+    public StringComparer PathComparer => IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer;
+    public bool IsAbsolute(string path) => IsRemote ? path.StartsWith('/') : Path.IsPathFullyQualified(path);
+    public string Name(string path) => IsRemote ? path[(path.LastIndexOf('/') + 1)..] : Path.GetFileName(path);
+    public string? Parent(string path) => !IsRemote ? Path.GetDirectoryName(path)
+        : path == "/" ? null : path[..Math.Max(1, path.LastIndexOf('/'))];
+
+    public string Resolve(string path, string root)
+    {
+        if (!IsRemote) return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, root));
+        if (path.Contains('\0') || !root.StartsWith('/')) throw new ArgumentException("Invalid remote path.");
+        var parts = new List<string>();
+        foreach (var part in (path.StartsWith('/') ? path : root + "/" + path).Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == "..")
+            {
+                if (parts.Count > 0) parts.RemoveAt(parts.Count - 1);
+            }
+            else if (part != ".") parts.Add(part);
+        }
+        return "/" + string.Join('/', parts);
+    }
+
+    public bool Contains(string root, string path) => IsRemote
+        ? root == "/" && path.StartsWith('/') || path == root || path.StartsWith(root + "/", StringComparison.Ordinal)
+        : ProjectWorkspace.ContainsFolder(root, path);
+
+    public string Relative(string root, string path)
+    {
+        if (!IsRemote) return Path.GetRelativePath(root, path);
+        var a = root.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var b = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var same = 0;
+        while (same < a.Length && same < b.Length && a[same] == b[same]) same++;
+        return same == a.Length && same == b.Length ? "." :
+            string.Join('/', Enumerable.Repeat("..", a.Length - same).Concat(b.Skip(same)));
+    }
+
+    public bool SamePath(string first, string second)
+    {
+        if (!IsRemote) return Git.WorktreeManager.PathsMatch(first, second);
+        return first == second;
+    }
+
+    public Task<(int ExitCode, string StdOut, string StdErr)> RunAsync(string directory, string executable,
+        IReadOnlyList<string> args, CancellationToken token, string? input = null, IReadOnlyDictionary<string, string>? environment = null) =>
+        (command ?? RunLocalAsync)(directory, executable, args, input, environment, token);
+
+    public async Task<string> HomeAsync(CancellationToken token)
+    {
+        if (!IsRemote) return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var output = await ShellAsync("pwd -P", [], token);
+        return Resolve(output.TrimEnd('\r', '\n'), "/");
+    }
+
+    public async Task<ProjectEntry> EntryAsync(string path, CancellationToken token)
+    {
+        if (!IsRemote)
+        {
+            var file = new FileInfo(path);
+            return new(Directory.Exists(path), file.Exists, file.LinkTarget);
+        }
+        var output = await ShellAsync("""
+            if [ -L "$1" ]; then printf 'l\000'; readlink "$1"
+            elif [ -d "$1" ]; then printf 'd'
+            elif [ -f "$1" ]; then printf 'f'
+            fi
+            """, [path], token);
+        return new(output == "d", output == "f", output.StartsWith("l\0", StringComparison.Ordinal) ? output[2..].TrimEnd('\n') : null);
+    }
+
+    public async Task<bool> DirectoryExistsAsync(string path, CancellationToken token) =>
+        IsRemote ? (await EntryAsync(path, token)).IsDirectory : Directory.Exists(path);
+
+    public async Task<IReadOnlyList<string>> EntriesAsync(string path, CancellationToken token)
+    {
+        if (!IsRemote) return Directory.EnumerateFileSystemEntries(path).ToArray();
+        var output = await ShellAsync("""
+            for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+                if [ -e "$entry" ] || [ -L "$entry" ]; then printf '%s\000' "$entry"; fi
+            done
+            """, [path], token);
+        return output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public async Task<string?> ReadTextAsync(string path, int maxSize, CancellationToken token)
+    {
+        if (!IsRemote)
+        {
+            if (!File.Exists(path)) return null;
+            if (new FileInfo(path).Length > maxSize) throw new IOException("The project file is too large.");
+            return await File.ReadAllTextAsync(path, token);
+        }
+        var output = await ShellAsync("""
+            if [ -f "$1" ]; then
+                printf 'f\000'
+                head -c "$2" "$1"
+            fi
+            """, [path, (maxSize + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)], token);
+        if (!output.StartsWith("f\0", StringComparison.Ordinal)) return null;
+        if (Encoding.UTF8.GetByteCount(output.AsSpan(2)) > maxSize) throw new IOException("The project file is too large.");
+        return output[2..];
+    }
+
+    public async Task MakeDirectoryAsync(string path, CancellationToken token)
+    {
+        if (IsRemote) await ShellAsync("mkdir -p -- \"$1\"", [path], token);
+        else Directory.CreateDirectory(path);
+    }
+
+    public async Task EnsureWorkspacePathAsync(string root, string path, CancellationToken token)
+    {
+        if (!Contains(root, path) || Resolve(path, root) != path) throw new IOException($"Path is outside the workspace: {path}");
+        if (IsRemote)
+        {
+            await ShellAsync("""
+                path=$1 root=$2
+                while :; do
+                    [ ! -L "$path" ] || { printf 'Symbolic link at %s\n' "$path" >&2; exit 3; }
+                    [ "$path" != "$root" ] || break
+                    path=${path%/*}
+                done
+                """, [path, root], token);
+            return;
+        }
+        for (var entry = path; Contains(root, entry); entry = Parent(entry)!)
+            if (new DirectoryInfo(entry).LinkTarget is not null)
+                throw new IOException($"The workspace path is a symbolic link: {entry}");
+    }
+
+    public async Task LinkAsync(string source, string destination, CancellationToken token)
+    {
+        if (IsRemote)
+            await ShellAsync("if [ -e \"$1\" ] && [ ! -e \"$2\" ] && [ ! -L \"$2\" ]; then ln -s -- \"$1\" \"$2\"; fi", [source, destination], token);
+        else if (Directory.Exists(source)) Directory.CreateSymbolicLink(destination, source);
+        else if (File.Exists(source)) File.CreateSymbolicLink(destination, source);
+    }
+
+    public async Task RemoveLinkAsync(string source, string destination, CancellationToken token)
+    {
+        if (IsRemote)
+        {
+            await ShellAsync("if [ -L \"$2\" ] && [ \"$(readlink \"$2\")\" = \"$1\" ]; then unlink \"$2\"; fi",
+                [source, destination], token);
+        }
+        else if (new FileInfo(destination).LinkTarget == source)
+        {
+            if (OperatingSystem.IsWindows() && Directory.Exists(destination)) Directory.Delete(destination);
+            else File.Delete(destination);
+        }
+    }
+
+    public async Task RemoveEmptyDirectoryAsync(string path, CancellationToken token)
+    {
+        if (IsRemote)
+            await ShellAsync("if [ -d \"$1\" ] && [ ! -L \"$1\" ]; then rmdir \"$1\" 2>/dev/null || :; fi", [path], token);
+        else if (Directory.Exists(path) && new DirectoryInfo(path).LinkTarget is null && !Directory.EnumerateFileSystemEntries(path).Any())
+            Directory.Delete(path);
+    }
+
+    public async Task<string> ShellAsync(string script, IReadOnlyList<string> args, CancellationToken token)
+    {
+        var result = await RunAsync("~", "/bin/sh", ["-c", script, "libercode", .. args], token);
+        if (result.ExitCode != 0) throw new IOException(result.StdErr.Trim() is { Length: > 0 } error ? error : "The SSH project operation failed.");
+        return result.StdOut;
+    }
+
+    public async Task<(int ExitCode, string Output)> RunScriptAsync(string root, string script,
+        IReadOnlyDictionary<string, string>? environment, CancellationToken token)
+    {
+        if (!IsRemote) return await ProjectWorkspace.RunScriptAsync(root, script, environment, token);
+        var result = await RunAsync(root, "/bin/sh", ["-c", script], token, environment: environment);
+        return (result.ExitCode, (result.StdOut + "\n" + result.StdErr).Trim());
+    }
+
+    public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessAsync(ProcessStartInfo start,
+        string? input, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = start.RedirectStandardError = true;
+        start.RedirectStandardInput = input is not null;
+        start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
+        if (input is not null) start.StandardInputEncoding = new UTF8Encoding(false);
+        using var process = Process.Start(start) ?? throw new IOException($"Could not launch {start.FileName}.");
+        using var stop = token.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        });
+        var output = process.StandardOutput.ReadToEndAsync(token);
+        var errors = process.StandardError.ReadToEndAsync(token);
+        if (input is not null)
+        {
+            await process.StandardInput.WriteAsync(input.AsMemory(), token);
+            process.StandardInput.Close();
+        }
+        await process.WaitForExitAsync(token);
+        return (process.ExitCode, await output, await errors);
+    }
+
+    private static Task<(int ExitCode, string StdOut, string StdErr)> RunLocalAsync(
+        string directory, string executable, IReadOnlyList<string> args, string? input,
+        IReadOnlyDictionary<string, string>? environment, CancellationToken token)
+    {
+        var start = new ProcessStartInfo(executable) { WorkingDirectory = directory };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        if (environment is not null)
+            foreach (var (key, value) in environment) start.Environment[key] = value;
+        return RunProcessAsync(start, input, token);
+    }
+}

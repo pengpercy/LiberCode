@@ -116,6 +116,15 @@
                     </Grid>
                 </Border>
                 <StackPanel Margin="14,8,14,10" Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4"
+                                IsVisible="{Binding IsProjectDraftOpen}" ToolTip.Tip="{Binding DraftProject?.Location}">
+                        <local:ProjectBadge Appearance="{Binding DraftProject?.Icon}" Width="14" Height="14" />
+                        <TextBlock Text="{Binding DraftProject?.Name}" Classes="muted" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Panel IsVisible="{Binding IsProjectDraftOpen}">
+                        <views:WorktreeDraftPanel DataContext="{Binding ComposerWorktreeOptions}" />
+                    </Panel>
                     <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

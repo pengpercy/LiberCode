@@ -86,7 +86,7 @@
                 </Grid>
                 <Border Classes="rule" Width="272" HorizontalAlignment="Left" Margin="10,0" />
                 <StackPanel Spacing="8" Margin="10,8,10,12">
-                    <ComboBox Classes="compact" HorizontalAlignment="Stretch" ItemsSource="{Binding Projects}"
+                    <ComboBox Classes="compact" HorizontalAlignment="Stretch" ItemsSource="{Binding AvailableProjects}"
                               SelectedItem="{Binding NewThreadProject}" AutomationProperties.Name="{local:UiString '选择会话项目'}">
                         <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectOption">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -96,11 +96,14 @@
                             </StackPanel>
                         </DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBox x:Name="NewThreadPromptField" Classes="compact" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding NewThreadPrompt}"
+                    <Panel IsVisible="{Binding !!NewThreadWorktreeOptions}">
+                        <views:WorktreeDraftPanel DataContext="{Binding NewThreadWorktreeOptions}" />
+                    </Panel>
+                    <TextBox Classes="compact" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding NewThreadPrompt}"
                              PlaceholderText="{local:UiString '输入消息，或用 @ 引用文件'}" />
                     <TextBlock Text="{Binding NewThreadBranch}" Classes="muted mono" FontSize="11" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                        <ComboBox Classes="compact" ItemsSource="{Binding SessionProviders}" SelectedItem="{Binding NewThreadProvider}"
+                        <ComboBox Classes="compact" ItemsSource="{Binding NewThreadProviders}" SelectedItem="{Binding NewThreadProvider}"
                                   HorizontalAlignment="Stretch" AutomationProperties.Name="{local:UiString '选择智能体'}">
                             <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ProviderInstanceInfo">
                                 <StackPanel Orientation="Horizontal" Spacing="6"><local:ProviderLogo Driver="{Binding Driver}" Width="15" Height="15" /><TextBlock Text="{Binding DisplayName}" /></StackPanel>

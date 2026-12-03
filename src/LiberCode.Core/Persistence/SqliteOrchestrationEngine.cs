@@ -8,7 +8,10 @@ namespace LiberCode.Core.Persistence;
 
 public sealed record ThreadUiState(
     bool IsPinned, bool IsSettled, bool IsArchived, DateTimeOffset? SnoozedUntil,
-    bool AutoSettleEnabled, int? SortIndex, string? Branch, string? WorktreePath);
+    bool AutoSettleEnabled, int? SortIndex, string? Branch, string? WorktreePath)
+{
+    public DateTimeOffset? SettledAt { get; init; }
+}
 
 public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
 {
@@ -72,8 +75,16 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 auto_settle INTEGER NOT NULL,
                 sort_index INTEGER,
                 branch TEXT,
-                worktree_path TEXT
+                worktree_path TEXT,
+                settled_at TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS managed_worktrees (
+                workspace_path TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS managed_worktrees_project ON managed_worktrees(project_id);
 
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
@@ -97,6 +108,16 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             );
             """;
         cmd.ExecuteNonQuery();
+
+        using var migration = conn.BeginTransaction();
+        cmd.Transaction = migration;
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'settled_at';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE thread_ui_state ADD COLUMN settled_at TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        migration.Commit();
     }
 
     private SqliteConnection OpenConnection()
@@ -115,17 +136,27 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         return cmd.ExecuteScalar() as string;
     }
 
-    public void WriteSetting(string key, string value)
+    public void WriteSetting(string key, string value) => WriteSettings([(key, value)]);
+
+    public void WriteSettings(IEnumerable<(string Key, string Value)> settings)
     {
         using var conn = OpenConnection();
+        using var transaction = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = transaction;
         cmd.CommandText = """
             INSERT INTO app_settings (key, value) VALUES ($key, $value)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
             """;
-        cmd.Parameters.AddWithValue("$key", key);
-        cmd.Parameters.AddWithValue("$value", value);
-        cmd.ExecuteNonQuery();
+        var key = cmd.Parameters.Add("$key", SqliteType.Text);
+        var value = cmd.Parameters.Add("$value", SqliteType.Text);
+        foreach (var setting in settings)
+        {
+            key.Value = setting.Key;
+            value.Value = setting.Value;
+            cmd.ExecuteNonQuery();
+        }
+        transaction.Commit();
     }
 
     public IReadOnlyDictionary<string, string> ReadProjectLocations()
@@ -150,7 +181,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT thread_id, is_pinned, is_settled, is_archived, snoozed_until,
-                   auto_settle, sort_index, branch, worktree_path FROM thread_ui_state;
+                   auto_settle, sort_index, branch, worktree_path, settled_at FROM thread_ui_state;
             """;
         using var reader = cmd.ExecuteReader();
         var states = new Dictionary<string, ThreadUiState>(StringComparer.Ordinal);
@@ -161,7 +192,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 reader.IsDBNull(4) ? null : DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
                 reader.GetBoolean(5), reader.IsDBNull(6) ? null : reader.GetInt32(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
-                reader.IsDBNull(8) ? null : reader.GetString(8)));
+                reader.IsDBNull(8) ? null : reader.GetString(8))
+            { SettledAt = reader.IsDBNull(9) ? null : DateTimeOffset.Parse(reader.GetString(9), CultureInfo.InvariantCulture) });
         }
         return states;
     }
@@ -177,12 +209,13 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = """
-                    INSERT INTO thread_ui_state VALUES ($id, $pinned, $settled, $archived,
-                        $snoozed, $auto, $sort, $branch, $worktree)
+                    INSERT INTO thread_ui_state (thread_id, is_pinned, is_settled, is_archived, snoozed_until,
+                        auto_settle, sort_index, branch, worktree_path, settled_at)
+                    VALUES ($id, $pinned, $settled, $archived, $snoozed, $auto, $sort, $branch, $worktree, $settledAt)
                     ON CONFLICT(thread_id) DO UPDATE SET is_pinned = excluded.is_pinned,
                         is_settled = excluded.is_settled, is_archived = excluded.is_archived,
                         snoozed_until = excluded.snoozed_until, auto_settle = excluded.auto_settle,
-                        sort_index = excluded.sort_index, branch = excluded.branch, worktree_path = excluded.worktree_path;
+                        sort_index = excluded.sort_index, branch = excluded.branch, worktree_path = excluded.worktree_path, settled_at = excluded.settled_at;
                     """;
                 cmd.Parameters.AddWithValue("$id", id);
                 cmd.Parameters.AddWithValue("$pinned", state.IsPinned);
@@ -193,6 +226,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 cmd.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$settledAt", (object?)state.SettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -230,6 +264,39 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 """;
             cmd.Parameters.AddWithValue("$id", threadId);
             cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+    }
+
+    public void DeleteProject(string projectId) => DeleteProjects([projectId]);
+
+    public void DeleteProjects(IReadOnlyCollection<string> projectIds)
+    {
+        lock (_sync)
+        {
+            using var conn = OpenConnection();
+            using var tx = conn.BeginTransaction();
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                DELETE FROM thread_deliveries WHERE
+                    json_extract(payload_json, '$.senderThreadId') IN (SELECT thread_id FROM threads WHERE project_id = $id)
+                    OR json_extract(payload_json, '$.threadId') IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM delegated_tasks WHERE parent_id IN (SELECT thread_id FROM threads WHERE project_id = $id)
+                    OR child_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM thread_ui_state WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM threads_fts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM events WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM threads WHERE project_id = $id;
+                DELETE FROM managed_worktrees WHERE project_id = $id;
+                DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id);
+                """;
+            var id = cmd.Parameters.Add("$id", SqliteType.Text);
+            foreach (var projectId in projectIds)
+            {
+                id.Value = projectId;
+                cmd.ExecuteNonQuery();
+            }
             tx.Commit();
         }
     }

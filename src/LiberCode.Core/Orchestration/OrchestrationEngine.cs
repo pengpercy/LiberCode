@@ -38,6 +38,17 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
     public ThreadRecord? GetThread(string threadId) =>
         _threads.TryGetValue(threadId, out var thread) ? thread : null;
 
+    public void DeleteProject(string projectId)
+    {
+        lock (_sync)
+        {
+            var ids = _threads.Values.Where(thread => thread.ProjectId == projectId)
+                .Select(thread => thread.ThreadId).ToHashSet();
+            foreach (var id in ids) _threads.TryRemove(id, out _);
+            _events.RemoveAll(item => ids.Contains(item.ThreadId));
+        }
+    }
+
     public ThreadRecord CreateThread(
         string projectId,
         string projectName,

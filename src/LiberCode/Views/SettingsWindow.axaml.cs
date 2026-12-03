@@ -91,7 +91,7 @@ public partial class SettingsWindow : Window
 
     private void ChooseProjectIconFile(object? sender, RoutedEventArgs args)
     {
-        if (ProjectIconOverlay.IsVisible || _settings is not { SelectedProject: { } project } settings)
+        if (ProjectIconOverlay.IsVisible || _settings is not { SelectedProject: { IsRemote: false } project } settings)
             return;
         ProjectFaviconPicker? picker = null;
         picker = new ProjectFaviconPicker(project, StorageProvider.CanOpen &&

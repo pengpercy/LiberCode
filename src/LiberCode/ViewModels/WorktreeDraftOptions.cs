@@ -1,0 +1,124 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class DraftRepositoryChoice(string path, string name, bool included) : ObservableObject
+{
+    public string Path { get; } = path;
+    public string Name { get; } = name;
+    [ObservableProperty] private bool _included = included;
+}
+
+public sealed partial class WorktreeDraftOptions : ObservableObject
+{
+    private readonly ProjectOption _project;
+    private bool _defaultWorktree;
+    private bool _repositoriesEdited;
+    private int _loadRevision;
+
+    public WorktreeDraftOptions(ProjectOption project)
+    {
+        _project = project;
+        WorkspaceMode = WorkspaceModes[0];
+        _defaultWorktree = project.Configuration.Workspace == "worktree";
+    }
+
+    public IReadOnlyList<ProjectSettingChoice> WorkspaceModes { get; } =
+        [new(UiText.T("使用项目默认值"), null), new(UiText.T("当前检出"), "local"), new(UiText.T("独立工作树"), "worktree")];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesWorktree))]
+    private ProjectSettingChoice? _workspaceMode;
+
+    [ObservableProperty] private IReadOnlyList<DraftRepositoryChoice> _repositories = [];
+    [ObservableProperty] private string _status = "";
+    [ObservableProperty] private string _baseBranch = "";
+
+    public bool UsesWorktree => WorkspaceMode?.Value is { } mode ? mode == "worktree" : _defaultWorktree;
+    internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
+    internal string? BaseBranchOverride => UsesWorktree && BaseBranch.Trim() is { Length: > 0 } branch ? branch : null;
+    internal IReadOnlySet<string>? SelectedRepositories => UsesWorktree && _repositoriesEdited
+        ? Repositories.Where(repository => repository.Included).Select(repository => repository.Path)
+            .ToHashSet(_project.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer) : null;
+
+    internal async Task LoadAsync(CancellationToken token)
+    {
+        var revision = ++_loadRevision;
+        var settings = _project.Configuration;
+        var machine = ProviderSetup.ProjectMachineFor(settings.RemoteHost);
+        if (!machine.IsAbsolute(_project.Location)) return;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            var (file, folders, repositoryRoot) = await Task.Run(async () =>
+            {
+                var file = await ProjectFileResult.ReadAsync(machine, _project.Location, timeout.Token);
+                var folders = await ProjectWorkspace.ListFoldersAsync(machine, _project.Location, settings, file.File, timeout.Token);
+                var repo = await new GitWorkspaceService(machine).GetRepositoryRootAsync(_project.Location, timeout.Token);
+                return (file, folders, repo);
+            }, timeout.Token);
+            if (revision != _loadRevision || token.IsCancellationRequested) return;
+            _defaultWorktree = (settings.Workspace ?? file.File?.DefaultThreadEnvMode) == "worktree";
+            OnPropertyChanged(nameof(UsesWorktree));
+            var eligible = folders.Where(folder => folder is { IsRepository: true, Exists: true, Source: "tracked" or "detected" } &&
+                (repositoryRoot is null || !machine.SamePath(folder.Path, repositoryRoot))).ToArray();
+            var configured = settings.WorktreeExcludedRepositories;
+            var exceedsDefault = eligible.Count(folder => !configured.Contains(folder.Path, machine.PathComparer)) >
+                ManagedProjectWorktrees.DefaultRepositoryLimit && file.File?.WorktreeLayout is null;
+            var previous = _repositoriesEdited
+                ? Repositories.ToDictionary(choice => choice.Path, choice => choice.Included, machine.PathComparer) : null;
+            var choices = eligible.Select(folder => new DraftRepositoryChoice(folder.Path, folder.Name,
+                previous is not null && previous.TryGetValue(folder.Path, out var included)
+                    ? included : !exceedsDefault && !configured.Contains(folder.Path, machine.PathComparer))).ToArray();
+            foreach (var choice in choices)
+                choice.PropertyChanged += (_, _) =>
+                {
+                    _repositoriesEdited = true;
+                    if (exceedsDefault && file.Error is null) Status = "";
+                };
+            Repositories = choices;
+            Status = file.Error ?? (exceedsDefault && !_repositoriesEdited ? UiText.T("请选择这个会话要使用的仓库。") : "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+            OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            if (revision == _loadRevision && !token.IsCancellationRequested) Status = ex.Message;
+        }
+    }
+}
+
+public sealed partial class MainWindowViewModel
+{
+    private readonly Dictionary<string, WorktreeDraftOptions> _projectDraftWorktrees = [];
+    [ObservableProperty] private WorktreeDraftOptions? _composerWorktreeOptions;
+    [ObservableProperty] private WorktreeDraftOptions? _newThreadWorktreeOptions;
+
+    partial void OnDraftProjectChanged(ProjectOption? value) => ShowComposerWorktreeOptions(value);
+
+    private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project)
+    {
+        if (project?.Location is not { Length: > 0 }) return null;
+        var options = new WorktreeDraftOptions(project);
+        _ = options.LoadAsync(_hostLifetime.Token);
+        return options;
+    }
+
+    private void ShowComposerWorktreeOptions(ProjectOption? project)
+    {
+        if (project is null)
+        {
+            ComposerWorktreeOptions = null;
+            return;
+        }
+        if (!_projectDraftWorktrees.TryGetValue(project.Id, out var options))
+        {
+            options = CreateWorktreeOptions(project);
+            if (options is not null) _projectDraftWorktrees.Add(project.Id, options);
+        }
+        ComposerWorktreeOptions = options;
+    }
+}

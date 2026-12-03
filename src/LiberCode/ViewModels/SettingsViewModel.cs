@@ -195,7 +195,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private string _projectIconFeedback = "";
 
-    partial void OnSelectedProjectChanged(ProjectOption? value) => ProjectIconFeedback = "";
+    partial void OnSelectedProjectChanged(ProjectOption? value)
+    {
+        ProjectIconFeedback = "";
+        LoadProjectSettings();
+    }
 
     internal bool ApplyProjectIcon(ProjectOption project, ProjectIconAppearance? icon)
     {
@@ -560,8 +564,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             var pages = group.Pages.Where(page => PageMatches(page, term) ||
                 page.Cards.SelectMany(card => card.Rows).Any(row => row.Matches(term) || row.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) || row.Help.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
                 page.Name == "Providers" && _allProviders.Any(provider => ProviderMatches(provider, term)) ||
-                page.IsProjectSection && ("项目图标".Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    UiText.T("项目图标").Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+                page.IsProjectSection && ProjectSettingsMatch(term)).ToArray();
             if (pages.Length > 0)
                 VisibleGroups.Add(group with { Pages = pages });
         }
@@ -660,14 +663,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ]),
             new("代码与工作区",
             [
-                new("Projects", "项目",
-                [
-                    new("项目设置",
-                    [
-                        new("跟踪文件夹", "监视路径下的工作区。", ""),
-                        new("项目脚本", "开发、测试或检查项目时执行。", "")
-                    ])
-                ]),
+                new("Projects", "项目", []),
                 new("Diffs", "差异与拉取请求",
                 [
                     new("差异显示",

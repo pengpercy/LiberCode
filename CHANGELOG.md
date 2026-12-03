@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.4
+
+### 中文
+
+- 添加项目后直接进入会话草稿，并为侧栏会话切换和模型选择器中的智能体、模型、推理等级及权限切换加入滑动动画。
+- 扩充「设置 → 项目」，支持管理跟踪的仓库、项目动作和工作树，并可导入受支持的智能体会话。
+- 支持在 SSH 项目中发现和跟踪远端仓库、执行项目动作，以及创建、回收和恢复工作树。
+- 新建会话时可单独选择工作树所用的仓库和基准分支，项目默认值保持原样。
+- 工作树回收可识别 GitHub 上经 squash 或 rebase 合并的 PR，包括 fork 场景，并保留有未提交改动的工作树。
+
+### English
+
+- Open a conversation draft immediately after adding a project. Animate conversation selection in the sidebar and agent, model, reasoning level, and permission selection in the model picker.
+- Expand Project settings to manage tracked repositories, project actions, and worktrees, and to import supported agent sessions.
+- Discover and track repositories, run project actions, and create, reclaim, and restore worktrees in SSH projects.
+- Choose worktree repositories and a base branch for each new conversation while keeping project defaults.
+- Recognize squash- and rebase-merged GitHub pull requests during worktree cleanup, including forks, and preserve worktrees with uncommitted changes.
+
 ## 0.1.3
 
 ### 中文

@@ -1,0 +1,133 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LiberCode.Contracts;
+
+namespace LiberCode.Core.Projects;
+
+public sealed record ProjectAction(string Id, string Name, string Command, string Icon = "play",
+    string? Shortcut = null, bool RunOnWorktreeCreate = false, bool RunOnSettle = false,
+    bool StopOnSettle = false, bool Async = true, string? PreviewUrl = null, bool AutoOpenPreview = false);
+
+public sealed record TrackedProjectFolder(string Path, string Name);
+
+public sealed record ProjectConfiguration
+{
+    public string? Title { get; init; }
+    public string? RemoteHost { get; init; }
+    public bool Pinned { get; init; }
+    public bool Archived { get; init; }
+    public ModelSelection? DefaultModel { get; init; }
+    public string? Workspace { get; init; }
+    public int WorktreeIdleDays { get; init; }
+    public int WorktreeSettledDays { get; init; }
+    public bool CleanupDeletedWorktrees { get; init; }
+    public bool CleanupIntegratedWorktrees { get; init; }
+    public bool CleanupUnchangedWorktrees { get; init; }
+    public string? CheckoutGrouping { get; init; }
+    public string[] WorktreeExcludedRepositories { get; init; } = [];
+    public bool OverridesActions { get; init; }
+    public ProjectAction[] Actions { get; init; } = [];
+    public TrackedProjectFolder[] Folders { get; init; } = [];
+    public Dictionary<string, string> LayoutApprovals { get; init; } = new(StringComparer.Ordinal);
+
+    public const string GlobalActionsKey = "project.actions";
+
+    public static string SettingKey(string projectId) => $"project.settings:{projectId}";
+
+    public static ProjectConfiguration Read(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return new();
+        try { return JsonSerializer.Deserialize(json, ProjectConfigurationJson.Default.ProjectConfiguration) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    public string Serialize() => JsonSerializer.Serialize(this, ProjectConfigurationJson.Default.ProjectConfiguration);
+
+    public bool IsLayoutApproved(string kind, string command) =>
+        LayoutApprovals.GetValueOrDefault(kind) == CommandFingerprint(command);
+
+    public ProjectConfiguration ApproveLayout(string kind, string command, bool approved)
+    {
+        var approvals = new Dictionary<string, string>(LayoutApprovals, StringComparer.Ordinal);
+        if (approved) approvals[kind] = CommandFingerprint(command);
+        else approvals.Remove(kind);
+        return this with { LayoutApprovals = approvals };
+    }
+
+    private static string CommandFingerprint(string command) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command)));
+}
+
+public sealed record ProjectFile(string? IconPath, string? DefaultThreadEnvMode, string? WorktreeSubmodules,
+    string[]? IgnoreRepositories, ProjectWorktreeLayout? WorktreeLayout, ProjectAction[]? Scripts, string? WorktreeSparsePatternsPath = null);
+
+public sealed record ProjectWorktreeLayout(string Create, string? Remove);
+
+public sealed record ProjectFileResult(ProjectFile? File = null, string? Error = null)
+{
+    private const int MaximumFileSize = 128 * 1024;
+
+    public static ProjectFileResult Read(string directory)
+    {
+        if (!Path.IsPathFullyQualified(directory)) return new();
+        var path = Path.Combine(directory, "t3.json");
+        if (!System.IO.File.Exists(path)) return new();
+        try
+        {
+            using var file = System.IO.File.OpenRead(path);
+            if (file.Length > MaximumFileSize) return new(Error: "t3.json exceeds 128 KB.");
+            using var reader = new StreamReader(file);
+            return Parse(reader.ReadToEnd());
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new(Error: ex.Message);
+        }
+    }
+
+    public static async Task<ProjectFileResult> ReadAsync(ProjectMachine machine, string directory, CancellationToken token)
+    {
+        if (!machine.IsRemote) return Read(directory);
+        try
+        {
+            var content = await machine.ReadTextAsync(machine.Resolve("t3.json", directory), MaximumFileSize, token);
+            return content is null ? new() : Parse(content);
+        }
+        catch (IOException error)
+        {
+            return new(Error: error.Message);
+        }
+    }
+
+    private static ProjectFileResult Parse(string content)
+    {
+        try
+        {
+            var project = JsonSerializer.Deserialize(content, ProjectConfigurationJson.Default.ProjectFile);
+            if (project is null ||
+                project.DefaultThreadEnvMode is not (null or "local" or "worktree") ||
+                project.WorktreeSparsePatternsPath is { Length: 0 or > 512 } ||
+                project.WorktreeSubmodules is not (null or "recursive" or "top-level" or "none") ||
+                project.WorktreeLayout is { } layout &&
+                    (string.IsNullOrWhiteSpace(layout.Create) || layout.Create.Length > 4096 ||
+                     layout.Remove is { } remove && (string.IsNullOrWhiteSpace(remove) || remove.Length > 4096)) ||
+                project.Scripts is { Length: > 50 } ||
+                project.Scripts?.Any(script => script is null || string.IsNullOrWhiteSpace(script.Name) ||
+                    string.IsNullOrWhiteSpace(script.Command)) == true)
+                return new(Error: "t3.json contains an invalid project setting.");
+            return new(project);
+        }
+        catch (JsonException error)
+        {
+            return new(Error: error.Message);
+        }
+    }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true)]
+[JsonSerializable(typeof(ProjectConfiguration))]
+[JsonSerializable(typeof(ProjectFile))]
+internal sealed partial class ProjectConfigurationJson : JsonSerializerContext;

@@ -5,6 +5,8 @@ using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
@@ -51,6 +53,8 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
     public bool IsUnread { get; init; }
     public bool IsBatchSelected { get; init; }
+    public string? GroupName { get; init; }
+    public string ProjectLabel => GroupName ?? Project.Name;
 }
 
 public enum WorkspaceOverlay
@@ -91,6 +95,16 @@ public sealed partial class MainWindowViewModel
 
     private readonly Dictionary<string, ThreadUiState> _threadUiStates = [];
     private bool _creatingThread;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProjectDraftOpen))]
+    private ProjectOption? _draftProject;
+
+    public bool IsProjectDraftOpen => ActiveThread is null && DraftProject is not null;
+    internal string? ComposerContextId => ActiveThread?.ThreadId ?? ProjectDraftId;
+    private string? ProjectDraftId => DraftProject is { } project ? $"draft:{project.Id}" : null;
+    private ProjectOption? CurrentProject => ActiveThread is { } thread
+        ? Projects.FirstOrDefault(item => item.Id == thread.ProjectId) : DraftProject;
 
     private readonly HashSet<string> _unreadThreads = [];
     private readonly HashSet<string> _archivedThreads = [];
@@ -188,8 +202,13 @@ public sealed partial class MainWindowViewModel
     public void SetPinned(ThreadRecord thread, bool pinned) =>
         ReplaceSidebarThread(thread with { IsPinned = pinned, IsSettled = pinned ? false : thread.IsSettled });
 
-    public void SetSettled(ThreadRecord thread, bool settled) =>
-        ReplaceSidebarThread(thread with { IsSettled = settled, IsPinned = settled ? false : thread.IsPinned });
+    public void SetSettled(ThreadRecord thread, bool settled)
+    {
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null || current.IsSettled == settled) return;
+        ReplaceSidebarThread(current with { IsSettled = settled, IsPinned = settled ? false : current.IsPinned });
+        if (settled) RunProjectSettleActions(current);
+    }
 
     private void ReplaceSidebarThread(ThreadRecord thread)
     {
@@ -231,7 +250,8 @@ public sealed partial class MainWindowViewModel
                 _queues.Remove(thread.ThreadId);
             }
         }
-        ActiveThread ??= Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
+        if (!IsProjectDraftOpen)
+            ActiveThread ??= Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
         UpdateThreadRows();
     }
 
@@ -275,8 +295,29 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string? _newThreadBranch;
 
+    partial void OnNewThreadProjectChanged(ProjectOption? value)
+    {
+        OnPropertyChanged(nameof(NewThreadProviders));
+        if (IsNewThreadOpen) NewThreadWorktreeOptions = CreateWorktreeOptions(value);
+        SelectNewThreadProvider();
+    }
+
+    private IEnumerable<ProviderInstanceInfo> ProvidersForProject(ProjectOption? project) => Providers.Where(provider =>
+        project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost);
+
+    public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject).Where(provider => provider.Models.Count > 0);
+
+    private void SelectNewThreadProvider()
+    {
+        var candidates = NewThreadProviders.ToArray();
+        var preferred = NewThreadProject?.Configuration.DefaultModel;
+        NewThreadProvider = candidates.FirstOrDefault(provider => provider.InstanceId == preferred?.InstanceId &&
+            provider.Models.Any(model => model.Id == preferred.ModelId))
+            ?? (SelectedProvider is { } selected && candidates.Contains(selected) ? selected : candidates.FirstOrDefault());
+    }
+
     public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider?.Models.Count > 0;
-    public IEnumerable<ProviderInstanceInfo> SessionProviders => Providers.Where(provider => provider.Models.Count > 0);
+    public IEnumerable<ProviderInstanceInfo> SessionProviders => ProvidersForProject(CurrentProject).Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;
     public bool IsNewThreadOpen => Overlay == WorkspaceOverlay.NewThread;
@@ -295,8 +336,9 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenNewThread()
     {
-        NewThreadProject = Projects.FirstOrDefault(item => item.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
-        NewThreadProvider = SelectedProvider ?? SessionProviders.FirstOrDefault();
+        NewThreadProject = CurrentProject is { IsArchived: false } current ? current : AvailableProjects.FirstOrDefault();
+        SelectNewThreadProvider();
+        NewThreadWorktreeOptions = CreateWorktreeOptions(NewThreadProject);
         NewThreadPrompt = "";
         NewThreadBranch = null;
         Overlay = WorkspaceOverlay.NewThread;
@@ -333,11 +375,7 @@ public sealed partial class MainWindowViewModel
 
     internal static string ProjectBrowserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    internal string? ResolveProjectDirectory(string path)
-    {
-        var activeLocation = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId)?.Location;
-        return NormalizeProjectDirectory(path, activeLocation);
-    }
+    internal string? ResolveProjectDirectory(string path) => NormalizeProjectDirectory(path, CurrentProject?.Location);
 
     private static string? NormalizeProjectDirectory(string path, string? basePath = null)
     {
@@ -381,7 +419,7 @@ public sealed partial class MainWindowViewModel
 
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var project = Projects.FirstOrDefault(item =>
-            string.Equals(NormalizeProjectDirectory(item.Location), location, comparison));
+            !item.IsRemote && string.Equals(NormalizeProjectDirectory(item.Location), location, comparison));
         if (project is null)
         {
             var id = Guid.NewGuid().ToString("N");
@@ -393,12 +431,40 @@ public sealed partial class MainWindowViewModel
             {
                 return "无法保存项目。请重试。";
             }
-            project = new ProjectOption(id, ProjectNameFromLocation(location), "local", location);
-            Projects.Add(project);
+            project = AddProjectOption(id, ProjectNameFromLocation(location), "local", location);
         }
-        OpenNewThread();
-        NewThreadProject = project;
+        if (project.IsArchived)
+            SaveProjectConfiguration(project, project.Configuration with { Archived = false });
+        if (_projectFilter is not null && _projectFilter != project.Id)
+            ClearProjectFilter();
+
+        if (Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsSettled &&
+                !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null)
+            .OrderByDescending(thread => thread.LastActivityAt).FirstOrDefault() is { } recent)
+            SelectThread(recent);
+        else
+            OpenProjectDraft(project);
         return null;
+    }
+
+    private void OpenProjectDraft(ProjectOption project)
+    {
+        var previous = ComposerContextId;
+        DraftProject = project;
+        if (ActiveThread is not null)
+            ActiveThread = null;
+        else if (previous != ComposerContextId)
+        {
+            DismissComposerSuggestions();
+            _suggestionText = null;
+            _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+            if (previous is not null)
+                RestoreComposerDraft(previous, ComposerContextId);
+            RefreshInspector(switchedThread: true);
+        }
+        if (previous != ComposerContextId)
+            ApplyProjectDefaultModel(project.Configuration.DefaultModel);
+        CloseOverlay();
     }
 
     private static string ProjectNameFromLocation(string location)
@@ -417,8 +483,10 @@ public sealed partial class MainWindowViewModel
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
         if (current is null)
             Threads.Add(thread);
+        var sameThread = ActiveThread?.ThreadId == thread.ThreadId;
         ActiveThread = current ?? thread;
-        UpdateThreadRows();
+        if (sameThread)
+            UpdateThreadRows();
         CloseOverlay();
     }
 
@@ -431,49 +499,48 @@ public sealed partial class MainWindowViewModel
             return;
         var project = NewThreadProject;
         var provider = NewThreadProvider ?? SelectedProvider;
-        var model = (provider == SelectedProvider ? SelectedModel : null) ?? provider?.Models.FirstOrDefault();
-        if (project is null || provider is null || model is null)
+        var defaultModel = project?.Configuration.DefaultModel;
+        var model = provider?.Models.FirstOrDefault(item => provider.InstanceId == defaultModel?.InstanceId && item.Id == defaultModel.ModelId)
+            ?? (provider == SelectedProvider ? SelectedModel : null) ?? provider?.Models.FirstOrDefault();
+        if (project is null || provider is null || model is null ||
+            project.IsRemote && provider.Configuration?.RemoteHost != project.Configuration.RemoteHost)
             return;
 
-        var effort = model == SelectedModel ? SelectedEffort : model.DefaultEffort;
+        var effort = provider.InstanceId == defaultModel?.InstanceId && model.Id == defaultModel.ModelId &&
+            model.EffortLevels.Contains(defaultModel.Effort)
+            ? defaultModel.Effort : model == SelectedModel ? SelectedEffort : model.DefaultEffort;
         var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, effort);
         var prompt = NewThreadPrompt.Trim();
-        var title = prompt.Length == 0 ? "新会话" : prompt.Split('\n', 2)[0];
-        if (title.Length > 48)
-            title = title[..48] + "…";
+        var title = TitleFromPrompt(prompt);
 
         _creatingThread = true;
         OnPropertyChanged(nameof(CanCreateThread));
         try
         {
-            WorktreeCreationResult? worktree = null;
+            var options = NewThreadWorktreeOptions;
+            var worktree = await PrepareProjectWorktreeAsync(project, NewThreadBranch ?? options?.BaseBranchOverride,
+                options?.SelectedRepositories, NewThreadBranch is null ? options?.WorkspaceOverride : true);
             string? branch = null;
-            if (PersistentEngine is not null && NewThreadBranch is { Length: > 0 } baseBranch)
+            if (worktree is not null)
+                branch = worktree.Branch;
+            else if (PersistentEngine is not null && project.Location.Length > 0)
             {
-                worktree = await new WorktreeManager().CreateWorktreeAsync(project.Location,
-                    $"libercode/session-{Guid.NewGuid():N}", baseBranch);
-                if (!worktree.Success)
-                {
-                    ToolName = UiText.T("新建会话");
-                    ToolDescription = worktree.ErrorMessage ?? "";
-                    Overlay = WorkspaceOverlay.Tool;
-                    return;
-                }
-                branch = worktree.BranchName;
-            }
-            else if (PersistentEngine is not null && Directory.Exists(project.Location))
-            {
-                branch = await new GitWorkspaceService().GetCurrentBranchAsync(project.Location);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(12));
+                branch = await new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
+                    .GetCurrentBranchAsync(project.Location, timeout.Token);
             }
 
             var created = _engine.CreateThread(project.Id, project.Name, title, selection, DefaultRuntimeMode);
             if (PersistentEngine is not null)
-                _threadUiStates[created.ThreadId] = new ThreadUiState(false, false, false, null, true, null, branch, worktree?.WorktreePath);
+                _threadUiStates[created.ThreadId] = new ThreadUiState(false, false, false, null, true, null, branch, worktree?.ProjectPath);
             Threads.Insert(0, created);
             PersistThreadOrder();
             ActiveThread = created;
             ComposerText = prompt;
             CloseOverlay();
+            if (worktree is not null)
+                await RunProjectSetupActionsAsync(project, created.ThreadId, worktree.ProjectPath);
         }
         catch (Exception ex)
         {
@@ -488,13 +555,23 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private static string TitleFromPrompt(string prompt)
+    {
+        var title = prompt.Length == 0 ? "新会话" : prompt.Split('\n', 2)[0].TrimEnd();
+        return title.Length > 48 ? title[..48] + "…" : title;
+    }
+
     private ThreadUiState CaptureThreadUiState(ThreadRecord thread)
     {
         var existing = _threadUiStates.GetValueOrDefault(thread.ThreadId);
         return new ThreadUiState(thread.IsPinned, thread.IsSettled,
             _archivedThreads.Contains(thread.ThreadId),
             _snoozes.TryGetValue(thread.ThreadId, out var until) ? until : null,
-            AutoSettleEnabled(thread), existing?.SortIndex, existing?.Branch, existing?.WorktreePath);
+            AutoSettleEnabled(thread), existing?.SortIndex, existing?.Branch, existing?.WorktreePath)
+        {
+            SettledAt = thread.IsSettled || _archivedThreads.Contains(thread.ThreadId)
+                ? existing?.SettledAt ?? DateTimeOffset.UtcNow : null
+        };
     }
 
     private void PersistThreadUiState(ThreadRecord thread)
@@ -528,9 +605,13 @@ public sealed partial class MainWindowViewModel
             ThreadStatus.Queued => "排队中",
             _ => thread.UpdatedRelative
         };
+        var project = GetOrAddProject(thread);
+        var groupName = project.CheckoutIdentity is null ? null : Projects.Where(item => !item.IsArchived && item.GroupKey == project.GroupKey)
+            .OrderByDescending(item => item.Configuration.Pinned).FirstOrDefault()?.Name;
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), IsRunning(thread))
         {
-            Project = GetOrAddProject(thread),
+            Project = project,
+            GroupName = groupName,
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = _unreadThreads.Contains(thread.ThreadId),
@@ -548,9 +629,13 @@ public sealed partial class MainWindowViewModel
 
     private ProjectOption AddProjectOption(string id, string name, string device, string location)
     {
-        var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)), location);
-        var project = new ProjectOption(id, name, device, location, icon);
+        var preferences = ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(id)));
+        var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)),
+            preferences.RemoteHost is { Length: > 0 } ? "" : location);
+        var project = new ProjectOption(id, name, device, location, icon, preferences);
         Projects.Add(project);
+        OnPropertyChanged(nameof(AvailableProjects));
+        _ = ReadProjectIdentityAsync(project);
         return project;
     }
 
@@ -563,9 +648,12 @@ public sealed partial class MainWindowViewModel
 
     private void SaveProjectIcon(ProjectOption project, ProjectIconAppearance? icon)
     {
-        // The shared project updates existing rows and open hover cards in place after the write succeeds.
-        PersistentEngine?.WriteSetting(ProjectIconAppearance.SettingKey(project.Id), icon?.Serialize() ?? "");
-        project.SetIcon(icon);
+        var members = Projects.Where(item => item.GroupKey == project.GroupKey).ToArray();
+        var value = icon?.Serialize() ?? "";
+        PersistentEngine?.WriteSettings(members.Select(item => (ProjectIconAppearance.SettingKey(item.Id), value)));
+        foreach (var member in members)
+            member.SetIcon(member == project || icon?.Kind != ProjectIconKind.File
+                ? icon : ProjectIconAppearance.Read(value, member.Location));
     }
 
     private void UpdateThreadRows()
@@ -576,6 +664,7 @@ public sealed partial class MainWindowViewModel
         // Delegated conversations stay available through the parent, including after they settle.
         foreach (var thread in Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
                      _delegations.FindByChild(thread.ThreadId) is null &&
+                     Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
                      (_projectFilter is null || thread.ProjectId == _projectFilter)).OrderByDescending(item => item.IsPinned))
         {
             var group = thread.IsSettled ? SettledThreads : !thread.IsPinned && IsRunning(thread) ? RunningThreads : RecentThreads;
@@ -661,7 +750,8 @@ public sealed partial class MainWindowViewModel
         if (Projects.Count == 0 && !IsStaticPreview)
             Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
         ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _previewThreadId)
-            ?? Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
+            ?? Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+                Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
         Settings.SelectedProject = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
         Settings.LanguageChanged += RefreshLanguage;
         UpdateThreadRows();

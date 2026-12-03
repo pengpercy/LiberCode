@@ -13,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
+using LiberCode.Helpers;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -25,12 +26,18 @@ public partial class WorkspaceSidebar : UserControl
     private static readonly DataFormat<string> SessionDrag = DataFormat.CreateStringApplicationFormat("libercode-session-id");
 
     private MainWindowViewModel? _searchWorkspace;
+    private int _selectionAnimation;
+    private Button? _selectionTarget;
+    private Rect? _selectionPosition;
+    private readonly TranslateTransform _selectionOffset = new();
 
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        SelectionHighlight.RenderTransform = _selectionOffset;
         DataContextChanged += (_, _) =>
         {
+            StopSelectionSlide();
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
             _searchWorkspace = Workspace;
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested += FocusThreadSearch;
@@ -127,7 +134,7 @@ public partial class WorkspaceSidebar : UserControl
         {
             Content = row, ContentTemplate = (IDataTemplate)Resources["ProjectHoverBadge"]!, Width = 12, Height = 12
         };
-        card.Children.Add(HoverMetadataRow(projectIcon, row.Thread.ProjectName));
+        card.Children.Add(HoverMetadataRow(projectIcon, row.ProjectLabel));
         card.Children.Add(HoverMetadataRow("MonitorIcon", row.Thread.DeviceLabel, width: 10, height: 9));
         if (row.Branch is { } branch)
             card.Children.Add(HoverMetadataRow("BranchIcon", branch, width: 9, height: 9));
@@ -265,8 +272,100 @@ public partial class WorkspaceSidebar : UserControl
 
     private void OpenThread(object? sender, RoutedEventArgs args)
     {
-        if (_dragging is null && sender is Button { DataContext: ThreadRow row })
-            Workspace?.SelectThreadCommand.Execute(row.Thread);
+        if (_dragging is not null || sender is not Button { DataContext: ThreadRow row } || Workspace is not { } workspace)
+            return;
+
+        var previous = workspace.ActiveThread?.ThreadId == row.Thread.ThreadId ? null : FindSessionRow(workspace.ActiveThread?.ThreadId);
+        var previousViewport = previous?.FindAncestorOfType<ScrollContentPresenter>();
+        var origin = _selectionPosition ?? SelectionBounds(previous);
+        var animate = !row.IsSelected && !row.IsBatchSelected && !DesktopWindowChrome.PrefersReducedMotion();
+        StopSelectionSlide();
+        var revision = _selectionAnimation;
+        workspace.SelectThreadCommand.Execute(row.Thread);
+        if (animate)
+            Dispatcher.UIThread.Post(() => SlideSelection(row.Thread.ThreadId, origin, previousViewport, revision),
+                DispatcherPriority.Loaded);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        StopSelectionSlide();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private Button? FindSessionRow(string? threadId) => threadId is null ? null
+        : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+            button.IsEffectivelyVisible && button.Classes.Contains("threadRow") &&
+            button.DataContext is ThreadRow row && row.Thread.ThreadId == threadId);
+
+    private Rect? SelectionBounds(Visual? visual) => visual?.TranslatePoint(default, SelectionLayer) is { } position
+        ? new Rect(position, visual.Bounds.Size) : null;
+
+    private void SlideSelection(string threadId, Rect? origin, ScrollContentPresenter? previousViewport, int revision)
+    {
+        if (revision != _selectionAnimation || Workspace?.ActiveThread?.ThreadId != threadId ||
+            FindSessionRow(threadId) is not { } target || TopLevel.GetTopLevel(this) is not { } root ||
+            target.FindAncestorOfType<ScrollContentPresenter>() is not { } viewport ||
+            SelectionBounds(target) is not { } destination || SelectionBounds(viewport) is not { } clip ||
+            !clip.Intersects(destination))
+            return;
+
+        var start = origin is { } from && previousViewport == viewport && clip.Intersects(from)
+            ? from : destination.Translate(new Vector(0, origin?.Y > destination.Y ? 12 : -12));
+        var fadeIn = previousViewport != viewport || origin is null || !clip.Intersects(start);
+        _selectionTarget = target;
+        SelectionLayer.Clip = new RectangleGeometry(clip);
+        Canvas.SetLeft(SelectionHighlight, destination.X);
+        Canvas.SetTop(SelectionHighlight, destination.Y);
+        SelectionLayer.IsVisible = true;
+        target.Classes.Set("selectionSlideTarget", true);
+        TimeSpan? firstFrame = null;
+        PositionHighlight(start, destination, fadeIn ? 0 : 1);
+        root.RequestAnimationFrame(Advance);
+
+        void Advance(TimeSpan frameTime)
+        {
+            if (revision != _selectionAnimation) return;
+            if (Workspace?.ActiveThread?.ThreadId != threadId || !target.IsEffectivelyVisible ||
+                SelectionBounds(target) != destination || SelectionBounds(viewport) != clip)
+            {
+                StopSelectionSlide();
+                return;
+            }
+            firstFrame ??= frameTime;
+            var fraction = (frameTime - firstFrame.Value).TotalMilliseconds / 225;
+            if (fraction >= 1)
+            {
+                StopSelectionSlide();
+                return;
+            }
+
+            var progress = 1 - Math.Pow(1 - fraction, 3);
+            double Interpolate(double a, double b) => a + (b - a) * progress;
+            PositionHighlight(new Rect(Interpolate(start.X, destination.X), Interpolate(start.Y, destination.Y),
+                Interpolate(start.Width, destination.Width), Interpolate(start.Height, destination.Height)),
+                destination, fadeIn ? progress : 1);
+            root.RequestAnimationFrame(Advance);
+        }
+    }
+
+    private void PositionHighlight(Rect rect, Rect destination, double opacity)
+    {
+        _selectionPosition = rect;
+        _selectionOffset.X = rect.X - destination.X;
+        _selectionOffset.Y = rect.Y - destination.Y;
+        SelectionHighlight.Width = rect.Width;
+        SelectionHighlight.Height = rect.Height;
+        SelectionHighlight.Opacity = opacity;
+    }
+
+    private void StopSelectionSlide()
+    {
+        _selectionAnimation++;
+        _selectionTarget?.Classes.Set("selectionSlideTarget", false);
+        _selectionTarget = null;
+        _selectionPosition = null;
+        SelectionLayer.IsVisible = false;
     }
 
     private void UndoSettle(object? sender, RoutedEventArgs args)

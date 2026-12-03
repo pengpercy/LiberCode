@@ -1,13 +1,14 @@
-using System.Diagnostics;
+using LiberCode.Core.Projects;
 using System.Text;
 
 namespace LiberCode.Core.Git;
 
 public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null);
 
-public sealed class WorktreeManager
+public sealed class WorktreeManager(ProjectMachine? machine = null)
 {
-    private readonly GitWorkspaceService _git = new();
+    private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
+    private readonly GitWorkspaceService _git = new(machine);
 
     public Task<IReadOnlyList<GitWorktreeEntry>> ListAsync(string repoRoot, CancellationToken ct = default) =>
         _git.ListWorktreesAsync(repoRoot, ct);
@@ -17,32 +18,156 @@ public sealed class WorktreeManager
         string branchName,
         string? baseRef = null,
         string? worktreesRoot = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string submodules = "none",
+        string? sparsePatternsPath = null,
+        string? destination = null,
+        bool existingBranch = false)
     {
+        var git = await RunGitAsync(repoRoot, ["rev-parse", "--show-toplevel", "--show-prefix"], ct);
+        var location = git.StdOut.Split('\n');
+        if (git.ExitCode != 0 || location.Length < 2) return new(false, repoRoot, branchName, git.StdErr.Trim());
+        var gitRoot = location[0].TrimEnd('\r');
+        var relativeProject = location[1].TrimEnd('\r');
         var safeBranch = SanitizeBranchSegment(branchName);
-        var root = worktreesRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".libercode",
-            "worktrees");
-        Directory.CreateDirectory(root);
+        var root = worktreesRoot ?? _machine.Resolve(".libercode/worktrees", await _machine.HomeAsync(ct));
+        await _machine.MakeDirectoryAsync(root, ct);
 
-        var targetPath = Path.Combine(root, $"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}");
-        var args = new List<string> { "worktree", "add", "-b", safeBranch, targetPath };
+        var targetPath = destination ?? _machine.Resolve($"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}", root);
+        if (existingBranch)
+            baseRef = safeBranch;
+        string? patterns = null;
+        if (sparsePatternsPath is not null)
+        {
+            if (Path.IsPathRooted(sparsePatternsPath) || sparsePatternsPath.Replace('\\', '/').Split('/').Contains(".."))
+                return new(false, targetPath, safeBranch, "The sparse checkout patterns path must be repository-relative.");
+            var patternFile = await RunGitAsync(gitRoot, ["show", $"{baseRef ?? "HEAD"}:{sparsePatternsPath}"], ct);
+            if (patternFile.ExitCode != 0)
+                return new(false, targetPath, safeBranch, patternFile.StdErr.Trim());
+            patterns = patternFile.StdOut;
+        }
+        var args = new List<string> { "worktree", "add" };
+        if (patterns is not null) args.Add("--no-checkout");
+        if (existingBranch)
+        {
+            var registered = await _git.ListWorktreesAsync(gitRoot, ct);
+            foreach (var entry in registered.Where(entry => entry.Branch == safeBranch))
+                if (!_machine.SamePath(entry.Path, targetPath) || await _machine.DirectoryExistsAsync(entry.Path, ct))
+                    return new(false, targetPath, safeBranch, $"Branch {safeBranch} is already checked out.");
+            if (registered.Any(entry => _machine.SamePath(entry.Path, targetPath) && entry.Branch == safeBranch))
+                args.Add("--force");
+        }
+        else
+            args.AddRange(["-b", safeBranch]);
+        args.Add("--");
+        args.Add(targetPath);
         if (!string.IsNullOrWhiteSpace(baseRef))
             args.Add(baseRef);
 
-        var (code, _, stderr) = await RunGitAsync(repoRoot, args, ct);
+        var (code, _, stderr) = await RunGitAsync(gitRoot, args, ct);
         if (code != 0)
-            return new WorktreeCreationResult(false, targetPath, safeBranch, stderr.Trim());
+        {
+            if (await _machine.DirectoryExistsAsync(targetPath, ct) && (await _git.ListWorktreesAsync(gitRoot, ct))
+                    .Any(entry => _machine.SamePath(entry.Path, targetPath) && entry.Branch == safeBranch))
+                await RollBackAsync();
+            return new(false, targetPath, safeBranch, stderr.Trim());
+        }
 
-        return new WorktreeCreationResult(true, targetPath, safeBranch);
+        var ready = false;
+        try
+        {
+            if (patterns is not null)
+            {
+                var sparse = await RunGitAsync(targetPath, ["sparse-checkout", "set", "--no-cone", "--stdin"], ct, patterns);
+                if (sparse.ExitCode == 0)
+                    sparse = await RunGitAsync(targetPath, ["reset", "--hard", "HEAD"], ct);
+                if (sparse.ExitCode != 0)
+                    return new(false, targetPath, safeBranch, sparse.StdErr.Trim());
+            }
+            if (submodules != "none" && (await _machine.EntryAsync(_machine.Resolve(".gitmodules", targetPath), ct)).IsFile)
+            {
+                var submoduleArgs = submodules == "recursive"
+                    ? new[] { "submodule", "update", "--init", "--recursive" }
+                    : new[] { "submodule", "update", "--init" };
+                var update = await RunGitAsync(targetPath, submoduleArgs, ct);
+                if (update.ExitCode != 0)
+                    return new(false, targetPath, safeBranch, update.StdErr.Trim());
+            }
+            var projectPath = _machine.Resolve(relativeProject, targetPath);
+            if (!await _machine.DirectoryExistsAsync(projectPath, ct))
+                return new(false, projectPath, safeBranch, "The selected branch does not contain the project folder.");
+            ready = true;
+            return new(true, projectPath, safeBranch);
+        }
+        finally
+        {
+            if (!ready) await RollBackAsync();
+        }
+
+        async Task RollBackAsync()
+        {
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try
+            {
+                if (await RemoveWorktreeAsync(gitRoot, targetPath, force: true, cleanup.Token) && !existingBranch)
+                    await DeleteBranchAsync(gitRoot, safeBranch, cleanup.Token);
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    internal static bool PathsMatch(string first, string second)
+    {
+        static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        first = Normalize(first);
+        second = Normalize(second);
+        if (OperatingSystem.IsMacOS())
+        {
+            if (first.StartsWith("/var/", StringComparison.Ordinal) || first.StartsWith("/tmp/", StringComparison.Ordinal)) first = "/private" + first;
+            if (second.StartsWith("/var/", StringComparison.Ordinal) || second.StartsWith("/tmp/", StringComparison.Ordinal)) second = "/private" + second;
+        }
+        return string.Equals(first, second, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    public Task<(int ExitCode, string StdOut, string StdErr)> DeleteBranchAsync(string repoRoot, string branch, CancellationToken ct) =>
+        RunGitAsync(repoRoot, ["branch", "-D", "--", branch], ct);
+
+    public async Task<string?> ResolveCommitAsync(string repoRoot, string reference, CancellationToken ct)
+    {
+        var result = await RunGitAsync(repoRoot, ["rev-parse", "--verify", "--end-of-options", reference + "^{commit}"], ct);
+        return result.ExitCode == 0 ? result.StdOut.Trim() : null;
+    }
+
+    public async Task<bool> IsAncestorAsync(string repository, string commit, string descendant, CancellationToken ct)
+    {
+        var result = await RunGitAsync(repository, ["merge-base", "--is-ancestor", commit, descendant], ct);
+        return result.ExitCode == 0;
+    }
+
+    public async Task<string?> CleanupBlockerAsync(string checkout, string branch, string baseCommit, string? defaultCommit,
+        IReadOnlyList<string> nestedCheckouts, CancellationToken ct,
+        Func<string, CancellationToken, Task<bool>>? merged = null)
+    {
+        var current = await RunGitAsync(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct);
+        if (current.ExitCode != 0 || current.StdOut.Trim() != branch) return $"Unexpected branch in {checkout}.";
+        var status = await RunGitAsync(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none",
+            "--", ".", ..nestedCheckouts.Select(path => ":(exclude,literal)" + path)], ct);
+        if (status.ExitCode != 0 || status.StdOut.Length != 0) return $"The worktree contains local changes: {checkout}";
+        if (await IsAncestorAsync(checkout, "HEAD", baseCommit, ct) ||
+            defaultCommit is not null && defaultCommit != baseCommit && await IsAncestorAsync(checkout, "HEAD", defaultCommit, ct))
+            return null;
+        var pushed = await RunGitAsync(checkout, ["for-each-ref", "--contains=HEAD", "--format=%(refname)", "refs/remotes"], ct);
+        if (pushed.ExitCode == 0 && pushed.StdOut.Length > 0) return null;
+        if (merged is not null && await ResolveCommitAsync(checkout, "HEAD", ct) is { } head && await merged(head, ct))
+            return null;
+        return $"The worktree contains unpushed commits: {checkout}";
     }
 
     public async Task<bool> RemoveWorktreeAsync(string repoRoot, string worktreePath, bool force = true, CancellationToken ct = default)
     {
         var args = force
-            ? new[] { "worktree", "remove", "--force", worktreePath }
-            : new[] { "worktree", "remove", worktreePath };
+            ? new[] { "worktree", "remove", "--force", "--", worktreePath }
+            : new[] { "worktree", "remove", "--", worktreePath };
         var (code, _, _) = await RunGitAsync(repoRoot, args, ct);
         return code == 0;
     }
@@ -60,40 +185,7 @@ public sealed class WorktreeManager
         return sb.Length > 0 ? sb.ToString().Trim('/') : $"wt-{DateTime.UtcNow:yyyyMMddHHmmss}";
     }
 
-    private static async Task<(int ExitCode, string StdOut, string StdErr)> RunGitAsync(
-        string workingDirectory,
-        IReadOnlyList<string> args,
-        CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        using var process = Process.Start(psi);
-        if (process is null)
-            return (-1, string.Empty, "Failed to start git process.");
-
-        using var stop = ct.Register(() =>
-        {
-            try
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-        });
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
-        var stderrTask = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
-        return (process.ExitCode, await stdoutTask, await stderrTask);
-    }
+    private Task<(int ExitCode, string StdOut, string StdErr)> RunGitAsync(
+        string workingDirectory, IReadOnlyList<string> args, CancellationToken ct, string? standardInput = null) =>
+        _machine.RunAsync(workingDirectory, "git", args, ct, standardInput);
 }

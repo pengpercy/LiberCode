@@ -1,0 +1,165 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using LiberCode.Contracts;
+using LiberCode.Core.Projects;
+using LiberCode.Core.Orchestration;
+using LiberCode.Providers;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private async Task<(IReadOnlyList<ImportedProjectChoice> Projects, string? Error)> ScanProjectSessionsAsync(
+        ProviderDevice device, CancellationToken cancellation)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _hostLifetime.Token);
+        var token = lifetime.Token;
+        var providers = Providers.Where(provider => ProviderSetup.SupportsSessionImport(provider.Driver) &&
+            (provider.Configuration?.RemoteHost ?? "") == device.Host).ToArray();
+        var results = await Task.WhenAll(providers.Select(provider => Task.Run(async () =>
+        {
+            try { return (Sessions: await _providerSetup.ScanNativeSessionsAsync(provider, token), Error: (string?)null); }
+            catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or
+                UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
+            {
+                return (Sessions: (IReadOnlyList<NativeSessionCandidate>)[], Error: $"{provider.DisplayName}: {ex.Message}");
+            }
+        }, token)));
+        var local = device.Host.Length == 0;
+        var projects = results.SelectMany(item => item.Sessions)
+            .GroupBy(item => ImportProjectPath(item.Folder, local), local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal)
+            .OrderByDescending(group => group.Max(item => item.UpdatedAt))
+            .Select(group => new ImportedProjectChoice(group.Key, group.OrderByDescending(item => item.UpdatedAt).ToArray())).ToArray();
+        var errors = results.Select(result => result.Error).OfType<string>().ToArray();
+        return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
+    }
+
+    private async Task<string> ImportProjectSessionsAsync(ProviderDevice device, IReadOnlyList<ImportedProjectChoice> selected,
+        bool includeSessions, CancellationToken cancellation)
+    {
+        if (PersistentEngine is not { } store) throw new InvalidOperationException(UiText.T("项目导入需要本地数据库。"));
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _hostLifetime.Token);
+        var token = lifetime.Token;
+        var newProjects = 0;
+        var newThreads = 0;
+        var failures = 0;
+        var local = device.Host.Length == 0;
+        var comparer = local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal;
+        foreach (var candidate in selected)
+        {
+            token.ThrowIfCancellationRequested();
+            var location = candidate.Location;
+            var project = Projects.FirstOrDefault(item => (item.Configuration.RemoteHost ?? "") == device.Host &&
+                item.Location.Length > 0 && comparer.Equals(ImportProjectPath(item.Location, local), location));
+            var id = project?.Id ?? ImportKey("project", device.Host, local && OperatingSystem.IsWindows() ? location.ToUpperInvariant() : location);
+            var name = project?.Name ?? candidate.Label;
+            var configuration = project?.Configuration ?? new ProjectConfiguration { RemoteHost = local ? null : device.Host };
+            var threads = new List<ThreadRecord>();
+            if (includeSessions)
+                foreach (var session in candidate.Sessions)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if ((session.Provider.Configuration?.RemoteHost ?? "") != device.Host ||
+                        !comparer.Equals(ImportProjectPath(session.Folder, local), location)) continue;
+                    var threadId = ImportKey("import", device.Host, session.Provider.InstanceId, session.Id);
+                    if (store.GetThread(threadId) is not null) continue;
+                    try
+                    {
+                        var history = await _providerSetup.ReadNativeSessionAsync(session, token);
+                        threads.Add(BuildImportedThread(history, threadId, id, name, device.Label));
+                    }
+                    catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or
+                        UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException)
+                    {
+                        System.Diagnostics.Trace.TraceInformation("Native conversation import skipped: {0}", ex.Message);
+                        failures++;
+                    }
+                }
+
+            token.ThrowIfCancellationRequested();
+            newThreads += store.ImportProjectHistory(id, location, configuration, threads);
+            if (project is null)
+            {
+                AddProjectOption(id, name, device.Label, location);
+                newProjects++;
+            }
+            foreach (var thread in threads)
+                if (Threads.All(item => item.ThreadId != thread.ThreadId))
+                    Threads.Add(thread);
+            UpdateThreadRows();
+        }
+
+        return string.Format(UiText.T("已导入 {0} 个项目、{1} 个会话。读取失败 {2} 个。"), newProjects, newThreads, failures);
+    }
+
+    private ThreadRecord BuildImportedThread(NativeSessionHistory history, string id, string projectId, string projectName, string device)
+    {
+        var candidate = history.Candidate;
+        var provider = candidate.Provider;
+        var model = provider.Models.FirstOrDefault(item => item.Id == history.Model) ?? provider.Models.FirstOrDefault();
+        var selection = new ModelSelection(provider.InstanceId, provider.Driver, model?.Id ?? history.Model, model?.DefaultEffort ?? "");
+        var turns = new List<ChatTurnRecord>();
+        NativeSessionMessage? prompt = null;
+        var answer = new StringBuilder();
+        void CompleteTurn()
+        {
+            if (prompt is null) return;
+            turns.Add(new(ImportKey("turn", id, turns.Count.ToString(CultureInfo.InvariantCulture)), prompt.Content, answer.ToString(),
+                provider.DisplayName, model?.Label ?? history.Model, "", prompt.CreatedAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture), [], [],
+                Execution: new(selection, null, null, Started: false)));
+            answer.Clear();
+        }
+
+        foreach (var message in history.Messages)
+        {
+            if (message.Role == "user")
+            {
+                CompleteTurn();
+                prompt = message;
+            }
+            else if (prompt is not null)
+            {
+                if (answer.Length > 0) answer.Append("\n\n");
+                answer.Append(message.Content);
+            }
+        }
+        CompleteTurn();
+        return new ThreadRecord(id, projectId, projectName, projectName[..Math.Min(2, projectName.Length)].ToUpperInvariant(),
+            candidate.Title, device, ThreadStatus.Completed, "", selection, DefaultRuntimeMode, InteractionMode.Default,
+            false, false, [provider.Driver], turns)
+        {
+            LastActivityAt = candidate.UpdatedAt,
+            ImportedConversation = new(provider.InstanceId, candidate.Id, candidate.Folder,
+                provider.Configuration?.RemoteHost ?? "", provider.Configuration?.HomePath ?? "", turns[^1].TurnId)
+        };
+    }
+
+    private static ProviderInstanceInfo ProjectProvider(ProviderInstanceInfo provider, ProjectOption? project, string? directory = null)
+    {
+        if (project is not { Configuration.RemoteHost: { Length: > 0 } host }) return provider;
+        if (provider.Configuration is not { } configuration || configuration.RemoteHost != host)
+            throw new InvalidOperationException(UiText.T("请选择项目所在 SSH 设备上的提供方。"));
+        return provider with { Configuration = configuration with { RemoteWorkingDirectory = directory ?? project.Location } };
+    }
+
+    private static ProviderSessionCheckpoint? ImportedCheckpoint(ThreadRecord thread, IReadOnlyList<ChatTurnRecord> history,
+        ProviderInstanceInfo provider, ProviderLaunch launch, string directory, string scope)
+    {
+        if (thread.ImportedConversation is not { } imported || history.LastOrDefault()?.TurnId != imported.LastImportedTurn ||
+            imported.InstanceId != provider.InstanceId || imported.Host != (launch.Remote?.Host ?? "") ||
+            imported.ConfiguredHome != (provider.Configuration?.HomePath ?? "") ||
+            imported.SessionId.Length is 0 or > 160 || imported.SessionId.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')))
+            return null;
+        var runFolder = ImportProjectPath(launch.Remote?.Directory ?? directory, launch.Remote is null);
+        var importedFolder = ImportProjectPath(imported.Folder, launch.Remote is null);
+        return (launch.Remote is null ? ProjectWorkspace.PathComparer : StringComparer.Ordinal).Equals(runFolder, importedFolder)
+            ? new(scope, imported.SessionId, imported.LastImportedTurn) : null;
+    }
+
+    private static string ImportProjectPath(string path, bool local) =>
+        local ? NormalizeProjectDirectory(path) ?? path : path == "/" ? path : path.TrimEnd('/');
+
+    private static string ImportKey(string prefix, params string[] values) =>
+        prefix + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\0', values))));
+}

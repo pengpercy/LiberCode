@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:LiberCode.Controls" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LiberCode.Views.SettingsWindow" x:DataType="vm:SettingsViewModel"
         x:Name="SettingsRoot" Title="{Binding Breadcrumb}" Width="900" Height="760" MinWidth="710" MinHeight="480" WindowStartupLocation="CenterOwner"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="34"
@@ -381,9 +381,11 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
-                                <Border Classes="setCard" IsVisible="{Binding IsProjectSection}" Margin="0,21,0,0" Padding="16,0">
+                                <StackPanel IsVisible="{Binding IsProjectSection}" Margin="0,21,0,16">
                                     <StackPanel DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="48">
+                                      <Border Classes="setCard" Padding="16,0">
+                                        <StackPanel>
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" MinHeight="48">
                                             <TextBlock Text="{local:UiString '项目'}" FontSize="13" VerticalAlignment="Center" />
                                             <ComboBox Grid.Column="1" Classes="compact" Width="200" Height="31" VerticalAlignment="Center"
                                                       ItemsSource="{Binding ProjectOptions}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
@@ -397,8 +399,16 @@
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
+                                            <Button Grid.Column="2" Classes="soft" VerticalAlignment="Center"
+                                                    Content="{local:UiString '全局'}" Command="{Binding SelectGlobalProjectSettingsCommand}" />
                                         </Grid>
-                                        <Border Classes="settingRow">
+                                        <Grid ColumnDefinitions="*,200,Auto" ColumnSpacing="6" MinHeight="44" IsVisible="{Binding HasSelectedProject}">
+                                            <TextBlock Text="{local:UiString '项目名称'}" />
+                                            <TextBox Grid.Column="1" Classes="compact" Text="{Binding ProjectNameInput}" VerticalAlignment="Center"
+                                                     AutomationProperties.Name="{local:UiString '项目名称'}" />
+                                            <Button Grid.Column="2" Classes="soft" Content="{local:UiString '保存'}" Command="{Binding RenameProjectCommand}" />
+                                        </Grid>
+                                        <Border Classes="settingRow" IsVisible="{Binding HasSelectedProject}">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="62">
                                                 <StackPanel VerticalAlignment="Center" Margin="0,8" Spacing="3">
                                                     <TextBlock Text="{local:UiString '项目图标'}" FontSize="13" FontWeight="Medium" />
@@ -410,7 +420,7 @@
                                                             IsEnabled="{Binding HasSelectedProject}" AutomationProperties.Name="{local:UiString '选择项目图标'}"
                                                             Content="{local:UiString '选择图标'}" />
                                                     <Button Classes="soft" Height="30" Padding="9,0" Click="ChooseProjectIconFile"
-                                                            IsEnabled="{Binding HasSelectedProject}" AutomationProperties.Name="{local:UiString '选择项目图标文件'}"
+                                                            IsEnabled="{Binding HasLocalSelectedProject}" AutomationProperties.Name="{local:UiString '选择项目图标文件'}"
                                                             Content="{local:UiString '选择文件'}" />
                                                     <Button Classes="ghost tool" Width="28" Height="30" Click="ResetProjectIcon"
                                                             IsVisible="{Binding SelectedProject.HasCustomIcon}"
@@ -423,8 +433,11 @@
                                         </Border>
                                         <TextBlock Text="{Binding ProjectIconFeedback}" IsVisible="{Binding !!ProjectIconFeedback}"
                                                    Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12" />
+                                        </StackPanel>
+                                      </Border>
+                                      <views:ProjectSettingsView />
                                     </StackPanel>
-                                </Border>
+                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}" Margin="{Binding CardsMargin}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
                                         <StackPanel Spacing="6" Margin="0,0,0,12">

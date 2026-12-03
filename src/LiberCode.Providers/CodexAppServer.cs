@@ -154,6 +154,8 @@ public sealed partial class CodexCliDriver
             "danger-full-access" => "{\"type\":\"dangerFullAccess\"}",
             _ => "{\"type\":\"workspaceWrite\",\"networkAccess\":false}"
         };
+        if (sandbox == "workspace-write" && request.AdditionalWorkingDirectories is { Count: > 0 } extra)
+            policy = policy[..^1] + ",\"writableRoots\":[" + string.Join(',', extra.Select(Quote)) + "]}";
         var approval = plan ? "never" : mode == RuntimeMode.ApprovalRequired ? "untrusted" : "on-request";
         // Codex validates these overrides against managed requirements. Surface its rejection if they are forbidden.
         return new(sandbox, policy, ",\"approvalPolicy\":" + Quote(approval) + ",\"approvalsReviewer\":\"user\"");

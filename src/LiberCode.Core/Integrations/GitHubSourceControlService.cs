@@ -1,5 +1,4 @@
-using System.Diagnostics;
-using System.Text;
+using LiberCode.Core.Projects;
 using System.Text.Json;
 
 namespace LiberCode.Core.Integrations;
@@ -10,8 +9,9 @@ public sealed record IssueSummary(int Number, string Title, string State, string
 /// <summary>
 /// Zero-reflection GitHub CLI (gh) integration for Pull Requests & Issues.
 /// </summary>
-public sealed class GitHubSourceControlService
+public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
 {
+    private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
     public async Task<IReadOnlyList<PullRequestSummary>> ListOpenPullRequestsAsync(string workingDirectory, CancellationToken ct = default)
         => (await GetOpenPullRequestsAsync(workingDirectory, ct)).Items;
 
@@ -75,42 +75,127 @@ public sealed class GitHubSourceControlService
         return list;
     }
 
-    private static async Task<(string StdOut, string? Error)> RunGhAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct)
+    public async Task<bool> HasMergedHeadAsync(string directory, string branch, string head, CancellationToken token)
     {
-        var psi = new ProcessStartInfo("gh")
-        {
-            WorkingDirectory = cwd,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8
-        };
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
+        if (head.Length is not (40 or 64) || !head.All(char.IsAsciiHexDigit)) return false;
+        var remotes = await _machine.RunAsync(directory, "git", ["remote"], token);
+        if (remotes.ExitCode != 0) return false;
+        var names = remotes.StdOut.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var primary = names.Contains("origin", StringComparer.Ordinal) ? "origin" : names.FirstOrDefault();
+        if (primary is null || await RemoteRepositoryAsync(directory, primary, false, token) is not { } project) return false;
 
-        psi.Environment["GH_PROMPT_DISABLED"] = "1";
+        var settings = await _machine.RunAsync(directory, "git",
+            ["config", "--get-regexp", @"^(branch\..*\.(remote|pushremote)|remote\.pushdefault)$"], token);
+        if (settings.ExitCode is not (0 or 1)) return false;
+        string? Config(string key) => settings.StdOut.Split('\n', StringSplitOptions.TrimEntries)
+            .LastOrDefault(line => line.StartsWith(key + " ", StringComparison.Ordinal))?[(key.Length + 1)..].TrimStart();
+        var pushRemote = Config($"branch.{branch}.pushremote") ?? Config("remote.pushdefault") ??
+            Config($"branch.{branch}.remote") ?? primary;
+        if (!names.Contains(pushRemote, StringComparer.Ordinal) ||
+            await RemoteRepositoryAsync(directory, pushRemote, true, token) is not { } source ||
+            !string.Equals(project.Host, source.Host, StringComparison.OrdinalIgnoreCase)) return false;
+
+        var sourceInfo = await ReadRepositoryAsync(directory, source.Host, source.Name, token);
+        if (sourceInfo is null) return false;
+        var targets = new[] { project.Name, sourceInfo.Name, sourceInfo.Parent };
+        foreach (var target in targets.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var repository = string.Equals(target, sourceInfo.Name, StringComparison.OrdinalIgnoreCase)
+                ? sourceInfo : await ReadRepositoryAsync(directory, source.Host, target, token);
+            if (repository is null || repository.DefaultBranch == branch) continue;
+            var (prs, error) = await RunGhAsync(directory, ["pr", "list", "--repo", $"{source.Host}/{repository.Name}",
+                "--state", "merged", "--head", branch, "--base", repository.DefaultBranch, "--limit", "100", "--json",
+                "state,headRefName,headRefOid,baseRefName,headRepository,headRepositoryOwner"], token);
+            try
+            {
+                if (error is null && MatchMergedHead(prs, sourceInfo.Name, repository.DefaultBranch, branch, head)) return true;
+            }
+            catch (JsonException) { }
+        }
+        return false;
+    }
+
+    private async Task<(string Host, string Name)?> RemoteRepositoryAsync(string directory, string remote, bool push,
+        CancellationToken token)
+    {
+        var args = push ? new[] { "remote", "get-url", "--push", "--", remote } : ["remote", "get-url", "--", remote];
+        var result = await _machine.RunAsync(directory, "git", args, token);
+        if (result.ExitCode != 0) return null;
+        var url = result.StdOut.Trim();
+        // Normalize Git's SCP syntax before passing the repository to gh.
+        var colon = url.IndexOf(':');
+        if (colon > 0 && !url.Contains("://", StringComparison.Ordinal))
+            url = $"ssh://{url[..colon]}/{url[(colon + 1)..]}";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "ssh" or "git"))
+            return null;
+        var name = uri.AbsolutePath.Trim('/');
+        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        return uri.Host.Length > 0 && IsRepositoryName(name) ? (uri.Host, name) : null;
+    }
+
+    private sealed record RepositoryInfo(string Name, string DefaultBranch, string? Parent);
+
+    private async Task<RepositoryInfo?> ReadRepositoryAsync(string directory, string host, string name, CancellationToken token)
+    {
+        var (json, error) = await RunGhAsync(directory, ["repo", "view", $"{host}/{name}",
+            "--json", "nameWithOwner,defaultBranchRef,parent"], token);
+        if (error is not null) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var repo = doc.RootElement;
+            if (Value(repo, "nameWithOwner") is not { } full || !IsRepositoryName(full) ||
+                Value(Property(repo, "defaultBranchRef"), "name") is not { Length: > 0 } branch) return null;
+            var parent = Property(repo, "parent");
+            var parentName = $"{Value(Property(parent, "owner"), "login")}/{Value(parent, "name")}";
+            return new(full, branch, IsRepositoryName(parentName) ? parentName : null);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static bool IsRepositoryName(string name)
+    {
+        var parts = name.Split('/');
+        return parts.Length == 2 && parts.All(part => part.Length > 0 && part is not ("." or "..") &&
+            part.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.'));
+    }
+
+    internal static bool MatchMergedHead(string json, string repo, string baseBranch, string branch, string head)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
+        return doc.RootElement.EnumerateArray().Any(pr =>
+        {
+            var source = Property(pr, "headRepository");
+            var owner = Value(Property(pr, "headRepositoryOwner"), "login");
+            var name = Value(source, "name");
+            var full = Value(source, "nameWithOwner") ?? (owner is null || name is null ? null : $"{owner}/{name}");
+            return Value(pr, "state") == "MERGED" && Value(pr, "baseRefName") == baseBranch &&
+                Value(pr, "headRefName") == branch && string.Equals(Value(pr, "headRefOid"), head, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(full, repo, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    private static JsonElement Property(JsonElement element, string key) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(key, out var value) ? value : default;
+
+    private static string? Value(JsonElement element, string key) =>
+        Property(element, key) is { ValueKind: JsonValueKind.String } item ? item.GetString() : null;
+
+    private async Task<(string StdOut, string? Error)> RunGhAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            using var process = Process.Start(psi);
-            if (process is null) return ("", "无法启动 GitHub CLI (gh)。");
-            try
-            {
-                var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-                await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token));
-                var error = (await stderr).Trim();
-                return process.ExitCode == 0 ? (await stdout, null)
-                    : ("", error.Length == 0 ? "无法读取 GitHub 仓库数据。" : error);
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
-                ct.ThrowIfCancellationRequested();
-                return ("", "GitHub CLI 请求超时。");
-            }
+            var result = await _machine.RunAsync(cwd, "gh", args, timeout.Token,
+                environment: new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" });
+            return result.ExitCode == 0 ? (result.StdOut, null)
+                : ("", result.StdErr.Trim() is { Length: > 0 } error ? error : "无法读取 GitHub 仓库数据。");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return ("", "GitHub CLI 请求超时。");
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
