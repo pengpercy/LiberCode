@@ -44,12 +44,12 @@ public sealed class ProjectBadge : Decorator
     {
         Child = Appearance switch
         {
-            { Kind: ProjectIconKind.Symbol } icon => new SymbolIcon
+            { Kind: ProjectIconKind.Symbol } icon when icon.Value.EndsWith("Icon", StringComparison.Ordinal) => new SymbolIcon
             {
                 IconKey = icon.Value, Stroke = IconBrush(), StrokeThickness = 1.5,
                 StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round
             },
-            { Kind: ProjectIconKind.Image, Image: { } bitmap } => new Image { Source = bitmap, Stretch = Stretch.Uniform },
+            { Image: { } bitmap } => new Image { Source = bitmap, Stretch = Stretch.Uniform },
             _ => null
         };
         InvalidateVisual();
@@ -57,11 +57,28 @@ public sealed class ProjectBadge : Decorator
 
     public override void Render(DrawingContext context)
     {
-        if (Appearance is not { Kind: ProjectIconKind.Monogram or ProjectIconKind.Emoji } icon ||
-            Bounds.Width <= 0 || Bounds.Height <= 0)
+        if (Appearance is not { } icon || Bounds.Width <= 0 || Bounds.Height <= 0)
             return;
 
         var size = Math.Min(Bounds.Width, Bounds.Height);
+        if (icon.Kind == ProjectIconKind.Symbol && Child is null)
+        {
+            var (stroke, fill) = ProjectLucideIcons.Get(icon.Value);
+            var scale = size / 24;
+            using (context.PushTransform(new Matrix(scale, 0, 0, scale, (Bounds.Width - size) / 2, (Bounds.Height - size) / 2)))
+            {
+                var symbolBrush = IconBrush();
+                var pen = new Pen(symbolBrush, 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                if (stroke is not null)
+                    context.DrawGeometry(null, pen, stroke);
+                if (fill is not null)
+                    context.DrawGeometry(symbolBrush, pen, fill);
+            }
+            return;
+        }
+        if (icon.Kind is not (ProjectIconKind.Monogram or ProjectIconKind.Emoji))
+            return;
+
         var isMonogram = icon.Kind == ProjectIconKind.Monogram;
         var brush = IconBrush();
         if (isMonogram)

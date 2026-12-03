@@ -1,0 +1,245 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Avalonia.Media.Imaging;
+using SkiaSharp;
+using Svg;
+using Svg.Model;
+using Svg.Skia;
+
+namespace LiberCode.ViewModels;
+
+internal static partial class ProjectFavicon
+{
+    internal static readonly string[] Extensions =
+        [".avif", ".bmp", ".gif", ".ico", ".heic", ".heif", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp", ".icns"];
+
+    private static readonly string[] Candidates =
+    [
+        "favicon.svg", "favicon.ico", "favicon.png", "public/favicon.svg", "public/favicon.ico", "public/favicon.png",
+        "app/favicon.ico", "app/favicon.png", "app/icon.svg", "app/icon.png", "app/icon.ico", "src/favicon.ico", "src/favicon.svg",
+        "src/app/favicon.ico", "src/app/icon.svg", "src/app/icon.png", "assets/icon.svg", "assets/icon.png", "assets/logo.svg",
+        "assets/logo.png", ".idea/icon.svg", "Resources/AppIcon.icns", "AppIcon.icns"
+    ];
+
+    private static readonly string[] IconSources =
+        ["index.html", "public/index.html", "app/routes/__root.tsx", "src/routes/__root.tsx", "app/root.tsx", "src/root.tsx", "src/index.html"];
+
+    internal static bool IsImagePath(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    internal static string? WorkspaceImagePath(string root, string relativePath)
+    {
+        if (!Path.IsPathFullyQualified(root) || Path.IsPathRooted(relativePath))
+            return null;
+        try
+        {
+            var candidate = Path.GetFullPath(relativePath, root);
+            var relative = Path.GetRelativePath(root, candidate);
+            return relative == ".." || relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
+                Path.IsPathRooted(relative) ? null : candidate;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    internal static ProjectIconAppearance? ReadFile(string root, string path)
+    {
+        var fullPath = Path.IsPathFullyQualified(path) ? path : WorkspaceImagePath(root, path);
+        return fullPath is not null && TryLoad(fullPath) is { } bitmap
+            ? new(ProjectIconKind.File, path) { Image = bitmap }
+            : null;
+    }
+
+    internal static ProjectIconAppearance? FindAutomatic(string root)
+    {
+        if (!Directory.Exists(root) || !Path.IsPathFullyQualified(root))
+            return null;
+        foreach (var candidate in ConfiguredIcon(root).Concat(Candidates).Concat(DeclaredIcons(root)).Append("web/favicon.png"))
+        {
+            if (WorkspaceImagePath(root, candidate) is { } path && TryLoad(path) is { } bitmap)
+                return new(ProjectIconKind.File, candidate) { Image = bitmap };
+        }
+        return null;
+    }
+
+    private static string[] ConfiguredIcon(string root)
+    {
+        try
+        {
+            var source = ReadSource(Path.Combine(root, "t3.json"));
+            if (source is null) return [];
+            using var json = JsonDocument.Parse(source);
+            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("iconPath", out var property) &&
+                property.ValueKind == JsonValueKind.String && property.GetString()?.Trim() is { Length: > 0 and <= 512 } path)
+                return [path];
+        }
+        catch (JsonException) { }
+        return [];
+    }
+
+    private static IEnumerable<string> DeclaredIcons(string root)
+    {
+        foreach (var sourcePath in IconSources)
+        {
+            if (ReadSource(Path.Combine(root, sourcePath)) is not { } source) continue;
+            var links = LinkTag().Matches(source).Select(match =>
+            {
+                var attributes = HtmlAttribute().Matches(match.Value[5..]).Cast<Match>();
+                var rel = attributes.FirstOrDefault(attribute => attribute.Groups[1].Value.Equals("rel", StringComparison.OrdinalIgnoreCase));
+                var href = attributes.FirstOrDefault(attribute => attribute.Groups[1].Value.Equals("href", StringComparison.OrdinalIgnoreCase));
+                return AttributeValue(rel).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains("icon", StringComparer.OrdinalIgnoreCase)
+                    ? AttributeValue(href) : "";
+            });
+            foreach (var value in links.Concat(ObjectIcon().Matches(source).Select(match => match.Groups[1].Value)))
+            {
+                var href = value.Split(['?', '#'], 2)[0].Trim();
+                if (href.Length == 0 || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith('{') || UrlScheme().IsMatch(href))
+                    continue;
+                var path = Uri.UnescapeDataString(href.TrimStart('/'));
+                yield return "public/" + path;
+                yield return path;
+            }
+        }
+    }
+
+    private static string AttributeValue(Match? match) => match is null ? "" :
+        match.Groups.Cast<Group>().Skip(2).FirstOrDefault(group => group.Success)?.Value ?? "";
+
+    private static string? ReadSource(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            using var reader = new StreamReader(stream);
+            var buffer = new char[128 * 1024];
+            return new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    internal static Bitmap? TryLoad(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var input = File.OpenRead(path);
+            if (input.Length is 0 or > 16 * 1024 * 1024) return null;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            using var thumbnail = extension switch
+            {
+                ".svg" => ReadVector(input),
+                ".icns" => ReadIcns(input),
+                _ => ReadRaster(input)
+            };
+            if (thumbnail is null) return null;
+            using var png = thumbnail.Encode(SKEncodedImageFormat.Png, 100);
+            if (png is null) return null;
+            using var stream = png.AsStream();
+            return new Bitmap(stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+                                   InvalidOperationException or System.Xml.XmlException or FormatException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static SKBitmap? ReadRaster(Stream stream)
+    {
+        using var codec = SKCodec.Create(stream);
+        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
+            (long)codec.Info.Width * codec.Info.Height > 32_000_000)
+            return null;
+        var info = codec.Info.WithColorType(SKColorType.Bgra8888);
+        if (info.AlphaType != SKAlphaType.Opaque)
+            info = info.WithAlphaType(SKAlphaType.Premul);
+        using var original = new SKBitmap(info);
+        if (codec.GetPixels(info, original.GetPixels()) != SKCodecResult.Success) return null;
+        var scale = Math.Min(1, 128.0 / Math.Max(info.Width, info.Height));
+        return original.Resize(new SKSizeI(Math.Max(1, (int)Math.Round(info.Width * scale)),
+            Math.Max(1, (int)Math.Round(info.Height * scale))), new SKSamplingOptions(SKFilterMode.Linear));
+    }
+
+    private static SKBitmap? ReadVector(Stream stream)
+    {
+        using (var reader = System.Xml.XmlReader.Create(stream, new System.Xml.XmlReaderSettings
+        {
+            DtdProcessing = System.Xml.DtdProcessing.Ignore,
+            XmlResolver = null
+        }))
+        {
+            while (reader.Read())
+                if (reader.Depth > 128) return null;
+        }
+        stream.Position = 0;
+        using var svg = new SKSvg();
+        var picture = svg.Load(stream, new SvgParameters(null, null, LoadOptions: new SvgDocumentLoadOptions
+        {
+            ProcessingMode = SvgProcessingMode.SecureStatic,
+            ExternalResources = SvgExternalResourcePolicy.SameDocumentAndDataOnly
+        }));
+        if (picture is null) return null;
+        var bounds = picture.CullRect;
+        if (!float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) || bounds.Width <= 0 || bounds.Height <= 0)
+            return null;
+        var scale = 128 / Math.Max(bounds.Width, bounds.Height);
+        var thumbnail = new SKBitmap(Math.Max(1, (int)Math.Ceiling(bounds.Width * scale)),
+            Math.Max(1, (int)Math.Ceiling(bounds.Height * scale)));
+        using var canvas = new SKCanvas(thumbnail);
+        canvas.Clear(SKColors.Transparent);
+        canvas.Scale(scale);
+        canvas.Translate(-bounds.Left, -bounds.Top);
+        canvas.DrawPicture(picture);
+        return thumbnail;
+    }
+
+    private static SKBitmap? ReadIcns(Stream stream)
+    {
+        const int preferredWidth = 96;
+        Span<byte> header = stackalloc byte[8];
+        Span<byte> pngHeader = stackalloc byte[24];
+        stream.ReadExactly(header);
+        if (!header[..4].SequenceEqual("icns"u8)) return null;
+        var end = Math.Min(stream.Length, BinaryPrimitives.ReadUInt32BigEndian(header[4..]));
+        var best = (Offset: 0L, Length: 0, Width: 0U);
+        while (end - stream.Position >= header.Length)
+        {
+            stream.ReadExactly(header);
+            var length = (long)BinaryPrimitives.ReadUInt32BigEndian(header[4..]) - header.Length;
+            var offset = stream.Position;
+            if (length < 0 || length > end - offset) break;
+            if (length >= pngHeader.Length)
+            {
+                stream.ReadExactly(pngHeader);
+                if (pngHeader[..8].SequenceEqual<byte>([137, 80, 78, 71, 13, 10, 26, 10]) && pngHeader[12..16].SequenceEqual("IHDR"u8))
+                {
+                    var width = BinaryPrimitives.ReadUInt32BigEndian(pngHeader[16..20]);
+                    if (best.Width < preferredWidth ? width > best.Width : width >= preferredWidth && width < best.Width)
+                        best = (offset, (int)length, width);
+                }
+            }
+            stream.Position = offset + length;
+        }
+        if (best.Length == 0) return null;
+        var bytes = new byte[best.Length];
+        stream.Position = best.Offset;
+        stream.ReadExactly(bytes);
+        using var image = new MemoryStream(bytes);
+        return ReadRaster(image);
+    }
+
+    [GeneratedRegex("<link\\b[^<>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LinkTag();
+    [GeneratedRegex("([^\\s\"'<>/=]+)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'<>`=]+)))?")]
+    private static partial Regex HtmlAttribute();
+    [GeneratedRegex("\\brel\\s*:\\s*['\"][^'\"}]*\\bicon\\b[^'\"}]*['\"][^}]*?\\bhref\\s*:\\s*['\"]([^'\"?#]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ObjectIcon();
+    [GeneratedRegex("^[a-z][a-z0-9+.-]*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UrlScheme();
+}

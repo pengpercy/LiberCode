@@ -5,6 +5,7 @@
     <CornerRadius x:Key="CardRadius">11</CornerRadius>
     <CornerRadius x:Key="ControlRadius">7</CornerRadius>
     <Thickness x:Key="Hairline">1</Thickness>
+    <Thickness x:Key="DropdownShadowMargin">18,18,18,21</Thickness>
     <Thickness x:Key="CompactPadding">8,4</Thickness>
     <Thickness x:Key="CardPadding">12,9</Thickness>
     <GridLength x:Key="MainWindowToolbarHeight">40</GridLength>
@@ -42,6 +43,8 @@
             <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#005EC4" />
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="HoverBrush" Color="#E8E8EB" />
+            <SolidColorBrush x:Key="DropdownBorderBrush" Color="#C9C9CF" />
+            <BoxShadows x:Key="DropdownShadow">0 3 12 0 #2E000000</BoxShadows>
             <SolidColorBrush x:Key="DropdownHoverBrush" Color="#0D000000" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#EAEAED" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#D9D9DD" />
@@ -50,6 +53,7 @@
             <SolidColorBrush x:Key="AccentSelectionBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="SessionRowHoverBrush" Color="#E7E7EA" />
             <SolidColorBrush x:Key="SessionRowSelectedBrush" Color="#DCEBFE" />
+            <SolidColorBrush x:Key="ActiveSessionRowBrush" Color="#DCDCE0" />
             <SolidColorBrush x:Key="ControlHoverBrush" Color="#E5E5EA" />
             <SolidColorBrush x:Key="SearchSelectionBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="DiffAddRowBrush" Color="#E5F6E8" />
@@ -100,6 +104,8 @@
             <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#6AB1FF" />
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#263C55" />
             <SolidColorBrush x:Key="HoverBrush" Color="#373739" />
+            <SolidColorBrush x:Key="DropdownBorderBrush" Color="#515155" />
+            <BoxShadows x:Key="DropdownShadow">0 3 12 0 #59000000</BoxShadows>
             <SolidColorBrush x:Key="DropdownHoverBrush" Color="#12FFFFFF" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#3B3B3D" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#444447" />
@@ -108,6 +114,7 @@
             <SolidColorBrush x:Key="AccentSelectionBrush" Color="#263C55" />
             <SolidColorBrush x:Key="SessionRowHoverBrush" Color="#343436" />
             <SolidColorBrush x:Key="SessionRowSelectedBrush" Color="#263C55" />
+            <SolidColorBrush x:Key="ActiveSessionRowBrush" Color="#414144" />
             <SolidColorBrush x:Key="ControlHoverBrush" Color="#414144" />
             <SolidColorBrush x:Key="SearchSelectionBrush" Color="#263C55" />
             <SolidColorBrush x:Key="DiffAddRowBrush" Color="#20372A" />

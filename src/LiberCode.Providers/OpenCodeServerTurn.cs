@@ -1,0 +1,169 @@
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using LiberCode.Contracts;
+using static LiberCode.Providers.ProviderWire;
+
+namespace LiberCode.Providers;
+
+internal static class OpenCodeServerTurn
+{
+    private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
+
+    public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
+        [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null)
+    {
+        client ??= Client;
+        if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.Launch?.Remote is not null ||
+            request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits ||
+            request.Configuration?.RemoteHost is { Length: > 0 } || request.Configuration?.LaunchArguments is { Length: > 0 })
+        {
+            yield return new(ProviderStreamEventKind.Error, "OpenCode 服务器连接只支持原生权限策略下的普通会话，所选权限或连接方式不可用。");
+            yield break;
+        }
+        if (!Uri.TryCreate(request.Configuration?.ServerUrl, UriKind.Absolute, out var url) ||
+            url.Scheme is not ("http" or "https") || url.UserInfo.Length > 0 || url.Query.Length > 0 || url.Fragment.Length > 0)
+            throw new InvalidOperationException("OpenCode 服务器地址无效。");
+
+        var password = request.Launch?.Environment.GetValueOrDefault("OPENCODE_SERVER_PASSWORD") ?? "";
+        using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        setup.CancelAfter(TimeSpan.FromSeconds(30));
+        var session = await PostAsync("/session", "{}", setup.Token);
+        var sessionId = session.Text("id") ?? throw new InvalidOperationException("OpenCode 未返回会话 ID。");
+        var route = "/session/" + Uri.EscapeDataString(sessionId);
+        using var subscribe = Request(HttpMethod.Get, "/event");
+        subscribe.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        using var events = await client.SendAsync(subscribe, HttpCompletionOption.ResponseHeadersRead, setup.Token);
+        if (!events.IsSuccessStatusCode || events.Content.Headers.ContentType?.MediaType != "text/event-stream")
+            throw new InvalidOperationException("OpenCode 服务器未提供工具审批事件流。");
+        using var reader = new StreamReader(await events.Content.ReadAsStreamAsync(setup.Token));
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var token = lifetime.Token;
+        await using var output = new ProviderLineReader(reader, token, (line, approvals) => ObserveReply(line, sessionId, approvals));
+        var input = await BuildInputAsync(request, ct);
+        yield return new(ProviderStreamEventKind.PermissionNotice, "OpenCode 会显示服务器提交的工具审批。工具和自动许可范围由服务器策略决定。");
+
+        var turn = PostAsync(route + (request.Command is null ? "/message" : "/command"), input, token);
+        var completed = false;
+        try
+        {
+            while (!turn.IsCompleted)
+            {
+                var read = output.ReadAsync(token).AsTask();
+                if (await Task.WhenAny(turn, read) == turn) break;
+                if (await read is not { } line)
+                    throw new IOException("OpenCode 审批事件流已断开，会话已停止。");
+                var frame = ReadEvent(line);
+                var data = frame.Field("properties");
+                if (data.Text("sessionID") != sessionId) continue;
+                switch (frame.Text("type"))
+                {
+                    case "permission.asked" when data.Text("id") is { Length: > 0 } id:
+                    {
+                        var tool = data.Text("permission") ?? "OpenCode tool";
+                        var details = string.Join("\n", new[] { data.Field("patterns").Describe(), data.Field("metadata").Describe() }
+                            .Where(text => !string.IsNullOrWhiteSpace(text)));
+                        var approval = output.Approvals.Begin(id, tool, details);
+                        if (approval is null) break;
+                        yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                        var waiting = approval.WaitAsync();
+                        if (await Task.WhenAny(turn, waiting) == turn) approval.Cancel();
+                        var decision = await waiting;
+                        if (!output.Approvals.CanReply(id) || turn.IsCompleted)
+                            decision = ProviderApprovalDecision.Cancelled;
+                        var allowed = decision == ProviderApprovalDecision.AllowOnce;
+                        if (!turn.IsCompleted && (output.Approvals.CanReply(id) || output.Disconnected.IsCancellationRequested))
+                        {
+                            using var reply = allowed ? CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected) : new CancellationTokenSource();
+                            reply.CancelAfter(TimeSpan.FromSeconds(5));
+                            await PostAsync("/permission/" + Uri.EscapeDataString(id) + "/reply", allowed ? "{\"reply\":\"once\"}" : "{\"reply\":\"reject\"}", reply.Token);
+                        }
+                        if (output.Disconnected.IsCancellationRequested)
+                            throw new IOException("OpenCode 审批事件流已断开，会话已停止。");
+                        yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
+                        break;
+                    }
+                    case "message.part.updated" when data.Field("part").Text("type") == "tool":
+                        var part = data.Field("part");
+                        var state = part.Field("state");
+                        var kind = state.Text("status") is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
+                        yield return new(kind, state.Text("title") ?? part.Text("tool") ?? "OpenCode tool", part.Text("tool"),
+                            ActivityId: part.Text("id"));
+                        break;
+                }
+            }
+            var result = await turn;
+            if (result.Field("info").Field("error") is { ValueKind: JsonValueKind.Object } error)
+                throw new InvalidOperationException(error.Field("data").Text("message") ?? "OpenCode 未正常完成轮次。");
+            if (result.Field("parts") is { ValueKind: JsonValueKind.Array } parts)
+                foreach (var part in parts.EnumerateArray())
+                    if (part.Text("type") == "text" && part.Text("text") is { } text)
+                        yield return new(ProviderStreamEventKind.TextDelta, text);
+            completed = true;
+            yield return new(ProviderStreamEventKind.Completed, "");
+        }
+        finally
+        {
+            lifetime.Cancel();
+            if (!completed)
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try { await PostAsync(route + "/abort", "{}", cleanup.Token); }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException) { }
+                try { await turn; }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException) { }
+            }
+        }
+
+        HttpRequestMessage Request(HttpMethod method, string path)
+        {
+            // Keep credentials on the configured server. OpenCode's directory parameter selects the workspace.
+            var target = url.AbsoluteUri.TrimEnd('/') + path + "?directory=" + Uri.EscapeDataString(request.WorkingDirectory);
+            var message = new HttpRequestMessage(method, target);
+            if (password.Length > 0)
+                message.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:" + password)));
+            return message;
+        }
+
+        async Task<JsonElement> PostAsync(string path, string body, CancellationToken cancellation)
+        {
+            using var message = Request(HttpMethod.Post, path);
+            message.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(message, cancellation);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"OpenCode 服务器拒绝协议请求（HTTP {(int)response.StatusCode}）。");
+            return Parse(await response.Content.ReadAsStringAsync(cancellation));
+        }
+    }
+
+    private static JsonElement ReadEvent(string line) => line.StartsWith("data:", StringComparison.Ordinal) ? Parse(line[5..]) : default;
+
+    private static void ObserveReply(string line, string sessionId, ProviderApprovals approvals)
+    {
+        if (!line.Contains("permission.replied", StringComparison.Ordinal)) return;
+        var frame = ReadEvent(line);
+        var data = frame.Field("properties");
+        if (frame.Text("type") == "permission.replied" && data.Text("sessionID") == sessionId && data.Text("requestID") is { } id)
+            approvals.Cancel(id);
+    }
+
+    private static async Task<string> BuildInputAsync(ProviderTurnRequest request, CancellationToken ct)
+    {
+        var files = new List<string>();
+        foreach (var file in request.Attachments ?? [])
+        {
+            var data = Convert.ToBase64String(await File.ReadAllBytesAsync(file.FilePath, ct));
+            files.Add("{\"type\":\"file\",\"mime\":" + Quote(file.MimeType) + ",\"filename\":" + Quote(Path.GetFileName(file.FilePath)) +
+                ",\"url\":" + Quote("data:" + file.MimeType + ";base64," + data) + "}");
+        }
+        var model = request.Selection.ModelId.Split('/', 2);
+        var modelField = model.Length != 2 ? "" : request.Command is not null ? ",\"model\":" + Quote(request.Selection.ModelId)
+            : ",\"model\":{\"providerID\":" + Quote(model[0]) + ",\"modelID\":" + Quote(model[1]) + "}";
+        if (request.Command is { } command)
+            return "{\"command\":" + Quote(command) + ",\"arguments\":" + Quote(request.CommandArguments ?? "") +
+                ",\"parts\":[" + string.Join(',', files) + "]" + modelField + "}";
+        if (request.Prompt.Length > 0) files.Insert(0, "{\"type\":\"text\",\"text\":" + Quote(request.Prompt) + "}");
+        return "{\"parts\":[" + string.Join(',', files) + "]" + modelField + "}";
+    }
+}

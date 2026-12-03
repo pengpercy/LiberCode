@@ -1,0 +1,314 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+using LiberCode.Contracts;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ProviderApprovalTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("libercode-approval-fixture-");
+
+    [Theory]
+    [InlineData(ProviderApprovalDecision.AllowOnce, "allow")]
+    [InlineData(ProviderApprovalDecision.Deny, "deny")]
+    public async Task ClaudeRespondsToTheOriginalToolRequestOnce(ProviderApprovalDecision choice, string behavior)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var launch = await FakeProviderAsync("""
+            #!/bin/sh
+            printf '%s\n' "$@" > arguments
+            IFS= read -r init || exit 2
+            printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+            IFS= read -r prompt || exit 3
+            printf '%s\n' "$prompt" > prompt
+            request='{"type":"control_request","request_id":"web-1","request":{"subtype":"can_use_tool","tool_name":"WebSearch","input":{"query":"Shanghai weather"}}}'
+            printf '%s\n' "$request" "$request"
+            IFS= read -r answer || exit 4
+            printf '%s\n' "$answer" > reply
+            printf '%s\n' '{"type":"result","result":"WebSearch was not authorized in an earlier message."}'
+            """);
+        var request = Request(ProviderDriverKind.Claude, launch, RuntimeMode.FullAccess) with { ResumeSessionId = "previous-session" };
+        var events = await CollectAsync(new ClaudeCliDriver(), request, choice);
+        var approval = Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!;
+        Assert.Equal("WebSearch", approval.Tool);
+        Assert.Contains("Shanghai weather", approval.Action);
+        using var response = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply")));
+        var reply = response.RootElement.GetProperty("response");
+        Assert.Equal("web-1", reply.GetProperty("request_id").GetString());
+        Assert.Equal(behavior, reply.GetProperty("response").GetProperty("behavior").GetString());
+        if (choice == ProviderApprovalDecision.AllowOnce)
+            Assert.Equal("Shanghai weather", reply.GetProperty("response").GetProperty("updatedInput").GetProperty("query").GetString());
+        var args = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "arguments"));
+        Assert.Contains("--permission-prompt-tool=stdio", args);
+        Assert.Contains("previous-session", args);
+        Assert.DoesNotContain("--dangerously-skip-permissions", args);
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Theory]
+    [InlineData(ProviderApprovalDecision.AllowOnce, "once-id")]
+    [InlineData(ProviderApprovalDecision.Deny, "reject-id")]
+    public async Task AcpConservesProviderOptionIdsAndRejectsForeignSessions(ProviderApprovalDecision choice, string optionId)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var launch = await FakeProviderAsync("""
+            #!/bin/sh
+            IFS= read -r line || exit 2
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+            IFS= read -r line || exit 3
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"own-session"}}'
+            IFS= read -r line || exit 4
+            printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"session/request_permission","params":{"sessionId":"other","toolCall":{"title":"Other"},"options":[{"kind":"allow_once","optionId":"other-id"}]}}'
+            IFS= read -r line || exit 5
+            printf '%s\n' "$line" > foreign
+            printf '%s\n' '{"jsonrpc":"2.0","id":11,"method":"session/request_permission","params":{"sessionId":"own-session","toolCall":{"title":"Read project file","kind":"read","rawInput":{"path":"README.md"}},"options":[{"kind":"allow_always","optionId":"persist-id"},{"kind":"allow_once","optionId":"once-id"},{"kind":"reject_once","optionId":"reject-id"}]}}'
+            IFS= read -r line || exit 6
+            printf '%s\n' "$line" > reply
+            printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
+            """);
+        var request = Request(ProviderDriverKind.AcpRegistry, launch, RuntimeMode.Auto);
+        var events = await CollectAsync(new AcpClientDriver(ProviderDriverKind.AcpRegistry), request, choice);
+        var approval = Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!;
+        Assert.Equal("Read project file", approval.Tool);
+        Assert.Contains("README.md", approval.Action);
+        Assert.Contains("\"outcome\":\"cancelled\"", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "foreign")));
+        var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));
+        Assert.Contains("\"id\":11", reply);
+        Assert.Contains($"\"optionId\":\"{optionId}\"", reply);
+        Assert.DoesNotContain("persist-id", reply);
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Fact]
+    public async Task ApprovalExpiresWithoutAChoiceAndCannotBeReused()
+    {
+        var requests = new ProviderApprovals(CancellationToken.None, TimeSpan.Zero);
+        var approval = requests.Begin("shared-id", "Shell", "list files")!;
+        Assert.Equal(ProviderApprovalDecision.Cancelled, await approval.WaitAsync());
+        Assert.False(approval.TryDecide(ProviderApprovalDecision.AllowOnce));
+        Assert.Null(requests.Begin("shared-id", "Shell", "a second invocation"));
+    }
+
+    [Fact]
+    public async Task ApprovalCancellationCannotAuthorizeAnotherTurnWithTheSameWireId()
+    {
+        using var stopped = new CancellationTokenSource();
+        var one = new ProviderApprovals(stopped.Token);
+        var two = new ProviderApprovals(CancellationToken.None);
+        var first = one.Begin("shared-id", "Shell", "first")!;
+        var second = two.Begin("shared-id", "Shell", "second")!;
+        Assert.NotEqual(first.Id, second.Id);
+        stopped.Cancel();
+        Assert.Equal(ProviderApprovalDecision.Cancelled, await first.WaitAsync());
+        Assert.False(first.TryDecide(ProviderApprovalDecision.AllowOnce));
+        Assert.True(second.TryDecide(ProviderApprovalDecision.Deny));
+        Assert.False(second.TryDecide(ProviderApprovalDecision.AllowOnce));
+        Assert.Equal(ProviderApprovalDecision.Deny, await second.WaitAsync());
+    }
+
+    [Fact]
+    public async Task RemoteCancellationAndEofInvalidateAnUnsentGrant()
+    {
+        using var raw = new FixtureStream();
+        using var reader = new StreamReader(raw);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var output = new ProviderLineReader(reader, deadline.Token);
+        var explicitCancel = output.Approvals.Begin("cancel", "Shell", "first")!;
+        var disconnect = output.Approvals.Begin("eof", "Shell", "second")!;
+        Assert.True(explicitCancel.TryDecide(ProviderApprovalDecision.AllowOnce));
+        output.Approvals.Cancel("cancel");
+        Assert.Equal(ProviderApprovalDecision.Cancelled, await explicitCancel.WaitAsync());
+        Assert.False(output.Approvals.CanReply("cancel"));
+        raw.End();
+        Assert.Null(await output.ReadAsync(deadline.Token));
+        Assert.Equal(ProviderApprovalDecision.Cancelled, await disconnect.WaitAsync());
+        Assert.False(disconnect.TryDecide(ProviderApprovalDecision.AllowOnce));
+        Assert.False(output.Approvals.CanReply("eof"));
+    }
+
+    [Theory]
+    [InlineData(ProviderApprovalDecision.AllowOnce, "once")]
+    [InlineData(ProviderApprovalDecision.Deny, "reject")]
+    public async Task OpenCodeReturnsAOneTimeDecisionToTheServerThatRaisedIt(ProviderApprovalDecision choice, string reply)
+    {
+        using var server = new OpenCodeFixture();
+        using var client = new HttpClient(server);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var request = Request(ProviderDriverKind.OpenCode, null, RuntimeMode.Auto) with
+        {
+            Configuration = new(ServerUrl: "https://offline.invalid"),
+            Selection = new("opencode", ProviderDriverKind.OpenCode, "fixture/model", "")
+        };
+        var events = new List<ProviderStreamEvent>();
+        await foreach (var evt in OpenCodeServerTurn.ExecuteAsync(request, deadline.Token, client))
+        {
+            events.Add(evt);
+            if (evt.Kind == ProviderStreamEventKind.ApprovalRequired)
+                Assert.True(evt.Approval!.TryDecide(choice));
+        }
+        Assert.Equal($"{{\"reply\":\"{reply}\"}}", server.Reply);
+        Assert.Equal("bash", Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!.Tool);
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Fact]
+    public async Task PiCanDeclineAProtocolConfirmation()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var launch = await FakeProviderAsync("""
+            #!/bin/sh
+            IFS= read -r line || exit 2
+            printf '%s\n' '{"type":"extension_ui_request","method":"confirm","id":"native-confirmation","title":"Allow Read?","message":"README.md"}'
+            IFS= read -r line || exit 3
+            printf '%s\n' "$line" > reply
+            printf '%s\n' '{"type":"agent_end"}'
+            """);
+        var request = Request(ProviderDriverKind.Pi, launch, RuntimeMode.FullAccess);
+        var events = await CollectAsync(new ProviderRouter().Resolve(ProviderDriverKind.Pi)!, request, ProviderApprovalDecision.Deny);
+        Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired));
+        var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));
+        Assert.Contains("\"id\":\"native-confirmation\"", reply);
+        Assert.Contains("\"confirmed\":false", reply);
+    }
+
+    [Fact]
+    public async Task MuseUsesTheOriginalRequirementAndOnlyTheOnceChoice()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var launch = await FakeProviderAsync("""
+            #!/bin/sh
+            IFS= read -r line || exit 2
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'
+            IFS= read -r line || exit 3
+            IFS= read -r line || exit 4
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"session":{"sessionId":"fixture-session"}}}'
+            IFS= read -r line || exit 5
+            turn=${line#*'"commandId":"'}
+            turn=${turn%%'"'*}
+            printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{}}'
+            printf '%s\n' '{"jsonrpc":"2.0","method":"approval/requested","params":{"sessionId":"fixture-session","turnId":"'"$turn"'","approvalId":"native-id","currentRequirementId":{"approvalId":"native-id","sourceIndex":7},"toolName":"Shell","rawArgs":"printf ready","availableChoices":[{"choiceId":"session-grant","decision":"approvedForSession","scope":"session"},{"choiceId":"one-time","decision":"approved","scope":"once"},{"choiceId":"deny","decision":"denied","scope":"once"}]}}'
+            IFS= read -r line || exit 6
+            printf '%s\n' "$line" > reply
+            printf '%s\n' '{"jsonrpc":"2.0","id":4,"result":{}}'
+            printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"fixture-session","turnId":"'"$turn"'","terminal":"completed"}}'
+            """);
+        var request = Request(ProviderDriverKind.Muse, launch, RuntimeMode.Auto);
+        var events = await CollectAsync(new ProviderRouter().Resolve(ProviderDriverKind.Muse)!, request, ProviderApprovalDecision.AllowOnce);
+        Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired));
+        var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));
+        Assert.Contains("\"method\":\"approval/decide\"", reply);
+        Assert.Contains("\"sourceIndex\":7", reply);
+        Assert.Contains("\"choiceId\":\"one-time\"", reply);
+    }
+
+    [Fact]
+    public void PlanningAlwaysUsesTheRestrictedNativeMode()
+    {
+        var request = Request(ProviderDriverKind.Codex, null, RuntimeMode.FullAccess) with { InteractionMode = InteractionMode.Plan, IsDelegated = true };
+        Assert.Equal("read-only", CodexCliDriver.ResolvePolicy(request).SandboxMode);
+        Assert.Contains("never", CodexCliDriver.ResolvePolicy(request).ApprovalFields);
+        Assert.Equal("plan", ClaudeCliDriver.PermissionMode(request));
+    }
+
+    private ProviderTurnRequest Request(ProviderDriverKind driver, ProviderLaunch? launch, RuntimeMode runtime) =>
+        new(_root.FullName, "Continue", new("fixture", driver, "default", ""), runtime, InteractionMode.Default, launch);
+
+    private async Task<ProviderLaunch> FakeProviderAsync(string script)
+    {
+        var executable = Path.Combine(_root.FullName, "fixture-cli");
+        await File.WriteAllTextAsync(executable, script + "\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return new(executable, [], new Dictionary<string, string>());
+    }
+
+    private static async Task<IReadOnlyList<ProviderStreamEvent>> CollectAsync(IStreamingProviderDriver driver,
+        ProviderTurnRequest request, ProviderApprovalDecision choice)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var events = new List<ProviderStreamEvent>();
+        await foreach (var evt in driver.ExecuteTurnAsync(request, deadline.Token))
+        {
+            events.Add(evt);
+            if (evt.Kind != ProviderStreamEventKind.ApprovalRequired) continue;
+            Assert.True(evt.Approval!.TryDecide(choice));
+            Assert.False(evt.Approval.TryDecide(choice));
+        }
+        return events;
+    }
+
+    public void Dispose() => _root.Delete(recursive: true);
+
+    private sealed class OpenCodeFixture : HttpMessageHandler
+    {
+        private readonly FixtureStream _events = new();
+        private readonly TaskCompletionSource _decision = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? Reply { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal("offline.invalid", request.RequestUri!.Host);
+            switch (request.RequestUri.AbsolutePath)
+            {
+                case "/session": return Json("{\"id\":\"own-session\"}");
+                case "/event":
+                    var content = new StreamContent(_events);
+                    content.Headers.ContentType = new("text/event-stream");
+                    return new(HttpStatusCode.OK) { Content = content };
+                case "/session/own-session/message":
+                    _events.Write("""
+                        data: {"type":"permission.asked","properties":{"sessionID":"other-session","id":"other","permission":"bash"}}
+
+                        data: {"type":"permission.asked","properties":{"sessionID":"own-session","id":"permission-1","permission":"bash","patterns":["printf ready"]}}
+
+                        """ + "\n");
+                    await _decision.Task.WaitAsync(ct);
+                    return Json("{\"parts\":[{\"type\":\"text\",\"text\":\"Done\"}]}");
+                case "/permission/permission-1/reply":
+                    Reply = await request.Content!.ReadAsStringAsync(ct);
+                    _decision.TrySetResult();
+                    return Json("true");
+                case "/session/own-session/abort": return Json("true");
+                default: throw new InvalidOperationException("Unexpected OpenCode route.");
+            }
+        }
+
+        private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
+    }
+
+    private sealed class FixtureStream : Stream
+    {
+        private readonly Channel<byte[]> _chunks = Channel.CreateUnbounded<byte[]>();
+        private ReadOnlyMemory<byte> _current;
+        public void Write(string data) => _chunks.Writer.TryWrite(Encoding.UTF8.GetBytes(data));
+        public void End() => _chunks.Writer.TryComplete();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            while (_current.IsEmpty)
+            {
+                if (!await _chunks.Reader.WaitToReadAsync(ct)) return 0;
+                if (_chunks.Reader.TryRead(out var chunk)) _current = chunk;
+            }
+            var count = Math.Min(buffer.Length, _current.Length);
+            _current[..count].CopyTo(buffer);
+            _current = _current[count..];
+            return count;
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) End(); base.Dispose(disposing); }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

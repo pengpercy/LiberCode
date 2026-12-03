@@ -15,7 +15,8 @@ public sealed record ComposerSuggestion(string Label, string Detail, string Inse
 
 public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
     string ProviderId, IReadOnlyList<ProviderComposerAction> Actions, bool IsAgentWake = false,
-    LiberCode.Core.Orchestration.ThreadDelivery? ThreadDelivery = null, TurnReplyReference? ReplyTo = null);
+    LiberCode.Core.Orchestration.ThreadDelivery? ThreadDelivery = null, TurnReplyReference? ReplyTo = null,
+    RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null);
 
 public sealed partial class MainWindowViewModel
 {
@@ -38,7 +39,8 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _composerSuggestionStatus = "";
 
-    public bool IsPlanMode => ActiveThread?.InteractionMode == InteractionMode.Plan;
+    private InteractionMode _draftInteractionMode;
+    public bool IsPlanMode => (ActiveThread?.InteractionMode ?? _draftInteractionMode) == InteractionMode.Plan;
 
     internal string ComposerDirectory(ThreadRecord? thread) =>
         thread is not null && _delegations.FindByChild(thread.ThreadId)?.WorkingDirectory is { } childDirectory ? childDirectory :
@@ -50,6 +52,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedProviderChanged(ProviderInstanceInfo? value)
     {
+        PermissionDescription = ActiveRuntimeModeDescription;
+        OnPropertyChanged(nameof(ActiveRuntimeModeDescription));
         _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
         if (IsComposerMenuOpen)
             RefreshComposerSuggestions(ComposerText, _composerCaret, force: true);
@@ -262,13 +266,14 @@ public sealed partial class MainWindowViewModel
     private bool RunComposerCommand(string prompt)
     {
         if (prompt == "/model") { IsModelPickerOpen = true; return true; }
-        if (prompt != "/plan" || ActiveThread is null) return false;
+        if (prompt != "/plan") return false;
         if (!IsPlanMode) ToggleInteractionMode();
         return true;
     }
 
     private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>
-        new(prompt, Attachments.ToArray(), selection.InstanceId, _activeComposerCapabilities.Actions, ReplyTo: ReplyDraft);
+        new(prompt, Attachments.ToArray(), selection.InstanceId, _activeComposerCapabilities.Actions, ReplyTo: ReplyDraft,
+            RuntimeCeiling: ActiveRuntimeMode, InteractionCeiling: IsPlanMode ? InteractionMode.Plan : InteractionMode.Default);
 
     private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)
     {
@@ -349,10 +354,14 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleInteractionMode()
     {
+        var mode = IsPlanMode ? InteractionMode.Default : InteractionMode.Plan;
         if (ActiveThread is { } thread)
         {
-            ReplaceSidebarThread(thread with { InteractionMode = IsPlanMode ? InteractionMode.Default : InteractionMode.Plan });
-            OnPropertyChanged(nameof(IsPlanMode));
+            _engine.SetInteractionMode(thread.ThreadId, mode);
+            ReplaceSidebarThread(thread with { InteractionMode = mode });
+            if (mode == InteractionMode.Plan && _liveRuns.TryGetValue(thread.ThreadId, out var run)) run.Cancel();
         }
+        else _draftInteractionMode = mode;
+        OnPropertyChanged(nameof(IsPlanMode));
     }
 }

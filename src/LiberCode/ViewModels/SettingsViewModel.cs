@@ -186,8 +186,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public event Action<IReadOnlyList<ProviderInstanceInfo>>? ProvidersChanged;
     internal event Action<ProjectOption, ProjectIconAppearance?>? ProjectIconChanged;
     public IReadOnlyList<ProjectOption> ProjectOptions { get; }
+    public bool HasSelectedProject => SelectedProject is not null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedProject))]
     private ProjectOption? _selectedProject;
 
     [ObservableProperty]
@@ -195,17 +197,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnSelectedProjectChanged(ProjectOption? value) => ProjectIconFeedback = "";
 
-    internal void ApplyProjectIcon(ProjectOption project, ProjectIconAppearance? icon)
+    internal bool ApplyProjectIcon(ProjectOption project, ProjectIconAppearance? icon)
     {
+        if (!ReferenceEquals(project, SelectedProject) || !ProjectOptions.Contains(project) || ProjectIconChanged is not { } save)
+            return false;
         ProjectIconFeedback = "";
         try
         {
-            ProjectIconChanged?.Invoke(project, icon);
+            save(project, icon);
+            return true;
         }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
         {
             System.Diagnostics.Trace.TraceError("LiberCode project icon save failed: {0}", ex.Message);
             ProjectIconFeedback = UiText.T("无法保存项目图标。");
+            return false;
         }
     }
     public string SendShortcut => FindDeviceRow("Chat", "发送消息").Value;

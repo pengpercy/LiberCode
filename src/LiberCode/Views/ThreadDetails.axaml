@@ -86,11 +86,11 @@
                                    FontWeight="Medium" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
-                <Button Grid.Column="1" Classes="ghost" Width="39" Height="28" Padding="0"
+                <Button x:Name="EditorDropdownButton" Grid.Column="1" Classes="ghost" Width="39" Height="28" Padding="0"
                         ToolTip.Tip="{local:UiString '选择编辑器'}" AutomationProperties.Name="{local:UiString '选择编辑器'}">
                     <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="7" Height="3.5" />
                     <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
+                        <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="dropdown">
                             <StackPanel Spacing="3">
                                 <Button Classes="ghost row" Content="VS Code" Click="SelectEditor" />
                                 <Button Classes="ghost row" Content="Rider" Click="SelectEditor" />

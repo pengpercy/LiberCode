@@ -34,6 +34,7 @@ public sealed class OrchestrationEngineTests
         var thread = engine.CreateThread("libercode", "LiberCode", "模型热切换", initial);
         thread = engine.SwitchModel(thread.ThreadId, switched);
         thread = engine.SetRuntimeMode(thread.ThreadId, RuntimeMode.FullAccess);
+        thread = engine.SetInteractionMode(thread.ThreadId, InteractionMode.Plan);
 
         var json = JsonSerializer.Serialize(thread, LiberCodeJsonContext.Default.ThreadRecord);
         var roundTrip = JsonSerializer.Deserialize(json, LiberCodeJsonContext.Default.ThreadRecord);
@@ -41,6 +42,7 @@ public sealed class OrchestrationEngineTests
         Assert.NotNull(roundTrip);
         Assert.Equal(ProviderDriverKind.Codex, roundTrip!.Selection.Driver);
         Assert.Equal(RuntimeMode.FullAccess, roundTrip.RuntimeMode);
+        Assert.Equal(InteractionMode.Plan, roundTrip.InteractionMode);
     }
 
     [Fact]

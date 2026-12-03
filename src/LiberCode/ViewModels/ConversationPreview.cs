@@ -1,5 +1,4 @@
 using LiberCode.Providers;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
@@ -125,6 +124,7 @@ public sealed partial class MainWindowViewModel
         var id = thread.ThreadId;
         if (submission.ThreadDelivery is { } delivery)
             thread = BoundDeliveryPermissions(thread, delivery);
+        thread = BoundSubmittedPermissions(thread, submission.RuntimeCeiling, submission.InteractionCeiling);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _liveRuns.Add(id, run);
         var status = ThreadStatus.Completed;
@@ -166,6 +166,10 @@ public sealed partial class MainWindowViewModel
     {
         var id = thread.ThreadId;
         var inbound = submission.ThreadDelivery;
+        var delegatedTask = _delegations.FindByChild(id);
+        if (delegatedTask is not null)
+            thread = BoundSubmittedPermissions(thread, delegatedTask.RuntimeCeiling ?? RuntimeMode.ApprovalRequired,
+                delegatedTask.InteractionCeiling ?? _engine.GetThread(delegatedTask.ParentThreadId)?.InteractionMode);
         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Starting);
         var prompt = submission.IsAgentWake ? "收到子智能体结果" : submission.Text;
         var history = _engine.GetThread(id)?.Turns ?? thread.Turns;
@@ -200,118 +204,116 @@ public sealed partial class MainWindowViewModel
         {
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             model.SetMessageAttachments(attachments);
-            if (thread.RuntimeMode == RuntimeMode.ApprovalRequired)
+            if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
+                throw new InvalidOperationException(feedback);
+            var driver = _providerRouter.Resolve(selection.Driver)
+                ?? throw new InvalidOperationException($"{selection.Driver} 没有可用的流式驱动。");
+            var directory = ComposerDirectory(thread);
+            var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId)
+                ?? throw new InvalidOperationException("请先在设置中添加此提供方。");
+            EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
+            var credentials = _providerSecrets.Read(provider.InstanceId);
+            var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
+                ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
+            // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
+            var (input, command, arguments, trailingCommandText) = inbound is null
+                ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
+                : (submission.Text, null, null, null);
+            if (submission.ReplyTo is { } reply)
             {
-                var action = new PendingPreviewAction(true) { LivePrompt = $"允许运行 {selection.Driver} 会话？" };
-                _pendingActions[id] = action;
-                SetLiveThreadStatus(id, ThreadStatus.Waiting);
-                _delegations.ReportRunState(id, DelegatedTaskState.Waiting, turn.TurnId);
-                if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Waiting);
-                RefreshPendingAction();
-                if (!await action.WaitAsync(token))
-                {
-                    model.AppendReply("审批已拒绝，本轮已停止。");
-                    status = ThreadStatus.Interrupted;
-                }
-                _pendingActions.Remove(id);
-                RefreshPendingAction();
-                if (status == ThreadStatus.Completed)
-                    SetLiveThreadStatus(id, ThreadStatus.Running);
+                // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
+                var quoted = string.Join("\n", reply.Excerpt.Split('\n').Select(line => "> " + line));
+                var reference = "Replying to this earlier assistant response:\n" + quoted;
+                if (command is not null) arguments = (arguments ?? "") + "\n\n" + reference;
+                else input += "\n\n" + reference;
             }
-
-            if (status == ThreadStatus.Completed)
+            var orchestrator = CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out var runPipe);
+            using var pipe = runPipe;
+            var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
+            var canResume = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var scope = ProviderSessionScope(provider, launch, directory, credentials);
+            var fresh = inbound?.FreshContext == true;
+            var checkpoint = canResume && !fresh ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope) : null;
+            var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
+            if (inbound is not null)
             {
-                if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
-                    throw new InvalidOperationException(feedback);
-                var driver = _providerRouter.Resolve(selection.Driver)
-                    ?? throw new InvalidOperationException($"{selection.Driver} 没有可用的流式驱动。");
-                var directory = ComposerDirectory(thread);
-                var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId)
-                    ?? throw new InvalidOperationException("请先在设置中添加此提供方。");
-                EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
-                var credentials = _providerSecrets.Read(provider.InstanceId);
-                var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
-                    ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
-                // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
-                var (input, command, arguments, trailingCommandText) = inbound is null
-                    ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
-                    : (submission.Text, null, null, null);
-                if (submission.ReplyTo is { } reply)
-                {
-                    // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
-                    var quoted = string.Join("\n", reply.Excerpt.Split('\n').Select(line => "> " + line));
-                    var reference = "Replying to this earlier assistant response:\n" + quoted;
-                    if (command is not null) arguments = (arguments ?? "") + "\n\n" + reference;
-                    else input += "\n\n" + reference;
-                }
-                var orchestrator = CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out var runPipe);
-                using var pipe = runPipe;
-                var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-                var canResume = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
-                var scope = ProviderSessionScope(provider, launch, directory, credentials);
-                var fresh = inbound?.FreshContext == true;
-                var checkpoint = canResume && !fresh ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope) : null;
-                var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
-                if (inbound is not null)
-                {
-                    var routeBack = orchestrator is null ? "" : " If a reply is needed, call t3_thread_send with that threadId.";
-                    input = $"Message from LiberCode conversation {inbound.SenderThreadId}.{routeBack}\n\n{input}";
-                }
-                if (handoff.Context is { } context)
-                {
-                    if (command is not null) arguments = (arguments ?? "") + "\n\n" + context;
-                    input = input.StartsWith("/skill:", StringComparison.Ordinal)
-                        ? input + "\n\n" + context
-                        : context + "\n\nLatest request:\n" + input;
-                }
-                if (!submission.IsAgentWake && deliveredTasks is { Count: > 0 })
-                    input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
-                var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
-                    thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
-                    usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
-                    attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
-                    IsDelegated: _delegations.FindByChild(id) is not null || inbound?.EnforceLimits == true);
-                sessionScope = canResume ? scope : null;
-                sessionId = handoff.NativeSessionId;
-                handoffStrategy = handoff.Strategy;
-                started = true;
-                model.SetExecution(turn.Execution! with { PreviousSelection = previous, Handoff = handoffStrategy, Started = true });
-                if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
-                _delegations.ReportRunState(id, DelegatedTaskState.Running);
-                var completed = false;
-                await foreach (var evt in driver.ExecuteTurnAsync(request, token))
-                {
-                    token.ThrowIfCancellationRequested();
-                    switch (evt.Kind)
-                    {
-                        case ProviderStreamEventKind.Error:
-                            throw new InvalidOperationException(evt.Text);
-                        case ProviderStreamEventKind.SessionIdentity:
-                            if (canResume) sessionId = evt.Text;
-                            break;
-                        case ProviderStreamEventKind.Subagent when evt.Subagent is { } child:
-                            _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,
-                                selection with { ModelId = child.Model ?? selection.ModelId }, ToDelegationState(child.Status), child.Detail,
-                                child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
-                            break;
-                        case ProviderStreamEventKind.TextDelta:
-                            model.AppendReply(evt.Text, evt.StartsMessage);
-                            break;
-                        case ProviderStreamEventKind.Completed:
-                            completed = true;
-                            if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
-                            break;
-                        case ProviderStreamEventKind.ReasoningDelta:
-                        case ProviderStreamEventKind.ToolCallStarted:
-                        case ProviderStreamEventKind.ToolCallCompleted:
-                            CaptureActivity(evt);
-                            break;
-                    }
-                    if (SideThread?.ThreadId == id) OnPropertyChanged(nameof(SideThreadPreview));
-                }
-                if (!completed) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
+                var routeBack = orchestrator is null ? "" : " If a reply is needed, call t3_thread_send with that threadId.";
+                input = $"Message from LiberCode conversation {inbound.SenderThreadId}.{routeBack}\n\n{input}";
+            }
+            if (handoff.Context is { } context)
+            {
+                if (command is not null) arguments = (arguments ?? "") + "\n\n" + context;
+                input = input.StartsWith("/skill:", StringComparison.Ordinal)
+                    ? input + "\n\n" + context
+                    : context + "\n\nLatest request:\n" + input;
+            }
+            if (!submission.IsAgentWake && deliveredTasks is { Count: > 0 })
+                input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
+            var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
+                thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
+                usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
+                attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
+                IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true);
+            sessionScope = canResume ? scope : null;
+            sessionId = handoff.NativeSessionId;
+            handoffStrategy = handoff.Strategy;
+            started = true;
+            model.SetExecution(turn.Execution! with { PreviousSelection = previous, Handoff = handoffStrategy, Started = true });
+            if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
+            _delegations.ReportRunState(id, DelegatedTaskState.Running);
+            var completed = false;
+            await foreach (var evt in driver.ExecuteTurnAsync(request, token))
+            {
                 token.ThrowIfCancellationRequested();
+                switch (evt.Kind)
+                {
+                    case ProviderStreamEventKind.Error:
+                        throw new InvalidOperationException(UiText.T(evt.Text));
+                    case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
+                        _pendingActions[id] = new PendingPreviewAction(true) { Approval = approval };
+                        SetLiveThreadStatus(id, ThreadStatus.Waiting);
+                        _delegations.ReportRunState(id, DelegatedTaskState.Waiting, approval.Id);
+                        if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Waiting);
+                        RefreshPendingAction();
+                        break;
+                    case ProviderStreamEventKind.ApprovalResolved when evt.Approval is { } resolved &&
+                        _pendingActions.GetValueOrDefault(id)?.Approval?.Id == resolved.Id:
+                        _pendingActions.Remove(id);
+                        SetLiveThreadStatus(id, ThreadStatus.Running);
+                        _delegations.ReportRunState(id, DelegatedTaskState.Running);
+                        if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
+                        RefreshPendingAction();
+                        break;
+                    case ProviderStreamEventKind.PermissionNotice:
+                        activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool, UiText.T("运行权限"),
+                            UiText.T(evt.Text), DateTimeOffset.UtcNow.ToString("O")));
+                        model.SetLiveActivities(activities);
+                        break;
+                    case ProviderStreamEventKind.SessionIdentity:
+                        if (canResume) sessionId = evt.Text;
+                        break;
+                    case ProviderStreamEventKind.Subagent when evt.Subagent is { } child:
+                        _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,
+                            selection with { ModelId = child.Model ?? selection.ModelId }, ToDelegationState(child.Status), child.Detail,
+                            child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
+                        break;
+                    case ProviderStreamEventKind.TextDelta:
+                        model.AppendReply(evt.Text, evt.StartsMessage);
+                        break;
+                    case ProviderStreamEventKind.Completed:
+                        completed = true;
+                        if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
+                        break;
+                    case ProviderStreamEventKind.ReasoningDelta:
+                    case ProviderStreamEventKind.ToolCallStarted:
+                    case ProviderStreamEventKind.ToolCallCompleted:
+                        CaptureActivity(evt);
+                        break;
+                }
+                if (SideThread?.ThreadId == id) OnPropertyChanged(nameof(SideThreadPreview));
             }
+            if (!completed) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
+            token.ThrowIfCancellationRequested();
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
@@ -326,7 +328,7 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            _pendingActions.Remove(id);
+            if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
             _delegations.InterruptNative(id, turn.TurnId);
             RefreshPendingAction();
         }
@@ -406,6 +408,12 @@ public sealed partial class MainWindowViewModel
             model.SetLiveActivities(activities);
         }
     }
+
+    private static ThreadRecord BoundSubmittedPermissions(ThreadRecord thread, RuntimeMode? runtime, InteractionMode? interaction) => thread with
+    {
+        RuntimeMode = runtime is { } ceiling && ceiling < thread.RuntimeMode ? ceiling : thread.RuntimeMode,
+        InteractionMode = interaction == InteractionMode.Plan ? InteractionMode.Plan : thread.InteractionMode
+    };
 
     private static ActivityKind ClassifyTool(string? name) => name?.ToLowerInvariant() switch
     {

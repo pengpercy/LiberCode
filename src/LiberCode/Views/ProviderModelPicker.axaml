@@ -20,8 +20,9 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
     </UserControl.Styles>
-    <Border Classes="popup" Width="552" Padding="0" CornerRadius="10" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,Auto" KeyDown="HandlePickerKey">
+    <Border Classes="dropdownSurface" Width="552" CornerRadius="10">
+        <Grid RowDefinitions="Auto,Auto">
+          <Border CornerRadius="9,9,0,0" ClipToBounds="True">
             <Grid ColumnDefinitions="Auto,*,1,215" Height="344">
                 <local:AnimatedDisclosure x:Name="ProviderRail" Orientation="Horizontal" IsExpanded="{Binding ShowPickerProviders}">
                     <Border Width="44" Background="{DynamicResource SidebarBackgroundBrush}"
@@ -117,6 +118,7 @@
                     </Grid>
                 </Border>
             </Grid>
+          </Border>
             <Border Grid.Row="1" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
                     BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="10,7">
                 <Grid ColumnDefinitions="Auto,*,Auto">
@@ -138,7 +140,7 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Border>
-                    <Button Grid.Column="2" Classes="ghost" Height="25" Padding="8,0" Command="{Binding TogglePermissionsPopoverCommand}"
+                    <Button x:Name="PermissionsTrigger" Grid.Column="2" Classes="ghost" Height="25" Padding="8,0" Command="{Binding TogglePermissionsPopoverCommand}"
                             AutomationProperties.Name="{local:UiString '权限模式'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" Width="12" />
@@ -148,10 +150,11 @@
                     </Button>
                 </Grid>
             </Border>
-            <Border Classes="popup" Width="287" Padding="10" CornerRadius="9" Margin="0,0,9,42" Grid.RowSpan="2"
-                    BorderBrush="{DynamicResource DetailsBorderBrush}"
+            <!-- Align with the footer inset and keep the shadow outside the clipped model list. -->
+            <Border x:Name="PermissionsPanel" Classes="dropdownSurface" Width="287" Padding="9,6" CornerRadius="9"
+                    Margin="0,0,10,-3" ZIndex="1"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding IsPermissionsPopoverOpen}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="5">
                     <TextBlock Text="{local:UiString '权限'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                     <Border Background="{DynamicResource ComposerControlBrush}" Padding="2" CornerRadius="7">
                         <UniformGrid Columns="4">

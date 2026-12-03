@@ -33,6 +33,10 @@ try {
         emit({ type: 'credential', key: result.apiKey, expiresAt: result.apiKeyExpiresAtMs });
     } else if (action === 'turn') {
         const request = await input();
+        if ((request.runtimeMode !== 'Auto' && request.runtimeMode !== 'FullAccess') || request.agentId?.startsWith('bc-')) {
+            emit({ type: 'error', code: 'permissions' });
+            process.exit(1);
+        }
         const model = request.modelId ? { id: request.modelId } : undefined;
         const options = {
             apiKey,
@@ -42,7 +46,7 @@ try {
                 cwd: request.cwd,
                 store: new JsonlLocalAgentStore(request.storeDirectory),
                 autoReview: request.runtimeMode === 'Auto',
-                sandboxOptions: { enabled: request.runtimeMode !== 'FullAccess' },
+                sandboxOptions: { enabled: true },
             },
         };
         const agent = request.agentId ? await Agent.resume(request.agentId, options) : await Agent.create(options);

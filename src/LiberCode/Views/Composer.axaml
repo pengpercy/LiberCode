@@ -5,7 +5,7 @@
         <Style Selector="Border#InputCard">
             <Setter Property="BorderBrush" Value="{DynamicResource ComposerBorderBrush}" />
         </Style>
-        <Style Selector="Border#InputCard:focus-within, Border#InputCard.attachmentDrop">
+        <Style Selector="Border#InputCard.attachmentDrop">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
         <Style Selector="Button.circleAction">
@@ -78,29 +78,26 @@
         <Border x:Name="InputCard" Classes="card" Background="{DynamicResource SurfaceCardBrush}"
                 BorderThickness="1" CornerRadius="13">
             <StackPanel>
-                <Border IsVisible="{Binding HasPendingPreviewAction}" Padding="14,12"
-                        Background="{DynamicResource SurfaceCardBrush}" CornerRadius="12,12,0,0">
-                    <StackPanel DataContext="{Binding PendingAction}" x:DataType="vm:PendingPreviewAction" Spacing="9">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" Stroke="{DynamicResource WarningBrush}" Width="13" Height="14" />
-                            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" FontSize="13" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" FontSize="12" />
-                        <Border Background="{DynamicResource ComposerControlBrush}" CornerRadius="6" Padding="10,6"
-                                IsVisible="{Binding ShowSampleCommand}">
-                            <SelectableTextBlock Text="dotnet test tests/LiberCode.Tests" Classes="mono" FontSize="11" />
+                <Panel IsVisible="{Binding HasPendingPreviewAction}">
+                    <StackPanel DataContext="{Binding PendingAction}" x:DataType="vm:PendingPreviewAction">
+                        <views:ApprovalCard IsVisible="{Binding IsApproval}" Margin="8,8,8,0" />
+                        <Border IsVisible="{Binding IsQuestion}" Padding="14,12"
+                                Background="{DynamicResource SurfaceCardBrush}" CornerRadius="12,12,0,0">
+                            <StackPanel Spacing="9">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" Stroke="{DynamicResource WarningBrush}" Width="13" Height="14" />
+                                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" FontSize="13" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" FontSize="12" FontWeight="Medium" />
+                                <StackPanel Spacing="4">
+                                    <RadioButton GroupName="PreviewQuestion" Content="{local:UiString '模型切换'}" Command="{Binding DecideCommand}" CommandParameter="models" />
+                                    <RadioButton GroupName="PreviewQuestion" Content="{local:UiString '键盘导航'}" Command="{Binding DecideCommand}" CommandParameter="keyboard" />
+                                    <Button Classes="soft" HorizontalAlignment="Left" Content="{local:UiString '确认'}" Command="{Binding SubmitAnswerCommand}" IsEnabled="{Binding HasAnswer}" />
+                                </StackPanel>
+                            </StackPanel>
                         </Border>
-                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsVisible="{Binding IsApproval}">
-                            <Button Classes="soft" Height="34" Content="{local:UiString '拒绝'}" Command="{Binding DecideCommand}" CommandParameter="deny" />
-                            <Button Classes="primary" Height="34" Content="{local:UiString '允许一次'}" Command="{Binding DecideCommand}" CommandParameter="allow" />
-                        </StackPanel>
-                        <StackPanel Spacing="4" IsVisible="{Binding IsQuestion}">
-                            <RadioButton GroupName="PreviewQuestion" Content="{local:UiString '模型切换'}" Command="{Binding DecideCommand}" CommandParameter="models" />
-                            <RadioButton GroupName="PreviewQuestion" Content="{local:UiString '键盘导航'}" Command="{Binding DecideCommand}" CommandParameter="keyboard" />
-                            <Button Classes="soft" HorizontalAlignment="Left" Content="{local:UiString '确认'}" Command="{Binding SubmitAnswerCommand}" IsEnabled="{Binding HasAnswer}" />
-                        </StackPanel>
                     </StackPanel>
-                </Border>
+                </Panel>
                 <Border IsVisible="{Binding HasReplyDraft}" Margin="14,8,14,0" Padding="8,4" CornerRadius="6"
                         Background="{DynamicResource SubtleSurfaceBrush}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
@@ -182,9 +179,6 @@
                             </Grid>
                         </Button>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
-                            <Button Classes="ghost" Classes.selected="{Binding ShowPermissionsChip}" Content="{Binding ActiveRuntimeModeLabel}"
-                                    IsVisible="{Binding ShowPermissionsChip}" Command="{Binding ToggleModelPickerCommand}"
-                                    ToolTip.Tip="{local:UiString '当前会话权限与默认设置不同'}" />
                             <Button Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
                                     ToolTip.Tip="{local:UiString '语音输入'}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
@@ -209,7 +203,8 @@
       </StackPanel>
         <Popup PlacementTarget="{Binding #InputCard}" Placement="TopEdgeAlignedLeft" VerticalOffset="-5"
                ShouldUseOverlayLayer="True" IsOpen="{Binding IsComposerMenuOpen, Mode=OneWay}" IsLightDismissEnabled="False">
-          <Border Classes="popup" Width="372" MaxHeight="250" Padding="5">
+          <Border Classes="dropdownSurface dropdownPopup" Width="372" MaxHeight="250" Padding="5"
+                  CornerRadius="{StaticResource CardRadius}">
             <Grid>
                 <TextBlock Text="{Binding ComposerSuggestionStatus}" IsVisible="{Binding !ComposerSuggestions.Count}"
                            FontSize="12" Classes="muted" Margin="7,5" />
@@ -236,7 +231,7 @@
                PlacementTarget="{Binding #ComposerToolbar}" Placement="Top"
                PlacementConstraintAdjustment="SlideX,SlideY"
                VerticalOffset="-7" IsOpen="{Binding IsModelPickerOpen, Mode=TwoWay}" IsLightDismissEnabled="True" Opened="OpenModelPopup">
-            <views:ProviderModelPicker x:Name="ModelPicker" />
+            <views:ProviderModelPicker x:Name="ModelPicker" Margin="{StaticResource DropdownShadowMargin}" />
         </Popup>
     </Grid>
 </UserControl>

@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels"
+             x:Class="LiberCode.Views.ApprovalCard" x:DataType="vm:PendingPreviewAction">
+    <UserControl.Styles>
+        <Style Selector="Button.approval-action">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+            BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="10">
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                <Border Width="22" Height="22" CornerRadius="{StaticResource ControlRadius}" VerticalAlignment="Center"
+                        Background="{DynamicResource WarningSurfaceBrush}">
+                    <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" Stroke="{DynamicResource WarningBrush}" Width="13" Height="13"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="{Binding Heading}" Foreground="{DynamicResource PrimaryTextBrush}"
+                           FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </Grid>
+            <TextBlock Text="{Binding Prompt}" Foreground="{DynamicResource PrimaryTextBrush}"
+                       FontSize="12" FontWeight="Medium" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="8,6">
+                <ScrollViewer MaxHeight="106" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <SelectableTextBlock Text="{Binding Action}" FontFamily="{StaticResource CodeFont}" FontSize="11"
+                                         Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap" />
+                </ScrollViewer>
+            </Border>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6" MaxWidth="224" IsEnabled="{Binding !DecisionSubmitted}">
+                <Button Classes="soft approval-action" Command="{Binding DecideCommand}" CommandParameter="deny"
+                        AutomationProperties.Name="{local:UiString '拒绝'}">
+                    <TextBlock Text="{local:UiString '拒绝'}" TextAlignment="Center" TextWrapping="Wrap" />
+                </Button>
+                <Button Grid.Column="1" Classes="primary approval-action" Command="{Binding DecideCommand}" CommandParameter="allow"
+                        AutomationProperties.Name="{local:UiString '允许一次'}">
+                    <TextBlock Text="{local:UiString '允许一次'}" TextAlignment="Center" TextWrapping="Wrap" />
+                </Button>
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -1,62 +1,74 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
+             xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              x:Class="LiberCode.Views.WorkspaceFlyout" x:DataType="vm:MainWindowViewModel">
     <Grid>
         <Border Background="Transparent" PointerPressed="DismissOverlay" />
+        <Border Background="{DynamicResource ScrimBrush}" IsVisible="{Binding IsAddProjectOpen}"
+                PointerPressed="DismissOverlay" />
 
-        <Border Classes="popup" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
-                Width="264" IsVisible="{Binding IsAddProjectOpen}" Padding="0" CornerRadius="10">
+        <Border x:Name="ProjectPalette" Classes="popup" HorizontalAlignment="Center" VerticalAlignment="Top"
+                Margin="24,64,24,16" Width="550" Padding="0" CornerRadius="10"
+                KeyboardNavigation.TabNavigation="Cycle" IsVisible="{Binding IsAddProjectOpen}"
+                AutomationProperties.Name="{local:UiString '添加项目'}">
             <StackPanel>
-                <Grid Height="36" ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{local:UiString '添加项目'}" FontSize="13" LineHeight="19"
-                               VerticalAlignment="Center" Margin="13,0,0,0" />
-                    <Button Grid.Column="1" Classes="ghost tool" Width="22" Height="22" Margin="0,0,8,0"
-                            ToolTip.Tip="{local:UiString '关闭'}" AutomationProperties.Name="{local:UiString '关闭'}"
-                            Command="{Binding CloseOverlayCommand}"><local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" /></Button>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="10,8">
+                    <Button x:Name="ProjectBackButton" Classes="ghost tool" IsVisible="False" Click="BackToProjectSources"
+                            ToolTip.Tip="{local:UiString '返回'}" AutomationProperties.Name="{local:UiString '返回'}">
+                        <local:SymbolIcon Classes="icon" IconKey="LeftIcon" />
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="{local:UiString '添加项目'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Classes="ghost tool" Click="DismissProjectPalette"
+                            ToolTip.Tip="{local:UiString '关闭'}" AutomationProperties.Name="{local:UiString '关闭'}">
+                        <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                    </Button>
                 </Grid>
-                <Border Classes="rule" Width="244" HorizontalAlignment="Left" Margin="10,0" />
-                <StackPanel IsVisible="{Binding !IsProjectFormOpen}" Spacing="3" Margin="8,8,8,8">
-                    <Button Classes="ghost row" Height="33" Padding="9,0" CornerRadius="6"
-                            Command="{Binding ChooseProjectActionCommand}" CommandParameter="打开本地文件夹">
-                        <Grid ColumnDefinitions="13.33,7,*">
-                            <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="13.33" Height="11.33"
-                                  VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{local:UiString '打开本地文件夹'}" FontSize="12"
-                                       LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       VerticalAlignment="Center" />
+                <Border Classes="rule" />
+                <StackPanel x:Name="ProjectSources" Spacing="6" Margin="10">
+                    <TextBox x:Name="ProjectSourceField" Classes="compact" TextChanged="FilterProjectSources"
+                             PlaceholderText="{local:UiString '搜索项目来源…'}" AutomationProperties.Name="{local:UiString '搜索项目来源…'}" />
+                    <Button x:Name="LocalFolderSource" Classes="ghost row selected" Padding="9,7" Click="OpenFolderBrowser"
+                            AutomationProperties.Name="{local:UiString '本地文件夹'}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                            <local:SymbolIcon Classes="icon" IconKey="FolderIcon" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{local:UiString '本地文件夹'}" />
+                                <TextBlock Classes="muted" Text="{local:UiString '浏览磁盘上的文件夹'}" />
+                            </StackPanel>
                         </Grid>
                     </Button>
-                    <Button Classes="ghost row" Height="33" Padding="9,0" CornerRadius="6"
-                            Command="{Binding ChooseProjectActionCommand}" CommandParameter="克隆远程仓库">
-                        <Grid ColumnDefinitions="13.33,7,*">
-                            <local:SymbolIcon Classes="icon" IconKey="LinkIcon" Width="13.33" Height="11.33"
-                                  VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{local:UiString '克隆远程仓库'}" FontSize="12"
-                                       LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button Classes="ghost row" Height="33" Padding="9,0" CornerRadius="6"
-                            Command="{Binding ChooseProjectActionCommand}" CommandParameter="新建项目">
-                        <Grid ColumnDefinitions="13.33,7,*">
-                            <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="13.33" Height="11.33"
-                                  VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{local:UiString '新建项目'}" FontSize="12"
-                                       LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
+                    <TextBlock x:Name="NoProjectSources" Classes="muted" IsVisible="False" Margin="9,6"
+                               Text="{local:UiString '没有匹配的项目来源'}" />
                 </StackPanel>
-                <StackPanel IsVisible="{Binding IsProjectFormOpen}" Spacing="8" Margin="12,8,12,12">
-                    <TextBlock Text="{Binding ProjectAction}" FontWeight="SemiBold" FontSize="12" />
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                        <TextBox Classes="compact" Text="{Binding ProjectLocation}" PlaceholderText="{local:UiString '文件夹路径或仓库地址'}" />
-                        <Button Grid.Column="1" Classes="soft" Content="{local:UiString '浏览…'}" Click="BrowseFolder" />
+                <StackPanel x:Name="ProjectFolders" IsVisible="False" Spacing="6" Margin="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBox x:Name="ProjectPathField" Classes="compact" TextChanged="RefreshProjectFolders"
+                                 PlaceholderText="{local:UiString '文件夹路径'}" AutomationProperties.Name="{local:UiString '文件夹路径'}" />
+                        <Button Grid.Column="1" Classes="primary" Content="{local:UiString '添加项目'}" Click="SubmitProjectPath" />
                     </Grid>
-                    <TextBlock Classes="muted" Text="{Binding ProjectFeedback}" TextWrapping="Wrap" FontSize="11" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <Button Classes="ghost" Content="{local:UiString '返回'}" Command="{Binding OpenAddProjectCommand}" />
-                        <Button Grid.Column="1" Classes="primary" Content="{local:UiString '添加项目'}" Command="{Binding AddProjectCommand}" />
+                    <ListBox x:Name="ProjectFolderList" MaxHeight="250" Background="Transparent" Padding="0" Focusable="False"
+                             AutomationProperties.Name="{local:UiString '文件夹'}">
+                        <ListBox.Styles>
+                            <Style Selector="ListBoxItem">
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Padding" Value="8,5" />
+                            </Style>
+                        </ListBox.Styles>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="views:ProjectFolderChoice">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="ProjectFolderFeedback" Foreground="{DynamicResource DangerBrush}" IsVisible="False"
+                               TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="muted" Text="{local:UiString '↑↓ 导航 · Tab 补全 · Enter 选择 · Esc 关闭'}"
+                                   VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" x:Name="BrowseProjectButton" Classes="soft" Content="{local:UiString '浏览…'}"
+                                AutomationProperties.Name="{local:UiString '选择项目文件夹'}" Click="BrowseFolder" />
                     </Grid>
                 </StackPanel>
             </StackPanel>
@@ -84,7 +96,7 @@
                             </StackPanel>
                         </DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBox Classes="compact" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding NewThreadPrompt}"
+                    <TextBox x:Name="NewThreadPromptField" Classes="compact" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding NewThreadPrompt}"
                              PlaceholderText="{local:UiString '输入消息，或用 @ 引用文件'}" />
                     <TextBlock Text="{Binding NewThreadBranch}" Classes="muted mono" FontSize="11" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">

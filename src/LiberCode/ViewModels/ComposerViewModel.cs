@@ -90,8 +90,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveRuntimeModeLabel), nameof(ActiveRuntimeModeDescription),
-        nameof(IsApprovalMode), nameof(IsAutoAcceptMode), nameof(IsAutoMode), nameof(IsFullAccessMode),
-        nameof(ShowPermissionsChip))]
+        nameof(IsApprovalMode), nameof(IsAutoAcceptMode), nameof(IsAutoMode), nameof(IsFullAccessMode))]
     private RuntimeMode _activeRuntimeMode = RuntimeMode.Auto;
 
     [ObservableProperty]
@@ -142,17 +141,17 @@ public sealed partial class MainWindowViewModel
     private string _permissionDescription = "";
 
     public RuntimeMode DefaultRuntimeMode => Settings.DefaultPermission;
+    private bool _draftRuntimeModeChosen;
     public bool IsSteerByDefault => Settings.FollowUpBehavior == "中途引导";
     public string ActiveModelTriggerLabel => SelectedModel is not { } model ? UiText.T("选择模型")
         : Settings.ShowEffort && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
     public bool HasEffortLevels => SelectedModel?.EffortLevels.Count > 0;
     public string ActiveRuntimeModeLabel => UiText.T(ModeLabel(ActiveRuntimeMode));
-    public string ActiveRuntimeModeDescription => UiText.T(ModeDescription(ActiveRuntimeMode));
+    public string ActiveRuntimeModeDescription => DescribeRuntimeMode(ActiveRuntimeMode);
     public bool IsApprovalMode => ActiveRuntimeMode == RuntimeMode.ApprovalRequired;
     public bool IsAutoAcceptMode => ActiveRuntimeMode == RuntimeMode.AutoAcceptEdits;
     public bool IsAutoMode => ActiveRuntimeMode == RuntimeMode.Auto;
     public bool IsFullAccessMode => ActiveRuntimeMode == RuntimeMode.FullAccess;
-    public bool ShowPermissionsChip => ActiveRuntimeMode != DefaultRuntimeMode;
     public bool HasQueuedPrompts => QueuedPrompts.Count != 0;
 
     private static string ModeLabel(RuntimeMode mode) => mode switch
@@ -169,12 +168,37 @@ public sealed partial class MainWindowViewModel
         RuntimeMode.ApprovalRequired => "执行受限命令或修改工作区前，先请求确认。",
         RuntimeMode.AutoAcceptEdits => "自动接受文件修改，其余受限操作前询问。",
         RuntimeMode.Auto => "由提供方自动批准常规操作，必要时请求确认。",
-        RuntimeMode.FullAccess => "允许直接执行命令与文件修改，无需逐次审批。",
+        RuntimeMode.FullAccess => "允许提供方在其原生策略范围内直接执行操作。",
         _ => ""
     };
 
+    private string DescribeRuntimeMode(RuntimeMode mode)
+    {
+        if (IsStaticPreview) return UiText.T(ModeDescription(mode));
+        var limitation = SelectedProvider?.Driver switch
+        {
+            ProviderDriverKind.Claude when mode is RuntimeMode.Auto or RuntimeMode.FullAccess =>
+                "Claude 使用默认工具规则，仍会显示提供方要求的审批。",
+            ProviderDriverKind.Cursor when SelectedProvider.Configuration is { LoginMethod: "sdk", RemoteHost.Length: 0 } =>
+                "Cursor SDK 提供自动审核和沙箱设置，会话内审批不可用。",
+            ProviderDriverKind.Cursor =>
+                "此 CLI 只能在完全访问的普通会话中运行，会话内审批不可用。",
+            ProviderDriverKind.Pi => "Pi 仅能在完全访问的普通会话中运行，只有扩展发出的确认请求可在会话内审批。",
+            ProviderDriverKind.Muse => "Muse 使用原生询问规则，计划模式会禁用命令与写入。",
+            ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode when mode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits =>
+                "当前连接无法保证所选权限模式。此通道会显示原生审批请求。",
+            ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode =>
+                "工具权限由智能体或服务器决定。此通道会显示原生审批请求。",
+            ProviderDriverKind.Antigravity or ProviderDriverKind.Kiro or ProviderDriverKind.Grok or ProviderDriverKind.Fx =>
+                "工具权限由智能体的原生模式决定。此通道会显示原生审批请求。",
+            _ => null
+        };
+        return UiText.T(limitation ?? ModeDescription(mode));
+    }
+
     private void InitializePicker()
     {
+        ActiveRuntimeMode = DefaultRuntimeMode;
         var provider = Providers.FirstOrDefault(item => item.Driver == ProviderDriverKind.Codex && item.Models.Count > 0)
             ?? Providers.FirstOrDefault(item => item.Models.Count > 0);
         if (provider?.Models.FirstOrDefault() is { } model)
@@ -186,7 +210,9 @@ public sealed partial class MainWindowViewModel
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.DefaultPermission))
-                OnPropertyChanged(nameof(ShowPermissionsChip));
+            {
+                if (ActiveThread is null && !_draftRuntimeModeChosen) ActiveRuntimeMode = DefaultRuntimeMode;
+            }
             if (args.PropertyName == nameof(SettingsViewModel.ShowEffort))
                 OnPropertyChanged(nameof(ActiveModelTriggerLabel));
             if (args.PropertyName == nameof(SettingsViewModel.IsRefreshingProviderStatuses) &&
@@ -260,8 +286,11 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRuntimeModeChanged(RuntimeMode value)
     {
         PermissionDescription = ActiveRuntimeModeDescription;
-        if (!_syncingThread && ActiveThread is not null)
-            UpdateThread(_engine.SetRuntimeMode(ActiveThread.ThreadId, value), preserveTimeline: true);
+        if (!_syncingThread && ActiveThread is { } thread)
+        {
+            UpdateThread(_engine.SetRuntimeMode(thread.ThreadId, value), preserveTimeline: true);
+            if (value < thread.RuntimeMode && _liveRuns.TryGetValue(thread.ThreadId, out var run)) run.Cancel();
+        }
     }
 
     private void RefreshPicker()
@@ -395,13 +424,16 @@ public sealed partial class MainWindowViewModel
     private void SelectRuntimeMode(string modeName)
     {
         if (Enum.TryParse<RuntimeMode>(modeName, out var mode))
+        {
+            if (ActiveThread is null) _draftRuntimeModeChosen = true;
             ActiveRuntimeMode = mode;
+        }
     }
 
     public void PreviewRuntimeMode(string? modeName)
     {
         PermissionDescription = Enum.TryParse<RuntimeMode>(modeName, out var mode)
-            ? $"{UiText.T(ModeLabel(mode))} · {UiText.T(ModeDescription(mode))}" : ActiveRuntimeModeDescription;
+            ? $"{UiText.T(ModeLabel(mode))} · {DescribeRuntimeMode(mode)}" : ActiveRuntimeModeDescription;
     }
 
     [RelayCommand]
@@ -448,7 +480,7 @@ public sealed partial class MainWindowViewModel
         if (files.Count == 0 || IsStaticPreview) return null;
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
-        var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry;
+        var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode;
         if (remote && (!streamsImages || files.Any(file => !file.IsImage)))
             return UiText.T("此 SSH 提供方无法接收这些本地附件。");
         if (!files.Any(file => file.IsImage)) return null;
@@ -498,7 +530,9 @@ public sealed partial class MainWindowViewModel
                 OpenAddProject();
                 return;
             }
-            var created = _engine.CreateThread(project.Id, project.Name, "新会话", selection, DefaultRuntimeMode);
+            var created = _engine.CreateThread(project.Id, project.Name, "新会话", selection, ActiveRuntimeMode);
+            if (_draftInteractionMode == InteractionMode.Plan)
+                created = _engine.SetInteractionMode(created.ThreadId, InteractionMode.Plan);
             Threads.Insert(0, created);
             ActiveThread = created;
         }

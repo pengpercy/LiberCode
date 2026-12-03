@@ -10,6 +10,8 @@ public sealed class TimelineMinimapRail : Control
 {
     internal const double ItemSpacing = 8;
     private const double MinimumMarkSpacing = 5;
+    // Matches the width of the left-aligned step buttons in MessagesTimeline.axaml.
+    private const double StepButtonWidth = 22;
 
     public static readonly DirectProperty<TimelineMinimapRail, ChatTurnViewModel?> PreviewTurnProperty =
         AvaloniaProperty.RegisterDirect<TimelineMinimapRail, ChatTurnViewModel?>(nameof(PreviewTurn), rail => rail.PreviewTurn);
@@ -69,9 +71,10 @@ public sealed class TimelineMinimapRail : Control
         for (var mark = 0; mark < count; mark++)
         {
             var distance = hovered < 0 ? int.MaxValue : Math.Abs(mark - hovered);
-            var width = distance switch { 0 => 24, 1 => 16, 2 => 10, _ => 8 };
+            var width = distance switch { 0 => StepButtonWidth, 1 => 16, 2 => 10, _ => 8 };
+            var x = (StepButtonWidth - width) / 2;
             using var opacity = context.PushOpacity(distance == 0 ? 1 : mark >= first && mark <= last ? 0.85 : 0.38);
-            context.DrawRectangle(ink, null, new Rect(3, RailHeight * mark / (count - 1), width, 2), 1, 1);
+            context.DrawRectangle(ink, null, new Rect(x, RailHeight * mark / (count - 1), width, 2), 1, 1);
         }
     }
 

@@ -117,7 +117,7 @@ public sealed class InlineFileChip : ContentControl
 
     private static void Add(ContextMenu menu, string label, Action action)
     {
-        var item = new MenuItem { Header = UiText.T(label), FontSize = 13, Padding = new Thickness(8, 5), MinHeight = 28 };
+        var item = new MenuItem { Header = UiText.T(label) };
         item.Click += (_, _) => action();
         menu.Items.Add(item);
     }

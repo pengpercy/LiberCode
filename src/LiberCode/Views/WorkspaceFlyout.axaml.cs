@@ -1,28 +1,328 @@
+using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
+public sealed record ProjectFolderChoice(string Path, string Name, string Icon);
+
 public partial class WorkspaceFlyout : UserControl
 {
-    public WorkspaceFlyout() => InitializeComponent();
+    private IInputElement? _projectReturnFocus;
+    private int _projectSession;
+    private int _folderQuery;
+    private bool _pickingFolder;
+
+    public WorkspaceFlyout()
+    {
+        InitializeComponent();
+        ProjectPalette.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty)
+                UpdateProjectPalette();
+        };
+        ProjectPalette.AddHandler(KeyDownEvent, HandleProjectKeys, RoutingStrategies.Tunnel);
+        ProjectFolderList.AddHandler(PointerReleasedEvent, OpenFolderRow, RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    private MainWindowViewModel? Workspace => DataContext as MainWindowViewModel;
+
+    private void UpdateProjectPalette()
+    {
+        var session = ++_projectSession;
+        if (ProjectPalette.IsVisible)
+        {
+            _projectReturnFocus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+            ProjectSourceField.Text = "";
+            ShowProjectSources();
+            return;
+        }
+
+        ClearProjectFolders();
+        var previousFocus = _projectReturnFocus;
+        _projectReturnFocus = null;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (session == _projectSession && Workspace is { IsOverlayOpen: false })
+                previousFocus?.Focus();
+        }, DispatcherPriority.Loaded);
+    }
 
     private void DismissOverlay(object? sender, PointerPressedEventArgs args)
     {
-        if (DataContext is MainWindowViewModel workspace)
-            workspace.CloseOverlayCommand.Execute(null);
+        if (Workspace is not { } workspace || workspace.IsAddProjectOpen && _pickingFolder)
+            return;
+
+        if (workspace.IsAddProjectOpen)
+            args.Handled = true;
+        workspace.CloseOverlayCommand.Execute(null);
+    }
+
+    private void DismissProjectPalette(object? sender, RoutedEventArgs args)
+    {
+        if (!_pickingFolder)
+            Workspace?.CloseOverlayCommand.Execute(null);
+    }
+
+    private void FilterProjectSources(object? sender, TextChangedEventArgs args)
+    {
+        var query = ProjectSourceField.Text?.Trim() ?? "";
+        LocalFolderSource.IsVisible = "本地文件夹 浏览磁盘上的文件夹 Local folder Browse a folder on disk directory"
+            .Contains(query, StringComparison.OrdinalIgnoreCase);
+        NoProjectSources.IsVisible = !LocalFolderSource.IsVisible;
+    }
+
+    private void ShowProjectSources()
+    {
+        ProjectFolders.IsVisible = ProjectBackButton.IsVisible = false;
+        ProjectSources.IsVisible = true;
+        ProjectPathField.Text = "";
+        ClearProjectFolders();
+        FocusProjectInput(ProjectSourceField);
+    }
+
+    private void BackToProjectSources(object? sender, RoutedEventArgs args)
+    {
+        if (!_pickingFolder)
+            ShowProjectSources();
+    }
+
+    private void OpenFolderBrowser(object? sender, RoutedEventArgs args)
+    {
+        ProjectSources.IsVisible = false;
+        ProjectFolders.IsVisible = ProjectBackButton.IsVisible = true;
+        BrowseProjectButton.IsVisible = TopLevel.GetTopLevel(this)?.StorageProvider.CanPickFolder == true;
+        SetProjectPath(MainWindowViewModel.ProjectBrowserHome);
+    }
+
+    private void FocusProjectInput(TextBox field)
+    {
+        var session = _projectSession;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (session == _projectSession && field.IsEffectivelyVisible && !_pickingFolder)
+                field.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void SetProjectPath(string directory)
+    {
+        var text = directory.Length == 0 || Path.EndsInDirectorySeparator(directory)
+            ? directory : directory + Path.DirectorySeparatorChar;
+        if (ProjectPathField.Text != text)
+            ClearProjectFolders();
+        ProjectPathField.Text = text;
+        ProjectPathField.CaretIndex = text.Length;
+        FocusProjectInput(ProjectPathField);
+    }
+
+    private void ClearProjectFolders()
+    {
+        _folderQuery++;
+        ProjectFolderList.ItemsSource = null;
+        ShowProjectFeedback(null);
+    }
+
+    private async void RefreshProjectFolders(object? sender, TextChangedEventArgs args)
+    {
+        if (!ProjectPalette.IsVisible || !ProjectFolders.IsVisible || Workspace is not { } workspace)
+            return;
+
+        ClearProjectFolders();
+        var query = _folderQuery;
+        var text = ProjectPathField.Text?.Trim() ?? "";
+        if (workspace.ResolveProjectDirectory(text) is not { } path)
+            return;
+        var browseChildren = text is "." or ".." or "~" || Path.EndsInDirectorySeparator(text);
+        var directory = browseChildren ? path : Path.GetDirectoryName(path);
+        var prefix = browseChildren ? "" : Path.GetFileName(path);
+        if (directory is null)
+            return;
+
+        await Task.Delay(100);
+        if (query != _folderQuery)
+            return;
+        var folders = await Task.Run(() => ReadProjectFolders(directory, prefix));
+        if (query == _folderQuery)
+            ProjectFolderList.ItemsSource = folders;
+    }
+
+    private static ProjectFolderChoice[] ReadProjectFolders(string directory, string prefix)
+    {
+        try
+        {
+            var folders = new DirectoryInfo(directory).EnumerateDirectories()
+                .Where(folder => folder.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(folder => folder.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(folder => new ProjectFolderChoice(folder.FullName, folder.Name, "FolderIcon"))
+                .ToList();
+            if (prefix.Length == 0 && Directory.GetParent(directory) is { } parent)
+                folders.Insert(0, new ProjectFolderChoice(parent.FullName, UiText.T("上一级目录"), "UpIcon"));
+            return folders.ToArray();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private void OpenFolderRow(object? sender, PointerReleasedEventArgs args)
+    {
+        if (_pickingFolder || args.InitialPressMouseButton != MouseButton.Left || args.Source is not Control source ||
+            source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.Content is not ProjectFolderChoice folder)
+            return;
+
+        SetProjectPath(folder.Path);
+        args.Handled = true;
+    }
+
+    private void HandleProjectKeys(object? sender, KeyEventArgs args)
+    {
+        var input = ProjectFolders.IsVisible ? ProjectPathField : ProjectSourceField;
+        if (_pickingFolder || input.IsFocused && input.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText)))
+            return;
+
+        var submitModifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.Key == Key.Enter && args.KeyModifiers == submitModifier && ProjectFolders.IsVisible)
+        {
+            SubmitProjectPath(this, args);
+            args.Handled = true;
+            return;
+        }
+        if (args.KeyModifiers != KeyModifiers.None)
+            return;
+
+        if (args.Key == Key.Escape)
+            DismissProjectPalette(this, args);
+        else if (ProjectSourceField.IsFocused && args.Key == Key.Enter && LocalFolderSource.IsVisible)
+            OpenFolderBrowser(this, args);
+        else if (!ProjectPathField.IsFocused)
+            return;
+        else if (args.Key == Key.Enter)
+        {
+            if (ProjectFolderList.SelectedItem is ProjectFolderChoice folder)
+                SetProjectPath(folder.Path);
+            else
+                SubmitProjectPath(this, args);
+        }
+        else if (args.Key is Key.Up or Key.Down && ProjectFolderList.ItemCount > 0)
+        {
+            var index = ProjectFolderList.SelectedIndex;
+            ProjectFolderList.SelectedIndex = args.Key == Key.Up && index < 0
+                ? ProjectFolderList.ItemCount - 1
+                : Math.Clamp(index + (args.Key == Key.Up ? -1 : 1), -1, ProjectFolderList.ItemCount - 1);
+            if (ProjectFolderList.SelectedIndex >= 0)
+                ProjectFolderList.ScrollIntoView(ProjectFolderList.SelectedIndex);
+        }
+        else if (args.Key == Key.Tab && CompleteProjectPath() is { } path)
+            SetProjectPath(path);
+        else if (args.Key == Key.Back && string.IsNullOrEmpty(ProjectPathField.Text))
+            ShowProjectSources();
+        else
+            return;
+
+        args.Handled = true;
+    }
+
+    private string? CompleteProjectPath()
+    {
+        if (ProjectFolderList.SelectedItem is ProjectFolderChoice selected)
+            return selected.Path;
+        if (ProjectFolderList.ItemsSource is ProjectFolderChoice[] items && items.Length == 1 && items[0].Icon == "FolderIcon")
+            return items[0].Path;
+        return null;
+    }
+
+    private void SubmitProjectPath(object? sender, RoutedEventArgs args)
+    {
+        if (!_pickingFolder)
+            AddProject(ProjectPathField.Text?.Trim() ?? "");
+    }
+
+    private void AddProject(string path)
+    {
+        if (Workspace is not { IsAddProjectOpen: true } workspace)
+            return;
+
+        var feedback = workspace.AddLocalProject(path);
+        if (feedback is null)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (workspace.IsNewThreadOpen)
+                    NewThreadPromptField.Focus();
+            }, DispatcherPriority.Loaded);
+            return;
+        }
+
+        ShowProjectFeedback(feedback);
+        FocusProjectInput(ProjectPathField);
+    }
+
+    private void ShowProjectFeedback(string? feedback)
+    {
+        ProjectFolderFeedback.Text = feedback is null ? "" : UiText.T(feedback);
+        ProjectFolderFeedback.IsVisible = feedback is not null;
     }
 
     private async void BrowseFolder(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } storage)
+        if (_pickingFolder || Workspace is not { IsAddProjectOpen: true } workspace ||
+            TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } storage)
             return;
 
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "选择项目文件夹" });
-        if (folders.FirstOrDefault()?.TryGetLocalPath() is { } folder)
-            workspace.ProjectLocation = folder;
+        var session = _projectSession;
+        _pickingFolder = true;
+        BrowseProjectButton.IsEnabled = false;
+        string? folder = null;
+        string? feedback = null;
+        try
+        {
+            var location = workspace.ResolveProjectDirectory(ProjectPathField.Text?.Trim() ?? "");
+            if (location is not null && !Directory.Exists(location))
+                location = Path.GetDirectoryName(location);
+            using var start = location is not null ? await storage.TryGetFolderFromPathAsync(location) : null;
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = UiText.T("选择项目文件夹"),
+                SuggestedStartLocation = start,
+                AllowMultiple = false
+            });
+            using var selected = folders.FirstOrDefault();
+            folder = selected?.TryGetLocalPath();
+            if (selected is not null && folder is null)
+                feedback = "请选择一个现有的本地文件夹。";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine(error);
+            feedback = "无法打开目录选择器。";
+        }
+        finally
+        {
+            _pickingFolder = false;
+            BrowseProjectButton.IsEnabled = true;
+        }
+
+        if (session != _projectSession || !workspace.IsAddProjectOpen)
+            return;
+        if (folder is not null)
+            AddProject(folder);
+        else
+        {
+            if (feedback is not null)
+                ShowProjectFeedback(feedback);
+            FocusProjectInput(ProjectPathField);
+        }
     }
 }

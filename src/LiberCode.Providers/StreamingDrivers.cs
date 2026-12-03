@@ -15,6 +15,9 @@ public enum ProviderStreamEventKind
     ToolCallCompleted,
     SessionIdentity,
     Subagent,
+    ApprovalRequired,
+    ApprovalResolved,
+    PermissionNotice,
     Completed,
     Error
 }
@@ -28,7 +31,8 @@ public sealed record ProviderStreamEvent(
     string? ActivityId = null,
     ActivityKind? Activity = null,
     bool StartsMessage = false,
-    IReadOnlyList<string>? ChangedFiles = null);
+    IReadOnlyList<string>? ChangedFiles = null,
+    ProviderApproval? Approval = null);
 
 public sealed record ProviderTurnRequest(
     string WorkingDirectory,
@@ -80,15 +84,19 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var attachments = request.Attachments ?? [];
-        var usesContentBlocks = request.TrailingCommandText is not null || attachments.Any(item => item.IsImage);
+        if (request.Launch?.Arguments.Any(IsPermissionOverride) == true)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Claude 自定义参数与会话权限或审批通道冲突。");
+            yield break;
+        }
         var psi = new ProcessStartInfo(request.Launch?.Executable ?? "claude")
         {
             WorkingDirectory = request.WorkingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            RedirectStandardInput = usesContentBlocks,
+            RedirectStandardInput = true,
+            StandardInputEncoding = new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
@@ -104,18 +112,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             psi.ArgumentList.Add("--resume");
             psi.ArgumentList.Add(request.ResumeSessionId!);
         }
-        if (request.InteractionMode == InteractionMode.Plan || request.IsDelegated && request.RuntimeMode != RuntimeMode.FullAccess)
+        psi.ArgumentList.Add("--permission-mode");
+        psi.ArgumentList.Add(PermissionMode(request));
+        if (request.InteractionMode == InteractionMode.Plan)
         {
-            psi.ArgumentList.Add("--permission-mode");
-            psi.ArgumentList.Add(request.InteractionMode == InteractionMode.Plan ? "plan" :
-                request.RuntimeMode == RuntimeMode.AutoAcceptEdits ? "acceptEdits" : "default");
+            psi.ArgumentList.Add("--disallowedTools");
+            psi.ArgumentList.Add("ExitPlanMode");
         }
-        if (usesContentBlocks)
-        {
-            psi.ArgumentList.Add("--input-format");
-            psi.ArgumentList.Add("stream-json");
-            psi.StandardInputEncoding = new UTF8Encoding(false);
-        }
+        psi.ArgumentList.Add("--permission-prompt-tool=stdio");
+        psi.ArgumentList.Add("--input-format");
+        psi.ArgumentList.Add("stream-json");
         psi.ArgumentList.Add("--output-format");
         psi.ArgumentList.Add("stream-json");
         psi.ArgumentList.Add("--verbose");
@@ -131,12 +137,6 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             psi.ArgumentList.Add("--model");
             psi.ArgumentList.Add(request.Selection.ModelId);
         }
-        if (!usesContentBlocks)
-        {
-            psi.ArgumentList.Add("--");
-            psi.ArgumentList.Add(ProviderAttachmentInput.WithFilePaths(request.Prompt, attachments));
-        }
-
         using var proc = Process.Start(ProviderSetup.WrapRemote(psi, request.Launch));
         if (proc is null)
         {
@@ -146,37 +146,122 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
 
         using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
         var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
+        await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, ObserveCancellation);
         try
         {
-            if (usesContentBlocks)
+            const string init = "libercode-initialize";
+            await ProviderWire.SendAsync(proc.StandardInput, "{\"type\":\"control_request\",\"request_id\":\"" + init +
+                "\",\"request\":{\"subtype\":\"initialize\"}}", cancellationToken);
+            using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                var message = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken);
-                await proc.StandardInput.WriteLineAsync(message.AsMemory(), cancellationToken);
-                proc.StandardInput.Close();
+                handshake.CancelAfter(TimeSpan.FromSeconds(30));
+                var ready = false;
+                while (await output.ReadAsync(handshake.Token) is { } line)
+                {
+                    var response = ProviderWire.Parse(line).Field("response");
+                    if (response.Text("request_id") != init) continue;
+                    ready = response.Text("subtype") == "success";
+                    break;
+                }
+                if (!ready)
+                {
+                    yield return new(ProviderStreamEventKind.Error, "Claude 未能建立工具审批通道。请检查 CLI 版本和提供方策略。");
+                    yield break;
+                }
             }
+            if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
+                yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。");
+            await ProviderWire.SendAsync(proc.StandardInput,
+                await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken), cancellationToken);
             var streamedText = false;
-            while (await proc.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
+            while (await output.ReadAsync(cancellationToken) is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
+                var frame = ProviderWire.Parse(line);
+                if (frame.Text("type") == "control_request" && frame.Text("request_id") is { Length: > 0 } id)
+                {
+                    var body = frame.Field("request");
+                    var tool = body.Text("tool_name");
+                    var input = body.Field("input");
+                    if (body.Text("subtype") != "can_use_tool" || string.IsNullOrWhiteSpace(tool) || input.ValueKind != JsonValueKind.Object)
+                    {
+                        await ProviderWire.SendAsync(proc.StandardInput, ControlReply(id, "error", "\"error\":\"Unsupported control request\""), cancellationToken);
+                        continue;
+                    }
+                    var approval = output.Approvals.Begin(id, tool, DescribeAction(body, input));
+                    if (approval is null) continue;
+                    if (request.InteractionMode == InteractionMode.Plan) approval.Cancel();
+                    else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                    var decision = await approval.WaitAsync();
+                    if (output.Approvals.CanReply(id))
+                        await ProviderWire.SendAsync(proc.StandardInput, BuildApprovalReply(id, input, decision), output.Disconnected);
+                    yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
+                    continue;
+                }
                 foreach (var orchestration in ProviderOrchestrationEvents.ParseClaude(line)) yield return orchestration;
                 if (ProviderOrchestrationEvents.IsClaudeChildFrame(line)) continue;
                 var evt = ParseClaudeNdjsonLine(line, streamedText, out var partialText);
                 streamedText |= partialText;
+                if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
+                {
+                    var tools = denials.EnumerateArray().Select(denial => denial.Text("tool_name")).OfType<string>().Distinct().ToArray();
+                    if (tools.Length > 0)
+                        yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告以下工具调用已被拒绝：" + string.Join(", ", tools));
+                }
                 if (evt is not null)
                     yield return evt;
+                if (frame.Text("type") == "result")
+                {
+                    proc.StandardInput.Close();
+                    using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    drain.CancelAfter(TimeSpan.FromSeconds(2));
+                    try { await proc.WaitForExitAsync(drain.Token); }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+                    yield break;
+                }
             }
 
             await proc.WaitForExitAsync(cancellationToken);
             var error = await stderr;
-            yield return proc.ExitCode == 0
-                ? new ProviderStreamEvent(ProviderStreamEventKind.Completed, string.Empty)
-                : new ProviderStreamEvent(ProviderStreamEventKind.Error, $"CLI 退出码 {proc.ExitCode}。{error.Trim()}");
+            yield return new(ProviderStreamEventKind.Error, $"Claude 在返回结果前退出（{proc.ExitCode}）。{error.Trim()}");
         }
         finally
         {
             ProviderProcess.Stop(proc);
         }
     }
+
+    private static bool IsPermissionOverride(string arg) => arg.Split('=', 2)[0] is "--" or "--permission-mode" or
+        "--permission-prompt-tool" or "--dangerously-skip-permissions" or "--allow-dangerously-skip-permissions" or
+        "--allowedTools" or "--allowed-tools" or "--input-format" or "--output-format" or "--replay-user-messages" or
+        "--continue" or "-c" or "--resume" or "-r" or "--session-id";
+
+    internal static string PermissionMode(ProviderTurnRequest request) => request.InteractionMode == InteractionMode.Plan ? "plan"
+        : request.RuntimeMode == RuntimeMode.AutoAcceptEdits ? "acceptEdits" : "default";
+
+    private static string DescribeAction(JsonElement body, JsonElement input) => string.Join("\n", new[]
+    {
+        body.Text("description"), body.Text("blocked_path"), input.GetRawText(), body.Text("decision_reason")
+    }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static void ObserveCancellation(string line, ProviderApprovals approvals)
+    {
+        if (!line.Contains("control_cancel_request", StringComparison.Ordinal) && !line.Contains("result", StringComparison.Ordinal)) return;
+        var frame = ProviderWire.Parse(line);
+        if (frame.Text("type") == "control_cancel_request" && frame.Text("request_id") is { Length: > 0 } id)
+            approvals.Cancel(id);
+        if (frame.Text("type") == "result" && frame.Field("parent_tool_use_id").ValueKind != JsonValueKind.String)
+            approvals.Close();
+    }
+
+    internal static string BuildApprovalReply(string id, JsonElement input, ProviderApprovalDecision decision) =>
+        ControlReply(id, "success", "\"response\":" + (decision == ProviderApprovalDecision.AllowOnce
+            ? "{\"behavior\":\"allow\",\"updatedInput\":" + input.GetRawText() + "}"
+            : "{\"behavior\":\"deny\",\"message\":\"Permission was not granted for this tool call.\"}"));
+
+    private static string ControlReply(string id, string subtype, string payload) =>
+        "{\"type\":\"control_response\",\"response\":{\"subtype\":" + ProviderWire.Quote(subtype) +
+        ",\"request_id\":" + ProviderWire.Quote(id) + "," + payload + "}}";
 
     public static ProviderStreamEvent? ParseClaudeNdjsonLine(string jsonLine) =>
         ParseClaudeNdjsonLine(jsonLine, false, out _);
@@ -234,94 +319,13 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
     }
 }
 
-public sealed class CodexCliDriver : IStreamingProviderDriver
+public sealed partial class CodexCliDriver : IStreamingProviderDriver
 {
     public ProviderDriverKind Kind => ProviderDriverKind.Codex;
     public string DisplayName => "Codex";
 
     public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
-
-    public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
-        ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var psi = new ProcessStartInfo(request.Launch?.Executable ?? "codex")
-        {
-            WorkingDirectory = request.WorkingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        request.Launch?.Apply(psi);
-        if (request.Orchestrator is { } interfaceLaunch)
-        {
-            AddConfig("mcp_servers.libercode.command=" + ProviderOrchestrator.Encode(interfaceLaunch.Command));
-            AddConfig("mcp_servers.libercode.args=[" + string.Join(',', interfaceLaunch.Arguments.Select(ProviderOrchestrator.Encode)) + "]");
-        }
-        if (request.InteractionMode == InteractionMode.Plan || request.IsDelegated && request.RuntimeMode != RuntimeMode.FullAccess)
-            AddConfig(request.InteractionMode == InteractionMode.Plan ? "sandbox_mode=\"read-only\"" : "sandbox_mode=\"workspace-write\"");
-        void AddConfig(string value)
-        {
-            psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add(value);
-        }
-        var effort = request.Selection.Effort.ToLowerInvariant();
-        if (effort is "minimal" or "low" or "medium" or "high" or "xhigh")
-            AddConfig("model_reasoning_effort=" + ProviderOrchestrator.Encode(effort));
-        psi.ArgumentList.Add("exec");
-        var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);
-        if (resume) psi.ArgumentList.Add("resume");
-        psi.ArgumentList.Add("--json");
-        if (!string.IsNullOrWhiteSpace(request.Selection.ModelId))
-        {
-            psi.ArgumentList.Add("--model");
-            psi.ArgumentList.Add(request.Selection.ModelId);
-        }
-        var attachments = request.Attachments ?? [];
-        foreach (var image in attachments.Where(item => item.IsImage))
-        {
-            psi.ArgumentList.Add("--image");
-            psi.ArgumentList.Add(image.FilePath);
-        }
-        psi.ArgumentList.Add("--");
-        if (resume) psi.ArgumentList.Add(request.ResumeSessionId!);
-        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, attachments.Where(item => !item.IsImage));
-        psi.ArgumentList.Add(prompt.Length == 0 ? "Describe the attached image(s)." : prompt);
-
-        using var proc = Process.Start(ProviderSetup.WrapRemote(psi, request.Launch));
-        if (proc is null)
-        {
-            yield return new ProviderStreamEvent(ProviderStreamEventKind.Error, "Unable to launch `codex` CLI.");
-            yield break;
-        }
-
-        using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
-        var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
-        try
-        {
-            while (await proc.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
-            {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
-                var evt = ParseCodexJsonlLine(line);
-                if (evt is not null)
-                    yield return evt;
-            }
-
-            await proc.WaitForExitAsync(cancellationToken);
-            var error = await stderr;
-            yield return proc.ExitCode == 0
-                ? new ProviderStreamEvent(ProviderStreamEventKind.Completed, string.Empty)
-                : new ProviderStreamEvent(ProviderStreamEventKind.Error, $"CLI 退出码 {proc.ExitCode}。{error.Trim()}");
-        }
-        finally
-        {
-            ProviderProcess.Stop(proc);
-        }
-    }
 
     public static ProviderStreamEvent? ParseCodexJsonlLine(string jsonLine)
     {

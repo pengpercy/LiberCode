@@ -16,6 +16,7 @@ public interface IOrchestrationEngine
         TurnReplyReference? replyTo = null);
     ThreadRecord SwitchModel(string threadId, ModelSelection newSelection);
     ThreadRecord SetRuntimeMode(string threadId, RuntimeMode mode);
+    ThreadRecord SetInteractionMode(string threadId, InteractionMode mode);
     IReadOnlyList<OrchestrationEvent> GetEvents(string threadId);
 }
 
@@ -141,15 +142,21 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
     }
 
     public ThreadRecord SetRuntimeMode(string threadId, RuntimeMode mode)
+        => SetMode(threadId, thread => thread with { RuntimeMode = mode }, "thread.runtime_mode_changed", mode.ToString());
+
+    public ThreadRecord SetInteractionMode(string threadId, InteractionMode mode)
+        => SetMode(threadId, thread => thread with { InteractionMode = mode }, "thread.interaction_mode_changed", mode.ToString());
+
+    private ThreadRecord SetMode(string threadId, Func<ThreadRecord, ThreadRecord> change, string eventType, string mode)
     {
         lock (_sync)
         {
             if (!_threads.TryGetValue(threadId, out var existing))
                 throw new KeyNotFoundException($"Thread not found: {threadId}");
 
-            var updated = existing with { RuntimeMode = mode };
+            var updated = change(existing);
             _threads[threadId] = updated;
-            RecordEvent(threadId, "thread.runtime_mode_changed", $"\"{mode}\"");
+            RecordEvent(threadId, eventType, $"\"{mode}\"");
             return updated;
         }
     }

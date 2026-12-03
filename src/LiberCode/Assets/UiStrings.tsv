@@ -119,6 +119,18 @@ Esc 关闭	Esc to close
 填写新项目位置	Enter project location
 当前设备 · local	Current device · local
 打开本地文件夹	Open local folder
+本地文件夹	Local folder
+浏览磁盘上的文件夹	Browse a folder on disk
+搜索项目来源…	Search project sources…
+没有匹配的项目来源	No matching project sources
+文件夹路径	Folder path
+选择项目文件夹	Choose a project folder
+上一级目录	Parent folder
+请输入文件夹路径。	Enter a folder path.
+请选择一个现有的本地文件夹。	Choose an existing local folder.
+无法保存项目。请重试。	Could not save the project. Try again.
+无法打开目录选择器。	Could not open the folder picker.
+↑↓ 导航 · Tab 补全 · Enter 选择 · Esc 关闭	↑↓ Navigate · Tab Complete · Enter Select · Esc Close
 文件夹路径或仓库地址	Folder path or repository address
 新建项目	Create project
 无匹配会话	No matching conversations
@@ -617,6 +629,52 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 选择图标	Choose icon
 选择文件	Choose file
 恢复自动图标	Restore automatic icon
+恢复默认项目图标	Reset project icon to default
+图标颜色	Icon color
+字母标记	Monogram
+选择图标、表情或字母标记。	Choose an icon, emoji, or monogram.
+搜索 Lucide 图标	Search Lucide icons
+搜索全部 Lucide 图标	Search all Lucide icons
+未找到图标。	No icons found.
+输入一个或两个字母或数字。	One or two letters or numbers.
+或粘贴任意表情	Or paste any emoji
+自定义表情	Custom emoji
+粘贴表情	Paste an emoji
+保存图标	Save icon
+搜索图像文件…	Search image files…
+正在索引项目文件…	Indexing project files…
+正在搜索项目文件…	Searching project files…
+未找到图像文件。	No image files found.
+未找到匹配的图像文件。	No matching image files.
+在访达中打开	Open in Finder
+在文件资源管理器中打开	Open in File Explorer
+在文件管理器中打开	Open in File Manager
+↑↓ 导航 · Enter 选择图标 · Esc 关闭	↑↓ Navigate · Enter Select icon · Esc Close
+无法打开图像选择器。	Could not open image picker.
+无法读取图像。	Could not read the image.
+电脑	Computer
+工具	Tools
+火箭	Rocket
+闪光	Sparkles
+台式电脑	Desktop
+键盘	Keyboard
+齿轮	Gear
+数据库	Database
+包裹	Package
+书籍	Books
+试管	Test tube
+游戏	Game
+音乐	Music
+电影	Movie
+图片	Picture
+购物	Shopping
+火焰	Fire
+创意	Idea
+拼图	Puzzle
+大脑	Brain
+独角兽	Unicorn
+章鱼	Octopus
+幼苗	Seedling
 选择项目图标	Choose project icon
 选择项目图标文件	Choose project icon file
 图像文件	Image files
@@ -746,3 +804,20 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 检查更新失败：{0}	Update check failed: {0}
 未报告模型	Not reported
 {0} 小时 {1} 分	{0}h {1}m
+提供方未提供动作详情。	The provider did not supply action details.
+允许提供方在其原生策略范围内直接执行操作。	Let the provider run actions allowed by its native policy.
+Claude 使用默认工具规则，仍会显示提供方要求的审批。	Claude uses its default tool rules and shows approvals required by the provider.
+Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。	Claude uses the provider's default tool rules and shows required approvals.
+Codex 自动运行工作区内的操作，提供方要求的审批由你确认。	Codex runs workspace actions automatically and asks you to confirm required approvals.
+Cursor SDK 提供自动审核和沙箱设置，会话内审批不可用。	The Cursor SDK supports automatic review and sandbox settings. In-chat approvals are unavailable.
+Cursor SDK 保留原生沙箱，会话内审批不可用。	The Cursor SDK keeps its native sandbox enabled. In-chat approvals are unavailable.
+此 CLI 只能在完全访问的普通会话中运行，会话内审批不可用。	This CLI supports standard Full Access sessions. In-chat approvals are unavailable.
+Pi 仅能在完全访问的普通会话中运行，只有扩展发出的确认请求可在会话内审批。	Pi supports standard Full Access sessions and can present extension confirmation requests in chat.
+Pi 会显示扩展发出的确认请求。其他操作由 Pi 的原生规则管理。	Pi displays extension confirmations. Native Pi rules govern other actions.
+Muse 使用原生询问规则，计划模式会禁用命令与写入。	Muse uses its native approval rules. Plan mode disables commands and writes.
+当前连接无法保证所选权限模式。此通道会显示原生审批请求。	This connection cannot enforce the selected mode. It can display native approval requests.
+工具权限由智能体或服务器决定。此通道会显示原生审批请求。	The agent or server governs tool access. Native approval requests appear in chat.
+工具权限由智能体的原生模式决定。此通道会显示原生审批请求。	The agent's native mode governs tool access. Native approval requests appear in chat.
+ACP 会显示智能体提交的工具审批。工具和自动许可范围由智能体的原生策略决定。	ACP displays approvals requested by the agent. The agent's native policy governs available tools and automatic grants.
+ACP 未提供一次性授权选项，已拒绝该工具请求。	The ACP agent offered no one-time grant. The tool request was declined.
+OpenCode 会显示服务器提交的工具审批。工具和自动许可范围由服务器策略决定。	OpenCode displays approvals requested by the server. The server's policy governs tools and automatic grants.

@@ -201,33 +201,59 @@ public sealed class M5OrchestratorMcpTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         var executable = Path.Combine(_tempDir, "codex-test");
         var capturedArgs = Path.Combine(_tempDir, "arguments");
+        var frames = Path.Combine(_tempDir, "frames");
         await File.WriteAllTextAsync(executable, """
             #!/bin/sh
             printf '%s\n' "$@" > "$LIBERCODE_TEST_ARGUMENTS"
-            cat <<'FRAME'
-            {"type":"thread.started","thread_id":"test-native-session"}
-            {"type":"item.started","item":{"type":"collab_tool_call","tool":"spawn_agent","receiver_thread_ids":["agent-1"],"prompt":"Read project metadata"}}
-            {"type":"item.completed","item":{"type":"collab_tool_call","agents_states":{"agent-1":{"status":"completed","message":"Metadata read"}}}}
-            {"type":"item.completed","item":{"type":"agent_message","text":"Done"}}
-            {"type":"turn.completed"}
-            FRAME
+            capture() { IFS= read -r line || exit 4; printf '%s\n' "$line" >> "$LIBERCODE_TEST_FRAMES"; }
+            capture
+            printf '%s\n' '{"id":1,"result":{}}'
+            capture
+            capture
+            printf '%s\n' '{"id":2,"result":{"thread":{"id":"test-native-session"}}}'
+            capture
+            printf '%s\n' '{"id":3,"result":{"turn":{"id":"turn-1"}}}'
+            printf '%s\n' '{"method":"item/started","params":{"threadId":"test-native-session","turnId":"turn-1","item":{"type":"collabAgentToolCall","tool":"spawnAgent","receiverThreadIds":["agent-1"],"prompt":"Read project metadata"}}}'
+            printf '%s\n' '{"method":"item/completed","params":{"threadId":"test-native-session","turnId":"turn-1","item":{"type":"collabAgentToolCall","agentsStates":{"agent-1":{"status":"completed","message":"Metadata read"}}}}}'
+            printf '%s\n' '{"id":"bad-turn","method":"item/commandExecution/requestApproval","params":{"threadId":"test-native-session","turnId":"other-turn","itemId":"shell-1","command":"printf ready"}}'
+            capture
+            printf '%s\n' '{"id":"shell-approval","method":"item/commandExecution/requestApproval","params":{"threadId":"test-native-session","turnId":"turn-1","itemId":"shell-1","command":"printf ready"}}'
+            capture
+            printf '%s\n' '{"method":"item/completed","params":{"threadId":"test-native-session","turnId":"turn-1","item":{"id":"assistant-1","type":"agentMessage","text":"Done"}}}'
+            printf '%s\n' '{"method":"turn/completed","params":{"threadId":"test-native-session","turn":{"id":"turn-1","status":"completed"}}}'
             """ + "\n");
         File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var launch = new ProviderLaunch(executable, [], new Dictionary<string, string> { ["LIBERCODE_TEST_ARGUMENTS"] = capturedArgs });
+        var launch = new ProviderLaunch(executable, [], new Dictionary<string, string>
+        {
+            ["LIBERCODE_TEST_ARGUMENTS"] = capturedArgs, ["LIBERCODE_TEST_FRAMES"] = frames
+        });
         var selection = new ModelSelection("codex", ProviderDriverKind.Codex, "switched-model", "high");
-        var request = new ProviderTurnRequest(_tempDir, "Continue", selection, RuntimeMode.Auto, InteractionMode.Default, launch,
+        var request = new ProviderTurnRequest(_tempDir, "Continue", selection, RuntimeMode.ApprovalRequired, InteractionMode.Default, launch,
             ResumeSessionId: "test-native-session", Orchestrator: new("/path/to/bridge", ["--mcp-bridge", "test-pipe"]));
 
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var events = new List<ProviderStreamEvent>();
-        await foreach (var item in new CodexCliDriver().ExecuteTurnAsync(request)) events.Add(item);
+        await foreach (var item in new CodexCliDriver().ExecuteTurnAsync(request, deadline.Token))
+        {
+            events.Add(item);
+            if (item.Kind == ProviderStreamEventKind.ApprovalRequired)
+                Assert.True(item.Approval!.TryDecide(ProviderApprovalDecision.AllowOnce));
+        }
         Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity && evt.Text == "test-native-session");
         Assert.Contains(events, evt => evt.Subagent is { Id: "agent-1", Status: ThreadStatus.Completed, Detail: "Metadata read" });
         Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+        Assert.Contains("printf ready", Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!.Action);
         var arguments = await File.ReadAllLinesAsync(capturedArgs);
         Assert.Contains("mcp_servers.libercode.command=\"/path/to/bridge\"", arguments);
-        Assert.Contains("model_reasoning_effort=\"high\"", arguments);
-        Assert.Equal(["exec", "resume", "--json", "--model", "switched-model", "--", "test-native-session", "Continue"],
-            arguments.SkipWhile(item => item != "exec"));
+        Assert.Equal("app-server", arguments[^1]);
+        var protocol = await File.ReadAllLinesAsync(frames);
+        Assert.Contains("\"method\":\"thread/resume\"", protocol[2]);
+        Assert.Contains("\"threadId\":\"test-native-session\"", protocol[2]);
+        Assert.Contains("\"effort\":\"high\"", protocol[3]);
+        Assert.Contains("\"type\":\"readOnly\"", protocol[3]);
+        Assert.Contains("\"decision\":\"cancel\"", protocol[4]);
+        Assert.Contains("\"id\":\"shell-approval\"", protocol[5]);
+        Assert.Contains("\"decision\":\"accept\"", protocol[5]);
     }
 
     [Fact]

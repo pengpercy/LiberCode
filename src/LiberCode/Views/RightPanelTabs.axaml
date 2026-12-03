@@ -494,15 +494,9 @@
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel Grid.Row="3" Spacing="8">
-                    <StackPanel IsVisible="{Binding HasSideApproval}" Spacing="6">
-                        <TextBlock Text="{Binding SideApproval.Prompt}" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Button Classes="soft" Content="{local:UiString '拒绝'}"
-                                    Command="{Binding SideApproval.DecideCommand}" CommandParameter="deny" />
-                            <Button Classes="primary" Content="{local:UiString '允许一次'}"
-                                    Command="{Binding SideApproval.DecideCommand}" CommandParameter="allow" />
-                        </StackPanel>
-                    </StackPanel>
+                    <Panel IsVisible="{Binding HasSideApproval}">
+                        <views:ApprovalCard DataContext="{Binding SideApproval}" />
+                    </Panel>
                     <TextBlock IsVisible="{Binding !!SideMessageFeedback}" Text="{Binding SideMessageFeedback}"
                                FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
                     <Border IsVisible="{Binding IsSideReplyAvailable}" Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1"

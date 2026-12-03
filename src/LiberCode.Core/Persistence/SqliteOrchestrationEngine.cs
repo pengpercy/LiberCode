@@ -411,6 +411,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     }
 
     public ThreadRecord SetRuntimeMode(string threadId, RuntimeMode mode)
+        => SetMode(threadId, thread => thread with { RuntimeMode = mode }, "thread.runtime_mode_changed", mode.ToString());
+
+    public ThreadRecord SetInteractionMode(string threadId, InteractionMode mode)
+        => SetMode(threadId, thread => thread with { InteractionMode = mode }, "thread.interaction_mode_changed", mode.ToString());
+
+    private ThreadRecord SetMode(string threadId, Func<ThreadRecord, ThreadRecord> change, string eventType, string mode)
     {
         lock (_sync)
         {
@@ -418,10 +424,10 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var tx = conn.BeginTransaction();
             var existing = LoadThreadInternal(conn, tx, threadId)
                 ?? throw new KeyNotFoundException($"Thread not found: {threadId}");
-            var updated = existing with { RuntimeMode = mode };
+            var updated = change(existing);
             var threadJson = JsonSerializer.Serialize(updated, LiberCodeJsonContext.Default.ThreadRecord);
             UpsertThreadInternal(conn, tx, updated, threadJson);
-            AppendEventInternal(conn, tx, threadId, "thread.runtime_mode_changed", $"\"{mode}\"");
+            AppendEventInternal(conn, tx, threadId, eventType, $"\"{mode}\"");
             tx.Commit();
             return updated;
         }

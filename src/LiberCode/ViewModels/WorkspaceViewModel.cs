@@ -275,23 +275,12 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string? _newThreadBranch;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsProjectFormOpen))]
-    private string _projectAction = "";
-
-    [ObservableProperty]
-    private string _projectLocation = "";
-
-    [ObservableProperty]
-    private string _projectFeedback = "";
-
     public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider?.Models.Count > 0;
     public IEnumerable<ProviderInstanceInfo> SessionProviders => Providers.Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;
     public bool IsNewThreadOpen => Overlay == WorkspaceOverlay.NewThread;
     public bool IsToolOpen => Overlay == WorkspaceOverlay.Tool;
-    public bool IsProjectFormOpen => ProjectAction.Length > 0;
     public string OverlayTitle => Overlay switch
     {
         WorkspaceOverlay.AddProject => UiText.T("添加项目"),
@@ -301,13 +290,7 @@ public sealed partial class MainWindowViewModel
     };
 
     [RelayCommand]
-    private void OpenAddProject()
-    {
-        ProjectAction = "";
-        ProjectLocation = "";
-        ProjectFeedback = "";
-        Overlay = WorkspaceOverlay.AddProject;
-    }
+    private void OpenAddProject() => Overlay = WorkspaceOverlay.AddProject;
 
     [RelayCommand]
     private void OpenNewThread()
@@ -316,7 +299,6 @@ public sealed partial class MainWindowViewModel
         NewThreadProvider = SelectedProvider ?? SessionProviders.FirstOrDefault();
         NewThreadPrompt = "";
         NewThreadBranch = null;
-        ProjectFeedback = "";
         Overlay = WorkspaceOverlay.NewThread;
     }
 
@@ -349,39 +331,74 @@ public sealed partial class MainWindowViewModel
         Overlay = WorkspaceOverlay.Tool;
     }
 
-    [RelayCommand]
-    private void ChooseProjectAction(string action)
+    internal static string ProjectBrowserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    internal string? ResolveProjectDirectory(string path)
     {
-        ProjectAction = action;
-        ProjectLocation = "";
-        ProjectFeedback = "";
+        var activeLocation = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId)?.Location;
+        return NormalizeProjectDirectory(path, activeLocation);
     }
 
-    [RelayCommand]
-    private void AddProject()
+    private static string? NormalizeProjectDirectory(string path, string? basePath = null)
     {
-        var location = ProjectLocation.Trim().TrimEnd('/', '\\');
-        if (location.Length == 0)
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        if (path[0] == '~' && (path.Length == 1 || Path.EndsInDirectorySeparator(path[..2])))
         {
-            ProjectFeedback = "请输入项目位置。";
-            return;
+            var home = ProjectBrowserHome;
+            if (home.Length == 0)
+                return null;
+            path = home + path[1..];
         }
 
-        if (ProjectAction == "克隆远程仓库" && !Uri.TryCreate(location, UriKind.Absolute, out _) && !location.Contains(':'))
+        if (!OperatingSystem.IsWindows() && (path.StartsWith("\\\\", StringComparison.Ordinal) ||
+                path.Length > 1 && char.IsAsciiLetter(path[0]) && path[1] == ':'))
+            return null;
+
+        try
         {
-            ProjectFeedback = "请输入仓库 URL 或 Git SSH 地址。";
-            return;
+            if (Path.IsPathFullyQualified(path))
+                return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (!Path.IsPathRooted(path) && !path.Contains("://", StringComparison.Ordinal) &&
+                basePath is not null && Path.IsPathFullyQualified(basePath))
+                return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, basePath));
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+        {
+            return null;
         }
 
-        var existing = Projects.FirstOrDefault(item => item.Location == location);
-        if (existing is null)
+        return null;
+    }
+
+    internal string? AddLocalProject(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return "请输入文件夹路径。";
+        if (ResolveProjectDirectory(path) is not { } location || !Directory.Exists(location))
+            return "请选择一个现有的本地文件夹。";
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var project = Projects.FirstOrDefault(item =>
+            string.Equals(NormalizeProjectDirectory(item.Location), location, comparison));
+        if (project is null)
         {
-            existing = new ProjectOption(Guid.NewGuid().ToString("N"), ProjectNameFromLocation(location), "local", location);
-            PersistentEngine?.WriteSetting($"project.location:{existing.Id}", location);
-            Projects.Add(existing);
+            var id = Guid.NewGuid().ToString("N");
+            try
+            {
+                PersistentEngine?.WriteSetting($"project.location:{id}", location);
+            }
+            catch (System.Data.Common.DbException)
+            {
+                return "无法保存项目。请重试。";
+            }
+            project = new ProjectOption(id, ProjectNameFromLocation(location), "local", location);
+            Projects.Add(project);
         }
         OpenNewThread();
-        NewThreadProject = existing;
+        NewThreadProject = project;
+        return null;
     }
 
     private static string ProjectNameFromLocation(string location)
@@ -531,7 +548,7 @@ public sealed partial class MainWindowViewModel
 
     private ProjectOption AddProjectOption(string id, string name, string device, string location)
     {
-        var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)));
+        var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)), location);
         var project = new ProjectOption(id, name, device, location, icon);
         Projects.Add(project);
         return project;
@@ -548,7 +565,7 @@ public sealed partial class MainWindowViewModel
     {
         // The shared project updates existing rows and open hover cards in place after the write succeeds.
         PersistentEngine?.WriteSetting(ProjectIconAppearance.SettingKey(project.Id), icon?.Serialize() ?? "");
-        project.CustomIcon = icon;
+        project.SetIcon(icon);
     }
 
     private void UpdateThreadRows()

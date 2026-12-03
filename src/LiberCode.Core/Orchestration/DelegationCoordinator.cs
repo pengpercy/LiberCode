@@ -28,7 +28,9 @@ public sealed record DelegatedTaskRecord(
     string? NativeScope = null,
     string? PendingApprovalId = null,
     string? WorkingDirectory = null,
-    DateTimeOffset? StartedAt = null)
+    DateTimeOffset? StartedAt = null,
+    RuntimeMode? RuntimeCeiling = null,
+    InteractionMode? InteractionCeiling = null)
 {
     public bool IsActive => State is DelegatedTaskState.Starting or DelegatedTaskState.Running or DelegatedTaskState.Waiting;
 }
@@ -109,7 +111,8 @@ public sealed class DelegationCoordinator : IDisposable
                 Status = ThreadStatus.Preparing, UpdatedRelative = "刚刚" };
             var record = new DelegatedTaskRecord($"task:{Guid.NewGuid():N}", request.Parent.ThreadId, child.ThreadId,
                 request.Title, request.Selection, request.Isolation, null, DelegatedTaskState.Starting, null, DateTimeOffset.UtcNow, null,
-                request.ParentRunId, request.ClientRequestId, request.WakeParent, WorkingDirectory: request.Directory);
+                request.ParentRunId, request.ClientRequestId, request.WakeParent, WorkingDirectory: request.Directory,
+                RuntimeCeiling: request.RuntimeMode, InteractionCeiling: request.InteractionMode);
             _store?.CreateDelegatedChild(child, record);
             _tasks.Add(record.TaskId, record);
             source = new CancellationTokenSource();

@@ -505,6 +505,9 @@ public partial class MainWindow : Window
         if (args.Handled || _workspace is not { } workspace)
             return;
 
+        if (workspace.IsAddProjectOpen)
+            return;
+
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier)
         {

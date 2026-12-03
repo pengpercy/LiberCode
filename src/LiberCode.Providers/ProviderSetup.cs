@@ -304,6 +304,9 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
         public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _process.StandardOutput.ReadLineAsync(ct);
 
+        public ProviderLineReader ReadTurnOutput(CancellationToken ct, Action<string, ProviderApprovals>? observe = null) =>
+            new(_process.StandardOutput, ct, observe);
+
         public async Task SendAsync(string message, CancellationToken ct)
         {
             await _process.StandardInput.WriteLineAsync(message.AsMemory(), ct);

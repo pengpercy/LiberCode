@@ -1,0 +1,192 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using LiberCode.Contracts;
+
+namespace LiberCode.Providers;
+
+public sealed partial class ProviderSetup
+{
+    internal static async IAsyncEnumerable<ProviderStreamEvent> ExecutePiTurnAsync(ProviderTurnRequest request,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.RuntimeMode != RuntimeMode.FullAccess)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Pi 仅能在完全访问的普通会话中运行，只有扩展发出的确认请求可在会话内审批。");
+            yield break;
+        }
+        var launch = request.Launch ?? new("pi", [], new Dictionary<string, string>());
+        if (launch.Arguments.Any(arg => arg.Split('=', 2)[0] is "--" or "-p" or "--print" or "--mode" or "--approve" or "-a"))
+        {
+            yield return new(ProviderStreamEventKind.Error, "Pi 自定义参数与会话审批通道冲突。");
+            yield break;
+        }
+        var model = request.Selection.ModelId.Split('/', 2);
+        var args = new List<string> { "--mode", "rpc", "--no-session", "--no-approve" };
+        if (model.Length == 2) args.AddRange(["--provider", model[0]]);
+        if (model[^1] is { Length: > 0 } id && id != "default") args.AddRange(["--model", id]);
+        using var rpc = new RpcProcess(launch, args.ToArray(), ct, request.WorkingDirectory);
+        await using var output = rpc.ReadTurnOutput(ct, (line, approvals) =>
+        {
+            if (line.Contains("agent_end", StringComparison.Ordinal) && Text(Json(line), "type") == "agent_end") approvals.Close();
+        });
+        var files = request.Attachments ?? [];
+        var images = new List<string>();
+        foreach (var image in files.Where(file => file.IsImage))
+        {
+            var bytes = await File.ReadAllBytesAsync(image.FilePath, ct);
+            images.Add("{\"type\":\"image\",\"mimeType\":" + Quote(image.MimeType) + ",\"data\":" + Quote(Convert.ToBase64String(bytes)) + "}");
+        }
+        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
+        yield return new(ProviderStreamEventKind.PermissionNotice, "Pi 会显示扩展发出的确认请求。其他操作由 Pi 的原生规则管理。");
+        await rpc.SendAsync("{\"id\":\"prompt\",\"type\":\"prompt\",\"message\":" + Quote(prompt) + ",\"images\":[" + string.Join(',', images) + "]}", ct);
+        while (await output.ReadAsync(ct) is { } line)
+        {
+            var frame = Json(line);
+            switch (Text(frame, "type"))
+            {
+                case "extension_ui_request" when Text(frame, "id") is { Length: > 0 } approvalId:
+                {
+                    var method = Text(frame, "method");
+                    if (method is not ("confirm" or "select" or "input" or "editor")) break;
+                    var approval = output.Approvals.Begin(approvalId, Text(frame, "title"), Text(frame, "message"));
+                    if (approval is null) break;
+                    if (method == "confirm") yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                    else approval.Cancel();
+                    var decision = await approval.WaitAsync();
+                    var response = decision == ProviderApprovalDecision.Cancelled ? "\"cancelled\":true"
+                        : decision == ProviderApprovalDecision.AllowOnce ? "\"confirmed\":true" : "\"confirmed\":false";
+                    if (output.Approvals.CanReply(approvalId))
+                        await rpc.SendAsync("{\"type\":\"extension_ui_response\",\"id\":" + Quote(approvalId) + "," + response + "}", output.Disconnected);
+                    yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
+                    break;
+                }
+                case "message_update":
+                    var delta = Field(frame, "assistantMessageEvent");
+                    if (Text(delta, "type") == "text_delta") yield return new(ProviderStreamEventKind.TextDelta, Text(delta, "delta"));
+                    if (Text(delta, "type") == "thinking_delta") yield return new(ProviderStreamEventKind.ReasoningDelta, Text(delta, "delta"));
+                    break;
+                case "tool_execution_start":
+                case "tool_execution_end":
+                    var name = Text(frame, "toolName");
+                    yield return new(Text(frame, "type") == "tool_execution_start" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
+                        name, name, ActivityId: Text(frame, "toolCallId"));
+                    break;
+                case "response" when Text(frame, "command") == "prompt" && Field(frame, "success").ValueKind == JsonValueKind.False:
+                    yield return new(ProviderStreamEventKind.Error, Text(frame, "error"));
+                    yield break;
+                case "agent_end":
+                    yield return new(ProviderStreamEventKind.Completed, "");
+                    yield break;
+            }
+        }
+        yield return new(ProviderStreamEventKind.Error, "Pi RPC 在轮次完成前断开。");
+    }
+
+    internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteMuseTurnAsync(ProviderTurnRequest request,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var plan = request.InteractionMode == InteractionMode.Plan;
+        var launch = request.Launch ?? new("muse", [], new Dictionary<string, string>());
+        if (launch.Arguments.Count > 0 || request.IsDelegated)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Muse 需要标准启动参数，当前适配器无法执行委派会话。");
+            yield break;
+        }
+        using var rpc = new RpcProcess(launch, plan ? ["serve", "--disable-shell", "--disable-write"] : ["serve"], ct, request.WorkingDirectory);
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        startup.CancelAfter(TimeSpan.FromSeconds(40));
+        var setup = startup.Token;
+        var initialized = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"libercode\",\"title\":\"LiberCode\",\"version\":\"1\"},\"capabilities\":{\"requestedCapabilities\":[]}}", false, setup);
+        if (Field(initialized, "result").ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Muse 未能建立审批协议连接。");
+        await rpc.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}", setup);
+        var approvalMode = plan ? "denyUnmatched" : "promptUnmatched";
+        var model = request.Selection.ModelId is "" or "default" ? "" : ",\"modelId\":" + Quote(request.Selection.ModelId);
+        var session = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/start\",\"params\":{\"commandId\":" + Quote(Guid.NewGuid().ToString()) +
+            ",\"workspaceRoot\":" + Quote(request.WorkingDirectory) + ",\"providerId\":\"meta\",\"approvalMode\":" + Quote(approvalMode) +
+            ",\"permissionProfile\":\":ask-me\"" + model + "}", false, setup);
+        var sessionId = Text(Field(Field(session, "result"), "session"), "sessionId");
+        if (sessionId.Length == 0) throw new InvalidOperationException("Muse 未返回审批会话 ID。" + Text(Field(session, "error"), "message"));
+        var turnId = Guid.NewGuid().ToString();
+        await using var output = rpc.ReadTurnOutput(ct, (line, approvals) =>
+        {
+            if (!line.Contains("approval/resolved", StringComparison.Ordinal) && !line.Contains("turn/completed", StringComparison.Ordinal)) return;
+            var frame = Json(line);
+            var body = Field(frame, "params");
+            if (Text(body, "sessionId") != sessionId) return;
+            if (Text(frame, "method") == "approval/resolved" && Text(body, "approvalId") is { Length: > 0 } resolved)
+                approvals.Cancel(resolved);
+            if (Text(frame, "method") == "turn/completed" && Text(body, "turnId") == turnId) approvals.Close();
+        });
+        if (!plan) yield return new(ProviderStreamEventKind.PermissionNotice, "Muse 使用原生询问规则，计划模式会禁用命令与写入。");
+        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, request.Attachments ?? []);
+        await rpc.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"turn/start\",\"params\":{\"commandId\":" + Quote(turnId) +
+            ",\"sessionId\":" + Quote(sessionId) + ",\"input\":[{\"type\":\"text\",\"text\":" + Quote(prompt) + "}]}}", setup);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var nextRequestId = 3;
+        while (await output.ReadAsync(ct) is { } line)
+        {
+            var frame = Json(line);
+            if (ProviderWire.IsResponse(frame, 3) && Field(frame, "error").ValueKind != JsonValueKind.Undefined)
+            {
+                yield return new(ProviderStreamEventKind.Error, Text(Field(frame, "error"), "message"));
+                yield break;
+            }
+            if (Field(frame, "id") is { ValueKind: JsonValueKind.Number } response && response.TryGetInt32(out var responseId) &&
+                responseId >= 4 && ProviderWire.IsResponse(frame, responseId) && Field(frame, "error").ValueKind != JsonValueKind.Undefined)
+            {
+                yield return new(ProviderStreamEventKind.Error, "Muse 拒绝了审批回包。" + Text(Field(frame, "error"), "message"));
+                yield break;
+            }
+            if (ProviderWire.RpcId(frame) is { } serverId && Text(frame, "method").Length > 0)
+            {
+                await rpc.SendAsync(ProviderWire.RpcUnsupported(serverId), ct);
+                continue;
+            }
+            var body = Field(frame, "params");
+            if (Text(body, "sessionId") != sessionId) continue;
+            switch (Text(frame, "method"))
+            {
+                case "approval/requested" when Text(body, "turnId") == turnId && Text(body, "approvalId") is { Length: > 0 } approvalId:
+                {
+                    var requirement = Field(body, "currentRequirementId");
+                    if (Text(requirement, "approvalId") != approvalId) break;
+                    var allow = MuseChoice(body, "approved");
+                    var deny = MuseChoice(body, "denied") ?? MuseChoice(body, "abort");
+                    var approval = output.Approvals.Begin(approvalId, Text(body, "toolName") is { Length: > 0 } tool ? tool : Text(Field(body, "subject"), "kind"),
+                        Text(body, "rawArgs") is { Length: > 0 } inputs ? inputs : ProviderWire.Describe(Field(body, "subject")));
+                    if (approval is null) break;
+                    if (plan || allow is null || deny is null) approval.Cancel();
+                    else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                    var decision = await approval.WaitAsync();
+                    var choice = decision == ProviderApprovalDecision.AllowOnce ? allow : deny;
+                    if (output.Approvals.CanReply(approvalId))
+                    {
+                        if (choice is null) throw new InvalidOperationException("Muse 未提供一次性拒绝或取消选项，已停止会话。");
+                        await rpc.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":" + ++nextRequestId + ",\"method\":\"approval/decide\",\"params\":{\"commandId\":" + Quote(Guid.NewGuid().ToString()) +
+                            ",\"sessionId\":" + Quote(sessionId) + ",\"approvalId\":" + Quote(approvalId) + ",\"requirementId\":" + requirement.GetRawText() +
+                            ",\"choiceId\":" + Quote(choice) + "}}", output.Disconnected);
+                    }
+                    yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
+                    break;
+                }
+                case "item/completed":
+                    var item = Field(body, "item");
+                    if (Text(item, "turnId") != turnId || !seen.Add(Text(item, "itemId"))) break;
+                    if (Text(item, "kind") == "agentMessage") yield return new(ProviderStreamEventKind.TextDelta, Text(item, "text"), StartsMessage: true);
+                    break;
+                case "turn/completed" when Text(body, "turnId") == turnId:
+                    yield return Text(body, "terminal") == "completed" ? new(ProviderStreamEventKind.Completed, "")
+                        : new(ProviderStreamEventKind.Error, Text(Field(body, "error"), "message") is { Length: > 0 } error ? error : Text(body, "reason"));
+                    yield break;
+                case "userInput/requested" when Text(body, "turnId") == turnId:
+                    throw new InvalidOperationException("Muse 请求了当前客户端无法处理的输入，会话已停止。");
+            }
+        }
+        yield return new(ProviderStreamEventKind.Error, "Muse 在轮次完成前断开。");
+    }
+
+    private static string? MuseChoice(JsonElement body, string decision) => Field(body, "availableChoices") is { ValueKind: JsonValueKind.Array } choices
+        ? choices.EnumerateArray().Where(choice => Text(choice, "decision") == decision && Text(choice, "scope") == "once")
+            .Select(choice => Text(choice, "choiceId")).FirstOrDefault(id => id.Length > 0) : null;
+}

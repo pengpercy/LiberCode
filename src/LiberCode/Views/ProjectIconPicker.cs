@@ -1,153 +1,266 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using LiberCode.Controls;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
-internal sealed class ProjectIconPicker : Window
+internal sealed class ProjectIconPicker : StackPanel
 {
-    private static readonly (string Key, string Label)[] Symbols =
+    private static readonly string[] PopularIcons =
     [
-        ("FolderGit2Icon", "文件夹"), ("CodeIcon", "代码"), ("TerminalIcon", "终端"), ("GlobeIcon", "网页"),
-        ("BotIcon", "机器人"), ("StarIcon", "星标"), ("DeviceIcon", "设备"), ("MonitorIcon", "显示器"),
-        ("CloudUploadIcon", "云端"), ("BranchIcon", "分支"), ("LockIcon", "锁"), ("ShieldIcon", "盾牌"),
-        ("ChartIcon", "图表"), ("BoltIcon", "闪电"), ("SettingsIcon", "设置"), ("FileIcon", "文件")
+        "folder-code", "code-2", "terminal", "globe-2", "server", "database", "bot", "sparkles",
+        "smartphone", "monitor", "cloud-cog", "package", "book-open", "flask-conical", "shield-check", "rocket",
+        "gamepad-2", "music", "image", "shopping-bag", "git-branch", "workflow", "wrench", "layers-3"
     ];
 
-    private static readonly string[] Emojis =
-        ["💻", "🛠️", "🚀", "🤖", "✨", "⚡", "🌐", "📱", "🖥️", "⚙️", "🗄️", "☁️", "📦", "📚", "🧪", "🔒",
-            "🎮", "🎵", "🎬", "🖼️", "🔥", "💡", "🧩", "📊", "🧠", "🦄", "🐙", "🌱"];
+    private static readonly (string Emoji, string Label)[] Emojis =
+    [
+        ("💻", "电脑"), ("🛠️", "工具"), ("🚀", "火箭"), ("🤖", "机器人"), ("✨", "闪光"), ("⚡", "闪电"),
+        ("🌐", "网页"), ("📱", "手机"), ("🖥️", "台式电脑"), ("⌨️", "键盘"), ("⚙️", "齿轮"), ("🗄️", "数据库"),
+        ("☁️", "云端"), ("📦", "包裹"), ("📚", "书籍"), ("🧪", "试管"), ("🔒", "锁"), ("🎮", "游戏"),
+        ("🎵", "音乐"), ("🎬", "电影"), ("🖼️", "图片"), ("🛍️", "购物"), ("🔥", "火焰"), ("💡", "创意"),
+        ("🧩", "拼图"), ("📊", "图表"), ("🧠", "大脑"), ("🦄", "独角兽"), ("🐙", "章鱼"), ("🌱", "幼苗")
+    ];
 
     private readonly ProjectIconAppearance _automatic;
-    private readonly ProjectBadge _preview = new() { Width = 42, Height = 42 };
-    private readonly Button _save = new() { Classes = { "primary" }, IsDefault = true, Content = UiText.T("保存") };
-    private readonly ListBox _colors;
-    private readonly ListBox _symbols;
-    private readonly ListBox _emojis;
-    private readonly StackPanel _monogramSection;
-    private readonly TextBox _letters;
-    private readonly ComboBox _kind;
+    private readonly ProjectBadge _monogramPreview = new() { Width = 48, Height = 48 };
+    private readonly TextBox _search = new() { Classes = { "compact" }, PlaceholderText = UiText.T("搜索全部 Lucide 图标") };
+    private readonly TextBox _letters = new() { Classes = { "compact" } };
+    private readonly TextBox _customEmoji = new() { Classes = { "compact" }, PlaceholderText = UiText.T("粘贴表情") };
+    private readonly Button _save = new() { Classes = { "primary" }, Content = UiText.T("保存图标") };
+    private readonly ListBox _colors = ChoiceGrid("图标颜色", 26);
+    private readonly ListBox _icons = ChoiceGrid("图标", 43);
+    private readonly ListBox _emojis = ChoiceGrid("表情", 43);
+    private readonly TextBlock _noIcons = new()
+    {
+        Text = UiText.T("未找到图标。"), Classes = { "muted" }, HorizontalAlignment = HorizontalAlignment.Center,
+        Margin = new Thickness(0, 28, 0, 0), IsHitTestVisible = false
+    };
+    private readonly Control _colorsSection;
+    private readonly Control _iconsSection;
+    private readonly Control _emojiSection;
+    private readonly Control _monogramSection;
+    private readonly RadioButton _iconMode;
+    private readonly RadioButton _emojiMode;
+    private readonly RadioButton _monogramMode;
+    private string _icon;
+    private string _emoji;
+    private string _color;
+    private bool _refreshingIcons;
+    private bool _refreshingEmoji;
+    private ProjectIconKind _mode;
     private ProjectIconAppearance? _draft;
 
-    internal ProjectIconPicker(ProjectOption project)
+    internal ProjectIconPicker(ProjectOption project, Action<ProjectIconAppearance?> close)
     {
         _automatic = ProjectIconAppearance.FromProjectName(project.Name);
         var current = project.CustomIcon;
-        Title = UiText.T("选择项目图标");
-        Width = 448;
-        SizeToContent = SizeToContent.Height;
-        CanResize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-
-        // Keep edits in the dialog until Save so closing it leaves the project untouched.
-        _kind = new ComboBox
+        _mode = current?.Kind switch
         {
-            Classes = { "compact" }, ItemsSource = new[] { UiText.T("符号"), UiText.T("表情"), UiText.T("字母") },
-            SelectedIndex = current?.Kind switch { ProjectIconKind.Emoji => 1, ProjectIconKind.Monogram => 2, _ => 0 }
+            ProjectIconKind.Emoji => ProjectIconKind.Emoji,
+            ProjectIconKind.Monogram => ProjectIconKind.Monogram,
+            _ => ProjectIconKind.Symbol
         };
-        AutomationProperties.SetName(_kind, UiText.T("图标类型"));
-        _colors = ChoiceGrid("颜色", ProjectIconPalette.Colors.Select(color => Choice(
-            new ProjectIconAppearance(ProjectIconKind.Monogram, "●", color.Name), color.Label, 17)).ToArray());
-        _colors.SelectedIndex = Math.Max(0, Array.FindIndex(ProjectIconPalette.Colors,
-            color => color.Name == (current?.Kind is ProjectIconKind.Monogram or ProjectIconKind.Symbol ? current.Color : _automatic.Color)));
-        _symbols = ChoiceGrid("符号", Symbols.Select(symbol => Choice(new(ProjectIconKind.Symbol, symbol.Key, "gray"), symbol.Label)).ToArray());
-        _symbols.SelectedIndex = current?.Kind == ProjectIconKind.Symbol
-            ? Math.Max(0, Array.FindIndex(Symbols, symbol => symbol.Key == current.Value)) : 0;
-        _emojis = ChoiceGrid("表情", Emojis.Select(emoji => Choice(new(ProjectIconKind.Emoji, emoji), emoji)).ToArray());
-        _emojis.SelectedIndex = current?.Kind == ProjectIconKind.Emoji ? Math.Max(0, Array.IndexOf(Emojis, current.Value)) : 0;
-
-        _letters = new TextBox
-        {
-            Classes = { "compact" }, Text = current?.Kind == ProjectIconKind.Monogram ? current.Value : _automatic.Value,
-            MaxLength = 24, Width = 120, HorizontalAlignment = HorizontalAlignment.Left
-        };
+        _icon = current?.Kind == ProjectIconKind.Symbol ? current.Value : PopularIcons[0];
+        _emoji = current?.Kind == ProjectIconKind.Emoji ? current.Value : Emojis[0].Emoji;
+        _color = current?.Kind is ProjectIconKind.Symbol or ProjectIconKind.Monogram &&
+            ProjectIconPalette.Colors.Any(color => color.Name == current.Color) ? current.Color : _automatic.Color;
+        _letters.Text = current?.Kind == ProjectIconKind.Monogram ? current.Value : _automatic.Value;
+        Spacing = 12;
+        Margin = new Thickness(18);
+        KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
+        AutomationProperties.SetName(this, UiText.T("选择项目图标"));
+        AutomationProperties.SetName(_search, UiText.T("搜索 Lucide 图标"));
         AutomationProperties.SetName(_letters, UiText.T("字母"));
-        _monogramSection = new StackPanel
-        {
-            Spacing = 6,
-            Children = { _letters, new TextBlock { Text = UiText.T("输入一个或两个字母、数字或汉字。"), Classes = { "muted" }, FontSize = 12 } }
-        };
+        AutomationProperties.SetName(_customEmoji, UiText.T("自定义表情"));
 
-        var cancel = new Button { IsCancel = true, Classes = { "soft" }, Content = UiText.T("取消") };
-        _save.Click += (_, _) => Close(_draft);
-        cancel.Click += (_, _) => Close();
-        Content = new StackPanel
+        _iconMode = ModeButton("图标", ProjectIconKind.Symbol);
+        _emojiMode = ModeButton("表情", ProjectIconKind.Emoji);
+        _monogramMode = ModeButton("字母标记", ProjectIconKind.Monogram);
+        var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _iconMode, _emojiMode, _monogramMode } };
+        AutomationProperties.SetName(modes, UiText.T("图标类型"));
+        _colors.ItemsSource = ProjectIconPalette.Colors.Select(color => Choice(
+            new ProjectIconAppearance(ProjectIconKind.Monogram, "●", color.Name), UiText.T(color.Label), 18)).ToArray();
+        _colors.SelectedIndex = Array.FindIndex(ProjectIconPalette.Colors, color => color.Name == _color);
+        _colorsSection = new StackPanel { Spacing = 5, Children = { Label("颜色"), _colors } };
+
+        _icons.Height = 250;
+        _iconsSection = new StackPanel
         {
-            Spacing = 12, Margin = new Thickness(18),
-            Children =
+            Spacing = 8, Children = { _search, new Grid { Children = { _icons, _noIcons } } }
+        };
+        _emojis.ItemsSource = Emojis.Select(emoji => Choice(new(ProjectIconKind.Emoji, emoji.Emoji), UiText.T(emoji.Label), 27)).ToArray();
+        _emojis.SelectedIndex = Array.FindIndex(Emojis, emoji => emoji.Emoji == _emoji);
+        _emojiSection = new StackPanel { Spacing = 8, Children = { _emojis, Label("或粘贴任意表情"), _customEmoji } };
+
+        var letters = new StackPanel
+        {
+            Spacing = 5, Children = { Label("字母"), _letters, Label("输入一个或两个字母或数字。") }
+        };
+        var monogram = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14 };
+        Grid.SetColumn(letters, 1);
+        monogram.Children.Add(_monogramPreview);
+        monogram.Children.Add(letters);
+        _monogramSection = monogram;
+
+        var cancel = new Button { Classes = { "soft" }, Content = UiText.T("取消") };
+        _save.Click += (_, _) => { if (_draft is { } draft) close(draft); };
+        cancel.Click += (_, _) => close(null);
+        Children.Add(new TextBlock { Text = UiText.T("选择项目图标"), FontSize = 16, FontWeight = FontWeight.SemiBold });
+        Children.Add(Label("选择图标、表情或字母标记。"));
+        Children.Add(modes);
+        Children.Add(_colorsSection);
+        Children.Add(_iconsSection);
+        Children.Add(_emojiSection);
+        Children.Add(_monogramSection);
+        Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8, Children = { cancel, _save }
+        });
+        _colors.SelectionChanged += (_, _) =>
+        {
+            if (SelectedChoice(_colors) is not { } swatch) return;
+            _color = swatch.Color;
+            foreach (var item in _icons.Items.OfType<ListBoxItem>())
+                if (item.Content is ProjectBadge { Appearance: { } icon } badge)
+                    badge.Appearance = icon with { Color = _color };
+            UpdateDraft();
+        };
+        _icons.SelectionChanged += (_, _) =>
+        {
+            if (!_refreshingIcons && SelectedChoice(_icons) is { } icon)
             {
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, Spacing = 12,
-                    Children = { _preview, new TextBlock { Text = project.Name, FontWeight = FontWeight.SemiBold,
-                        FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 350, VerticalAlignment = VerticalAlignment.Center } }
-                },
-                _kind, _colors, _symbols, _emojis, _monogramSection,
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                    Spacing = 8, Children = { cancel, _save }
-                }
+                _icon = icon.Value;
+                UpdateDraft();
             }
         };
-        _kind.SelectionChanged += (_, _) => UpdateDraft();
-        _colors.SelectionChanged += (_, _) => UpdateDraft();
-        _symbols.SelectionChanged += (_, _) => UpdateDraft();
-        _emojis.SelectionChanged += (_, _) => UpdateDraft();
+        _emojis.SelectionChanged += (_, _) =>
+        {
+            if (!_refreshingEmoji && SelectedChoice(_emojis) is { } emoji)
+            {
+                _emoji = emoji.Value;
+                UpdateDraft();
+            }
+        };
+        _search.TextChanged += (_, _) => RefreshIcons();
+        _search.AddHandler(KeyDownEvent, ClearSearchOnEscape, RoutingStrategies.Tunnel);
         _letters.TextChanged += (_, _) => UpdateDraft();
+        _customEmoji.TextChanged += (_, _) =>
+        {
+            if (ProjectIconAppearance.FirstEmoji(_customEmoji.Text) is not { } emoji) return;
+            _emoji = emoji;
+            _refreshingEmoji = true;
+            _emojis.SelectedIndex = Array.FindIndex(Emojis, option => option.Emoji == emoji);
+            _refreshingEmoji = false;
+            UpdateDraft();
+        };
+        RefreshIcons();
         UpdateDraft();
     }
 
-    private static ListBoxItem Choice(ProjectIconAppearance icon, string label, double size = 23)
+    internal void FocusInitialControl() => (_mode switch
+    {
+        ProjectIconKind.Emoji => (Control)_emojiMode,
+        ProjectIconKind.Monogram => _monogramMode,
+        _ => _iconMode
+    }).Focus();
+
+    private RadioButton ModeButton(string label, ProjectIconKind mode)
+    {
+        var button = new RadioButton { GroupName = "ProjectIconType", Content = UiText.T(label), IsChecked = _mode == mode, Width = 90 };
+        button[!ThemeProperty] = new DynamicResourceExtension("PermissionSegmentTheme");
+        button.IsCheckedChanged += (_, _) =>
+        {
+            if (button.IsChecked != true) return;
+            _mode = mode;
+            UpdateDraft();
+        };
+        return button;
+    }
+
+    private static TextBlock Label(string text) => new() { Text = UiText.T(text), Classes = { "muted" }, FontSize = 12 };
+
+    private static ListBoxItem Choice(ProjectIconAppearance icon, string label, double size)
     {
         var item = new ListBoxItem
         {
-            Padding = new Thickness(5), DataContext = icon,
+            Padding = new Thickness(0), MinWidth = 0, MinHeight = 0, DataContext = icon,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             Content = new ProjectBadge { Width = size, Height = size, Appearance = icon }
         };
-        var name = UiText.T(label);
-        AutomationProperties.SetName(item, name);
-        ToolTip.SetTip(item, name);
+        AutomationProperties.SetName(item, label);
+        ToolTip.SetTip(item, label);
         return item;
     }
 
-    private static ListBox ChoiceGrid(string label, IReadOnlyList<ListBoxItem> items)
+    private static ListBox ChoiceGrid(string label, double size)
     {
         var list = new ListBox
         {
-            ItemsSource = items, ItemsPanel = new FuncTemplate<Panel?>(() => new WrapPanel()),
-            Background = Brushes.Transparent, BorderThickness = default
+            ItemsPanel = new FuncTemplate<Panel?>(() => new WrapPanel { ItemWidth = size, ItemHeight = size }),
+            Background = Brushes.Transparent, BorderThickness = default, Padding = default,
+            SelectionMode = SelectionMode.Single
         };
-        ScrollViewer.SetHorizontalScrollBarVisibility(list, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         AutomationProperties.SetName(list, UiText.T(label));
         return list;
     }
 
+    private static ProjectIconAppearance? SelectedChoice(ListBox list) =>
+        (list.SelectedItem as ListBoxItem)?.DataContext as ProjectIconAppearance;
+
+    private void ClearSearchOnEscape(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Escape && !string.IsNullOrEmpty(_search.Text))
+        {
+            _search.Clear();
+            args.Handled = true;
+        }
+    }
+
+    private void RefreshIcons()
+    {
+        var query = Regex.Replace((_search.Text ?? "").Trim().ToLowerInvariant(), @"\s+", "-");
+        var names = query.Length == 0 ? PopularIcons : ProjectLucideIcons.SearchNames
+            .Where(name => name.Contains(query, StringComparison.Ordinal)).Take(60).ToArray();
+        var displayName = ProjectIconAppearance.LucideName(_icon);
+        _refreshingIcons = true;
+        _icons.ItemsSource = names.Select(name => Choice(new(ProjectIconKind.Symbol, name, _color),
+            string.Join(' ', name.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..])), 20)).ToArray();
+        _icons.SelectedIndex = Array.IndexOf(names, displayName);
+        _noIcons.IsVisible = names.Length == 0;
+        _refreshingIcons = false;
+    }
+
     private void UpdateDraft()
     {
-        _symbols.IsVisible = _kind.SelectedIndex == 0;
-        _emojis.IsVisible = _kind.SelectedIndex == 1;
-        _monogramSection.IsVisible = _kind.SelectedIndex == 2;
-        _colors.IsVisible = !_emojis.IsVisible;
+        _iconsSection.IsVisible = _mode == ProjectIconKind.Symbol;
+        _emojiSection.IsVisible = _mode == ProjectIconKind.Emoji;
+        _monogramSection.IsVisible = _mode == ProjectIconKind.Monogram;
+        _colorsSection.IsVisible = !_emojiSection.IsVisible;
 
-        var color = (_colors.SelectedItem as ListBoxItem)?.DataContext is ProjectIconAppearance swatch
-            ? swatch.Color : _automatic.Color;
         var letters = (_letters.Text ?? "").Normalize(NormalizationForm.FormKC).Trim().ToUpperInvariant();
-        var glyphs = ProjectIconAppearance.Glyphs(letters).ToArray();
-        _draft = _kind.SelectedIndex switch
+        var valid = ProjectIconAppearance.IsValidMonogram(letters);
+        _draft = _mode switch
         {
-            0 when (_symbols.SelectedItem as ListBoxItem)?.DataContext is ProjectIconAppearance symbol => symbol with { Color = color },
-            1 when (_emojis.SelectedItem as ListBoxItem)?.DataContext is ProjectIconAppearance emoji => emoji,
-            2 when glyphs.Length is 1 or 2 && glyphs.All(ProjectIconAppearance.IsMonogramLetter) => new(ProjectIconKind.Monogram, letters, color),
+            ProjectIconKind.Symbol => new(_mode, _icon, _color),
+            ProjectIconKind.Emoji => new(_mode, _emoji),
+            ProjectIconKind.Monogram when valid => new(_mode, letters, _color),
             _ => null
         };
-        _preview.Appearance = _draft ?? _automatic with { Color = color };
+        _monogramPreview.Appearance = new(ProjectIconKind.Monogram, valid ? letters : _automatic.Value, _color);
         _save.IsEnabled = _draft is not null;
     }
 }

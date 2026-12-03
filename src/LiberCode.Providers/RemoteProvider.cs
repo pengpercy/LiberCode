@@ -56,6 +56,10 @@ public sealed partial class ProviderSetup
 
     public async Task<ProviderLaunch?> PrepareTurnLaunchAsync(ProviderInstanceInfo instance, string secret, CancellationToken ct)
     {
+        if (instance.Configuration is { } config && Validate(instance.Driver, config, secret) is { } error)
+            throw new InvalidOperationException(error);
+        if (instance.Driver == ProviderDriverKind.OpenCode && instance.Configuration is { ServerUrl.Length: > 0, RemoteHost.Length: 0 })
+            return new("opencode", [], new Dictionary<string, string> { ["OPENCODE_SERVER_PASSWORD"] = secret });
         var launch = CreateLaunch(instance, secret);
         if (launch?.Remote is null) return launch;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

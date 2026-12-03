@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.2
+
+### 中文
+
+- 为已接入的智能体应用会话权限策略，并在后端支持时显示一次性工具审批；明确提示各后端的限制。
+- 更新权限选择器和审批卡片，简化输入框，收紧右键菜单间距，统一下拉面板的边框与阴影。
+- 改进添加本地项目、项目图标设置与默认图标识别；优化侧栏当前会话高亮和聊天时间轴对齐。
+
+### English
+
+- Apply conversation permission policies across integrated agents and show one-time tool approvals where supported, with provider-specific limitations surfaced in the UI.
+- Refine permission controls and approval cards, simplify the composer, tighten context menus, and unify dropdown borders and shadows.
+- Improve local project onboarding and project icons, soften the active conversation highlight, and align timeline minimap markers with their navigation arrows.
+
 ## 0.1.1
 
 - Opens the model picker on press and checks provider availability in the background. Keeps the popup anchored when switching models and animates the provider rail as search text is entered or cleared.

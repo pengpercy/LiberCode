@@ -7,11 +7,9 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
-using Avalonia.Media.Imaging;
 using LiberCode.Helpers;
 using LiberCode.Controls;
 using LiberCode.ViewModels;
-using SkiaSharp;
 
 namespace LiberCode.Views;
 
@@ -21,6 +19,7 @@ public partial class SettingsWindow : Window
     private SettingsPage? _pendingAnchor;
     private Flyout? _restoreMenu;
     private Flyout? _scopeMenu;
+    private Control? _projectIconReturnFocus;
 
     public SettingsWindow()
     {
@@ -32,6 +31,7 @@ public partial class SettingsWindow : Window
         DesktopWindowChrome.AttachRightCaptionSpace(this, RightCaptionSpace);
         DataContextChanged += (_, _) =>
         {
+            CloseProjectIconOverlay();
             if (_settings is not null)
                 _settings.NavigateRequested -= JumpToAnchor;
             _settings = DataContext as SettingsViewModel;
@@ -45,6 +45,7 @@ public partial class SettingsWindow : Window
         };
         Closed += (_, _) =>
         {
+            CloseProjectIconOverlay();
             if (_settings is not null)
             {
                 _settings.NavigateRequested -= JumpToAnchor;
@@ -74,58 +75,79 @@ public partial class SettingsWindow : Window
             _settings?.SelectPage(page);
     }
 
-    private async void ChooseProjectIcon(object? sender, RoutedEventArgs args)
+    private void ChooseProjectIcon(object? sender, RoutedEventArgs args)
     {
-        if (_settings is not { SelectedProject: { } project } settings)
+        if (ProjectIconOverlay.IsVisible || _settings is not { SelectedProject: { } project } settings)
             return;
-        if (await new ProjectIconPicker(project).ShowDialog<ProjectIconAppearance?>(this) is { } icon)
-            settings.ApplyProjectIcon(project, icon);
-    }
-
-    private async void ChooseProjectIconFile(object? sender, RoutedEventArgs args)
-    {
-        if (_settings is not { SelectedProject: { } project } settings || !StorageProvider.CanOpen)
-            return;
-        try
+        var picker = new ProjectIconPicker(project, icon =>
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = UiText.T("选择项目图标文件"), AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType(UiText.T("图像文件")) { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp", "*.ico"] }]
-            });
-            if (files.FirstOrDefault() is not { } file)
-                return;
-
-            using (file)
-            await using (var stream = await file.OpenReadAsync())
-            {
-                var png = await Task.Run(() => ReadProjectIconImage(stream));
-                using var thumbnail = new MemoryStream(png);
-                var icon = new ProjectIconAppearance(ProjectIconKind.Image, Convert.ToBase64String(png)) { Image = new Bitmap(thumbnail) };
+            CloseProjectIconOverlay();
+            if (icon is not null && ReferenceEquals(_settings, settings))
                 settings.ApplyProjectIcon(project, icon);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        {
-            settings.ProjectIconFeedback = UiText.T("无法读取图像。请选择最大 8 MB、边长不超过 4096 像素的图像。");
-        }
+        });
+        picker.Loaded += (_, _) => picker.FocusInitialControl();
+        ShowProjectIconOverlay(picker, sender as Control);
     }
 
-    private static byte[] ReadProjectIconImage(Stream stream)
+    private void ChooseProjectIconFile(object? sender, RoutedEventArgs args)
     {
-        if (!stream.CanSeek || stream.Length > 8 * 1024 * 1024)
-            throw new InvalidDataException();
-        using var codec = SKCodec.Create(stream);
-        if (codec is null || codec.Info.Width is <= 0 or > 4096 || codec.Info.Height is <= 0 or > 4096)
-            throw new InvalidDataException();
+        if (ProjectIconOverlay.IsVisible || _settings is not { SelectedProject: { } project } settings)
+            return;
+        ProjectFaviconPicker? picker = null;
+        picker = new ProjectFaviconPicker(project, StorageProvider.CanOpen &&
+            (!OperatingSystem.IsWindows() || Path.IsPathFullyQualified(project.Location)), () => BrowseProjectIconAsync(project), icon =>
+        {
+            if (ReferenceEquals(ProjectIconDialog.Content, picker) && ReferenceEquals(_settings, settings))
+            {
+                CloseProjectIconOverlay();
+                if (!settings.ApplyProjectIcon(project, icon))
+                    icon.Image?.Dispose();
+            }
+            else
+                icon.Image?.Dispose();
+        });
+        picker.Loaded += async (_, _) => await picker.OpenAsync();
+        ShowProjectIconOverlay(picker, sender as Control);
+    }
 
-        // Persist a small PNG so the icon survives a move or deletion of its source file.
-        using var original = SKBitmap.Decode(codec) ?? throw new InvalidDataException();
-        var scale = Math.Min(1, 128.0 / Math.Max(original.Width, original.Height));
-        var size = new SKSizeI(Math.Max(1, (int)Math.Round(original.Width * scale)), Math.Max(1, (int)Math.Round(original.Height * scale)));
-        using var resized = scale < 1 ? original.Resize(size, new SKSamplingOptions(SKFilterMode.Linear)) : null;
-        using var png = (resized ?? original).Encode(SKEncodedImageFormat.Png, 100) ?? throw new InvalidDataException();
-        return png.ToArray();
+    private async Task<string?> BrowseProjectIconAsync(ProjectOption project)
+    {
+        using var start = Path.IsPathFullyQualified(project.Location) && Directory.Exists(project.Location)
+            ? await StorageProvider.TryGetFolderFromPathAsync(project.Location) : null;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = UiText.T("选择项目图标文件"), AllowMultiple = false, SuggestedStartLocation = start,
+            FileTypeFilter = [new FilePickerFileType(UiText.T("图像文件"))
+            {
+                Patterns = ProjectFavicon.Extensions.Select(extension => "*" + extension).ToArray()
+            }]
+        });
+        using var file = files.FirstOrDefault();
+        if (file is null) return null;
+        return file.TryGetLocalPath() ?? throw new IOException();
+    }
+
+    private void ShowProjectIconOverlay(Control picker, Control? trigger)
+    {
+        _projectIconReturnFocus = trigger;
+        ProjectIconDialog.Content = picker;
+        ProjectIconOverlay.IsVisible = true;
+    }
+
+    private void CloseProjectIconOverlay()
+    {
+        ProjectIconOverlay.IsVisible = false;
+        ProjectIconDialog.Content = null;
+        var trigger = _projectIconReturnFocus;
+        _projectIconReturnFocus = null;
+        if (IsVisible) trigger?.Focus();
+    }
+
+    private void DismissProjectIconOverlay(object? sender, PointerPressedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Source, sender)) return;
+        CloseProjectIconOverlay();
+        args.Handled = true;
     }
 
     private void ResetProjectIcon(object? sender, RoutedEventArgs args)
@@ -226,6 +248,15 @@ public partial class SettingsWindow : Window
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
+        if (ProjectIconOverlay.IsVisible)
+        {
+            if (args.Key == Key.Escape && !args.Handled)
+            {
+                CloseProjectIconOverlay();
+                args.Handled = true;
+            }
+            return;
+        }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier && args.Key == Key.F)
         {

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using static LiberCode.Providers.ProviderWire;
 using ActivityKind = LiberCode.Contracts.ActivityKind;
 
 namespace LiberCode.Providers;
@@ -38,6 +39,38 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if (Kind == ProviderDriverKind.OpenCode && request.Configuration?.ServerUrl is { Length: > 0 })
+        {
+            await foreach (var item in OpenCodeServerTurn.ExecuteAsync(request, cancellationToken)) yield return item;
+            yield break;
+        }
+        if (request.InteractionMode == InteractionMode.Plan && Kind != ProviderDriverKind.OpenCode)
+        {
+            yield return new(ProviderStreamEventKind.Error, "此 ACP 适配器没有可验证的计划模式，未启动会话。");
+            yield break;
+        }
+        if (request.InteractionMode == InteractionMode.Plan && (request.Command is not null || request.Prompt.TrimStart().StartsWith('/')))
+        {
+            yield return new(ProviderStreamEventKind.Error, "OpenCode ACP 的自定义命令可能切换执行模式，计划会话只接受普通消息。");
+            yield break;
+        }
+        if (request.IsDelegated && (request.RuntimeMode != RuntimeMode.FullAccess || request.InteractionMode == InteractionMode.Plan))
+        {
+            yield return new(ProviderStreamEventKind.Error, "此 ACP 适配器无法执行受限委派会话。");
+            yield break;
+        }
+        if ((Kind is ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode) && request.InteractionMode != InteractionMode.Plan &&
+            request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits)
+        {
+            yield return new(ProviderStreamEventKind.Error, "此 ACP 智能体无法保证所选审批模式。可用模式由智能体的原生权限规则决定。");
+            yield break;
+        }
+        var standardLaunch = Kind is ProviderDriverKind.OpenCode or ProviderDriverKind.Kiro or ProviderDriverKind.Grok or ProviderDriverKind.Fx;
+        if (standardLaunch && request.Launch?.Arguments.Count > 0)
+        {
+            yield return new(ProviderStreamEventKind.Error, "ACP 会话需要使用提供方的标准启动参数。");
+            yield break;
+        }
         var psi = new ProcessStartInfo(request.Launch?.Executable ?? _executable)
         {
             WorkingDirectory = request.WorkingDirectory,
@@ -49,11 +82,14 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
-        if (request.Launch is { } launch)
-            launch.Apply(psi);
-        else
-            foreach (var arg in _baseArgs)
-                psi.ArgumentList.Add(arg);
+        request.Launch?.Apply(psi);
+        if (Kind == ProviderDriverKind.Grok)
+        {
+            psi.ArgumentList.Add("--permission-mode");
+            psi.ArgumentList.Add(request.RuntimeMode == RuntimeMode.Auto ? "auto" : "default");
+        }
+        if (request.Launch is null || standardLaunch)
+            foreach (var arg in _baseArgs) psi.ArgumentList.Add(arg);
 
         Process? proc = null;
         string? startError = null;
@@ -82,51 +118,111 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         {
             using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
             var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
+            await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, (line, approvals) =>
+            {
+                if (Parse(line).IsResponse(3)) approvals.Close();
+            });
+            var writer = proc.StandardInput;
             try
             {
-                await SendJsonRpcAsync(proc.StandardInput, BuildInitializeRequest(1), cancellationToken);
-                var initialized = await ReadResponseAsync(proc.StandardOutput, 1, cancellationToken);
+                using var setup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                setup.CancelAfter(TimeSpan.FromSeconds(60));
+                await SendAsync(writer, BuildInitializeRequest(1), setup.Token);
+                var initialized = await ReadResponseAsync(output, writer, 1, setup.Token);
                 if (request.Attachments?.Any(item => item.IsImage) == true &&
-                    (!initialized.TryGetProperty("agentCapabilities", out var caps) || !caps.TryGetProperty("promptCapabilities", out var promptCaps) ||
-                     !promptCaps.TryGetProperty("image", out var image) || image.ValueKind != JsonValueKind.True))
+                    initialized.Field("agentCapabilities").Field("promptCapabilities").Field("image").ValueKind != JsonValueKind.True)
                 {
-                    yield return new ProviderStreamEvent(ProviderStreamEventKind.Error, "This agent does not accept image input.");
+                    yield return new(ProviderStreamEventKind.Error, "此 ACP 智能体不接受图像附件。");
                     yield break;
                 }
-                await SendJsonRpcAsync(proc.StandardInput, BuildSessionNewRequest(2, request.WorkingDirectory, request.Orchestrator), cancellationToken);
-                var session = await ReadResponseAsync(proc.StandardOutput, 2, cancellationToken);
-                var sessionId = session.GetProperty("sessionId").GetString()
-                    ?? throw new InvalidOperationException("ACP 未返回会话 ID。");
+                await SendAsync(writer, BuildSessionNewRequest(2, request.WorkingDirectory, request.Orchestrator), setup.Token);
+                var session = await ReadResponseAsync(output, writer, 2, setup.Token);
+                var sessionId = session.Text("sessionId") ?? throw new InvalidOperationException("ACP 未返回会话 ID。");
                 var model = BuildModelRequest(session, sessionId, request.Selection.ModelId);
                 if (model is not null)
                 {
-                    await SendJsonRpcAsync(proc.StandardInput, model, cancellationToken);
-                    await ReadResponseAsync(proc.StandardOutput, 4, cancellationToken);
+                    await SendAsync(writer, model, setup.Token);
+                    await ReadResponseAsync(output, writer, 4, setup.Token);
                 }
-                await SendJsonRpcAsync(proc.StandardInput, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
-
-                while (await proc.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
+                if (Kind == ProviderDriverKind.Kiro)
                 {
-                    using var doc = JsonDocument.Parse(line);
-                    var root = doc.RootElement;
-                    if (root.TryGetProperty("method", out var method) &&
-                        method.GetString() == "session/request_permission" && root.TryGetProperty("id", out var rpcId))
+                    // Keep Kiro supervised, including provider policy prompts in Full Access.
+                    var autopilot = ConfigRequest(sessionId, "autopilot", "off", 5);
+                    await SendAsync(writer, autopilot, setup.Token);
+                    await ReadResponseAsync(output, writer, 5, setup.Token);
+                }
+                string[] requestedModes = (Kind, request.RuntimeMode, request.InteractionMode) switch
+                {
+                    (ProviderDriverKind.OpenCode, _, InteractionMode.Plan) => ["plan"],
+                    (ProviderDriverKind.Antigravity, RuntimeMode.Auto, _) => ["auto", "default"],
+                    (ProviderDriverKind.Antigravity, _, _) => ["default"],
+                    (ProviderDriverKind.Fx, RuntimeMode.Auto, _) => ["auto", "code", "ask"],
+                    (ProviderDriverKind.Fx, _, _) => ["ask"],
+                    _ => []
+                };
+                if (requestedModes.Length > 0)
+                {
+                    var mode = BuildModeRequest(session, sessionId, requestedModes);
+                    if (mode is null)
                     {
-                        // The preflight approval authorizes launching the turn. ACP tool permissions remain scoped.
-                        await SendJsonRpcAsync(proc.StandardInput,
-                            "{\"jsonrpc\":\"2.0\",\"id\":" + rpcId.GetRawText() +
-                            ",\"result\":{\"outcome\":{\"outcome\":\"cancelled\"}}}", cancellationToken);
+                        yield return new(ProviderStreamEventKind.Error, "ACP 智能体未声明所需的原生会话模式，未发送消息。");
+                        yield break;
+                    }
+                    if (mode.Length > 0)
+                    {
+                        await SendAsync(writer, mode, setup.Token);
+                        await ReadResponseAsync(output, writer, 5, setup.Token);
+                    }
+                }
+                yield return new(ProviderStreamEventKind.PermissionNotice, "ACP 会显示智能体提交的工具审批。工具和自动许可范围由智能体的原生策略决定。");
+                if (request.Command is { } command)
+                {
+                    // ACP slash commands are sent as prompt content.
+                    request = request with { Prompt = "/" + command + " " + (request.CommandArguments ?? "") };
+                }
+                await SendAsync(writer, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
+                setup.CancelAfter(Timeout.InfiniteTimeSpan);
+
+                while (await output.ReadAsync(cancellationToken) is { } line)
+                {
+                    var root = Parse(line);
+                    if (root.RpcId() is { } rpcId && root.Text("method") is { } method)
+                    {
+                        if (method != "session/request_permission")
+                        {
+                            await SendAsync(writer, RpcUnsupported(rpcId), cancellationToken);
+                            continue;
+                        }
+                        var body = root.Field("params");
+                        var tool = body.Field("toolCall");
+                        var allow = FindOption(body, "allow_once");
+                        var approval = output.Approvals.Begin(rpcId, tool.Text("title") ?? tool.Text("kind") ?? "ACP tool",
+                            DescribeTool(tool));
+                        if (approval is null) continue;
+                        if (body.Text("sessionId") != sessionId || request.InteractionMode == InteractionMode.Plan)
+                            approval.Cancel();
+                        else if (allow is null)
+                        {
+                            approval.Cancel();
+                            yield return new(ProviderStreamEventKind.PermissionNotice, "ACP 未提供一次性授权选项，已拒绝该工具请求。");
+                        }
+                        else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                        var decision = await approval.WaitAsync();
+                        if (output.Approvals.CanReply(rpcId))
+                            await SendAsync(writer, BuildApprovalReply(rpcId, body, decision), output.Disconnected);
+                        yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         continue;
                     }
+                    if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") != sessionId) continue;
                     var evt = ParseAcpNotificationLine(line);
                     if (evt is not null)
                         yield return evt;
-                    if (root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt32(out var responseId) &&
-                        responseId == 3 && (root.TryGetProperty("result", out _) || root.TryGetProperty("error", out _)))
+                    if (root.IsResponse(3))
                     {
-                        yield return root.TryGetProperty("error", out var promptError)
-                            ? new ProviderStreamEvent(ProviderStreamEventKind.Error, promptError.GetRawText())
-                            : new ProviderStreamEvent(ProviderStreamEventKind.Completed, "");
+                        var responseError = root.Field("error");
+                        yield return responseError.ValueKind != JsonValueKind.Undefined
+                            ? new(ProviderStreamEventKind.Error, responseError.Text("message") ?? "ACP 未正常完成轮次。")
+                            : new(ProviderStreamEventKind.Completed, "");
                         yield break;
                     }
                 }
@@ -165,27 +261,69 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         return null;
     }
 
-    private static async Task<JsonElement> ReadResponseAsync(StreamReader reader, int expectedId, CancellationToken ct)
+    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct)
     {
-        while (await reader.ReadLineAsync(ct) is { } line)
+        while (await output.ReadAsync(ct) is { } line)
         {
-            using var doc = JsonDocument.Parse(line);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number ||
-                !id.TryGetInt32(out var responseId) || responseId != expectedId)
-                continue;
-            if (root.TryGetProperty("error", out var error))
-                throw new InvalidOperationException(error.GetRawText());
-            return root.GetProperty("result").Clone();
+            var frame = Parse(line);
+            if (frame.IsResponse(expectedId))
+            {
+                if (frame.Field("result") is { ValueKind: not JsonValueKind.Undefined } result) return result;
+                throw new InvalidOperationException(frame.Field("error").Text("message") ?? "ACP 请求失败。");
+            }
+            if (frame.RpcId() is { } id && frame.Text("method") is { } method && output.Approvals.Begin(id, "", "") is { } pending)
+            {
+                pending.Cancel();
+                await SendAsync(writer, method == "session/request_permission"
+                    ? BuildApprovalReply(id, frame.Field("params"), ProviderApprovalDecision.Cancelled) : RpcUnsupported(id), ct);
+            }
         }
-
         throw new InvalidOperationException("ACP 进程在握手完成前退出。");
     }
 
-    private static async Task SendJsonRpcAsync(StreamWriter writer, string json, CancellationToken ct)
+    internal static string BuildApprovalReply(string id, JsonElement body, ProviderApprovalDecision decision)
     {
-        await writer.WriteLineAsync(json.AsMemory(), ct);
-        await writer.FlushAsync(ct);
+        var option = decision switch
+        {
+            ProviderApprovalDecision.AllowOnce => FindOption(body, "allow_once"),
+            ProviderApprovalDecision.Deny => FindOption(body, "reject_once"),
+            _ => null
+        };
+        return RpcResult(id, "{\"outcome\":" + (option is null ? "{\"outcome\":\"cancelled\"}"
+            : "{\"outcome\":\"selected\",\"optionId\":" + Quote(option) + "}") + "}");
+    }
+
+    private static string? FindOption(JsonElement body, string kind) => body.Field("options") is { ValueKind: JsonValueKind.Array } options
+        ? options.EnumerateArray().Where(item => item.Text("kind") == kind).Select(item => item.Text("optionId"))
+            .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id)) : null;
+
+    private static string DescribeTool(JsonElement tool) => string.Join("\n", new[]
+    {
+        tool.Text("kind"), tool.Field("rawInput").Describe(), tool.Field("locations").Describe(), tool.Field("content").Describe()
+    }.Where(text => !string.IsNullOrWhiteSpace(text)));
+
+    private static string ConfigRequest(string session, string config, string value, int id) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(session) +
+        ",\"configId\":" + Quote(config) + ",\"value\":" + Quote(value) + "}}";
+
+    private static string? BuildModeRequest(JsonElement session, string id, string[] preferred)
+    {
+        if (session.Field("configOptions") is { ValueKind: JsonValueKind.Array } configs)
+            foreach (var config in configs.EnumerateArray())
+                if (config.Text("category") == "mode" && config.Text("id") is { } key &&
+                    config.Field("options") is { ValueKind: JsonValueKind.Array } choices)
+                {
+                    var advertised = choices.EnumerateArray().SelectMany(choice => choice.Field("options") is { ValueKind: JsonValueKind.Array } group
+                        ? group.EnumerateArray().Select(value => value.Text("value")) : new[] { choice.Text("value") }).ToHashSet();
+                    var target = preferred.FirstOrDefault(advertised.Contains);
+                    if (target is not null) return config.Text("currentValue") == target ? "" : ConfigRequest(id, key, target, 5);
+                }
+        var modes = session.Field("modes");
+        if (modes.Field("availableModes") is not { ValueKind: JsonValueKind.Array } available) return null;
+        var mode = preferred.FirstOrDefault(candidate => available.EnumerateArray().Any(value => value.Text("id") == candidate));
+        return mode is null ? null : modes.Text("currentModeId") == mode ? "" :
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"session/set_mode\",\"params\":{\"sessionId\":" +
+            Quote(id) + ",\"modeId\":" + Quote(mode) + "}}";
     }
 
     public static string BuildInitializeRequest(int id) =>
@@ -279,39 +417,13 @@ public sealed class ProviderRouter
             [ProviderDriverKind.Antigravity] = new AcpClientDriver(ProviderDriverKind.Antigravity, "Antigravity", "agy", ["acp"]),
             [ProviderDriverKind.AcpRegistry] = new AcpClientDriver(ProviderDriverKind.AcpRegistry, "ACP Registry", "acp-agent", []),
             [ProviderDriverKind.Cursor] = new GenericCliStreamingDriver(ProviderDriverKind.Cursor, "Cursor", "cursor-agent", r => ["--print", r.Prompt]),
-            [ProviderDriverKind.OpenCode] = new GenericCliStreamingDriver(ProviderDriverKind.OpenCode, "OpenCode", "opencode", OpenCodeArguments),
-            [ProviderDriverKind.Grok] = new GenericCliStreamingDriver(ProviderDriverKind.Grok, "Grok", "grok", r => ["-p", r.Prompt]),
-            [ProviderDriverKind.Kiro] = new GenericCliStreamingDriver(ProviderDriverKind.Kiro, "Kiro", "kiro-cli", r => ["chat", "--no-interactive", r.Prompt]),
-            [ProviderDriverKind.Fx] = new GenericCliStreamingDriver(ProviderDriverKind.Fx, "Fx", "fx", r => [r.Prompt]),
-            [ProviderDriverKind.Pi] = new GenericCliStreamingDriver(ProviderDriverKind.Pi, "Pi", "pi", PiArguments),
+            [ProviderDriverKind.OpenCode] = new AcpClientDriver(ProviderDriverKind.OpenCode, "OpenCode", "opencode", ["acp"]),
+            [ProviderDriverKind.Grok] = new AcpClientDriver(ProviderDriverKind.Grok, "Grok", "grok", ["agent", "stdio"]),
+            [ProviderDriverKind.Kiro] = new AcpClientDriver(ProviderDriverKind.Kiro, "Kiro", "kiro-cli", ["acp", "--agent-engine=v3", "--auth-method=cli"]),
+            [ProviderDriverKind.Fx] = new AcpClientDriver(ProviderDriverKind.Fx, "Fx", "fx", ["acp"]),
+            [ProviderDriverKind.Pi] = new GenericCliStreamingDriver(ProviderDriverKind.Pi, "Pi", "pi", _ => []),
             [ProviderDriverKind.Muse] = new GenericCliStreamingDriver(ProviderDriverKind.Muse, "Muse", "muse", r => [r.Prompt])
         };
-    }
-
-    private static IReadOnlyList<string> OpenCodeArguments(ProviderTurnRequest request)
-    {
-        var args = new List<string> { "run", "--model", request.Selection.ModelId };
-        if (request.Configuration?.ServerUrl is { Length: > 0 } url)
-            args.AddRange(["--attach", url]);
-        if (request.Command is { } command)
-            args.AddRange(["--command", command]);
-        foreach (var file in request.Attachments ?? [])
-            args.AddRange(["--file", file.FilePath]);
-        args.AddRange(["--", request.Command is null ? request.Prompt : request.CommandArguments ?? ""]);
-        return args;
-    }
-
-    private static IReadOnlyList<string> PiArguments(ProviderTurnRequest request)
-    {
-        var id = request.Selection.ModelId.Split('/', 2);
-        var args = new List<string>();
-        if (id.Length == 2) args.AddRange(["--provider", id[0]]);
-        args.AddRange(["--model", id[^1], "-p", "--"]);
-        foreach (var file in request.Attachments ?? [])
-            args.Add("@" + file.FilePath);
-        // Pi interprets any positional argument beginning with @ as an attachment path.
-        if (request.Prompt.Length > 0) args.Add(request.Prompt.StartsWith('@') ? " " + request.Prompt : request.Prompt);
-        return args;
     }
 
     public IReadOnlyCollection<ProviderDriverKind> RegisteredDrivers => _drivers.Keys;

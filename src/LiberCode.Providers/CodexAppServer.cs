@@ -1,0 +1,284 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using LiberCode.Contracts;
+using static LiberCode.Providers.ProviderWire;
+using ActivityKind = LiberCode.Contracts.ActivityKind;
+
+namespace LiberCode.Providers;
+
+public sealed partial class CodexCliDriver
+{
+    public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        if (request.Launch?.Arguments.Any(ConflictsWithAppServer) == true)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Codex 自定义参数与会话权限或 App Server 通道冲突。");
+            yield break;
+        }
+        var start = new ProcessStartInfo(request.Launch?.Executable ?? "codex")
+        {
+            WorkingDirectory = request.WorkingDirectory,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false)
+        };
+        request.Launch?.Apply(start);
+        if (request.Orchestrator is { } orchestrator)
+        {
+            AddConfig("mcp_servers.libercode.command=" + ProviderOrchestrator.Encode(orchestrator.Command));
+            AddConfig("mcp_servers.libercode.args=[" + string.Join(',', orchestrator.Arguments.Select(ProviderOrchestrator.Encode)) + "]");
+        }
+        void AddConfig(string value)
+        {
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add(value);
+        }
+        start.ArgumentList.Add("app-server");
+        using var process = Process.Start(ProviderSetup.WrapRemote(start, request.Launch))
+            ?? throw new InvalidOperationException("无法启动 Codex App Server。");
+        using var stop = ct.Register(() => ProviderProcess.Stop(process));
+        var stderr = process.StandardError.ReadToEndAsync(ct);
+        string? activeThreadId = null, activeTurnId = null;
+        await using var output = new ProviderLineReader(process.StandardOutput, ct, (line, approvals) =>
+            ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId)));
+        var writer = process.StandardInput;
+        try
+        {
+            var policy = ResolvePolicy(request);
+            var earlyFrames = new Queue<string>();
+            string threadId, turnId;
+            using (var setup = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                setup.CancelAfter(TimeSpan.FromSeconds(60));
+                var setupToken = setup.Token;
+                await SendAsync(writer, Request(1, "initialize", "{\"clientInfo\":{\"name\":\"libercode\",\"version\":\"0.1\"},\"capabilities\":{\"experimentalApi\":true}}"), setupToken);
+                await ReadReplyAsync(output, writer, 1, setupToken);
+                await SendAsync(writer, "{\"method\":\"initialized\"}", setupToken);
+                var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);
+                var model = string.IsNullOrWhiteSpace(request.Selection.ModelId) ? "" : ",\"model\":" + Quote(request.Selection.ModelId);
+                var thread = "{\"cwd\":" + Quote(request.WorkingDirectory) + policy.ApprovalFields + ",\"sandbox\":" + Quote(policy.SandboxMode) + model +
+                    (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") + "}";
+                await SendAsync(writer, Request(2, resume ? "thread/resume" : "thread/start", thread), setupToken);
+                var result = await ReadReplyAsync(output, writer, 2, setupToken);
+                threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
+                Volatile.Write(ref activeThreadId, threadId);
+                var effort = request.Selection.Effort.ToLowerInvariant();
+                var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
+                var input = BuildInput(request);
+                var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
+                    policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
+                await SendAsync(writer, Request(3, "turn/start", turn), setupToken);
+                result = await ReadReplyAsync(output, writer, 3, setupToken, earlyFrames);
+                turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
+                Volatile.Write(ref activeTurnId, turnId);
+            }
+            yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
+            if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
+                yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
+            var streamedItems = new HashSet<string>(StringComparer.Ordinal);
+            var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
+            while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
+            {
+                var frame = Parse(line);
+                var method = frame.Text("method");
+                if (method is null) continue;
+                var body = frame.Field("params");
+                if (frame.RpcId() is { } id)
+                {
+                    if (!IsApproval(method))
+                    {
+                        await SendAsync(writer, RpcUnsupported(id), ct);
+                        continue;
+                    }
+                    var matches = body.Text("threadId") == threadId && body.Text("turnId") == turnId;
+                    var paths = matches && body.Text("itemId") is { } itemId ? fileChanges.GetValueOrDefault(itemId) : null;
+                    var approval = output.Approvals.Begin(id, ToolName(method, body), DescribeApproval(method, body, paths));
+                    if (approval is null) continue;
+                    if (!matches || request.InteractionMode == InteractionMode.Plan || !CanApprove(method, body)) approval.Cancel();
+                    else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                    var decision = await approval.WaitAsync();
+                    if (output.Approvals.CanReply(id))
+                        await SendAsync(writer, BuildApprovalReply(id, method, body, decision), output.Disconnected);
+                    yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
+                    continue;
+                }
+                foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
+                if (body.Text("threadId") != threadId || body.Text("turnId") is { } eventTurn && eventTurn != turnId) continue;
+                var changedItem = body.Field("item");
+                if (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange"))
+                {
+                    var itemId = body.Text("itemId") ?? changedItem.Text("id");
+                    var changes = method == "item/started" ? changedItem.Field("changes") : body.Field("changes");
+                    if (itemId is not null && changes.ValueKind == JsonValueKind.Array)
+                        fileChanges[itemId] = string.Join('\n', changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>());
+                }
+                if (method == "turn/completed")
+                {
+                    var result = body.Field("turn");
+                    if (result.Text("id") != turnId) continue;
+                    yield return result.Text("status") == "completed"
+                        ? new(ProviderStreamEventKind.Completed, "")
+                        : new(ProviderStreamEventKind.Error, result.Field("error").Text("message") ?? "Codex 未正常完成轮次。");
+                    yield break;
+                }
+                if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
+            }
+            await process.WaitForExitAsync(ct);
+            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(await stderr).Trim()}");
+        }
+        finally { ProviderProcess.Stop(process); }
+    }
+
+    private static bool ConflictsWithAppServer(string arg) => arg.Split('=', 2)[0] is "--" or "--ask-for-approval" or "-a" or
+        "--sandbox" or "-s" or "--full-auto" or "--dangerously-bypass-approvals-and-sandbox" or "--yolo" or "--listen" ||
+        arg.StartsWith("-a", StringComparison.Ordinal) || arg.StartsWith("-s", StringComparison.Ordinal) ||
+        arg.Contains("approval_policy=", StringComparison.Ordinal) || arg.Contains("sandbox_mode=", StringComparison.Ordinal) ||
+        arg.Contains("approvals_reviewer=", StringComparison.Ordinal);
+
+    internal sealed record CodexPolicy(string SandboxMode, string SandboxPolicy, string ApprovalFields);
+
+    internal static CodexPolicy ResolvePolicy(ProviderTurnRequest request)
+    {
+        var plan = request.InteractionMode == InteractionMode.Plan;
+        var mode = request.RuntimeMode;
+        var sandbox = plan || mode == RuntimeMode.ApprovalRequired ? "read-only"
+            : mode == RuntimeMode.FullAccess ? "danger-full-access" : "workspace-write";
+        var policy = sandbox switch
+        {
+            "read-only" => "{\"type\":\"readOnly\"}",
+            "danger-full-access" => "{\"type\":\"dangerFullAccess\"}",
+            _ => "{\"type\":\"workspaceWrite\",\"networkAccess\":false}"
+        };
+        var approval = plan ? "never" : mode == RuntimeMode.ApprovalRequired ? "untrusted" : "on-request";
+        // Codex validates these overrides against managed requirements. Surface its rejection if they are forbidden.
+        return new(sandbox, policy, ",\"approvalPolicy\":" + Quote(approval) + ",\"approvalsReviewer\":\"user\"");
+    }
+
+    private static string BuildInput(ProviderTurnRequest request)
+    {
+        var files = request.Attachments ?? [];
+        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
+        var items = new List<string> { "{\"type\":\"text\",\"text\":" + Quote(prompt.Length == 0 ? "Describe the attached image(s)." : prompt) + "}" };
+        items.AddRange(files.Where(file => file.IsImage).Select(file => "{\"type\":\"localImage\",\"path\":" + Quote(file.FilePath) + "}"));
+        return "[" + string.Join(',', items) + "]";
+    }
+
+    private static string Request(int id, string method, string body) =>
+        "{\"id\":" + id + ",\"method\":" + Quote(method) + ",\"params\":" + body + "}";
+
+    private static async Task<JsonElement> ReadReplyAsync(ProviderLineReader output, StreamWriter writer, int id, CancellationToken ct,
+        Queue<string>? earlyFrames = null)
+    {
+        while (await output.ReadAsync(ct) is { } line)
+        {
+            var frame = Parse(line);
+            if (frame.IsResponse(id))
+            {
+                if (frame.Field("result").ValueKind == JsonValueKind.Object) return frame.Field("result");
+                throw new InvalidOperationException(frame.Field("error").Text("message") ?? "Codex App Server 拒绝了会话请求。");
+            }
+            if (earlyFrames is not null && frame.Text("method") is not null)
+            {
+                if (earlyFrames.Count >= 4096) throw new IOException("Codex 返回轮次 ID 前的消息过多。");
+                earlyFrames.Enqueue(line);
+            }
+            else if (frame.RpcId() is { } incoming && frame.Text("method") is { } method &&
+                output.Approvals.Begin(incoming, "", "") is { } pending)
+            {
+                pending.Cancel();
+                await SendAsync(writer, IsApproval(method) ? BuildApprovalReply(incoming, method, frame.Field("params"), ProviderApprovalDecision.Cancelled)
+                    : RpcUnsupported(incoming), ct);
+            }
+        }
+        throw new InvalidOperationException("Codex App Server 在握手完成前断开。");
+    }
+
+    private const string CommandApproval = "item/commandExecution/requestApproval";
+    private const string FileApproval = "item/fileChange/requestApproval";
+    private const string PermissionApproval = "item/permissions/requestApproval";
+    private const string McpApproval = "mcpServer/elicitation/request";
+
+    private static bool IsApproval(string method) => method is CommandApproval or FileApproval or PermissionApproval or McpApproval;
+
+    private static bool CanApprove(string method, JsonElement body) => method switch
+    {
+        PermissionApproval => body.Field("permissions").ValueKind == JsonValueKind.Object,
+        FileApproval => body.Text("itemId") is { Length: > 0 } && string.IsNullOrEmpty(body.Text("grantRoot")),
+        McpApproval => body.Text("mode") == "form" && body.Field("requestedSchema").Field("properties") is { ValueKind: JsonValueKind.Object } properties &&
+            !properties.EnumerateObject().Any(),
+        _ => body.Text("itemId") is { Length: > 0 }
+    };
+
+    private static string ToolName(string method, JsonElement body) => method switch
+    {
+        CommandApproval => "Codex · Shell", FileApproval => "Codex · File change",
+        PermissionApproval => "Codex · Permissions", _ => body.Text("serverName") ?? "Codex · MCP"
+    };
+
+    private static string DescribeApproval(string method, JsonElement body, string? paths) => method switch
+    {
+        CommandApproval => string.Join("\n", new[] { body.Text("command"), body.Text("cwd"), body.Text("reason"), body.Field("commandActions").Describe(),
+            body.Field("networkApprovalContext").Describe(), body.Field("proposedNetworkPolicyAmendments").Describe() }
+            .Where(value => !string.IsNullOrWhiteSpace(value))),
+        FileApproval => string.Join("\n", new[] { paths, body.Text("reason"), body.Text("grantRoot") }.Where(value => !string.IsNullOrWhiteSpace(value))),
+        PermissionApproval => "Codex · current turn\n" + body.Field("permissions").Describe(),
+        McpApproval => body.Text("message") ?? body.Describe(),
+        _ => body.Describe()
+    };
+
+    internal static string BuildApprovalReply(string id, string method, JsonElement body, ProviderApprovalDecision decision)
+    {
+        var allowed = decision == ProviderApprovalDecision.AllowOnce;
+        var choice = decision switch { ProviderApprovalDecision.AllowOnce => "accept", ProviderApprovalDecision.Deny => "decline", _ => "cancel" };
+        var result = method switch
+        {
+            PermissionApproval => "{\"scope\":\"turn\",\"permissions\":" + (allowed ? body.Field("permissions").GetRawText() : "{}") + "}",
+            McpApproval => "{\"action\":" + Quote(choice) + (allowed ? ",\"content\":{}" : "") + "}",
+            _ => "{\"decision\":" + Quote(choice) + "}"
+        };
+        return RpcResult(id, result);
+    }
+
+    private static void ObserveResolved(string line, ProviderApprovals approvals, string? threadId, string? turnId)
+    {
+        if (!line.Contains("serverRequest/resolved", StringComparison.Ordinal) && !line.Contains("turn/completed", StringComparison.Ordinal)) return;
+        var frame = Parse(line);
+        var body = frame.Field("params");
+        if (frame.Text("method") == "serverRequest/resolved" && FormatRpcId(body.Field("requestId")) is { } id)
+            approvals.Cancel(id);
+        if (turnId is not null && frame.Text("method") == "turn/completed" && body.Text("threadId") == threadId &&
+            body.Field("turn").Text("id") == turnId) approvals.Close();
+    }
+
+    private static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
+    {
+        if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
+            return new(ProviderStreamEventKind.TextDelta, delta, StartsMessage: streamed.Add(id));
+        if (method is "item/reasoning/summaryTextDelta" or "item/reasoning/textDelta" && body.Text("delta") is { } thought)
+            return new(ProviderStreamEventKind.ReasoningDelta, thought, ActivityId: body.Text("itemId"));
+        if (method is not ("item/started" or "item/completed")) return null;
+        var item = body.Field("item");
+        var itemId = item.Text("id");
+        var complete = method == "item/completed";
+        var kind = complete ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
+        switch (item.Text("type"))
+        {
+            case "agentMessage" when complete && (itemId is null || !streamed.Contains(itemId)):
+                return new(ProviderStreamEventKind.TextDelta, item.Text("text") ?? "", StartsMessage: true);
+            case "commandExecution":
+                return new(kind, item.Text("command") ?? "", "shell", item.Text("aggregatedOutput"), ActivityId: itemId, Activity: ActivityKind.Command);
+            case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:
+                var paths = changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>().ToArray();
+                return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit, ChangedFiles: paths);
+            case "mcpToolCall" or "webSearch":
+                var name = item.Text("tool") ?? item.Text("type")!;
+                return new(kind, name, name, ActivityId: itemId);
+            default: return null;
+        }
+    }
+}

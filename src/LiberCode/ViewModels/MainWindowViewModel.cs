@@ -329,8 +329,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void SyncThreadSelection(ThreadRecord? thread)
     {
+        _draftRuntimeModeChosen = false;
+        _draftInteractionMode = InteractionMode.Default;
         if (thread is null)
+        {
+            ActiveRuntimeMode = DefaultRuntimeMode;
             return;
+        }
 
         _syncingThread = true;
         try

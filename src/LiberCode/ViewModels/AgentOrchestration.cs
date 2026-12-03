@@ -106,7 +106,8 @@ public sealed partial class MainWindowViewModel
                 var pending = PendingAgentResults(id);
                 if (pending.Length > 0)
                 {
-                    var current = Threads.FirstOrDefault(item => item.ThreadId == id) ?? thread;
+                    var current = BoundSubmittedPermissions(Threads.FirstOrDefault(item => item.ThreadId == id) ?? thread,
+                        thread.RuntimeMode, thread.InteractionMode);
                     var wake = BuildAgentWake(current.Selection, pending);
                     result = await RunProviderTurnAsync(current, wake, current.Selection, run.Token, pending);
                     if (result == ThreadStatus.Completed)

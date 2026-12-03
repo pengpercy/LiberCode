@@ -6,8 +6,7 @@ using LiberCode.Contracts;
 namespace LiberCode.Providers;
 
 /// <summary>
-/// Generic CLI streaming driver for providers that emit line-delimited stdout text/JSON
-/// (Cursor, OpenCode, Grok, Kiro, Fx, Pi, Muse). 100% NativeAOT zero-reflection.
+/// Print-mode CLI transport for providers with no connected approval protocol.
 /// </summary>
 public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
 {
@@ -38,11 +37,32 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
     {
         if (Kind == ProviderDriverKind.Cursor && request.Configuration?.LoginMethod == "sdk")
         {
+            if (request.Launch?.Remote is not null || request.Configuration.RemoteHost.Length > 0)
+            {
+                yield return new(ProviderStreamEventKind.Error, "Cursor SDK 只支持本地会话，SSH 连接需要单独配置 Cursor CLI。");
+                yield break;
+            }
             await foreach (var item in ProviderSetup.ExecuteCursorSdkTurnAsync(request, cancellationToken))
                 yield return item;
             yield break;
         }
-        if (Kind is not (ProviderDriverKind.Pi or ProviderDriverKind.OpenCode) && request.Attachments is { Count: > 0 } files)
+        if (Kind == ProviderDriverKind.Pi)
+        {
+            await foreach (var item in ProviderSetup.ExecutePiTurnAsync(request, cancellationToken)) yield return item;
+            yield break;
+        }
+        if (Kind == ProviderDriverKind.Muse)
+        {
+            await foreach (var item in ProviderSetup.ExecuteMuseTurnAsync(request, cancellationToken)) yield return item;
+            yield break;
+        }
+        if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.RuntimeMode != RuntimeMode.FullAccess)
+        {
+            yield return new(ProviderStreamEventKind.Error, $"{DisplayName} CLI 无法执行所选权限模式。此通道只支持显式完全访问的普通会话，由提供方管理权限。");
+            yield break;
+        }
+        yield return new(ProviderStreamEventKind.PermissionNotice, $"{DisplayName} CLI 的工具权限由提供方管理，会话内审批不可用。");
+        if (request.Attachments is { Count: > 0 } files)
             request = request with { Prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files) };
         var psi = new ProcessStartInfo(request.Launch?.Executable ?? _executable)
         {

@@ -173,6 +173,12 @@ public sealed partial class ProviderSetup
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteCursorSdkTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        if (request.IsDelegated || request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Cursor SDK 无法执行所选权限模式或受限委派。SDK 仅提供原生自动审核和沙箱设置。");
+            yield break;
+        }
+        yield return new(ProviderStreamEventKind.PermissionNotice, "Cursor SDK 保留原生沙箱，会话内审批不可用。");
         var launch = request.Launch ?? throw new InvalidOperationException("Cursor SDK is not installed or signed in.");
         var state = request.SessionDirectory ?? throw new InvalidOperationException("Missing Cursor session directory.");
         Directory.CreateDirectory(state);
@@ -202,8 +208,12 @@ public sealed partial class ProviderSetup
                 case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
                 case "completed": yield return new(ProviderStreamEventKind.Completed, ""); yield break;
                 case "error":
-                    yield return new(ProviderStreamEventKind.Error, Text(frame, "code") == "authentication"
-                        ? "Cursor SDK 需要重新登录。" : "Cursor SDK 未能完成本轮会话。");
+                    yield return new(ProviderStreamEventKind.Error, Text(frame, "code") switch
+                    {
+                        "authentication" => "Cursor SDK 需要重新登录。",
+                        "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
+                        _ => "Cursor SDK 未能完成本轮会话。"
+                    });
                     yield break;
             }
         }
