@@ -63,13 +63,15 @@ public sealed class GitPublicationReceipt
     public bool PushVerified => Stage != GitPublicationStage.Push;
 }
 
-public sealed record GitPublishedHead(bool Succeeded, string? Commit = null);
+public sealed record GitPublishedHeadIdentity(string Endpoint, string FullRef);
+public sealed record GitPublishedHead(bool Succeeded, string? Commit = null, GitPublishedHeadIdentity? Identity = null);
 public sealed record GitPublishedPullRequestIdentity(string HeadRepository, string HeadRef, string BaseRepository, string BaseRef);
 public sealed record GitPublishedPullRequest(bool Succeeded, Uri? Link = null, GitPublishedPullRequestIdentity? Identity = null);
 
 /// <summary>Provider transport. A push uses the exact commit, full destination ref and bound endpoint,
 /// never a moving HEAD/remote alias. It must be non-forcing, with no branch or upstream changes,
-/// and reject an unexpected remote head. PR methods address exact head repository/ref and base
+/// and reject an unexpected remote head. Successful head reads report the endpoint and
+/// full ref actually queried, including when the ref does not exist. PR methods address exact head repository/ref and base
 /// repository/ref, never CLI defaults. If a link is returned, include the actual hosted repositories
 /// and full refs read from the PR, not values echoed from the request. A successful no-match lookup
 /// returns neither a link nor identity.</summary>
@@ -134,7 +136,7 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         if (receipt.Stage == GitPublicationStage.Push)
         {
             var head = await ReadPublishedHeadAsync(target, token);
-            if (!ValidHead(head)) return Fail(GitPublicationStage.Push, GitPublicationStop.RemoteReadFailed);
+            if (!ValidHead(target, head)) return Fail(GitPublicationStage.Push, GitPublicationStop.RemoteReadFailed);
             if (!EqualCommit(head.Commit, target.Commit))
             {
                 // Recheck before the side effect. The adapter pins the commit,
@@ -146,7 +148,7 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
                     // Transport failure can be reported after the server accepted the push.
                     // Probe before interpreting failure, and probe again on a later retry.
                 }
-                if (!ValidHead(head = await ReadPublishedHeadAsync(target, token)) || !EqualCommit(head.Commit, target.Commit))
+                if (!ValidHead(target, head = await ReadPublishedHeadAsync(target, token)) || !EqualCommit(head.Commit, target.Commit))
                     return Fail(GitPublicationStage.Push, GitPublicationStop.PushUnconfirmed);
             }
             if (target.Intent.PullRequestRepository is null) return Complete();
@@ -157,7 +159,7 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
 
         if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
         var published = await ReadPublishedHeadAsync(target, token);
-        if (!ValidHead(published)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.RemoteReadFailed);
+        if (!ValidHead(target, published)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.RemoteReadFailed);
         if (!EqualCommit(published.Commit, target.Commit)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PublishedHeadChanged);
 
         var existing = await ObserveAsync(() => backend.FindOpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
@@ -169,7 +171,7 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         if (existing.Link is { } known) return Complete(known);
 
         published = await ReadPublishedHeadAsync(target, token);
-        if (!ValidHead(published)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.RemoteReadFailed);
+        if (!ValidHead(target, published)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.RemoteReadFailed);
         if (!EqualCommit(published.Commit, target.Commit)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PublishedHeadChanged);
         // The final remote probe was awaited; recheck local identity at the
         // write boundary without changing the already-verified push milestone.
@@ -243,7 +245,10 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
 
     private static bool IsCommit(string? candidate) => candidate is { Length: 40 or 64 } && candidate.All(char.IsAsciiHexDigit);
     private static bool EqualCommit(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
-    private static bool ValidHead(GitPublishedHead head) => head.Succeeded && (head.Commit is null || IsCommit(head.Commit));
+    private static bool ValidHead(GitPublicationTarget target, GitPublishedHead head) =>
+        head.Succeeded && (head.Commit is null || IsCommit(head.Commit)) && head.Identity is { } identity &&
+        string.Equals(identity.Endpoint, target.PushEndpoint, StringComparison.Ordinal) &&
+        string.Equals(identity.FullRef, $"refs/heads/{target.Intent.RemoteBranch}", StringComparison.Ordinal);
 
     private static string? RepositoryFromEndpoint(string endpoint)
     {

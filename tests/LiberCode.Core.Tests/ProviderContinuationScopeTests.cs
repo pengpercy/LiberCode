@@ -1,6 +1,7 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -57,6 +58,75 @@ public sealed class ProviderContinuationScopeTests : IDisposable
         Directory.CreateSymbolicLink(link, Path.GetDirectoryName(second)!);
         Assert.NotNull(Key(linkedHome));
         Assert.NotEqual(before, Key(linkedHome));
+    }
+
+    [Theory]
+    [InlineData("missing-instance")]
+    [InlineData("unavailable-instance")]
+    [InlineData("missing-model")]
+    [InlineData("wrong-model-driver")]
+    [InlineData("ready")]
+    public void LatestExactRouteMustBeReadyBeforeUsingPreviouslyVerifiedSharedContinuation(string availability)
+    {
+        var target = new ModelSelection("target", ProviderDriverKind.Claude, "fixture-model", "");
+        var source = target with { InstanceId = "source" };
+        var model = new ModelDescriptor(target.ModelId, "Model", target.Driver, [], "");
+        var exact = new ProviderInstanceInfo(target.InstanceId, target.Driver, "Target", "", true, true, [model]);
+        var sibling = exact with { InstanceId = source.InstanceId, DisplayName = "Healthy sibling" };
+        var home = _folder.CreateSubdirectory("explicit-native-home").FullName;
+        var verifiedGroup = Assert.IsType<string>(ProviderContinuationScope.LocalHome(target.Driver, false, home,
+            "offline-machine/user", _folder.FullName, ["/fixture/native-adapter"]));
+        const string targetScope = "target-scope";
+
+        using var store = new SqliteOrchestrationEngine(Path.Combine(_folder.FullName, "routing.db"));
+        var thread = store.CreateThread("fixture", "Fixture", "Offline checkpoint", target);
+        store.AppendTurn(thread.ThreadId, "earlier visible input", "earlier visible output", source,
+            execution: new(source, null, null, "sibling-scope", "verified-sibling-session", ContinuationScope: verifiedGroup));
+        var history = store.GetThread(thread.ThreadId)!.Turns;
+        Assert.NotNull(ProviderHandoffPlanner.FindCheckpoint(history, targetScope, verifiedGroup));
+
+        // Configuration can stay identical while a provider detection refresh
+        // removes the selected model or marks the exact provider unavailable.
+        var prepared = ExecutionEnvironmentRoute.Resolve(target, null, [sibling, exact], []);
+        ProviderInstanceInfo[] current = availability switch
+        {
+            "missing-instance" => [sibling],
+            "unavailable-instance" => [sibling, exact with { IsAvailable = false }],
+            "missing-model" => [sibling, exact with { Models = [model with { Id = "different-model" }] }],
+            "wrong-model-driver" => [sibling, exact with { Models = [model with { Driver = ProviderDriverKind.Codex }] }],
+            _ => [sibling, exact]
+        };
+        var admitted = ExecutionEnvironmentRoute.Resolve(target, null, current, []);
+        Assert.False(ProviderContinuationScope.IsSelectedEndpointReady(target, sibling));
+        if (availability == "missing-instance")
+        {
+            Assert.Null(admitted.Provider);
+            Assert.False(prepared.IsSameRegistration(admitted));
+        }
+        else
+        {
+            Assert.Equal(target.InstanceId, admitted.Provider!.InstanceId);
+            Assert.True(prepared.IsSameRegistration(admitted));
+        }
+
+        var canResume = ProviderContinuationScope.IsSelectedEndpointReady(target, admitted.Provider);
+        Assert.Equal(availability == "ready", canResume);
+        var plan = ProviderHandoffPlanner.Plan(history, targetScope,
+            canResume ? ProviderHandoffPlanner.FindCheckpoint(history, targetScope, verifiedGroup) : null);
+        if (canResume)
+        {
+            Assert.Equal("verified-sibling-session", plan.NativeSessionId);
+            Assert.Null(plan.Context);
+            Assert.Null(ProviderHandoffPlanner.Plan(history, targetScope,
+                ProviderHandoffPlanner.FindCheckpoint(history, targetScope)).NativeSessionId);
+        }
+        else
+        {
+            Assert.Null(plan.NativeSessionId);
+            Assert.Equal("full_thread_summary", plan.Strategy);
+            Assert.Contains("earlier visible output", plan.Context);
+            Assert.DoesNotContain("verified-sibling-session", plan.Context);
+        }
     }
 
     [Fact]

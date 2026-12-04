@@ -300,18 +300,16 @@ public sealed partial class MainWindowViewModel
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
-            // Resolving a remote executable can await SSH. Recheck that a
-            // removed/re-registered alias did not replace the admitted device.
-            if (currentRoute.Route.Registration is not null)
-                RequireExecutionRoute(thread, selection, currentRoute.Route);
+            // Launch preparation can yield. Recheck the exact local or
+            // remote registration before any further provider-specific work.
+            RequireExecutionRoute(thread, selection, currentRoute.Route);
             // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
             var (input, command, arguments, trailingCommandText) = inbound is null
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
-            if (currentRoute.Route.Registration is not null)
-                RequireExecutionRoute(thread, selection, currentRoute.Route);
+            var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
@@ -323,7 +321,8 @@ public sealed partial class MainWindowViewModel
             var orchestrator = CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out var runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-            var canResume = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var canResume = supportsNative && ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
             var fresh = inbound?.FreshContext == true;
@@ -368,7 +367,9 @@ public sealed partial class MainWindowViewModel
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
                 AdditionalWorkingDirectories: additionalDirectories);
-            sessionScope = canResume ? scope : null;
+            // A started portable attempt is still a barrier in the exact
+            // instance's history; unverified readiness grants no shared group.
+            sessionScope = supportsNative ? scope : null;
             sessionId = handoff.NativeSessionId;
             handoffStrategy = handoff.Strategy;
             started = true;

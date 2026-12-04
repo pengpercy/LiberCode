@@ -336,6 +336,45 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         Assert.Equal(1, fake.PullRequestCalls);
     }
 
+    [Theory]
+    [InlineData("endpoint", false)]
+    [InlineData("ref", false)]
+    [InlineData("missing", false)]
+    [InlineData("endpoint", true)]
+    [InlineData("ref", true)]
+    [InlineData("missing", true)]
+    public async Task MatchingCommitWithoutExactRemoteHeadScopeCannotConfirmPublication(string mismatch, bool afterPush)
+    {
+        await InitializeAsync();
+        var intent = Intent with { RemoteBranch = "publish/approved", PullRequestRepository = null, BaseBranch = null };
+        var fake = new FakePublisher { ExpectedIntent = intent };
+        var service = new GitPublicationWorkflow(fake);
+        var plan = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, intent));
+
+        if (!afterPush) fake.Published = plan.Target.Commit;
+        fake.ChangeHeadIdentity = (call, actual) => !afterPush || call == 2 ? mismatch switch
+        {
+            "endpoint" => actual with { Endpoint = "https://github.com/team/wrong.git" },
+            "ref" => actual with { FullRef = "refs/heads/feat/retry" },
+            _ => null
+        } : actual;
+
+        var unconfirmed = await service.ContinueAsync(plan);
+        Assert.Equal(GitPublicationStage.Push, unconfirmed.Stage);
+        Assert.False(unconfirmed.PushVerified);
+        Assert.Null(unconfirmed.PullRequest);
+        Assert.Equal(afterPush ? GitPublicationStop.PushUnconfirmed : GitPublicationStop.RemoteReadFailed, unconfirmed.Stop);
+        Assert.Equal(afterPush ? 1 : 0, fake.PushCalls);
+
+        fake.ChangeHeadIdentity = null;
+        var confirmed = await service.ContinueAsync(unconfirmed);
+        Assert.Equal(GitPublicationStage.Complete, confirmed.Stage);
+        Assert.True(confirmed.PushVerified);
+        Assert.Equal(afterPush ? 1 : 0, fake.PushCalls); // Scoped recheck, never a duplicate push.
+        Assert.Equal(0, fake.FindPullRequestCalls);
+        Assert.Equal(0, fake.PullRequestCalls);
+    }
+
     [Fact]
     public async Task CaptureRejectsMultiplePushDestinationsCredentialsAndUnconfirmedPrBase()
     {
@@ -382,13 +421,16 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         public Func<CancellationToken, Task>? BeforeOpenPullRequest;
         public Func<int, Task>? AfterRead;
         public Func<Task>? DuringFind;
+        public Func<int, GitPublishedHeadIdentity, GitPublishedHeadIdentity?>? ChangeHeadIdentity;
         public Func<GitPublishedPullRequestIdentity, GitPublishedPullRequestIdentity?>? ChangeLookupIdentity, ChangeOpenIdentity;
 
         public async Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token)
         {
             ReadCalls++;
             if (ThrowOnRead) throw new IOException("private transport error");
-            var snapshot = new GitPublishedHead(true, Published);
+            var identity = new GitPublishedHeadIdentity(Remote, $"refs/heads/{ExpectedIntent.RemoteBranch}");
+            var snapshot = new GitPublishedHead(true, Published,
+                ChangeHeadIdentity is null ? identity : ChangeHeadIdentity(ReadCalls, identity));
             if (AfterRead is { } after) await after(ReadCalls);
             return snapshot;
         }

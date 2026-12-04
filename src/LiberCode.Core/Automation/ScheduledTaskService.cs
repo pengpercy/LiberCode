@@ -26,6 +26,13 @@ public sealed record ScheduledTaskRecord(
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
+public enum ScheduledDefinitionStatus
+{
+    Ready, Invalid, Disabled, Expired, AlreadyProcessed, NoRepresentableOccurrence
+}
+
+public readonly record struct ScheduledDefinitionPreview(ScheduledDefinitionStatus Status, DateTimeOffset? NextAt = null);
+
 public sealed partial class ScheduledTaskService(TimeProvider? clock = null, TimeZoneInfo? timeZone = null)
 {
     private static readonly TimeSpan FixedTimeGrace = TimeSpan.FromMinutes(10);
@@ -85,6 +92,16 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     }
 
     /// <summary>
+    /// Evaluates a local draft definition without looking up a saved task,
+    /// creating a job, or claiming an existing overdue occurrence.
+    /// </summary>
+    public ScheduledDefinitionPreview PreviewDefinition(ScheduledTaskRecord definition)
+    {
+        if (!HasValidLocalDefinition(definition)) return new(ScheduledDefinitionStatus.Invalid);
+        return EvaluateFirstOccurrence(definition, _clock.GetUtcNow(), processedDue: null);
+    }
+
+    /// <summary>
     /// Returns occurrences eligible at one sampled instant, oldest first and
     /// then by ordinal task ID. No occurrence is reserved or processed, even
     /// when a daily slot is too late. A later claim can see different state.
@@ -141,16 +158,18 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
 
     private static void ValidateLocalDefinition(ScheduledTaskRecord record)
     {
-        var valid = record.TriggerKind switch
+        if (string.IsNullOrWhiteSpace(record.TaskId) || !HasValidLocalDefinition(record))
+            throw new ArgumentException("Only valid non-webhook schedules without secrets can be stored locally.", nameof(record));
+    }
+
+    private static bool HasValidLocalDefinition(ScheduledTaskRecord record) => record.WebhookSecret is null &&
+        (record.TriggerKind switch
         {
             ScheduleTriggerKind.Interval => record.IntervalMs is > 0,
             ScheduleTriggerKind.FixedTime => ParseTime(record.TimeOfDay) is not null,
             ScheduleTriggerKind.Once => record.RunAt is not null,
             _ => false
-        };
-        if (string.IsNullOrWhiteSpace(record.TaskId) || !valid || record.WebhookSecret is not null)
-            throw new ArgumentException("Only valid non-webhook schedules without secrets can be stored locally.", nameof(record));
-    }
+        });
 
     private ScheduleState UpdateState(ScheduledTaskRecord task, ScheduleState? previous)
     {
@@ -167,15 +186,30 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     private DateTimeOffset? FirstOccurrence(ScheduledTaskRecord task, DateTimeOffset? processedDue)
     {
         if (!task.Enabled) return null;
-        var now = _clock.GetUtcNow();
+        return EvaluateFirstOccurrence(task, _clock.GetUtcNow(), processedDue) switch
+        {
+            { Status: ScheduledDefinitionStatus.Invalid } =>
+                throw new ArgumentException("A one-time schedule needs a run time.", nameof(task)),
+            { Status: ScheduledDefinitionStatus.Expired } =>
+                throw new ArgumentException("The run time has passed. Pick a time in the future.", nameof(task)),
+            var preview => preview.NextAt
+        };
+    }
+
+    private ScheduledDefinitionPreview EvaluateFirstOccurrence(ScheduledTaskRecord task, DateTimeOffset now, DateTimeOffset? processedDue)
+    {
+        if (!task.Enabled) return new(ScheduledDefinitionStatus.Disabled);
         if (task.TriggerKind != ScheduleTriggerKind.Once)
-            return NextOccurrence(task, processedDue is { } processed && processed > now ? processed : now);
-        if (task.RunAt is not { } due)
-            throw new ArgumentException("A one-time schedule needs a run time.", nameof(task));
-        if (processedDue is not null || task.LastRunAt is { } last && last >= due) return null;
-        if (due <= now)
-            throw new ArgumentException("The run time has passed. Pick a time in the future.", nameof(task));
-        return due.ToUniversalTime();
+        {
+            var after = processedDue is { } processed && processed > now ? processed : now;
+            return NextOccurrence(task, after) is { } next
+                ? new(ScheduledDefinitionStatus.Ready, next) : new(ScheduledDefinitionStatus.NoRepresentableOccurrence);
+        }
+        if (task.RunAt is not { } due) return new(ScheduledDefinitionStatus.Invalid);
+        if (processedDue is not null || task.LastRunAt is { } last && last >= due)
+            return new(ScheduledDefinitionStatus.AlreadyProcessed);
+        if (due <= now) return new(ScheduledDefinitionStatus.Expired);
+        return new(ScheduledDefinitionStatus.Ready, due.ToUniversalTime());
     }
 
     private DateTimeOffset? NextOccurrence(ScheduledTaskRecord task, DateTimeOffset after)
