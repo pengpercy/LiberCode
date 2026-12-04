@@ -63,9 +63,13 @@ public sealed class ModelPickerShortcuts(bool isMac)
     private readonly Dictionary<string, PickerShortcut?> _bindings = Defaults.ToDictionary(
         row => row.Command, row => PickerShortcut.TryParse(row.Default, isMac, out var chord) ? chord : null);
 
-    public bool TrySet(string command, string value, out string? error)
+    public bool TrySet(string command, string value, out string? error) =>
+        TrySet(command, value, out error, out _);
+
+    public bool TrySet(string command, string value, out string? error, out string? conflictingCommand)
     {
         error = null;
+        conflictingCommand = null;
         if (!_bindings.ContainsKey(command) || !PickerShortcut.TryParse(value, isMac, out var chord))
         {
             error = "invalid";
@@ -79,10 +83,14 @@ public sealed class ModelPickerShortcuts(bool isMac)
             error = "reserved";
             return false;
         }
-        if (chord is not null && _bindings.Any(binding => binding.Key != command && binding.Value == chord))
+        if (chord is not null)
         {
-            error = "conflict";
-            return false;
+            conflictingCommand = _bindings.FirstOrDefault(binding => binding.Key != command && binding.Value == chord).Key;
+            if (conflictingCommand is not null)
+            {
+                error = "conflict";
+                return false;
+            }
         }
         _bindings[command] = chord;
         return true;

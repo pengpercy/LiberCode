@@ -59,6 +59,11 @@
                     <NativeMenuItem Header="{local:UiString '在会话中查找'}" Gesture="Cmd+F" Command="{Binding OpenThreadFindCommand}" />
                     <NativeMenuItem Header="{local:UiString '会话详情'}" Command="{Binding ToggleThreadDetailsCommand}" />
                     <NativeMenuItem Header="{local:UiString '暂存或取回提示词'}" Command="{Binding ToggleComposerStashCommand}" />
+                    <NativeMenuItem Header="{local:UiString '选择此会话的暂存'}">
+                        <NativeMenu NeedsUpdate="UpdateThreadStashMenu">
+                            <NativeMenuItem Header="{local:UiString '此会话没有可用的暂存'}" IsEnabled="False" />
+                        </NativeMenu>
+                    </NativeMenuItem>
                     <NativeMenuItem Header="{local:UiString '取回此项目其他会话的最新暂存'}" Command="{Binding RestoreProjectComposerStashCommand}" />
                     <NativeMenuItem Header="{local:UiString '选择此项目其他会话的暂存'}">
                         <NativeMenu NeedsUpdate="UpdateProjectStashMenu">

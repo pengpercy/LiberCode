@@ -187,6 +187,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var projectOrderStore = PersistentEngine;
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
+        InitializeNewThreadProjectPickerOrder();
         Settings.ProviderModelOrderReader = ReadProviderModelOrder;
         Settings.ProviderModelOrderWriter = WriteProviderModelOrder;
         Settings.ProviderModelOrderIsFavorite = IsFavorite;

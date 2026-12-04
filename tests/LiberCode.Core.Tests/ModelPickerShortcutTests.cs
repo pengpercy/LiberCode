@@ -71,6 +71,27 @@ public sealed class ModelPickerShortcutTests
         Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "M", Meta | Shift));
     }
 
+    [Theory]
+    [InlineData(true, "cmd+shift+e", "⇧⌘E")]
+    [InlineData(false, "ctrl+shift+e", "Ctrl+Shift+E")]
+    public void ShowsTheExactOwnerOfAnAliasedConflictWithoutChangingEitherBinding(bool isMac, string chord, string display)
+    {
+        var shortcuts = new ModelPickerShortcuts(isMac);
+        var platformMod = isMac ? Meta : Control;
+        Assert.False(shortcuts.TrySet(ModelPickerShortcuts.Toggle, chord, out var error, out var conflictingCommand));
+        Assert.Equal("conflict", error);
+        Assert.Equal(ModelPickerShortcuts.Effort, conflictingCommand);
+        Assert.Equal(display, shortcuts.Display(conflictingCommand!));
+        Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "M", platformMod | Shift));
+        Assert.Equal(ModelPickerShortcuts.Effort, Resolve(shortcuts, "E", platformMod | Shift));
+
+        Assert.True(shortcuts.TrySet(ModelPickerShortcuts.Effort, "off", out error, out conflictingCommand));
+        Assert.Null(conflictingCommand);
+        Assert.True(shortcuts.TrySet(ModelPickerShortcuts.Toggle, chord, out error, out conflictingCommand));
+        Assert.Null(conflictingCommand);
+        Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "E", platformMod | Shift));
+    }
+
     private static string? Resolve(ModelPickerShortcuts bindings, string key, PickerShortcutModifiers modifiers, bool open = false)
         => bindings.Resolve(PickerShortcut.FromKey(key, modifiers), open, terminalFocus: false, composing: false);
 }

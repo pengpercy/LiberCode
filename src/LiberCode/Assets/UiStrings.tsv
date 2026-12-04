@@ -1056,3 +1056,10 @@ Git 检出	Git checkout
 预览地址不能包含账号或密码。	The preview address cannot contain a username or password.
 不支持网络文件预览地址。	Network file addresses are not supported.
 仅显示地址；当前视图不会加载网页。	Address only. This view does not load the page.
+与“{0}”的 {1} 冲突，仍使用 {2}。	Conflicts with {0} ({1}). Still using {2}.
+与“{0}”的 {1} 冲突，此动作仍停用。	Conflicts with {0} ({1}). This action is still disabled.
+选择此会话的暂存	Choose a stash from this conversation
+此会话没有可用的暂存	No stashes are available in this conversation
+会话暂存暂不可用	Conversation stashes are temporarily unavailable
+请先清空当前输入框，再取回选中的暂存。	Empty this composer before restoring the selected stash.
+已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。	Imported as a manual action. Review the command in Edit before enabling automatic triggers.

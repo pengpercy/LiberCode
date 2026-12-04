@@ -86,7 +86,7 @@
                 </Grid>
                 <Border Classes="rule" Width="272" HorizontalAlignment="Left" Margin="10,0" />
                 <StackPanel Spacing="8" Margin="10,8,10,12">
-                    <ComboBox Classes="compact" HorizontalAlignment="Stretch" ItemsSource="{Binding AvailableProjects}"
+                    <ComboBox Classes="compact" HorizontalAlignment="Stretch" ItemsSource="{Binding NewThreadProjectOptions}"
                               SelectedItem="{Binding NewThreadProject}" AutomationProperties.Name="{local:UiString '选择会话项目'}">
                         <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectOption">
                             <StackPanel Orientation="Horizontal" Spacing="8">

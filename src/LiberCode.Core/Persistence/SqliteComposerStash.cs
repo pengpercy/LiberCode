@@ -1,11 +1,13 @@
 namespace LiberCode.Core.Persistence;
 
+public sealed record ThreadComposerStashEntry(long Id, string Token, string Preview, bool IsTruncated);
 public sealed record ProjectComposerStashEntry(long Id, string Token, string SourceTitle, string Preview, bool IsTruncated);
 
 public sealed partial class SqliteOrchestrationEngine
 {
     public const int ComposerStashLimit = 32;
     public const int ProjectComposerStashListLimit = 20;
+    public const int ThreadComposerStashListLimit = 20;
 
     private const string ProjectStashScope = """
         FROM threads destination
@@ -53,6 +55,30 @@ public sealed partial class SqliteOrchestrationEngine
     public string? TryRestoreLatestProjectComposerStash(string threadId) =>
         TryRestoreStashedComposerDraft(threadId, anotherConversationInLocalProject: true);
 
+    public IReadOnlyList<ThreadComposerStashEntry> ListThreadComposerStash(string threadId)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        cmd.Parameters.AddWithValue("$thread", threadId);
+        cmd.Parameters.AddWithValue("$limit", ThreadComposerStashListLimit);
+        cmd.CommandText = """
+            SELECT s.stash_id, s.entry_token, substr(s.body, 1, 112), length(s.body) > 112
+            FROM composer_stash s INNER JOIN threads t ON t.thread_id = s.thread_id
+            WHERE s.thread_id = $thread AND s.entry_token <> ''
+            ORDER BY s.stash_id DESC LIMIT $limit;
+            """;
+        using var rows = cmd.ExecuteReader();
+        var entries = new List<ThreadComposerStashEntry>();
+        while (rows.Read())
+            entries.Add(new(rows.GetInt64(0), rows.GetString(1), rows.GetString(2), rows.GetBoolean(3)));
+        return entries;
+    }
+
+    public string? TryRestoreThreadComposerStashEntry(string threadId, long entryId, string entryToken) =>
+        entryId > 0 && Guid.TryParseExact(entryToken, "N", out _)
+            ? TryRestoreStashedComposerDraft(threadId, anotherConversationInLocalProject: false, entryId, entryToken) : null;
+
     public IReadOnlyList<ProjectComposerStashEntry> ListProjectComposerStash(string threadId)
     {
         using var conn = OpenConnection();
@@ -99,13 +125,11 @@ public sealed partial class SqliteOrchestrationEngine
             : """
                 SELECT s.stash_id, s.body FROM composer_stash s INNER JOIN threads t ON t.thread_id = s.thread_id
                 WHERE s.thread_id = $thread AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread)
+                  AND ($entry IS NULL OR (s.stash_id = $entry AND s.entry_token = $token))
                 ORDER BY s.stash_id DESC LIMIT 1;
                 """;
-        if (anotherConversationInLocalProject)
-        {
-            cmd.Parameters.AddWithValue("$entry", (object?)entryId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$token", (object?)entryToken ?? DBNull.Value);
-        }
+        cmd.Parameters.AddWithValue("$entry", (object?)entryId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$token", (object?)entryToken ?? DBNull.Value);
         long id;
         string body;
         using (var rows = cmd.ExecuteReader())

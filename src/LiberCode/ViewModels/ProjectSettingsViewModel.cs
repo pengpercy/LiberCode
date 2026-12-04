@@ -662,8 +662,11 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void ImportProjectAction(ProjectAction action)
     {
-        if (!ProjectActions.Any(item => SameAction(item, action)))
-            SaveProjectActions([..ProjectActions, action with { Id = Guid.NewGuid().ToString("N"), Shortcut = null }]);
+        // Ignore a row retained from a previously selected project's settings.
+        if (SelectedProject is null || !ImportableProjectActions.Any(item => ReferenceEquals(item, action)) ||
+            ProjectActions.Any(item => SameAction(item, action))) return;
+        if (SaveProjectActions([..ProjectActions, action.AsManualImport(Guid.NewGuid().ToString("N"))]))
+            ProjectSettingsFeedback = UiText.T("已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。");
     }
 
     [RelayCommand]

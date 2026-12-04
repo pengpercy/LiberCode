@@ -240,6 +240,53 @@ public sealed class ComposerStashTests
         Assert.Equal("legacy text", reopened.TryRestoreProjectComposerStashEntry(destination, row.Id, row.Token));
     }
 
+    [Fact]
+    public void SameConversationListIsBoundedAndExactChoiceDoesNotTouchOtherPrompts()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var thread = store.CreateThread("p", "Project", "First", Selection).ThreadId;
+        var other = store.CreateThread("p", "Project", "Other", Selection).ThreadId;
+        for (var index = 0; index < 26; index++) Stash(store, thread, $"Entry {index:D2}");
+        Stash(store, other, "unrelated");
+        var entries = store.ListThreadComposerStash(thread);
+        Assert.Equal(SqliteOrchestrationEngine.ThreadComposerStashListLimit, entries.Count);
+        Assert.Equal("Entry 25", entries[0].Preview);
+        Assert.Equal("Entry 06", entries[^1].Preview);
+
+        var choice = entries[3];
+        store.WriteComposerDraft(thread, "", replyTurnId: "pending-reply");
+        Assert.Null(store.TryRestoreThreadComposerStashEntry(thread, choice.Id, choice.Token));
+        Assert.Equal("pending-reply", store.ReadComposerDraftState(thread)?.ReplyTurnId);
+        Assert.Null(store.TryRestoreThreadComposerStashEntry(other, choice.Id, choice.Token));
+        store.WriteComposerDraft(thread, "");
+        Assert.Equal("Entry 22", store.TryRestoreThreadComposerStashEntry(thread, choice.Id, choice.Token));
+        Assert.Equal("Entry 22", store.ReadComposerDraft(thread));
+        Assert.DoesNotContain(store.ListThreadComposerStash(thread), item => item.Token == choice.Token);
+        store.WriteComposerDraft(thread, "");
+        Assert.Equal("Entry 25", store.TryRestoreStashedComposerDraft(thread));
+        Assert.Equal("unrelated", store.TryRestoreStashedComposerDraft(other));
+        Assert.Empty(store.ReadComposerQueue());
+        Assert.Empty(store.GetThread(thread)!.Turns);
+    }
+
+    [Fact]
+    public void AStaleSameConversationChoiceCannotConsumeReusedId()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var thread = store.CreateThread("p", "Project", "First", Selection).ThreadId;
+        Stash(store, thread, "first");
+        var stale = Assert.Single(store.ListThreadComposerStash(thread));
+        Assert.Equal("first", store.TryRestoreStashedComposerDraft(thread));
+        Stash(store, thread, "replacement");
+        var replacement = Assert.Single(store.ListThreadComposerStash(thread));
+        Assert.Equal(stale.Id, replacement.Id);
+        Assert.Null(store.TryRestoreThreadComposerStashEntry(thread, stale.Id, stale.Token));
+        Assert.Null(store.ReadComposerDraft(thread));
+        Assert.Equal("replacement", store.TryRestoreThreadComposerStashEntry(thread, replacement.Id, replacement.Token));
+    }
+
     private static void Stash(SqliteOrchestrationEngine store, string threadId, string body)
     {
         store.WriteComposerDraft(threadId, body);

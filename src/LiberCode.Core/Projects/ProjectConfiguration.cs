@@ -8,7 +8,20 @@ namespace LiberCode.Core.Projects;
 
 public sealed record ProjectAction(string Id, string Name, string Command, string Icon = "play",
     string? Shortcut = null, bool RunOnWorktreeCreate = false, bool RunOnSettle = false,
-    bool StopOnSettle = false, bool Async = true, string? PreviewUrl = null, bool AutoOpenPreview = false);
+    bool StopOnSettle = false, bool Async = true, string? PreviewUrl = null, bool AutoOpenPreview = false)
+{
+    // A repository file describes available commands, not approval to run one
+    // automatically. The user can opt in from the existing local action editor.
+    public ProjectAction AsManualImport(string id) => this with
+    {
+        Id = id,
+        Shortcut = null,
+        RunOnWorktreeCreate = false,
+        RunOnSettle = false,
+        StopOnSettle = false,
+        AutoOpenPreview = false
+    };
+}
 
 public sealed record TrackedProjectFolder(string Path, string Name);
 

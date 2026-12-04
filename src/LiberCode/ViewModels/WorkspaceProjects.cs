@@ -57,6 +57,8 @@ public sealed partial class MainWindowViewModel
             member.ApplyConfiguration(settings);
         if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
             Settings.RefreshOrderedProjectOptions();
+        if (before.Archived != configuration.Archived || before.Pinned != configuration.Pinned)
+            RefreshNewThreadProjectOptions();
         OnPropertyChanged(nameof(AvailableProjects));
         OnPropertyChanged(nameof(CurrentProjectActions));
         UpdateThreadRows();

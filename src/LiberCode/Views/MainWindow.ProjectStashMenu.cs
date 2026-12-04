@@ -34,6 +34,33 @@ public partial class MainWindow
             menu.Items.Add(new NativeMenuItem { Header = UiText.T("没有可用的项目暂存"), IsEnabled = false });
     }
 
+    private void UpdateThreadStashMenu(object? sender, EventArgs args)
+    {
+        if (sender is not NativeMenu menu) return;
+        menu.Items.Clear();
+
+        if (DataContext is MainWindowViewModel workspace)
+        {
+            try
+            {
+                foreach (var choice in workspace.GetThreadComposerStashChoices())
+                    menu.Items.Add(new NativeMenuItem
+                    {
+                        Header = MenuSnippet(choice.Entry.Preview, 62, choice.Entry.IsTruncated),
+                        Command = workspace.RestoreThreadComposerStashChoiceCommand,
+                        CommandParameter = choice
+                    });
+            }
+            catch (DbException)
+            {
+                menu.Items.Add(new NativeMenuItem { Header = UiText.T("会话暂存暂不可用"), IsEnabled = false });
+            }
+        }
+
+        if (menu.Items.Count == 0)
+            menu.Items.Add(new NativeMenuItem { Header = UiText.T("此会话没有可用的暂存"), IsEnabled = false });
+    }
+
     private static string MenuSnippet(string text, int maxRunes, bool isTruncated = false)
     {
         var label = new StringBuilder();

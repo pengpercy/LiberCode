@@ -11,6 +11,8 @@ public sealed partial class SettingsViewModel
     private string[] _savedProjectPickerOrder = [];
     private Action<string>? _writeProjectPickerOrder;
     public ObservableCollection<ProjectOption> OrderedProjectOptions { get; } = [];
+    internal IReadOnlyList<string> SavedProjectPickerOrder => _savedProjectPickerOrder;
+    internal event Action? ProjectPickerOrderChanged;
 
     internal void InitializeProjectPickerOrder(string? saved, Action<string>? write)
     {
@@ -96,6 +98,7 @@ public sealed partial class SettingsViewModel
         OrderedProjectOptions.Move(OrderedProjectOptions.IndexOf(neighbor), OrderedProjectOptions.IndexOf(selected));
         RestoreProjectPickerSelection(selected);
         RefreshProjectOrderCommands();
+        ProjectPickerOrderChanged?.Invoke();
     }
 
     private void RefreshProjectOrderCommands()
