@@ -7,6 +7,28 @@ namespace LiberCode.Core.Tests;
 public sealed class SidebarSearchTests
 {
     [Fact]
+    public void FileReferenceSearchUsesTheRenderedNameAndLineInsteadOfMarkupOrDestination()
+    {
+        var files = new[] {
+            new InlineFileReference("Guide.md", "/local-fixture/a/Guide.md", "L12", "", "MD"),
+            new InlineFileReference("Guide.md", "/local-fixture/b/Guide.md", "L53", "", "MD")
+        };
+        const string raw = """
+            [hidden label](/local-fixture/b/Guide.md:27)
+            [fallback heading](missing.md)
+            """;
+        var rendered = ThreadFind.VisibleMarkdown(raw, files);
+        Assert.Contains("Guide.md:27", rendered);
+        Assert.Contains("fallback heading", rendered);
+        Assert.DoesNotContain("hidden label", rendered);
+        Assert.DoesNotContain("/local-fixture/", rendered);
+        Assert.DoesNotContain("Guide.md:12", rendered);
+        Assert.DoesNotContain("Guide.md:53", rendered);
+        Assert.Equal("Guide.md:53", ThreadFind.VisibleMarkdown("[anything](/local-fixture/b/Guide.md)", files));
+        Assert.Equal("Guide.md:12", ThreadFind.VisibleMarkdown("[anything](Guide.md)", files));
+    }
+
+    [Fact]
     public void VisibleTableSearchOmitsAlignmentSyntaxAndDoesNotJoinCells()
     {
         const string table = """

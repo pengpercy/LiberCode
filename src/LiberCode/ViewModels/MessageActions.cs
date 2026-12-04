@@ -66,7 +66,7 @@ public sealed partial class MainWindowViewModel
     {
         if (!turn.HasFinalReply) return null;
 
-        var opening = ThreadFind.VisibleMarkdown(turn.AssistantMessage).Trim();
+        var opening = ThreadFind.VisibleMarkdown(turn.AssistantMessage, turn.Record.ReferencedFiles).Trim();
         if (opening.Length == 0) opening = turn.AssistantMessage.Trim();
         const int maxExcerpt = 800;
         if (opening.Length > maxExcerpt)

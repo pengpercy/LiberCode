@@ -1,3 +1,5 @@
+using LiberCode.Contracts;
+
 namespace LiberCode.Core.Orchestration;
 
 /// <summary>Structural rules shared by transcript rendering and search.</summary>
@@ -59,4 +61,20 @@ public static class TranscriptMarkdown
             && int.TryParse(trimmed.AsSpan(0, digits), out var number)
             ? (indent, number, trimmed[(digits + 2)..]) : null;
     }
+
+    public static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference>? files)
+    {
+        var colon = href.LastIndexOf(':');
+        var hasLine = colon > 0 && int.TryParse(href.AsSpan(colon + 1), out _);
+        var path = hasLine ? href[..colon] : href;
+        var file = files?.FirstOrDefault(item => item.FullPath == path || item.FileName == path);
+        return file is not null && hasLine ? file with { LineRange = "L" + href[(colon + 1)..] } : file;
+    }
+
+    public static string FileReferenceLabel(InlineFileReference file)
+    {
+        var range = file.LineRange?.TrimStart('L');
+        return string.IsNullOrEmpty(range) ? file.FileName : $"{file.FileName}:{range}";
+    }
+
 }

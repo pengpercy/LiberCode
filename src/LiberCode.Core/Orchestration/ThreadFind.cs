@@ -1,4 +1,5 @@
 using System.Text;
+using LiberCode.Contracts;
 using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Core.Orchestration;
@@ -7,12 +8,12 @@ public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, i
 
 public static class ThreadFind
 {
-    public static string VisibleMarkdown(string source) =>
-        string.Join('\n', VisibleMarkdownBlocks(source));
+    public static string VisibleMarkdown(string source, IReadOnlyList<InlineFileReference>? files = null) =>
+        string.Join('\n', VisibleMarkdownBlocks(source, files));
 
     // The order and boundaries mirror the renderer's selectable text blocks.
     // This keeps ordinal matches aligned with highlighting and scroll targets.
-    public static IEnumerable<string> VisibleMarkdownBlocks(string source)
+    public static IEnumerable<string> VisibleMarkdownBlocks(string source, IReadOnlyList<InlineFileReference>? files = null)
     {
         if (string.IsNullOrEmpty(source)) yield break;
         var lines = SplitLines(source);
@@ -35,12 +36,12 @@ public static class ThreadFind
             else if (IsTableStart(lines, row))
             {
                 var header = SplitCells(lines[row]);
-                foreach (var cell in header) yield return VisibleInline(cell);
+                foreach (var cell in header) yield return VisibleInline(cell, files);
                 row += 2; // The alignment/separator row isn't rendered.
                 while (row < lines.Length && lines[row].Contains('|') && SplitCells(lines[row]) is { Length: > 0 } cells)
                 {
                     for (var column = 0; column < header.Length; column++)
-                        yield return column < cells.Length ? VisibleInline(cells[column]) : "";
+                        yield return column < cells.Length ? VisibleInline(cells[column], files) : "";
                     row++;
                 }
             }
@@ -50,11 +51,11 @@ public static class ThreadFind
                 while (++row < lines.Length && ListMarker(lines[row]) is null && !string.IsNullOrWhiteSpace(lines[row]) &&
                        lines[row].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
                     block.Append('\n').Append(lines[row].Trim());
-                yield return VisibleInline(block.ToString());
+                yield return VisibleInline(block.ToString(), files);
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {
-                yield return VisibleInline(line[(level + 1)..]);
+                yield return VisibleInline(line[(level + 1)..], files);
                 row++;
             }
             else
@@ -63,22 +64,22 @@ public static class ThreadFind
                 while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && !IsFence(lines[row]) &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row))
                     block.Append('\n').Append(lines[row].Trim());
-                yield return VisibleInline(block.ToString());
+                yield return VisibleInline(block.ToString(), files);
             }
         }
     }
 
     private static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);
 
-    private static string VisibleInline(string source)
+    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files)
     {
         if (source.AsSpan().IndexOfAny('`', '*', '[') < 0) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source);
+        AppendVisibleInline(text, source, files);
         return text.ToString();
     }
 
-    private static void AppendVisibleInline(StringBuilder text, string line)
+    private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files)
     {
         for (var i = 0; i < line.Length;)
         {
@@ -98,7 +99,9 @@ public static class ThreadFind
             else if (line[i] == '[' && line.IndexOf("](", i + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > i &&
                      line.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)
             {
-                text.Append(line, i + 1, labelEnd - i - 1);
+                var reference = files is { Count: > 0 } ? ResolveFileReference(line[(labelEnd + 2)..linkEnd], files) : null;
+                if (reference is not null) text.Append(FileReferenceLabel(reference));
+                else text.Append(line, i + 1, labelEnd - i - 1);
                 i = linkEnd + 1;
             }
             else

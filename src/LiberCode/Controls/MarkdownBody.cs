@@ -372,7 +372,7 @@ public sealed class MarkdownBody : ContentControl
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
                         ? new InlineUIContainer(BuildWebLink(block, label, uri)) : new Run(label);
-                if (inline is InlineUIContainer) inlineLabel = file is null ? label : InlineFileChip.DisplayLabel(file);
+                if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
                 end = linkEnd + 1;
             }
 
@@ -396,15 +396,6 @@ public sealed class MarkdownBody : ContentControl
         if (plain.Length > 0)
             block.Inlines!.Add(new Run(plain.ToString()));
         return block;
-    }
-
-    private static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference> files)
-    {
-        var colon = href.LastIndexOf(':');
-        var hasLine = colon > 0 && int.TryParse(href.AsSpan(colon + 1), out _);
-        var path = hasLine ? href[..colon] : href;
-        var file = files.FirstOrDefault(item => item.FullPath == path || item.FileName == path);
-        return file is not null && hasLine ? file with { LineRange = "L" + href[(colon + 1)..] } : file;
     }
 
     private Button BuildWebLink(FindTextBlock paragraph, string label, Uri uri)

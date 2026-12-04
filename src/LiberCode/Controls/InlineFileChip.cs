@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using LiberCode.Contracts;
 using LiberCode.ViewModels;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Controls;
 
@@ -36,15 +37,9 @@ public sealed class InlineFileChip : ContentControl
         return size;
     }
 
-    internal static string DisplayLabel(InlineFileReference file)
-    {
-        var range = file.LineRange?.TrimStart('L');
-        return string.IsNullOrEmpty(range) ? file.FileName : $"{file.FileName}:{range}";
-    }
-
     private Button Create(InlineFileReference file)
     {
-        var name = new TextBlock { Text = DisplayLabel(file), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { Text = TranscriptMarkdown.FileReferenceLabel(file), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         var icon = new SymbolIcon { IconKey = "FileIcon", Classes = { "icon", "xs" }, VerticalAlignment = VerticalAlignment.Center };
         icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         var link = new InlineLinkButton(name)

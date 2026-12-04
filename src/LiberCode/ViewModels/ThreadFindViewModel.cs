@@ -84,10 +84,10 @@ public sealed partial class MainWindowViewModel
         var turns = stored.Take(_historyStart).Select(turn => (turn.TurnId,
                 User: turn.Execution?.IsAgentWake == true ? "" : UiText.T(turn.UserMessage),
                 Assistant: DemoConversation.TranslateMarkdown(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown),
-                Progress: turn.WorkLog?.ProgressMessages ?? [], IsLive: false))
+                Progress: turn.WorkLog?.ProgressMessages ?? [], IsLive: false, turn.ReferencedFiles))
             .Concat(ActiveTurns.Select(turn => (turn.Record.TurnId, User: turn.IsAgentWake ? "" : turn.UserMessage,
                 Assistant: turn.IsLive ? turn.StreamingText : turn.AssistantMessage,
-                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages, turn.IsLive))).ToArray();
+                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages, turn.IsLive, turn.Record.ReferencedFiles))).ToArray();
         if (preserveSelection && startTurn is null) startTurn = previous?.TurnId;
         startTurn ??= turns.ElementAtOrDefault(viewport).TurnId;
         var source = new CancellationTokenSource();
@@ -113,8 +113,8 @@ public sealed partial class MainWindowViewModel
                             Append(turn.TurnId, true, [turn.User]);
                             for (var progress = 0; progress < turn.Progress.Count; progress++)
                                 Append(turn.TurnId, false,
-                                    ThreadFind.VisibleMarkdownBlocks(DemoConversation.TranslateMarkdown(turn.Progress[progress].Markdown)), progress);
-                            Append(turn.TurnId, false, turn.IsLive ? [turn.Assistant] : ThreadFind.VisibleMarkdownBlocks(turn.Assistant));
+                                    ThreadFind.VisibleMarkdownBlocks(DemoConversation.TranslateMarkdown(turn.Progress[progress].Markdown), turn.ReferencedFiles), progress);
+                            Append(turn.TurnId, false, turn.IsLive ? [turn.Assistant] : ThreadFind.VisibleMarkdownBlocks(turn.Assistant, turn.ReferencedFiles));
                         }
                         return matches.ToArray();
 
