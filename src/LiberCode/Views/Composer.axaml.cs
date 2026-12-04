@@ -49,6 +49,14 @@ public partial class Composer : UserControl
     private void HandleInputKey(object? sender, KeyEventArgs args)
     {
         if (DataContext is not MainWindowViewModel workspace) return;
+        if (args.Key == Key.S && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
+        {
+            if (MessageInput.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
+                return;
+            workspace.ToggleComposerStashCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
         if (workspace.IsComposerMenuOpen && args.KeyModifiers == KeyModifiers.None)
         {
             if (args.Key == Key.Escape)

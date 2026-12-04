@@ -60,6 +60,14 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 reply_turn_id TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS composer_stash (
+                stash_id INTEGER PRIMARY KEY,
+                thread_id TEXT NOT NULL,
+                body TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_composer_stash_thread ON composer_stash(thread_id, stash_id);
+
             CREATE TABLE IF NOT EXISTS composer_queue (
                 prompt_id TEXT PRIMARY KEY,
                 thread_id TEXT NOT NULL,
@@ -295,6 +303,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = """
                 DELETE FROM composer_queue WHERE thread_id = $id;
                 DELETE FROM composer_drafts WHERE thread_id = $id;
+                DELETE FROM composer_stash WHERE thread_id = $id;
                 DELETE FROM thread_ui_state WHERE thread_id = $id;
                 DELETE FROM threads_fts WHERE thread_id = $id;
                 DELETE FROM events WHERE thread_id = $id;
@@ -324,6 +333,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     OR child_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_queue WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_drafts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM composer_stash WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM thread_ui_state WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM threads_fts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM events WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);

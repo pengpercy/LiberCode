@@ -957,3 +957,10 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 保存附件时输入有改动，请再发送一次。	The draft changed while saving attachments. Send it again when ready.
 无法保存排队附件，原内容未清空。	Could not save the queued attachments. The original draft was kept.
 排队附件缺失或已损坏，请打开消息检查；没有发送。	A queued attachment is missing or damaged. Review the message; it was not sent.
+暂存或取回提示词	Stash or Restore Prompt
+请先打开本机会话，再暂存提示词。	Open a local conversation before stashing a prompt.
+暂存目前只支持文字；附件和回复没有改动。	The stash currently accepts text only. Your attachments and reply are unchanged.
+没有可取回的暂存，或此会话已有已保存草稿。	There is no prompt to restore, or this conversation already has a saved draft.
+未能暂存。请检查草稿或先取回旧暂存；当前文字没有改动。	Could not stash this prompt. Check the draft or restore an older stash first. Your text is unchanged.
+提示词已暂存。输入框为空时再次使用暂存命令即可取回。	Prompt stashed. Use the same command in an empty composer to restore it.
+暂存暂不可用；当前草稿没有改动。	The stash is unavailable right now. Your draft is unchanged.

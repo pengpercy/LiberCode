@@ -58,6 +58,7 @@
                     <NativeMenuItem Header="{local:UiString '搜索会话'}" Gesture="Cmd+K" Command="{Binding OpenSearchCommand}" />
                     <NativeMenuItem Header="{local:UiString '在会话中查找'}" Gesture="Cmd+F" Command="{Binding OpenThreadFindCommand}" />
                     <NativeMenuItem Header="{local:UiString '会话详情'}" Command="{Binding ToggleThreadDetailsCommand}" />
+                    <NativeMenuItem Header="{local:UiString '暂存或取回提示词'}" Command="{Binding ToggleComposerStashCommand}" />
                 </NativeMenu>
             </NativeMenuItem>
         </NativeMenu>
