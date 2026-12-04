@@ -29,7 +29,13 @@ public sealed partial class SqliteOrchestrationEngine
         return true;
     }
 
-    public string? TryRestoreStashedComposerDraft(string threadId)
+    public string? TryRestoreStashedComposerDraft(string threadId) =>
+        TryRestoreStashedComposerDraft(threadId, anotherConversationInLocalProject: false);
+
+    public string? TryRestoreLatestProjectComposerStash(string threadId) =>
+        TryRestoreStashedComposerDraft(threadId, anotherConversationInLocalProject: true);
+
+    private string? TryRestoreStashedComposerDraft(string threadId, bool anotherConversationInLocalProject)
     {
         using var conn = OpenConnection();
         using var tx = conn.BeginTransaction(deferred: false);
@@ -37,11 +43,29 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Transaction = tx;
         cmd.CommandTimeout = 1;
         cmd.Parameters.AddWithValue("$thread", threadId);
-        cmd.CommandText = """
-            SELECT s.stash_id, s.body FROM composer_stash s INNER JOIN threads t ON t.thread_id = s.thread_id
-            WHERE s.thread_id = $thread AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread)
-            ORDER BY s.stash_id DESC LIMIT 1;
-            """;
+        // Keep the existing same-thread shortcut isolated. The project action is
+        // a separate, explicitly requested take from another non-archived thread.
+        cmd.CommandText = anotherConversationInLocalProject
+            ? """
+                SELECT s.stash_id, s.body FROM threads destination
+                JOIN threads source ON source.project_id = destination.project_id AND source.thread_id <> destination.thread_id
+                JOIN composer_stash s ON s.thread_id = source.thread_id
+                LEFT JOIN thread_ui_state destination_ui ON destination_ui.thread_id = destination.thread_id
+                LEFT JOIN thread_ui_state source_ui ON source_ui.thread_id = source.thread_id
+                LEFT JOIN app_settings p ON p.key = 'project.settings:' || destination.project_id
+                WHERE destination.thread_id = $thread
+                  AND COALESCE(destination_ui.is_archived, 0) = 0 AND COALESCE(source_ui.is_archived, 0) = 0
+                  AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value) THEN
+                    COALESCE(json_extract(p.value, '$.remoteHost'), '') = '' AND
+                    COALESCE(json_extract(p.value, '$.archived'), 0) = 0 ELSE 0 END
+                  AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread)
+                ORDER BY s.stash_id DESC LIMIT 1;
+                """
+            : """
+                SELECT s.stash_id, s.body FROM composer_stash s INNER JOIN threads t ON t.thread_id = s.thread_id
+                WHERE s.thread_id = $thread AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread)
+                ORDER BY s.stash_id DESC LIMIT 1;
+                """;
         long id;
         string body;
         using (var rows = cmd.ExecuteReader())
@@ -55,7 +79,9 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.CommandText = "INSERT INTO composer_drafts(thread_id, body) VALUES($thread, $body);";
         if (cmd.ExecuteNonQuery() != 1) return null;
         cmd.Parameters.AddWithValue("$id", id);
-        cmd.CommandText = "DELETE FROM composer_stash WHERE thread_id = $thread AND stash_id = $id;";
+        // The candidate was selected while holding this transaction's write
+        // reservation. The unique stash ID is sufficient even for another thread.
+        cmd.CommandText = "DELETE FROM composer_stash WHERE stash_id = $id;";
         if (cmd.ExecuteNonQuery() != 1) return null;
         tx.Commit();
         return body;

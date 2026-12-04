@@ -64,7 +64,6 @@ public sealed partial class MainWindowViewModel
         if (before.Archived != configuration.Archived) Settings.RefreshCheckoutScopeTargets();
         if (configuration.Archived && CurrentProject is { IsArchived: true })
         {
-            if (_projectFilter == CurrentProject.Id) ClearProjectFilter();
             if (DraftProject?.IsArchived == true) DraftProject = null;
             if (ActiveThread is not null)
                 ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
@@ -138,7 +137,7 @@ public sealed partial class MainWindowViewModel
             Projects.Remove(project);
             _projectDraftWorktrees.Remove(project.Id);
         }
-        if (_projectFilter is not null && ids.Contains(_projectFilter)) ClearProjectFilter();
+        if (_preferredProjectFilter is { } preferred && ids.Contains(preferred)) ClearProjectFilter();
         OnPropertyChanged(nameof(AvailableProjects));
         UpdateThreadRows();
     }

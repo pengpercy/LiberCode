@@ -6,7 +6,12 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     [RelayCommand]
-    private void ToggleComposerStash()
+    private void ToggleComposerStash() => RunComposerStash(anotherConversationInLocalProject: false);
+
+    [RelayCommand]
+    private void RestoreProjectComposerStash() => RunComposerStash(anotherConversationInLocalProject: true);
+
+    private void RunComposerStash(bool anotherConversationInLocalProject)
     {
         if (_creatingThread || _savingComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
             IsBrowsingComposerHistory || IsOverlayOpen || IsModelPickerOpen || IsImportedPreview)
@@ -23,6 +28,19 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var body = ComposerText;
+        if (anotherConversationInLocalProject)
+        {
+            if (CurrentProject is not { IsRemote: false, IsArchived: false } || _archivedThreads.Contains(thread.ThreadId))
+            {
+                AttachmentFeedback = UiText.T("只能在当前本机项目的未归档会话中取回暂存。");
+                return;
+            }
+            if (body.Length > 0)
+            {
+                AttachmentFeedback = UiText.T("请先清空当前输入框，再取回其他会话的暂存。");
+                return;
+            }
+        }
         if (body.Length > 0 && string.IsNullOrWhiteSpace(body))
             return;
 
@@ -31,9 +49,14 @@ public sealed partial class MainWindowViewModel
             FlushComposerTextDraft();
             if (body.Length == 0)
             {
-                if (store.TryRestoreStashedComposerDraft(thread.ThreadId) is not { } restored)
+                var restored = anotherConversationInLocalProject
+                    ? store.TryRestoreLatestProjectComposerStash(thread.ThreadId)
+                    : store.TryRestoreStashedComposerDraft(thread.ThreadId);
+                if (restored is null)
                 {
-                    AttachmentFeedback = UiText.T("没有可取回的暂存，或此会话已有已保存草稿。");
+                    AttachmentFeedback = UiText.T(anotherConversationInLocalProject
+                        ? "当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。"
+                        : "没有可取回的暂存，或此会话已有已保存草稿。");
                     return;
                 }
                 SetComposerDraftFields(restored, null, persist: false);

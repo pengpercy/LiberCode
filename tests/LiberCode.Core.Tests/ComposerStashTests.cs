@@ -1,5 +1,6 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -82,6 +83,90 @@ public sealed class ComposerStashTests
         command.CommandText = "SELECT COUNT(*) FROM composer_stash;";
         Assert.Equal(0L, command.ExecuteScalar());
         Assert.Null(store.TryRestoreStashedComposerDraft(id));
+    }
+
+    [Fact]
+    public void ExplicitProjectRestoreTakesLatestOtherConversationAndLeavesOwnAndOtherProjectsAlone()
+    {
+        using var fixture = new StashDatabase();
+        string destination, first, latest, unrelated;
+        using (var store = new SqliteOrchestrationEngine(fixture.Path))
+        {
+            destination = store.CreateThread("p", "Local", "Destination", Selection).ThreadId;
+            first = store.CreateThread("p", "Local", "Older", Selection).ThreadId;
+            latest = store.CreateThread("p", "Local", "Newest", Selection).ThreadId;
+            unrelated = store.CreateThread("q", "Unrelated", "Outside", Selection).ThreadId;
+            Stash(store, first, "older");
+            Stash(store, latest, "  newest\n multi-line \n");
+            Stash(store, destination, "own");
+            Stash(store, unrelated, "different project");
+        }
+        using var reopened = new SqliteOrchestrationEngine(fixture.Path);
+        reopened.WriteComposerDraft(destination, "already editing");
+        Assert.Null(reopened.TryRestoreLatestProjectComposerStash(destination));
+        Assert.Equal("already editing", reopened.ReadComposerDraft(destination));
+        reopened.WriteComposerDraft(destination, "");
+        Assert.Equal("  newest\n multi-line \n", reopened.TryRestoreLatestProjectComposerStash(destination));
+        Assert.Equal("  newest\n multi-line \n", reopened.ReadComposerDraft(destination));
+        Assert.Null(reopened.TryRestoreStashedComposerDraft(latest));
+        Assert.Null(reopened.ReadComposerDraft(latest));
+        Assert.Equal("different project", reopened.TryRestoreStashedComposerDraft(unrelated));
+        reopened.WriteComposerDraft(destination, "");
+        Assert.Equal("own", reopened.TryRestoreStashedComposerDraft(destination));
+        reopened.WriteComposerDraft(destination, "");
+        Assert.Equal("older", reopened.TryRestoreLatestProjectComposerStash(destination));
+        Assert.Empty(reopened.ReadComposerQueue());
+        Assert.Empty(reopened.GetThread(destination)!.Turns);
+    }
+
+    [Fact]
+    public void ExplicitProjectRestoreRejectsArchivedAndRemoteScopesAndReplyDrafts()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var source = store.CreateThread("p", "Local", "Source", Selection).ThreadId;
+        var destination = store.CreateThread("p", "Local", "Destination", Selection).ThreadId;
+        var archive = new ThreadUiState(false, false, true, null, false, null, null, null);
+        Stash(store, source, "original");
+        store.WriteThreadUiStates([new(source, archive)]);
+        Assert.Null(store.TryRestoreLatestProjectComposerStash(destination));
+        store.WriteThreadUiStates([new(source, archive with { IsArchived = false }), new(destination, archive)]);
+        Assert.Null(store.TryRestoreLatestProjectComposerStash(destination));
+        store.WriteThreadUiStates([new(destination, archive with { IsArchived = false })]);
+
+        store.WriteSetting(ProjectConfiguration.SettingKey("p"), new ProjectConfiguration { RemoteHost = "other.example" }.Serialize());
+        Assert.Null(store.TryRestoreLatestProjectComposerStash(destination));
+        store.WriteSetting(ProjectConfiguration.SettingKey("p"), new ProjectConfiguration { Archived = true }.Serialize());
+        Assert.Null(store.TryRestoreLatestProjectComposerStash(destination));
+        store.WriteSetting(ProjectConfiguration.SettingKey("p"), new ProjectConfiguration().Serialize());
+        store.WriteComposerDraft(destination, "", replyTurnId: "pending-reply");
+        Assert.Null(store.TryRestoreLatestProjectComposerStash(destination));
+        Assert.Equal("pending-reply", store.ReadComposerDraftState(destination)?.ReplyTurnId);
+        store.WriteComposerDraft(destination, "");
+        Assert.Equal("original", store.TryRestoreLatestProjectComposerStash(destination));
+    }
+
+    [Fact]
+    public async Task ConcurrentProjectRestoresCanTakeAnEntryOnlyOnce()
+    {
+        using var fixture = new StashDatabase();
+        using var one = new SqliteOrchestrationEngine(fixture.Path);
+        using var two = new SqliteOrchestrationEngine(fixture.Path);
+        var source = one.CreateThread("p", "Local", "Source", Selection).ThreadId;
+        var first = one.CreateThread("p", "Local", "First", Selection).ThreadId;
+        var second = one.CreateThread("p", "Local", "Second", Selection).ThreadId;
+        Stash(one, source, "once");
+        var attempts = await Task.WhenAll(Task.Run(() => one.TryRestoreLatestProjectComposerStash(first)),
+            Task.Run(() => two.TryRestoreLatestProjectComposerStash(second)));
+        Assert.Single(attempts, item => item == "once");
+        Assert.Single(new[] { one.ReadComposerDraft(first), one.ReadComposerDraft(second) }, item => item == "once");
+        Assert.Null(two.TryRestoreStashedComposerDraft(source));
+    }
+
+    private static void Stash(SqliteOrchestrationEngine store, string threadId, string body)
+    {
+        store.WriteComposerDraft(threadId, body);
+        Assert.True(store.TryStashComposerDraft(threadId, body));
     }
 
     private sealed class StashDatabase : IDisposable

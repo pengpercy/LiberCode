@@ -112,6 +112,7 @@ public sealed partial class MainWindowViewModel
     private readonly HashSet<string> _batchSelection = [];
     private readonly HashSet<string> _autoSettleDisabled = [];
     private readonly Dictionary<string, DateTimeOffset> _snoozes = [];
+    private string? _preferredProjectFilter;
     private string? _projectFilter;
     private int _runningLimit = ShelfInitialCount;
     private int _settledLimit = ShelfInitialCount;
@@ -146,14 +147,25 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ClearProjectFilter() => SetProjectFilter(null);
 
-    public void ToggleProjectFilter(ThreadRecord thread) =>
-        SetProjectFilter(_projectFilter == thread.ProjectId ? null : thread.ProjectId);
+    public void ToggleProjectFilter(ThreadRecord thread)
+    {
+        if (IsProjectFilterAvailable(thread.ProjectId))
+            SetProjectFilter(_projectFilter == thread.ProjectId ? null : thread.ProjectId);
+    }
+
+    private bool IsProjectFilterAvailable(string projectId) =>
+        Projects.Any(project => project.Id == projectId && !project.IsArchived);
 
     private void SetProjectFilter(string? projectId)
     {
-        if (_projectFilter == projectId) return;
-        _projectFilter = projectId;
-        _runningLimit = _settledLimit = ShelfInitialCount;
+        if (_preferredProjectFilter == projectId) return;
+        try { PersistentEngine?.WriteSetting(SidebarProjectScope.SettingKey, projectId ?? ""); }
+        catch (System.Data.Common.DbException exception)
+        {
+            // Keep the session responsive when SQLite cannot save a view preference.
+            System.Diagnostics.Trace.TraceWarning("Could not save sidebar project scope: {0}", exception.ErrorCode);
+        }
+        _preferredProjectFilter = projectId;
         UpdateThreadRows();
     }
 
@@ -722,6 +734,14 @@ public sealed partial class MainWindowViewModel
 
     private void UpdateThreadRows()
     {
+        // A temporarily archived or missing project reads as all projects,
+        // without overwriting the saved choice. Unarchiving restores that scope.
+        var effectiveFilter = SidebarProjectScope.Resolve(_preferredProjectFilter, IsProjectFilterAvailable);
+        if (_projectFilter != effectiveFilter)
+        {
+            _projectFilter = effectiveFilter;
+            _runningLimit = _settledLimit = ShelfInitialCount;
+        }
         RecentThreads.Clear();
         RunningThreads.Clear();
         SettledThreads.Clear();
@@ -775,6 +795,7 @@ public sealed partial class MainWindowViewModel
         var sqlite = PersistentEngine;
         if (sqlite is not null)
         {
+            _preferredProjectFilter = SidebarProjectScope.Read(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
             foreach (var (id, state) in sqlite.ReadThreadUiStates())
             {
                 _threadUiStates[id] = state;

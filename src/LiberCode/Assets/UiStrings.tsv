@@ -1033,3 +1033,7 @@ Git 检出	Git checkout
 使用 {0} 需要 {1} v{2}。当前 Homebrew 稳定 cask 最高只有 v{3}，可改用 claude-code@latest 或等候更新。	{0} requires {1} v{2}. The stable Homebrew cask only offers v{3}; switch to claude-code@latest or wait for a newer release.
 使用 {0} 需要 {1} v{2}。当前 Homebrew 安装渠道最高只有 v{3}，请换用其他安装渠道或等候更新。	{0} requires {1} v{2}. This Homebrew channel only offers v{3}; install another way or wait for a newer release.
 新模型	New model
+取回此项目其他会话的最新暂存	Restore latest stash from another conversation in this project
+只能在当前本机项目的未归档会话中取回暂存。	Restore only in an unarchived conversation in this local project.
+请先清空当前输入框，再取回其他会话的暂存。	Empty this composer before restoring a stash from another conversation.
+当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。	No stash is available from another conversation in this local project, or this conversation already has a saved draft.
