@@ -7,6 +7,31 @@ namespace LiberCode.Core.Tests;
 public sealed class SidebarSearchTests
 {
     [Fact]
+    public void VisibleTableSearchOmitsAlignmentSyntaxAndDoesNotJoinCells()
+    {
+        const string table = """
+            | Left Header | Right Header |
+            | :---------- | -----------: |
+            | alpha \| beta | [Visible Label](https://hidden.example) |
+            | `a|b` | **second value** | not drawn |
+            """;
+        var blocks = ThreadFind.VisibleMarkdownBlocks(table).ToArray();
+        Assert.Equal(["Left Header", "Right Header", "alpha | beta", "Visible Label", "a|b", "second value"], blocks);
+        Assert.DoesNotContain(blocks, block => ThreadFind.Occurrences(block, "----------").Any());
+        Assert.DoesNotContain(blocks, block => ThreadFind.Occurrences(block, "Left Header | Right Header").Any());
+        Assert.DoesNotContain(blocks, block => ThreadFind.Occurrences(block, "hidden.example").Any());
+        Assert.Single(blocks, block => ThreadFind.Occurrences(block, "alpha | beta").Any());
+    }
+
+    [Fact]
+    public void VisibleEmbeddedLabelsMapToTheirLayoutSlot()
+    {
+        Assert.Equal([(7, 1)], ThreadFind.LayoutOccurrences("Before \uFFFC after", "Label", [(7, "Visible Label")]).ToArray());
+        Assert.Equal([(7, 7)], ThreadFind.LayoutOccurrences("Before \uFFFC after", "Label after", [(7, "Visible Label")]).ToArray());
+        Assert.Empty(ThreadFind.LayoutOccurrences("Before \uFFFC after", "https://hidden.example", [(7, "Visible Label")]));
+    }
+
+    [Fact]
     public void ThreadFindPreservesCodeLiteralsAndOmitsOnlyVisibleScaffolding()
     {
         const string raw = """

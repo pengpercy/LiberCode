@@ -546,9 +546,9 @@ public partial class MessagesTimeline : UserControl
                     ?.FindOccurrence(indexInMessage) is { } match)
                     location = match.Text.TranslatePoint(match.Bounds.Position, MessageScroll) ?? location;
                 else if ((target as FindTextBlock ?? target.GetVisualDescendants().OfType<FindTextBlock>().FirstOrDefault()) is { } text &&
-                         text.FindOffsets() is var offsets && indexInMessage < offsets.Length)
+                         text.FindSpans() is var spans && indexInMessage < spans.Length)
                 {
-                    var matchBounds = text.BoundsForOffset(offsets[indexInMessage]);
+                    var matchBounds = text.BoundsForOffset(spans[indexInMessage].Offset);
                     if (target.GetVisualDescendants().OfType<UserMessageFold>().FirstOrDefault() is { IsCollapsed: true } fold &&
                         matchBounds.Bottom > fold.Bounds.Height)
                     {

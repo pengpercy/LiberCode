@@ -84,10 +84,10 @@ public sealed partial class MainWindowViewModel
         var turns = stored.Take(_historyStart).Select(turn => (turn.TurnId,
                 User: turn.Execution?.IsAgentWake == true ? "" : UiText.T(turn.UserMessage),
                 Assistant: DemoConversation.TranslateMarkdown(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown),
-                Progress: turn.WorkLog?.ProgressMessages ?? []))
+                Progress: turn.WorkLog?.ProgressMessages ?? [], IsLive: false))
             .Concat(ActiveTurns.Select(turn => (turn.Record.TurnId, User: turn.IsAgentWake ? "" : turn.UserMessage,
                 Assistant: turn.IsLive ? turn.StreamingText : turn.AssistantMessage,
-                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages))).ToArray();
+                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages, turn.IsLive))).ToArray();
         if (preserveSelection && startTurn is null) startTurn = previous?.TurnId;
         startTurn ??= turns.ElementAtOrDefault(viewport).TurnId;
         var source = new CancellationTokenSource();
@@ -110,19 +110,25 @@ public sealed partial class MainWindowViewModel
                         foreach (var turn in turns)
                         {
                             token.ThrowIfCancellationRequested();
-                            Append(turn.TurnId, true, turn.User);
+                            Append(turn.TurnId, true, [turn.User]);
                             for (var progress = 0; progress < turn.Progress.Count; progress++)
                                 Append(turn.TurnId, false,
-                                    ThreadFind.VisibleMarkdown(DemoConversation.TranslateMarkdown(turn.Progress[progress].Markdown)), progress);
-                            Append(turn.TurnId, false, ThreadFind.VisibleMarkdown(turn.Assistant));
+                                    ThreadFind.VisibleMarkdownBlocks(DemoConversation.TranslateMarkdown(turn.Progress[progress].Markdown)), progress);
+                            Append(turn.TurnId, false, turn.IsLive ? [turn.Assistant] : ThreadFind.VisibleMarkdownBlocks(turn.Assistant));
                         }
                         return matches.ToArray();
 
-                        void Append(string id, bool isUser, string text, int? progress = null)
+                        void Append(string id, bool isUser, IEnumerable<string> blocks, int? progress = null)
                         {
                             var occurrence = 0;
-                            foreach (var offset in ThreadFind.Occurrences(text, query))
-                                matches.Add(new(id, isUser, occurrence++, offset, progress));
+                            var blockOffset = 0;
+                            foreach (var block in blocks)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                foreach (var offset in ThreadFind.Occurrences(block, query))
+                                    matches.Add(new(id, isUser, occurrence++, blockOffset + offset, progress));
+                                blockOffset += block.Length + 1;
+                            }
                         }
                     }, token);
                     if (_threadFindSearch != source) return;

@@ -1,5 +1,5 @@
 using System.Text;
-using System.Text.RegularExpressions;
+using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Core.Orchestration;
 
@@ -7,26 +7,74 @@ public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, i
 
 public static class ThreadFind
 {
-    private static readonly Regex MarkdownPrefix = new(@"^[ \t]*(?:#{1,6} +|[-*+] |\d+[.)] )", RegexOptions.CultureInvariant);
+    public static string VisibleMarkdown(string source) =>
+        string.Join('\n', VisibleMarkdownBlocks(source));
 
-    // Code is already display text. In particular, SQL backticks, shell
-    // emphasis-like operators and link-shaped strings must survive projection.
-    public static string VisibleMarkdown(string source)
+    // The order and boundaries mirror the renderer's selectable text blocks.
+    // This keeps ordinal matches aligned with highlighting and scroll targets.
+    public static IEnumerable<string> VisibleMarkdownBlocks(string source)
     {
-        if (string.IsNullOrEmpty(source)) return "";
-        var text = new StringBuilder(source.Length);
-        var inCode = false;
-        foreach (var line in source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
+        if (string.IsNullOrEmpty(source)) yield break;
+        var lines = SplitLines(source);
+        for (var row = 0; row < lines.Length;)
         {
-            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            var line = lines[row].Trim();
+            if (line.Length == 0)
             {
-                inCode = !inCode;
+                row++;
                 continue;
             }
-            if (text.Length > 0) text.Append('\n');
-            if (inCode) text.Append(line);
-            else AppendVisibleInline(text, MarkdownPrefix.Replace(line.Trim(), ""));
+
+            if (IsFence(line))
+            {
+                var start = ++row;
+                while (row < lines.Length && !IsFence(lines[row])) row++;
+                yield return string.Join('\n', lines, start, row - start);
+                row++;
+            }
+            else if (IsTableStart(lines, row))
+            {
+                var header = SplitCells(lines[row]);
+                foreach (var cell in header) yield return VisibleInline(cell);
+                row += 2; // The alignment/separator row isn't rendered.
+                while (row < lines.Length && lines[row].Contains('|') && SplitCells(lines[row]) is { Length: > 0 } cells)
+                {
+                    for (var column = 0; column < header.Length; column++)
+                        yield return column < cells.Length ? VisibleInline(cells[column]) : "";
+                    row++;
+                }
+            }
+            else if (ListMarker(lines[row]) is { } item)
+            {
+                var block = new StringBuilder(item.Text);
+                while (++row < lines.Length && ListMarker(lines[row]) is null && !string.IsNullOrWhiteSpace(lines[row]) &&
+                       lines[row].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
+                    block.Append('\n').Append(lines[row].Trim());
+                yield return VisibleInline(block.ToString());
+            }
+            else if (HeadingLevel(line) is var level && level > 0)
+            {
+                yield return VisibleInline(line[(level + 1)..]);
+                row++;
+            }
+            else
+            {
+                var block = new StringBuilder(line);
+                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && !IsFence(lines[row]) &&
+                       HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row))
+                    block.Append('\n').Append(lines[row].Trim());
+                yield return VisibleInline(block.ToString());
+            }
         }
+    }
+
+    private static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);
+
+    private static string VisibleInline(string source)
+    {
+        if (source.AsSpan().IndexOfAny('`', '*', '[') < 0) return source;
+        var text = new StringBuilder(source.Length);
+        AppendVisibleInline(text, source);
         return text.ToString();
     }
 
@@ -72,6 +120,38 @@ public static class ThreadFind
             yield return index;
             position = index + needle.Length;
         }
+    }
+
+    // An embedded link occupies one layout character even when its visible
+    // label has several characters. Match the label, then map back to that slot.
+    public static IEnumerable<(int Offset, int Length)> LayoutOccurrences(string layoutText, string query,
+        IReadOnlyList<(int Offset, string Label)>? inlineLabels)
+    {
+        if (inlineLabels is not { Count: > 0 })
+        {
+            foreach (var offset in Occurrences(layoutText, query)) yield return (offset, query.Length);
+            yield break;
+        }
+
+        var expanded = new StringBuilder(layoutText.Length);
+        var positions = new List<int>(layoutText.Length);
+        var next = 0;
+        for (var index = 0; index < layoutText.Length; index++)
+        {
+            if (next < inlineLabels.Count && inlineLabels[next].Offset == index)
+            {
+                var label = inlineLabels[next++].Label;
+                expanded.Append(label);
+                for (var i = 0; i < label.Length; i++) positions.Add(index);
+            }
+            else
+            {
+                expanded.Append(layoutText[index]);
+                positions.Add(index);
+            }
+        }
+        foreach (var offset in Occurrences(expanded.ToString(), query))
+            yield return (positions[offset], positions[offset + query.Length - 1] - positions[offset] + 1);
     }
 
     private static string Fold(string text) => text.Replace('’', '\'').Replace('‘', '\'').Replace('ς', 'σ');

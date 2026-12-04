@@ -8,6 +8,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using LiberCode.Contracts;
 using LiberCode.ViewModels;
+using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Controls;
 
@@ -144,9 +145,9 @@ public sealed class MarkdownBody : ContentControl
     {
         foreach (var block in _findBlocks)
         {
-            var offsets = block.FindOffsets();
-            if (occurrence < offsets.Length) return (block, block.BoundsForOffset(offsets[occurrence]));
-            occurrence -= offsets.Length;
+            var spans = block.FindSpans();
+            if (occurrence < spans.Length) return (block, block.BoundsForOffset(spans[occurrence].Offset));
+            occurrence -= spans.Length;
         }
         return null;
     }
@@ -182,7 +183,7 @@ public sealed class MarkdownBody : ContentControl
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files)
     {
         var body = new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
-        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var lines = SplitLines(source);
         for (var lineIndex = 0; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
@@ -448,57 +449,4 @@ public sealed class MarkdownBody : ContentControl
         return link;
     }
 
-    private static int HeadingLevel(string line)
-    {
-        var count = line.TakeWhile(character => character == '#').Count();
-        return count is > 0 and <= 6 && line.Length > count && line[count] == ' ' ? count : 0;
-    }
-
-    private static bool IsTableStart(string[] lines, int index) => index + 1 < lines.Length &&
-        lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } headings &&
-        SplitCells(lines[index + 1]) is { Length: > 0 } separators &&
-        headings.Length == separators.Length && separators.All(cell => cell.Trim(':') is { Length: >= 3 } dashes && dashes.All(c => c == '-'));
-
-    private static string[] SplitCells(string source)
-    {
-        var cells = new List<string>();
-        var cell = new System.Text.StringBuilder();
-        var code = false;
-        var line = source.Trim();
-        for (var index = 0; index < line.Length; index++)
-        {
-            var character = line[index];
-            if (character == '\\' && index + 1 < line.Length && line[index + 1] == '|')
-                cell.Append(line[++index]);
-            else if (character == '|' && !code)
-            {
-                if (index != 0)
-                    cells.Add(cell.ToString().Trim());
-                cell.Clear();
-            }
-            else
-            {
-                if (character == '`')
-                    code = !code;
-                cell.Append(character);
-            }
-        }
-        if (line.Length > 0 && (line[^1] != '|' || cell.Length > 0))
-            cells.Add(cell.ToString().Trim());
-        return cells.ToArray();
-    }
-
-    private static (int Indent, int? Number, string Text)? ListMarker(string line)
-    {
-        var trimmed = line.TrimStart();
-        var indent = line.Length - trimmed.Length;
-        if (trimmed.Length < 3)
-            return null;
-        if ((trimmed[0] is '-' or '*' or '+') && trimmed[1] == ' ')
-            return (indent, null, trimmed[2..]);
-        var digits = trimmed.TakeWhile(char.IsAsciiDigit).Count();
-        return digits > 0 && trimmed.Length > digits + 1 && trimmed[digits] is '.' or ')' && trimmed[digits + 1] == ' '
-            && int.TryParse(trimmed.AsSpan(0, digits), out var number)
-            ? (indent, number, trimmed[(digits + 2)..]) : null;
-    }
 }

@@ -16,7 +16,7 @@ public sealed class FindTextBlock : SelectableTextBlock
     public static readonly StyledProperty<string?> FindQueryProperty =
         AvaloniaProperty.Register<FindTextBlock, string?>(nameof(FindQuery));
 
-    private int[]? _offsets;
+    private (int Offset, int Length)[]? _findSpans;
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
     private MenuItem? _copyMenuItem;
@@ -51,18 +51,18 @@ public sealed class FindTextBlock : SelectableTextBlock
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         if (change.Property == FindQueryProperty || change.Property == TextProperty)
-            _offsets = null;
+            _findSpans = null;
         base.OnPropertyChanged(change);
     }
 
-    internal int[] FindOffsets()
+    internal (int Offset, int Length)[] FindSpans()
     {
-        if (_offsets is not null) return _offsets;
+        if (_findSpans is not null) return _findSpans;
         var query = FindQuery?.Trim();
         if (string.IsNullOrEmpty(query)) return [];
         // An inline file/link control takes one replacement-character slot in the text layout.
         var text = Text ?? string.Concat(Inlines?.Select(inline => inline is Run run ? run.Text : "\uFFFC") ?? []);
-        return _offsets = ThreadFind.Occurrences(text, query).ToArray();
+        return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels).ToArray();
     }
 
     internal Rect BoundsForOffset(int offset) => TextLayout.HitTestTextPosition(offset);
@@ -73,7 +73,11 @@ public sealed class FindTextBlock : SelectableTextBlock
         return Math.Clamp(hit.TextPosition, 0, TextLength);
     }
 
-    internal void AddInlineLabel(int offset, string label) => (_inlineLabels ??= []).Add((offset, label));
+    internal void AddInlineLabel(int offset, string label)
+    {
+        (_inlineLabels ??= []).Add((offset, label));
+        _findSpans = null;
+    }
 
     internal string CopyText()
     {
@@ -249,8 +253,8 @@ public sealed class FindTextBlock : SelectableTextBlock
         if (query is { Length: > 0 } &&
             this.TryFindResource("WarningSurfaceBrush", out var resource) && resource is IBrush brush)
         {
-            foreach (var offset in FindOffsets())
-                foreach (var rect in TextLayout.HitTestTextRange(offset, query.Length))
+            foreach (var (offset, matchLength) in FindSpans())
+                foreach (var rect in TextLayout.HitTestTextRange(offset, matchLength))
                     context.FillRectangle(brush, new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height));
         }
         // Draw the selection behind the text with rounded corners while retaining Avalonia's text layout.
