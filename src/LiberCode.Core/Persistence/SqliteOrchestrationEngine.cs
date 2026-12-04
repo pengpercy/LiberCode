@@ -62,6 +62,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 payload_json TEXT NOT NULL
             );
 
+            CREATE INDEX IF NOT EXISTS idx_deliveries_by_status
+                ON thread_deliveries(json_extract(payload_json, '$.status'));
+            CREATE INDEX IF NOT EXISTS idx_deliveries_by_target
+                ON thread_deliveries(json_extract(payload_json, '$.threadId'));
+
             CREATE TABLE IF NOT EXISTS delegated_tasks (
                 task_id TEXT PRIMARY KEY,
                 parent_id TEXT NOT NULL,
@@ -461,6 +466,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var turnJson = JsonSerializer.Serialize(turn, LiberCodeJsonContext.Default.ChatTurnRecord);
             UpsertThreadInternal(conn, tx, updated, threadJson);
             AppendEventInternal(conn, tx, threadId, "turn.completed", turnJson);
+            SettleDeliveryWithTurn(conn, tx, threadId, execution);
             RebuildFtsInternal(conn, tx, updated);
             tx.Commit();
             return turn;

@@ -172,7 +172,6 @@ public sealed partial class MainWindowViewModel
         if (delegatedTask is not null)
             thread = BoundSubmittedPermissions(thread, delegatedTask.RuntimeCeiling ?? RuntimeMode.ApprovalRequired,
                 delegatedTask.InteractionCeiling ?? _engine.GetThread(delegatedTask.ParentThreadId)?.InteractionMode);
-        if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Starting);
         var prompt = submission.IsAgentWake ? "收到子智能体结果" : submission.Text;
         var history = _engine.GetThread(id)?.Turns ?? thread.Turns;
         var previousFresh = history.LastOrDefault(turn => turn.Execution is { Started: true, FreshContext: true });
@@ -465,16 +464,25 @@ public sealed partial class MainWindowViewModel
 
     private void TryRunNextQueuedPrompt(string threadId)
     {
-        if (!_archivedThreads.Contains(threadId) && !_liveRuns.ContainsKey(threadId) && !_simulatedRuns.ContainsKey(threadId) &&
-            _queues.TryGetValue(threadId, out var queue) && queue.FirstOrDefault() is { } prompt &&
-            Threads.FirstOrDefault(thread => thread.ThreadId == threadId) is { } nextThread)
+        if (_archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
+            !_queues.TryGetValue(threadId, out var queue) ||
+            Threads.FirstOrDefault(thread => thread.ThreadId == threadId) is not { } nextThread)
+            return;
+
+        while (queue.FirstOrDefault() is { } prompt)
         {
+            // A receipt is claimed before removing it from the visible queue and
+            // before any external work. Started or cancelled receipts are not replayed.
+            var canDispatch = prompt.Submission.ThreadDelivery is not { } delivery || _threadMailbox.TryStart(delivery.RunId);
             queue.RemoveAt(0);
             NotifyQueue();
+            if (!canDispatch) continue;
+
             if (IsStaticPreview)
                 _ = PlayPreviewTurnAsync(nextThread, prompt.Submission, prompt.Selection);
             else
                 _ = RunProviderTurnsAsync(nextThread, prompt.Submission, [prompt.Selection]);
+            return;
         }
     }
 

@@ -623,7 +623,7 @@ public sealed partial class MainWindowViewModel
     private void CancelQueuedPrompt(QueuedPrompt prompt)
     {
         if (prompt.Submission.ThreadDelivery is { } delivery)
-            _threadMailbox.SetStatus(delivery.RunId, ThreadStatus.Cancelled);
+            _threadMailbox.CancelIfQueued(delivery.RunId);
         QueuedPrompts.Remove(prompt);
         NotifyQueue();
     }

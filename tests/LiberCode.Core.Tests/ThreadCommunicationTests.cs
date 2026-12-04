@@ -3,6 +3,7 @@ using LiberCode.Contracts;
 using LiberCode.Core.Mcp;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -108,6 +109,134 @@ public sealed class ThreadCommunicationTests
         {
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task CompetingMailboxesAcceptAndClaimAReceiptOnlyOnce()
+    {
+        using var folder = new TestDirectory();
+        using var first = new SqliteOrchestrationEngine(folder.Database);
+        using var second = new SqliteOrchestrationEngine(folder.Database);
+        var source = first.CreateThread("p", "Project", "Source", _model);
+        var target = first.CreateThread("p", "Project", "Target", _model);
+        var one = new ThreadMailbox(first);
+        var two = new ThreadMailbox(second);
+        var delivery = CreateDelivery(source, target, "delivery:race", "Original", 1);
+        var duplicate = delivery with { Message = "Different content" };
+        using var accepting = new Barrier(2);
+        var accepts = await Task.WhenAll(
+            Task.Run(() => { accepting.SignalAndWait(); return (one.TryAccept(delivery, out var receipt), receipt); }),
+            Task.Run(() => { accepting.SignalAndWait(); return (two.TryAccept(duplicate, out var receipt), receipt); }));
+        Assert.Single(accepts, result => result.Item1);
+        Assert.Equal(accepts[0].receipt, accepts[1].receipt);
+
+        using var claiming = new Barrier(2);
+        var claims = await Task.WhenAll(
+            Task.Run(() => { claiming.SignalAndWait(); return one.TryStart(delivery.RunId); }),
+            Task.Run(() => { claiming.SignalAndWait(); return two.TryStart(delivery.RunId); }));
+        Assert.Single(claims, claimed => claimed);
+        two.CancelIfQueued(delivery.RunId);
+        Assert.Equal(ThreadStatus.Starting, one.Get(delivery.RunId)!.Status);
+        Assert.Empty(one.Queued());
+    }
+
+    [Fact]
+    public void InterruptedAndCancelledReceiptsAreNeverMadeRunnableAgain()
+    {
+        using var folder = new TestDirectory();
+        using var engine = new SqliteOrchestrationEngine(folder.Database);
+        var source = engine.CreateThread("p", "Project", "Source", _model);
+        var target = engine.CreateThread("p", "Project", "Target", _model);
+        var original = new ThreadMailbox(engine);
+        original.Accept(CreateDelivery(source, target, "delivery:claimed", "Claimed", 1));
+        original.Accept(CreateDelivery(source, target, "delivery:cancelled", "Cancelled", 2));
+        Assert.True(original.TryStart("delivery:claimed"));
+        original.CancelIfQueued("delivery:cancelled");
+
+        using var reopened = new SqliteOrchestrationEngine(folder.Database);
+        var recovered = new ThreadMailbox(reopened);
+        Assert.Empty(recovered.Queued());
+        Assert.Equal(ThreadStatus.Interrupted, recovered.Get("delivery:claimed")!.Status);
+        Assert.Equal(ThreadStatus.Cancelled, recovered.Get("delivery:cancelled")!.Status);
+        Assert.False(recovered.TryStart("delivery:claimed"));
+        Assert.False(recovered.TryStart("delivery:cancelled"));
+    }
+
+    [Fact]
+    public async Task FinishingATurnCommitsItsReceiptAndWakesWaiters()
+    {
+        using var folder = new TestDirectory();
+        using var engine = new SqliteOrchestrationEngine(folder.Database);
+        var source = engine.CreateThread("p", "Project", "Source", _model);
+        var target = engine.CreateThread("p", "Project", "Target", _model);
+        var mailbox = new ThreadMailbox(engine);
+        var delivery = CreateDelivery(source, target, "delivery:done", "Request", 1);
+        mailbox.Accept(delivery);
+        Assert.True(mailbox.TryStart(delivery.RunId));
+        var waiter = mailbox.WaitAsync(target.ThreadId, delivery.RunId, TimeSpan.FromSeconds(3), CancellationToken.None);
+
+        var saved = engine.AppendTurn(target.ThreadId, delivery.Message, "Reply", _model,
+            execution: new(_model, null, null, DeliveryRunId: delivery.RunId));
+        // The receipt is already committed without a later UI acknowledgment.
+        Assert.Equal(ThreadStatus.Completed, mailbox.Get(delivery.RunId)!.Status);
+        Assert.Equal(saved.TurnId, engine.GetThread(target.ThreadId)!.Turns.Single().TurnId);
+        mailbox.SetStatus(delivery.RunId, ThreadStatus.Completed);
+        var observed = await waiter;
+        Assert.False(observed.TimedOut);
+        Assert.Equal(ThreadStatus.Completed, observed.Delivery.Status);
+    }
+
+    [Fact]
+    public void ReceiptWriteFailureRollsBackTurnAndEvent()
+    {
+        using var folder = new TestDirectory();
+        using var engine = new SqliteOrchestrationEngine(folder.Database);
+        var source = engine.CreateThread("p", "Project", "Source", _model);
+        var target = engine.CreateThread("p", "Project", "Target", _model);
+        var mailbox = new ThreadMailbox(engine);
+        var delivery = CreateDelivery(source, target, "delivery:rollback", "Should not appear", 1);
+        mailbox.Accept(delivery);
+        Assert.True(mailbox.TryStart(delivery.RunId));
+
+        using (var conn = new SqliteConnection($"Data Source={folder.Database}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TRIGGER reject_receipt BEFORE UPDATE ON thread_deliveries BEGIN
+                    SELECT RAISE(ABORT, 'injected receipt failure');
+                END;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        Assert.Throws<SqliteException>(() => engine.AppendTurn(target.ThreadId, delivery.Message, "Reply", _model,
+            execution: new(_model, null, null, DeliveryRunId: delivery.RunId)));
+        Assert.Empty(engine.GetThread(target.ThreadId)!.Turns);
+        Assert.DoesNotContain(engine.GetEvents(target.ThreadId), row => row.EventType == "turn.completed");
+        Assert.Equal(ThreadStatus.Starting, mailbox.Get(delivery.RunId)!.Status);
+    }
+
+    [Fact]
+    public async Task RemovingAProjectWhileWaitingReturnsNotFoundInsteadOfADereferenceFailure()
+    {
+        using var folder = new TestDirectory();
+        using var engine = new SqliteOrchestrationEngine(folder.Database);
+        var source = engine.CreateThread("source", "Project", "Source", _model);
+        var target = engine.CreateThread("target", "Project", "Target", _model);
+        var mailbox = new ThreadMailbox(engine);
+        var delivery = CreateDelivery(source, target, "delivery:removed", "Request", 1);
+        mailbox.Accept(delivery);
+        var wait = mailbox.WaitAsync(target.ThreadId, delivery.RunId, TimeSpan.FromMilliseconds(100), CancellationToken.None);
+        engine.DeleteProject(target.ProjectId);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(async () => await wait);
+    }
+
+    private sealed class TestDirectory : IDisposable
+    {
+        private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("libercode-mailbox-");
+        public string Database => Path.Combine(_root.FullName, "test.db");
+        public void Dispose() => _root.Delete(recursive: true);
     }
 
     private ThreadDelivery CreateDelivery(ThreadRecord source, ThreadRecord target, string id, string text, long order) =>

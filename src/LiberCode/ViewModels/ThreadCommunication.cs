@@ -61,12 +61,7 @@ public sealed partial class MainWindowViewModel
             throw new InvalidOperationException("Inline steering is unavailable. Use auto, queue, or restart.");
         var runId = ThreadMailbox.RunIdFor(sender.ThreadId, request.ClientRequestId);
         if (_threadMailbox.Get(runId) is { } existing)
-        {
-            if (existing.ThreadId != request.ThreadId || existing.Message != request.Message ||
-                existing.FreshContext != request.FreshContext)
-                throw new InvalidOperationException("The client request ID already belongs to a different message.");
-            return existing;
-        }
+            return MatchThreadDeliveryRequest(existing, request);
 
         var target = Threads.FirstOrDefault(thread => thread.ThreadId == request.ThreadId);
         if (target is null || _archivedThreads.Contains(target.ThreadId))
@@ -95,7 +90,8 @@ public sealed partial class MainWindowViewModel
         var delivery = new ThreadDelivery(runId, messageId, sender.ThreadId, sender.Title, target.ThreadId, request.Message,
             selection, target.RuntimeMode, target.InteractionMode, request.FreshContext, dispatch, ThreadStatus.Queued,
             DateTime.UtcNow.Ticks, EnforceLimits: enforceLimits);
-        _threadMailbox.Accept(delivery);
+        if (!_threadMailbox.TryAccept(delivery, out var receipt))
+            return MatchThreadDeliveryRequest(receipt, request);
         EnqueueThreadDelivery(delivery, promote: restart);
         if (interrupted is not null)
         {
@@ -106,6 +102,14 @@ public sealed partial class MainWindowViewModel
         else if (!busy)
             TryRunNextQueuedPrompt(target.ThreadId);
         return _threadMailbox.Get(runId)!;
+    }
+
+    private static ThreadDelivery MatchThreadDeliveryRequest(ThreadDelivery receipt, ThreadSendRequest request)
+    {
+        if (receipt.ThreadId != request.ThreadId || receipt.Message != request.Message ||
+            receipt.FreshContext != request.FreshContext)
+            throw new InvalidOperationException("The client request ID already belongs to a different message.");
+        return receipt;
     }
 
     private void EnqueueThreadDelivery(ThreadDelivery delivery, bool promote)
@@ -129,7 +133,7 @@ public sealed partial class MainWindowViewModel
         foreach (var delivery in _threadMailbox.Queued())
         {
             if (_archivedThreads.Contains(delivery.ThreadId))
-                _threadMailbox.SetStatus(delivery.RunId, ThreadStatus.Cancelled);
+                _threadMailbox.CancelIfQueued(delivery.RunId);
             else
                 EnqueueThreadDelivery(delivery, promote: false);
         }
@@ -156,7 +160,7 @@ public sealed partial class MainWindowViewModel
     private void CancelThreadDeliveries(string threadId)
     {
         foreach (var delivery in _threadMailbox.Queued().Where(delivery => delivery.ThreadId == threadId))
-            _threadMailbox.SetStatus(delivery.RunId, ThreadStatus.Cancelled);
+            _threadMailbox.CancelIfQueued(delivery.RunId);
         if (_queues.TryGetValue(threadId, out var queue))
             foreach (var prompt in queue.Where(item => item.Submission.ThreadDelivery is not null).ToArray())
                 queue.Remove(prompt);

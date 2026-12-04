@@ -33,7 +33,7 @@
 | A09 | P1 | Plan、权限、审批与提问附件：`contracts/orchestrationV2.ts`、`pendingUserInput.ts` | 审批、计划和用户输入已有部分处理；不同 Provider 和提问附件尚未全验。 | 用能力矩阵展示交集且不放宽默认权限；测试拒绝、取消、重复回应、缺少 Provider 能力。 |
 | A10 | P2 | 键位、屏幕阅读器、全局 Command Palette：`web/keybindings.ts`、`server/keybindings.ts` | 常用快捷键已实现；全局冲突检查、读屏宣布和可配置规则仍待核对。 | 保留当前默认键位；可导入键位、冲突提示、覆盖焦点与辅助技术实测。 |
 | A11 | P2 | 提示链接、目标、推荐提示和线程标签：`composer.md`、`contracts/threadTags.ts` | 部分。LiberCode 已有新会话和回复，未确认等价高级入口。 | 先定义安全的本地导入与预览；无确认不发送或执行分享链接里的内容。 |
-| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 已有 SQLite 与事件/会话记录；事务边界、幂等、崩溃再投递等级待统一。 | 画事务与外部 I/O 边界；双击、重试、崩溃和升级测试；重启不复跑已丢失的进程动作。 |
+| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 部分。发送到其他会话的请求，在 SQLite 中按请求 ID 获取同一收据；出队先原子标记开始，避免重复派发。保存回复、事件和完成收据使用同一事务。旧记录恢复时优先采用已落盘的结果；已开始且结果未知的请求标记中断，不自动重发。 | 普通输入框队列仍只在内存；其文本、附件和编辑/重排的恢复，以及外部执行后的不确定结果提示仍待处理。不同进程共享工作区不作为支持场景。 |
 | B02 | P1 | Provider 结束与后台收尾区分：`ProjectionSettlement.test.ts`、架构文档 | 已有状态、工具时序和收尾；实际工作耗时与 checkpoint 延迟是否分离需核查。 | 增加独立里程碑；模拟延迟收尾时 UI 状态、计时与下一条队列不互相污染。 |
 | B03 | P1 | Provider checkpoint 与 portable handoff：`ContextHandoffService.ts` | 有 `ProviderHandoff` 与会话 checkpoint；跨驱动上下文预算、裁剪、恢复未证明等价。 | 实测 Codex 与 Claude 往返、旧 run id 失效及附件限制；保持用户当前审批边界。 |
 | B04 | P1 | Git 工作区 checkpoint / 回滚：`CheckpointCaptureService.ts`、`CheckpointRollbackService.ts` | 部分。已有 Provider checkpoint 和 Git 工作区，但不是同一个恢复机制。 | 增加隐藏 refs 与回滚前置校验；不支持上游会话回退时不能动用户文件；脏文件回归。 |

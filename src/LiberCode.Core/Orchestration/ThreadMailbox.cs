@@ -32,22 +32,20 @@ public sealed class ThreadMailbox
     public ThreadMailbox(IOrchestrationEngine engine)
     {
         _store = engine as SqliteOrchestrationEngine;
-        foreach (var saved in _store?.ReadThreadDeliveries() ?? [])
+        foreach (var saved in _store?.ReadActiveThreadDeliveries() ?? [])
         {
-            _messages.Add(saved.RunId, saved);
-            if (saved.Status == ThreadStatus.Queued)
-            {
-                if (engine.GetThread(saved.ThreadId) is null)
-                    SetStatus(saved.RunId, ThreadStatus.Cancelled);
-            }
-            else if (saved.IsActive)
-            {
-                // A crashed host may have sent the prompt already. Reconcile a saved reply and never replay in-flight work.
-                var execution = engine.GetThread(saved.ThreadId)?.Turns.LastOrDefault(turn => turn.Execution?.DeliveryRunId == saved.RunId)?.Execution;
-                SetStatus(saved.RunId, execution?.Status ?? ThreadStatus.Interrupted);
-            }
+            var target = engine.GetThread(saved.ThreadId);
+            var execution = target?.Turns.LastOrDefault(turn => turn.Execution?.DeliveryRunId == saved.RunId)?.Execution;
+            var status = execution is not null && IsTerminal(execution.Status) ? execution.Status :
+                saved.Status != ThreadStatus.Queued ? ThreadStatus.Interrupted :
+                target is null ? ThreadStatus.Cancelled : ThreadStatus.Queued;
+            if (status != saved.Status)
+                Mutate(saved.RunId, current => current?.Status == saved.Status ? current with { Status = status } : current);
         }
     }
+
+    internal static bool IsTerminal(ThreadStatus status) =>
+        status is ThreadStatus.Completed or ThreadStatus.Interrupted or ThreadStatus.Failed or ThreadStatus.Cancelled;
 
     public static string RunIdFor(string sender, string? requestId)
     {
@@ -58,28 +56,55 @@ public sealed class ThreadMailbox
 
     public ThreadDelivery? Get(string runId)
     {
-        lock (_gate) return _messages.GetValueOrDefault(runId);
+        lock (_gate) return Read(runId);
     }
 
     public IReadOnlyList<ThreadDelivery> Queued()
     {
         lock (_gate)
-            return _messages.Values.Where(row => row.Status == ThreadStatus.Queued).OrderBy(row => row.QueueOrder).ToArray();
+            return ReadAll().Where(row => row.Status == ThreadStatus.Queued).OrderBy(row => row.QueueOrder).ToArray();
     }
 
     public ThreadDelivery? Latest(string threadId)
     {
         lock (_gate)
-            return _messages.Values.LastOrDefault(row => row.ThreadId == threadId);
+            return _store is null ? _messages.Values.LastOrDefault(row => row.ThreadId == threadId)
+            : _store.ReadLatestThreadDelivery(threadId);
     }
 
     public void Accept(ThreadDelivery message)
     {
+        if (!TryAccept(message, out _))
+            throw new InvalidOperationException("The client request already has a delivery receipt.");
+    }
+
+    public bool TryAccept(ThreadDelivery message, out ThreadDelivery receipt)
+    {
         lock (_gate)
         {
-            if (_messages.ContainsKey(message.RunId))
-                throw new InvalidOperationException("The client request already has a delivery receipt.");
-            Save(message);
+            var accepted = false;
+            receipt = Mutate(message.RunId, current =>
+            {
+                if (current is not null) return current;
+                accepted = true;
+                return message;
+            })!;
+            return accepted;
+        }
+    }
+
+    public bool TryStart(string runId)
+    {
+        lock (_gate)
+        {
+            var claimed = false;
+            Mutate(runId, current =>
+            {
+                if (current is not { Status: ThreadStatus.Queued }) return current;
+                claimed = true;
+                return current with { Status = ThreadStatus.Starting };
+            });
+            return claimed;
         }
     }
 
@@ -87,20 +112,29 @@ public sealed class ThreadMailbox
     {
         lock (_gate)
         {
-            if (_messages.GetValueOrDefault(runId) is not { IsActive: true } current) return;
-            var updated = current with { Status = status };
-            if (updated != current) Save(updated);
+            Mutate(runId, current => current is { IsActive: true } ? current with { Status = status } : current);
+            // The SQLite turn and its terminal receipt are committed together;
+            // wake current waiters even when the receipt already has this status.
+            SignalChange();
         }
+    }
+
+    public void CancelIfQueued(string runId)
+    {
+        lock (_gate)
+            Mutate(runId, current => current is { Status: ThreadStatus.Queued }
+                ? current with { Status = ThreadStatus.Cancelled } : current);
     }
 
     public void Promote(string runId)
     {
         lock (_gate)
         {
-            if (_messages.GetValueOrDefault(runId) is not { Status: ThreadStatus.Queued } current) return;
-            var first = _messages.Values.Where(row => row.ThreadId == current.ThreadId && row.Status == ThreadStatus.Queued)
-                .Min(row => row.QueueOrder);
-            if (current.QueueOrder != first) Save(current with { QueueOrder = first - 1 });
+            if (Read(runId) is not { Status: ThreadStatus.Queued } selected) return;
+            var first = ReadAll().Where(row => row.ThreadId == selected.ThreadId && row.Status == ThreadStatus.Queued)
+                .Select(row => row.QueueOrder).DefaultIfEmpty(selected.QueueOrder).Min();
+            Mutate(runId, current => current is { Status: ThreadStatus.Queued } && current.QueueOrder > first
+                ? current with { QueueOrder = first - 1 } : current);
         }
     }
 
@@ -115,7 +149,7 @@ public sealed class ThreadMailbox
             ThreadDelivery delivery;
             lock (_gate)
             {
-                delivery = _messages.GetValueOrDefault(runId) is { } match && match.ThreadId == threadId
+                delivery = Read(runId) is { } match && match.ThreadId == threadId
                     ? match : throw new KeyNotFoundException("Run not found in this thread.");
                 if (!delivery.IsActive || delivery.Status == ThreadStatus.Waiting) return (delivery, false);
                 changed = _changed.Task;
@@ -123,16 +157,42 @@ public sealed class ThreadMailbox
             try { await changed.WaitAsync(deadline.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                var current = Get(runId)!;
+                var current = Get(runId);
+                if (current is null || current.ThreadId != threadId)
+                    throw new KeyNotFoundException("Run not found in this thread.");
                 return (current, current.IsActive && current.Status != ThreadStatus.Waiting);
             }
         }
     }
 
-    private void Save(ThreadDelivery message)
+    private ThreadDelivery? Read(string runId) => _store is null
+        ? _messages.GetValueOrDefault(runId) : _store.ReadThreadDelivery(runId);
+
+    private IEnumerable<ThreadDelivery> ReadAll() => _store is null ? _messages.Values : _store.ReadActiveThreadDeliveries();
+
+    private ThreadDelivery? Mutate(string runId, Func<ThreadDelivery?, ThreadDelivery?> change)
     {
-        _store?.WriteThreadDelivery(message);
-        _messages[message.RunId] = message;
+        // Most updates accompany a status transition; the same pulse also
+        // handles a terminal receipt committed by AppendTurn.
+        var changed = false;
+        ThreadDelivery? Apply(ThreadDelivery? current)
+        {
+            var result = change(current);
+            changed = result is not null && result != current;
+            return result;
+        }
+
+        var updated = _store is null ? Apply(_messages.GetValueOrDefault(runId)) : _store.MutateThreadDelivery(runId, Apply);
+        if (changed)
+        {
+            if (_store is null) _messages[runId] = updated!;
+            SignalChange();
+        }
+        return updated;
+    }
+
+    private void SignalChange()
+    {
         var previous = _changed;
         _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         previous.TrySetResult();
