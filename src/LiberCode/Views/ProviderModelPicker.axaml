@@ -75,7 +75,7 @@
                     <Border Grid.Row="1" Background="{DynamicResource BorderHairlineBrush}" />
                     <ScrollViewer x:Name="ModelScroll" Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasPickerModels}">
                       <StackPanel Spacing="2">
-                        <local:SelectionSlide x:Name="ModelSelectionSlide" HighlightBrush="{DynamicResource AccentSelectionBrush}">
+                        <local:SelectionSlide x:Name="ModelSelectionSlide" DurationMilliseconds="120" HighlightBrush="{DynamicResource AccentSelectionBrush}">
                             <ItemsControl x:Name="ModelRows" ItemsSource="{Binding PickerRows}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerListEntry">
                                     <Panel>

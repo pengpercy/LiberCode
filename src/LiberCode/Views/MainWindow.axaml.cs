@@ -25,6 +25,25 @@ public partial class MainWindow : Window
             card.HostFlyout = flyout;
     }
 
+    internal void ShowApplicationUpdateFromMenu()
+    {
+        if (_workspace is null || !IsVisible) return;
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+
+        // The native menu can open the same card even when there is no update badge.
+        // Wait for AppKit's menu tracking to finish before opening an Avalonia popup.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsVisible || _workspace is not { } workspace || AppUpdatePill.Flyout is not Flyout flyout) return;
+            if (!flyout.IsOpen)
+                flyout.ShowAt(AppUpdatePill.IsVisible ? AppUpdatePill : AppUpdateToolbarAnchor);
+            if (workspace.CheckForUpdateCommand.CanExecute(null))
+                workspace.CheckForUpdateCommand.Execute(null);
+        }, DispatcherPriority.Background);
+    }
+
     private SettingsWindow? _settingsWindow;
     private MainWindowViewModel? _workspace;
     private const double LeftMinimum = 208;
