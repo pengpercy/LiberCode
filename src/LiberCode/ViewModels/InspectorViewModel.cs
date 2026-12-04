@@ -297,7 +297,9 @@ public sealed partial class MainWindowViewModel
                     diffs.AddRange(change.Take(400 - diffs.Count)
                         .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Kind switch
                         {
-                            ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content,
+                            ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content +
+                                (line.PreviousMode is not null && line.CurrentMode is not null
+                                    ? " · " + UiText.T("文件模式已更改") + $" ({line.PreviousMode} → {line.CurrentMode})" : ""),
                             ParsedDiffLineKind.Binary => UiText.T("二进制文件（无文本差异）") +
                                 (line.PreviousPath is { } priorPath ? " · " + priorPath + " → " + line.Content :
                                     line.Content.Length == 0 ? "" : " · " + line.Content),

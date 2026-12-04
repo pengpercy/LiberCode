@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Diagnostics;
+using LiberCode.Core.Updates;
 using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
@@ -101,6 +102,13 @@ public sealed partial class SettingRowViewModel : ViewModelBase
             IsInformational = true,
             LocalDiagnosticLogDirectory = LocalDiagnosticLog.DefaultDirectory()
         };
+
+    internal static SettingRowViewModel DiagnosticDesktopVersion()
+    {
+        var row = Informational("正在运行的桌面版本", "");
+        row.SetInformationalHelp("版本 {0} · 此版本来自当前进程，不是下载包。", AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly));
+        return row;
+    }
 
     public string Heading => UiText.T(Name);
     private (string Format, object[] Arguments)? _informationalHelp;
@@ -843,8 +851,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var pages = source.SelectMany(group => group.Pages).ToDictionary(page => page.Name);
         pages.Add("Diagnostics", new SettingsPage("Diagnostics", "诊断",
             [
-                new("", [new("本地应用", "桌面进程和本地数据目录。", "LiberCode"), new("环境", "连接状态和提供方可用性。", "station")]),
-                new("", [SettingRowViewModel.DiagnosticLogLocation()])
+                new("", [SettingRowViewModel.DiagnosticDesktopVersion(), new("环境", "连接状态和提供方可用性。", "station")]),
+                new("", [SettingRowViewModel.DiagnosticLogLocation(),
+                    SettingRowViewModel.Informational("如何解读退出记录",
+                        "没有关闭记录不等于崩溃。请按时间和进程 ID 对照系统报告。")])
             ]));
         pages.Add("Open source licenses", new SettingsPage("Open source licenses", "开源许可证",
             [new("", [new("T3 Code", "上游参考源码和供应商图标。", "MIT"), new("Lucide", "界面控件图标。", "ISC / MIT")])]));

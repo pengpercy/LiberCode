@@ -437,7 +437,8 @@ public sealed partial class MainWindowViewModel
         {
             if (context is not null && ActiveThread is null && ProjectDraftId == context &&
                 ReferenceEquals(DraftProject, project) && project.Configuration.RemoteHost == ownerHost)
-                AttachmentFeedback = ex.Message;
+                AttachmentFeedback = ex is ComposerAttachmentPreparationException attachmentError
+                    ? AttachmentSnapshotFeedback(attachmentError.Status, forSend: true)! : ex.Message;
             return null;
         }
         finally

@@ -97,7 +97,8 @@ public sealed partial class MainWindowViewModel
             SetLiveThreadStatus(thread.ThreadId, tokenSource.IsCancellationRequested ? ThreadStatus.Interrupted : ThreadStatus.Failed);
             tokenSource.Dispose();
             if (ActiveThread?.ThreadId == thread.ThreadId && ex is not OperationCanceledException)
-                AttachmentFeedback = UiText.T("无法读取附件或图片。");
+                AttachmentFeedback = ex is ComposerAttachmentPreparationException attachmentError
+                    ? AttachmentSnapshotFeedback(attachmentError.Status, forSend: true)! : UiText.T("无法读取附件或图片。");
             return;
         }
         var turn = new ChatTurnRecord($"preview:{Guid.NewGuid():N}", submission.Text, "", selection.Driver.ToString(),
@@ -453,6 +454,11 @@ public sealed partial class MainWindowViewModel
             status = _delegations.FindByChild(id)?.State == DelegatedTaskState.Cancelled
                 ? ThreadStatus.Cancelled : ThreadStatus.Interrupted;
             model.StreamingText += "\n\n" + UiText.T("本轮已停止。");
+        }
+        catch (ComposerAttachmentPreparationException error)
+        {
+            status = ThreadStatus.Failed;
+            model.StreamingText += "\n\n" + AttachmentSnapshotFeedback(error.Status, forSend: true);
         }
         catch (Exception ex)
         {

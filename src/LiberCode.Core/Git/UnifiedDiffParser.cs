@@ -126,7 +126,11 @@ public static class UnifiedDiffParser
         void AppendRename()
         {
             if (renameFrom is null || renameTo is null || result.Count >= maxLines) return;
-            result.Add(new("", "", renameTo, ParsedDiffLineKind.Rename, renameFrom));
+            // A byte-identical rename may also change the executable bit.
+            // Keep both metadata facts in one row without inventing a hunk.
+            var modeChanged = previousMode is not null && currentMode is not null && previousMode != currentMode;
+            result.Add(new("", "", renameTo, ParsedDiffLineKind.Rename, renameFrom,
+                modeChanged ? previousMode : null, modeChanged ? currentMode : null));
             renameFrom = renameTo = null;
         }
 

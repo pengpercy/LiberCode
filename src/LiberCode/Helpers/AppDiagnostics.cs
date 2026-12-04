@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using LiberCode.Core.Diagnostics;
+using LiberCode.Core.Updates;
 
 namespace LiberCode.Helpers;
 
@@ -15,8 +16,7 @@ internal static class AppDiagnostics
         GitChildDiagnostics.Observed -= RecordGitChild;
         GitChildDiagnostics.Observed += RecordGitChild;
         Event("process.start");
-        if (typeof(App).Assembly.GetName().Version is { } version)
-            Event("app.version-" + version);
+        Event("app.version-" + AppVersionProvider.GetCurrentVersion(typeof(App).Assembly));
         Event("process.arch-" + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Event("process.unhandled", args.ExceptionObject as Exception, args.IsTerminating ? 1 : 0);
