@@ -29,14 +29,13 @@ public partial class ProviderModelPicker : UserControl
         ResetHighlight(preferCurrent: true);
     }, DispatcherPriority.Loaded);
 
-    internal bool IsSearchComposing => ModelSearchField.GetVisualDescendants().OfType<TextPresenter>()
+    internal bool IsSearchComposing => ModelSearchField.IsFocused && ModelSearchField.GetVisualDescendants().OfType<TextPresenter>()
         .Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText));
 
     internal void FocusEffort() => Dispatcher.UIThread.Post(() =>
     {
         if (DataContext is not MainWindowViewModel { IsModelPickerOpen: true }) return;
-        var rows = EffortRows.GetVisualDescendants().OfType<Button>()
-            .Where(button => button.IsEffectivelyVisible && button.IsEnabled).ToArray();
+        var rows = EffortButtons();
         var row = rows.FirstOrDefault(button => button.DataContext is PickerEffort { IsSelected: true }) ?? rows.FirstOrDefault();
         if (row is not null)
         {
@@ -78,6 +77,7 @@ public partial class ProviderModelPicker : UserControl
             owner.Deactivated -= HandleOwnerDeactivated;
             _owner = null;
         }
+        _highlighted = null;
         ClosePermissions();
         base.OnDetachedFromVisualTree(e);
     }
@@ -114,8 +114,46 @@ public partial class ProviderModelPicker : UserControl
     private void RestorePermission(object? sender, PointerEventArgs args)
     {
         if (DataContext is MainWindowViewModel workspace)
-            workspace.PreviewRuntimeMode(null);
+            workspace.PreviewRuntimeMode(OptionButtons<RadioButton>(PermissionsPanel).FirstOrDefault(button => button.IsFocused)?.Tag as string);
     }
+
+    private void PreviewFocusedPermission(object? sender, FocusChangedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace && sender is RadioButton { Tag: string mode })
+            workspace.PreviewRuntimeMode(mode);
+    }
+
+    private void RestoreFocusedPermission(object? sender, FocusChangedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace) workspace.PreviewRuntimeMode(null);
+    }
+
+    private void TogglePermissions(object? sender, RoutedEventArgs args) => OpenPermissions(toggle: true);
+
+    internal void OpenPermissions(bool toggle = false)
+    {
+        if (DataContext is not MainWindowViewModel workspace) return;
+        workspace.IsPermissionsPopoverOpen = !toggle || !workspace.IsPermissionsPopoverOpen;
+        if (workspace.IsPermissionsPopoverOpen)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (workspace.IsPermissionsPopoverOpen)
+                    OptionButtons<RadioButton>(PermissionsPanel).FirstOrDefault(item => item.IsChecked == true)?.Focus();
+            }, DispatcherPriority.Loaded);
+    }
+
+    private void PermissionPicked(object? sender, RoutedEventArgs args) => Dispatcher.UIThread.Post(() =>
+    {
+        ClosePermissions();
+        PermissionsTrigger.Focus();
+    });
+
+    private void EffortPicked(object? sender, RoutedEventArgs args) => FocusEffort();
+
+    private static T[] OptionButtons<T>(Visual root) where T : Button => root.GetVisualDescendants().OfType<T>()
+        .Where(button => button.IsEffectivelyVisible && button.IsEffectivelyEnabled).ToArray();
+
+    private Button[] EffortButtons() => OptionButtons<Button>(EffortRows);
 
     private void OpenProviders(object? sender, RoutedEventArgs args)
         => ShowProviderSettings(null);
@@ -197,14 +235,15 @@ public partial class ProviderModelPicker : UserControl
     private void HandlePickerKey(object? sender, KeyEventArgs args)
     {
         if (args.Handled || DataContext is not MainWindowViewModel workspace || IsSearchComposing) return;
-        if (args.Key == Key.Escape && workspace.IsPermissionsPopoverOpen)
+        if (workspace.IsPermissionsPopoverOpen && args.KeyModifiers == KeyModifiers.None &&
+            args.Key is Key.Escape or Key.Tab)
         {
             args.Handled = true;
-            PermissionsTrigger.Focus();
             ClosePermissions();
+            PermissionsTrigger.Focus();
             return;
         }
-        if (args.Key == Key.Escape)
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
         {
             args.Handled = true;
             workspace.IsModelPickerOpen = false;
@@ -224,6 +263,7 @@ public partial class ProviderModelPicker : UserControl
         {
             if (args.Key == Key.M) workspace.IsModelPickerOpen = false;
             else if (args.Key == Key.E) FocusEffort();
+            else if (args.Key == Key.A) OpenPermissions();
             else if (args.Key is Key.Up or Key.Down)
             {
                 var providers = workspace.PickerProviders;
@@ -239,16 +279,25 @@ public partial class ProviderModelPicker : UserControl
         }
 
         var focused = args.Source as Visual;
-        if (focused is not null && ProviderRail.IsVisualAncestorOf(focused) && args.Key == Key.Right && modifiers == KeyModifiers.None)
+        if (focused is not null && ProviderRail.IsVisualAncestorOf(focused) && modifiers == KeyModifiers.None)
         {
-            FocusSearch();
+            if (args.Key == Key.Right) FocusSearch();
+            else if (args.Key is Key.Up or Key.Down)
+                MoveFocus(OptionButtons<Button>(ProviderRail).Where(button => button.DataContext is PickerProvider).ToArray(), args.Key == Key.Down);
+            else return;
             args.Handled = true;
             return;
         }
-        if (focused is not null && EffortRows.IsVisualAncestorOf(focused) && args.Key == Key.Left && modifiers == KeyModifiers.None)
+        if (focused is not null && PermissionsPanel.IsVisualAncestorOf(focused) && modifiers == KeyModifiers.None &&
+            args.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
-            FocusSearch();
+            MoveFocus(OptionButtons<RadioButton>(PermissionsPanel), args.Key is Key.Right or Key.Down);
             args.Handled = true;
+            return;
+        }
+        if (focused is not null && EffortRows.IsVisualAncestorOf(focused))
+        {
+            if (HandleEffortKey(args)) args.Handled = true;
             return;
         }
         if (!ModelSearchField.IsFocused) return;
@@ -288,5 +337,33 @@ public partial class ProviderModelPicker : UserControl
         }
         else return;
         args.Handled = true;
+    }
+
+    private bool HandleEffortKey(KeyEventArgs args)
+    {
+        if (args.KeyModifiers == KeyModifiers.None)
+        {
+            if (args.Key == Key.Left) { FocusSearch(); return true; }
+            if (args.Key is Key.Up or Key.Down) { MoveFocus(EffortButtons(), args.Key == Key.Down); return true; }
+        }
+        if (args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) || args.Key < Key.A || args.Key > Key.Z) return false;
+        var rows = EffortButtons();
+        var start = Array.FindIndex(rows, row => row.IsFocused) + 1;
+        var match = rows.Skip(start).Concat(rows.Take(start)).FirstOrDefault(row => row.DataContext is PickerEffort level &&
+            (level.DisplayLabel.StartsWith(args.Key.ToString(), StringComparison.OrdinalIgnoreCase) ||
+             level.Value.StartsWith(args.Key.ToString(), StringComparison.OrdinalIgnoreCase)));
+        if (match is null) return false;
+        match.Focus();
+        match.BringIntoView();
+        return true;
+    }
+
+    private static void MoveFocus(Button[] rows, bool forward)
+    {
+        if (rows.Length == 0) return;
+        var index = Array.FindIndex(rows, row => row.IsFocused);
+        var target = rows[Math.Clamp(index + (forward ? 1 : -1), 0, rows.Length - 1)];
+        target.Focus();
+        target.BringIntoView();
     }
 }

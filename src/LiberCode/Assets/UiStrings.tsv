@@ -477,6 +477,16 @@ agent-device 路径	agent-device path
 会话限额 · 2 小时 14 分钟后重置	Session limit · Resets in 2h 14m
 每周限额 · 周四重置	Weekly limit · Resets Thursday
 推理强度	Thinking level
+思考开关	Thinking
+无推理强度选项	No effort levels
+正在读取模型选项…	Loading model options…
+低	Low
+中	Medium
+高	High
+极高	Extra High
+最高	Max
+显示更多	Show more
+显示更少	Show less
 多模型	Multiple models
 配置的实例	Configured instances
 添加实例	Add instance

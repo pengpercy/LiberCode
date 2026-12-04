@@ -509,16 +509,15 @@ public partial class MainWindow : Window
         if (workspace.IsAddProjectOpen)
             return;
 
-        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (workspace.IsModelPickerOpen && ChatComposer.IsModelSearchComposing) return;
-        if (args.KeyModifiers == (modifier | KeyModifiers.Shift) && args.Key is Key.M or Key.E && !workspace.IsOverlayOpen &&
-            (args.Source is not Visual source || !Terminal.IsVisualAncestorOf(source)))
+        if (!workspace.IsOverlayOpen && (args.Source is not Visual source || !Terminal.IsVisualAncestorOf(source)) &&
+            ChatComposer.TryHandleModelPickerShortcut(args))
         {
-            if (args.Key == Key.M) workspace.ToggleModelPickerCommand.Execute(null);
-            else ChatComposer.FocusModelEffort();
             args.Handled = true;
             return;
         }
+        if (workspace.IsModelPickerOpen) return;
+
+        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier)
         {
             switch (args.Key)

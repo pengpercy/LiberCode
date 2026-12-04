@@ -88,6 +88,37 @@ public sealed class ProviderApprovalTests : IDisposable
     }
 
     [Fact]
+    public async Task AcpAppliesAdvertisedReasoningAndSpeedBeforeSendingThePrompt()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var launch = await FakeProviderAsync("""
+            #!/bin/sh
+            IFS= read -r init || exit 2
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+            IFS= read -r begin || exit 3
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"own-session","configOptions":[{"id":"custom-thought","category":"thought_level","type":"select","currentValue":"low","options":[{"value":"high"}]},{"id":"custom-speed","category":"speed","type":"select","currentValue":"normal","options":[{"value":"priority"}]}]}}'
+            IFS= read -r effort || exit 4
+            printf '%s\n' "$effort" > effort
+            printf '%s\n' '{"jsonrpc":"2.0","id":6,"result":{}}'
+            IFS= read -r speed || exit 5
+            printf '%s\n' "$speed" > speed
+            printf '%s\n' '{"jsonrpc":"2.0","id":7,"result":{}}'
+            IFS= read -r prompt || exit 6
+            printf '%s\n' "$prompt" > prompt
+            printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
+            """);
+        var request = Request(ProviderDriverKind.AcpRegistry, launch, RuntimeMode.Auto);
+        request = request with { Selection = request.Selection with { Effort = "high", ServiceTier = "priority" } };
+
+        var events = await CollectAsync(new AcpClientDriver(ProviderDriverKind.AcpRegistry), request, ProviderApprovalDecision.Deny);
+
+        Assert.Contains("\"configId\":\"custom-thought\",\"value\":\"high\"", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "effort")));
+        Assert.Contains("\"configId\":\"custom-speed\",\"value\":\"priority\"", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "speed")));
+        Assert.Contains("\"method\":\"session/prompt\"", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "prompt")));
+        Assert.Contains(events, item => item.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Fact]
     public async Task ApprovalExpiresWithoutAChoiceAndCannotBeReused()
     {
         var requests = new ProviderApprovals(CancellationToken.None, TimeSpan.Zero);

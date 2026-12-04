@@ -148,7 +148,7 @@ public sealed partial class MainWindowViewModel
             ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == selection.InstanceId) is { } provider &&
             HasUsablePickerModels(provider) && FindPickerModel(provider, selection.ModelId) is { } model)
         {
-            SetModel(provider, model, selection.Effort, selection.ServiceTier, restoreTier: true);
+            SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true);
         }
         else if (CurrentProject is { IsRemote: true } project && SelectedProvider?.Configuration?.RemoteHost != project.Configuration.RemoteHost)
         {

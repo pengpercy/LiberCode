@@ -14,12 +14,13 @@ public sealed record PickerProvider(ProviderInstanceInfo? Provider, string Label
 {
     public bool IsFavorites => Provider is null;
 }
-public sealed record PickerSpeed(string Label, bool IsSelected, string? Tier = null)
+public sealed record PickerSpeed(ModelServiceTier Tier, bool IsSelected)
 {
+    public string Label => Tier.Label;
     public bool IsStandard => Label == "Standard";
     public bool IsFast => Label == "Fast";
     public bool IsUltra => Label == "Ultrafast";
-    public string Description => UiText.T(Label switch
+    public string Description => Tier.Description.Length > 0 ? Tier.Description : UiText.T(Label switch
     {
         "Fast" => "响应更快，费用更高",
         "Ultrafast" => "响应最快，费用更高",
@@ -31,6 +32,10 @@ public sealed record PickerModel(ProviderInstanceInfo Provider, ModelDescriptor 
 {
     public string FavoriteIcon => IsFavorite ? "FavoriteIcon" : "StarIcon";
     public bool IsUnavailable => !IsSelectable;
+    public string Tooltip => $"{Model.Label}\n{Provider.DisplayName} · {Model.Id}";
+    public bool ShowProviderBadge { get; init; }
+    public string ProviderBadge => string.Concat(Provider.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => char.ToUpperInvariant(word[0])));
 }
 
 public sealed record PickerListEntry(PickerModel? Model, string Key, string Label = "", bool Expanded = false)
@@ -40,10 +45,19 @@ public sealed record PickerListEntry(PickerModel? Model, string Key, string Labe
     public static string ModelKey(PickerModel model) => $"model:{model.Provider.InstanceId.Length}:{model.Provider.InstanceId}{model.Model.Id}";
 }
 
-public sealed record PickerEffort(string Label, bool IsSelected, bool IsDefault = false)
+public sealed record PickerEffort(string Value, bool IsSelected, string? ProviderLabel = null, string? Description = null, bool IsDefault = false)
 {
-    public bool ShowDefault => IsDefault && Label != "default";
-    public string DisplayLabel => UiText.T(Label == "default" ? "默认" : Label.Length == 0 ? "" : char.ToUpperInvariant(Label[0]) + Label[1..]);
+    public bool ShowDefault => IsDefault && Value != "default" && Value.Length > 0;
+    public string DisplayLabel => ProviderLabel ?? UiText.T(Value switch
+    {
+        "" or "default" => "默认",
+        "xhigh" => "极高",
+        "max" => "最高",
+        "high" => "高",
+        "medium" => "中",
+        "low" => "低",
+        _ => Value.Length == 0 ? "" : char.ToUpperInvariant(Value[0]) + Value[1..]
+    });
 }
 public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSubmission Submission)
 {
@@ -63,6 +77,8 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<string, ObservableCollection<QueuedPrompt>> _queues = [];
     private readonly List<PickerModel> _parallelModels = [];
     private readonly HashSet<ModelFavorite> _favorites;
+    private readonly Dictionary<(ProviderInstanceInfo Provider, string Model, string Directory), ModelDescriptor> _pickerModelOptions = [];
+    private CancellationTokenSource? _modelOptionsRequest;
     private readonly Dictionary<string, string> _drafts = [];
     private readonly Dictionary<string, ComposerAttachment[]> _draftAttachments = [];
     private int _composerImports;
@@ -82,7 +98,8 @@ public sealed partial class MainWindowViewModel
     private const string UnavailablePickerDraftFeedback = "当前模型暂不可用，草稿未发送。";
     public ObservableCollection<PickerSpeed> PickerSpeeds { get; } = [];
     private readonly Dictionary<(string Thread, string Provider, string Model), string?> _speedBySelection = [];
-    private string? _selectedServiceTier;
+    private (string Thread, string Provider, string Model) SpeedKey =>
+        (ActiveThread?.ThreadId ?? "", SelectedProvider?.InstanceId ?? "", SelectedModel?.Id ?? "");
     public bool HasPickerSpeeds => PickerSpeeds.Count > 0;
     public ObservableCollection<ComposerAttachment> Attachments { get; } = [];
 
@@ -109,7 +126,7 @@ public sealed partial class MainWindowViewModel
     private ProviderInstanceInfo? _selectedProvider;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel), nameof(HasEffortLevels), nameof(HasNoPickerEffort), nameof(PickerEffortModelLabel))]
+    [NotifyPropertyChangedFor(nameof(ActiveModelTriggerLabel), nameof(HasEffortLevels), nameof(HasNoPickerEffort), nameof(PickerEffortModelLabel), nameof(PickerEffortHeading))]
     private ModelDescriptor? _selectedModel;
 
     [ObservableProperty]
@@ -117,7 +134,7 @@ public sealed partial class MainWindowViewModel
     private string _selectedEffort = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveRuntimeModeLabel), nameof(PermissionPreviewLabel), nameof(PermissionDescription),
+    [NotifyPropertyChangedFor(nameof(ActiveRuntimeModeLabel), nameof(ActiveRuntimeModeIcon), nameof(PermissionPreviewLabel), nameof(PermissionDescription),
         nameof(IsApprovalMode), nameof(IsAutoAcceptMode), nameof(IsAutoMode), nameof(IsFullAccessMode))]
     private RuntimeMode _activeRuntimeMode = RuntimeMode.Auto;
 
@@ -143,13 +160,26 @@ public sealed partial class MainWindowViewModel
     public bool IsFastSpeed => ResponseSpeed == "Fast";
     public bool IsUltrafastSpeed => ResponseSpeed == "Ultrafast";
 
-    private (string Thread, string Provider, string Model) SpeedKey => (ActiveThread?.ThreadId ?? "", SelectedProvider?.InstanceId ?? "", SelectedModel?.Id ?? "");
+    private string? _selectedServiceTier;
+    private bool? _selectedThinking;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUltracodeEnabled))]
+    private bool? _selectedUltracode;
+    public bool IsUltracodeEnabled => SelectedUltracode == true;
 
     [ObservableProperty]
     private bool _isMultiModel;
 
     [ObservableProperty]
     private bool _hasPickerModels;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PickerEffortEmptyMessage))]
+    private bool _isLoadingPickerModelOptions;
+    public string PickerEffortEmptyMessage => UiText.T(_unavailablePickerModel is not null
+        ? "当前模型暂不可用，恢复连接后可以调整推理强度。"
+        : IsLoadingPickerModelOptions ? "正在读取模型选项…" : "无推理强度选项");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPickerProviders))]
@@ -177,19 +207,29 @@ public sealed partial class MainWindowViewModel
         ? $"{unavailable.Model.Label} · {UiText.T("不可用")}"
         : SelectedModel is not { } model ? UiText.T("选择模型")
         : Settings.ShowEffort && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
-    public bool HasEffortLevels => SelectedModel?.EffortLevels.Count > 0;
+    public bool HasEffortLevels => SelectedModel is { EffortLevels.Count: > 0 } or { SupportsThinkingToggle: true };
     public bool HasNoPickerEffort => !HasEffortLevels;
     public string PickerEffortModelLabel => SelectedModel?.Label ?? _unavailablePickerModel?.Model.Label ?? "";
-    public string PickerNoEffortMessage => UiText.T(_unavailablePickerModel is null
-        ? "当前模型没有可调的推理强度" : "当前模型暂不可用，恢复连接后可以调整推理强度。");
+    public string PickerEffortHeading => UiText.T(SelectedModel is { EffortLevels.Count: 0, SupportsThinkingToggle: true }
+        ? "思考开关" : "推理强度");
     internal event Action<bool>? PickerModelCommitted;
     public string ActiveRuntimeModeLabel => UiText.T(ModeLabel(ActiveRuntimeMode));
+    public string ActiveRuntimeModeIcon => ActiveRuntimeMode switch
+    {
+        RuntimeMode.ApprovalRequired => "LockIcon",
+        RuntimeMode.AutoAcceptEdits => "PenIcon",
+        RuntimeMode.FullAccess => "ShieldOffIcon",
+        _ => "ShieldIcon"
+    };
     public string PermissionPreviewLabel => UiText.T(ModeLabel(HoveredRuntimeMode ?? ActiveRuntimeMode));
     public string PermissionDescription => DescribeRuntimeMode(HoveredRuntimeMode ?? ActiveRuntimeMode);
     public bool IsApprovalMode => ActiveRuntimeMode == RuntimeMode.ApprovalRequired;
     public bool IsAutoAcceptMode => ActiveRuntimeMode == RuntimeMode.AutoAcceptEdits;
     public bool IsAutoMode => ActiveRuntimeMode == RuntimeMode.Auto;
     public bool IsFullAccessMode => ActiveRuntimeMode == RuntimeMode.FullAccess;
+    public bool CanSelectApprovalMode => SelectedProvider?.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode or ProviderDriverKind.Cursor);
+    public bool CanSelectAutoMode => SelectedProvider is not { Driver: ProviderDriverKind.Cursor } provider ||
+        provider.Configuration is { LoginMethod: "sdk", RemoteHost.Length: 0 };
     public bool HasQueuedPrompts => QueuedPrompts.Count != 0;
 
     private static string ModeLabel(RuntimeMode mode) => mode switch
@@ -260,8 +300,12 @@ public sealed partial class MainWindowViewModel
 
     private void ApplyConfiguredProviders()
     {
+        _pickerModelOptions.Clear();
         if (ActiveThread is { } thread && !string.IsNullOrEmpty(thread.Selection.InstanceId))
             SyncThreadSelection(thread);
+        else if (CurrentSelection() is { } selection && SessionProviders.FirstOrDefault(provider => provider.InstanceId == selection.InstanceId && HasUsablePickerModels(provider)) is { } provider &&
+                 FindPickerModel(provider, selection.ModelId) is { } updated)
+            SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode);
         else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
             SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
         else
@@ -271,17 +315,28 @@ public sealed partial class MainWindowViewModel
             RefreshPicker();
         }
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+        if (SelectedProvider is { } selectedProvider && SelectedModel is { } selectedModel)
+            RequestPickerModelOptions(selectedProvider, selectedModel);
     }
 
-    private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null, bool restoreTier = false)
+    private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null,
+        bool? thinking = null, bool? ultracode = null, bool restoreTier = false)
     {
         if (_unavailablePickerModel is not null && AttachmentFeedback == UiText.T(UnavailablePickerDraftFeedback))
             AttachmentFeedback = "";
         _unavailablePickerModel = null;
+        _modelOptionsRequest?.Cancel();
+        IsLoadingPickerModelOptions = false;
+        model = _pickerModelOptions.GetValueOrDefault((provider, model.Id, ComposerDirectory(ActiveThread))) ?? model;
         SelectedProvider = provider;
         SelectedModel = model;
-        _selectedServiceTier = restoreTier ? serviceTier : _speedBySelection.GetValueOrDefault(SpeedKey);
-        SelectedEffort = model.EffortLevels.Contains(effort) ? effort : model.DefaultEffort;
+        var candidateTier = restoreTier ? serviceTier : serviceTier ?? _speedBySelection.GetValueOrDefault(SpeedKey);
+        _selectedServiceTier = model.ServiceTiers?.Any(tier => tier.Id == candidateTier) == true ||
+            (model.Driver == ProviderDriverKind.Codex && candidateTier == "default") ? candidateTier : null;
+        ResponseSpeed = model.ServiceTiers?.FirstOrDefault(tier => tier.Id == (_selectedServiceTier ?? model.DefaultServiceTier))?.Label ?? "Standard";
+        _selectedThinking = model.SupportsThinkingToggle ? thinking : null;
+        SelectedUltracode = model.SupportsUltracode ? ultracode : null;
+        SelectedEffort = model.EffortLevels.FirstOrDefault(level => level.Equals(effort, StringComparison.OrdinalIgnoreCase)) ?? model.DefaultEffort;
         RefreshPicker();
     }
 
@@ -294,6 +349,8 @@ public sealed partial class MainWindowViewModel
         model ??= SelectedProvider?.InstanceId == selection.InstanceId && SelectedModel is { } selected &&
             (selected.Id == selection.ModelId || selected.Aliases?.Contains(selection.ModelId, StringComparer.Ordinal) == true)
             ? selected : prior?.Provider.InstanceId == selection.InstanceId && prior.Model.Id == selection.ModelId ? prior.Model : null;
+        _modelOptionsRequest?.Cancel();
+        IsLoadingPickerModelOptions = false;
         // A retained row displays identity only. It never becomes CurrentSelection
         // and never advertises selectable efforts or speed.
         var placeholder = new ModelDescriptor(selection.ModelId, model?.Label ?? selection.ModelId,
@@ -304,6 +361,8 @@ public sealed partial class MainWindowViewModel
         SelectedModel = null;
         SelectedEffort = "";
         _selectedServiceTier = null;
+        _selectedThinking = null;
+        SelectedUltracode = null;
         RefreshPicker();
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
         OnPropertyChanged(nameof(PickerEffortModelLabel));
@@ -322,6 +381,8 @@ public sealed partial class MainWindowViewModel
                 providers.Any(provider => HasUsablePickerModels(provider) &&
                     provider.Models.Any(model => IsFavorite(provider, model))) ? "" : active?.InstanceId);
             RefreshPicker();
+            if (SelectedProvider is { } selectedProvider && SelectedModel is { } selectedModel)
+                RequestPickerModelOptions(selectedProvider, selectedModel);
             if (!IsStaticPreview && Providers.Count > 0)
             {
                 // Let the popup lay out and start animating before probing incomplete provider catalogs.
@@ -334,6 +395,8 @@ public sealed partial class MainWindowViewModel
         }
         else
         {
+            _modelOptionsRequest?.Cancel();
+            IsLoadingPickerModelOptions = false;
             IsPermissionsPopoverOpen = false;
             var wasBrowsing = _pickerProviderId is not null;
             _pickerProviderId = null;
@@ -430,7 +493,10 @@ public sealed partial class MainWindowViewModel
             var selected = IsMultiModel ? _parallelModels.Any(item => item.Provider.InstanceId == provider.InstanceId && item.Model.Id == model.Id)
                 : SelectedProvider?.InstanceId == provider.InstanceId && SelectedModel?.Id == model.Id;
             var row = new PickerModel(provider, model, PickerModels.Count < 9 ? $"{ShortcutModifier}{PickerModels.Count + 1}" : "",
-                selected, IsFavorite(provider, model));
+                selected, IsFavorite(provider, model))
+            {
+                ShowProviderBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1
+            };
             PickerModels.Add(row);
             PickerRows.Add(new(row, PickerListEntry.ModelKey(row)));
         }
@@ -449,15 +515,26 @@ public sealed partial class MainWindowViewModel
             : Providers.Count == 0 ? UiText.T("尚未添加智能体提供方") : UiText.T("暂无收藏模型");
         OnPropertyChanged(nameof(CanOpenPickerProviderSetup));
         OnPropertyChanged(nameof(ShowPickerSetupWithModels));
-        OnPropertyChanged(nameof(PickerNoEffortMessage));
+        OnPropertyChanged(nameof(PickerEffortEmptyMessage));
         OnPropertyChanged(nameof(PickerEffortModelLabel));
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
 
         PickerEfforts.Clear();
-        if (SelectedModel is not null)
+        if (SelectedModel is { EffortLevels.Count: > 0 } selectedModel)
         {
-            foreach (var effort in SelectedModel.EffortLevels.Where(effort => !string.IsNullOrWhiteSpace(effort)).Distinct(StringComparer.Ordinal))
-                PickerEfforts.Add(new PickerEffort(effort, effort == SelectedEffort, effort == SelectedModel.DefaultEffort));
+            foreach (var effort in selectedModel.EffortLevels.Where(effort => !string.IsNullOrWhiteSpace(effort)).Distinct(StringComparer.Ordinal))
+            {
+                var option = selectedModel.EffortOptions?.FirstOrDefault(option => option.Id == effort);
+                PickerEfforts.Add(new PickerEffort(effort, effort == SelectedEffort,
+                    option?.Label is { Length: > 0 } label ? label : null,
+                    option?.Description is { Length: > 0 } detail ? detail : null,
+                    effort == selectedModel.DefaultEffort));
+            }
+        }
+        else if (SelectedModel?.SupportsThinkingToggle == true)
+        {
+            PickerEfforts.Add(new PickerEffort("on", _selectedThinking != false, UiText.T("启用")));
+            PickerEfforts.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
         }
         RefreshPickerSpeeds();
     }
@@ -491,22 +568,14 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPickerSpeeds()
     {
-        IReadOnlyList<string> tiers = SelectedModel is { Driver: ProviderDriverKind.Codex } model
-            ? model.ServiceTiers is { Count: > 0 } ? model.ServiceTiers : model.SupportsFastMode ? ["fast"] : []
-            : [];
-        if (_selectedServiceTier is not null && !tiers.Contains(_selectedServiceTier)) _selectedServiceTier = null;
         PickerSpeeds.Clear();
-        if (tiers.Count > 0)
+        if (SelectedModel?.ServiceTiers is { Count: > 0 } tiers)
         {
-            PickerSpeeds.Add(new("Standard", _selectedServiceTier is null));
-            foreach (var tier in tiers)
-                PickerSpeeds.Add(new(tier switch
-                {
-                    "priority" or "fast" => "Fast",
-                    "ultrafast" => "Ultrafast",
-                    "flex" => "Flex",
-                    _ => tier
-                }, tier == _selectedServiceTier, tier));
+            var defaultId = SelectedModel.DefaultServiceTier ?? "default";
+            var choices = SelectedModel.Driver == ProviderDriverKind.Codex && !tiers.Any(tier => tier.Id == defaultId)
+                ? [new ModelServiceTier(defaultId, "Standard"), .. tiers] : tiers;
+            foreach (var tier in choices)
+                PickerSpeeds.Add(new PickerSpeed(tier, tier.Id == (_selectedServiceTier ?? defaultId)));
         }
         ResponseSpeed = PickerSpeeds.FirstOrDefault(speed => speed.IsSelected)?.Label ?? "Standard";
         OnPropertyChanged(nameof(HasPickerSpeeds));
@@ -516,16 +585,22 @@ public sealed partial class MainWindowViewModel
     private void SelectSpeed(PickerSpeed speed)
     {
         if (!PickerSpeeds.Contains(speed)) return;
-        _speedBySelection[SpeedKey] = _selectedServiceTier = speed.Tier;
+        _speedBySelection[SpeedKey] = _selectedServiceTier = speed.Tier.Id == "default" ? null : speed.Tier.Id;
+        ResponseSpeed = speed.Label;
         RefreshPickerSpeeds();
         ApplyPickerSelection();
     }
 
     [RelayCommand]
-    private void ToggleModelPicker() => IsModelPickerOpen = !IsModelPickerOpen;
+    private void ToggleUltracode()
+    {
+        if (SelectedModel?.SupportsUltracode != true) return;
+        SelectedUltracode = SelectedUltracode != true;
+        ApplyPickerSelection();
+    }
 
     [RelayCommand]
-    private void TogglePermissionsPopover() => IsPermissionsPopoverOpen = !IsPermissionsPopoverOpen;
+    private void ToggleModelPicker() => IsModelPickerOpen = !IsModelPickerOpen;
 
     [RelayCommand]
     private void SelectProvider(PickerProvider provider)
@@ -582,18 +657,62 @@ public sealed partial class MainWindowViewModel
         }
 
         if (IsMultiModel) IsMultiModel = false;
-        var effort = SelectedProvider?.InstanceId == current.InstanceId && SelectedModel?.Id == model.Id
-            ? SelectedEffort : model.DefaultEffort;
-        SetModel(current, model, effort);
+        var sameModel = SelectedProvider?.InstanceId == current.InstanceId && SelectedModel?.Id == model.Id;
+        var directory = ComposerDirectory(ActiveThread);
+        var catalogModel = _pickerModelOptions.GetValueOrDefault((current, model.Id, directory)) ?? model;
+        SetModel(current, catalogModel, sameModel ? SelectedEffort : catalogModel.DefaultEffort,
+            sameModel ? _selectedServiceTier : null, sameModel ? _selectedThinking : null, sameModel ? SelectedUltracode : null);
         ApplyPickerSelection();
+        RequestPickerModelOptions(current, model);
         PickerModelCommitted?.Invoke(HasEffortLevels);
+    }
+
+    private void RequestPickerModelOptions(ProviderInstanceInfo provider, ModelDescriptor model)
+    {
+        if (IsStaticPreview || !IsModelPickerOpen || provider.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return;
+        var directory = ComposerDirectory(ActiveThread);
+        if (!_pickerModelOptions.ContainsKey((provider, model.Id, directory)))
+            _ = RefreshPickerModelOptionsAsync(provider, model, directory);
+    }
+
+    private async Task RefreshPickerModelOptionsAsync(ProviderInstanceInfo provider, ModelDescriptor model, string directory)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _modelOptionsRequest?.Cancel();
+        _modelOptionsRequest = request;
+        IsLoadingPickerModelOptions = true;
+        try
+        {
+            var updated = await Task.Run(() => _providerSetup.ReadAcpModelOptionsAsync(provider, model, directory,
+                _providerSecrets.Read(provider.InstanceId), request.Token), request.Token);
+            if (request.IsCancellationRequested || updated is null || CurrentSelection() is not { } selection ||
+                selection.InstanceId != provider.InstanceId || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory) return;
+            _pickerModelOptions[(provider, model.Id, directory)] = updated;
+            if (ActiveThread?.Selection is { } saved && saved.InstanceId == selection.InstanceId && saved.ModelId == selection.ModelId)
+                selection = saved;
+            SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceInformation("Could not read model options: {0}", error.Message);
+        }
+        finally
+        {
+            if (_modelOptionsRequest == request)
+            {
+                _modelOptionsRequest = null;
+                IsLoadingPickerModelOptions = false;
+            }
+        }
     }
 
     [RelayCommand]
     private void SelectEffort(PickerEffort effort)
     {
-        if (SelectedModel?.EffortLevels.Contains(effort.Label) != true) return;
-        SelectedEffort = effort.Label;
+        if (SelectedModel is { EffortLevels.Count: 0, SupportsThinkingToggle: true }) _selectedThinking = effort.Value == "on";
+        else if (SelectedModel?.EffortLevels.Contains(effort.Value) == true) SelectedEffort = effort.Value;
+        else return;
         RefreshPicker();
         ApplyPickerSelection();
     }
@@ -615,13 +734,16 @@ public sealed partial class MainWindowViewModel
     }
 
     private ModelSelection? CurrentSelection() => SelectedProvider is null || SelectedModel is null || !HasUsablePickerModels(SelectedProvider)
-        ? null : new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort, _selectedServiceTier);
+        ? null : new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort,
+            _selectedServiceTier, _selectedThinking, SelectedUltracode);
 
     [RelayCommand]
     private void SelectRuntimeMode(string modeName)
     {
         if (Enum.TryParse<RuntimeMode>(modeName, out var mode))
         {
+            if ((mode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits) && !CanSelectApprovalMode ||
+                mode == RuntimeMode.Auto && !CanSelectAutoMode) return;
             if (ActiveThread is null) _draftRuntimeModeChosen = true;
             ActiveRuntimeMode = mode;
         }
@@ -716,8 +838,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private IReadOnlyList<ModelSelection> ComposerSelections(ModelSelection selection) => IsMultiModel && _parallelModels.Count > 0
-        ? _parallelModels.Select(item => new ModelSelection(item.Provider.InstanceId, item.Provider.Driver,
-            item.Model.Id, item.Model == SelectedModel ? SelectedEffort : item.Model.DefaultEffort)).ToArray()
+        ? _parallelModels.Select(item => item.Provider.InstanceId == selection.InstanceId && item.Model.Id == selection.ModelId
+            ? selection : new ModelSelection(item.Provider.InstanceId, item.Provider.Driver, item.Model.Id, item.Model.DefaultEffort)).ToArray()
         : [selection];
 
     [RelayCommand]

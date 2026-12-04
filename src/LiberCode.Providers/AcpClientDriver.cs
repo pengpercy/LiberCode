@@ -142,7 +142,8 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
                 if (model is not null)
                 {
                     await SendAsync(writer, model, setup.Token);
-                    await ReadResponseAsync(output, writer, 4, setup.Token);
+                    var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token);
+                    if (selectedModel.Field("configOptions").ValueKind == JsonValueKind.Array) session = selectedModel;
                 }
                 if (Kind == ProviderDriverKind.Kiro)
                 {
@@ -171,8 +172,27 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
                     if (mode.Length > 0)
                     {
                         await SendAsync(writer, mode, setup.Token);
-                        await ReadResponseAsync(output, writer, 5, setup.Token);
+                        var selectedMode = await ReadResponseAsync(output, writer, 5, setup.Token);
+                        if (selectedMode.Field("configOptions").ValueKind == JsonValueKind.Array) session = selectedMode;
                     }
+                }
+                foreach (var (category, value, requestId) in new[]
+                {
+                    ("thought_level", request.Selection.Effort, 6), ("speed", request.Selection.ServiceTier, 7)
+                })
+                {
+                    if (string.IsNullOrEmpty(value)) continue;
+                    var config = FindSessionConfig(session, category);
+                    if (config.Text("id") is not { Length: > 0 } configId ||
+                        !EnumerateConfigChoices(config).Any(choice => choice.Text("value") == value))
+                    {
+                        yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供选定的模型选项，未发送消息。");
+                        yield break;
+                    }
+                    if (config.Text("currentValue") == value) continue;
+                    await SendAsync(writer, ConfigRequest(sessionId, configId, value, requestId), setup.Token);
+                    var updated = await ReadResponseAsync(output, writer, requestId, setup.Token);
+                    if (updated.Field("configOptions").ValueKind == JsonValueKind.Array) session = updated;
                 }
                 yield return new(ProviderStreamEventKind.PermissionNotice, "ACP 会显示智能体提交的工具审批。工具和自动许可范围由智能体的原生策略决定。");
                 if (request.Command is { } command)
@@ -239,7 +259,10 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         }
     }
 
-    private static string? BuildModelRequest(JsonElement session, string sessionId, string modelId)
+    private static string? BuildModelRequest(JsonElement session, string sessionId, string modelId) =>
+        BuildModelRequestBody(session, sessionId, modelId) is { } body ? "{\"id\":4," + body + "}" : null;
+
+    internal static string? BuildModelRequestBody(JsonElement session, string sessionId, string modelId)
     {
         if (string.IsNullOrWhiteSpace(modelId) || modelId == "default") return null;
         var identity = "\"sessionId\":" + JsonSerializer.Serialize(sessionId, LiberCodeJsonContext.Default.String);
@@ -251,13 +274,13 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
                 if (!option.TryGetProperty("category", out var category) || category.GetString() != "model"
                     || !option.TryGetProperty("id", out var id)) continue;
                 if (option.TryGetProperty("currentValue", out var value) && value.GetString() == modelId) return null;
-                return "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session/set_config_option\",\"params\":{" + identity
-                    + ",\"configId\":" + id.GetRawText() + ",\"value\":" + model + "}}";
+                return "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{" + identity
+                    + ",\"configId\":" + id.GetRawText() + ",\"value\":" + model + "}";
             }
         }
         if (session.TryGetProperty("models", out var catalog) && catalog.ValueKind == JsonValueKind.Object
             && (!catalog.TryGetProperty("currentModelId", out var current) || current.GetString() != modelId))
-            return "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session/set_model\",\"params\":{" + identity + ",\"modelId\":" + model + "}}";
+            return "\"jsonrpc\":\"2.0\",\"method\":\"session/set_model\",\"params\":{" + identity + ",\"modelId\":" + model + "}";
         return null;
     }
 
@@ -305,6 +328,16 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
     private static string ConfigRequest(string session, string config, string value, int id) =>
         "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(session) +
         ",\"configId\":" + Quote(config) + ",\"value\":" + Quote(value) + "}}";
+
+    internal static JsonElement FindSessionConfig(JsonElement session, string category) =>
+        session.Field("configOptions") is { ValueKind: JsonValueKind.Array } configs
+            ? configs.EnumerateArray().FirstOrDefault(config => config.Text("category") == category &&
+                config.Text("type") is null or "select") : default;
+
+    internal static IEnumerable<JsonElement> EnumerateConfigChoices(JsonElement config) =>
+        config.Field("options") is { ValueKind: JsonValueKind.Array } choices
+            ? choices.EnumerateArray().SelectMany(choice => choice.Field("options") is { ValueKind: JsonValueKind.Array } group
+                ? group.EnumerateArray().ToArray() : [choice]) : [];
 
     private static string? BuildModeRequest(JsonElement session, string id, string[] preferred)
     {

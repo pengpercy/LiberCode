@@ -49,12 +49,28 @@ public sealed partial class ProviderSetup
     private static bool SupportedBy(ClaudeCatalogEntry entry, Version? version) =>
         entry.MinimumVersion.Length == 0 || version is not null && version >= Version.Parse(entry.MinimumVersion);
 
-    private static ModelDescriptor DescribeClaudeModel(ClaudeCatalogEntry entry, string id, string? additionalAlias = null) =>
-        new(id, entry.Label, ProviderDriverKind.Claude, entry.Efforts, entry.DefaultEffort,
+    private static bool SupportsClaudeFast(string id) => id is "claude-fable-5-2" or "claude-opus-5-5" or "claude-opus-5" or
+        "claude-opus-4-8" or "claude-opus-4-7" or "claude-opus-4-6" or "claude-opus-4-5";
+
+    private static bool SupportsClaudeUltracode(string id) => id is "claude-fable-5-2" or "claude-fable-5-1" or "claude-fable-5" or
+        "claude-opus-5-5" or "claude-opus-5" or "claude-opus-4-8" or "claude-sonnet-5-5" or "claude-haiku-5-5";
+
+    private static ModelDescriptor DescribeClaudeModel(ClaudeCatalogEntry entry, string id, string? additionalAlias = null, JsonElement item = default)
+    {
+        var fast = SupportsClaudeFast(entry.Id);
+        return new(id, entry.Label, ProviderDriverKind.Claude, entry.Efforts, entry.DefaultEffort,
+            SupportsFastMode: fast,
+            ShortName: item.ValueKind == JsonValueKind.Object ? Text(item, "shortName") : null,
+            IsLegacy: entry.IsLegacy,
             Aliases: entry.Aliases.Append(entry.Id).Append(additionalAlias ?? "")
                 .Where(alias => alias.Length > 0 && !string.Equals(alias, id, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            IsLegacy: entry.IsLegacy);
+            ServiceTiers: fast ? [new("standard", "Standard"), new("fast", "Fast")] : null,
+            DefaultServiceTier: fast ? "standard" : null,
+            SupportsThinkingToggle: item.ValueKind == JsonValueKind.Object && Field(item, "supportsThinkingOff").ValueKind == JsonValueKind.True,
+            SupportsUltracode: (item.ValueKind == JsonValueKind.Object && Field(item, "supportsUltracode").ValueKind == JsonValueKind.True) ||
+                (entry.Efforts.Contains("xhigh") && SupportsClaudeUltracode(entry.Id)));
+    }
 
     private static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement reported, Version? version)
     {
@@ -80,7 +96,7 @@ public sealed partial class ProviderSetup
                     // reports a first-party specific ID, use it instead of a loose alias.
                     var wireId = resolved.Length > 0 && resolved.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)
                         && string.Equals(resolved, StripClaudeRouteDecoration(resolved), StringComparison.Ordinal) ? resolved : id;
-                    knownModels.Add(known.Id, DescribeClaudeModel(known, wireId, id));
+                    knownModels.Add(known.Id, DescribeClaudeModel(known, wireId, id, item));
                     continue;
                 }
                 var efforts = Field(item, "supportsEffort").ValueKind == JsonValueKind.True
@@ -93,9 +109,13 @@ public sealed partial class ProviderSetup
                     continue;
                 dynamicModels.Add(Model(ProviderDriverKind.Claude, id, Text(item, "displayName")) with
                 {
+                    ShortName = Text(item, "shortName") is { Length: > 0 } shortName ? shortName : null,
+                    IsLegacy = Field(item, "isLegacy").ValueKind == JsonValueKind.True,
                     EffortLevels = efforts.Length > 0 ? ["default", .. efforts] : [],
                     DefaultEffort = efforts.Length > 0 ? "default" : "",
-                    Aliases = resolved.Length > 0 && resolved != id ? [resolved] : null
+                    Aliases = resolved.Length > 0 && resolved != id ? [resolved] : null,
+                    SupportsThinkingToggle = Field(item, "supportsThinkingOff").ValueKind == JsonValueKind.True,
+                    SupportsUltracode = Field(item, "supportsUltracode").ValueKind == JsonValueKind.True
                 });
             }
         // Match T3's stable catalog order; detected-only entries follow in

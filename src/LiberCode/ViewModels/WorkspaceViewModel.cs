@@ -519,7 +519,9 @@ public sealed partial class MainWindowViewModel
         var effort = provider.InstanceId == defaultModel?.InstanceId && model.Id == defaultModel.ModelId &&
             model.EffortLevels.Contains(defaultModel.Effort)
             ? defaultModel.Effort : model == SelectedModel ? SelectedEffort : model.DefaultEffort;
-        var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, effort);
+        var current = CurrentSelection();
+        var selection = current?.InstanceId == provider.InstanceId && current.ModelId == model.Id
+            ? current with { Effort = effort } : new ModelSelection(provider.InstanceId, provider.Driver, model.Id, effort);
         FlushNewThreadDraft();
         var draftText = NewThreadPrompt;
         var draftRevision = _shownNewThreadDraftRevision;
@@ -792,6 +794,8 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(PermissionPreviewLabel));
         OnPropertyChanged(nameof(PermissionDescription));
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+        OnPropertyChanged(nameof(PickerEffortHeading));
+        OnPropertyChanged(nameof(PickerEffortEmptyMessage));
         OnPropertyChanged(nameof(SideThreadTitle));
         OnPropertyChanged(nameof(SideThreadPreview));
         OnPropertyChanged(nameof(DetailsEditorLabel));

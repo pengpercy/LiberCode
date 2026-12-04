@@ -67,7 +67,14 @@ public sealed record ModelDescriptor(
     string? SubProvider = null,
     bool IsLegacy = false,
     IReadOnlyList<string>? Aliases = null,
-    IReadOnlyList<string>? ServiceTiers = null);
+    IReadOnlyList<ModelServiceTier>? ServiceTiers = null,
+    IReadOnlyList<ModelEffortOption>? EffortOptions = null,
+    string? DefaultServiceTier = null,
+    bool SupportsThinkingToggle = false,
+    bool SupportsUltracode = false);
+
+public sealed record ModelServiceTier(string Id, string Label, string Description = "");
+public sealed record ModelEffortOption(string Id, string Label, string Description = "");
 
 public sealed record ProviderInstanceInfo(
     string InstanceId,
@@ -102,7 +109,9 @@ public sealed record ModelSelection(
     ProviderDriverKind Driver,
     string ModelId,
     string Effort,
-    string? ServiceTier = null);
+    string? ServiceTier = null,
+    bool? Thinking = null,
+    bool? Ultracode = null);
 
 public sealed record InlineFileReference(
     string FileName,

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.5
+
+### 中文
+
+- 重构设置窗口为 macOS 15 风格，优化主窗口配色与桌面间距，并在「设置 → 用量」中展示本机工作区近 7 天的执行与耗时记录。
+- 持久化客户端输入偏好（支持多行时使用修饰键 + Enter 发送）与按提供方区分的模型收藏，并改进跟进消息的中途引导路由保护。
+- 新增输入框本地草稿自动恢复、提示词暂存与取回、上下键回溯历史提示词以及从时间线右键回填编辑历史提示词，均不覆盖已有草稿。
+- 排队发送的提示词、附件快照与回复引用支持崩溃恢复与安全复核；跨会话投递回执改为单次认领并与回合原子落盘。
+- 区分提供方执行完成与本地保存回复阶段，准确记录提供方耗时，停止操作不再丢弃已完成的回复。
+- 改进会话内查找：跨历史页保留代码字面量检索，准确匹配渲染后的 Markdown 表格、链接文字和内联文件引用。
+
+### English
+
+- Redesign Settings with a macOS 15-style layout, refine the main window palette and desktop spacing, and display 7-day local workspace run counts and measured provider time in Settings → Usage.
+- Persist composer preferences (including Modifier + Enter for multiline prompts) and per-provider model favorites locally, and safeguard follow-up steering routing.
+- Add persistent local composer drafts, prompt stash and restore, arrow-key prompt history recall, and timeline refill to edit past user prompts without overwriting existing drafts.
+- Recover queued prompts, attachment snapshots, and reply references across restarts with review guards, and claim thread mailbox deliveries once with atomic turn settlement.
+- Separate provider execution timing and completion from local setup and reply saving so stopping only cancels follow-up work and never discards a finished reply.
+- Improve in-thread find to preserve literal code across history pages and match rendered Markdown tables, link labels, and inline file references.
+
 ## 0.1.4
 
 ### 中文

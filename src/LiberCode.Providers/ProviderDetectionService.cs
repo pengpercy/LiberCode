@@ -98,16 +98,19 @@ public sealed partial class ProviderSetup
             {
                 var id = Text(item, "model", "id");
                 if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) continue;
-                var efforts = StringArray(Field(item, "supportedReasoningEfforts"), value => Text(value, "reasoningEffort"));
-                var tiers = StringArray(Field(item, "serviceTiers"), value => Text(value, "id"));
-                if (tiers.Length == 0)
-                    tiers = StringArray(Field(item, "additionalSpeedTiers"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
-                tiers = tiers.Where(CodexCliDriver.IsSupportedServiceTier).Distinct(StringComparer.Ordinal).ToArray();
+                var effortOptions = Field(item, "supportedReasoningEfforts") is { ValueKind: JsonValueKind.Array } reportedEfforts
+                    ? reportedEfforts.EnumerateArray().Select(value => new ModelEffortOption(
+                        Text(value, "reasoningEffort"), "", Text(value, "description")))
+                        .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
+                var tiers = ReadCodexServiceTiers(item);
                 var modalities = StringArray(Field(item, "inputModalities"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
                 inventory.Add(Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
                 {
-                    EffortLevels = efforts, DefaultEffort = Text(item, "defaultReasoningEffort"),
-                    SupportsFastMode = tiers.Any(tier => tier is "fast" or "priority"), ServiceTiers = tiers,
+                    EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
+                    DefaultEffort = Text(item, "defaultReasoningEffort"),
+                    SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
+                    DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
+                    IsLegacy = Text(item, "upgrade").Length > 0,
                     SupportsImageInput = modalities.Length > 0 ? modalities.Contains("image", StringComparer.OrdinalIgnoreCase) : null
                 });
             }
@@ -117,6 +120,21 @@ public sealed partial class ProviderSetup
         }
         return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
             ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+    }
+
+    private static ModelServiceTier[] ReadCodexServiceTiers(JsonElement item)
+    {
+        var tiers = Field(item, "serviceTiers");
+        var described = tiers.ValueKind == JsonValueKind.Array
+            ? tiers.EnumerateArray().Select(tier => new ModelServiceTier(Text(tier, "id"), Text(tier, "name", "id"), Text(tier, "description")))
+                .Where(tier => tier.Id.Length > 0).DistinctBy(tier => tier.Id).ToArray()
+            : [];
+        if (described.Length > 0) return described;
+        return StringArray(Field(item, "additionalSpeedTiers"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "")
+            .Distinct(StringComparer.Ordinal).Select(id => new ModelServiceTier(id, id switch
+            {
+                "fast" => "Fast", "ultrafast" => "Ultrafast", _ => id
+            })).ToArray();
     }
 
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectMuseAsync(ProviderLaunch launch, CancellationToken ct)
@@ -163,16 +181,68 @@ public sealed partial class ProviderSetup
         var session = Field(response, "result");
         if (Text(session, "sessionId").Length == 0)
             return (ProviderHealth.Unverified, [], methods);
-        var options = Field(session, "configOptions");
-        if (options.ValueKind == JsonValueKind.Array)
+        var models = AcpClientDriver.EnumerateConfigChoices(AcpClientDriver.FindSessionConfig(session, "model"))
+            .Select(item => Model(driver, Text(item, "value"), Text(item, "name"))).Where(model => model.Id.Length > 0).ToArray();
+        if (models.Length == 0)
+            models = Models(Field(Field(session, "models"), "availableModels"), driver, item => Text(item, "modelId"), "name").ToArray();
+        var active = Text(AcpClientDriver.FindSessionConfig(session, "model"), "currentValue");
+        if (active.Length == 0) active = Text(Field(session, "models"), "currentModelId");
+        return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready,
+            models.Select(model => model.Id == active ? WithAcpModelOptions(model, session) : model).ToArray(), methods);
+    }
+
+    public async Task<ModelDescriptor?> ReadAcpModelOptionsAsync(ProviderInstanceInfo instance, ModelDescriptor model,
+        string directory, string secret, CancellationToken ct)
+    {
+        if (instance.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        var token = timeout.Token;
+        try
         {
-            var modelOption = options.EnumerateArray().FirstOrDefault(option => Text(option, "category") == "model");
-            var fromOptions = Models(Field(modelOption, "options"), driver, item => Text(item, "value"), "name");
-            if (fromOptions.Count > 0)
-                return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready, fromOptions, methods);
+            var launch = await PrepareTurnLaunchAsync(instance, secret, token);
+            if (launch is null) return null;
+            if (!OperatingSystem.IsWindows())
+                launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
+            directory = launch.Remote?.Directory ?? (Directory.Exists(directory) ? directory : UserHome);
+            using var rpc = new RpcProcess(launch, [], token, directory);
+            if ((await InitializeAcpAsync(rpc, token)).ValueKind != JsonValueKind.Object) return null;
+            var session = Field(await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" +
+                Quote(directory) + ",\"mcpServers\":[]}", false, token), "result");
+            var sessionId = Text(session, "sessionId");
+            if (sessionId.Length == 0) return null;
+            if (AcpClientDriver.BuildModelRequestBody(session, sessionId, model.Id) is { } request)
+            {
+                // The model switch returns the full set of config options for the chosen model.
+                var result = Field(await rpc.RequestAsync(request, false, token), "result");
+                if (Field(result, "configOptions").ValueKind != JsonValueKind.Array) return null;
+                session = result;
+            }
+            return WithAcpModelOptions(model, session);
         }
-        var inventory = Models(Field(Field(session, "models"), "availableModels"), driver, item => Text(item, "modelId"), "name");
-        return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready, inventory, methods);
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static ModelDescriptor WithAcpModelOptions(ModelDescriptor model, JsonElement session)
+    {
+        var reasoning = AcpClientDriver.FindSessionConfig(session, "thought_level");
+        var levels = AcpClientDriver.EnumerateConfigChoices(reasoning).Select(choice =>
+            new ModelEffortOption(Text(choice, "value"), Text(choice, "name", "value"), Text(choice, "description")))
+            .Where(choice => choice.Id.Length > 0).DistinctBy(choice => choice.Id).ToArray();
+        var speed = AcpClientDriver.FindSessionConfig(session, "speed");
+        var tiers = AcpClientDriver.EnumerateConfigChoices(speed).Select(choice =>
+            new ModelServiceTier(Text(choice, "value"), Text(choice, "name", "value"), Text(choice, "description")))
+            .Where(choice => choice.Id.Length > 0).DistinctBy(choice => choice.Id).ToArray();
+        return model with
+        {
+            EffortLevels = levels.Select(level => level.Id).ToArray(), EffortOptions = levels,
+            DefaultEffort = Text(reasoning, "currentValue"), ServiceTiers = tiers,
+            DefaultServiceTier = Text(speed, "currentValue") is { Length: > 0 } current ? current : null
+        };
     }
 
     private static async Task<JsonElement> InitializeAcpAsync(RpcProcess rpc, CancellationToken ct) =>
@@ -312,7 +382,11 @@ public sealed partial class ProviderSetup
             {
                 var name = Text(provider, "id");
                 if (!connected.Contains(name) || Field(provider, "models") is not { ValueKind: JsonValueKind.Object } models) continue;
-                inventory.AddRange(models.EnumerateObject().Select(model => Model(ProviderDriverKind.OpenCode, $"{name}/{model.Name}", Text(model.Value, "name"))));
+                var label = Text(provider, "name", "id");
+                inventory.AddRange(models.EnumerateObject().Select(model => Model(ProviderDriverKind.OpenCode, $"{name}/{model.Name}", Text(model.Value, "name")) with
+                {
+                    SubProvider = label
+                }));
             }
         return (ProviderHealth.Ready, inventory);
     }
@@ -320,7 +394,10 @@ public sealed partial class ProviderSetup
     private static IReadOnlyList<ModelDescriptor> ParseModelLines(string output, ProviderDriverKind driver, Func<string, bool> predicate) =>
         output.Split('\n').Select(line => line.Trim().Split([' ', '\t'], 2)[0])
             .Where(id => predicate(id) && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or '/' or ':'))
-            .Distinct(StringComparer.Ordinal).Select(id => Model(driver, id, null)).ToArray();
+            .Distinct(StringComparer.Ordinal).Select(id => Model(driver, id, null) with
+            {
+                SubProvider = driver == ProviderDriverKind.OpenCode ? id.Split('/')[0] : null
+            }).ToArray();
 
     private static string[] StringArray(JsonElement array, Func<JsonElement, string> value) =>
         array.ValueKind == JsonValueKind.Array ? array.EnumerateArray().Select(value).Where(item => item.Length > 0).ToArray() : [];

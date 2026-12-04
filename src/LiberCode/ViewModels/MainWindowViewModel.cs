@@ -390,7 +390,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             var provider = ProvidersForProject(CurrentProject).FirstOrDefault(item => item.InstanceId == selection.InstanceId);
             var model = FindPickerModel(provider, selection.ModelId);
             if (provider is not null && HasUsablePickerModels(provider) && model is not null)
-                SetModel(provider, model, selection.Effort, selection.ServiceTier, restoreTier: true);
+                SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true);
             else if (selection.InstanceId.Length > 0 && selection.ModelId.Length > 0)
                 PreserveUnavailablePickerSelection(selection, provider, model);
             else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
