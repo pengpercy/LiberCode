@@ -32,6 +32,15 @@ public partial class Composer : UserControl
 
     internal void FocusEditor() => MessageInput.Focus();
 
+    internal void FocusEditorAtEnd()
+    {
+        if (!MessageInput.Focus()) return;
+        var end = MessageInput.Text?.Length ?? 0;
+        MessageInput.CaretIndex = end;
+        MessageInput.SelectionStart = end;
+        MessageInput.SelectionEnd = end;
+    }
+
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (args.Property != TextBox.CaretIndexProperty && args.Property != TextBox.TextProperty) return;

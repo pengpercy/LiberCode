@@ -113,6 +113,34 @@ public sealed class ComposerDraftTests : IDisposable
         Assert.Equal(("Old unsent text", (string?)null), migrated.ReadComposerDraftState(conversation));
     }
 
+    [Fact]
+    public void RecalledTextIsSavedAsANewDraftWithoutReplacingTextReplyOrFileDrafts()
+    {
+        using var engine = Open();
+        using var otherConnection = Open();
+        var id = AddConversation(engine, "sample");
+        const string original = "  preserve indentation\nexact text  ";
+        var turn = engine.AppendTurn(id, original, "answer", engine.GetThread(id)!.Selection);
+        Assert.True(engine.TryInsertRecalledComposerText(id, original));
+        Assert.False(otherConnection.TryInsertRecalledComposerText(id, "different draft"));
+        Assert.Equal(original, otherConnection.ReadComposerDraft(id));
+
+        otherConnection.WriteComposerDraft(id, "", replyTurnId: turn.TurnId);
+        Assert.False(engine.TryInsertRecalledComposerText(id, original));
+        Assert.Equal(("", turn.TurnId), engine.ReadComposerDraftState(id));
+        otherConnection.WriteComposerDraft(id, "", attachments: [new(new string('A', 64), "test.txt", "text/plain", 6)]);
+        Assert.False(engine.TryInsertRecalledComposerText(id, original));
+        Assert.Single(engine.ReadFullComposerDraftState(id)!.Value.Attachments);
+
+        var unchanged = Assert.Single(engine.GetThread(id)!.Turns);
+        Assert.Equal(turn.TurnId, unchanged.TurnId);
+        Assert.Equal(original, unchanged.UserMessage);
+        Assert.Equal("answer", unchanged.AssistantMarkdown);
+        Assert.Empty(engine.ReadComposerQueue());
+        engine.DeleteThread(id);
+        Assert.False(otherConnection.TryInsertRecalledComposerText(id, original));
+    }
+
     private static string AddConversation(SqliteOrchestrationEngine engine, string project) =>
         engine.CreateThread(project, project, "Conversation", new("test", ProviderDriverKind.Codex, "model", ""),
             RuntimeMode.ApprovalRequired).ThreadId;

@@ -1,3 +1,4 @@
+using LiberCode.Core.Orchestration;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -135,6 +136,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasUserBubble));
     }
 
+    public bool CanRefillPrompt => !IsLive && ComposerPromptHistory.CanRecall(Record);
     public string UserMessage => UiText.T(Record.UserMessage);
     public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
     public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
@@ -198,6 +200,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
+    [NotifyPropertyChangedFor(nameof(CanRefillPrompt))]
     private bool _isLive;
 
     [ObservableProperty]

@@ -314,6 +314,14 @@ public partial class MessagesTimeline : UserControl
             window.FindControl<Composer>("ChatComposer")?.FocusEditor();
     }
 
+    private void RefillPastPrompt(object? sender, RoutedEventArgs args)
+    {
+        if (sender is FindTextBlock { DataContext: ChatTurnViewModel turn } &&
+            _workspace?.BeginEditingPastPrompt(turn) == true &&
+            TopLevel.GetTopLevel(this) is MainWindow window && window.FindControl<Composer>("ChatComposer") is { } editor)
+            Dispatcher.UIThread.Post(editor.FocusEditorAtEnd, DispatcherPriority.Input);
+    }
+
     private void OpenSentReplySource(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { DataContext: ChatTurnViewModel turn }) _workspace?.OpenReplySourceCommand.Execute(turn.ReplyTo);

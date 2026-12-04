@@ -140,6 +140,7 @@
                                             <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding !!UserMessage}"
                                                                    IsExpanded="{Binding IsUserMessageExpanded}">
                                                 <local:FindTextBlock Text="{Binding UserMessage}"
+                                                                     CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
                                                                      FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
                                                                      FontSize="13" LineHeight="19" TextWrapping="Wrap" />
                                             </local:UserMessageFold>

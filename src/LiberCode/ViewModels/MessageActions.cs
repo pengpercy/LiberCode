@@ -1,3 +1,4 @@
+using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -24,6 +25,41 @@ public sealed partial class MainWindowViewModel
 
         ReplyDraft = reply;
         return true;
+    }
+
+    internal bool BeginEditingPastPrompt(ChatTurnViewModel turn)
+    {
+        if (ActiveThread is not { } thread || IsImportedPreview || IsOverlayOpen || IsModelPickerOpen ||
+            HasPendingPreviewAction || _composerImports > 0 || _creatingThread || _savingComposerQueue ||
+            turn.IsLive || !ActiveTurns.Contains(turn) || !ComposerPromptHistory.CanRecall(turn.Record))
+            return false;
+
+        if (ComposerText.Length > 0 || Attachments.Count > 0 || ReplyDraft is not null)
+        {
+            AttachmentFeedback = UiText.T("输入框已有草稿；提交或暂存后再回填旧提示词。");
+            return false;
+        }
+
+        try
+        {
+            // The insert is conditional even if another instance wrote a draft
+            // after this composer was loaded. Never replace an existing row.
+            if (PersistentEngine is { } store && !store.TryInsertRecalledComposerText(thread.ThreadId, turn.Record.UserMessage))
+            {
+                AttachmentFeedback = UiText.T("未回填旧提示词：请检查当前会话或已保存草稿。");
+                return false;
+            }
+
+            SetComposerDraftFields(turn.Record.UserMessage, null, persist: false);
+            AttachmentFeedback = "";
+            DismissComposerSuggestions();
+            return true;
+        }
+        catch (DbException)
+        {
+            AttachmentFeedback = UiText.T("未回填旧提示词：请检查当前会话或已保存草稿。");
+            return false;
+        }
     }
 
     private static TurnReplyReference? CreateComposerReplyReference(string threadId, ChatTurnViewModel turn)

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -19,6 +20,19 @@ public sealed class FindTextBlock : SelectableTextBlock
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
     private MenuItem? _copyMenuItem;
+    private MenuItem? _refillPromptMenuItem;
+    private Separator? _refillPromptSeparator;
+
+    public static readonly StyledProperty<bool> CanRefillPromptProperty =
+        AvaloniaProperty.Register<FindTextBlock, bool>(nameof(CanRefillPrompt));
+
+    public bool CanRefillPrompt
+    {
+        get => GetValue(CanRefillPromptProperty);
+        set => SetValue(CanRefillPromptProperty, value);
+    }
+
+    public event EventHandler<RoutedEventArgs>? RefillPromptRequested;
 
     static FindTextBlock() => AffectsRender<FindTextBlock>(FindQueryProperty);
 
@@ -175,7 +189,17 @@ public sealed class FindTextBlock : SelectableTextBlock
                     selectAll
                 }
             };
+            if (RefillPromptRequested is not null)
+            {
+                _refillPromptSeparator = new Separator();
+                _refillPromptMenuItem = TextMenuItem("在输入框编辑此提示词", null);
+                _refillPromptMenuItem.Click += (_, args) => RefillPromptRequested?.Invoke(this, args);
+                ContextMenu.Items.Add(_refillPromptSeparator);
+                ContextMenu.Items.Add(_refillPromptMenuItem);
+            }
         }
+        if (_refillPromptMenuItem is not null && _refillPromptSeparator is not null)
+            _refillPromptMenuItem.IsVisible = _refillPromptSeparator.IsVisible = CanRefillPrompt;
 
         // Restore focus to the message when the menu closes so Copy works after Select All.
         if (SelectionOwner?.IsKeyboardFocusWithin != true && !IsFocused)

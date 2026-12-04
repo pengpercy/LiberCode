@@ -6,6 +6,10 @@ public sealed record ComposerHistoryEntry(string TurnId, string Text);
 
 public static class ComposerPromptHistory
 {
+    public static bool CanRecall(ChatTurnRecord turn) =>
+        turn.Execution is not ({ IsAgentWake: true } or { SenderThreadId: not null } or { DeliveryRunId: not null }) &&
+        !string.IsNullOrWhiteSpace(turn.UserMessage);
+
     // Records already contain the original composer body, not the provider
     // prompt expanded with reply excerpts, attachments or a system handoff.
     public static IEnumerable<ComposerHistoryEntry> NewestFirst(IReadOnlyList<ChatTurnRecord> turns)
@@ -14,9 +18,7 @@ public static class ComposerPromptHistory
         for (var i = turns.Count - 1; i >= 0; i--)
         {
             var turn = turns[i];
-            if (turn.Execution is { IsAgentWake: true } or { SenderThreadId: not null } or { DeliveryRunId: not null } ||
-                string.IsNullOrWhiteSpace(turn.UserMessage) ||
-                string.Equals(previous, turn.UserMessage, StringComparison.Ordinal))
+            if (!CanRecall(turn) || string.Equals(previous, turn.UserMessage, StringComparison.Ordinal))
                 continue;
 
             previous = turn.UserMessage;

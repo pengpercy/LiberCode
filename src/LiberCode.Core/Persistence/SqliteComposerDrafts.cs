@@ -46,6 +46,22 @@ public sealed partial class SqliteOrchestrationEngine
         }
         cmd.ExecuteNonQuery();
     }
+    public bool TryInsertRecalledComposerText(string threadId, string body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return false;
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body)
+            SELECT thread_id, $body FROM threads WHERE thread_id = $id
+            ON CONFLICT(thread_id) DO NOTHING;
+            """;
+        cmd.Parameters.AddWithValue("$id", threadId);
+        cmd.Parameters.AddWithValue("$body", body);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     private static object SerializeComposerFiles(IReadOnlyList<ComposerQueueAttachment>? attachments) =>
         attachments is { Count: > 0 }
             ? JsonSerializer.Serialize(attachments.ToArray(), ComposerQueueJson.Default.ComposerQueueAttachmentArray)
