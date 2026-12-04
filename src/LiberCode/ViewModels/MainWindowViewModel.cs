@@ -169,6 +169,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         _engine = engine;
         IsStaticPreview = staticPreview;
+        _favorites = PersistentEngine?.ReadModelFavorites()?.ToHashSet()
+            ?? [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];
         IsImportedPreview = staticPreview && snapshot is not null;
         if (IsImportedPreview) _previewThreadId = snapshot!.MainThreadId;
         _threadMailbox = new ThreadMailbox(engine);

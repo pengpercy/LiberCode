@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Data.Common;
+using System.Diagnostics;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -41,8 +43,7 @@ public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<string, ObservableCollection<QueuedPrompt>> _queues = [];
     private readonly List<PickerModel> _parallelModels = [];
-    private readonly HashSet<(string Provider, string Model)> _favorites =
-        [("codex", "gpt-6.2-sol"), ("claude", "claude-sonnet-4-6")];
+    private readonly HashSet<ModelFavorite> _favorites;
     private readonly Dictionary<string, string> _drafts = [];
     private readonly Dictionary<string, ComposerAttachment[]> _draftAttachments = [];
     private int _composerImports;
@@ -309,7 +310,7 @@ public sealed partial class MainWindowViewModel
         var term = ModelSearch.Trim();
         var allModels = SessionProviders.SelectMany(provider => provider.Models.Select(model => (Provider: provider, Model: model)));
         var candidates = term.Length > 0 ? allModels
-            : browsing is null ? allModels.Where(item => _favorites.Contains((item.Provider.InstanceId, item.Model.Id)))
+            : browsing is null ? allModels.Where(item => _favorites.Contains(new(item.Provider.InstanceId, item.Model.Id)))
             : browsing.Models.Select(model => (Provider: browsing, Model: model));
         PickerModels.Clear();
         foreach (var (provider, model) in candidates.Where(item => item.Model.Label.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -319,7 +320,7 @@ public sealed partial class MainWindowViewModel
                 : SelectedProvider?.InstanceId == provider.InstanceId && SelectedModel?.Id == model.Id;
             PickerModels.Add(new PickerModel(provider, model,
                 PickerModels.Count < 9 ? $"{ShortcutModifier}{PickerModels.Count + 1}" : "",
-                selected, _favorites.Contains((provider.InstanceId, model.Id))));
+                selected, _favorites.Contains(new(provider.InstanceId, model.Id))));
         }
         HasPickerModels = PickerModels.Count > 0;
         PickerEmptyMessage = term.Length > 0 ? UiText.T("没有匹配的模型")
@@ -377,9 +378,14 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleFavorite(PickerModel item)
     {
-        var key = (item.Provider.InstanceId, item.Model.Id);
+        var key = new ModelFavorite(item.Provider.InstanceId, item.Model.Id);
         if (!_favorites.Add(key))
             _favorites.Remove(key);
+        try { PersistentEngine?.WriteModelFavorites(_favorites); }
+        catch (DbException exception)
+        {
+            Trace.TraceWarning("Could not save local model favorites: {0}", exception.ErrorCode);
+        }
         RefreshPicker();
     }
 

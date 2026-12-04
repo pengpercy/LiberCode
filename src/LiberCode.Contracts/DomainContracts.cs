@@ -182,12 +182,15 @@ public sealed record OrchestrationEvent(
     DateTimeOffset OccurredAt,
     string PayloadJson);
 
+public sealed record ModelFavorite(string ProviderInstanceId, string ModelId);
+
 [JsonSourceGenerationOptions(WriteIndented = false, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ModelDescriptor))]
 [JsonSerializable(typeof(ProviderInstanceInfo))]
 [JsonSerializable(typeof(List<ProviderInstanceInfo>))]
 [JsonSerializable(typeof(List<ProviderDevice>))]
 [JsonSerializable(typeof(ModelSelection))]
+[JsonSerializable(typeof(ModelFavorite[]))]
 [JsonSerializable(typeof(InlineFileReference))]
 [JsonSerializable(typeof(TurnActivityItem))]
 [JsonSerializable(typeof(ChatTurnRecord))]
