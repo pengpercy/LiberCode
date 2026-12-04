@@ -63,7 +63,11 @@ public static class LocalMediaPreviewSource
         {
             return Reject(LocalMediaPreviewError.Missing);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (UnauthorizedAccessException)
+        {
+            return Reject(LocalMediaPreviewError.AccessDenied);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException)
         {
             return Reject(LocalMediaPreviewError.Unreadable);
         }

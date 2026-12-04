@@ -356,12 +356,20 @@ public sealed partial class MainWindowViewModel
     {
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
+        ResetInspectorPdf();
         _liveFileText = "";
         var previous = InspectorImage;
         InspectorImage = null;
         previous?.Dispose();
         if (value is not null)
         {
+            if (LocalPdfPreviewSource.IsPdfCandidate(value.FullPath))
+            {
+                var scope = CaptureInspectorPdfScope(value);
+                _ = Task.Run(() => LoadInspectorPdfAsync(scope, request));
+                return;
+            }
+
             var root = InspectorWorkingDirectory;
             string[] imageRoots = CurrentProject is { IsRemote: false } ? [root,
                 .. (LocalCheckoutSettings(root)?.Folders ?? []).Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()] : [];
@@ -377,24 +385,7 @@ public sealed partial class MainWindowViewModel
         {
             var full = Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, root);
             if (LocalMediaPreviewSource.IsRasterCandidate(path))
-            {
-                var snapshot = await LocalMediaPreviewSource.ReadAsync(full, imageRoots);
-                if (snapshot.Bytes is { } bytes)
-                {
-                    using var content = new MemoryStream(bytes, writable: false);
-                    image = ComposerAttachment.DecodePreview(content, 1024);
-                }
-                else
-                    text = UiText.T(snapshot.Error switch
-                    {
-                        LocalMediaPreviewError.Missing => "图像文件不存在，无法预览。",
-                        LocalMediaPreviewError.TooLarge => "图像超过 10 MB，无法预览。",
-                        LocalMediaPreviewError.Disallowed => "不允许预览此图像文件。",
-                        LocalMediaPreviewError.UnsupportedType or LocalMediaPreviewError.TypeMismatch =>
-                            "不支持此图像格式，或图像内容与文件名不符。",
-                        _ => "无法读取图像预览。"
-                    });
-            }
+                (image, text) = await LoadInspectorRasterAsync(full, imageRoots);
             else
             {
                 using var reader = new StreamReader(full);

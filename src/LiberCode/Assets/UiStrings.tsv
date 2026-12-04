@@ -1196,3 +1196,15 @@ Linux PTY 终端	Linux PTY Terminal
 Linux PTY 仅支持当前本机项目，未开启终端。	Linux PTY requires the current local project. No terminal was opened.
 工作区已切换或不可用，未开启 Linux PTY 终端。	The workspace changed or is unavailable. No Linux PTY terminal was opened.
 本机 Linux PTY 不可用，未开启终端。	The local Linux PTY is unavailable. No terminal was opened.
+图像文件为空，无法预览。	The image file is empty and cannot be previewed.
+没有读取此图像的权限。	You don't have permission to read this image.
+图像内容损坏或无法解码。	The image is damaged or cannot be decoded.
+用系统阅读器打开 PDF	Open PDF in System Viewer
+已识别 PDF。LiberCode 不解析或内嵌渲染此文件。	PDF recognized. LiberCode does not parse or render this file in the app.
+仅可打开当前本机工作区中的普通 PDF 文件。	Only regular PDF files in the current local workspace can be opened.
+找不到此 PDF 文件。	This PDF file could not be found.
+PDF 文件超过 16 MiB，无法预览或打开。	This PDF exceeds 16 MiB and cannot be previewed or opened.
+文件没有有效的 PDF 标记，未打开。	The file does not have recognizable PDF markers and was not opened.
+无法读取此 PDF 文件。	This PDF could not be read.
+PDF 或工作区已更改，请重新选择文件。	The PDF or workspace changed. Select the file again.
+无法使用系统阅读器打开 PDF。	The PDF could not be opened in the system viewer.

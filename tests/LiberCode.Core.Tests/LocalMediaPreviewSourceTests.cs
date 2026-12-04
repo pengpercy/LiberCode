@@ -66,6 +66,29 @@ public sealed class LocalMediaPreviewSourceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task LocalAccessDeniedIsDistinctFromMissingAndBlockedScope()
+    {
+        if (OperatingSystem.IsWindows()) return; // The fixture uses a POSIX local permission.
+        var allowed = _temp.CreateSubdirectory("permission-scope");
+        var path = await WriteAsync(allowed, "private.png", RasterPngHeader);
+        var prior = File.GetUnixFileMode(path);
+        try
+        {
+            File.SetUnixFileMode(path, UnixFileMode.None);
+            try { using var stream = File.OpenRead(path); return; } // For example CI running as root.
+            catch (UnauthorizedAccessException) { }
+
+            var snapshot = await LocalMediaPreviewSource.ReadAsync(path, [allowed.FullName]);
+            Assert.Null(snapshot.Bytes);
+            Assert.Equal(LocalMediaPreviewError.AccessDenied, snapshot.Error);
+            Assert.Equal(LocalMediaPreviewError.Disallowed, (await LocalMediaPreviewSource.ReadAsync(path, [])).Error);
+            Assert.Equal(LocalMediaPreviewError.Missing,
+                (await LocalMediaPreviewSource.ReadAsync(Path.Combine(allowed.FullName, "missing.png"), [allowed.FullName])).Error);
+        }
+        finally { File.SetUnixFileMode(path, prior); }
+    }
+
     private static async Task<string> WriteAsync(DirectoryInfo folder, string name, byte[] contents)
     {
         var path = Path.Combine(folder.FullName, name);

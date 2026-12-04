@@ -11,7 +11,8 @@ public enum LocalMediaPreviewError
     TypeMismatch,
     Missing,
     Unreadable,
-    Disallowed
+    Disallowed,
+    AccessDenied
 }
 
 public readonly record struct LocalMediaPreviewResult(string? MediaType, LocalMediaPreviewError Error);

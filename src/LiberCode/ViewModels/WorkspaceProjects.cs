@@ -235,22 +235,17 @@ public sealed partial class MainWindowViewModel
         OpenActionTerminal(project, action, route.Checkout, route.ThreadId);
     }
 
-    internal bool TryRunProjectShortcut(KeyEventArgs args)
+    internal bool TryRunProjectShortcut(KeyEventArgs args, bool terminalFocused, bool composingText)
     {
-        if (CurrentProject is not { } project || IsOverlayOpen || IsModelPickerOpen) return false;
-        if (args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift || args.Key is Key.ImeProcessed or Key.DeadCharProcessed)
+        if (CurrentProject is not { IsArchived: false } project || IsOverlayOpen || IsModelPickerOpen || terminalFocused || composingText)
             return false;
-        foreach (var action in Settings.ActionsFor(project))
-        {
-            if (action.Shortcut is not { } shortcut) continue;
-            KeyGesture gesture;
-            try { gesture = KeyGesture.Parse(shortcut); }
-            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException) { continue; }
-            if (!gesture.Matches(args)) continue;
-            RunSelectedProjectAction(project, action);
-            return true;
-        }
-        return false;
+        var chord = SettingsViewModel.ProjectChord(args.Key, args.KeyModifiers);
+        var action = ApplicationShortcutPolicy.ResolveProjectAction(Settings.ActionsFor(project), chord,
+            SettingsViewModel.ReadProjectChord, OperatingSystem.IsMacOS(),
+            Settings.ResolvePickerShortcut(args, pickerOpen: false) is not null, terminalFocused, composingText);
+        if (action is null) return false;
+        RunSelectedProjectAction(project, action);
+        return true;
     }
 
     private void OpenActionTerminal(ProjectOption project, ProjectAction action, string directory, string? threadId)

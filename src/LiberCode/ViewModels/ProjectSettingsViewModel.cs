@@ -1,7 +1,6 @@
 using LiberCode.Providers;
 using System.Collections.ObjectModel;
 using Avalonia.Data.Converters;
-using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -620,21 +619,21 @@ public sealed partial class SettingsViewModel
         var shortcut = ActionShortcut.Trim();
         if (shortcut.Length > 0)
         {
-            try
-            {
-                var gesture = KeyGesture.Parse(shortcut);
-                if (gesture.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift ||
-                    gesture.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta &&
-                    gesture.Key is Key.F or Key.K or Key.N or Key.OemComma or Key.Enter)
-                    throw new FormatException();
-                shortcut = gesture.ToString();
-            }
-            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+            var gesture = ParseProjectGesture(shortcut);
+            if (gesture is null || !ApplicationShortcutPolicy.IsProjectGesture(ProjectChord(gesture.Key, gesture.KeyModifiers)))
             {
                 ProjectSettingsFeedback = UiText.T("快捷键格式无效，例如 Ctrl+Shift+R。");
                 return;
             }
-            if (ProjectActions.Any(action => action.Id != _actionId && string.Equals(action.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase)))
+            var chord = ProjectChord(gesture.Key, gesture.KeyModifiers);
+            if (IsReservedProjectChord(chord))
+            {
+                ProjectSettingsFeedback = UiText.T("此快捷键已保留给应用或文本编辑。");
+                return;
+            }
+            shortcut = gesture.ToString();
+            if (ProjectActions.Any(action => action.Id != _actionId && action.Shortcut is { } used &&
+                ReadProjectChord(used) == chord))
             {
                 ProjectSettingsFeedback = UiText.T("此快捷键已被另一个项目操作使用。");
                 return;
