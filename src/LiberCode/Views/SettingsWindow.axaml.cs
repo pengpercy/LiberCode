@@ -240,6 +240,8 @@ public partial class SettingsWindow : Window
     {
         if (sender is not PopupFlyoutBase flyout) return;
         // Keep the menu in the settings window alongside its anchor.
+        if (flyout is Flyout { Content: Border { DataContext: SettingsViewModel settings } })
+            settings.RefreshScopeMenu();
         flyout.Popup.ShouldUseOverlayLayer = true;
         DropdownMotion.SetAnimateOpen(flyout.Popup, true);
     }
@@ -249,8 +251,7 @@ public partial class SettingsWindow : Window
         if (sender is Button { Tag: string scope })
         {
             _scopeMenu?.Hide();
-            if (_settings is not null)
-                _settings.Scope = scope;
+            _settings?.SelectScopeCommand.Execute(scope);
         }
     }
 

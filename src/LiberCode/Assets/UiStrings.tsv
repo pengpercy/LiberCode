@@ -970,3 +970,7 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 提供方已完成，正在收尾。停止只会取消后续工作。	Provider finished; finalizing. Stop cancels only follow-up work.
 正在保存回复。停止只会取消后续工作。	Saving the reply. Stop cancels only follow-up work.
 正在保存本轮记录。停止只会取消后续工作。	Saving this turn. Stop cancels only follow-up work.
+新会话默认工作区	Default workspace for new conversations
+用于新会话；会话手动选择和项目配置优先。	Used for new conversations unless overridden by the conversation or project.
+仅用于此项目的新会话；默认值继承项目文件或此设备。	Only for new conversations in this project. The default comes from the project file or this device.
+检出范围	Checkout scope

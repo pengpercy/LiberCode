@@ -191,6 +191,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
         };
+        Settings.DeviceThreadWorkspaceChanged += RefreshDeviceWorkspaceChoices;
         Settings.ProjectIconChanged += SaveProjectIcon;
         Settings.ProjectConfigurationChanged += SaveProjectConfiguration;
         Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;
@@ -227,6 +228,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindDeviceThreadWorkspace(sqlite.ReadSetting(ProjectConfiguration.DeviceThreadWorkspaceKey),
+                mode => sqlite.WriteSetting(ProjectConfiguration.DeviceThreadWorkspaceKey, mode ?? ""));
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages

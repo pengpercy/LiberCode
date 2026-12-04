@@ -11,6 +11,18 @@ public sealed class ProjectSettingsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-settings-").FullName;
 
+    [Theory]
+    [InlineData("local", "worktree", "worktree", "local")]
+    [InlineData("worktree", "local", "local", "worktree")]
+    [InlineData(null, "local", "worktree", "local")]
+    [InlineData(null, "worktree", "local", "worktree")]
+    [InlineData(null, null, "worktree", "worktree")]
+    [InlineData(null, null, null, "local")]
+    [InlineData("invalid", "", "worktree", "worktree")]
+    public void ThreadWorkspaceResolvesTheSameDefaultsForPickerAndCreation(string? project, string? file,
+        string? device, string expected) =>
+        Assert.Equal(expected, ProjectConfiguration.ResolveThreadWorkspace(project, file, device));
+
     [Fact]
     public void LayoutApprovalAppliesOnlyToTheApprovedKindAndExactCommand()
     {

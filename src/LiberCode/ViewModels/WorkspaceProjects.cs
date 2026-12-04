@@ -279,7 +279,8 @@ public sealed partial class MainWindowViewModel
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromMinutes(12));
         var projectFile = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
-        var mode = project.Configuration.Workspace ?? projectFile.File?.DefaultThreadEnvMode;
+        var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+            Settings.DeviceThreadWorkspace);
         if (worktreeOverride != true && repositories is null && baseBranch is null && mode != "worktree")
         {
             if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);

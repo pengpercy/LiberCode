@@ -33,6 +33,12 @@ public sealed record ProjectConfiguration
     public Dictionary<string, string> LayoutApprovals { get; init; } = new(StringComparer.Ordinal);
 
     public const string GlobalActionsKey = "project.actions";
+    public const string DeviceThreadWorkspaceKey = "threads.default-workspace";
+
+    public static string? ValidWorkspaceMode(string? mode) => mode is "local" or "worktree" ? mode : null;
+
+    public static string ResolveThreadWorkspace(string? projectOverride, string? projectFile, string? deviceDefault) =>
+        ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(deviceDefault) ?? "local";
 
     public static string SettingKey(string projectId) => $"project.settings:{projectId}";
 
