@@ -60,4 +60,37 @@ public sealed class ExecutionEnvironmentRouteTests
         Assert.Equal(ExecutionEnvironmentError.None, result.Error);
         Assert.Same(provider, result.Provider);
     }
+
+    [Fact]
+    public void RegistrationReplacedWhileLaunchWasPreparingCannotReuseIdenticalHostAlias()
+    {
+        var provider = Provider("chosen", ProviderDriverKind.Claude, "workspace-a");
+        var initial = new ProviderDevice("workspace-a", "Device A");
+        var replacement = new ProviderDevice(initial.Host, initial.Label);
+        Assert.Equal(initial, replacement);
+        Assert.NotSame(initial, replacement);
+
+        var prepared = ExecutionEnvironmentRoute.Resolve(Selected, "workspace-a", [provider], [Local, initial]);
+        var absent = ExecutionEnvironmentRoute.Resolve(Selected, "workspace-a", [provider], [Local]);
+        var current = ExecutionEnvironmentRoute.Resolve(Selected, "workspace-a", [provider], [Local, replacement]);
+        Assert.Equal(ExecutionEnvironmentError.EnvironmentMissing, absent.Error);
+        Assert.Equal(ExecutionEnvironmentError.None, current.Error);
+        Assert.False(prepared.IsSameRegistration(absent));
+        Assert.False(prepared.IsSameRegistration(current));
+
+        var fresh = ExecutionEnvironmentRoute.Resolve(Selected, "workspace-a", [provider], [Local, replacement]);
+        Assert.True(current.IsSameRegistration(fresh));
+    }
+
+    [Fact]
+    public void UnrelatedInventoryChangesPreserveExistingRegistrationButCannotRetargetToLocal()
+    {
+        var provider = Provider("chosen", ProviderDriverKind.Claude, "workspace-a");
+        var device = new ProviderDevice("workspace-a", "Device A");
+        var prepared = ExecutionEnvironmentRoute.Resolve(Selected, null, [provider], [Local, device]);
+        var unrelated = ExecutionEnvironmentRoute.Resolve(Selected, null, [provider], [Local, new("extra", "Other"), device]);
+        var moved = ExecutionEnvironmentRoute.Resolve(Selected, null, [Provider("chosen", ProviderDriverKind.Claude)], [Local, device]);
+        Assert.True(prepared.IsSameRegistration(unrelated));
+        Assert.False(prepared.IsSameRegistration(moved));
+    }
 }

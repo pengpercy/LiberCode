@@ -12,13 +12,19 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private (ProviderInstanceInfo Provider, ProjectOption? Project) RequireExecutionRoute(ThreadRecord thread, ModelSelection selection)
+    private (ProviderInstanceInfo Provider, ProjectOption? Project, ExecutionEnvironmentRoute Route) RequireExecutionRoute(
+        ThreadRecord thread, ModelSelection selection, ExecutionEnvironmentRoute? prepared = null)
     {
         var project = Projects.FirstOrDefault(item => item.Id == thread.ProjectId);
         var projectHost = project is not null ? project.Configuration.RemoteHost :
             ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(thread.ProjectId))).RemoteHost;
         var route = ExecutionEnvironmentRoute.Resolve(selection, projectHost, Providers, Settings.ProviderDevices);
-        if (route.Provider is { } provider) return (provider, project);
+        if (route.Provider is { } provider)
+        {
+            if (prepared is { } before && !before.IsSameRegistration(route))
+                throw new InvalidOperationException(UiText.T("所选执行设备已更改。请确认提供方后重试。"));
+            return (provider, project, route);
+        }
         throw new InvalidOperationException(UiText.T(route.Error switch
         {
             ExecutionEnvironmentError.EnvironmentMissing => "所选 SSH 设备已不可用。请重新添加该设备或明确选择其他提供方。",
@@ -276,18 +282,22 @@ public sealed partial class MainWindowViewModel
             var driver = _providerRouter.Resolve(selection.Driver)
                 ?? throw new InvalidOperationException($"{selection.Driver} 没有可用的流式驱动。");
             var directory = ComposerDirectory(thread);
-            var currentRoute = RequireExecutionRoute(thread, selection);
-            if ((preparedRoute.Provider.Configuration?.RemoteHost ?? "") != (currentRoute.Provider.Configuration?.RemoteHost ?? ""))
-                throw new InvalidOperationException(UiText.T("所选执行设备已更改。请确认提供方后重试。"));
+            var currentRoute = RequireExecutionRoute(thread, selection, preparedRoute.Route);
             var provider = ProjectProvider(currentRoute.Provider, currentRoute.Project, directory);
             EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
             var credentials = _providerSecrets.Read(provider.InstanceId);
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
+            // Resolving a remote executable can await SSH. Recheck that a
+            // removed/re-registered alias did not replace the admitted device.
+            if (currentRoute.Route.Registration is not null)
+                RequireExecutionRoute(thread, selection, currentRoute.Route);
             // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
             var (input, command, arguments, trailingCommandText) = inbound is null
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
+            if (currentRoute.Route.Registration is not null)
+                RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
