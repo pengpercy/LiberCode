@@ -47,7 +47,7 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
 
     public bool UsesWorktree => (WorkspaceMode?.Value ?? ProjectConfiguration.ResolveThreadWorkspace(_project.Configuration.Workspace,
             _projectFileWorkspace, _deviceWorkspace(), _environmentWorkspace(),
-            _checkoutWorkspace(_project.IsRemote ? null : _resolvedRepositoryRoot ? _repositoryRoot : _project.CheckoutIdentity?.CheckoutRoot))) == "worktree";
+            _checkoutWorkspace(_resolvedRepositoryRoot ? _repositoryRoot : _project.CheckoutIdentity?.CheckoutRoot))) == "worktree";
 
     internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
@@ -117,7 +117,8 @@ public sealed partial class MainWindowViewModel
     {
         if (project?.Location is not { Length: > 0 }) return null;
         var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace,
-            () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost), Settings.CheckoutThreadWorkspace);
+            () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
+            root => Settings.CheckoutThreadWorkspace(root, project.Configuration.RemoteHost));
         _ = options.LoadAsync(_hostLifetime.Token);
         return options;
     }

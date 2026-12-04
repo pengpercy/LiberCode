@@ -38,8 +38,13 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<string?> GetRepositoryRootAsync(string workingDirectory, CancellationToken ct = default)
     {
         var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
-        return code == 0 ? output.TrimEnd('\r', '\n') : null;
+        var root = output.TrimEnd('\r', '\n');
+        return code == 0 && _machine.IsAbsolute(root) ? root : null;
     }
+
+    public async Task<bool> IsCheckoutRootAsync(string directory, string expectedRoot, CancellationToken ct = default) =>
+        _machine.IsAbsolute(directory) && _machine.IsAbsolute(expectedRoot) &&
+        _machine.PathComparer.Equals(expectedRoot, await GetRepositoryRootAsync(directory, ct));
 
     public async Task<string?> GetRepositoryPrefixAsync(string workingDirectory, CancellationToken ct = default)
     {

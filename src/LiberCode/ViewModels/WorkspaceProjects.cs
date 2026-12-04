@@ -33,6 +33,10 @@ public sealed partial class MainWindowViewModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException) { }
     }
 
+    private Task<bool> VerifyRemoteCheckoutAsync(ProjectOption project, string root, CancellationToken token) =>
+        new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
+            .IsCheckoutRootAsync(project.Location, root, token);
+
     private void SaveProjectConfiguration(ProjectOption project, ProjectConfiguration configuration)
     {
         if (!Projects.Contains(project))
@@ -284,14 +288,14 @@ public sealed partial class MainWindowViewModel
         if (worktreeOverride != true && repositories is null && baseBranch is null)
         {
             string? checkoutRoot = null;
-            if (!machine.IsRemote)
+            if (!machine.IsRemote || Settings.HasRegisteredSshHost(machine.Host))
             {
                 try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token); }
                 catch (System.ComponentModel.Win32Exception) { /* A non-Git folder can still open in the current checkout. */ }
             }
             var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
                 Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
-                Settings.CheckoutThreadWorkspace(checkoutRoot));
+                Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host));
             if (mode != "worktree")
             {
                 if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);

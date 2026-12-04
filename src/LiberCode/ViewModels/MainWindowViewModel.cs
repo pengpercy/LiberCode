@@ -192,6 +192,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
         };
         Settings.ThreadWorkspaceDefaultsChanged += RefreshWorkspaceDefaultChoices;
+        Settings.VerifyRemoteCheckout = VerifyRemoteCheckoutAsync;
         Settings.ProjectIconChanged += SaveProjectIcon;
         Settings.ProjectConfigurationChanged += SaveProjectConfiguration;
         Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;

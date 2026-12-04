@@ -399,7 +399,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     partial void OnSelectedPageChanged(SettingsPage? oldValue, SettingsPage? newValue)
     {
         if (oldValue is not null)
+        {
+            if (!ReferenceEquals(oldValue, newValue)) CancelCheckoutEdit();
             oldValue.IsSelected = false;
+        }
         if (newValue is not null)
             newValue.IsSelected = true;
         RefreshScopeMenu();
@@ -522,6 +525,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private void CloseOverlays()
     {
+        CancelCheckoutEdit();
         DisconnectProviderAccountCancelCommand.Execute(null);
         ContinueAddEnvironmentCancelCommand.Execute(null);
         InstallCursorSdkCancelCommand.Execute(null);

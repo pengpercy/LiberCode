@@ -976,5 +976,7 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 仅用于此 SSH 环境的新会话；默认值继承此设备。	Only for new conversations in this SSH environment. Defaults come from this device.
 检出范围	Checkout scope
 Git 检出	Git checkout
-仅用于从此 Git 检出创建的新会话；恢复默认后继续使用项目或设备设置。	Only for new conversations in this Git checkout. Reset to inherit project or device settings.
+仅用于从此 Git 检出创建的新会话；恢复默认后继续使用项目、环境或设备设置。	Only for new conversations in this Git checkout. Reset to inherit project, environment, or device settings.
+正在确认 SSH 检出…	Verifying the SSH checkout…
+无法确认 SSH 检出，未保存设置。	Couldn't verify the SSH checkout. No settings were saved.
 此 Git 检出已不可用，未保存设置。	This Git checkout is no longer available. No settings were saved.

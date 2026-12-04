@@ -43,6 +43,9 @@ public sealed record ProjectConfiguration
         return $"{DeviceThreadWorkspaceKey}:checkout:{CommandFingerprint(OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path)}";
     }
 
+    public static string SshCheckoutWorkspaceKey(string host, string root) =>
+        $"{DeviceThreadWorkspaceKey}:ssh-checkout:{CommandFingerprint(host + "\0" + root)}";
+
     public static string? ValidWorkspaceMode(string? mode) => mode is "local" or "worktree" ? mode : null;
 
     public static string ResolveThreadWorkspace(string? projectOverride, string? projectFile, string? deviceDefault,
