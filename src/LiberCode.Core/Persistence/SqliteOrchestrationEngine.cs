@@ -16,10 +16,12 @@ public sealed record ThreadUiState(
 public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
 {
     private readonly string _connectionString;
+    public ComposerQueueFiles QueuedFiles { get; }
     private readonly Lock _sync = new();
 
     public SqliteOrchestrationEngine(string dbPath)
     {
+        QueuedFiles = new ComposerQueueFiles(Path.GetFullPath(dbPath) + ".queue-files");
         var dir = Path.GetDirectoryName(dbPath);
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
@@ -143,6 +145,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
             cmd.CommandText = "ALTER TABLE composer_drafts ADD COLUMN reply_turn_id TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_drafts') WHERE name = 'attachments_json';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE composer_drafts ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
         migration.Commit();

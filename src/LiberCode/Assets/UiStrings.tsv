@@ -953,3 +953,7 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 无法确认排队消息的保存状态，暂未发送。	Could not confirm the queued message's saved state. It was not sent.
 未选模型，原草稿未替换。	Choose a model before swapping. The original draft was kept.
 当前草稿不能换入可恢复队列，原内容未替换。	This draft cannot be moved into the recoverable queue. The original content was kept.
+发送前需检查内容	Review the message before sending
+保存附件时输入有改动，请再发送一次。	The draft changed while saving attachments. Send it again when ready.
+无法保存排队附件，原内容未清空。	Could not save the queued attachments. The original draft was kept.
+排队附件缺失或已损坏，请打开消息检查；没有发送。	A queued attachment is missing or damaged. Review the message; it was not sent.

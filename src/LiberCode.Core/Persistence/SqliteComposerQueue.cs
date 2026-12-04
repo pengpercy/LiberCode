@@ -6,14 +6,17 @@ using Microsoft.Data.Sqlite;
 namespace LiberCode.Core.Persistence;
 
 public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text, ModelSelection Selection,
-    RuntimeMode? RuntimeCeiling, InteractionMode? InteractionCeiling, long QueueOrder, bool Claimed = false)
+    RuntimeMode? RuntimeCeiling, InteractionMode? InteractionCeiling, long QueueOrder, bool Claimed = false,
+    string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false)
 {
-    public static bool SupportsPersistence(string text, bool hasFiles, bool hasReply) =>
-        !hasFiles && !hasReply && !string.IsNullOrWhiteSpace(text) &&
-        !text.StartsWith('/') && !text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
+    public static bool RequiresCommandReview(string text) => text.StartsWith('/') ||
+        text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
 }
 
+public sealed record ComposerQueuePosition(Guid? ComposerId, string? DeliveryId);
+
 [JsonSerializable(typeof(StoredComposerPrompt))]
+[JsonSerializable(typeof(ComposerQueueAttachment[]))]
 internal partial class ComposerQueueJson : JsonSerializerContext;
 
 public sealed partial class SqliteOrchestrationEngine
@@ -33,6 +36,28 @@ public sealed partial class SqliteOrchestrationEngine
             if (JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.StoredComposerPrompt) is { } row)
                 queue.Add(row with { QueueOrder = reader.GetInt64(1), Claimed = reader.GetBoolean(2) });
         return queue;
+    }
+
+    public IReadOnlySet<string> ReadReferencedComposerFiles()
+    {
+        var referenced = new HashSet<string>(StringComparer.Ordinal);
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        // One SQLite snapshot covers both tables, including a concurrent queue/draft swap.
+        cmd.CommandText = """
+            SELECT payload_json, 1 FROM composer_queue
+            UNION ALL
+            SELECT attachments_json, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL;
+            """;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var descriptors = reader.GetBoolean(1)
+                ? JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.StoredComposerPrompt)?.Attachments
+                : JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.ComposerQueueAttachmentArray);
+            foreach (var item in descriptors ?? []) referenced.Add(item.Hash);
+        }
+        return referenced;
     }
 
     public bool TryQueueComposerPrompt(StoredComposerPrompt prompt, bool promote)
@@ -55,6 +80,37 @@ public sealed partial class SqliteOrchestrationEngine
 
     public bool RemoveComposerPrompt(string threadId, Guid id) =>
         UpdateComposerQueue("DELETE FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id;", threadId, id);
+
+    public bool ReorderComposerQueue(string threadId, IReadOnlyList<ComposerQueuePosition> order)
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction(deferred: false);
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE composer_queue SET queue_order = $rank WHERE thread_id = $thread AND prompt_id = $id;";
+        cmd.Parameters.AddWithValue("$thread", threadId);
+        var rank = cmd.Parameters.Add("$rank", SqliteType.Integer);
+        var id = cmd.Parameters.Add("$id", SqliteType.Text);
+        for (var index = 0; index < order.Count; index++)
+        {
+            var slot = order[index];
+            if (slot.ComposerId is { } composer)
+            {
+                rank.Value = index;
+                id.Value = composer.ToString("N");
+                if (cmd.ExecuteNonQuery() != 1) return false;
+            }
+            else if (slot.DeliveryId is { } deliveryId)
+            {
+                if (ReadThreadDelivery(conn, tx, deliveryId) is not { Status: ThreadStatus.Queued } receipt ||
+                    receipt.ThreadId != threadId) return false;
+                WriteThreadDelivery(conn, tx, receipt with { QueueOrder = index });
+            }
+            else return false;
+        }
+        tx.Commit();
+        return true;
+    }
 
     public bool SwapComposerPromptOrder(string threadId, Guid first, Guid second)
     {
@@ -100,10 +156,12 @@ public sealed partial class SqliteOrchestrationEngine
             return false;
 
         cmd.CommandText = """
-            INSERT INTO composer_drafts(thread_id, body, reply_turn_id) VALUES ($thread, $body, NULL)
-            ON CONFLICT(thread_id) DO UPDATE SET body = excluded.body, reply_turn_id = NULL;
+            INSERT INTO composer_drafts(thread_id, body, reply_turn_id, attachments_json) VALUES ($thread, $body, $reply, $files)
+            ON CONFLICT(thread_id) DO UPDATE SET body = excluded.body, reply_turn_id = excluded.reply_turn_id, attachments_json = excluded.attachments_json;
             """;
         cmd.Parameters.AddWithValue("$body", focused.Text);
+        cmd.Parameters.AddWithValue("$reply", (object?)focused.ReplyTurnId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(focused.Attachments));
         cmd.ExecuteNonQuery();
         tx.Commit();
         return true;
@@ -126,8 +184,14 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.CommandText = """
             INSERT INTO composer_queue(prompt_id, thread_id, queue_order, claimed, payload_json)
             SELECT $id, thread_id,
-                CASE WHEN $promote THEN COALESCE((SELECT MIN(queue_order) - 1 FROM composer_queue WHERE thread_id = $thread), $order)
-                     ELSE $order END,
+                CASE WHEN $promote THEN COALESCE((
+                    SELECT MIN(rank) - 1 FROM (
+                        SELECT queue_order AS rank FROM composer_queue WHERE thread_id = $thread
+                        UNION ALL
+                        SELECT json_extract(payload_json, '$.queueOrder') AS rank FROM thread_deliveries
+                        WHERE json_extract(payload_json, '$.threadId') = $thread AND json_extract(payload_json, '$.status') = $queued
+                    )
+                ), $order) ELSE $order END,
                 0, $payload
             FROM threads WHERE thread_id = $thread
             ON CONFLICT(prompt_id) DO NOTHING;
@@ -136,6 +200,7 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$thread", prompt.ThreadId);
         cmd.Parameters.AddWithValue("$order", prompt.QueueOrder);
         cmd.Parameters.AddWithValue("$promote", promote);
+        cmd.Parameters.AddWithValue("$queued", (int)ThreadStatus.Queued);
         cmd.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(prompt, ComposerQueueJson.Default.StoredComposerPrompt));
         return cmd.ExecuteNonQuery() == 1;
     }

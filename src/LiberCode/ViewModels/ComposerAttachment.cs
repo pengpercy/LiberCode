@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Avalonia.Media.Imaging;
 using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
 using SkiaSharp;
 
 namespace LiberCode.ViewModels;
@@ -14,25 +15,59 @@ public sealed class ComposerAttachment
     private static readonly string DraftRoot = Path.Combine(Path.GetTempPath(), $"libercode-attachments-{Environment.ProcessId}-{Guid.NewGuid():N}");
     private readonly string _draftPath;
     private readonly string _fingerprint;
+    private readonly ComposerQueueFiles? _queueFiles;
+    private readonly Lazy<Bitmap?> _preview;
 
-    private ComposerAttachment(string path, string fingerprint, string name, string mimeType, long size, Bitmap? preview)
+    private ComposerAttachment(string path, string fingerprint, string name, string mimeType, long size, Bitmap? preview, ComposerQueueFiles? queueFiles = null)
     {
         _draftPath = path;
         _fingerprint = fingerprint;
         Name = name;
         MimeType = mimeType;
         SizeBytes = size;
-        Preview = preview;
+        _queueFiles = queueFiles;
+        _preview = new Lazy<Bitmap?>(() =>
+        {
+            if (queueFiles is null || !IsImage || !SnapshotIsAvailable) return preview;
+            try { using var file = File.OpenRead(_draftPath); return DecodePreview(file, 128); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return null; }
+        });
     }
 
     public string Name { get; }
     public string MimeType { get; }
     public long SizeBytes { get; }
     public bool IsImage => MimeType.StartsWith("image/", StringComparison.Ordinal);
-    public Bitmap? Preview { get; }
+    public Bitmap? Preview => _preview.Value;
+    internal ComposerQueueAttachment? QueueSnapshot => _queueFiles is null ? null : Descriptor;
+    private ComposerQueueAttachment Descriptor => new(_fingerprint, Name, MimeType, SizeBytes);
+    internal bool SnapshotIsAvailable => _queueFiles?.Exists(Descriptor) ?? true;
+    internal Task<bool> VerifySnapshotAsync(CancellationToken ct) =>
+        _queueFiles?.VerifyAsync(Descriptor, ct) ?? Task.FromResult(true);
+
+    internal static ComposerAttachment FromQueue(ComposerQueueFiles files, ComposerQueueAttachment item)
+    {
+        string path;
+        try { path = files.PathFor(item); }
+        catch (InvalidDataException) { path = ""; }
+        return new(path, item.Hash, item.Name, item.MimeType, item.SizeBytes, null, files);
+    }
+
+    internal async Task<ComposerAttachment> SnapshotForQueueAsync(ComposerQueueFiles files, CancellationToken ct)
+    {
+        if (ReferenceEquals(_queueFiles, files))
+        {
+            if (!SnapshotIsAvailable) throw new InvalidDataException("Queued attachment is missing.");
+            return this;
+        }
+        await using (var source = File.OpenRead(_draftPath))
+            await files.SaveAsync(Descriptor, source, ct);
+        GC.KeepAlive(this);
+        return FromQueue(files, Descriptor);
+    }
 
     // Drafts and queued turns share immutable snapshots. Releasing a draft cannot delete a file still in a queue.
-    ~ComposerAttachment() => DeleteDraft(_draftPath);
+    ~ComposerAttachment() { if (_queueFiles is null) DeleteDraft(_draftPath); }
 
     internal static void CleanupDrafts()
     {
@@ -129,14 +164,19 @@ public sealed class ComposerAttachment
         var safeName = string.Concat(basename.Select(c => c == ',' || Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         if (safeName is "" or "." or "..") safeName = "attachment";
         var path = Path.Combine(folder, safeName);
-        if (!File.Exists(path))
+        if (_queueFiles is not null || !File.Exists(path))
         {
             var staging = Path.Combine(folder, $".{Guid.NewGuid():N}.tmp");
             try
             {
-                await using (var source = File.OpenRead(_draftPath))
-                await using (var target = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+                if (_queueFiles is { } cache)
+                    await cache.CopyVerifiedAsync(Descriptor, staging, ct);
+                else
+                {
+                    await using var source = File.OpenRead(_draftPath);
+                    await using var target = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
                     await source.CopyToAsync(target, ct);
+                }
                 File.Move(staging, path, overwrite: true);
             }
             finally { DeleteDraft(staging); }

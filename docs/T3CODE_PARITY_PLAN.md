@@ -27,13 +27,13 @@
 | A03 | P0 | 三种发送键策略：`web/composer-logic.ts` | 已验收。支持 Enter、修饰键 + Enter、多行才需修饰键三种模式。 | 保留默认键位和现有候选菜单优先级。 |
 | A04 | P1 | 设备 / 环境 / 项目作用域：`contracts/settings.ts`、`server/serverSettings.ts` | 部分。项目配置独立保存；设置窗口部分 Scope 选项使用固定演示名称。 | 用真实环境和仓库 ID 建模；继承、覆盖、还原分别测试；不可达目标不能回退写到其他目标。 |
 | A05 | P1 | 富文本、撤销、代码块、引用：`ComposerPromptEditorTiptap.tsx` | 部分。Avalonia 文本输入、附件、候选提示、回复链接已接线。 | 在现有编辑区逐轮补齐富文本等价行为和撤销粒度，不复制浏览器编辑器、不改主界面布局。 |
-| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts` | 部分。重启恢复已有会话的草稿文字和仍存在的同会话回复引用；不另存摘录、不自动发送。 | 临时附件和未创建会话的项目草稿仍不跨重启；提示词收藏和旧提示回填待补，已有时间轴分页不是本项。 |
+| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts` | 部分。重启恢复已有会话的草稿文字和仍存在的同会话回复引用；不另存摘录、不自动发送。 | 从队列打开编辑的附件可恢复；从未入队的临时附件和未创建会话的项目草稿仍不跨重启；提示词收藏和旧提示回填待补，已有时间轴分页不是本项。 |
 | A07 | P1 | 文件、图片、上下文附件及来源设备：`contracts/chatAttachment.ts`、`server/attachmentStore.ts` | 已有本地附件和 Provider 校验；跨设备、多窗口与大型文件生命周期待验收。 | 明确大小、引用和清理规则；同名文件和目录外附件必须可区分；取消上传不会留下悬空草稿。 |
 | A08 | P1 | 时间轴、找字、侧栏搜索、minimap：`web/threadSync.ts`、`contracts/threadSearch.ts` | 已有 `TimelineHistory/ThreadFind/SidebarSearch` 及单测；大规模、旧轮次与特殊字符待对照。 | 为等号、引号、尖括号和跨分页查找做回归；验收定位、键盘焦点、滚动锚点和虚拟化。 |
 | A09 | P1 | Plan、权限、审批与提问附件：`contracts/orchestrationV2.ts`、`pendingUserInput.ts` | 审批、计划和用户输入已有部分处理；不同 Provider 和提问附件尚未全验。 | 用能力矩阵展示交集且不放宽默认权限；测试拒绝、取消、重复回应、缺少 Provider 能力。 |
 | A10 | P2 | 键位、屏幕阅读器、全局 Command Palette：`web/keybindings.ts`、`server/keybindings.ts` | 常用快捷键已实现；全局冲突检查、读屏宣布和可配置规则仍待核对。 | 保留当前默认键位；可导入键位、冲突提示、覆盖焦点与辅助技术实测。 |
 | A11 | P2 | 提示链接、目标、推荐提示和线程标签：`composer.md`、`contracts/threadTags.ts` | 部分。LiberCode 已有新会话和回复，未确认等价高级入口。 | 先定义安全的本地导入与预览；无确认不发送或执行分享链接里的内容。 |
-| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 部分。在跨会话收据基础上，普通纯文本队列与清空草稿事务提交；已完成轮次和队列移除事务提交。重启后未启动的排队消息可用既有按钮继续；结果不明的先打开检查，不自动重跑。 | 带附件、回复或命令/技能的队列仍只在内存；跨进程共用工作区及复杂队列组合的顺序不算完成。 |
+| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 本机队列里程碑已验收：正文、附件快照和有效的同会话引用可恢复，编辑可把原草稿交换入队，普通与跨会话消息的重排和取消落盘。重启后须手动继续普通消息，已启动但结果不明、命令或失效引用须先检查。损坏附件不会发送。 | 此里程碑不含跨进程共用工作区、远程队列或对外部 API 的严格恰好一次保证；macOS 实机仍待验。 |
 | B02 | P1 | Provider 结束与后台收尾区分：`ProjectionSettlement.test.ts`、架构文档 | 部分。记录提供方确认完成和开始本地收尾两个独立时间点；确认完成后的停止不把回复改成中断，也不自动跑普通后续队列。 | 完整 checkpoint 生命周期与跨平台真实提供方收尾仍待验证。 |
 | B03 | P1 | Provider checkpoint 与 portable handoff：`ContextHandoffService.ts` | 有 `ProviderHandoff` 与会话 checkpoint；跨驱动上下文预算、裁剪、恢复未证明等价。 | 实测 Codex 与 Claude 往返、旧 run id 失效及附件限制；保持用户当前审批边界。 |
 | B04 | P1 | Git 工作区 checkpoint / 回滚：`CheckpointCaptureService.ts`、`CheckpointRollbackService.ts` | 部分。已有 Provider checkpoint 和 Git 工作区，但不是同一个恢复机制。 | 增加隐藏 refs 与回滚前置校验；不支持上游会话回退时不能动用户文件；脏文件回归。 |
@@ -89,3 +89,13 @@
 - A08 部分复核：LiberCode minimap 用户提示以纯文本处理，保留尖括号，不需要照搬上游同名修复。大型历史与性能仍未验收。
 - 外观单独提交：主窗口工具栏、侧栏卡片和底部按钮、输入框、检查器仅调尺寸和间距；XAML 树结构、绑定、命令和动画未改。保留设置窗口和项目当前配色体系；无头验证覆盖最小窗口和浅色/深色。尺寸是项目实现选择，并非宣称 Apple 强制要求相同数值。
 - 原生平台后续重点：命名管道用例、有登录态的 Provider、NativeAOT 平台发布和 macOS 15 实机验证。
+
+## 5. B01 本机队列里程碑验收
+
+- [x] 重启恢复普通队列，附件为设备本机的私有副本，不依赖原路径；回复只保存原会话轮次 ID。
+- [x] 已取得发送权的消息不自动重发；恢复命令和失效引用必须先打开检查。
+- [x] 重新排序、取消、把队列项换回编辑区后的数据均可重启恢复。
+- [x] 损坏、同长度篡改和找不到的附件在发送前拦截；写入失败保留当前草稿。
+- [ ] macOS 实机与真实提供方检查。云端无头与 SQLite 只能验证本机代码路径，不能替代登录态和平台验收。
+
+附件缓存按内容摘要去重。完成、取消或删除会移除队列引用；在以后启动时回收超过一天的无引用副本（暂留近期副本以避免损坏正在写入或崩溃恢复的数据）。普通草稿中新添但从未排入队列的附件，仍是运行期临时附件。

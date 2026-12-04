@@ -1,46 +1,116 @@
 using System.Data.Common;
+using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    private bool _savingComposerQueue;
+
     private void RestoreComposerQueue()
     {
         if (PersistentEngine is not { } store) return;
         foreach (var row in store.ReadComposerQueue())
         {
+            var thread = Threads.FirstOrDefault(item => item.ThreadId == row.ThreadId);
+            if (thread is null) continue;
             if (!_queues.TryGetValue(row.ThreadId, out var queue))
                 _queues.Add(row.ThreadId, queue = []);
-            var submission = new ComposerSubmission(row.Text, [], row.Selection.InstanceId, [],
+            var files = (row.Attachments ?? []).Select(file => ComposerAttachment.FromQueue(store.QueuedFiles, file)).ToArray();
+            var prior = row.ReplyTurnId is null ? null : thread.Turns.FirstOrDefault(turn => turn.TurnId == row.ReplyTurnId);
+            var reply = prior is null ? null : CreateComposerReplyReference(row.ThreadId, new ChatTurnViewModel(prior));
+            var submission = new ComposerSubmission(row.Text, files, row.Selection.InstanceId, [], ReplyTo: reply,
                 RuntimeCeiling: row.RuntimeCeiling, InteractionCeiling: row.InteractionCeiling, ComposerQueueId: row.Id);
             queue.Add(new QueuedPrompt(row.Id, row.Selection, submission)
             {
                 RequiresManualStart = true,
-                NeedsReview = row.Claimed
+                NeedsReview = row.Claimed,
+                NeedsContentReview = row.ReviewCommandOnRestart || StoredComposerPrompt.RequiresCommandReview(row.Text) ||
+                    row.ReplyTurnId is not null && reply is null,
+                SavedQueueOrder = row.QueueOrder
             });
         }
+        foreach (var queue in _queues.Values)
+        {
+            var ordered = queue.OrderBy(prompt => prompt.Submission.ThreadDelivery?.QueueOrder ?? prompt.SavedQueueOrder).ToArray();
+            for (var index = 0; index < ordered.Length; index++)
+                if (queue.IndexOf(ordered[index]) is var current && current != index)
+                    queue.Move(current, index);
+        }
         NotifyQueue();
+        _ = SweepQueuedFilesAsync(store);
     }
 
-    private static StoredComposerPrompt? ToStoredPrompt(string threadId, QueuedPrompt prompt) =>
-        StoredComposerPrompt.SupportsPersistence(prompt.Text, prompt.Submission.Attachments.Count > 0,
-            prompt.Submission.ReplyTo is not null)
-        ? new(prompt.Id, threadId, prompt.Text, prompt.Selection, prompt.Submission.RuntimeCeiling,
-            prompt.Submission.InteractionCeiling, DateTime.UtcNow.Ticks, prompt.NeedsReview)
-        : null;
+    private static async Task SweepQueuedFilesAsync(SqliteOrchestrationEngine store)
+    {
+        try
+        {
+            // Do not touch recent unreferenced copies (e.g., a crash before commit).
+            // A later startup can safely collect them outside the UI thread.
+            await Task.Run(() => store.QueuedFiles.Sweep(store.ReadReferencedComposerFiles(), DateTimeOffset.UtcNow.AddDays(-1)));
+        }
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+    }
+
+    private static StoredComposerPrompt ToStoredPrompt(string threadId, QueuedPrompt prompt) =>
+        new(prompt.Id, threadId, prompt.Text, prompt.Selection, prompt.Submission.RuntimeCeiling,
+            prompt.Submission.InteractionCeiling, DateTime.UtcNow.Ticks, prompt.NeedsReview,
+            prompt.Submission.ReplyTo is { } reply && reply.ThreadId == threadId ? reply.TurnId : null,
+            prompt.Submission.Attachments.Select(item => item.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray(),
+            StoredComposerPrompt.RequiresCommandReview(prompt.Text));
 
     private static QueuedPrompt MarkPersisted(QueuedPrompt prompt) =>
         prompt with { Submission = prompt.Submission with { ComposerQueueId = prompt.Id } };
 
+    private async Task<ComposerSubmission?> SnapshotQueueSubmissionAsync(string threadId, ComposerSubmission submission)
+    {
+        if (PersistentEngine is not { } store || submission.Attachments.Count == 0)
+            return submission;
+        var text = ComposerText;
+        var reply = ReplyDraft;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _savingComposerQueue = true;
+        try
+        {
+            var copies = new List<ComposerAttachment>(submission.Attachments.Count);
+            foreach (var attachment in submission.Attachments)
+                copies.Add(await attachment.SnapshotForQueueAsync(store.QueuedFiles, stop.Token));
+            stop.Token.ThrowIfCancellationRequested();
+
+            // UI remained usable while copying: never clear a changed draft or a
+            // different conversation's editor when the original copy finishes.
+            if (ActiveThread?.ThreadId != threadId || ComposerText != text || ReplyDraft != reply ||
+                !Attachments.SequenceEqual(submission.Attachments))
+            {
+                if (ActiveThread?.ThreadId == threadId)
+                    AttachmentFeedback = UiText.T("保存附件时输入有改动，请再发送一次。");
+                return null;
+            }
+            return submission with { Attachments = copies };
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            if (!_hostLifetime.IsCancellationRequested && ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("无法保存排队附件，原内容未清空。");
+            return null;
+        }
+        finally { _savingComposerQueue = false; }
+    }
+
     private bool TryEnqueueComposerPrompt(string threadId, QueuedPrompt prompt, bool promote)
     {
-        if (PersistentEngine is { } store && ToStoredPrompt(threadId, prompt) is { } row)
+        if (PersistentEngine is { } store)
         {
+            var row = ToStoredPrompt(threadId, prompt);
+            if (row.Attachments!.Length != prompt.Submission.Attachments.Count)
+            {
+                AttachmentFeedback = UiText.T("无法保存排队附件，原内容未清空。");
+                return false;
+            }
             if (!SaveComposerQueueChange(() => store.TryQueueComposerPrompt(row, promote))) return false;
             prompt = MarkPersisted(prompt);
         }
-
         if (!_queues.TryGetValue(threadId, out var queue))
             _queues.Add(threadId, queue = []);
         if (promote) queue.Insert(0, prompt);
@@ -51,14 +121,8 @@ public sealed partial class MainWindowViewModel
 
     private bool SaveComposerQueueChange(Func<bool> change)
     {
-        try
-        {
-            if (change()) return true;
-        }
-        catch (DbException)
-        {
-            // Leave the input and the visible queue untouched if persistence failed.
-        }
+        try { if (change()) return true; }
+        catch (DbException) { }
         AttachmentFeedback = UiText.T("无法保存队列更改，原内容未清空。");
         return false;
     }
@@ -68,6 +132,13 @@ public sealed partial class MainWindowViewModel
         deferred = false;
         if (prompt.Submission.ComposerQueueId is not { } id || PersistentEngine is not { } store)
             return true;
+        if (prompt.Submission.Attachments.Any(file => !file.SnapshotIsAvailable))
+        {
+            if (ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("排队附件缺失或已损坏，请打开消息检查；没有发送。");
+            deferred = true;
+            return false;
+        }
         try { return store.TryClaimComposerPrompt(threadId, id); }
         catch (DbException)
         {
@@ -76,4 +147,9 @@ public sealed partial class MainWindowViewModel
             return false;
         }
     }
+
+    private bool PersistQueueMove(string threadId, IEnumerable<QueuedPrompt> order) =>
+        PersistentEngine is not { } store || SaveComposerQueueChange(() => store.ReorderComposerQueue(threadId, order
+            .Where(prompt => prompt.Submission.ComposerQueueId is not null || prompt.Submission.ThreadDelivery is not null)
+            .Select(prompt => new ComposerQueuePosition(prompt.Submission.ComposerQueueId, prompt.Submission.ThreadDelivery?.RunId)).ToArray()));
 }

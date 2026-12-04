@@ -246,6 +246,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 };
             }
         }
+        Attachments.CollectionChanged += (_, _) => SaveComposerDraftFields(persistImmediately: true);
         InitializePicker();
         LoadWorkspace();
         RestoreThreadMailbox();
@@ -294,10 +295,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             else _replyDrafts.Remove(previous);
         }
         RestoreComposerDraftFields(next);
-        Attachments.Clear();
-        if (next is not null && _draftAttachments.Remove(next, out var attachments))
-            foreach (var attachment in attachments)
-                Attachments.Add(attachment);
     }
 
     private void AddTurnModel(ChatTurnRecord record) => ActiveTurns.Add(GetTurnModel(record));

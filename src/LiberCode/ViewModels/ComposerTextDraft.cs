@@ -2,13 +2,14 @@ using System.Data.Common;
 using System.Diagnostics;
 using Avalonia.Threading;
 using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
     private DispatcherTimer? _composerTextDraftTimer;
-    private (string ThreadId, string Text, string? ReplyTurnId)? _pendingComposerTextDraft;
+    private (string ThreadId, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
     private bool _restoringComposerTextDraft;
 
     partial void OnComposerTextChanged(string value) => SaveComposerDraftFields(persistImmediately: value.Length == 0);
@@ -22,7 +23,7 @@ public sealed partial class MainWindowViewModel
 
         // Capture the owning thread at edit time, not when the callback runs.
         var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? reply.TurnId : null;
-        _pendingComposerTextDraft = (thread.ThreadId, ComposerText, replyTurnId);
+        _pendingComposerTextDraft = (thread.ThreadId, ComposerText, replyTurnId, CachedDraftAttachments());
         if (persistImmediately)
         {
             FlushComposerTextDraft();
@@ -47,7 +48,7 @@ public sealed partial class MainWindowViewModel
         _pendingComposerTextDraft = null;
         try
         {
-            store.WriteComposerDraft(draft.ThreadId, draft.Text, draft.ReplyTurnId);
+            store.WriteComposerDraft(draft.ThreadId, draft.Text, draft.ReplyTurnId, draft.Files);
         }
         catch (DbException exception)
         {
@@ -60,24 +61,28 @@ public sealed partial class MainWindowViewModel
     {
         if (context is null)
         {
-            SetComposerDraftFields("", null, persist: false);
+            SetComposerDraftFields("", null, persist: false, files: []);
             return;
         }
 
         if (_drafts.TryGetValue(context, out var text))
         {
-            SetComposerDraftFields(text, _replyDrafts.GetValueOrDefault(context), persist: false);
+            SetComposerDraftFields(text, _replyDrafts.GetValueOrDefault(context), persist: false,
+                files: _draftAttachments.GetValueOrDefault(context) ?? []);
+            _draftAttachments.Remove(context);
             return;
         }
 
         TurnReplyReference? reply = null;
+        ComposerAttachment[] files = [];
         if (ActiveThread is { } thread && context == thread.ThreadId && PersistentEngine is { } store)
         {
             try
             {
-                if (store.ReadComposerDraftState(context) is { } saved)
+                if (store.ReadFullComposerDraftState(context) is { } saved)
                 {
                     text = saved.Body;
+                    files = saved.Attachments.Select(item => ComposerAttachment.FromQueue(store.QueuedFiles, item)).ToArray();
                     // Only restore a reference if its original response still exists in
                     // this conversation. Never persist or replay an excerpt by itself.
                     if (saved.ReplyTurnId is { } turnId && thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is { } turn)
@@ -89,16 +94,21 @@ public sealed partial class MainWindowViewModel
                 Trace.TraceWarning("Could not read the local composer draft: {0}", exception.ErrorCode);
             }
         }
-        SetComposerDraftFields(text ?? "", reply, persist: false);
+        SetComposerDraftFields(text ?? "", reply, persist: false, files: files);
     }
 
-    private void SetComposerDraftFields(string text, TurnReplyReference? reply, bool persist = true)
+    private void SetComposerDraftFields(string text, TurnReplyReference? reply, bool persist = true, IReadOnlyList<ComposerAttachment>? files = null)
     {
         _restoringComposerTextDraft = true;
         try
         {
             ComposerText = text;
             ReplyDraft = reply;
+            if (files is not null)
+            {
+                Attachments.Clear();
+                foreach (var attachment in files) Attachments.Add(attachment);
+            }
         }
         finally
         {
@@ -107,5 +117,8 @@ public sealed partial class MainWindowViewModel
         if (persist) SaveComposerDraftFields(persistImmediately: true);
     }
 
-    private void ClearComposerDraftFields() => SetComposerDraftFields("", null);
+    private ComposerQueueAttachment[] CachedDraftAttachments() => Attachments
+        .Select(file => file.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray();
+
+    private void ClearComposerDraftFields() => SetComposerDraftFields("", null, files: []);
 }
