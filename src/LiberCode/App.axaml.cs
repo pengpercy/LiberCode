@@ -59,7 +59,11 @@ public partial class App : Application
             DataContext = vm;
             AppDiagnostics.Phase("window-create");
             desktop.MainWindow = new MainWindow { DataContext = vm };
-            desktop.MainWindow.Opened += (_, _) => AppDiagnostics.Phase("window-opened");
+            desktop.MainWindow.Opened += (_, _) =>
+            {
+                AppDiagnostics.Phase("window-opened");
+                vm.StartBackgroundUpdater();
+            };
             desktop.MainWindow.Closed += (_, _) => AppDiagnostics.Event("window.closed");
         }
 

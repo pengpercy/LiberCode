@@ -1096,3 +1096,28 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 草稿附件的本机副本已损坏，请重新添加。	The local copy of a draft attachment is damaged. Remove and attach it again.
 模型选择器不支持此按键，仍使用 {0}。	The model picker does not support this key. Still using {0}.
 模型选择器不支持此按键，此动作仍停用。	The model picker does not support this key. This action is still disabled.
+尚未检查软件更新。	No update check yet.
+正在检查软件更新…	Checking for updates…
+你正在使用最新稳定版本。	You’re on the latest stable version.
+发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。	A new version is available, but no matching download was found. See the release page.
+有稳定版可用，下载不会中断当前工作。	A stable update is available. You can keep working while it downloads.
+正在验证下载…	Verifying the download…
+正在下载更新，你可以继续使用 LiberCode。	Downloading the update. You can keep using LiberCode.
+下载已验证。请在方便时打开安装包，按 macOS 提示完成安装。	Download verified. Open the installer when convenient, then follow the macOS prompts.
+下载完成。可显示文件，并按系统提示安装。	Download complete. Show the file and follow your system’s installation prompts.
+暂时无法检查更新，请稍后重试。	Couldn’t check for updates. Try again shortly.
+下载未完成。可重试，现有安装未更改。	Download didn’t finish. You can retry; your current installation hasn’t changed.
+暂时无法打开下载文件，可重新下载或前往发布页。	Couldn’t open the downloaded file. Try downloading again or visit the release page.
+软件更新	Software Update
+正在下载更新	Downloading update
+更新已就绪	Update ready
+打开安装包	Open installer
+显示下载文件	Show downloaded file
+更新下载进度	Update download progress
+稍后	Later
+发布页	Release page
+取消下载	Cancel download
+下载更新	Download update
+后台下载更新（安装前需确认）	Download updates in the background (ask before installing)
+重试检查	Retry check
+重新下载	Download again

@@ -18,6 +18,12 @@ namespace LiberCode.Views;
 
 public partial class MainWindow : Window
 {
+    private void UpdateFlyoutOpened(object? sender, EventArgs e)
+    {
+        if (sender is Avalonia.Controls.Flyout { Content: AppUpdateCard card } flyout)
+            card.HostFlyout = flyout;
+    }
+
     private SettingsWindow? _settingsWindow;
     private MainWindowViewModel? _workspace;
     private const double LeftMinimum = 208;

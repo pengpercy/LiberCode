@@ -118,28 +118,11 @@
                     <Button Classes="soft" FontSize="11" Padding="8,3"
                             IsVisible="{Binding HasUpdateAvailable}"
                             Content="{Binding UpdatePillText}"
+                            AutomationProperties.Name="{Binding UpdatePillText}"
                             ToolTip.Tip="{local:UiString '有可用更新，点击查看详情'}">
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="solid">
-                                <StackPanel Width="320" Spacing="10" Margin="4">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="{local:UiString '发现新版本'}" FontWeight="SemiBold" FontSize="13" />
-                                        <Border Grid.Column="1" Background="{DynamicResource SelectedRowBrush}" CornerRadius="4" Padding="6,2">
-                                            <TextBlock Text="{Binding AvailableUpdateVersion}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
-                                        </Border>
-                                    </Grid>
-                                    <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="6" Padding="8" MaxHeight="160">
-                                        <ScrollViewer>
-                                            <TextBlock Text="{Binding UpdateReleaseNotes}" FontSize="11.5" TextWrapping="Wrap" />
-                                        </ScrollViewer>
-                                    </Border>
-                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress}" IsVisible="{Binding IsDownloadingUpdate}" Height="4" />
-                                    <TextBlock Text="{Binding UpdateStatusText}" Classes="muted" FontSize="11" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                                        <Button Classes="soft" Content="{local:UiString '重新检查'}" FontSize="11.5" Command="{Binding CheckForUpdateCommand}" />
-                                        <Button Classes="primary" Content="{local:UiString '立即更新'}" FontSize="11.5" Command="{Binding DownloadUpdateCommand}" />
-                                    </StackPanel>
-                                </StackPanel>
+                            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="solid" Opened="UpdateFlyoutOpened">
+                                <views:AppUpdateCard />
                             </Flyout>
                         </Button.Flyout>
                     </Button>
