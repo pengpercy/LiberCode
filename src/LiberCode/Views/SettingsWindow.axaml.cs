@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using LiberCode.Helpers;
 using LiberCode.Controls;
@@ -34,10 +35,12 @@ public partial class SettingsWindow : Window
             CloseProjectIconOverlay();
             _resetInvoker = null;
             UnsubscribeSettings();
+            SettingsSelectionSlide.ResetSelectionLayout();
             _settings = DataContext as SettingsViewModel;
             if (_settings is not null)
             {
                 _settings.NavigateRequested += ShowSelectedPage;
+                _settings.VisibleGroups.CollectionChanged += OnVisibleGroupsChanged;
                 _settings.PropertyChanged += OnSettingsChanged;
             }
         };
@@ -150,7 +153,14 @@ public partial class SettingsWindow : Window
         if (_settings is null)
             return;
         _settings.NavigateRequested -= ShowSelectedPage;
+        _settings.VisibleGroups.CollectionChanged -= OnVisibleGroupsChanged;
         _settings.PropertyChanged -= OnSettingsChanged;
+    }
+
+    private void OnVisibleGroupsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (args.Action == NotifyCollectionChangedAction.Reset)
+            SettingsSelectionSlide.ResetSelectionLayout();
     }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs args)
@@ -234,6 +244,7 @@ public partial class SettingsWindow : Window
     private void ShowSelectedPage(SettingsPage page)
     {
         SettingsScroll.Offset = default;
+        SettingsSelectionSlide.InvalidateArrange();
         Dispatcher.UIThread.Post(() =>
         {
             if (_settings?.SelectedPage != page)

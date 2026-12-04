@@ -13,8 +13,8 @@ public sealed class SelectionSlide : Decorator
     public static readonly StyledProperty<IBrush?> HighlightBrushProperty =
         AvaloniaProperty.Register<SelectionSlide, IBrush?>(nameof(HighlightBrush));
 
-    private const double DurationMilliseconds = 225;
-    private Button? _target;
+    public double DurationMilliseconds { get; set; } = 225;
+    private Control? _target;
     private Rect? _destination;
     private Rect _position;
     private bool _hasLayout;
@@ -33,6 +33,15 @@ public sealed class SelectionSlide : Decorator
     {
         get => GetValue(HighlightBrushProperty);
         set => SetValue(HighlightBrushProperty, value);
+    }
+
+    // A rebuilt list should start on its selection rather than slide from stale geometry.
+    public void ResetSelectionLayout()
+    {
+        _hasLayout = false;
+        _destination = null;
+        Stop();
+        InvalidateArrange();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -56,7 +65,7 @@ public sealed class SelectionSlide : Decorator
         var hadLayout = _hasLayout;
         _hasLayout = visible;
         var selected = visible
-            ? this.GetVisualDescendants().OfType<Button>().Where(IsSelectedOption).Take(2).ToArray()
+            ? this.GetVisualDescendants().OfType<Control>().Where(IsSelectedOption).Take(2).ToArray()
             : [];
         if (selected.Length != 1 || selected[0].TranslatePoint(default, this) is not { } origin ||
             selected[0].Bounds.Height <= 0)
@@ -87,6 +96,7 @@ public sealed class SelectionSlide : Decorator
         var from = _target is not null ? _position : previous ?? destination.Translate(new Vector(0, -8));
         var startOpacity = _target is not null ? _opacity : previous is null ? 0 : 1;
         var animation = ++_animation;
+        var duration = Math.Max(1, DurationMilliseconds);
         TimeSpan? start = null;
         _position = from;
         _opacity = startOpacity;
@@ -105,7 +115,7 @@ public sealed class SelectionSlide : Decorator
                 return;
             }
             start ??= time;
-            var fraction = (time - start.Value).TotalMilliseconds / DurationMilliseconds;
+            var fraction = (time - start.Value).TotalMilliseconds / duration;
             if (fraction >= 1)
             {
                 Stop();
@@ -122,11 +132,11 @@ public sealed class SelectionSlide : Decorator
         }
     }
 
-    private static bool IsSelectedOption(Button button) =>
-        button.Classes.Contains("slideOption") &&
-        (button is RadioButton radio ? radio.IsChecked == true : button.Classes.Contains("selected"));
+    private static bool IsSelectedOption(Control option) =>
+        option is Button or Border && option.Classes.Contains("slideOption") &&
+        (option is RadioButton radio ? radio.IsChecked == true : option.Classes.Contains("selected"));
 
-    private void SetTarget(Button? target)
+    private void SetTarget(Control? target)
     {
         if (_target == target) return;
         _target?.Classes.Set("selectionSlideTarget", false);
@@ -147,7 +157,8 @@ public sealed class SelectionSlide : Decorator
         if (_target is not null && HighlightBrush is { } brush)
         {
             using var opacity = context.PushOpacity(_opacity);
-            context.DrawRectangle(brush, null, _position, 6, 6);
+            var radius = _target is Border border ? border.CornerRadius.TopLeft : 6;
+            context.DrawRectangle(brush, null, _position, radius, radius);
         }
     }
 }

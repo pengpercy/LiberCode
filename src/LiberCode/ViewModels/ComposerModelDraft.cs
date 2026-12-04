@@ -74,11 +74,15 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private ModelSelection ToPersistedPickerSelection(ThreadRecord thread, ModelSelection selection) =>
+        AreSelectedModelOptionsUnknown
+            ? ComposerModelOptionPolicy.ForPersistence(selection, ResolveComposerPickerSelection(thread), optionsUnknown: true)
+            : selection;
+
     private bool CommitSelection(bool explicitPick = false)
     {
         if (ActiveThread is not { } thread || CurrentSelection() is not { } effective) return false;
-        var selection = ComposerModelOptionPolicy.ForPersistence(effective, ResolveComposerPickerSelection(thread),
-            AreSelectedModelOptionsUnknown);
+        var selection = ToPersistedPickerSelection(thread, effective);
         try
         {
             if (selection != thread.Selection)

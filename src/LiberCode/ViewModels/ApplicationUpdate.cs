@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Updates;
@@ -8,7 +10,7 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Ready, CheckFailed, DownloadFailed }
+    private enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Ready, Installing, CheckFailed, DownloadFailed }
     private const string AutoDownloadAppUpdatesKey = "appUpdates.autoDownload";
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private readonly UpdateService _updateService;
@@ -27,6 +29,8 @@ public sealed partial class MainWindowViewModel
     private string? _dismissedUpdateTag;
     private string? _cancelledUpdateTag;
     private bool _updateOpenFailed;
+    private bool _openingManualInstaller;
+    private string? _updateInstallNotice;
 
     public string CurrentUpdateVersion => AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly).ToString();
     public string AvailableUpdateVersion => _pendingUpdate?.TagName ?? "";
@@ -39,26 +43,30 @@ public sealed partial class MainWindowViewModel
     public bool IsPreparingUpdate => IsDownloadingUpdate && _updateDownloadProgress <= 0;
     public bool ShowUpdateProgress => IsDownloadingUpdate && (_updateDownloadProgress > 0 || UpdateMotionEnabled);
     public bool ShowUpdatePulse => _updatePhase == UpdatePhase.Checking && UpdateMotionEnabled;
-    public bool CanPostponeUpdate => HasUpdateAvailable && !IsDownloadingUpdate;
+    public bool IsInstallingAppUpdate => _updatePhase == UpdatePhase.Installing;
+    public bool CanPostponeUpdate => HasUpdateAvailable && !IsDownloadingUpdate && !IsInstallingAppUpdate;
     public bool ShowUpdateRetryCheck => UpdateHasVersion && _updatePhase == UpdatePhase.CheckFailed;
     public bool UpdateCanDownload => _pendingUpdate is { } found && UpdateService.AllowsOfficialAsset(found) &&
-        (_updatePhase is not (UpdatePhase.Downloading or UpdatePhase.Checking or UpdatePhase.Ready) || _updateOpenFailed && _updatePhase == UpdatePhase.Ready);
-    public bool UpdateCanOpenDownload => _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null && !_updateOpenFailed;
+        _updatePhase is not (UpdatePhase.Downloading or UpdatePhase.Checking or UpdatePhase.Ready or UpdatePhase.Installing);
+    public bool UpdateCanOpenDownload => _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null;
+    public bool UpdateCanOpenInstallerManually => UpdateCanOpenDownload && InstalledMacTarget is not null;
     public bool UpdateCanOpenRelease => _pendingUpdate is { } available && UpdateService.AllowsOfficialReleasePage(available);
-    public bool UpdateCanCheck => _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading);
+    public bool UpdateCanCheck => _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing);
     public double UpdateDownloadProgress => _updateDownloadProgress;
     public string UpdateProgressLabel => !IsDownloadingUpdate || IsPreparingUpdate ? "" : $"{(int)_updateDownloadProgress}%";
     public string UpdateDownloadLabel => UiText.T(_updatePhase == UpdatePhase.DownloadFailed || _updateOpenFailed ? "重新下载" : "下载更新");
-    public string UpdateOpenLabel => MayOpenMacDiskImage ? UiText.T("打开安装包") : UiText.T("显示下载文件");
+    public string UpdateOpenLabel => InstalledMacTarget is not null ? UiText.T("安装并重启")
+        : MayOpenMacDiskImage ? UiText.T("打开安装包") : UiText.T("显示下载文件");
     public string UpdatePillText => _updatePhase switch
     {
         UpdatePhase.Downloading when !IsPreparingUpdate => $"↓ {UpdateProgressLabel}",
         UpdatePhase.Downloading => UiText.T("正在下载更新"),
         UpdatePhase.Ready => UiText.T("更新已就绪"),
+        UpdatePhase.Installing => UiText.T("正在准备安装…"),
         _ => UiText.T("发现新版本") + " · " + AvailableUpdateVersion
     };
 
-    public string UpdateStatusText => UiText.T(_updateOpenFailed ? "暂时无法打开下载文件，可重新下载或前往发布页。"
+    public string UpdateStatusText => UiText.T(_updateInstallNotice ?? (_updateOpenFailed ? "暂时无法打开下载文件，可重试或前往发布页。"
         : _updatePhase switch
         {
             UpdatePhase.Idle => "尚未检查软件更新。",
@@ -67,17 +75,25 @@ public sealed partial class MainWindowViewModel
             UpdatePhase.Available when !UpdateCanDownload => "发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。",
             UpdatePhase.Available => "有稳定版可用，下载不会中断当前工作。",
             UpdatePhase.Downloading => _updateDownloadProgress >= 99 ? "正在验证下载…" : "正在下载更新，你可以继续使用 LiberCode。",
-            UpdatePhase.Ready => MayOpenMacDiskImage
-                ? "下载已验证。请在方便时打开安装包，按 macOS 提示完成安装。"
-                : "下载完成。可显示文件，并按系统提示安装。",
+            UpdatePhase.Ready when InstalledMacTarget is not null => "下载已验证。安装时会退出并重新打开 LiberCode。",
+            UpdatePhase.Ready when MayOpenMacDiskImage => "下载已验证。请打开安装包，按 macOS 提示完成安装。",
+            UpdatePhase.Ready => "下载完成。可显示文件，并按系统提示安装。",
+            UpdatePhase.Installing => "正在准备安装。验证完成后将正常退出并重新打开 LiberCode。",
             UpdatePhase.CheckFailed => "暂时无法检查更新，请稍后重试。",
             UpdatePhase.DownloadFailed => "下载未完成。可重试，现有安装未更改。",
             _ => "尚未检查软件更新。"
-        });
+        }));
 
     private bool MayOpenMacDiskImage => OperatingSystem.IsMacOS() &&
         _downloadedUpdatePath?.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase) == true &&
         UpdateService.TryReadSha256(_pendingUpdate?.MatchedAsset?.Digest, out _);
+
+    private string? InstalledMacTarget => MayOpenMacDiskImage
+        ? MacAppUpdateInstaller.FindInstalledTarget(Environment.ProcessPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : null;
+
+    private bool HasWorkBlockingUpdate => _liveRuns.Count != 0 || _simulatedRuns.Count != 0 ||
+        _creatingThread || _savingComposerQueue;
 
     public bool AutomaticallyDownloadAppUpdates
     {
@@ -186,6 +202,11 @@ public sealed partial class MainWindowViewModel
                 {
                     _updateDownloadProgress = 100;
                     SetUpdatePhase(UpdatePhase.Ready);
+                    if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
+                    {
+                        _updateInstallNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
+                        NotifyUpdate();
+                    }
                     return;
                 }
                 SetUpdatePhase(UpdatePhase.Available);
@@ -204,28 +225,13 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task<string?> FindVerifiedCachedUpdateAsync(AvailableUpdate update, CancellationToken cancellationToken)
-    {
-        if (!UpdateService.AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset ||
-            !UpdateService.TryReadSha256(asset.Digest, out var expected)) return null;
-        var path = Path.Combine(_updateCacheDirectory, update.Version.ToString(), asset.Name);
-        try
-        {
-            if (!File.Exists(path)) return null;
-            await using var file = File.OpenRead(path);
-            if (file.Length != asset.Size) return null;
-            var actual = await System.Security.Cryptography.SHA256.HashDataAsync(file, cancellationToken);
-            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, actual) ? path : null;
-        }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-    }
+    private Task<string?> FindVerifiedCachedUpdateAsync(AvailableUpdate update, CancellationToken cancellationToken) =>
+        UpdateService.FindVerifiedCachedAssetAsync(update, Path.Combine(_updateCacheDirectory, update.Version.ToString()), cancellationToken);
 
     [RelayCommand(CanExecute = nameof(UpdateCanDownload))]
     private async Task DownloadUpdateAsync()
     {
-        if (!UpdateCanDownload || _pendingUpdate?.MatchedAsset is not { } asset ||
-            _hostLifetime.IsCancellationRequested) return;
+        if (!UpdateCanDownload || _pendingUpdate is not { } update || _hostLifetime.IsCancellationRequested) return;
         using var download = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _updateDownload = download;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(download.Token);
@@ -237,7 +243,7 @@ public sealed partial class MainWindowViewModel
         SetUpdatePhase(UpdatePhase.Downloading);
         try
         {
-            var directory = Path.Combine(_updateCacheDirectory, _pendingUpdate.Version.ToString());
+            var directory = Path.Combine(_updateCacheDirectory, update.Version.ToString());
             if (!OperatingSystem.IsWindows())
                 Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var progress = new Progress<double>(value =>
@@ -254,7 +260,9 @@ public sealed partial class MainWindowViewModel
                 OnPropertyChanged(nameof(UpdatePillText));
                 if (percent == 99) OnPropertyChanged(nameof(UpdateStatusText));
             });
-            var path = await _updateService.DownloadAssetAsync(asset, directory, progress, timeout.Token);
+            // A retry, or an older copy of the app reopened after updating, may
+            // already have the complete official payload. Never GET it again.
+            var path = await _updateService.GetOrDownloadOfficialAssetAsync(update, directory, progress, timeout.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             _downloadedUpdatePath = path;
             _updateDownloadProgress = 100;
@@ -284,7 +292,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void DismissUpdateIndicator()
     {
-        if (IsDownloadingUpdate) return;
+        if (IsDownloadingUpdate || IsInstallingAppUpdate) return;
         _dismissedUpdateTag = _pendingUpdate?.TagName;
         _showUpdateIndicator = false;
         NotifyUpdate();
@@ -301,7 +309,91 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(UpdateCanOpenDownload))]
     private async Task OpenDownloadedUpdateAsync()
     {
-        if (!UpdateCanOpenDownload || _downloadedUpdatePath is not { } path || _hostLifetime.IsCancellationRequested) return;
+        if (!UpdateCanOpenDownload || _openingManualInstaller || _downloadedUpdatePath is not { } path || _hostLifetime.IsCancellationRequested) return;
+        if (InstalledMacTarget is { } target && _pendingUpdate is { MatchedAsset: { } asset } update &&
+            UpdateService.TryReadSha256(asset.Digest, out var digest))
+        {
+            await InstallAndRestartAsync(target, path, update, digest, asset.Size);
+            return;
+        }
+        await OpenInstallerManuallyAsync();
+    }
+
+    private static string InstallAttemptMarker(string verifiedPackage) => verifiedPackage + ".install-attempt";
+
+    private async Task InstallAndRestartAsync(string target, string path, AvailableUpdate update, byte[] digest, long size)
+    {
+        if (HasWorkBlockingUpdate)
+        {
+            _updateInstallNotice = "有工作正在进行，请结束后再安装。已下载的更新会保留。";
+            NotifyUpdate();
+            return;
+        }
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
+        SetUpdatePhase(UpdatePhase.Installing);
+        using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        preparation.CancelAfter(TimeSpan.FromMinutes(3));
+        try
+        {
+            var verified = await FindVerifiedCachedUpdateAsync(update, preparation.Token);
+            if (verified != path)
+            {
+                _downloadedUpdatePath = null;
+                SetUpdatePhase(UpdatePhase.DownloadFailed);
+                return;
+            }
+            var installed = AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
+            using var handoff = await MacAppUpdateInstaller.PrepareAsync(target, path, installed, update.Version,
+                digest, size, preparation.Token);
+            if (_hostLifetime.IsCancellationRequested) return;
+            if (HasWorkBlockingUpdate)
+            {
+                SetUpdatePhase(UpdatePhase.Ready);
+                _updateInstallNotice = "有工作正在进行，请结束后再安装。已下载的更新会保留。";
+                NotifyUpdate();
+                return;
+            }
+            handoff.Start();
+            void Approve(object? _, ControlledApplicationLifetimeExitEventArgs __)
+            {
+                handoff.ApproveOnExit();
+                // This is only a UX hint, not authorization or proof of a successful
+                // install. It lets an older process explain why it offers this release.
+                try
+                {
+                    using var marker = new FileStream(InstallAttemptMarker(path), FileMode.CreateNew);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            desktop.Exit += Approve;
+            try
+            {
+                if (!desktop.TryShutdown())
+                {
+                    SetUpdatePhase(UpdatePhase.Ready);
+                    _updateInstallNotice = "已取消退出。更新包已保留，可以稍后安装。";
+                    NotifyUpdate();
+                }
+            }
+            finally { desktop.Exit -= Approve; }
+        }
+        catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            AppDiagnostics.Event("update.install_prepare_failed", exception);
+            SetUpdatePhase(UpdatePhase.Ready);
+            _updateInstallNotice = "无法原位安装。更新包已保留，可以重试或手动安装。";
+            NotifyUpdate();
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenInstallerManuallyAsync()
+    {
+        if (!UpdateCanOpenDownload || _openingManualInstaller || _downloadedUpdatePath is not { } path || _hostLifetime.IsCancellationRequested) return;
+        _openingManualInstaller = true;
+        _updateInstallNotice = null;
         try
         {
             if (!File.Exists(path))
@@ -347,6 +439,7 @@ public sealed partial class MainWindowViewModel
             _updateOpenFailed = true;
             NotifyUpdate();
         }
+        finally { _openingManualInstaller = false; }
     }
 
     private static async Task MarkMacDownloadAsQuarantinedAsync(string path, CancellationToken cancellationToken)
@@ -367,6 +460,7 @@ public sealed partial class MainWindowViewModel
     {
         _updatePhase = phase;
         _updateOpenFailed = false;
+        _updateInstallNotice = null;
         NotifyUpdate();
     }
 
@@ -377,7 +471,7 @@ public sealed partial class MainWindowViewModel
                      nameof(UpdateHasNotes), nameof(UpdateReleaseNotes), nameof(UpdateStatusText), nameof(IsDownloadingUpdate),
                      nameof(IsPreparingUpdate), nameof(ShowUpdateProgress), nameof(ShowUpdatePulse), nameof(UpdateCanDownload),
                      nameof(UpdateCanOpenDownload), nameof(UpdateCanOpenRelease), nameof(UpdateCanCheck),
-                     nameof(UpdateDownloadProgress), nameof(UpdateProgressLabel), nameof(UpdatePillText), nameof(UpdateOpenLabel), nameof(UpdateDownloadLabel) })
+                     nameof(IsInstallingAppUpdate), nameof(UpdateCanOpenInstallerManually), nameof(UpdateDownloadProgress), nameof(UpdateProgressLabel), nameof(UpdatePillText), nameof(UpdateOpenLabel), nameof(UpdateDownloadLabel) })
             OnPropertyChanged(name);
         CheckForUpdateCommand.NotifyCanExecuteChanged();
         DownloadUpdateCommand.NotifyCanExecuteChanged();

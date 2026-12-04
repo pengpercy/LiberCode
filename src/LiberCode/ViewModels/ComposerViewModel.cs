@@ -28,9 +28,32 @@ public sealed record PickerSpeed(ModelServiceTier Tier, bool IsSelected)
         _ => "默认响应速度"
     });
 }
-public sealed record PickerModel(ProviderInstanceInfo Provider, ModelDescriptor Model, string Shortcut, bool IsSelected,
-    bool IsFavorite = false, bool IsSelectable = true)
+public sealed class PickerModel : ObservableObject
 {
+    private bool _isSelected;
+
+    public PickerModel(ProviderInstanceInfo provider, ModelDescriptor model, string shortcut, bool selected,
+        bool favorite = false, bool selectable = true)
+    {
+        Provider = provider;
+        Model = model;
+        Shortcut = shortcut;
+        _isSelected = selected;
+        IsFavorite = favorite;
+        IsSelectable = selectable;
+    }
+
+    public ProviderInstanceInfo Provider { get; }
+    public ModelDescriptor Model { get; }
+    public string Shortcut { get; }
+    public bool IsFavorite { get; }
+    public bool IsSelectable { get; }
+    public bool IsSelected
+    {
+        get => _isSelected;
+        internal set => SetProperty(ref _isSelected, value);
+    }
+
     public string FavoriteIcon => IsFavorite ? "FavoriteIcon" : "StarIcon";
     public bool IsUnavailable => !IsSelectable;
     public string Tooltip => $"{Model.Label}\n{Provider.DisplayName} · {Model.Id}";
@@ -360,7 +383,7 @@ public sealed partial class MainWindowViewModel
         var placeholder = new ModelDescriptor(selection.ModelId, model?.Label ?? selection.ModelId,
             selection.Driver, [], "", ShortName: model?.ShortName, SubProvider: model?.SubProvider);
         _unavailablePickerModel = new(provider with { Models = [], IsAvailable = false, IsAuthenticated = false },
-            placeholder, "", true, IsSelectable: false);
+            placeholder, "", true, selectable: false);
         SelectedProvider = null;
         SelectedModel = null;
         SelectedEffort = "";
@@ -444,13 +467,13 @@ public sealed partial class MainWindowViewModel
                 ?? providerList.FirstOrDefault(item => item.InstanceId == SelectedProvider?.InstanceId)
                 ?? availableProviders.FirstOrDefault();
 
-        PickerProviders.Clear();
-        PickerProviders.Add(new PickerProvider(null, UiText.T("收藏"), browsing is null));
+        var providerRows = new List<PickerProvider> { new(null, UiText.T("收藏"), browsing is null) };
         var preferredOrder = new[] { ProviderDriverKind.Codex, ProviderDriverKind.Claude, ProviderDriverKind.Antigravity,
             ProviderDriverKind.OpenCode, ProviderDriverKind.Pi, ProviderDriverKind.Grok, ProviderDriverKind.Cursor };
         foreach (var provider in providerList.OrderBy(item =>
                  Array.IndexOf(preferredOrder, item.Driver) is var index && index >= 0 ? index : preferredOrder.Length))
-            PickerProviders.Add(new PickerProvider(provider, provider.DisplayName, provider == browsing));
+            providerRows.Add(new PickerProvider(provider, provider.DisplayName, provider == browsing));
+        SyncVisibleRows(PickerProviders, providerRows);
         BrowsingProvider = PickerProviders.First(item => item.IsSelected);
 
         var term = ModelSearch.Trim();
@@ -470,8 +493,8 @@ public sealed partial class MainWindowViewModel
                 item => item.Provider.InstanceId, PickerProviders.Select(item => item.Provider?.InstanceId).OfType<string>())
             : allModels.Where(item => item.Provider.InstanceId == browsing.InstanceId)
                 .OrderByDescending(item => IsFavorite(item.Provider, item.Model));
-        PickerModels.Clear();
-        PickerRows.Clear();
+        var modelRows = new List<PickerModel>();
+        var pickerRows = new List<PickerListEntry>();
         var choices = candidates.ToArray();
         if (term.Length > 0 || browsing is null)
         {
@@ -490,24 +513,32 @@ public sealed partial class MainWindowViewModel
             if (legacy.Length > 0)
                 AddSection($"legacy:{browsing.InstanceId}", UiText.T("旧版模型"), legacy);
         }
+        // Do not tear down unchanged rows, focus targets, and their visual trees on each pick.
+        SyncVisibleRows(PickerModels, modelRows);
+        SyncVisibleRows(PickerRows, pickerRows);
         HasPickerModels = PickerRows.Count > 0;
 
         void AddModel(ProviderInstanceInfo provider, ModelDescriptor model, bool selectable = true)
         {
             if (!selectable && currentUnavailable is not null)
             {
-                PickerRows.Add(new(currentUnavailable, PickerListEntry.ModelKey(currentUnavailable)));
+                pickerRows.Add(new(currentUnavailable, PickerListEntry.ModelKey(currentUnavailable)));
                 return;
             }
             var selected = IsMultiModel ? _parallelModels.Any(item => item.Provider.InstanceId == provider.InstanceId && item.Model.Id == model.Id)
                 : SelectedProvider?.InstanceId == provider.InstanceId && SelectedModel?.Id == model.Id;
-            var row = new PickerModel(provider, model, Settings.PickerJumpShortcutHint(PickerModels.Count),
-                selected, IsFavorite(provider, model))
-            {
-                ShowProviderBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1
-            };
-            PickerModels.Add(row);
-            PickerRows.Add(new(row, PickerListEntry.ModelKey(row)));
+            var shortcut = Settings.PickerJumpShortcutHint(modelRows.Count);
+            var favorite = IsFavorite(provider, model);
+            var showBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1;
+            var previous = modelRows.Count < PickerModels.Count ? PickerModels[modelRows.Count] : null;
+            var row = previous is { IsSelectable: true } && previous.Provider == provider && previous.Model == model &&
+                previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
+                ? previous
+                : new PickerModel(provider, model, shortcut, selected, favorite) { ShowProviderBadge = showBadge };
+            // Update the checkmark and selected style without replacing a clickable row.
+            row.IsSelected = selected;
+            modelRows.Add(row);
+            pickerRows.Add(new(row, PickerListEntry.ModelKey(row)));
         }
 
         void AddSection(string key, string label, (ProviderInstanceInfo Provider, ModelDescriptor Model, bool Selectable)[] entries)
@@ -515,7 +546,7 @@ public sealed partial class MainWindowViewModel
             var containsSelected = entries.Any(item =>
                 item.Provider.InstanceId == SelectedProvider?.InstanceId && item.Model.Id == SelectedModel?.Id);
             var expanded = _expandedPickerSections.Contains(key) || !_collapsedPickerSections.Contains(key) && containsSelected;
-            PickerRows.Add(new(null, key, label, expanded));
+            pickerRows.Add(new(null, key, label, expanded));
             if (expanded)
                 foreach (var (provider, model, selectable) in entries) AddModel(provider, model, selectable);
         }
@@ -531,13 +562,13 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
 
         RefreshClaudeWorkspaceEffortScope();
-        PickerEfforts.Clear();
+        var effortRows = new List<PickerEffort>();
         if (!AreSelectedModelOptionsUnknown && SelectedModel is { EffortLevels.Count: > 0 } selectedModel)
         {
             foreach (var effort in selectedModel.EffortLevels.Where(effort => !string.IsNullOrWhiteSpace(effort)).Distinct(StringComparer.Ordinal))
             {
                 var option = selectedModel.EffortOptions?.FirstOrDefault(option => option.Id == effort);
-                PickerEfforts.Add(new PickerEffort(effort, effort == SelectedEffort,
+                effortRows.Add(new PickerEffort(effort, effort == SelectedEffort,
                     option?.Label is { Length: > 0 } label ? label : null,
                     option?.Description is { Length: > 0 } detail ? detail : null,
                     effort == selectedModel.DefaultEffort));
@@ -545,9 +576,10 @@ public sealed partial class MainWindowViewModel
         }
         else if (!AreSelectedModelOptionsUnknown && SelectedModel?.SupportsThinkingToggle == true)
         {
-            PickerEfforts.Add(new PickerEffort("on", _selectedThinking != false, UiText.T("启用")));
-            PickerEfforts.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
+            effortRows.Add(new PickerEffort("on", _selectedThinking != false, UiText.T("启用")));
+            effortRows.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
         }
+        SyncVisibleRows(PickerEfforts, effortRows);
         RefreshPickerContext();
         RefreshPickerSpeeds();
         RefreshPickerUpdateNotices(availableProviders, browsing, term);
@@ -581,15 +613,16 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPickerSpeeds()
     {
-        PickerSpeeds.Clear();
+        var speedRows = new List<PickerSpeed>();
         if (!AreSelectedModelOptionsUnknown && SelectedModel?.ServiceTiers is { Count: > 0 } tiers)
         {
             var defaultId = SelectedModel.DefaultServiceTier ?? "default";
             var choices = SelectedModel.Driver == ProviderDriverKind.Codex && !tiers.Any(tier => tier.Id == defaultId)
                 ? [new ModelServiceTier(defaultId, "Standard"), .. tiers] : tiers;
             foreach (var tier in choices)
-                PickerSpeeds.Add(new PickerSpeed(tier, tier.Id == (_selectedServiceTier ?? defaultId)));
+                speedRows.Add(new PickerSpeed(tier, tier.Id == (_selectedServiceTier ?? defaultId)));
         }
+        SyncVisibleRows(PickerSpeeds, speedRows);
         ResponseSpeed = PickerSpeeds.FirstOrDefault(speed => speed.IsSelected)?.Label ?? "Standard";
         OnPropertyChanged(nameof(HasPickerSpeeds));
     }
@@ -734,8 +767,7 @@ public sealed partial class MainWindowViewModel
     {
         if (ActiveThread is not { } thread || CurrentSelection() is not { } selection) return;
         if (thread.Selection.InstanceId.Length > 0 && thread.Selection.InstanceId != selection.InstanceId)
-            StagePickerSelection(thread, ComposerModelOptionPolicy.ForPersistence(selection,
-                ResolveComposerPickerSelection(thread), AreSelectedModelOptionsUnknown));
+            StagePickerSelection(thread, ToPersistedPickerSelection(thread, selection));
         else CommitSelection(explicitPick: true);
     }
 

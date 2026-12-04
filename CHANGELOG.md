@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.12
+
+### 中文
+
+- 修复 macOS 桌面进程收到 Git 的 `SIGHUP` 时退出的问题。本机 Codex App Server 使用独立进程组，减少子进程信号对桌面应用的影响。
+- 切换模型时保留选择器行和高亮动画，改进设置侧栏的选中反馈，并在切换语言时刷新 macOS 菜单。
+- 更新卡片可跨重启复用已校验的安装包。符合 Developer ID 签名要求的 macOS 安装支持「安装并重启」，其他安装可手动更新。
+
+### English
+
+- Keep the macOS desktop app running when it receives `SIGHUP`. Run the local Codex App Server in its own process group to contain group-directed signals.
+- Keep model picker rows mounted during selection changes, improve selection feedback in Settings, and refresh the macOS menu when switching languages.
+- Reuse verified update packages across restarts. Eligible Developer ID-signed macOS installs support Install and Restart, and other installs retain manual updates.
+
 ## 0.1.11
 
 ### 中文

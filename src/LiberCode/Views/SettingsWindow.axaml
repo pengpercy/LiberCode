@@ -51,33 +51,35 @@
             </Grid>
             <ScrollViewer x:Name="SettingsNavigation" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding VisibleGroups}" Margin="8,0,8,10">
-                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsGroup">
-                        <StackPanel Margin="0,0,0,3">
-                            <TextBlock Classes="settingsGroupHeading" Text="{Binding Heading}" IsVisible="{Binding HasTitle}" />
-                            <ItemsControl ItemsSource="{Binding Pages}">
-                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsPage">
-                                    <Border Classes="settingAnchor" Classes.selected="{Binding IsSelected}" Height="33" Margin="0,0,0,2" CornerRadius="7">
-                                        <Button Classes="ghost row navRow" HorizontalAlignment="Stretch" Height="33" Padding="7,0,7,0"
-                                                AutomationProperties.Name="{Binding Heading}" Click="SelectAnchor">
-                                            <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
-                                                <Border Width="23" Height="23" CornerRadius="6" Background="{Binding IconBackground}" VerticalAlignment="Center">
-                                                    <local:SymbolIcon IconKey="{Binding Icon}" Stroke="White" Width="14" Height="14"
-                                                                      StrokeThickness="1.55" StrokeLineCap="Round" StrokeJoin="Round"
-                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <TextBlock Grid.Column="1" Classes="navigationLabel" Text="{Binding Heading}" FontSize="13"
-                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <Ellipse Grid.Column="2" Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
-                                                         VerticalAlignment="Center" IsVisible="{Binding IsModified}" />
-                                            </Grid>
-                                        </Button>
-                                    </Border>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </DataTemplate></ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <local:SelectionSlide x:Name="SettingsSelectionSlide" HighlightBrush="{DynamicResource SelectedRowBrush}">
+                    <ItemsControl ItemsSource="{Binding VisibleGroups}" Margin="8,0,8,10">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsGroup">
+                            <StackPanel Margin="0,0,0,3">
+                                <TextBlock Classes="settingsGroupHeading" Text="{Binding Heading}" IsVisible="{Binding HasTitle}" />
+                                <ItemsControl ItemsSource="{Binding Pages}">
+                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsPage">
+                                        <Border Classes="settingAnchor slideOption" Classes.selected="{Binding IsSelected}" Height="33" Margin="0,0,0,2" CornerRadius="7">
+                                            <Button Classes="ghost row navRow" HorizontalAlignment="Stretch" Height="33" Padding="7,0,7,0"
+                                                    AutomationProperties.Name="{Binding Heading}" Click="SelectAnchor">
+                                                <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
+                                                    <Border Width="23" Height="23" CornerRadius="6" Background="{Binding IconBackground}" VerticalAlignment="Center">
+                                                        <local:SymbolIcon IconKey="{Binding Icon}" Stroke="White" Width="14" Height="14"
+                                                                          StrokeThickness="1.55" StrokeLineCap="Round" StrokeJoin="Round"
+                                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="1" Classes="navigationLabel" Text="{Binding Heading}" FontSize="13"
+                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <Ellipse Grid.Column="2" Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
+                                                             VerticalAlignment="Center" IsVisible="{Binding IsModified}" />
+                                                </Grid>
+                                            </Button>
+                                        </Border>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </local:SelectionSlide>
             </ScrollViewer>
         </Grid>
 

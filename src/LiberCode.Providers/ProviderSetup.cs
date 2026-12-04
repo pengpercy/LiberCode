@@ -311,8 +311,14 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
         public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
         {
-            _process = Process.Start(StartInfo(launch, args, rpc: true, workingDirectory)) ?? throw new InvalidOperationException("Could not launch provider.");
-            _stderr = _process.StandardError.ReadToEndAsync(ct);
+            var start = StartInfo(launch, args, rpc: true, workingDirectory);
+            if (args is ["app-server"])
+                (_process, _stderr) = CodexProcessSession.Start(start, launch.Remote is null, ct);
+            else
+            {
+                _process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
+                _stderr = _process.StandardError.ReadToEndAsync(ct);
+            }
         }
 
         public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _process.StandardOutput.ReadLineAsync(ct);

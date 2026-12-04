@@ -147,6 +147,14 @@ Esc 关闭	Esc to close
 撤销收尾	Un-settle
 显示所有项目	Show all projects
 检查更新	Check for updates
+检查软件更新…	Check for Updates…
+关于 LiberCode	About LiberCode
+设置…	Settings…
+系统服务	Services
+隐藏 LiberCode	Hide LiberCode
+隐藏其他	Hide Others
+显示全部	Show All
+退出 LiberCode	Quit LiberCode
 用量	Usage
 置顶	Pin
 运行中	Working
@@ -1111,13 +1119,13 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 模型选择器不支持此按键，此动作仍停用。	The model picker does not support this key. This action is still disabled.
 尚未检查软件更新。	No update check yet.
 正在检查软件更新…	Checking for updates…
-你正在使用最新稳定版本。	You’re on the latest stable version.
+你正在使用最新稳定版本。	You are on the latest stable version.
 发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。	A new version is available, but no matching download was found. See the release page.
 有稳定版可用，下载不会中断当前工作。	A stable update is available. You can keep working while it downloads.
 正在验证下载…	Verifying the download…
 正在下载更新，你可以继续使用 LiberCode。	Downloading the update. You can keep using LiberCode.
 下载已验证。请在方便时打开安装包，按 macOS 提示完成安装。	Download verified. Open the installer when convenient, then follow the macOS prompts.
-下载完成。可显示文件，并按系统提示安装。	Download complete. Show the file and follow your system’s installation prompts.
+下载完成。可显示文件，并按系统提示安装。	Download complete. Show the file and follow the system prompts.
 暂时无法检查更新，请稍后重试。	Couldn’t check for updates. Try again shortly.
 下载未完成。可重试，现有安装未更改。	Download didn’t finish. You can retry; your current installation hasn’t changed.
 暂时无法打开下载文件，可重新下载或前往发布页。	Couldn’t open the downloaded file. Try downloading again or visit the release page.
@@ -1208,3 +1216,15 @@ PDF 文件超过 16 MiB，无法预览或打开。	This PDF exceeds 16 MiB and c
 无法读取此 PDF 文件。	This PDF could not be read.
 PDF 或工作区已更改，请重新选择文件。	The PDF or workspace changed. Select the file again.
 无法使用系统阅读器打开 PDF。	The PDF could not be opened in the system viewer.
+安装并重启	Install and Restart
+手动安装	Install Manually
+更新内容	Release notes
+正在准备安装…	Preparing to install…
+下载已验证。安装时会退出并重新打开 LiberCode。	Download verified. LiberCode will quit and reopen to install the update.
+下载已验证。请打开安装包，按 macOS 提示完成安装。	Download verified. Open the installer and follow the macOS prompts.
+正在准备安装。验证完成后将正常退出并重新打开 LiberCode。	Preparing the update. After verification, LiberCode will quit normally and reopen.
+有工作正在进行，请结束后再安装。已下载的更新会保留。	Finish the work in progress before installing. The downloaded update is kept.
+已取消退出。更新包已保留，可以稍后安装。	Quit was canceled. The update is kept for later.
+无法原位安装。更新包已保留，可以重试或手动安装。	Could not install in place. The update is kept for retry or manual installation.
+暂时无法打开下载文件，可重试或前往发布页。	Could not open the download. Try again or visit the release page.
+当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。	An older version is still running. Retry installation or use the retained installer manually.

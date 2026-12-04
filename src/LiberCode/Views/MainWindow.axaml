@@ -40,34 +40,34 @@
     </Window.Styles>
     <NativeMenu.Menu>
         <NativeMenu>
-            <NativeMenuItem Header="{local:UiString '文件'}">
+            <NativeMenuItem Header="文件">
                 <NativeMenu>
-                    <NativeMenuItem Header="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}" />
-                    <NativeMenuItem Header="{local:UiString '新建会话'}" Gesture="Cmd+N" Command="{Binding OpenNewThreadCommand}" />
+                    <NativeMenuItem Header="添加项目" Command="{Binding OpenAddProjectCommand}" />
+                    <NativeMenuItem Header="新建会话" Gesture="Cmd+N" Command="{Binding OpenNewThreadCommand}" />
                 </NativeMenu>
             </NativeMenuItem>
-            <NativeMenuItem Header="{local:UiString '显示'}">
+            <NativeMenuItem Header="显示">
                 <NativeMenu>
-                    <NativeMenuItem Header="{local:UiString '侧边栏'}" Command="{Binding ToggleSidebarCommand}" />
-                    <NativeMenuItem Header="{local:UiString '检查器'}" Command="{Binding ToggleRightPanelCommand}" />
-                    <NativeMenuItem Header="{local:UiString '终端'}" Command="{Binding ToggleTerminalCommand}" />
+                    <NativeMenuItem Header="侧边栏" Command="{Binding ToggleSidebarCommand}" />
+                    <NativeMenuItem Header="检查器" Command="{Binding ToggleRightPanelCommand}" />
+                    <NativeMenuItem Header="终端" Command="{Binding ToggleTerminalCommand}" />
                 </NativeMenu>
             </NativeMenuItem>
-            <NativeMenuItem Header="{local:UiString '会话'}">
+            <NativeMenuItem Header="会话">
                 <NativeMenu>
-                    <NativeMenuItem Header="{local:UiString '搜索会话'}" Gesture="Cmd+K" Command="{Binding OpenSearchCommand}" />
-                    <NativeMenuItem Header="{local:UiString '在会话中查找'}" Gesture="Cmd+F" Command="{Binding OpenThreadFindCommand}" />
-                    <NativeMenuItem Header="{local:UiString '会话详情'}" Command="{Binding ToggleThreadDetailsCommand}" />
-                    <NativeMenuItem Header="{local:UiString '暂存或取回提示词'}" Command="{Binding ToggleComposerStashCommand}" />
-                    <NativeMenuItem Header="{local:UiString '选择此会话的暂存'}">
+                    <NativeMenuItem Header="搜索会话" Gesture="Cmd+K" Command="{Binding OpenSearchCommand}" />
+                    <NativeMenuItem Header="在会话中查找" Gesture="Cmd+F" Command="{Binding OpenThreadFindCommand}" />
+                    <NativeMenuItem Header="会话详情" Command="{Binding ToggleThreadDetailsCommand}" />
+                    <NativeMenuItem Header="暂存或取回提示词" Command="{Binding ToggleComposerStashCommand}" />
+                    <NativeMenuItem Header="选择此会话的暂存">
                         <NativeMenu NeedsUpdate="UpdateThreadStashMenu">
-                            <NativeMenuItem Header="{local:UiString '此会话没有可用的暂存'}" IsEnabled="False" />
+                            <NativeMenuItem Header="此会话没有可用的暂存" IsEnabled="False" />
                         </NativeMenu>
                     </NativeMenuItem>
-                    <NativeMenuItem Header="{local:UiString '取回此项目其他会话的最新暂存'}" Command="{Binding RestoreProjectComposerStashCommand}" />
-                    <NativeMenuItem Header="{local:UiString '选择此项目其他会话的暂存'}">
+                    <NativeMenuItem Header="取回此项目其他会话的最新暂存" Command="{Binding RestoreProjectComposerStashCommand}" />
+                    <NativeMenuItem Header="选择此项目其他会话的暂存">
                         <NativeMenu NeedsUpdate="UpdateProjectStashMenu">
-                            <NativeMenuItem Header="{local:UiString '没有可用的项目暂存'}" IsEnabled="False" />
+                            <NativeMenuItem Header="没有可用的项目暂存" IsEnabled="False" />
                         </NativeMenu>
                     </NativeMenuItem>
                 </NativeMenu>
@@ -105,7 +105,7 @@
                     <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '下一个会话'}" AutomationProperties.Name="{local:UiString '下一个会话'}" Click="NextThread"><local:SymbolIcon Classes="icon xs" IconKey="RightIcon" /></Button>
                 </StackPanel>
             </Grid>
-            <Grid Grid.Column="1" ColumnDefinitions="*,Auto" Margin="12,0,8,0">
+            <Grid Grid.Column="1" x:Name="AppUpdateToolbarAnchor" ColumnDefinitions="*,Auto" Margin="12,0,8,0">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Classes="muted windowTitle" FontSize="12" Text="{Binding ActiveThread?.ProjectName, TargetNullValue=LiberCode}" />
                     <TextBlock Classes="muted windowTitle" Text="/" />
@@ -115,13 +115,13 @@
                 <StackPanel Grid.Column="1" Classes="windowControls" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
                             chrome:WindowDecorationProperties.ElementRole="User">
                     <!-- 非打扰式顶栏常驻升级胶囊（仅 HasUpdateAvailable 时显现，下载中原地显示百分比） -->
-                    <Button Classes="soft" FontSize="11" Padding="8,3"
+                    <Button x:Name="AppUpdatePill" Classes="soft" FontSize="11" Padding="8,3"
                             IsVisible="{Binding HasUpdateAvailable}"
                             Content="{Binding UpdatePillText}"
                             AutomationProperties.Name="{Binding UpdatePillText}"
                             ToolTip.Tip="{local:UiString '有可用更新，点击查看详情'}">
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="solid" Opened="UpdateFlyoutOpened">
+                            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="appUpdatePopup" Opened="UpdateFlyoutOpened">
                                 <views:AppUpdateCard />
                             </Flyout>
                         </Button.Flyout>

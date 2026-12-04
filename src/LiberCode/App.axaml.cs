@@ -25,6 +25,12 @@ public partial class App : Application
         DesktopWindowChrome.AttachLinuxWindowChrome();
     }
 
+    private void CheckForUpdatesFromMenu(object? sender, EventArgs args)
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow window })
+            window.ShowApplicationUpdateFromMenu();
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -58,7 +64,9 @@ public partial class App : Application
             };
             DataContext = vm;
             AppDiagnostics.Phase("window-create");
-            desktop.MainWindow = new MainWindow { DataContext = vm };
+            var window = new MainWindow { DataContext = vm };
+            desktop.MainWindow = window;
+            MacMenuLocalization.Attach(this, window, vm.Settings);
             desktop.MainWindow.Opened += (_, _) =>
             {
                 AppDiagnostics.Phase("window-opened");

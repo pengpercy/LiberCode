@@ -6,6 +6,11 @@
     <string>LiberCode</string>
     <key>CFBundleDisplayName</key>
     <string>LiberCode</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleIdentifier</key>
     <string>dev.libercode.app</string>
     <key>CFBundleVersion</key>
