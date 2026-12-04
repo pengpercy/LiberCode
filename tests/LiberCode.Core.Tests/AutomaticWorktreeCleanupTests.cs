@@ -1,0 +1,105 @@
+using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+[Collection("Managed worktree integration")]
+public sealed class AutomaticWorktreeCleanupTests : IDisposable
+{
+    private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("libercode-cleanup-safety-");
+
+    [Fact]
+    public async Task AutomaticCleanupKeepsIgnoredLocalDataThatGitStatusOmits()
+    {
+        var (manager, workspace) = await CreateAsync();
+        var file = Path.Combine(workspace.ProjectPath, "session.local");
+        File.WriteAllText(file, "user's local scratch work");
+        Assert.Empty(await Git(workspace.ProjectPath, "status", "--porcelain", "--untracked-files=all"));
+
+        var checkout = Assert.Single(workspace.Checkouts);
+        Assert.Null(await new WorktreeManager().CleanupBlockerAsync(workspace.ProjectPath, workspace.Branch,
+            checkout.BaseCommit, null, [], CancellationToken.None));
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.Contains("ignored local files", error.Message);
+        Assert.Equal("user's local scratch work", File.ReadAllText(file));
+        Assert.Equal(workspace.Branch, await Git(workspace.ProjectPath, "branch", "--show-current"));
+    }
+
+    [Theory]
+    [InlineData("--assume-unchanged")]
+    [InlineData("--skip-worktree")]
+    public async Task AutomaticCleanupKeepsDirtyTrackedFilesHiddenByIndexFlags(string indexFlag)
+    {
+        var (manager, workspace) = await CreateAsync();
+        await Git(workspace.ProjectPath, "update-index", indexFlag, "--", "tracked.txt");
+        var file = Path.Combine(workspace.ProjectPath, "tracked.txt");
+        File.WriteAllText(file, "local text that status does not report");
+        Assert.Empty(await Git(workspace.ProjectPath, "status", "--porcelain", "--untracked-files=all"));
+
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.Contains("hidden from Git status", error.Message);
+        Assert.Equal("local text that status does not report", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task AutomaticCleanupStillRemovesCleanSparseCheckout()
+    {
+        var (manager, workspace) = await CreateAsync();
+        await Git(workspace.ProjectPath, "sparse-checkout", "set", "--no-cone", "/.gitignore");
+        Assert.False(File.Exists(Path.Combine(workspace.ProjectPath, "tracked.txt")));
+        Assert.Contains("S tracked.txt", await Git(workspace.ProjectPath, "ls-files", "-v"));
+        await manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true);
+        Assert.False(Directory.Exists(workspace.Root));
+        Assert.True(File.Exists(Path.Combine(workspace.Checkouts[0].Source, "tracked.txt")));
+    }
+
+    [Fact]
+    public async Task AutomaticCleanupRechecksHiddenFilesAfterWholeWorkspacePreflight()
+    {
+        var (_, workspace) = await CreateAsync();
+        var late = Path.Combine(workspace.ProjectPath, "late.local");
+        int reads = 0;
+        var injectedMachine = new ProjectMachine(command: async (directory, executable, arguments, input, environment, token) =>
+        {
+            var result = await ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, environment);
+            if (directory == workspace.ProjectPath && executable == "git" && arguments.LastOrDefault() == "HEAD^{commit}" &&
+                ++reads == 2)
+                File.WriteAllText(late, "saved while cleanup was inspecting the checkout");
+            return result;
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"), injectedMachine);
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.Contains("ignored local files", error.Message);
+        Assert.Equal("saved while cleanup was inspecting the checkout", File.ReadAllText(late));
+    }
+
+    private async Task<(ManagedProjectWorktrees Manager, ManagedProjectWorktree Workspace)> CreateAsync()
+    {
+        var checkout = _temp.CreateSubdirectory("checkout").FullName;
+        await Git(checkout, "init", "-b", "main");
+        await Git(checkout, "config", "user.name", "Fixture");
+        await Git(checkout, "config", "user.email", "fixture@example.invalid");
+        await Git(checkout, "config", "commit.gpgsign", "false");
+        await Git(checkout, "config", "core.hooksPath", Path.Combine(checkout, ".no-hooks"));
+        File.WriteAllText(Path.Combine(checkout, "tracked.txt"), "original text\n");
+        File.WriteAllText(Path.Combine(checkout, ".gitignore"), "*.local\n");
+        await Git(checkout, "add", "--", ".");
+        await Git(checkout, "commit", "-m", "base");
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"));
+        var workspace = await manager.CreateAsync(checkout, new(), null, "fixture", "main", CancellationToken.None);
+        return (manager, workspace);
+    }
+
+    private static async Task<string> Git(string checkout, params string[] arguments)
+    {
+        var output = await ProjectMachine.Local.RunAsync(checkout, "git", arguments, CancellationToken.None);
+        Assert.True(output.ExitCode == 0, output.StdErr);
+        return output.StdOut.Trim();
+    }
+
+    public void Dispose() => _temp.Delete(recursive: true);
+}

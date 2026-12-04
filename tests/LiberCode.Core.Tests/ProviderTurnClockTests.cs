@@ -69,6 +69,50 @@ public sealed class ProviderTurnClockTests
         Assert.NotNull(clock.LocalSettlementStartedAt);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ObservingAQueuedTerminalEventWinsTheLocalStopRaceButOtherEventsDoNot(bool terminal)
+    {
+        var time = new TestTimeProvider();
+        var timing = new ProviderTurnClock(time);
+        using var stop = new CancellationTokenSource();
+        timing.Start();
+        var appliedReply = false;
+        var interrupted = false;
+        try
+        {
+            await foreach (var (confirmsCompletion, reply) in FakeProviderStream())
+            {
+                timing.ObserveProviderEvent(confirmsCompletion, stop.Token);
+                if (reply is not null) appliedReply = true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            interrupted = true;
+        }
+        timing.BeginLocalSettlement();
+
+        Assert.True(stop.IsCancellationRequested);
+        Assert.Equal(terminal, timing.ProviderCompleted);
+        Assert.Equal(terminal, appliedReply);
+        Assert.Equal(!terminal, interrupted);
+        Assert.Equal(400, timing.DurationMilliseconds);
+        Assert.NotNull(timing.LocalSettlementStartedAt);
+
+        async IAsyncEnumerable<(bool Completed, string? Reply)> FakeProviderStream()
+        {
+            yield return (false, null);
+            await Task.Yield();
+            time.Advance(TimeSpan.FromMilliseconds(400));
+            // The event is ready, but the consumer has not resumed yet.
+            var ready = (terminal, "provider response");
+            stop.Cancel();
+            yield return ready;
+        }
+    }
+
     [Fact]
     public void OnlyCancellationAndExpectedStreamShutdownErrorsPreserveConfirmedSuccess()
     {

@@ -387,7 +387,11 @@ public sealed partial class SettingsViewModel
         catch (OperationCanceledException) when (refresh.IsCancellationRequested) { }
         finally
         {
-            if (_providerRefresh == refresh) _providerRefresh = null;
+            if (_providerRefresh == refresh)
+            {
+                _providerRefresh = null;
+                RefreshProviderManifestHelp();
+            }
             OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
         }
 

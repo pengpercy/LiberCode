@@ -342,6 +342,10 @@
                                                                     <TextBlock Text="{Binding Heading}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap" />
                                                                     <TextBlock Text="{Binding Help}" FontSize="12"
                                                                                Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                                                                    <SelectableTextBlock Text="{Binding LocalDiagnosticLogDirectory}"
+                                                                                         IsVisible="{Binding HasLocalDiagnosticLogDirectory}"
+                                                                                         Classes="mono" FontSize="12" TextWrapping="Wrap"
+                                                                                         AutomationProperties.Name="{local:UiString '本机诊断日志目录'}" />
                                                                 </StackPanel>
                                                                 <Grid Grid.Column="1" Width="168" VerticalAlignment="Center">
                                                                     <ComboBox HorizontalAlignment="Stretch" Classes="compact" Height="29" MinHeight="0"
@@ -355,6 +359,10 @@
                                                                     <TextBox Classes="compact" Height="28" MinHeight="0" FontSize="12"
                                                                              Padding="10,0" IsVisible="{Binding IsText}" Text="{Binding Value}"
                                                                              AutomationProperties.Name="{Binding Heading}" />
+                                                                    <Button Classes="soft" HorizontalAlignment="Right" Height="29" Padding="9,0"
+                                                                            IsVisible="{Binding HasLocalDiagnosticLogDirectory}"
+                                                                            Content="{local:UiString '复制路径'}"
+                                                                            Click="CopyDiagnosticLogDirectory" />
                                                                     <Button Classes="soft row dropdownTrigger" Height="29" Padding="9,0"
                                                                             Foreground="{DynamicResource PrimaryTextBrush}"
                                                                             FontSize="11" IsVisible="{Binding IsMenu}"

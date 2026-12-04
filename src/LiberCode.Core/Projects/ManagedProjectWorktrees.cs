@@ -214,7 +214,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
     }
 
     public async Task RemoveAsync(ManagedProjectWorktree record, ProjectConfiguration settings,
-        bool allowCustomCommand, CancellationToken token)
+        bool allowCustomCommand, CancellationToken token, bool automatic = false)
     {
         await ValidateAsync(record, token);
         var present = (await PresentCheckoutsAsync(record, token)).OrderByDescending(checkout => checkout.Path.Length).ToArray();
@@ -224,11 +224,11 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             await VerifyCheckoutAsync(record, checkout, token);
             var tip = await _git.ResolveCommitAsync(checkout.Path, "HEAD", token)
                 ?? throw new IOException($"Could not resolve HEAD in {checkout.Path}.");
-            var nested = present.Where(item => item != checkout && _machine.Contains(checkout.Path, item.Path))
-                .Select(item => _machine.Relative(checkout.Path, item.Path).Replace(Path.DirectorySeparatorChar, '/')).ToArray();
+
             var defaultCommit = await DefaultCommitAsync(checkout.Source, token);
-            if (await _git.CleanupBlockerAsync(checkout.Path, record.Branch, checkout.BaseCommit, defaultCommit, nested, token,
-                    (head, ct) => _sourceControl.HasMergedHeadAsync(checkout.Path, record.Branch, head, ct)) is { } reason)
+            if (await _git.CleanupBlockerAsync(checkout.Path, record.Branch, checkout.BaseCommit, defaultCommit, NestedUnder(checkout), token,
+                    (head, ct) => _sourceControl.HasMergedHeadAsync(checkout.Path, record.Branch, head, ct),
+                    protectHiddenLocalFiles: automatic) is { } reason)
                 throw new IOException(reason);
             safeHeads.Add(checkout.Path, tip);
         }
@@ -254,13 +254,22 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             await VerifyCheckoutAsync(record, checkout, token);
             if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", token) != safeHeads[checkout.Path])
                 throw new IOException($"The branch changed during cleanup: {checkout.Path}");
-            // Git's non-force removal is the final check against a concurrent modification.
+            // Recheck facts that Git's non-force removal cannot see, including
+            // overlooked files that appeared after whole-workspace preflight.
+            if (automatic && await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, NestedUnder(checkout), token,
+                    protectHiddenLocalFiles: true) is { } reason)
+                throw new IOException(reason);
+            // Git's non-force removal is the final check for ordinary concurrent modifications.
             if (!await _git.RemoveWorktreeAsync(checkout.Source, checkout.Path, force: false, token))
                 throw new IOException($"Git kept the worktree at {checkout.Path}. Check its local files and submodules.");
         }
         await RemoveEmptyLayoutAsync(record, token);
         if (await _machine.DirectoryExistsAsync(record.Root, token))
             throw new IOException($"The workspace still contains files: {record.Root}");
+
+        string[] NestedUnder(ManagedCheckout checkout) => present
+            .Where(item => item != checkout && _machine.Contains(checkout.Path, item.Path))
+            .Select(item => _machine.Relative(checkout.Path, item.Path).Replace(Path.DirectorySeparatorChar, '/')).ToArray();
     }
 
     private async Task<ManagedProjectWorktree> CreateCustomAsync(ManagedProjectWorktree record, ProjectConfiguration settings,

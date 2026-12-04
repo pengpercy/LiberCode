@@ -327,7 +327,7 @@ public sealed partial class MainWindowViewModel
             providerClock.Start();
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
-                providerClock.ThrowIfPendingCancellation(token);
+                providerClock.ObserveProviderEvent(evt.Kind == ProviderStreamEventKind.Completed, token);
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.Error:
@@ -370,7 +370,6 @@ public sealed partial class MainWindowViewModel
                         model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
-                        providerClock.MarkProviderCompleted();
                         _activeProviderExecutions.Remove(id);
                         RefreshProviderRuntimePicker(id);
                         SetSettlementLabel(id, "提供方已完成，正在收尾。停止只会取消后续工作。");

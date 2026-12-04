@@ -65,6 +65,52 @@ public sealed class ProviderModelManifestTests
     }
 
     [Fact]
+    public async Task StatusDistinguishesBundledFallbackStaleLastGoodAndAnIdenticalSuccessfulRetry()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-manifest-status-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "model-manifest.json");
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            var handler = new FeedHandler { Body = Feed("Last good"), Fail = true };
+            using var client = new HttpClient(handler);
+            var store = new ProviderModelManifestStore(file, client, clock);
+            Assert.Equal(new ProviderModelManifestStatus(null, false, false), store.Status);
+            Assert.False(await store.RefreshAsync(true, true));
+            Assert.Equal(new ProviderModelManifestStatus(null, false, true), store.Status);
+            Assert.Same(ProviderManifestSnapshot.Bundled, store.Current);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Fail = false;
+            Assert.True(await store.RefreshAsync(true, true));
+            var saved = clock.GetUtcNow();
+            Assert.Equal(new ProviderModelManifestStatus(saved, false, false), store.Status);
+
+            clock.Advance(TimeSpan.FromHours(1));
+            Assert.Equal(new ProviderModelManifestStatus(saved, true, false), store.Status);
+            handler.Body = "{invalid"u8.ToArray();
+            Assert.False(await store.RefreshAsync(true, true));
+            Assert.False(await store.RefreshAsync(false, true)); // disabled is not another attempt
+            Assert.False(await store.RefreshAsync(true, true)); // retry throttle preserves last outcome
+            Assert.Equal(new ProviderModelManifestStatus(saved, true, true), store.Status);
+            Assert.Equal("Last good", Assert.Single(store.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = Feed("Last good");
+            Assert.False(await store.RefreshAsync(true, true)); // successful identical response does not change revision
+            Assert.Equal(1, store.Revision);
+            Assert.Equal(new ProviderModelManifestStatus(clock.GetUtcNow(), false, false), store.Status);
+            var reopened = new ProviderModelManifestStore(file, client, clock);
+            Assert.Equal(new ProviderModelManifestStatus(null, false, false), reopened.Status); // no hidden disk read
+            Assert.Equal("Last good", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+            Assert.Equal(store.Status, reopened.Status);
+            clock.Advance(TimeSpan.FromMinutes(-1));
+            Assert.True(reopened.Status.IsStale); // a clock rollback cannot pin the cache as fresh
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void OverlayAppliesOnlyCompatibleClaudeModelsAndDoesNotInventCodexModelsOrCapabilities()
     {
         var snapshot = ProviderManifestSnapshot.Parse(Feed("Upcoming Sonnet"))!;

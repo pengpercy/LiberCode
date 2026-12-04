@@ -1063,3 +1063,14 @@ Git 检出	Git checkout
 会话暂存暂不可用	Conversation stashes are temporarily unavailable
 请先清空当前输入框，再取回选中的暂存。	Empty this composer before restoring the selected stash.
 已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。	Imported as a manual action. Review the command in Edit before enabling automatic triggers.
+本机诊断日志	Local diagnostic logs
+这些日志只保存在运行此桌面应用的设备上。	These logs stay on the device running this desktop app.
+本机诊断日志目录	Local diagnostic logs folder
+复制路径	Copy Path
+已关闭公开模型清单检查，将继续使用本机缓存或内置清单。	Public model manifest checks are off. A local cache or the bundled manifest remains in use.
+公开模型清单适用于已配置的 Codex 或 Claude 提供方。	The public model manifest applies to configured Codex or Claude providers.
+公开模型清单刷新失败，继续使用内置清单。	The public model manifest refresh failed. The bundled manifest is still in use.
+公开模型清单尚未更新，当前使用内置清单。	The public model manifest has not been refreshed. The bundled manifest is in use.
+公开模型清单刷新失败，继续使用上次有效的清单。上次成功：{0:g}。	The public model manifest refresh failed. Using the last valid manifest from {0:g}.
+公开模型清单缓存已过刷新期限。上次成功：{0:g}。	The public model manifest cache is stale. Last successful refresh: {0:g}.
+公开模型清单上次刷新成功：{0:g}。	The public model manifest was last refreshed successfully at {0:g}.
