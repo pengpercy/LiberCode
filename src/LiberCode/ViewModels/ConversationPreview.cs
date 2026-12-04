@@ -13,6 +13,31 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<string, CancellationTokenSource> _liveRuns = [];
+    private readonly Dictionary<string, string> _settlementLabels = [];
+    private readonly Dictionary<string, Task<ChatTurnRecord>> _turnWrites = [];
+
+    public bool IsActiveThreadSettling => ActiveThread is { } thread && _settlementLabels.ContainsKey(thread.ThreadId);
+    public string ActiveTurnStopLabel => ActiveThread is { } thread && _settlementLabels.TryGetValue(thread.ThreadId, out var label)
+        ? UiText.T(label) : UiText.T("停止生成");
+
+    private void SetSettlementLabel(string threadId, string? label)
+    {
+        if (label is null) _settlementLabels.Remove(threadId);
+        else _settlementLabels[threadId] = label;
+        if (ActiveThread?.ThreadId != threadId) return;
+        OnPropertyChanged(nameof(IsActiveThreadSettling));
+        OnPropertyChanged(nameof(ActiveTurnStopLabel));
+        OnPropertyChanged(nameof(CanSteer));
+    }
+
+    private void WaitForStartedTurnWrites()
+    {
+        // Only wait for writes already handed to a worker, never provider work
+        // or a continuation that needs the UI thread.
+        foreach (var task in _turnWrites.Values)
+            try { task.GetAwaiter().GetResult(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Turn persistence failed on exit: {0}", ex.GetType().Name); }
+    }
     private readonly ProviderRouter _providerRouter = new();
     private readonly Dictionary<string, CancellationTokenSource> _simulatedRuns = [];
     private readonly Dictionary<string, PendingPreviewAction> _pendingActions = [];
@@ -130,6 +155,7 @@ public sealed partial class MainWindowViewModel
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _liveRuns.Add(id, run);
         var status = ThreadStatus.Completed;
+        var hasSettledTurn = false;
         var pending = wakeTasks ?? (submission.ThreadDelivery?.FreshContext == true ? [] : PendingAgentResults(id));
         try
         {
@@ -137,10 +163,13 @@ public sealed partial class MainWindowViewModel
             {
                 if (run.IsCancellationRequested)
                 {
-                    status = ThreadStatus.Interrupted;
+                    // No later selection was started; keep the outcome of the one
+                    // that already finished saving, and stop the rest of the batch.
+                    if (!hasSettledTurn) status = ThreadStatus.Interrupted;
                     break;
                 }
                 var result = await RunProviderTurnAsync(thread, submission, selection, run.Token, pending);
+                hasSettledTurn = true;
                 if (result == ThreadStatus.Completed)
                 {
                     foreach (var task in pending) _delegations.MarkWakeDelivered(task.TaskId);
@@ -335,6 +364,7 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.Completed:
                         providerClock.MarkProviderCompleted();
                         _activeProviderExecutions.Remove(id);
+                        SetSettlementLabel(id, "提供方已完成，正在收尾。停止只会取消后续工作。");
                         model.SetExecution(model.Record.Execution! with { ProviderCompletedAt = providerClock.ProviderCompletedAt });
                         if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
                         break;
@@ -348,7 +378,7 @@ public sealed partial class MainWindowViewModel
             }
             if (!providerClock.ProviderCompleted) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
         }
-        catch (OperationCanceledException) when (providerClock.ProviderCompleted && token.IsCancellationRequested)
+        catch (Exception ex) when (providerClock.IsCancelledTeardownAfterSuccess(ex, token))
         {
             // Confirmed success has already arrived; cancellation during stream
             // teardown does not turn it into an interrupted provider execution.
@@ -387,7 +417,16 @@ public sealed partial class MainWindowViewModel
         var completedAt = DateTimeOffset.UtcNow;
         try
         {
-            finished = _engine.AppendTurn(id, prompt, transcript, selection, activities.ToArray(), attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo);
+            SetSettlementLabel(id, status == ThreadStatus.Completed
+                ? "正在保存回复。停止只会取消后续工作。"
+                : "正在保存本轮记录。停止只会取消后续工作。");
+            var savedActivities = activities.ToArray();
+            // Once the provider finishes, user cancellation cannot abandon the
+            // reply or separate it from the queue/delivery receipt transaction.
+            var write = Task.Run(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
+                attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo));
+            _turnWrites[id] = write;
+            finished = await write;
         }
         catch (Exception ex)
         {
@@ -400,6 +439,11 @@ public sealed partial class MainWindowViewModel
                 Attachments = attachments,
                 Execution = execution with { Status = status, SessionId = null, DeliveredTaskIds = null }
             };
+        }
+        finally
+        {
+            _turnWrites.Remove(id);
+            SetSettlementLabel(id, null);
         }
         model.Complete(finished);
         _turnModels.Remove(turn.TurnId);
@@ -523,7 +567,10 @@ public sealed partial class MainWindowViewModel
         if (ActiveThread is not { } thread)
             return;
         _restartAfterSteer.Remove(thread.ThreadId);
-        if (!IsStaticPreview) _delegations.CancelChildren(thread.ThreadId);
+        // The run's completion path cancels children after saving. Avoid
+        // competing for the reply transaction on the UI thread.
+        if (!IsStaticPreview && !_turnWrites.ContainsKey(thread.ThreadId))
+            _delegations.CancelChildren(thread.ThreadId);
         if (_liveRuns.TryGetValue(thread.ThreadId, out var liveRun))
             liveRun.Cancel();
         else if (_simulatedRuns.TryGetValue(thread.ThreadId, out var run))

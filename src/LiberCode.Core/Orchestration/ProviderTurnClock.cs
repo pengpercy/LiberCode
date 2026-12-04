@@ -24,6 +24,9 @@ public sealed class ProviderTurnClock(TimeProvider? timeProvider = null)
         if (!ProviderCompleted) cancellationToken.ThrowIfCancellationRequested();
     }
 
+    public bool IsCancelledTeardownAfterSuccess(Exception error, CancellationToken cancellationToken) =>
+        ProviderCompleted && cancellationToken.IsCancellationRequested && error is OperationCanceledException or IOException;
+
     public void MarkProviderCompleted()
     {
         Stop();

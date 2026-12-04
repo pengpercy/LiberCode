@@ -141,7 +141,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsPlanMode),
-        nameof(IsProjectDraftOpen))]
+        nameof(IsProjectDraftOpen), nameof(IsActiveThreadSettling), nameof(ActiveTurnStopLabel))]
     private ThreadRecord? _activeThread;
 
     [ObservableProperty]
@@ -158,7 +158,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string ConversationTitle => UiText.T(ActiveThread?.Title ?? "新会话");
 
-    public bool CanSteer => ActiveThread?.Status == ThreadStatus.Running;
+    public bool CanSteer => !IsActiveThreadSettling && ActiveThread?.Status == ThreadStatus.Running;
     public bool IsActiveThreadRunning => ActiveThread is not null && IsRunning(ActiveThread);
     public static bool IsRunning(ThreadRecord thread) => thread.Status is
         ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting;

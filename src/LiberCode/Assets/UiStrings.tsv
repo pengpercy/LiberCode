@@ -967,3 +967,6 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 在输入框编辑此提示词	Edit Prompt in Composer
 输入框已有草稿；提交或暂存后再回填旧提示词。	The composer has a draft. Send or stash it before editing a past prompt.
 未回填旧提示词：请检查当前会话或已保存草稿。	The prompt was not restored. Check the current conversation or its saved draft.
+提供方已完成，正在收尾。停止只会取消后续工作。	Provider finished; finalizing. Stop cancels only follow-up work.
+正在保存回复。停止只会取消后续工作。	Saving the reply. Stop cancels only follow-up work.
+正在保存本轮记录。停止只会取消后续工作。	Saving this turn. Stop cancels only follow-up work.

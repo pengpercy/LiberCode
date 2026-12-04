@@ -70,6 +70,20 @@ public sealed class ProviderTurnClockTests
     }
 
     [Fact]
+    public void OnlyCancellationAndExpectedStreamShutdownErrorsPreserveConfirmedSuccess()
+    {
+        var clock = new ProviderTurnClock(new TestTimeProvider());
+        var stopped = new CancellationToken(true);
+        clock.Start();
+        Assert.False(clock.IsCancelledTeardownAfterSuccess(new IOException(), stopped));
+        clock.MarkProviderCompleted();
+        Assert.True(clock.IsCancelledTeardownAfterSuccess(new IOException("stream closed"), stopped));
+        Assert.True(clock.IsCancelledTeardownAfterSuccess(new OperationCanceledException(), stopped));
+        Assert.False(clock.IsCancelledTeardownAfterSuccess(new IOException(), CancellationToken.None));
+        Assert.False(clock.IsCancelledTeardownAfterSuccess(new InvalidOperationException(), stopped));
+    }
+
+    [Fact]
     public void EnginesNoLongerPersistFakeEighteenSecondDurations()
     {
         var folder = Directory.CreateTempSubdirectory("libercode-timing-");

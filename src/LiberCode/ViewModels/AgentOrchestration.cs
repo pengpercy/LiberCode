@@ -60,6 +60,7 @@ public sealed partial class MainWindowViewModel
         CancelSidebarSearch();
         CloseThreadFind();
         _hostLifetime.Cancel();
+        WaitForStartedTurnWrites();
         _delegations.Dispose();
 
     }
@@ -125,7 +126,7 @@ public sealed partial class MainWindowViewModel
         finally
         {
             _liveRuns.Remove(id);
-            if (result != ThreadStatus.Completed) _delegations.CancelChildren(id);
+            if (result != ThreadStatus.Completed || run.IsCancellationRequested) _delegations.CancelChildren(id);
             SetLiveThreadStatus(id, result);
         }
         var summary = Threads.FirstOrDefault(item => item.ThreadId == id)?.Turns.LastOrDefault()?.AssistantMarkdown;
