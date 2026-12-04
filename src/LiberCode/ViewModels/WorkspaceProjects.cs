@@ -129,6 +129,11 @@ public sealed partial class MainWindowViewModel
         }
         foreach (var project in projects)
         {
+            var draft = ProjectDraftKey(project.Id);
+            _drafts.Remove(draft);
+            _draftAttachments.Remove(draft);
+            _replyDrafts.Remove(draft);
+            RememberProjectComposerRevision(project.Id, null);
             Projects.Remove(project);
             _projectDraftWorktrees.Remove(project.Id);
         }
@@ -327,10 +332,12 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task<ThreadRecord?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection, ComposerSubmission submission)
+    private async Task<ThreadRecord?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection,
+        ComposerSubmission submission, ProjectComposerDraftSnapshot? starterDraft)
     {
         var prompt = submission.Text;
-        var draft = ProjectDraftId;
+        var context = ProjectDraftId;
+        var originalText = ComposerText;
         var mode = ActiveRuntimeMode;
         var interaction = _draftInteractionMode;
         _creatingThread = true;
@@ -357,17 +364,11 @@ public sealed partial class MainWindowViewModel
                 PersistThreadOrder();
                 UpdateThreadRows();
             }
-            if (ActiveThread is null && ProjectDraftId == draft && ComposerText.Trim() == prompt &&
+            FlushComposerTextDraft();
+            if (ActiveThread is null && ProjectDraftId == context && ComposerText == originalText &&
+                IsSameProjectComposerRevision(starterDraft) &&
                 Attachments.SequenceEqual(submission.Attachments) && ReplyDraft == submission.ReplyTo)
                 ActiveThread = created;
-            if (draft is not null && _drafts.TryGetValue(draft, out var saved) && saved.Trim() == prompt &&
-                (_draftAttachments.GetValueOrDefault(draft) ?? []).SequenceEqual(submission.Attachments) &&
-                _replyDrafts.GetValueOrDefault(draft) == submission.ReplyTo)
-            {
-                _drafts.Remove(draft);
-                _draftAttachments.Remove(draft);
-                _replyDrafts.Remove(draft);
-            }
             if (ReferenceEquals(_projectDraftWorktrees.GetValueOrDefault(project.Id), options))
             {
                 _projectDraftWorktrees.Remove(project.Id);

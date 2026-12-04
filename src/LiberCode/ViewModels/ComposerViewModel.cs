@@ -532,6 +532,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
+        ProjectComposerDraftSnapshot? starterDraft = null;
         if (ActiveThread is null)
         {
             if ((DraftProject is { IsArchived: false } draftProject ? draftProject : AvailableProjects.FirstOrDefault()) is not { } project)
@@ -539,11 +540,13 @@ public sealed partial class MainWindowViewModel
                 OpenAddProject();
                 return;
             }
-            var created = await CreateProjectThreadFromComposerAsync(project, selection, submission);
+            starterDraft = CaptureProjectComposerDraft(project);
+            var created = await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft);
             if (created is null) return;
             if (ActiveThread?.ThreadId != created.ThreadId)
             {
                 SendPreviewTurn(submission, selections, target: created);
+                ConsumeProjectComposerDraft(starterDraft, submission);
                 return;
             }
         }
@@ -567,6 +570,7 @@ public sealed partial class MainWindowViewModel
             SendPreviewTurn(submission, selections);
         }
         ClearComposer();
+        ConsumeProjectComposerDraft(starterDraft, submission);
     }
 
     private bool TryDispatchSteer(ComposerSubmission submission, ModelSelection selection)

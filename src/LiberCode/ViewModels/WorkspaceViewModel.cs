@@ -102,7 +102,8 @@ public sealed partial class MainWindowViewModel
 
     public bool IsProjectDraftOpen => ActiveThread is null && DraftProject is not null;
     internal string? ComposerContextId => ActiveThread?.ThreadId ?? ProjectDraftId;
-    private string? ProjectDraftId => DraftProject is { } project ? $"draft:{project.Id}" : null;
+    private static string ProjectDraftKey(string projectId) => $"draft:{projectId}";
+    private string? ProjectDraftId => DraftProject is { } project ? ProjectDraftKey(project.Id) : null;
     private ProjectOption? CurrentProject => ActiveThread is { } thread
         ? Projects.FirstOrDefault(item => item.Id == thread.ProjectId) : DraftProject;
 
@@ -446,7 +447,8 @@ public sealed partial class MainWindowViewModel
         if (_projectFilter is not null && _projectFilter != project.Id)
             ClearProjectFilter();
 
-        if (Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsSettled &&
+        if (!HasProjectComposerDraft(project) &&
+            Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsSettled &&
                 !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null)
             .OrderByDescending(thread => thread.LastActivityAt).FirstOrDefault() is { } recent)
             SelectThread(recent);
@@ -466,7 +468,7 @@ public sealed partial class MainWindowViewModel
             DismissComposerSuggestions();
             _suggestionText = null;
             _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
-            if (previous is not null)
+            if (previous is not null || ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null)
                 RestoreComposerDraft(previous, ComposerContextId);
             RefreshInspector(switchedThread: true);
         }

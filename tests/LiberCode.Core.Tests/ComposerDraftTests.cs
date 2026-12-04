@@ -11,6 +11,65 @@ public sealed class ComposerDraftTests : IDisposable
     private SqliteOrchestrationEngine Open() => new(Path.Combine(_directory.FullName, "workspace.db"));
 
     [Fact]
+    public void ProjectComposerDraftsAreIsolatedFromTheNewThreadFlyoutAndConversationDrafts()
+    {
+        const string body = "  主输入框 📝\nSecond line  ";
+        string existing;
+        using (var engine = Open())
+        {
+            engine.WriteSetting("project.location:first", _directory.FullName);
+            engine.WriteSetting("project.location:second", _directory.FullName);
+            existing = AddConversation(engine, "first");
+            engine.WriteProjectComposerDraft("first", body, previousRevision: null);
+            engine.WriteProjectComposerDraft("second", "Other project", previousRevision: null);
+            engine.WriteNewThreadDraft("first", "Flyout", previousRevision: null);
+            engine.WriteComposerDraft(existing, "Existing conversation");
+        }
+        using var reopened = Open();
+        Assert.Equal(body, reopened.ReadProjectComposerDraft("first")?.Body);
+        Assert.Equal("Other project", reopened.ReadProjectComposerDraft("second")?.Body);
+        Assert.Equal("Flyout", reopened.ReadNewThreadDraft("first")?.Body);
+        Assert.Equal("Existing conversation", reopened.ReadComposerDraft(existing));
+        Assert.Single(reopened.ListThreads());
+        Assert.Empty(reopened.GetThread(existing)!.Turns);
+        Assert.Empty(reopened.SearchThreads("Second line"));
+        Assert.Empty(reopened.ReadComposerQueue());
+    }
+
+    [Fact]
+    public void SubmittingProjectTextConsumesOnlyItsExactSavedRevision()
+    {
+        using var engine = Open();
+        using var other = Open();
+        engine.WriteSetting("project.location:first", _directory.FullName);
+        var first = engine.WriteProjectComposerDraft("first", "  Same body  ", previousRevision: null)!;
+        var newer = other.WriteProjectComposerDraft("first", "  Same body  ", first)!;
+        Assert.False(engine.ConsumeProjectComposerDraft("first", "  Same body  ", first));
+        Assert.False(engine.ConsumeProjectComposerDraft("first", "Same body", newer));
+        Assert.Equal(newer, engine.ReadProjectComposerDraft("first")?.Revision);
+        Assert.True(engine.ConsumeProjectComposerDraft("first", "  Same body  ", newer));
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+    }
+
+    [Fact]
+    public void MovingOrDeletingProjectDraftsCannotRecreateDeletedProjectsOrClearNewerText()
+    {
+        using var engine = Open();
+        using var other = Open();
+        engine.WriteSetting("project.location:first", _directory.FullName);
+        var old = engine.WriteProjectComposerDraft("first", "previous", previousRevision: null);
+        var newer = other.WriteProjectComposerDraft("first", "newer", old);
+        engine.WriteProjectComposerDraft("first", "", old);
+        Assert.Equal("newer", engine.ReadProjectComposerDraft("first")?.Body);
+        engine.WriteProjectComposerDraft("first", "", newer);
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+        engine.WriteProjectComposerDraft("first", "will be removed", previousRevision: null);
+        engine.DeleteProject("first");
+        Assert.Null(other.WriteProjectComposerDraft("first", "late edit", newer));
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+    }
+
+    [Fact]
     public void NewThreadDraftsPersistByProjectWithoutCreatingASession()
     {
         const string first = "  中文 📝\nsecond line\t  ";
