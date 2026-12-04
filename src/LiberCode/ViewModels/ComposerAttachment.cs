@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
 using SkiaSharp;
@@ -186,8 +187,11 @@ public sealed class ComposerAttachment
     }
 }
 
-public sealed class SentAttachmentViewModel(MessageAttachment attachment)
+public sealed partial class SentAttachmentViewModel(MessageAttachment attachment) : ObservableObject
 {
+    [ObservableProperty]
+    private bool _isActiveFindMatch;
+
     private readonly Lazy<Bitmap?> _preview = new(() => LoadPreview(attachment));
     public string Name => attachment.Name;
     public string FilePath => attachment.FilePath;

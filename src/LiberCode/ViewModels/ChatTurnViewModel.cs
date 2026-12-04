@@ -128,9 +128,23 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public IReadOnlyList<SentAttachmentViewModel> MessageAttachments { get; private set; } = [];
     public bool HasMessageAttachments => MessageAttachments.Count > 0;
 
+    internal IReadOnlyList<MessageAttachment> SentAttachmentRecords { get; private set; } = [];
+    private int? _foundAttachmentIndex;
+
+    internal void MarkAttachmentFindHit(int? index)
+    {
+        if (_foundAttachmentIndex is { } previous && previous < MessageAttachments.Count)
+            MessageAttachments[previous].IsActiveFindMatch = false;
+        _foundAttachmentIndex = index;
+        if (index is { } active && active < MessageAttachments.Count)
+            MessageAttachments[active].IsActiveFindMatch = true;
+    }
+
     internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
     {
-        MessageAttachments = attachments?.Select(attachment => new SentAttachmentViewModel(attachment)).ToArray() ?? [];
+        SentAttachmentRecords = attachments ?? [];
+        MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment)).ToArray();
+        MarkAttachmentFindHit(_foundAttachmentIndex);
         OnPropertyChanged(nameof(MessageAttachments));
         OnPropertyChanged(nameof(HasMessageAttachments));
         OnPropertyChanged(nameof(HasUserBubble));

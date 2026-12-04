@@ -244,6 +244,8 @@ public sealed partial class MainWindowViewModel
             await RestoreWorktreeBeforeTurnAsync(thread, token);
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             model.SetMessageAttachments(attachments);
+            if (attachments.Count > 0 && ActiveThread?.ThreadId == id && IsThreadFindOpen)
+                QueueThreadFind(preserveSelection: true);
             if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
                 throw new InvalidOperationException(feedback);
             var driver = _providerRouter.Resolve(selection.Driver)

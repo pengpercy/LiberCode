@@ -125,7 +125,7 @@
                                             <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
-                                                    <Button Classes="soft" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
+                                                    <Button Classes="soft sentAttachment" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
                                                             AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}">
                                                         <Grid>
                                                             <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}" Width="112" Height="82" Stretch="Uniform" />
@@ -133,6 +133,9 @@
                                                                 <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
                                                                 <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
                                                             </StackPanel>
+                                                            <Border IsVisible="{Binding IsActiveFindMatch}" IsHitTestVisible="False"
+                                                                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
+                                                                    CornerRadius="4" Margin="-3" />
                                                         </Grid>
                                                     </Button>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
