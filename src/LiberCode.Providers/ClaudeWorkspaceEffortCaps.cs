@@ -34,7 +34,7 @@ public sealed partial class ProviderSetup
             var shared = await ReadClaudeWorkspaceSettingsFileAsync(machine, checkout, "settings.json", ct);
             var local = await ReadClaudeWorkspaceSettingsFileAsync(machine, checkout, "settings.local.json", ct);
             if (await TryReadClaudeLocalSettingsRootAsync(machine, project, checkout, ct) is { } root &&
-                !machine.PathComparer.Equals(root, checkout))
+                !machine.SamePath(root, checkout))
             {
                 // Claude treats the checkout-local and legacy starting-directory files
                 // as one source. Root wins for duplicate top-level keys.
@@ -136,19 +136,30 @@ public sealed partial class ProviderSetup
         if (workingGit is not { } work) return null;
         var mainRoot = machine.Parent(work.CommonDirectory);
         if (mainRoot is null || machine.Name(work.CommonDirectory) != ".git" ||
-            !machine.Contains(mainRoot, registeredProject)) return null;
+            !ContainsClaudeProject(machine, mainRoot, registeredProject)) return null;
         // A linked worktree's .git file can name an arbitrary path. Trust only
         // a main checkout already covering the registered project and independently
         // confirmed to be a checkout of exactly the same repository.
-        var registeredGit = machine.PathComparer.Equals(registeredProject, workingDirectory)
+        var registeredGit = machine.SamePath(registeredProject, workingDirectory)
             ? work : await ClaudeGitPathsAsync(machine, registeredProject, ct);
         if (registeredGit is not { } registered ||
-            !machine.PathComparer.Equals(registered.TopLevel, mainRoot) ||
-            !machine.PathComparer.Equals(registered.CommonDirectory, work.CommonDirectory))
+            !machine.SamePath(registered.TopLevel, mainRoot) ||
+            !machine.SamePath(registered.CommonDirectory, work.CommonDirectory))
             return null;
         var home = await machine.HomeAsync(ct);
-        if (machine.PathComparer.Equals(home, mainRoot)) return null;
+        if (machine.SamePath(home, mainRoot)) return null;
         return mainRoot;
+    }
+
+    private static bool ContainsClaudeProject(ProjectMachine machine, string root, string project)
+    {
+        if (machine.Contains(root, project)) return true;
+        if (machine.IsRemote || !OperatingSystem.IsMacOS()) return false;
+
+        // Git reports physical paths, while Finder and TMPDIR can use macOS aliases.
+        for (var ancestor = project; ancestor is not null; ancestor = machine.Parent(ancestor))
+            if (machine.SamePath(root, ancestor)) return true;
+        return false;
     }
 
     private static async Task<(string TopLevel, string CommonDirectory)?> ClaudeGitPathsAsync(ProjectMachine machine,
