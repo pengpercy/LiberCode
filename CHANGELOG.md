@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.13
+
+### 中文
+
+- 提供方启动与续聊：Codex 的身份、参数和超时边界，Claude 的非侵入式探测、网关状态与握手错误，ACP 版本校验，OpenCode 的 HTTP 健康检查，Muse/Pi/Kiro/FX 的预检，Antigravity 的冷启动就绪，Cursor 的状态重试，AppImage 与 Mise 的启动隔离都已对齐。探测和 RPC 输出有上限，SSH 参数正确转义。
+- 会话与工作进程：Codex 会话在确认卸载后可复用真实轮次，Cursor 的 Node 工作进程可复用并为每轮重建 Agent/MCP，Claude 支持可选的动态 MCP（不是持久 SDK），ACP v2 的预览审批、模型选择和按能力放行的图片已可用，默认的 ACP v1 行为不变。
+- 取消与清理：已初始化的 Claude 活跃轮次在取消时会被中断，同时保留审批和强制清理的边界；不兼容的 ACP 版本会明确拒绝，并在发送提示前校验模型选择；Cursor SDK 的工作进程清理有上限。
+- 代理与网络：每个提供方实例可单独设置 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY 和 NO_PROXY，代理 URL 中的凭据不会被保存。Codex 的代理变量显式传给本地 App Server，保留继承变量和 NO_PROXY 语义，SSH 场景跳过本地文件注入。
+- 安全与诊断：升级 Microsoft.Data.Sqlite 到 10.0.15，修复 GHSA-2m69-gcr7-jv3q，新增校验实际加载 SQLite 版本的测试。缺少可执行文件、探测超时和输出超限都有固定且脱敏的诊断记录。
+- 单元测试的 nullable、xUnit 分析器和平台警告已修复，没有屏蔽诊断；写脚本再执行的测试改用统一的辅助方法，避免 Linux 上偶发的 "Text file busy"。
+- 模型选择器把独立的收藏按钮放到快捷键提示之前，有无提示的行都对齐，模型行与滚动条留出间距。
+
+### English
+
+- Provider startup and continuation: Codex identity, argv, and deadline boundaries, non-invasive Claude probes, gateway status and handshake errors, ACP version validation, OpenCode HTTP health and readiness, Muse/Pi/Kiro/FX preflights, Antigravity cold readiness, Cursor status retries, and AppImage/Mise startup isolation are aligned. Probe and RPC output is bounded and SSH arguments are quoted correctly.
+- Sessions and workers: a Codex session can reuse actual turns after a confirmed unload, the Cursor Node worker is reused with a fresh Agent/MCP per turn, Claude supports opt-in dynamic MCP (not a persistent SDK), and ACP v2 preview approvals, model selection, and capability-gated images work while default ACP v1 is unchanged.
+- Cancellation and cleanup: an initialized active Claude turn is interrupted on cancellation while approval and forced-cleanup boundaries stay intact; incompatible ACP versions are rejected explicitly and model selection is validated before the prompt is delivered; Cursor SDK worker cleanup is bounded.
+- Proxy and network: HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, and NO_PROXY can be set per provider instance, and credential-bearing proxy URLs are never stored. Codex proxy variables are passed explicitly to the local App Server, preserving inherited variables and NO_PROXY semantics, and local-file injection is skipped for SSH.
+- Security and diagnostics: Microsoft.Data.Sqlite is upgraded to 10.0.15, fixing GHSA-2m69-gcr7-jv3q, with a new test that checks the actually loaded SQLite version. Missing executables, probe deadlines, and oversized output each have a fixed, redacted diagnostic record.
+- Nullable, xUnit analyzer, and platform warnings in the unit-test job are fixed without suppressing diagnostics; tests that write a script and then exec it now go through one shared helper, avoiding intermittent "Text file busy" on Linux.
+- The model picker places the independent favorite button before the keyboard hint, aligns rows with and without hints, and insets model rows from the scrollbar.
+
 ## 0.1.12
 
 ### 中文
