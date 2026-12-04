@@ -62,7 +62,12 @@ public sealed record ModelDescriptor(
     IReadOnlyList<string> EffortLevels,
     string DefaultEffort,
     bool SupportsFastMode = false,
-    bool? SupportsImageInput = null);
+    bool? SupportsImageInput = null,
+    string? ShortName = null,
+    string? SubProvider = null,
+    bool IsLegacy = false,
+    IReadOnlyList<string>? Aliases = null,
+    IReadOnlyList<string>? ServiceTiers = null);
 
 public sealed record ProviderInstanceInfo(
     string InstanceId,
@@ -96,7 +101,8 @@ public sealed record ModelSelection(
     string InstanceId,
     ProviderDriverKind Driver,
     string ModelId,
-    string Effort);
+    string Effort,
+    string? ServiceTier = null);
 
 public sealed record InlineFileReference(
     string FileName,

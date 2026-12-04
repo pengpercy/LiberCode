@@ -35,6 +35,9 @@ public sealed partial class SettingsViewModel
 
     internal bool IsRefreshingProviderStatuses => _providerRefresh is not null;
 
+    internal bool PickerCatalogHasUnverifiedLogin(string instanceId) => _allProviders.Any(row =>
+        row.Instance.InstanceId == instanceId && row.Health == ProviderHealth.ReadyWithUnknownLogin);
+
     internal string PickerStatus(string instanceId)
     {
         var provider = _allProviders.FirstOrDefault(row => row.Instance.InstanceId == instanceId);

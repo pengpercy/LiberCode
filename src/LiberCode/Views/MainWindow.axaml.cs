@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using LiberCode.Helpers;
 using LiberCode.ViewModels;
 
@@ -509,6 +510,15 @@ public partial class MainWindow : Window
             return;
 
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (workspace.IsModelPickerOpen && ChatComposer.IsModelSearchComposing) return;
+        if (args.KeyModifiers == (modifier | KeyModifiers.Shift) && args.Key is Key.M or Key.E && !workspace.IsOverlayOpen &&
+            (args.Source is not Visual source || !Terminal.IsVisualAncestorOf(source)))
+        {
+            if (args.Key == Key.M) workspace.ToggleModelPickerCommand.Execute(null);
+            else ChatComposer.FocusModelEffort();
+            args.Handled = true;
+            return;
+        }
         if (args.KeyModifiers == modifier)
         {
             switch (args.Key)

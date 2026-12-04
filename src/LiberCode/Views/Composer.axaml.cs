@@ -15,6 +15,7 @@ namespace LiberCode.Views;
 public partial class Composer : UserControl
 {
     private bool _editorSyncPosted;
+    private bool _focusEffortOnOpen;
 
     public Composer()
     {
@@ -31,6 +32,17 @@ public partial class Composer : UserControl
     }
 
     internal void FocusEditor() => MessageInput.Focus();
+    internal void FocusModelEffort()
+    {
+        if (DataContext is not MainWindowViewModel workspace) return;
+        if (workspace.IsModelPickerOpen) ModelPicker.FocusEffort();
+        else
+        {
+            _focusEffortOnOpen = true;
+            workspace.IsModelPickerOpen = true;
+        }
+    }
+    internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
 
     internal void FocusEditorAtEnd()
     {
@@ -156,7 +168,12 @@ public partial class Composer : UserControl
             ? new Rect(origin, ModelPickerButton.Bounds.Size)
             : null;
         if (DataContext is MainWindowViewModel workspace) workspace.DismissComposerSuggestions();
-        ModelPicker.FocusSearch();
+        if (_focusEffortOnOpen)
+        {
+            _focusEffortOnOpen = false;
+            ModelPicker.FocusEffort();
+        }
+        else ModelPicker.FocusSearch();
     }
 
     private async void AttachFile(object? sender, RoutedEventArgs args)

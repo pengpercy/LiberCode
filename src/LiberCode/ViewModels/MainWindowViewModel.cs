@@ -379,10 +379,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _syncingThread = true;
         try
         {
-            var provider = Providers.FirstOrDefault(item => item.InstanceId == thread.Selection.InstanceId);
-            var model = provider?.Models.FirstOrDefault(item => item.Id == thread.Selection.ModelId);
+            var selection = _pendingPickerSelections.GetValueOrDefault(thread.ThreadId) ?? thread.Selection;
+            var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+            var model = FindPickerModel(provider, selection.ModelId);
+            if (provider is null || model is null)
+            {
+                selection = thread.Selection;
+                provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+                model = FindPickerModel(provider, selection.ModelId);
+            }
             if (provider is not null && model is not null)
-                SetModel(provider, model, thread.Selection.Effort);
+                SetModel(provider, model, selection.Effort, selection.ServiceTier, restoreTier: true);
             else if (string.IsNullOrEmpty(thread.Selection.InstanceId) && SessionProviders.FirstOrDefault() is { } first)
                 SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
             else

@@ -23,7 +23,15 @@ internal static class ProviderAttachmentInput
             json.WriteString("role", "user");
             json.WriteStartArray("content");
             var attachments = request.Attachments ?? [];
-            WriteText(json, WithFilePaths(request.Prompt, attachments.Where(item => !item.IsImage)));
+            var prompt = request.Prompt;
+            if (request.Selection.Effort.Equals("ultrathink", StringComparison.OrdinalIgnoreCase))
+            {
+                var trimmed = prompt.Trim();
+                if (trimmed.Length > 0 && !trimmed.StartsWith("Ultrathink:", StringComparison.Ordinal) &&
+                    !System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^/[^\s/]+(?:\s|$)"))
+                    prompt = "Ultrathink:\n" + trimmed;
+            }
+            WriteText(json, WithFilePaths(prompt, attachments.Where(item => !item.IsImage)));
             foreach (var image in attachments.Where(item => item.IsImage))
             {
                 json.WriteStartObject();

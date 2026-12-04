@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -11,18 +12,51 @@ namespace LiberCode.Views;
 public partial class ProviderModelPicker : UserControl
 {
     private Window? _owner;
+    private MainWindowViewModel? _workspace;
+    private string? _highlighted;
+    private KeyModifiers _modelModifiers;
 
     public ProviderModelPicker()
     {
         InitializeComponent();
-        AddHandler(KeyDownEvent, HandlePickerKey, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(KeyDownEvent, HandlePickerKey, RoutingStrategies.Tunnel);
+        ModelSearchField.TextChanged += (_, _) => ResetHighlight(preferCurrent: false);
     }
 
-    public void FocusSearch() => Dispatcher.UIThread.Post(() => ModelSearchField.Focus());
+    public void FocusSearch() => Dispatcher.UIThread.Post(() =>
+    {
+        ModelSearchField.Focus();
+        ResetHighlight(preferCurrent: true);
+    }, DispatcherPriority.Loaded);
+
+    internal bool IsSearchComposing => ModelSearchField.GetVisualDescendants().OfType<TextPresenter>()
+        .Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText));
+
+    internal void FocusEffort() => Dispatcher.UIThread.Post(() =>
+    {
+        if (DataContext is not MainWindowViewModel { IsModelPickerOpen: true }) return;
+        var rows = EffortRows.GetVisualDescendants().OfType<Button>()
+            .Where(button => button.IsEffectivelyVisible && button.IsEnabled).ToArray();
+        var row = rows.FirstOrDefault(button => button.DataContext is PickerEffort { IsSelected: true }) ?? rows.FirstOrDefault();
+        if (row is not null)
+        {
+            row.Focus();
+            row.BringIntoView();
+        }
+        else ModelSearchField.Focus();
+    }, DispatcherPriority.Loaded);
+
+    private void OnModelCommitted(bool hasLevels)
+    {
+        if (hasLevels) FocusEffort();
+        else FocusSearch();
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _workspace = DataContext as MainWindowViewModel;
+        if (_workspace is not null) _workspace.PickerModelCommitted += OnModelCommitted;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
 
         _owner = owner;
@@ -34,6 +68,8 @@ public partial class ProviderModelPicker : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        if (_workspace is not null) _workspace.PickerModelCommitted -= OnModelCommitted;
+        _workspace = null;
         if (_owner is { } owner)
         {
             owner.RemoveHandler(PointerPressedEvent, HandlePermissionPointerPressed);
@@ -97,11 +133,70 @@ public partial class ProviderModelPicker : UserControl
         }
     }
 
+    private void ProviderPicked(object? sender, RoutedEventArgs args) => FocusSearch();
+
+    private void CaptureModelModifiers(object? sender, PointerPressedEventArgs args) => _modelModifiers = args.KeyModifiers;
+
+    private void ModelPicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace && sender is Button { DataContext: PickerModel model })
+        {
+            var additive = _modelModifiers.HasFlag(KeyModifiers.Shift);
+            _modelModifiers = KeyModifiers.None;
+            workspace.PickModel(model, additive);
+            if (additive) FocusSearch();
+        }
+    }
+
+    private void HighlightModelOnHover(object? sender, PointerEventArgs args)
+    {
+        if (sender is Button { DataContext: PickerModel model }) Highlight(PickerListEntry.ModelKey(model), scroll: false);
+    }
+
+    private void HighlightSectionOnHover(object? sender, PointerEventArgs args)
+    {
+        if (sender is Button { DataContext: PickerListEntry row }) Highlight(row.Key, scroll: false);
+    }
+
+    private void PickerSectionPicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace && sender is Button { DataContext: PickerListEntry row })
+        {
+            workspace.TogglePickerSection(row);
+            ModelSearchField.Focus();
+            Dispatcher.UIThread.Post(() => Highlight(row.Key, scroll: true), DispatcherPriority.Loaded);
+        }
+    }
+
+    private void ResetHighlight(bool preferCurrent) => Dispatcher.UIThread.Post(() =>
+    {
+        if (DataContext is not MainWindowViewModel workspace) return;
+        var row = (preferCurrent ? workspace.PickerRows.FirstOrDefault(item => item.Model?.IsSelected == true) : null)
+            ?? workspace.PickerRows.FirstOrDefault();
+        if (row is not null) Highlight(row.Key, scroll: true);
+        else _highlighted = null;
+    }, DispatcherPriority.Loaded);
+
+    private void Highlight(string key, bool scroll)
+    {
+        _highlighted = key;
+        foreach (var button in ModelRows.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("pickerRow")))
+        {
+            var rowKey = button.DataContext switch
+            {
+                PickerModel model => PickerListEntry.ModelKey(model),
+                PickerListEntry row => row.Key,
+                _ => null
+            };
+            var isHighlighted = button.IsEffectivelyVisible && rowKey == key;
+            button.Classes.Set("keyboardHighlight", isHighlighted);
+            if (isHighlighted && scroll) button.BringIntoView();
+        }
+    }
+
     private void HandlePickerKey(object? sender, KeyEventArgs args)
     {
-        if (DataContext is not MainWindowViewModel workspace)
-            return;
-
+        if (args.Handled || DataContext is not MainWindowViewModel workspace || IsSearchComposing) return;
         if (args.Key == Key.Escape && workspace.IsPermissionsPopoverOpen)
         {
             args.Handled = true;
@@ -109,25 +204,89 @@ public partial class ProviderModelPicker : UserControl
             ClosePermissions();
             return;
         }
-        if (args.Handled) return;
-
-        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        var index = args.Key - Key.D1;
-        if (args.KeyModifiers == modifier && index is >= 0 and < 9 && index < workspace.PickerModels.Count)
-        {
-            workspace.SelectModelCommand.Execute(workspace.PickerModels[index]);
-            args.Handled = true;
-        }
-        else if (args.Key == Key.Down && ModelSearchField.IsFocused &&
-                 ModelRows.GetVisualDescendants().OfType<Button>().FirstOrDefault() is { } first)
-        {
-            first.Focus();
-            args.Handled = true;
-        }
-        else if (args.Key == Key.Escape)
+        if (args.Key == Key.Escape)
         {
             args.Handled = true;
             workspace.IsModelPickerOpen = false;
+            return;
         }
+
+        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        var modifiers = args.KeyModifiers;
+        var jump = args.Key - Key.D1;
+        if (modifiers == modifier && jump is >= 0 and < 9 && jump < workspace.PickerModels.Count)
+        {
+            workspace.PickModel(workspace.PickerModels[jump], additive: false);
+            args.Handled = true;
+            return;
+        }
+        if (modifiers == (modifier | KeyModifiers.Shift))
+        {
+            if (args.Key == Key.M) workspace.IsModelPickerOpen = false;
+            else if (args.Key == Key.E) FocusEffort();
+            else if (args.Key is Key.Up or Key.Down)
+            {
+                var providers = workspace.PickerProviders;
+                if (providers.Count == 0) return;
+                var index = workspace.BrowsingProvider is { } provider ? providers.IndexOf(provider) : -1;
+                var next = (Math.Max(0, index) + (args.Key == Key.Up ? providers.Count - 1 : 1)) % providers.Count;
+                workspace.SelectProviderCommand.Execute(providers[next]);
+                FocusSearch();
+            }
+            else return;
+            args.Handled = true;
+            return;
+        }
+
+        var focused = args.Source as Visual;
+        if (focused is not null && ProviderRail.IsVisualAncestorOf(focused) && args.Key == Key.Right && modifiers == KeyModifiers.None)
+        {
+            FocusSearch();
+            args.Handled = true;
+            return;
+        }
+        if (focused is not null && EffortRows.IsVisualAncestorOf(focused) && args.Key == Key.Left && modifiers == KeyModifiers.None)
+        {
+            FocusSearch();
+            args.Handled = true;
+            return;
+        }
+        if (!ModelSearchField.IsFocused) return;
+
+        if (workspace.ShowPickerProviders &&
+            ((args.Key == Key.Left && modifiers == KeyModifiers.None && workspace.ModelSearch.Length == 0) ||
+             (args.Key == Key.Tab && modifiers == KeyModifiers.Shift)))
+        {
+            var provider = ProviderRail.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.DataContext is PickerProvider { IsSelected: true });
+            if (provider is not null) { provider.Focus(); args.Handled = true; }
+            return;
+        }
+
+        var rows = workspace.PickerRows;
+        var selected = rows.FirstOrDefault(row => row.Key == _highlighted) ?? rows.FirstOrDefault();
+        if (args.Key is Key.Down or Key.Up && modifiers == KeyModifiers.None && rows.Count > 0)
+        {
+            var index = selected is null ? 0 : rows.IndexOf(selected);
+            var next = (index + (args.Key == Key.Up ? rows.Count - 1 : 1)) % rows.Count;
+            Highlight(rows[next].Key, scroll: true);
+        }
+        else if (args.Key == Key.Enter && modifiers is KeyModifiers.None or KeyModifiers.Shift && selected is not null)
+        {
+            if (selected.Model is { } model) workspace.PickModel(model, additive: modifiers == KeyModifiers.Shift);
+            else
+            {
+                workspace.TogglePickerSection(selected);
+                Dispatcher.UIThread.Post(() => Highlight(selected.Key, scroll: true), DispatcherPriority.Loaded);
+            }
+        }
+        else if (args.Key == Key.Right && modifiers == KeyModifiers.None &&
+                 ModelSearchField.CaretIndex == ModelSearchField.Text?.Length && ModelSearchField.SelectionStart == ModelSearchField.SelectionEnd)
+        {
+            if (selected?.Model is { IsSelected: false } model) workspace.PickModel(model, additive: false);
+            else FocusEffort();
+        }
+        else return;
+        args.Handled = true;
     }
 }

@@ -41,9 +41,9 @@
 | B06 | P1 | 导入旧版、原生 CLI 历史：`AgentSessionScanner.ts`、`thread-migration.md` | 有 `NativeSessionImport/ProjectSessionImport/SqliteProjectImport`；各来源覆盖和可否续聊待对照。 | 以脱敏 fixture 覆盖重复导入、损坏记录、路径映射、只读历史与可恢复会话。 |
 | B07 | P2 | 子线程、委派的状态/停止/答复：`DelegatedTaskQuestionReactor.ts`、`subagents.md` | 有协调器、mailbox、MCP 和测试；云电脑命名管道端到端被环境拒绝。 | 保持有限并发、取消传播、失败可查、可审批；只验通用开发流程，不扩大自动化授权。 |
 | C01 | P1 | 11+ Provider 统一适配：`packages/provider-*`、`provider/AdapterRegistry` | 已有注册和多种驱动；不能仅按名称认定模型、能力、认证、恢复都一致。 | 逐品牌记录探测、模型列表、初始轮、继续轮、流式、取消、审批、失败，缺失能力明确隐藏。 |
-| C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
+| C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；已修复 Claude 模型推理档位探测、默认值和实际参数。真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
 | C03 | P2 | Cursor SDK / ACP Registry / 自定义 ACP：`provider-cursor`、`provider-acp-registry` | 本机下载、固定版本、摘要校验和认证入口已有；平台分发与远程运行不齐。 | 验收三类分发、坏摘要拒绝、断线恢复、远程主机选择，先不引入运行时全局依赖。 |
-| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；用量页显示本机现存会话最近七天已落盘的执行次数和已测耗时，不计导入与复制历史。 | 模型排序、跨环境共享及提供方 Token、金额和限额仍未接入，不能以本机统计推算。 |
+| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；选择器搜索移植 T3 的分词与排序，支持收藏分组、旧版折叠和键盘导航。用量页保留本机执行次数和耗时。 | 按环境共享与自定义模型顺序、完整能力选项及提供方 Token、金额和限额仍待接入。 |
 | C05 | P3 | 远程 SDK 和托管 OAuth：`environment/auth`、`docs/internals/04_environment-auth.md` | 部分。本机实例与 SSH 已有；自建 OAuth 与受管远端需要部署和账号。 | 明确所有者、刷新和撤销流程；不将本机凭据复制给远程，不要求用户发明文密钥。 |
 | D01 | P1 | 项目、图标、默认项和关闭/恢复：`ProjectService.ts`、`project-settings.md` | 主路径已有项目配置、图标、导入、覆盖项及测试；筛选和手工顺序仍需对照。 | 使用本机与远端同名项目验证隔离、关闭恢复、配置继承及导入幂等。 |
 | D02 | P1 | 多仓库和工作树：`ThreadWorkspaceService.ts`、`worktreeContainer.ts` | 已有 `ManagedProjectWorktrees/WorktreeManager` 及 `ProjectParityTests`，非完全缺失。 | 多仓、submodule、sparse、清理失败、保护未提交更改，分别跑本地 Git fixture。 |
@@ -191,3 +191,16 @@
 - 文件选择、拖入和粘贴图片产生的附件会写入本机私有快照；只保存摘要、名称、类型和长度，不依赖原文件路径。重新打开会话可恢复附件、文字及有效回复引用，不生成消息或排队项。尚未创建会话的项目输入区附件仍不持久化。
 - 切换会话期间完成的导入只追加到原会话，不覆盖正在编辑的正文或回复引用；原会话已删时不写入。移除附件会清除草稿引用，仍被其他队列项或草稿引用的快照不会回收。
 - 发送前检查恢复后的快照内容；文件丢失、同长度内容损坏或验证期间修改输入时不发送，也不清除草稿。本机用重启、后台完成和损坏快照验证；macOS 文件选择器和真实提供方仍待验收。
+
+## 21. A10/C01/C02/C04 模型选择器源码对照
+
+对照基线：T3 Code `82eacef94bbaeb8a6b223e29efa1be3209025984`。保留桌面三栏与现有弹层入口。
+
+| 区域 | T3 源码 | 本轮对齐与剩余差异 |
+| --- | --- | --- |
+| Claude 档位 | `providers-claude.md`、`ComposerModelEffort.tsx` | 旧通用模型解析为所有 Claude 项返回空档位和空默认值。已知型号使用清单与 CLI 版本约束；未知路由只展示 CLI 明确声明的档位；不支持的模型明确提示。覆盖默认值、别名、Ultrathink 和实际参数映射。Thinking、Ultracode、上下文窗口、档位上限和 Claude Fast Mode 仍未接入。 |
+| 搜索、收藏、列表 | `packages/client-runtime/src/modelSearch.ts`、`packages/shared/src/searchRanking.ts`、`ModelPickerContent.tsx`、`modelOrdering.ts` | 搜索跨当前项目允许的提供方，按 T3 分词、全词、前缀、边界、包含与模糊分，并保留精确名称优先、收藏加权和原顺序。使用已有显示名、短名、模型 ID、提供方类型/名称及后端字段；未探测到后端元数据时不虚构。可用收藏默认打开；提供方内收藏置顶，支持折叠旧模型和已知后端。自定义顺序、离线型号条目和更新通知仍待对齐。 |
+| 交互与提交 | `ProviderModelPicker.tsx`、`ModelPickerContent.tsx`、`useApplyThreadModelPick.ts` | 保留弹层，支持键盘模型/强度导航、数字跳转、切换提供方和 Shift 多选。对搜索框的原生输入法预编辑做保护；跨实例单选在内存保留到发送，同实例立即保存选择。未接入 T3 全局可配置键位、完整会话锁定规则及跨实例选择的重启恢复。 |
+| 速度和权限 | `ComposerModelEffort.tsx`、`CodexProvider.ts`、`CodexAdapterV2.ts` | Codex 速度只显示目录声明的受支持选项，选择写入 `turn/start.serviceTier`，不再按模型名造按钮；保留原权限入口和策略。订阅/环境级速度差异及所有权限组合仍待实机验收。 |
+
+验证范围为 pinned 源码、云端模拟 CLI/协议参数与本机界面，不等同于真实 Claude 登录、macOS 输入法或所有提供方能力的完整验收。

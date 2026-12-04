@@ -986,3 +986,5 @@ Git 检出	Git checkout
 附件缺失或已损坏，请移除后重新添加；没有发送。	The attachment is missing or damaged. Remove it and attach it again. Nothing was sent.
 验证附件时输入有改动，请再发送一次。	The input changed while checking attachments. Send it again when ready.
 草稿附件缺失，请移除后重新添加。	A draft attachment is missing. Remove it and attach it again.
+当前模型没有可调的推理强度	This model has no effort levels.
+旧版模型	Legacy models
