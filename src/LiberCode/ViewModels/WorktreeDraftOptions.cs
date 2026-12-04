@@ -17,13 +17,15 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     private readonly ProjectOption _project;
     private string? _projectFileWorkspace;
     private readonly Func<string?> _deviceWorkspace;
+    private readonly Func<string?> _environmentWorkspace;
     private bool _repositoriesEdited;
     private int _loadRevision;
 
-    public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace)
+    public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace, Func<string?> environmentWorkspace)
     {
         _project = project;
         _deviceWorkspace = deviceWorkspace;
+        _environmentWorkspace = environmentWorkspace;
         WorkspaceMode = WorkspaceModes[0];
     }
 
@@ -39,7 +41,7 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     [ObservableProperty] private string _baseBranch = "";
 
     public bool UsesWorktree => (WorkspaceMode?.Value ?? ProjectConfiguration.ResolveThreadWorkspace(_project.Configuration.Workspace,
-            _projectFileWorkspace, _deviceWorkspace())) == "worktree";
+            _projectFileWorkspace, _deviceWorkspace(), _environmentWorkspace())) == "worktree";
 
     internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
@@ -106,12 +108,13 @@ public sealed partial class MainWindowViewModel
     private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project)
     {
         if (project?.Location is not { Length: > 0 }) return null;
-        var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace);
+        var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace,
+            () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost));
         _ = options.LoadAsync(_hostLifetime.Token);
         return options;
     }
 
-    private void RefreshDeviceWorkspaceChoices()
+    private void RefreshWorkspaceDefaultChoices()
     {
         foreach (var options in _projectDraftWorktrees.Values) options.RefreshWorkspaceDefault();
         NewThreadWorktreeOptions?.RefreshWorkspaceDefault();

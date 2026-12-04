@@ -352,8 +352,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _providerSecrets = providerSecrets;
         _allProviders = providers.Select(provider => new SettingsProvider(provider)).ToList();
         CatalogProviders = catalogProviders.Select(provider => new SettingsProvider(provider)).ToArray();
-        InitializeProviderDevices([]);
         _deviceGroups = BuildGroups();
+        InitializeProviderDevices([]);
         foreach (var page in _deviceGroups.SelectMany(group => group.Pages))
             page.ObserveRows();
         InitializeThreadWorkspaceScope();

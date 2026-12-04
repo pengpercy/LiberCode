@@ -27,10 +27,12 @@ public sealed partial class SettingsViewModel
     {
         ProviderDevices.Clear();
         ProviderDevices.Add(new("", UiText.T("此设备")));
-        foreach (var device in devices.Where(device => ProviderSetup.IsValidSshHost(device.Host)).DistinctBy(device => device.Host))
+        foreach (var device in devices.Where(device => device is { Host: { Length: > 0 } host } && ProviderSetup.IsValidSshHost(host))
+                     .DistinctBy(device => device.Host))
             ProviderDevices.Add(device);
         ProviderDeviceFilter = ProviderDevices[0];
         OnPropertyChanged(nameof(HasRemoteProviderDevices));
+        RefreshThreadWorkspaceEnvironments();
     }
 
     private void ReadProviderDevice(ProviderConfiguration config, bool isNew)

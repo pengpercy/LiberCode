@@ -280,7 +280,7 @@ public sealed partial class MainWindowViewModel
         timeout.CancelAfter(TimeSpan.FromMinutes(12));
         var projectFile = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
         var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
-            Settings.DeviceThreadWorkspace);
+            Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost));
         if (worktreeOverride != true && repositories is null && baseBranch is null && mode != "worktree")
         {
             if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);

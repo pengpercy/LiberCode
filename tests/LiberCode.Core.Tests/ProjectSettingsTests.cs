@@ -23,6 +23,27 @@ public sealed class ProjectSettingsTests : IDisposable
         string? device, string expected) =>
         Assert.Equal(expected, ProjectConfiguration.ResolveThreadWorkspace(project, file, device));
 
+    [Theory]
+    [InlineData("local", null, "worktree", "worktree", "local")]
+    [InlineData(null, "local", "worktree", "worktree", "local")]
+    [InlineData(null, null, "local", "worktree", "worktree")]
+    [InlineData(null, null, "worktree", "local", "local")]
+    [InlineData(null, null, "worktree", "invalid", "worktree")]
+    [InlineData(null, null, null, null, "local")]
+    public void SshWorkspaceDefaultFallsBetweenProjectAndDevice(string? project, string? file,
+        string? device, string? environment, string expected) =>
+        Assert.Equal(expected, ProjectConfiguration.ResolveThreadWorkspace(project, file, device, environment));
+
+    [Fact]
+    public void SshWorkspaceStorageUsesExactHostIdentityNotDisplayName()
+    {
+        var alice = ProjectConfiguration.SshThreadWorkspaceKey("alice@station");
+        var bob = ProjectConfiguration.SshThreadWorkspaceKey("bob@station");
+        Assert.NotEqual(alice, bob);
+        Assert.NotEqual(alice, ProjectConfiguration.DeviceThreadWorkspaceKey);
+        Assert.NotEqual(bob, ProjectConfiguration.SettingKey("bob@station"));
+    }
+
     [Fact]
     public void LayoutApprovalAppliesOnlyToTheApprovedKindAndExactCommand()
     {

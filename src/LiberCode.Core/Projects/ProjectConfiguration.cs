@@ -35,10 +35,14 @@ public sealed record ProjectConfiguration
     public const string GlobalActionsKey = "project.actions";
     public const string DeviceThreadWorkspaceKey = "threads.default-workspace";
 
+    public static string SshThreadWorkspaceKey(string host) => $"{DeviceThreadWorkspaceKey}:ssh:{host}";
+
     public static string? ValidWorkspaceMode(string? mode) => mode is "local" or "worktree" ? mode : null;
 
-    public static string ResolveThreadWorkspace(string? projectOverride, string? projectFile, string? deviceDefault) =>
-        ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(deviceDefault) ?? "local";
+    public static string ResolveThreadWorkspace(string? projectOverride, string? projectFile, string? deviceDefault,
+        string? environmentDefault = null) =>
+        ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(environmentDefault)
+        ?? ValidWorkspaceMode(deviceDefault) ?? "local";
 
     public static string SettingKey(string projectId) => $"project.settings:{projectId}";
 
