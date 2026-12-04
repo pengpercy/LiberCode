@@ -1069,6 +1069,7 @@ Git 检出	Git checkout
 此会话没有可用的暂存	No stashes are available in this conversation
 会话暂存暂不可用	Conversation stashes are temporarily unavailable
 请先清空当前输入框，再取回选中的暂存。	Empty this composer before restoring the selected stash.
+未导入：已有同名或使用相同命令的操作。现有操作未更改。	Not imported: An action with the same name or command already exists. Existing actions were not changed.
 已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。	Imported as a manual action. Review the command in Edit before enabling automatic triggers.
 本机诊断日志	Local diagnostic logs
 这些日志只保存在运行此桌面应用的设备上。	These logs stay on the device running this desktop app.

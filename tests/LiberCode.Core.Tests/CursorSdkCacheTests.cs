@@ -9,9 +9,12 @@ public sealed class CursorSdkCacheTests
     [InlineData("marker-missing")]
     [InlineData("marker-empty")]
     [InlineData("marker-old-pin")]
+    [InlineData("marker-oversized")]
     [InlineData("manifest-missing")]
     [InlineData("manifest-truncated")]
     [InlineData("manifest-not-object")]
+    [InlineData("manifest-oversized")]
+    [InlineData("manifest-invalid-encoding")]
     [InlineData("package-wrong-name")]
     [InlineData("package-wrong-pin")]
     public void CursorSdkCacheRejectsCorruptionAndRecognizesRestoredPinnedFiles(string fault)
@@ -29,7 +32,8 @@ public sealed class CursorSdkCacheTests
             void Restore()
             {
                 File.WriteAllText(marker, pin);
-                File.WriteAllText(manifest, Package("@cursor/sdk", pin));
+                // Legal trailing JSON whitespace exercises the inclusive byte cap.
+                File.WriteAllText(manifest, Package("@cursor/sdk", pin).PadRight(ProviderSetup.CursorSdkMaxManifestBytes));
             }
 
             Restore();
@@ -40,9 +44,14 @@ public sealed class CursorSdkCacheTests
                 case "marker-missing": File.Delete(marker); break;
                 case "marker-empty": File.WriteAllText(marker, ""); break;
                 case "marker-old-pin": File.WriteAllText(marker, "0.0.0"); break;
+                case "marker-oversized": File.WriteAllText(marker, pin.PadRight(ProviderSetup.CursorSdkMaxManifestBytes + 1)); break;
                 case "manifest-missing": File.Delete(manifest); break;
                 case "manifest-truncated": File.WriteAllText(manifest, "{"); break;
                 case "manifest-not-object": File.WriteAllText(manifest, "[]"); break;
+                case "manifest-oversized":
+                    File.WriteAllText(manifest, Package("@cursor/sdk", pin).PadRight(ProviderSetup.CursorSdkMaxManifestBytes + 1));
+                    break;
+                case "manifest-invalid-encoding": File.WriteAllBytes(manifest, [0xff, 0xfe, 0x7b]); break;
                 case "package-wrong-name": File.WriteAllText(manifest, Package("other", pin)); break;
                 case "package-wrong-pin": File.WriteAllText(manifest, Package("@cursor/sdk", "0.0.0")); break;
             }

@@ -659,10 +659,16 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void ImportProjectAction(ProjectAction action)
     {
-        // Ignore a row retained from a previously selected project's settings.
-        if (SelectedProject is null || !ImportableProjectActions.Any(item => ReferenceEquals(item, action)) ||
-            ProjectActions.Any(item => item.HasSameImportIdentity(action))) return;
-        if (SaveProjectActions([..ProjectActions, action.AsManualImport(Guid.NewGuid().ToString("N"))]))
+        // Check the active project's source list, not just visible candidates:
+        // a still-pending click can arrive after a local action filters its row out.
+        if (SelectedProject is null || _projectFile?.Scripts?.Any(item => ReferenceEquals(item, action)) != true) return;
+        var currentActions = ProjectActions;
+        if (currentActions.Any(item => item.HasSameImportIdentity(action)))
+        {
+            ProjectSettingsFeedback = UiText.T("未导入：已有同名或使用相同命令的操作。现有操作未更改。");
+            return;
+        }
+        if (SaveProjectActions([..currentActions, action.AsManualImport(Guid.NewGuid().ToString("N"))]))
             ProjectSettingsFeedback = UiText.T("已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。");
     }
 

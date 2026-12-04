@@ -6,6 +6,50 @@ namespace LiberCode.Core.Tests;
 public sealed class BackgroundWorkGateTests
 {
     [Fact]
+    public async Task IdenticalRefreshIsSkippedWhileFakeProbeRunsAndCanRunAgainAfterCompletion()
+    {
+        var lifetime = new BackgroundWorkGate();
+        var releaseProbe = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var key = (Interactive: false, UpdateChecks: true, ConfigurationRevision: 1L);
+        var calls = 0;
+        async Task FakeRefresh()
+        {
+            using var request = lifetime.TryBeginDistinct(key);
+            if (request is null) return;
+            calls++;
+            await releaseProbe.Task.WaitAsync(request.Cancellation.Token);
+        }
+
+        var first = FakeRefresh();
+        await FakeRefresh();
+        Assert.Equal(1, calls);
+        releaseProbe.SetResult();
+        await first;
+        await FakeRefresh();
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void SupersededRequestCannotRemoveItsReplacementAndCloseRejectsAllKeys()
+    {
+        var lifetime = new BackgroundWorkGate();
+        using var first = lifetime.TryBeginDistinct((true, 1))!;
+        using var configurationEdit = lifetime.TryBeginDistinct((true, 2))!;
+        first.Cancellation.Cancel();
+
+        // Returning to the same inputs should not wait for a cancelled worker's cleanup.
+        using var replacement = lifetime.TryBeginDistinct((true, 1))!;
+        Assert.NotNull(replacement);
+        first.Dispose();
+        Assert.Null(lifetime.TryBeginDistinct((true, 1)));
+
+        Assert.True(lifetime.Close());
+        Assert.True(replacement.Cancellation.IsCancellationRequested);
+        Assert.True(configurationEdit.Cancellation.IsCancellationRequested);
+        Assert.Null(lifetime.TryBeginDistinct((true, 3)));
+    }
+
+    [Fact]
     public void ClosingRejectsQueuedRegistrationBeforeCallingItsWorker()
     {
         var lifetime = new BackgroundWorkGate();

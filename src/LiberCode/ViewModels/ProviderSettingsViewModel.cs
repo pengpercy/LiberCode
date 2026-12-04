@@ -17,6 +17,7 @@ public sealed partial class SettingsViewModel
     private readonly ProviderSecrets _providerSecrets;
     private CancellationTokenSource? _providerCheck;
     private CancellationTokenSource? _providerRefresh;
+    private long _providerConfigurationRevision;
     private readonly BackgroundWorkGate _providerRefreshLifetime = new();
 
     internal bool StopProviderBackgroundRefresh() => _providerRefreshLifetime.Close();
@@ -335,6 +336,7 @@ public sealed partial class SettingsViewModel
                 throw;
             }
             if (selected.Instance.Driver == ProviderDriverKind.Cursor) _providerSetup.LogoutCursorSdk(ProviderSetup.OwnedCredentialId(selected.Instance));
+            ++_providerConfigurationRevision;
             SyncProviders(remaining);
             CloseOverlays();
         }
@@ -352,7 +354,11 @@ public sealed partial class SettingsViewModel
         var index = next.FindIndex(row => row.Instance.InstanceId == provider.Instance.InstanceId);
         if (index < 0) next.Add(provider);
         else next[index] = provider;
-        if (persist) ProviderConfigurationChanged?.Invoke(next.Select(row => row.Instance).ToArray());
+        if (persist)
+        {
+            ProviderConfigurationChanged?.Invoke(next.Select(row => row.Instance).ToArray());
+            ++_providerConfigurationRevision;
+        }
         SyncProviders(next);
     }
 
@@ -371,12 +377,13 @@ public sealed partial class SettingsViewModel
 
     private async Task RefreshProviderStatusesCoreAsync(bool interactive)
     {
-        using var refresh = _providerRefreshLifetime.TryBegin();
-        if (refresh is null || refresh.IsCancellationRequested) return;
+        var enabled = ProviderUpdateChecksEnabled;
+        using var request = _providerRefreshLifetime.TryBeginDistinct((interactive, enabled, _providerConfigurationRevision));
+        if (request is null || request.Cancellation.IsCancellationRequested) return;
+        var refresh = request.Cancellation;
         _providerRefresh?.Cancel();
         _providerRefresh = refresh;
         OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
-        var enabled = ProviderUpdateChecksEnabled;
         var catalogRevision = _providerSetup.ModelManifestRevision;
         var permitsFeed = _allProviders.Any(provider => provider.Instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex);
         // Keep the catalog fetch shared and independent from a particular picker/window.

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LiberCode.Contracts;
@@ -23,6 +24,8 @@ internal partial class CursorSdkJson : JsonSerializerContext;
 public sealed partial class ProviderSetup
 {
     public const string CursorSdkVersion = "1.5.2";
+    internal const int CursorSdkMaxManifestBytes = 256 * 1024;
+    private static readonly byte[] CursorSdkReadyBytes = Encoding.UTF8.GetBytes(CursorSdkVersion);
     private static readonly HttpClient CursorHttp = new(new HttpClientHandler { AllowAutoRedirect = false });
     private static readonly SemaphoreSlim CursorSdkInstallGate = new(1);
     private string CursorSdkRoot => Path.Combine(dataDirectory, "cursor-sdk", CursorSdkVersion);
@@ -37,7 +40,8 @@ public sealed partial class ProviderSetup
         try
         {
             return File.Exists(CursorSdkScript) &&
-                File.ReadAllText(CursorSdkReceipt) == CursorSdkVersion &&
+                ReadBoundedCursorSdkMetadata(CursorSdkReceipt, CursorSdkReadyBytes.Length) is { } receipt &&
+                receipt.AsSpan().SequenceEqual(CursorSdkReadyBytes) &&
                 HasPinnedCursorSdkManifest();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
@@ -49,10 +53,22 @@ public sealed partial class ProviderSetup
 
     private bool HasPinnedCursorSdkManifest()
     {
-        using var file = File.OpenRead(CursorSdkPackage);
-        using var manifest = JsonDocument.Parse(file);
+        if (ReadBoundedCursorSdkMetadata(CursorSdkPackage, CursorSdkMaxManifestBytes) is not { } metadata) return false;
+        using var manifest = JsonDocument.Parse(metadata);
         return Text(manifest.RootElement, "name") == "@cursor/sdk" &&
             Text(manifest.RootElement, "version") == CursorSdkVersion;
+    }
+
+    private static byte[]? ReadBoundedCursorSdkMetadata(string path, int maximumBytes)
+    {
+        using var file = File.OpenRead(path);
+        var length = file.Length;
+        if (length <= 0 || length > maximumBytes) return null;
+        var bytes = new byte[(int)length];
+        if (file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length) return null;
+        // Read from the same handle and reject trailing bytes added after the
+        // length check; the metadata parser never sees an unbounded stream.
+        return file.ReadByte() < 0 ? bytes : null;
     }
 
     public async Task InstallCursorSdkAsync(CancellationToken cancellationToken)

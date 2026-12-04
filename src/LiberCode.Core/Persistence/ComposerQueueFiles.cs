@@ -106,12 +106,15 @@ public sealed class ComposerQueueFiles(string directory)
         foreach (var path in Directory.EnumerateFiles(directory))
         {
             var name = Path.GetFileName(path);
-            if ((!ValidHash(name) && !(name.StartsWith('.') && name.EndsWith(".tmp", StringComparison.Ordinal))) ||
-                referenced.Contains(name)) continue;
+            if ((!ValidHash(name) && !IsStagingName(name)) || referenced.Contains(name)) continue;
             if (File.GetLastWriteTimeUtc(path) < oldestUnreferenced.UtcDateTime)
                 TryDelete(path);
         }
     }
+
+    private static bool IsStagingName(string name) => name.Length == 37 && name[0] == '.' &&
+        name.EndsWith(".tmp", StringComparison.Ordinal) &&
+        Guid.TryParseExact(name.AsSpan(1, 32), "N", out _);
 
     private static void TryDelete(string path)
     {
