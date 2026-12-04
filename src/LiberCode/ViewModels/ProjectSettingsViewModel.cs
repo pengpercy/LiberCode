@@ -193,6 +193,8 @@ public sealed partial class SettingsViewModel
     public ObservableCollection<ProjectModelOption> ProjectModelChoices { get; } = [];
     public string ProjectArchiveLabel => UiText.T(SelectedProject?.IsArchived == true ? "取消归档" : "归档项目");
     public IReadOnlyList<ProjectAction> ProjectActions => ActionsFor(SelectedProject);
+    public IReadOnlyList<ScopedProjectAction> ProjectActionRows =>
+        ProjectActions.Select(action => new ScopedProjectAction(SelectedProject, action, SettingsActionRoute(SelectedProject))).ToArray();
     public bool HasProjectActionOverride => SelectedProject?.Configuration is { } config && (config.OverridesActions || config.Actions.Length > 0);
     public bool CanRunProjectActions => SelectedProject is not null;
     public bool HasRemoteSelectedProject => SelectedProject?.IsRemote == true;
@@ -330,6 +332,7 @@ public sealed partial class SettingsViewModel
     {
         OnPropertyChanged(nameof(ProjectArchiveLabel));
         OnPropertyChanged(nameof(ProjectActions));
+        OnPropertyChanged(nameof(ProjectActionRows));
         OnPropertyChanged(nameof(ProjectActionsHeading));
         OnPropertyChanged(nameof(ProjectActionsDescription));
         OnPropertyChanged(nameof(HasProjectActionOverride));
@@ -672,9 +675,15 @@ public sealed partial class SettingsViewModel
             ProjectSettingsFeedback = UiText.T("已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。");
     }
 
+    private static ProjectActionRoute? SettingsActionRoute(ProjectOption? project) => project is null ? null
+        : new(project.Id, null, project.Location, project.Configuration.RemoteHost);
+
     [RelayCommand]
-    private void RunProjectAction(ProjectAction action)
+    private void RunProjectAction(ScopedProjectAction? request)
     {
-        if (SelectedProject is { } project) ProjectActionRequested?.Invoke(project, action);
+        if (request?.Project is not { IsArchived: false } project || !ReferenceEquals(SelectedProject, project) ||
+            request.Route is not { } expected || SettingsActionRoute(project) is not { } current ||
+            !expected.Matches(current)) return;
+        ProjectActionRequested?.Invoke(project, request.Action);
     }
 }

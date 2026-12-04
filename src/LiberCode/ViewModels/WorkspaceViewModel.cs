@@ -271,6 +271,7 @@ public sealed partial class MainWindowViewModel
 
             _batchSelection.Remove(id);
             CancelThreadDeliveries(id);
+            CancelOwnedProjectActionTerminals(current.ProjectId, id);
             if (archive)
             {
                 _archivedThreads.Add(id);

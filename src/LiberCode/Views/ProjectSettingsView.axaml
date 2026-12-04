@@ -123,8 +123,8 @@
                                 <Button Classes="soft" Content="{local:UiString '添加操作'}" Command="{Binding EditProjectActionCommand}" />
                             </StackPanel>
                         </Grid>
-                        <ItemsControl ItemsSource="{Binding ProjectActions}">
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="projects:ProjectAction">
+                        <ItemsControl ItemsSource="{Binding ProjectActionRows}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScopedProjectAction">
                                 <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8" Margin="0,4">
                                     <local:ProjectBadge Appearance="{Binding Icon, Converter={x:Static vm:ProjectActionIcon.Badge}}"
                                                         Width="15" Height="15" VerticalAlignment="Top" />
@@ -138,9 +138,9 @@
                                                 IsVisible="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).CanRunProjectActions}"
                                                 Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RunProjectActionCommand}" CommandParameter="{Binding}" />
                                         <Button Classes="soft" Content="{local:UiString '编辑'}"
-                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).EditProjectActionCommand}" CommandParameter="{Binding}" />
+                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).EditProjectActionCommand}" CommandParameter="{Binding Action}" />
                                         <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '删除操作'}" AutomationProperties.Name="{local:UiString '删除操作'}"
-                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).DeleteProjectActionCommand}" CommandParameter="{Binding}">
+                                                Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).DeleteProjectActionCommand}" CommandParameter="{Binding Action}">
                                             <local:SymbolIcon Classes="icon" IconKey="CloseIcon" />
                                         </Button>
                                     </StackPanel>

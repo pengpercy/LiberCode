@@ -11,7 +11,18 @@ public sealed class TerminalLaunchException(Exception? innerException = null)
 public enum TerminalTransport
 {
     /// <summary>Redirected standard input, output, and error, without a pseudoterminal.</summary>
-    RedirectedStandardStreams
+    RedirectedStandardStreams,
+    /// <summary>Verified, opted-in local shell through the Linux util-linux PTY adapter.</summary>
+    LocalLinuxPseudoterminal
+}
+
+public enum TerminalInterruptResult
+{
+    Sent,
+    Unsupported,
+    Exited,
+    Disposed,
+    InputUnavailable
 }
 
 /// <summary>
@@ -20,13 +31,19 @@ public enum TerminalTransport
 /// </summary>
 public sealed class TerminalSession : IDisposable
 {
+    private static readonly byte[] InterruptByte = [0x03];
     private readonly Process _process;
     private readonly CancellationTokenSource _cts = new();
     private int _disposed;
     private readonly SemaphoreSlim _writeGate = new(1);
 
-    /// <summary>The local process transport, regardless of shell or SSH launch arguments. Querying it does not start a process.</summary>
+    /// <summary>The default process transport. Querying it does not start a shell.</summary>
     public static TerminalTransport Transport => TerminalTransport.RedirectedStandardStreams;
+
+    public TerminalTransport ActiveTransport { get; }
+    public bool SupportsInterrupt => ActiveTransport == TerminalTransport.LocalLinuxPseudoterminal;
+    // Neither current transport has a validated viewport resize channel.
+    public bool SupportsViewportResize => false;
 
     public string Id { get; }
     public string WorkingDirectory { get; }
@@ -36,8 +53,21 @@ public sealed class TerminalSession : IDisposable
     public Task<int?> Completion { get; }
 
     public TerminalSession(string id, string workingDirectory, ProcessStartInfo? launch = null, Action<string>? initialOutputReceiver = null)
+        : this(id, workingDirectory, launch, initialOutputReceiver, TerminalTransport.RedirectedStandardStreams) { }
+
+    public static TerminalSession StartLocalLinuxPty(string id, LocalLinuxPtyLaunchPlan plan,
+        Action<string>? initialOutputReceiver = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return new(id, plan.WorkingDirectory, plan.CreateStartInfo(), initialOutputReceiver,
+            TerminalTransport.LocalLinuxPseudoterminal);
+    }
+
+    private TerminalSession(string id, string workingDirectory, ProcessStartInfo? launch, Action<string>? initialOutputReceiver,
+        TerminalTransport transport)
     {
         Id = id;
+        ActiveTransport = transport;
         WorkingDirectory = launch is not null || Directory.Exists(workingDirectory)
             ? workingDirectory
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -105,6 +135,42 @@ public sealed class TerminalSession : IDisposable
                 throw new InvalidOperationException("The shell session has exited.");
             await _process.StandardInput.WriteLineAsync(command.AsMemory(), ct);
             await _process.StandardInput.FlushAsync(ct);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Sends the Ctrl+C input byte to this session's verified PTY wrapper only.
+    /// Sent means the byte was delivered to transport, not that a foreground
+    /// program was interrupted: terminal modes and signal handling can differ.
+    /// Never terminates a process or writes a byte to redirected shell/SSH pipes.
+    /// </summary>
+    public async Task<TerminalInterruptResult> TrySendInterruptAsync(CancellationToken ct = default)
+    {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _disposed) != 0) return TerminalInterruptResult.Disposed;
+            if (_process.HasExited) return TerminalInterruptResult.Exited;
+            if (!SupportsInterrupt) return TerminalInterruptResult.Unsupported;
+
+            try
+            {
+                // Serialize with ordinary lines, but do not append a newline.
+                // Only the attached terminal discipline can interpret ETX.
+                var input = _process.StandardInput.BaseStream;
+                await input.WriteAsync(InterruptByte.AsMemory(), ct).ConfigureAwait(false);
+                await input.FlushAsync(ct).ConfigureAwait(false);
+                return TerminalInterruptResult.Sent;
+            }
+            catch (IOException)
+            {
+                if (Volatile.Read(ref _disposed) != 0) return TerminalInterruptResult.Disposed;
+                return _process.HasExited ? TerminalInterruptResult.Exited : TerminalInterruptResult.InputUnavailable;
+            }
         }
         finally
         {

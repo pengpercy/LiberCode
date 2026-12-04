@@ -65,7 +65,88 @@ public sealed class TerminalLifecycleTests
         Assert.False(session.Completion.IsCompleted);
         session.Dispose();
         Assert.Null(await session.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(TerminalInterruptResult.Disposed, await session.TrySendInterruptAsync());
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.WriteCommandAsync("printf should-not-run"));
+    }
+
+    [Fact]
+    public async Task RedirectedStreamsNeverReceiveInterruptBytesOrSimulateExit()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string command = """printf 'ready\n'; IFS= read -r fixture; printf 'received:%s\n' "$fixture"; exit 17""";
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var received = new ConcurrentQueue<string>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var session = new TerminalSession("pipe-interrupt", Path.GetTempPath(), Command(command), line =>
+        {
+            received.Enqueue(line);
+            if (line == "ready") ready.TrySetResult();
+        });
+
+        await ready.Task.WaitAsync(deadline.Token);
+        Assert.Equal(TerminalTransport.RedirectedStandardStreams, session.ActiveTransport);
+        Assert.False(session.SupportsInterrupt);
+        Assert.False(session.SupportsViewportResize);
+        Assert.Equal(TerminalInterruptResult.Unsupported, await session.TrySendInterruptAsync(deadline.Token));
+        Assert.False(session.Completion.IsCompleted);
+        await session.WriteCommandAsync("ordinary input", deadline.Token);
+        Assert.Equal(17, await session.Completion.WaitAsync(deadline.Token));
+        Assert.Equal(new[] { "ready", "received:ordinary input" }, received);
+        Assert.Equal(TerminalInterruptResult.Exited, await session.TrySendInterruptAsync(deadline.Token));
+
+        session.Dispose();
+        Assert.Equal(TerminalInterruptResult.Disposed, await session.TrySendInterruptAsync(deadline.Token));
+        Assert.Equal(17, await session.Completion);
+    }
+
+    [LinuxPtyFact]
+    public async Task VerifiedLocalPtyInterruptsOnlyForegroundInputAndAllowsTheNextCommand()
+    {
+        var fixture = Directory.CreateTempSubdirectory("libercode-pty-interrupt-");
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            var launch = await new LocalLinuxPtyLauncher().PrepareAsync(fixture.FullName, optedIn: true, token: deadline.Token);
+            Assert.Equal(LocalLinuxPtyLaunchStatus.Ready, launch.Status);
+            var plan = Assert.IsType<LocalLinuxPtyLaunchPlan>(launch.Plan);
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var interrupted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var responsive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var session = TerminalSession.StartLocalLinuxPty("verified-pty-interrupt", plan, line =>
+            {
+                if (line == "ready-tty") ready.TrySetResult();
+                if (line == "interrupt-tty") interrupted.TrySetResult();
+                if (line == "after-etx") responsive.TrySetResult();
+            });
+            Assert.Equal(TerminalTransport.LocalLinuxPseudoterminal, session.ActiveTransport);
+            Assert.True(session.SupportsInterrupt);
+            Assert.False(session.SupportsViewportResize);
+
+            // Only a known disposable foreground shell is waiting for input.
+            // A natural newline or session kill cannot make its INT trap run.
+            await session.WriteCommandAsync(
+                """/bin/sh -c 'marker=tty; trap "echo interrupt-$marker" INT; echo ready-$marker; IFS= read -r fixture'""", deadline.Token);
+            await ready.Task.WaitAsync(deadline.Token);
+            Assert.Equal(TerminalInterruptResult.Sent, await session.TrySendInterruptAsync(deadline.Token));
+            await interrupted.Task.WaitAsync(deadline.Token);
+            Assert.False(session.Completion.IsCompleted);
+            await session.WriteCommandAsync("printf 'after-%s\n' etx", deadline.Token);
+            await responsive.Task.WaitAsync(deadline.Token);
+            await session.WriteCommandAsync("exit 17", deadline.Token);
+            Assert.Equal(17, await session.Completion.WaitAsync(deadline.Token));
+            Assert.Equal(TerminalInterruptResult.Exited, await session.TrySendInterruptAsync(deadline.Token));
+            Assert.Empty(fixture.EnumerateFileSystemInfos());
+        }
+        finally { fixture.Delete(recursive: true); }
+    }
+
+    private sealed class LinuxPtyFactAttribute : FactAttribute
+    {
+        public LinuxPtyFactAttribute()
+        {
+            if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script"))
+                Skip = "Requires util-linux script and a Linux PTY device.";
+        }
     }
 
     [Theory]

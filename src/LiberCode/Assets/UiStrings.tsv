@@ -1189,3 +1189,10 @@ GitHub CLI 请求已取消。	The GitHub CLI request was cancelled.
 GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。	GitHub CLI is signed out or its credentials have expired. Check the sign-in status on the device running gh.
 无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。	Couldn't read the GitHub repository. Check repository access and your network connection.
 应用筛选	Apply filter
+恢复上次有效地址	Restore last valid address
+新建 Linux PTY 终端…	New Linux PTY Terminal…
+Linux PTY 终端	Linux PTY Terminal
+此终端使用本机 Linux PTY。不支持完整屏幕渲染或调整终端尺寸。	This terminal uses a local Linux PTY. Full-screen rendering and terminal resizing are not supported.
+Linux PTY 仅支持当前本机项目，未开启终端。	Linux PTY requires the current local project. No terminal was opened.
+工作区已切换或不可用，未开启 Linux PTY 终端。	The workspace changed or is unavailable. No Linux PTY terminal was opened.
+本机 Linux PTY 不可用，未开启终端。	The local Linux PTY is unavailable. No terminal was opened.

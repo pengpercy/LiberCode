@@ -17,6 +17,7 @@ public sealed record InspectorFolder(string Path, IReadOnlyList<InlineFileRefere
 public sealed partial class TerminalTab : ObservableObject, IDisposable
 {
     private readonly Task<TerminalSession>? _session;
+    private readonly bool _isLocalLinuxPty;
     private volatile bool _disposed;
 
     [ObservableProperty]
@@ -30,6 +31,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public string? TransportDescription => string.IsNullOrWhiteSpace(WorkingDirectory)
         ? UiText.T("静态终端预览")
+        : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。不支持完整屏幕渲染或调整终端尺寸。")
         : TerminalSession.Transport switch
         {
             TerminalTransport.RedirectedStandardStreams when RemoteHost is not null =>
@@ -43,11 +45,19 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     private string _output;
 
     public TerminalTab(string id, string title, string initialOutput, string? workingDirectory = null, string? remoteHost = null)
+        : this(id, title, initialOutput, workingDirectory, remoteHost, localPty: null) { }
+
+    internal TerminalTab(string id, string title, string initialOutput, LocalLinuxPtyLaunchPlan localPty)
+        : this(id, title, initialOutput, localPty.WorkingDirectory, remoteHost: null, localPty) { }
+
+    private TerminalTab(string id, string title, string initialOutput, string? workingDirectory, string? remoteHost,
+        LocalLinuxPtyLaunchPlan? localPty)
     {
         Id = id;
         Title = title;
         WorkingDirectory = workingDirectory;
         RemoteHost = remoteHost;
+        _isLocalLinuxPty = localPty is not null;
         if (!string.IsNullOrWhiteSpace(initialOutput))
             _transcript.Append(initialOutput);
         _output = _transcript.ReadForPublication();
@@ -56,6 +66,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         {
             _session = Task.Run(() =>
             {
+                if (localPty is not null) return TerminalSession.StartLocalLinuxPty(id, localPty, AppendLine);
                 return new TerminalSession(id, workingDirectory, remoteHost is null ? null :
                     ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory),
                     AppendLine);
@@ -188,13 +199,13 @@ public sealed partial class MainWindowViewModel
     private (string Id, string Location, string Host, string Checkout)? _previewProject;
     private bool _previewScopeInitialized;
     private bool _resettingPreviewScope;
-    private string? _acceptedPreviewInput;
-    private bool _previewAddressDirty;
-    private PreviewAddressError _previewAddressError;
+    private readonly PreviewAddressSession _previewAddressSession = new();
 
-    public string PreviewAddressStatus => UiText.T(_previewAddressDirty
+    public PreviewAddressSession.RestoreRequest? PreviewAddressRecovery => _previewAddressSession.Recovery;
+    public bool CanRestorePreviewAddress => PreviewAddressRecovery is not null;
+    public string PreviewAddressStatus => UiText.T(_previewAddressSession.IsDirty
         ? "地址已修改，点击刷新进行校验。"
-        : _previewAddressError switch
+        : _previewAddressSession.Error switch
         {
             PreviewAddressError.Empty => "请输入预览地址。",
             PreviewAddressError.Malformed => "预览地址格式无效。",
@@ -207,7 +218,7 @@ public sealed partial class MainWindowViewModel
     private string RetainedPreviewAddressStatus()
     {
         if (DisplayedPreviewAddress.Length == 0) return "";
-        if (_previewAddressDirty || _previewAddressError == PreviewAddressError.None)
+        if (_previewAddressSession.IsDirty || _previewAddressSession.Error == PreviewAddressError.None)
             return "\n" + DisplayedPreviewAddress;
         return "\n" + string.Format(System.Globalization.CultureInfo.CurrentCulture,
             UiText.T("保留上次有效地址：{0}"), DisplayedPreviewAddress);
@@ -591,25 +602,32 @@ public sealed partial class MainWindowViewModel
     partial void OnPreviewAddressChanged(string value)
     {
         if (_resettingPreviewScope) return;
-        var restoreAccepted = value.Length > 0 && (value == _acceptedPreviewInput || value == DisplayedPreviewAddress);
-        _previewAddressDirty = value.Length > 0 && !restoreAccepted;
-        _previewAddressError = value.Length == 0 ? PreviewAddressError.Empty : PreviewAddressError.None;
-        OnPropertyChanged(nameof(PreviewAddressStatus));
+        _previewAddressSession.Edit(value);
+        NotifyPreviewAddress();
     }
 
     [RelayCommand]
     private void RefreshPreview()
     {
         SyncPreviewProject();
-        var result = PreviewAddressPolicy.Normalize(PreviewAddress);
-        _previewAddressDirty = false;
-        _previewAddressError = result.Error;
-        if (result.IsAccepted)
-        {
-            _acceptedPreviewInput = PreviewAddress;
-            DisplayedPreviewAddress = result.Address!;
-        }
+        _previewAddressSession.Validate();
+        DisplayedPreviewAddress = _previewAddressSession.DisplayedAddress;
+        NotifyPreviewAddress();
+    }
+
+    [RelayCommand]
+    private void RestorePreviewAddress(PreviewAddressSession.RestoreRequest? request)
+    {
+        SyncPreviewProject();
+        if (!_previewAddressSession.TryRestore(request)) return;
+        PreviewAddress = _previewAddressSession.Input;
+    }
+
+    private void NotifyPreviewAddress()
+    {
         OnPropertyChanged(nameof(PreviewAddressStatus));
+        OnPropertyChanged(nameof(PreviewAddressRecovery));
+        OnPropertyChanged(nameof(CanRestorePreviewAddress));
     }
 
     private static (string Id, string Location, string Host, string Checkout)? PreviewProjectScope(
@@ -639,14 +657,13 @@ public sealed partial class MainWindowViewModel
         try
         {
             var initial = IsStaticPreview ? "http://localhost:5173/history" : "";
-            _acceptedPreviewInput = initial.Length > 0 ? initial : null;
-            _previewAddressDirty = false;
-            _previewAddressError = PreviewAddressError.None;
-            DisplayedPreviewAddress = initial;
-            PreviewAddress = initial;
+            _previewAddressSession.BeginScope(initial,
+                allowRestore: IsStaticPreview || next is { Host.Length: 0 });
+            DisplayedPreviewAddress = _previewAddressSession.DisplayedAddress;
+            PreviewAddress = _previewAddressSession.Input;
         }
         finally { _resettingPreviewScope = false; }
-        OnPropertyChanged(nameof(PreviewAddressStatus));
+        NotifyPreviewAddress();
     }
 
     private void RefreshInspector(bool switchedThread)

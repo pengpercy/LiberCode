@@ -288,6 +288,10 @@
                             <TextBlock Text="{local:UiString '启动项目服务后，在上方输入它的地址。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" />
+                            <Button x:Name="RestorePreviewAddressButton" Classes="ghost" HorizontalAlignment="Left"
+                                    IsVisible="{Binding CanRestorePreviewAddress}"
+                                    Content="{local:UiString '恢复上次有效地址'}"
+                                    Command="{Binding RestorePreviewAddressCommand}" CommandParameter="{Binding PreviewAddressRecovery}" />
                         </StackPanel>
                     </Border>
                     <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"

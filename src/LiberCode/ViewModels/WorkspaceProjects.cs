@@ -9,7 +9,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private readonly Dictionary<(string Thread, string Action), (TerminalTab Terminal, bool StopOnSettle)> _projectActionTerminals = [];
+    private readonly Dictionary<(string Project, string? Thread, string Action, string? ProjectRun), (TerminalTab Terminal, bool StopOnSettle)>
+        _projectActionTerminals = [];
     public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived)
         .OrderByDescending(project => project.Configuration.Pinned).ToArray();
 
@@ -64,7 +65,10 @@ public sealed partial class MainWindowViewModel
                 };
         PersistentEngine?.WriteSettings(updates.Select(entry => (ProjectConfiguration.SettingKey(entry.Key.Id), entry.Value.Serialize())));
         foreach (var (member, settings) in updates)
+        {
             member.ApplyConfiguration(settings);
+            if (settings.Archived) CancelOwnedProjectActionTerminals(member.Id);
+        }
         if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
             Settings.RefreshOrderedProjectOptions();
         if (before.Archived != configuration.Archived || before.Pinned != configuration.Pinned)
@@ -106,6 +110,7 @@ public sealed partial class MainWindowViewModel
         foreach (var thread in threads)
             CancelThreadDeliveries(thread.ThreadId);
         PersistentEngine?.DeleteProjects(ids);
+        foreach (var id in ids) CancelOwnedProjectActionTerminals(id);
         if (_engine is InMemoryOrchestrationEngine memory)
             foreach (var id in ids) memory.DeleteProject(id);
 
@@ -126,8 +131,6 @@ public sealed partial class MainWindowViewModel
             _queues.Remove(thread.ThreadId);
             _snoozes.Remove(thread.ThreadId);
             _autoSettleDisabled.Remove(thread.ThreadId);
-            foreach (var key in _projectActionTerminals.Keys.Where(key => key.Thread == thread.ThreadId).ToArray())
-                if (_projectActionTerminals.Remove(key, out var terminal)) RemoveActionTerminal(terminal.Terminal);
             foreach (var turn in thread.Turns) _turnModels.Remove(turn.TurnId);
         }
         if (SideThread is { } side && ids.Contains(side.ProjectId)) SideThread = null;
@@ -181,12 +184,32 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    public IReadOnlyList<ProjectAction> CurrentProjectActions => CurrentProject is { } project ? Settings.ActionsFor(project) : [];
+    public IReadOnlyList<ScopedProjectAction> CurrentProjectActions
+    {
+        get
+        {
+            if (CurrentProject is not { IsArchived: false } project) return [];
+            var route = CurrentProjectActionRoute(project);
+            return Settings.ActionsFor(project).Select(action => new ScopedProjectAction(project, action, route)).ToArray();
+        }
+    }
+
+    private ProjectActionRoute CurrentProjectActionRoute(ProjectOption project)
+    {
+        var thread = ActiveThread?.ProjectId == project.Id ? ActiveThread : null;
+        var checkout = thread is null ? project.Location
+            : _delegations.FindByChild(thread.ThreadId)?.WorkingDirectory is { Length: > 0 } delegated ? delegated
+            : _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is { Length: > 0 } worktree ? worktree
+            : project.Location;
+        return new(project.Id, thread?.ThreadId, checkout, project.Configuration.RemoteHost);
+    }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
-    private void RunCurrentProjectAction(ProjectAction action)
+    private void RunCurrentProjectAction(ScopedProjectAction? request)
     {
-        if (CurrentProject is { } project) RunSelectedProjectAction(project, action);
+        if (request?.Project is not { } project || !ReferenceEquals(project, CurrentProject) ||
+            request.Route is not { } expected || !expected.Matches(CurrentProjectActionRoute(project))) return;
+        RunSelectedProjectAction(project, request.Action);
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
@@ -201,14 +224,15 @@ public sealed partial class MainWindowViewModel
 
     private void RunSelectedProjectAction(ProjectOption project, ProjectAction action)
     {
+        if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived ||
+            !ProjectActionRoute.IsStillConfigured(action, Settings.ActionsFor(project))) return;
         if (_worktreeMaintenance.CurrentCount == 0)
         {
             ShowInspectorFeedback(UiText.T("工作树正在更新，请稍后再试。"));
             return;
         }
-        var thread = ActiveThread?.ProjectId == project.Id ? ActiveThread : null;
-        var directory = thread is null ? project.Location : ComposerDirectory(thread);
-        OpenActionTerminal(project, action, directory, thread?.ThreadId);
+        var route = CurrentProjectActionRoute(project);
+        OpenActionTerminal(project, action, route.Checkout, route.ThreadId);
     }
 
     internal bool TryRunProjectShortcut(KeyEventArgs args)
@@ -231,19 +255,23 @@ public sealed partial class MainWindowViewModel
 
     private void OpenActionTerminal(ProjectOption project, ProjectAction action, string directory, string? threadId)
     {
-        if (!IsStaticPreview && !project.IsRemote && !Directory.Exists(directory))
+        if (!IsStaticPreview && (string.IsNullOrWhiteSpace(directory) || !project.IsRemote && !Directory.Exists(directory)))
         {
             ShowInspectorFeedback(UiText.T("项目目录不可用。"));
             return;
         }
-        if (threadId is not null && _projectActionTerminals.Remove((threadId, action.Id), out var old))
+        var terminalId = $"terminal-{_nextTerminal++}";
+        // Repeating a conversation action replaces its prior terminal as before.
+        // Project-root actions remain separately runnable and are now owned too.
+        var owner = (project.Id, threadId, action.Id, threadId is null ? terminalId : null);
+        if (_projectActionTerminals.Remove(owner, out var old))
             RemoveActionTerminal(old.Terminal);
-        var terminal = new TerminalTab($"terminal-{_nextTerminal++}", action.Name, "",
+        var terminal = new TerminalTab(terminalId, action.Name, "",
             IsStaticPreview ? null : directory, project.Configuration.RemoteHost);
         Terminals.Add(terminal);
         ActiveTerminal = terminal;
         if (!IsInspectorTerminal) IsTerminalOpen = true;
-        if (threadId is not null) _projectActionTerminals[(threadId, action.Id)] = (terminal, action.StopOnSettle);
+        _projectActionTerminals[owner] = (terminal, action.StopOnSettle);
         _ = terminal.RunCommandAsync(action.Command);
         OpenActionPreview(project, action, directory);
     }
@@ -260,6 +288,14 @@ public sealed partial class MainWindowViewModel
             RefreshPreview();
             SelectInspectorTabCommand.Execute("Preview");
         }
+    }
+
+    private void CancelOwnedProjectActionTerminals(string projectId, string? threadId = null)
+    {
+        var owned = _projectActionTerminals.Keys.Where(key => key.Project == projectId &&
+            (threadId is null || key.Thread == threadId)).ToArray();
+        foreach (var key in owned)
+            if (_projectActionTerminals.Remove(key, out var run)) RemoveActionTerminal(run.Terminal);
     }
 
     private void RemoveActionTerminal(TerminalTab terminal)
