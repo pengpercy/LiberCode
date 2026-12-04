@@ -251,9 +251,15 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 "state,headRefName,headRefOid,baseRefName,headRepository,headRepositoryOwner"], token);
             try
             {
-                if (error is null && MatchMergedHead(prs, sourceInfo.Name, repository.DefaultBranch, branch, head)) return true;
+                if (error is not null || !MatchMergedHead(prs, sourceInfo.Name, repository.DefaultBranch, branch, head)) continue;
             }
-            catch (JsonException) { }
+            catch (JsonException) { continue; }
+
+            // The hosted default branch is a moving selector. A matching PR
+            // against the old base is not evidence for a newly selected base.
+            // Do not substitute another candidate after observing drift.
+            var confirmed = await ReadRepositoryAsync(directory, source.Host, repository.Name, token);
+            return confirmed is not null && confirmed.DefaultBranch == repository.DefaultBranch;
         }
         return false;
     }
@@ -288,6 +294,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             using var doc = JsonDocument.Parse(json);
             var repo = doc.RootElement;
             if (Value(repo, "nameWithOwner") is not { } full || !IsRepositoryName(full) ||
+                !string.Equals(full, name, StringComparison.OrdinalIgnoreCase) ||
                 Value(Property(repo, "defaultBranchRef"), "name") is not { Length: > 0 } branch) return null;
             var parent = Property(repo, "parent");
             var parentName = $"{Value(Property(parent, "owner"), "login")}/{Value(parent, "name")}";

@@ -68,6 +68,7 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.Ready when Instance.Models.Count == 0 => "提供方未返回可用模型",
         ProviderHealth.Ready => "已连接",
         ProviderHealth.ModelCatalogUnavailable => "无法读取提供方模型目录",
+        ProviderHealth.RuntimeIncompatible => "当前 Node.js 版本过低。请升级到 22.13 或更高版本后再试。",
         ProviderHealth.Unverified or ProviderHealth.ReadyWithUnknownLogin => "无法确认状态",
         ProviderHealth.Misconfigured => "需要配置",
         _ => IsConnected ? "已连接" : "未检测"

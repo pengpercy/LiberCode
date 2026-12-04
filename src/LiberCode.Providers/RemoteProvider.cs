@@ -85,7 +85,12 @@ public sealed partial class ProviderSetup
         if (instance.Driver == ProviderDriverKind.OpenCode && instance.Configuration is { ServerUrl.Length: > 0, RemoteHost.Length: 0 })
             return new("opencode", [], new Dictionary<string, string> { ["OPENCODE_SERVER_PASSWORD"] = secret });
         var launch = CreateLaunch(instance, secret);
-        if (launch?.Remote is null) return launch;
+        if (launch?.Remote is null)
+        {
+            if (launch is not null && instance.Driver == ProviderDriverKind.Cursor && instance.Configuration?.LoginMethod == "sdk")
+                await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct);
+            return launch;
+        }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         var (resolved, status) = await ResolveRemoteProviderAsync(launch, timeout.Token);

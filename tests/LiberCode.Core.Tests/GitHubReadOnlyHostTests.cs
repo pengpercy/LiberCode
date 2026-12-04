@@ -219,6 +219,65 @@ public sealed class GitHubReadOnlyHostTests
         else Assert.Null(error);
     }
 
+    [Theory]
+    [InlineData("team/project", "main", "team/project", "main", true, 1)]
+    [InlineData("team/project", "main", "team/project", "release", false, 1)]
+    [InlineData("team/project", "main", "renamed/project", "main", false, 1)]
+    [InlineData("team/project", "main", "team/project", null, false, 1)]
+    [InlineData("renamed/project", "main", "team/project", "main", false, 0)]
+    public async Task MergedHeadRequiresTheSameHostedDefaultBranchAfterReadOnlyLookup(
+        string initiallyReturnedRepo, string initialDefault, string latestRepo, string? latestDefault, bool expected, int expectedPrReads)
+    {
+        const string checkout = "synthetic-checkout";
+        const string repository = "github.com/team/project";
+        const string branch = "feature";
+        var commit = new string('a', 40);
+        var metadataReads = 0;
+        var prReads = 0;
+        var service = new GitHubSourceControlService(new ProjectMachine("fake-only", (directory, executable, args, _, _, _) =>
+        {
+            Assert.Equal(checkout, directory);
+            if (executable == "git")
+            {
+                if (args.SequenceEqual(["remote"]))
+                    return Task.FromResult((0, "origin\n", ""));
+                if (args.SequenceEqual(["remote", "get-url", "--", "origin"]) ||
+                    args.SequenceEqual(["remote", "get-url", "--push", "--", "origin"]))
+                    return Task.FromResult((0, $"https://{repository}.git\n", ""));
+                Assert.Equal("config", args[0]);
+                Assert.Equal("--get-regexp", args[1]);
+                return Task.FromResult((1, "", ""));
+            }
+
+            Assert.Equal("gh", executable);
+            if (args[0] == "repo")
+            {
+                Assert.Equal(new[] { "repo", "view", repository, "--json", "nameWithOwner,defaultBranchRef,parent" }, args);
+                var first = ++metadataReads == 1;
+                var repo = first ? initiallyReturnedRepo : latestRepo;
+                var defaultBranch = first ? initialDefault : latestDefault;
+                return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    nameWithOwner = repo,
+                    defaultBranchRef = defaultBranch is null ? null : new { name = defaultBranch }
+                }), ""));
+            }
+
+            Assert.Equal(new[] { "pr", "list", "--repo", repository, "--state", "merged", "--head", branch, "--base",
+                initialDefault, "--limit", "100", "--json", "state,headRefName,headRefOid,baseRefName,headRepository,headRepositoryOwner" }, args);
+            prReads++;
+            return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new { state = "MERGED", headRefName = branch, headRefOid = commit, baseRefName = initialDefault,
+                    headRepository = new { nameWithOwner = "team/project" } }
+            }), ""));
+        }));
+
+        Assert.Equal(expected, await service.HasMergedHeadAsync(checkout, branch, commit, default));
+        Assert.Equal(expectedPrReads, prReads);
+        Assert.Equal(expectedPrReads == 0 ? 1 : 2, metadataReads);
+    }
+
     [Fact]
     public async Task EquivalentPublicFetchUrlsDoNotManufactureAmbiguity()
     {

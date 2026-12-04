@@ -30,7 +30,13 @@ public sealed partial class MainWindowViewModel
         var projects = results.SelectMany(item => item.Sessions)
             .GroupBy(item => ImportProjectPath(item.Folder, local), local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal)
             .OrderByDescending(group => group.Max(item => item.UpdatedAt))
-            .Select(group => new ImportedProjectChoice(group.Key, group.OrderByDescending(item => item.UpdatedAt).ToArray())).ToArray();
+            .ThenByDescending(group => group.Max(item => item.UpdatedAt) is null ? group.Max(item => item.SourceModifiedAt) : null)
+            .ThenBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new ImportedProjectChoice(group.Key, group.OrderByDescending(item => item.UpdatedAt)
+                .ThenByDescending(item => item.UpdatedAt is null ? item.SourceModifiedAt : null)
+                .ThenBy(item => item.Id, StringComparer.Ordinal)
+                .ThenBy(item => item.Provider.InstanceId, StringComparer.Ordinal)
+                .ThenBy(item => item.File, StringComparer.Ordinal).ToArray())).ToArray();
         var errors = results.Select(result => result.Error).OfType<string>().ToArray();
         return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
     }
@@ -106,7 +112,7 @@ public sealed partial class MainWindowViewModel
         {
             if (prompt is null) return;
             turns.Add(new(ImportKey("turn", id, turns.Count.ToString(CultureInfo.InvariantCulture)), prompt.Content, answer.ToString(),
-                provider.DisplayName, model?.Label ?? history.Model, "", prompt.CreatedAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture), [], [],
+                provider.DisplayName, model?.Label ?? history.Model, "", prompt.CreatedAt?.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) ?? "", [], [],
                 Execution: new(selection, null, null, Started: false)));
             answer.Clear();
         }

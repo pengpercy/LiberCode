@@ -26,6 +26,13 @@ public enum ProjectionIncrementDisposition
 
 public sealed record ProjectionIncrementResult(ProjectionIncrementDisposition Disposition, ReadOnlyProjection Projection);
 
+public enum ProjectionReplayDisposition { Complete, SnapshotRequired, InvalidBatch, LimitExceeded }
+
+/// <summary>Offline replay result. A failed batch never returns a partially replayed projection.</summary>
+/// <remarks>FailedIndex is the zero-based position of the first rejected increment, when applicable.</remarks>
+public sealed record ProjectionReplayResult(ProjectionReplayDisposition Disposition, ReadOnlyProjection? Projection,
+    int? FailedIndex = null, ProjectionIncrementDisposition? IncrementDisposition = null);
+
 /// <summary>An immutable display snapshot and a dense replay cursor for one already selected stream.</summary>
 /// <remarks>
 /// Use only when the producer supplies a contiguous sequence in this projection's own sequence
@@ -34,6 +41,7 @@ public sealed record ProjectionIncrementResult(ProjectionIncrementDisposition Di
 /// </remarks>
 public sealed class ReadOnlyProjection
 {
+    public const int MaximumReplayBatch = 1_024;
     private readonly ReadOnlyProjectionIncrement? _lastApplied;
 
     public string Stream { get; }
@@ -141,6 +149,38 @@ public sealed class ReadOnlyProjection
 
         var rows = increment.Text is null ? Rows.Remove(increment.Key) : Rows.SetItem(increment.Key, increment.Text);
         return new(ProjectionIncrementDisposition.Applied, new(Stream, increment.Sequence, rows, increment, ProtocolVersion));
+    }
+
+    /// <summary>
+    /// Reduces one ordered offline batch atomically. A sequence gap requires a
+    /// fresh snapshot; neither the gap nor an accepted prefix advances the caller's checkpoint.
+    /// </summary>
+    public ProjectionReplayResult ReplayBatch(IReadOnlyList<ReadOnlyProjectionIncrement> increments)
+    {
+        ArgumentNullException.ThrowIfNull(increments);
+        if (increments.Count > MaximumReplayBatch) return new(ProjectionReplayDisposition.LimitExceeded, null);
+
+        var candidate = this;
+        for (var i = 0; i < increments.Count; i++)
+        {
+            // Do not infer duplicates from stale deliveries; only the existing
+            // single-step receipt can recognize an exact repeat.
+            if (increments[i] is not { } increment)
+                return new(ProjectionReplayDisposition.InvalidBatch, null, i, ProjectionIncrementDisposition.InvalidIncrement);
+            var result = candidate.Apply(increment);
+            switch (result.Disposition)
+            {
+                case ProjectionIncrementDisposition.Applied:
+                case ProjectionIncrementDisposition.Duplicate:
+                    candidate = result.Projection;
+                    break;
+                case ProjectionIncrementDisposition.Gap:
+                    return new(ProjectionReplayDisposition.SnapshotRequired, null, i, result.Disposition);
+                default:
+                    return new(ProjectionReplayDisposition.InvalidBatch, null, i, result.Disposition);
+            }
+        }
+        return new(ProjectionReplayDisposition.Complete, candidate);
     }
 
     private static int RequireSelectedVersion(ReadOnlySyncVersionResult protocol) =>

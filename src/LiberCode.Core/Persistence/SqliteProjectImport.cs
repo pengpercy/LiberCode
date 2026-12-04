@@ -43,7 +43,7 @@ public sealed partial class SqliteOrchestrationEngine
                 var json = JsonSerializer.Serialize(thread, LiberCodeJsonContext.Default.ThreadRecord);
                 // The import is not new conversation activity. Preserve the
                 // historical instant for the SQL order, including offset ties.
-                UpsertThreadInternal(connection, transaction, thread, json, sourceActivityAt: thread.LastActivityAt);
+                UpsertThreadInternal(connection, transaction, thread, json, importingHistory: true);
                 AppendEventInternal(connection, transaction, thread.ThreadId, "thread.imported", json);
                 RebuildFtsInternal(connection, transaction, thread);
                 inserted++;

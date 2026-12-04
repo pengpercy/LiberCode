@@ -38,6 +38,12 @@ public sealed partial class ProviderSetup
             {
                 launch = CursorSdkLaunch("check");
                 if (launch is null) return Result(ProviderHealth.Missing);
+                try { await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct); }
+                catch (CursorSdkRuntimeException failure)
+                {
+                    return Result(failure.Problem == CursorSdkRuntimeProblem.BelowMinimum
+                        ? ProviderHealth.RuntimeIncompatible : ProviderHealth.Unverified);
+                }
                 var (state, models) = await ReadCursorSdkStatusAsync(CursorSdkKey(OwnedCredentialId(instance), secret), ct);
                 return Result(state, models);
             }

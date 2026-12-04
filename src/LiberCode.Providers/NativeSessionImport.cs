@@ -8,9 +8,9 @@ using LiberCode.Core.Projects;
 namespace LiberCode.Providers;
 
 public sealed record NativeSessionCandidate(ProviderInstanceInfo Provider, string File, string Id, string Folder,
-    string Title, DateTimeOffset UpdatedAt);
+    string Title, DateTimeOffset? UpdatedAt, DateTimeOffset? SourceModifiedAt = null);
 
-public sealed record NativeSessionMessage(string Role, string Content, DateTimeOffset CreatedAt);
+public sealed record NativeSessionMessage(string Role, string Content, DateTimeOffset? CreatedAt);
 public sealed record NativeSessionHistory(NativeSessionCandidate Candidate, string Model, IReadOnlyList<NativeSessionMessage> Messages);
 
 public sealed partial class ProviderSetup
@@ -18,6 +18,9 @@ public sealed partial class ProviderSetup
     private const int NativeSessionLimit = 600;
     private const int MetadataCharacters = 65536;
     private const int HistoryCharacters = 16 * 1024 * 1024;
+    private static readonly string[] SourceTimestampFormats =
+        ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+         "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
 
     public static bool SupportsSessionImport(ProviderDriverKind driver) =>
         driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Pi;
@@ -74,7 +77,7 @@ public sealed partial class ProviderSetup
                 if (file.StartsWith("./", StringComparison.Ordinal)) file = file[2..];
                 if (!IsNativeTranscript(provider.Driver, file)) continue;
                 var mtime = long.TryParse(frames[i + 1], out var seconds) && seconds is > 0 and < 253402300799
-                    ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.UnixEpoch;
+                    ? DateTimeOffset.FromUnixTimeSeconds(seconds) : (DateTimeOffset?)null;
                 if (ParseNativeHistory(provider, file, frames[i + 2], mtime) is { } history)
                     candidates.Add(history.Candidate);
             }
@@ -87,7 +90,8 @@ public sealed partial class ProviderSetup
             // path. Copies from distinct local repos are not interchangeable.
             if (host.Length == 0 && HasConflictingLocalFolder(group)) continue;
 
-            var copies = group.OrderByDescending(item => item.UpdatedAt)
+            var copies = group.OrderByDescending(item => item.SourceModifiedAt)
+                .ThenByDescending(item => item.UpdatedAt)
                 .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
             if (copies.Length == 1)
             {
@@ -97,15 +101,15 @@ public sealed partial class ProviderSetup
                 continue;
             }
 
-            // Resolve only collisions with the same checks used at import. A newer
-            // incomplete/corrupt copy must not hide another readable conversation.
+            // The preview may not yet contain the dated user rows. Choose the
+            // newest readable physical copy, but expose its validated source
+            // activity rather than the preview or the file's modification time.
             foreach (var copy in copies)
             {
                 timeout.Token.ThrowIfCancellationRequested();
                 try
                 {
-                    await ReadNativeSessionAsync(copy, timeout.Token);
-                    distinct.Add(copy);
+                    distinct.Add((await ReadNativeSessionAsync(copy, timeout.Token)).Candidate);
                     break;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -113,6 +117,7 @@ public sealed partial class ProviderSetup
         }
 
         return distinct.OrderByDescending(item => item.UpdatedAt)
+            .ThenByDescending(item => item.UpdatedAt is null ? item.SourceModifiedAt : null)
             .ThenBy(item => item.Id, StringComparer.Ordinal)
             .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
     }
@@ -169,7 +174,7 @@ public sealed partial class ProviderSetup
             data = await ReadBoundedAsync(reader, HistoryCharacters, timeout.Token);
         }
 
-        var history = ParseNativeHistory(candidate.Provider, candidate.File, data, candidate.UpdatedAt);
+        var history = ParseNativeHistory(candidate.Provider, candidate.File, data, candidate.SourceModifiedAt);
         if (history is null || history.Candidate.Id != candidate.Id || history.Candidate.Folder != candidate.Folder ||
             !history.Messages.Any(message => message.Role == "user"))
             throw new IOException("The selected transcript changed or contains no conversation.");
@@ -240,10 +245,10 @@ public sealed partial class ProviderSetup
         return result.ToString();
     }
 
-    public static NativeSessionHistory? ParseNativeHistory(ProviderInstanceInfo provider, string file, string data, DateTimeOffset updated)
+    public static NativeSessionHistory? ParseNativeHistory(ProviderInstanceInfo provider, string file, string data, DateTimeOffset? sourceModifiedAt)
     {
         var parsed = new List<TranscriptEntry>();
-        updated = updated.ToUniversalTime();
+        DateTimeOffset? activityAt = null;
         var driver = provider.Driver;
         string id = "", folder = "", title = "", model = "";
         foreach (var line in data.AsSpan().EnumerateLines())
@@ -278,10 +283,9 @@ public sealed partial class ProviderSetup
                     title = name;
                 if ((type is "turn_context" or "model_change") && Text(payload, "model", "modelId") is { Length: > 0 } selected)
                     model = selected;
-                var timestamp = DateTimeOffset.TryParse(Text(record, "timestamp"), CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
-                    ? time : updated;
-                if (timestamp > updated) updated = timestamp;
+                var timestamp = SourceTimestamp(Text(record, "timestamp"));
+                if (timestamp is null && driver == ProviderDriverKind.Codex && type == "session_meta")
+                    timestamp = SourceTimestamp(Text(payload, "timestamp"));
                 var message = driver == ProviderDriverKind.Codex ? payload : Field(record, "message");
                 var kind = Text(payload, "type");
                 var role = Text(message, "role");
@@ -306,6 +310,9 @@ public sealed partial class ProviderSetup
                     !content.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal) &&
                     !content.StartsWith("<local-command-caveat>", StringComparison.Ordinal))
                     visible = new(role, content.Trim(), timestamp);
+                if ((visible is not null || type is "session" or "session_meta") &&
+                    timestamp is { } known && (activityAt is null || known > activityAt.Value))
+                    activityAt = known;
                 // Codex assistant records close a turn even if they have no visible text.
                 // Keep them as boundaries so a reused native turn ID is not deduplicated
                 // against an unrelated prompt earlier in the file.
@@ -345,7 +352,16 @@ public sealed partial class ProviderSetup
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];
 
-        return new(new(provider, file, id, folder, title, updated), model, messages.TakeLast(200).ToArray());
+        return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, messages.TakeLast(200).ToArray());
+    }
+
+    private static DateTimeOffset? SourceTimestamp(string text)
+    {
+        // A partial time, date without zone, or localized string is not an
+        // instant. DateTimeOffset.TryParse would otherwise invent missing parts.
+        return DateTimeOffset.TryParseExact(text.Trim(), SourceTimestampFormats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp)
+            ? timestamp : null;
     }
 
     private sealed record TranscriptEntry(string Id, string Parent, NativeSessionMessage? Message, bool CanonicalCodex,
