@@ -42,8 +42,11 @@ internal sealed record ProviderManifestSnapshot(DateTimeOffset UpdatedAt,
             (ProviderDriverKind.Codex, "codex", "codex"), (ProviderDriverKind.Claude, "claudeAgent", "claudeCode")
         })
         {
-            if (Field(providers, key) is not { ValueKind: JsonValueKind.Object } provider) continue;
-            if (Field(provider, "models") is not { ValueKind: JsonValueKind.Array } models || models.GetArrayLength() > 512 ||
+            var provider = Field(providers, key);
+            if (provider.ValueKind == JsonValueKind.Undefined) continue;
+            if (provider.ValueKind != JsonValueKind.Object ||
+                Field(provider, "models") is not { ValueKind: JsonValueKind.Array } models ||
+                models.GetArrayLength() is < 1 or > 512 ||
                 Field(provider, "profiles") is not { ValueKind: JsonValueKind.Object } profiles) return null;
             var rows = new List<ProviderManifestModel>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -67,7 +70,7 @@ internal sealed record ProviderManifestSnapshot(DateTimeOffset UpdatedAt,
             }
             var defaultModel = String(Field(provider, "defaults"), "chat");
             if (defaultModel.Length > 0 && !seen.Contains(defaultModel)) return null;
-            if (rows.Count > 0) catalogs[driver] = rows;
+            catalogs[driver] = rows;
         }
         return catalogs.Count == 0 ? null : new(timestamp, catalogs);
     }

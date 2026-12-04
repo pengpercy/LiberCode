@@ -90,7 +90,11 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
                 buffer.Write(block, 0, count);
             }
             var body = buffer.ToArray();
-            if (ProviderManifestSnapshot.Parse(body) is not { } parsed || parsed.UpdatedAt < current.UpdatedAt) return false;
+            if (ProviderManifestSnapshot.Parse(body) is not { } parsed || parsed.UpdatedAt < current.UpdatedAt)
+                return false;
+            // A newer timestamp does not make a partial feed complete. A refresh
+            // must not erase a previously known provider's entire catalog.
+            if (current.Catalogs.Keys.Any(driver => !parsed.Catalogs.ContainsKey(driver))) return false;
             bool changed;
             lock (_gate)
             {

@@ -50,6 +50,7 @@ public sealed partial class MainWindowViewModel
                 return false;
             }
 
+            _composerTextDraftRetries.Remove(thread.ThreadId);
             SetComposerDraftFields(turn.Record.UserMessage, null, persist: false);
             AttachmentFeedback = "";
             DismissComposerSuggestions();

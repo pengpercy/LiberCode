@@ -1,6 +1,9 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
+
+public sealed record ComposerDraftWriteGuard(string? Body, string? ReplyTurnId, string? AttachmentsJson);
 
 public sealed partial class SqliteOrchestrationEngine
 {
@@ -21,10 +24,48 @@ public sealed partial class SqliteOrchestrationEngine
             rows.IsDBNull(2) ? [] : JsonSerializer.Deserialize(rows.GetString(2), ComposerQueueJson.Default.ComposerQueueAttachmentArray) ?? []) : null;
     }
 
+    public ComposerDraftWriteGuard ReadComposerDraftWriteGuard(string threadId)
+    {
+        using var conn = OpenConnection();
+        return ReadComposerDraftWriteGuard(conn, null, threadId);
+    }
+
+    private static ComposerDraftWriteGuard ReadComposerDraftWriteGuard(SqliteConnection conn, SqliteTransaction? tx, string threadId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = "SELECT body, reply_turn_id, attachments_json FROM composer_drafts WHERE thread_id = $id;";
+        cmd.Parameters.AddWithValue("$id", threadId);
+        using var row = cmd.ExecuteReader();
+        return row.Read() ? new(row.GetString(0), row.IsDBNull(1) ? null : row.GetString(1),
+            row.IsDBNull(2) ? null : row.GetString(2)) : new(null, null, null);
+    }
+
+    /// <summary>Retries only against the stored draft observed before the failed write.</summary>
+    public bool TryRetryComposerDraftWrite(string threadId, ComposerDraftWriteGuard expected,
+        string body, string? replyTurnId = null, IReadOnlyList<ComposerQueueAttachment>? attachments = null)
+    {
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        if (ReadComposerDraftWriteGuard(conn, tx, threadId) != expected) return false;
+        var changed = WriteComposerDraft(conn, tx, threadId, body, replyTurnId, attachments);
+        tx.Commit();
+        return changed == 1;
+    }
+
     public void WriteComposerDraft(string threadId, string body, string? replyTurnId = null, IReadOnlyList<ComposerQueueAttachment>? attachments = null)
     {
         using var conn = OpenConnection();
+        WriteComposerDraft(conn, null, threadId, body, replyTurnId, attachments);
+    }
+
+    private static int WriteComposerDraft(SqliteConnection conn, SqliteTransaction? tx, string threadId,
+        string body, string? replyTurnId, IReadOnlyList<ComposerQueueAttachment>? attachments)
+    {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandTimeout = 1;
         cmd.Parameters.AddWithValue("$id", threadId);
         if (body.Length == 0 && replyTurnId is null && attachments is not { Count: > 0 })
@@ -44,8 +85,9 @@ public sealed partial class SqliteOrchestrationEngine
             cmd.Parameters.AddWithValue("$reply", (object?)replyTurnId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(attachments));
         }
-        cmd.ExecuteNonQuery();
+        return cmd.ExecuteNonQuery();
     }
+
     public bool TryAppendComposerDraftAttachment(string threadId, ComposerQueueAttachment attachment)
     {
         using var conn = OpenConnection();

@@ -48,6 +48,40 @@ public sealed class GitDiffDisplayTests : IDisposable
     }
 
     [Fact]
+    public async Task RealGitDecodesQuotedPrintablePathsInARenameWithoutSourceRows()
+    {
+        if (OperatingSystem.IsWindows()) return; // Quotes and backslashes are not legal filename characters here.
+        const string previous = """旧 "quoted" file.cs""";
+        const string current = """新 folder\name file.cs""";
+        await SetupMetadataFixture();
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, previous), "unchanged\n");
+        await Git("add", "--", previous);
+        await Git("commit", "-m", "add source");
+        await Git("mv", "--", previous, current);
+
+        var patch = await new GitWorkspaceService().GetUnifiedDiffAsync(_checkout.FullName);
+        Assert.Contains("""rename from "旧 \"quoted\" file.cs" """.TrimEnd(), patch);
+        Assert.Contains("""rename to "新 folder\\name file.cs" """.TrimEnd(), patch);
+        var rename = Assert.Single(UnifiedDiffParser.Parse(patch));
+        Assert.Equal(new ParsedDiffLine("", "", current, ParsedDiffLineKind.Rename, previous), rename);
+    }
+
+    [Fact]
+    public void RenamePathsKeepControlEscapesVisibleRatherThanInsertingControlCharacters()
+    {
+        const string patch = """
+            diff --git "a/old\tpath" "b/new\rpath"
+            similarity index 100%
+            rename from "old\tpath"
+            rename to "new\rpath"
+            """;
+        var rename = Assert.Single(UnifiedDiffParser.Parse(patch));
+        Assert.Equal(ParsedDiffLineKind.Rename, rename.Kind);
+        Assert.Equal("\"old\\tpath\"", rename.PreviousPath);
+        Assert.Equal("\"new\\rpath\"", rename.Content);
+    }
+
+    [Fact]
     public void EncodedBinaryPayloadIsNeverRenderedAsSource()
     {
         const string patch = """

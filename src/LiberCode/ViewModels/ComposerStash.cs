@@ -110,6 +110,7 @@ public sealed partial class MainWindowViewModel
                         : "没有可取回的暂存，或此会话已有已保存草稿。");
                     return;
                 }
+                _composerTextDraftRetries.Remove(thread.ThreadId);
                 SetComposerDraftFields(restored, null, persist: false);
                 AttachmentFeedback = "";
             }
@@ -120,6 +121,7 @@ public sealed partial class MainWindowViewModel
                     AttachmentFeedback = UiText.T("未能暂存。请检查草稿或先取回旧暂存；当前文字没有改动。");
                     return;
                 }
+                _composerTextDraftRetries.Remove(thread.ThreadId);
                 SetComposerDraftFields("", null, persist: false);
                 AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
             }

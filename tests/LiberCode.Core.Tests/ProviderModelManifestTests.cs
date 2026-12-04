@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using LiberCode.Contracts;
 using LiberCode.Providers;
 using Xunit;
@@ -106,6 +107,59 @@ public sealed class ProviderModelManifestTests
             Assert.Equal(store.Status, reopened.Status);
             clock.Advance(TimeSpan.FromMinutes(-1));
             Assert.True(reopened.Status.IsStale); // a clock rollback cannot pin the cache as fresh
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("null")]
+    [InlineData("malformed")]
+    [InlineData("empty")]
+    public async Task NewerIncompleteProviderCatalogDoesNotReplaceLastGoodSnapshotOrCache(string shape)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-partial-manifest-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "model-manifest.json");
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            var handler = new FeedHandler { Body = Feed("Last good") };
+            using var client = new HttpClient(handler);
+            var store = new ProviderModelManifestStore(file, client, clock);
+            Assert.True(await store.RefreshAsync(true, true));
+            var lastGood = store.Current;
+            var savedAt = clock.GetUtcNow();
+            var savedBytes = await File.ReadAllBytesAsync(file);
+
+            clock.Advance(TimeSpan.FromHours(1));
+            var response = JsonNode.Parse(Feed("Incomplete response", "2026-12-03T10:00:00Z"))!.AsObject();
+            var providers = response["providers"]!.AsObject();
+            switch (shape)
+            {
+                case "missing": providers.Remove("codex"); break;
+                case "null": providers["codex"] = null; break;
+                case "malformed": providers["codex"] = new JsonArray(); break;
+                case "empty": providers["codex"]!.AsObject()["models"] = new JsonArray(); break;
+                default: throw new ArgumentOutOfRangeException(nameof(shape));
+            }
+            handler.Body = Encoding.UTF8.GetBytes(response.ToJsonString());
+
+            Assert.False(await store.RefreshAsync(true, true));
+            Assert.Same(lastGood, store.Current);
+            Assert.Equal(1, store.Revision);
+            Assert.Equal(new ProviderModelManifestStatus(savedAt, true, true), store.Status);
+            Assert.Equal(savedBytes, await File.ReadAllBytesAsync(file));
+            var reopened = new ProviderModelManifestStore(file, client, clock);
+            Assert.Equal("Last good", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+            Assert.Equal("GPT Preview", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Codex)!).Label);
+            Assert.Equal(new ProviderModelManifestStatus(savedAt, true, false), reopened.Status);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = Feed("Complete retry", "2026-12-03T10:00:00Z");
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.Equal(2, store.Revision);
+            Assert.Equal(new ProviderModelManifestStatus(clock.GetUtcNow(), false, false), store.Status);
+            Assert.Equal("Complete retry", Assert.Single(store.Current.Catalog(ProviderDriverKind.Claude)!).Label);
         }
         finally { directory.Delete(recursive: true); }
     }

@@ -24,8 +24,31 @@ public static class GitChildDiagnostics
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
-            if (arg is "-c" or "-C" or "--git-dir" or "--work-tree" or "--config-env") { i++; continue; }
-            if (arg.StartsWith("-", StringComparison.Ordinal)) continue;
+            if (arg.StartsWith("-", StringComparison.Ordinal))
+            {
+                var equals = arg.IndexOf('=');
+                var option = equals < 0 ? arg : arg[..equals];
+                if (arg is "-c" or "-C")
+                {
+                    if (++i >= args.Count) return "other";
+                    continue;
+                }
+                if (option is "--git-dir" or "--work-tree" or "--namespace" or "--config-env" or
+                    "--attr-source" or "--shallow-file" or "--super-prefix")
+                {
+                    if (equals < 0 && ++i >= args.Count) return "other";
+                    continue;
+                }
+                // Bare --exec-path prints Git's path and exits; only the explicit
+                // --exec-path=<path> form can precede a command.
+                if (option == "--exec-path" && equals >= 0) continue;
+                if (arg is "-p" or "-P" or "--paginate" or "--no-pager" or "--no-replace-objects" or "--no-lazy-fetch" or
+                    "--no-optional-locks" or "--no-advice" or "--bare" or "--literal-pathspecs" or "--glob-pathspecs" or
+                    "--noglob-pathspecs" or "--icase-pathspecs") continue;
+                // Unknown options may consume a value, and top-level --help /
+                // --version do not dispatch a subcommand. Never scan past them.
+                return "other";
+            }
             return arg switch
             {
                 "worktree" => i + 1 < args.Count ? args[i + 1] switch

@@ -22,6 +22,24 @@ public sealed class GitChildDiagnosticsTests
         Assert.Null(GitChildDiagnostics.Classify(start));
     }
 
+    [Theory]
+    [InlineData("status", "--namespace", "worktree", "status")]
+    [InlineData("worktree-list", "--no-optional-locks", "--git-dir=private/repo", "--namespace=private-space", "-C", "status", "worktree", "list")]
+    [InlineData("diff", "--config-env=http.extraHeader=PRIVATE_TOKEN_NAME", "--work-tree", "fetch", "-c", "http.extraHeader=private contents", "diff")]
+    [InlineData("rev-parse", "--exec-path=private/tools", "--no-pager", "rev-parse")]
+    [InlineData("other", "--exec-path", "status")]
+    [InlineData("other", "--help", "worktree", "remove")]
+    [InlineData("other", "--unrecognized-global-flag", "push", "status")]
+    [InlineData("other", "--namespace", "worktree")]
+    [InlineData("other", "--work-tree")]
+    [InlineData("other", "-c")]
+    public void ClassifiesOnlyFixedCommandLabelsAfterRecognizedGlobalOptions(string expected, params string[] arguments)
+    {
+        var launch = new ProcessStartInfo("git.exe");
+        foreach (var argument in arguments) launch.ArgumentList.Add(argument);
+        Assert.Equal(expected, GitChildDiagnostics.Classify(launch));
+    }
+
     [Fact]
     public async Task LocalGitReportsMatchingStartAndExitPidEvenWithFailingDiagnosticSink()
     {

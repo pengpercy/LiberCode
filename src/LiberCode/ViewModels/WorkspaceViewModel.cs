@@ -216,8 +216,14 @@ public sealed partial class MainWindowViewModel
         ReplaceSidebarThread(thread with { Title = title.Trim() });
     }
 
-    public void SetPinned(ThreadRecord thread, bool pinned) =>
-        ReplaceSidebarThread(thread with { IsPinned = pinned, IsSettled = pinned ? false : thread.IsSettled });
+    public void SetPinned(ThreadRecord thread, bool pinned)
+    {
+        // The menu may hold an older row. A repeated pin must neither rewrite
+        // the saved position nor restore the old title, transcript, or state.
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null || current.IsPinned == pinned) return;
+        ReplaceSidebarThread(current with { IsPinned = pinned, IsSettled = pinned ? false : current.IsSettled });
+    }
 
     public void SetSettled(ThreadRecord thread, bool settled)
     {
