@@ -521,8 +521,8 @@ public partial class WorkspaceSidebar : UserControl
         {
             Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
             Add(menu, "撤销收尾", () => { foreach (var item in batch) workspace.SetSettled(item, false); });
-            Add(menu, "归档", () => ConfirmRemoval(batch, archive: true), batch.All(item => !MainWindowViewModel.IsRunning(item)));
-            Add(menu, "删除", () => ConfirmRemoval(batch, archive: false));
+            Add(menu, "归档", () => ConfirmArchive(batch), batch.All(item => !MainWindowViewModel.IsRunning(item)));
+            Add(menu, "删除", () => ConfirmDeletion(workspace, button, batch));
         }
         else
         {
@@ -568,8 +568,8 @@ public partial class WorkspaceSidebar : UserControl
             Add(copy, "会话 ID", () => Copy(thread.ThreadId));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
             menu.Items.Add(new Separator());
-            Add(menu, "归档", () => ConfirmRemoval([thread], archive: true), !row.IsRunning);
-            Add(menu, "删除", () => ConfirmRemoval([thread], archive: false));
+            Add(menu, "归档", () => ConfirmArchive([thread]), !row.IsRunning);
+            Add(menu, "删除", () => ConfirmDeletion(workspace, button, [thread]));
         }
         args.Handled = true;
         menu.Open(button);
@@ -623,11 +623,18 @@ public partial class WorkspaceSidebar : UserControl
             input.IsVisible = false;
     }
 
-    private async void ConfirmRemoval(IReadOnlyList<ThreadRecord> threads, bool archive)
+    private async void ConfirmArchive(IReadOnlyList<ThreadRecord> threads)
     {
         if (TopLevel.GetTopLevel(this) is Window owner &&
-            await PreviewDialog.ConfirmAsync(owner, archive ? "归档所选会话？" : "删除所选会话？", archive ? "归档" : "删除"))
-            Workspace?.RemoveThreads(threads, archive);
+            await PreviewDialog.ConfirmAsync(owner, "归档所选会话？", "归档"))
+            Workspace?.RemoveThreads(threads, archive: true);
+    }
+
+    private async void ConfirmDeletion(MainWindowViewModel workspace, Button invoker, IReadOnlyList<ThreadRecord> threads)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow owner &&
+            await owner.ConfirmConversationDeletionAsync(threads, invoker) && ReferenceEquals(Workspace, workspace))
+            workspace.RemoveThreads(threads, archive: false);
     }
 
     private async void ChooseSnooze(ThreadRecord thread)

@@ -12,6 +12,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using LiberCode.Contracts;
 using LiberCode.Helpers;
 using LiberCode.ViewModels;
 
@@ -46,6 +47,8 @@ public partial class MainWindow : Window
 
     private SettingsWindow? _settingsWindow;
     private MainWindowViewModel? _workspace;
+    private TaskCompletionSource<bool>? _conversationDeletion;
+    private Control? _conversationDeletionInvoker;
     private const double LeftMinimum = 208;
     private const double RightMinimum = 360;
     private const double MainMinimum = 360;
@@ -96,7 +99,11 @@ public partial class MainWindow : Window
             if (_workspace is not null)
                 UpdatePaneLayout(_workspace);
         };
-        Closed += (_, _) => _paneAnimating = false;
+        Closed += (_, _) =>
+        {
+            _paneAnimating = false;
+            CompleteConversationDeletion(false);
+        };
     }
 
     internal static void ApplyDesktopChrome(Window window, double titleBarHeight = 40)
@@ -527,9 +534,67 @@ public partial class MainWindow : Window
             _workspace.SelectThreadCommand.Execute(_workspace.Threads[index]);
     }
 
+    internal Task<bool> ConfirmConversationDeletionAsync(IReadOnlyList<ThreadRecord> threads, Control invoker)
+    {
+        if (_conversationDeletion is not null || threads.Count == 0)
+            return Task.FromResult(false);
+
+        var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _conversationDeletion = confirmation;
+        _conversationDeletionInvoker = invoker;
+        var single = threads.Count == 1;
+        DeleteConversationTitle.Text = single ? UiText.T("删除会话？") : string.Format(UiText.T("删除 {0} 个会话？"), threads.Count);
+        DeleteConversationName.Text = single ? UiText.T(threads[0].Title) : null;
+        DeleteConversationName.IsVisible = !string.IsNullOrWhiteSpace(DeleteConversationName.Text);
+        DeleteConversationOverlay.IsVisible = true;
+        CancelConversationDeletionButton.Focus();
+        Dispatcher.UIThread.Post(() =>
+        {
+            // The context menu may restore its own focus as it finishes closing.
+            if (_conversationDeletion == confirmation && !DeleteConversationOverlay.IsKeyboardFocusWithin)
+                CancelConversationDeletionButton.Focus();
+        }, DispatcherPriority.Loaded);
+        return confirmation.Task;
+    }
+
+    private void CancelConversationDeletion(object? sender, RoutedEventArgs args) => CompleteConversationDeletion(false);
+
+    private void AcceptConversationDeletion(object? sender, RoutedEventArgs args) => CompleteConversationDeletion(true);
+
+    private void CompleteConversationDeletion(bool confirmed)
+    {
+        if (_conversationDeletion is not { } confirmation)
+            return;
+
+        _conversationDeletion = null;
+        DeleteConversationOverlay.IsVisible = false;
+        if (IsVisible)
+            _conversationDeletionInvoker?.Focus();
+        _conversationDeletionInvoker = null;
+        confirmation.TrySetResult(confirmed);
+    }
+
     private void HandleWorkspaceKeys(object? sender, KeyEventArgs args)
     {
-        if (args.Handled || _workspace is not { } workspace)
+        if (args.Handled)
+            return;
+
+        if (DeleteConversationOverlay.IsVisible)
+        {
+            if (args.Key == Key.Escape)
+            {
+                CompleteConversationDeletion(false);
+                args.Handled = true;
+            }
+            else if (!DeleteConversationOverlay.IsKeyboardFocusWithin)
+            {
+                CancelConversationDeletionButton.Focus();
+                args.Handled = true;
+            }
+            return;
+        }
+
+        if (_workspace is not { } workspace)
             return;
 
         if (workspace.IsAddProjectOpen)

@@ -202,5 +202,37 @@
         </Popup>
         <views:WorkspaceFlyout Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3"
                               ZIndex="10" IsVisible="{Binding IsOverlayOpen}" />
+        <Grid x:Name="DeleteConversationOverlay" Grid.RowSpan="3" Grid.ColumnSpan="3" ZIndex="40"
+              IsVisible="False" Background="{DynamicResource ScrimBrush}"
+              chrome:WindowDecorationProperties.ElementRole="User">
+            <Border Classes="dialogSheet" KeyboardNavigation.TabNavigation="Cycle"
+                    Width="420" VerticalAlignment="Center" Padding="22,20"
+                    AutomationProperties.Name="{Binding #DeleteConversationTitle.Text}">
+                <StackPanel Spacing="16">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Width="36" Height="36" CornerRadius="9" VerticalAlignment="Top"
+                                Background="{DynamicResource DangerSurfaceBrush}">
+                            <local:SymbolIcon Classes="icon" IconKey="CircleAlertIcon" Width="18" Height="18"
+                                              Stroke="{DynamicResource DangerBrush}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <TextBlock x:Name="DeleteConversationTitle" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock x:Name="DeleteConversationName" FontSize="13" FontWeight="Medium"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #DeleteConversationName.Text}" />
+                            <TextBlock x:Name="DeleteConversationHint" FontSize="13" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       Text="{local:UiString '会话及其消息将被永久删除，无法撤销。'}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button x:Name="CancelConversationDeletionButton" Classes="dialogSecondary" MinWidth="80" Height="33"
+                                Content="{local:UiString '取消'}" Click="CancelConversationDeletion" />
+                        <Button Classes="destructive" MinWidth="88" Height="33" Content="{local:UiString '删除'}"
+                                Click="AcceptConversationDeletion" AutomationProperties.HelpText="{Binding #DeleteConversationHint.Text}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

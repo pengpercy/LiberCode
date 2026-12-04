@@ -259,7 +259,9 @@ Esc 关闭	Esc to close
 项目设置	Project settings
 删除	Delete
 归档所选会话？	Archive selected conversations?
-删除所选会话？	Delete selected conversations?
+删除会话？	Delete conversation?
+删除 {0} 个会话？	Delete {0} conversations?
+会话及其消息将被永久删除，无法撤销。	The conversation history will be permanently deleted. This cannot be undone.
 再展示 {0} 个	Show {0} more
 等待审批	Waiting for approval
 排队中	Queued
