@@ -64,12 +64,15 @@ public sealed class GitPublicationReceipt
 }
 
 public sealed record GitPublishedHead(bool Succeeded, string? Commit = null);
-public sealed record GitPublishedPullRequest(bool Succeeded, Uri? Link = null);
+public sealed record GitPublishedPullRequestIdentity(string HeadRepository, string HeadRef, string BaseRepository, string BaseRef);
+public sealed record GitPublishedPullRequest(bool Succeeded, Uri? Link = null, GitPublishedPullRequestIdentity? Identity = null);
 
 /// <summary>Provider transport. A push uses the exact commit, full destination ref and bound endpoint,
 /// never a moving HEAD/remote alias. It must be non-forcing, with no branch or upstream changes,
 /// and reject an unexpected remote head. PR methods address exact head repository/ref and base
-/// repository/ref, never CLI defaults; an existing PR is returned only if all four match.</summary>
+/// repository/ref, never CLI defaults. If a link is returned, include the actual hosted repositories
+/// and full refs read from the PR, not values echoed from the request. A successful no-match lookup
+/// returns neither a link nor identity.</summary>
 public interface IGitPublicationBackend
 {
     Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token);
@@ -158,7 +161,8 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         if (!EqualCommit(published.Commit, target.Commit)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PublishedHeadChanged);
 
         var existing = await ObserveAsync(() => backend.FindOpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
-        if (!existing.Succeeded || existing.Link is { } invalid && !MatchesPullRequestRepository(target, invalid))
+        if (!existing.Succeeded ||
+            (existing.Link is null ? existing.Identity is not null : !MatchesPullRequest(target, existing)))
             return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PullRequestLookupFailed);
         // A checkout can change while transport is resolving a matching PR.
         if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
@@ -171,8 +175,8 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         // write boundary without changing the already-verified push milestone.
         if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
         var result = await ObserveAsync(() => backend.OpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
-        return result is { Succeeded: true, Link: { } link } && MatchesPullRequestRepository(target, link)
-            ? Complete(link)
+        return result.Succeeded && MatchesPullRequest(target, result)
+            ? Complete(result.Link)
             : Fail(GitPublicationStage.PullRequest, GitPublicationStop.PullRequestUnconfirmed);
 
         GitPublicationReceipt Complete(Uri? link = null) =>
@@ -267,6 +271,14 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
             parts.Skip(1).All(part => part.Length > 0 && part is not ("." or "..") &&
                 part.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.'));
     }
+
+    private static bool MatchesPullRequest(GitPublicationTarget target, GitPublishedPullRequest result) =>
+        result.Link is { } link && result.Identity is { } identity &&
+        MatchesPullRequestRepository(target, link) &&
+        string.Equals(identity.HeadRepository, target.PushRepository, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(identity.HeadRef, $"refs/heads/{target.Intent.RemoteBranch}", StringComparison.Ordinal) &&
+        string.Equals(identity.BaseRepository, target.Intent.PullRequestRepository, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(identity.BaseRef, $"refs/heads/{target.Intent.BaseBranch}", StringComparison.Ordinal);
 
     private static bool MatchesPullRequestRepository(GitPublicationTarget target, Uri link)
     {

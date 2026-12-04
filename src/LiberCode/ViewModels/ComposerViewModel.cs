@@ -975,7 +975,7 @@ public sealed partial class MainWindowViewModel
     private async Task EditQueuedPrompt(QueuedPrompt prompt)
     {
         var index = QueuedPrompts.IndexOf(prompt);
-        if (_savingComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread)
+        if (_savingComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread || ComposerImportInProgress())
             return;
         QueuedPrompt? replacement = null;
         if (!string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null)
@@ -992,7 +992,7 @@ public sealed partial class MainWindowViewModel
         // The queue can be reordered or drain while copying. Refresh the index, and
         // apply no UI change if the selected item was dispatched or removed.
         index = QueuedPrompts.IndexOf(prompt);
-        if (index < 0 || ActiveThread?.ThreadId != thread.ThreadId) return;
+        if (index < 0 || ActiveThread?.ThreadId != thread.ThreadId || ComposerImportInProgress()) return;
         if (prompt.Submission.ComposerQueueId is not null && PersistentEngine is { } store)
         {
             var focused = ToStoredPrompt(thread.ThreadId, prompt);

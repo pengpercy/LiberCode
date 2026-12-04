@@ -254,6 +254,88 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         Assert.Equal(1, fake.PullRequestCalls);
     }
 
+    [Theory]
+    [InlineData("head-repository")]
+    [InlineData("head-ref")]
+    [InlineData("base-repository")]
+    [InlineData("base-ref")]
+    [InlineData("missing")]
+    public async Task ExistingLinkInApprovedRepositoryNeedsMatchingHostedIdentity(string changed)
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { Existing = PullRequest, ChangeLookupIdentity = identity => changed switch
+        {
+            "head-repository" => identity with { HeadRepository = "github.com/another/fork" },
+            "head-ref" => identity with { HeadRef = "refs/heads/feat/other" },
+            "base-repository" => identity with { BaseRepository = "github.com/another/project" },
+            "base-ref" => identity with { BaseRef = "refs/heads/Main" },
+            _ => null
+        }};
+        var service = new GitPublicationWorkflow(fake);
+        var original = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+
+        var rejected = await service.ContinueAsync(original);
+        Assert.Equal(GitPublicationStage.PullRequest, rejected.Stage);
+        Assert.Equal(GitPublicationStop.PullRequestLookupFailed, rejected.Stop);
+        Assert.Null(rejected.PullRequest);
+        Assert.True(rejected.PushVerified);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(0, fake.PullRequestCalls);
+
+        fake.ChangeLookupIdentity = null;
+        var verified = await service.ContinueAsync(original);
+        Assert.Equal(GitPublicationStage.Complete, verified.Stage);
+        Assert.Equal(PullRequest, verified.PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(0, fake.PullRequestCalls);
+        Assert.Equal(2, fake.FindPullRequestCalls);
+    }
+
+    [Fact]
+    public async Task ForkPullRequestMustMatchPublishedRefNotLocalBranchAndUseSeparateBaseRepository()
+    {
+        await InitializeAsync();
+        var intent = Intent with { RemoteBranch = "publish/approved", PullRequestRepository = "github.com/upstream/project" };
+        var link = new Uri("https://github.com/upstream/project/pull/21");
+        var fake = new FakePublisher
+        {
+            ExpectedIntent = intent,
+            Existing = link,
+            ChangeLookupIdentity = identity => identity with { HeadRef = "refs/heads/feat/retry" }
+        };
+        var service = new GitPublicationWorkflow(fake);
+        var original = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, intent));
+        Assert.Equal(GitPublicationStop.PullRequestLookupFailed, (await service.ContinueAsync(original)).Stop);
+
+        fake.ChangeLookupIdentity = null;
+        var verified = await service.ContinueAsync(original);
+        Assert.Equal(GitPublicationStage.Complete, verified.Stage);
+        Assert.Equal(link, verified.PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(0, fake.PullRequestCalls);
+    }
+
+    [Fact]
+    public async Task OpenReplyWithDifferentBaseRefIsNotAcceptedAndRetryReusesVerifiedLookup()
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { ChangeOpenIdentity = identity => identity with { BaseRef = "refs/heads/wrong" } };
+        var service = new GitPublicationWorkflow(fake);
+        var original = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        var rejected = await service.ContinueAsync(original);
+
+        Assert.Equal(GitPublicationStage.PullRequest, rejected.Stage);
+        Assert.Equal(GitPublicationStop.PullRequestUnconfirmed, rejected.Stop);
+        Assert.True(rejected.PushVerified);
+        Assert.Null(rejected.PullRequest);
+
+        var verified = await service.ContinueAsync(original);
+        Assert.Equal(GitPublicationStage.Complete, verified.Stage);
+        Assert.Equal(PullRequest, verified.PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
     [Fact]
     public async Task CaptureRejectsMultiplePushDestinationsCredentialsAndUnconfirmedPrBase()
     {
@@ -292,6 +374,7 @@ public sealed class GitPublicationWorkflowTests : IDisposable
 
     private sealed class FakePublisher : IGitPublicationBackend
     {
+        public GitPublicationIntent ExpectedIntent = Intent;
         public string? Published;
         public Uri? Existing;
         public int ReadCalls, PushCalls, FindPullRequestCalls, PullRequestCalls;
@@ -299,6 +382,7 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         public Func<CancellationToken, Task>? BeforeOpenPullRequest;
         public Func<int, Task>? AfterRead;
         public Func<Task>? DuringFind;
+        public Func<GitPublishedPullRequestIdentity, GitPublishedPullRequestIdentity?>? ChangeLookupIdentity, ChangeOpenIdentity;
 
         public async Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token)
         {
@@ -313,7 +397,7 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         {
             PushCalls++;
             Assert.Equal(Remote, target.PushEndpoint);
-            Assert.Equal(Intent.RemoteBranch, target.Intent.RemoteBranch);
+            Assert.Equal(ExpectedIntent.RemoteBranch, target.Intent.RemoteBranch);
             Assert.Equal(Published, previouslyObservedHead);
             if (FailPush) throw new IOException("private transport error");
             Published = target.Commit;
@@ -324,22 +408,29 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         public async Task<GitPublishedPullRequest> FindOpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
         {
             FindPullRequestCalls++;
-            Assert.Equal(Intent, target.Intent);
+            Assert.Equal(ExpectedIntent, target.Intent);
             if (ThrowOnLookup) throw new IOException("private transport error");
             if (DuringFind is { } during) await during();
-            return new GitPublishedPullRequest(true, Existing);
+            if (Existing is null) return new(true);
+            var identity = HostedIdentity(target);
+            return new(true, Existing, ChangeLookupIdentity is null ? identity : ChangeLookupIdentity(identity));
         }
 
         public async Task<GitPublishedPullRequest> OpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
         {
             PullRequestCalls++;
-            Assert.Equal(Intent, target.Intent);
+            Assert.Equal(ExpectedIntent, target.Intent);
             if (BeforeOpenPullRequest is { } pause) await pause(token);
             if (FailPullRequest) return new(false);
             Existing = PullRequest;
             if (LosePullRequestReply) throw new IOException("lost response");
-            return new(true, Existing);
+            var identity = HostedIdentity(target);
+            return new(true, Existing, ChangeOpenIdentity is null ? identity : ChangeOpenIdentity(identity));
         }
+
+        private static GitPublishedPullRequestIdentity HostedIdentity(GitPublicationTarget target) => new(
+            target.PushRepository, $"refs/heads/{target.Intent.RemoteBranch}",
+            target.Intent.PullRequestRepository!, $"refs/heads/{target.Intent.BaseBranch}");
     }
 
     public void Dispose() => _checkout.Delete(recursive: true);

@@ -154,6 +154,64 @@ public sealed class LocalDiagnosticLogTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void RotatedGitChildStagesKeepTheSameDesktopRunAndAppPid()
+    {
+        var directory = Directory.CreateTempSubdirectory("lc-git-child-rotation-");
+        try
+        {
+            const int maxBytes = 4096;
+            var appPid = Environment.ProcessId;
+            var childPid = appPid == 17321 ? 17322 : 17321;
+            var run = new LocalDiagnosticLog(directory.FullName, maxBytes);
+            run.Write("process.start");
+            run.Write("git.child.status.started", value: childPid, phase: "window-opened");
+
+            // Stop at the first real rotation so the start is still in the
+            // retained historical segment and the exit will land in the current one.
+            var rotated = false;
+            for (var i = 0; i < 150 && !rotated; i++)
+            {
+                run.Write("fixture.padding", value: i, phase: "window-opened");
+                rotated = directory.GetFiles("*.older.log").Length == 1;
+            }
+            Assert.True(rotated);
+            run.Write("git.child.status.exit-0", value: childPid, phase: "window-opened");
+            run.Write("desktop.returned", value: 0);
+
+            var pair = directory.GetFiles("*.log");
+            Assert.Equal(2, pair.Length);
+            Assert.All(pair, file => Assert.InRange(file.Length, 1, maxBytes));
+            var older = Assert.Single(pair, file => file.Name.EndsWith(".older.log", StringComparison.Ordinal));
+            var current = Assert.Single(pair, file => file.Name == older.Name[..^".older.log".Length] + ".log");
+            var desktopRun = current.Name[..^".log".Length];
+            Assert.Equal(appPid.ToString(System.Globalization.CultureInfo.InvariantCulture), desktopRun.Split('-')[2]);
+
+            var start = FormattableString.Invariant($" git.child.status.started phase=window-opened value={childPid}");
+            var exit = FormattableString.Invariant($" git.child.status.exit-0 phase=window-opened value={childPid}");
+            var oldLines = File.ReadAllLines(older.FullName);
+            var recentLines = File.ReadAllLines(current.FullName);
+            Assert.Single(oldLines, line => line.EndsWith(start, StringComparison.Ordinal));
+            Assert.DoesNotContain(oldLines, line => line.EndsWith(exit, StringComparison.Ordinal));
+            Assert.DoesNotContain(recentLines, line => line.EndsWith(start, StringComparison.Ordinal));
+            Assert.Single(recentLines, line => line.EndsWith(exit, StringComparison.Ordinal));
+
+            // A later run can observe a recycled child PID. File grouping must
+            // remain by complete run identity even in the same app process.
+            var later = new LocalDiagnosticLog(directory.FullName, maxBytes);
+            later.Write("process.start");
+            later.Write("git.child.status.started", value: childPid, phase: "window-opened");
+            var newSegment = Assert.Single(directory.GetFiles("*.log"), file => !pair.Any(previous => previous.Name == file.Name));
+            Assert.Equal(appPid.ToString(System.Globalization.CultureInfo.InvariantCulture), newSegment.Name.Split('-')[2]);
+            Assert.NotEqual(desktopRun, newSegment.Name[..^".log".Length]);
+            var newLines = File.ReadAllLines(newSegment.FullName);
+            Assert.Single(newLines, line => line.EndsWith(start, StringComparison.Ordinal));
+            Assert.DoesNotContain(newLines, line => line.EndsWith(exit, StringComparison.Ordinal));
+            Assert.Equal(PreviousDesktopRun.NormalExit, later.ReadPreviousDesktopRun());
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     private static string RunName(int increment) =>
         FormattableString.Invariant($"libercode-20211201T0000{increment:00}0000000-42-00000000000000000000000000000001");
 
