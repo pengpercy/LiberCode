@@ -4,10 +4,19 @@ using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Core.Orchestration;
 
-public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null);
+public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null, int? AttachmentIndex = null);
 
 public static class ThreadFind
 {
+    // Attachment cards are atomic scroll targets. Match their displayed/accessibility
+    // name once per card without using its path, MIME type, or file contents.
+    public static IEnumerable<ThreadFindHit> AttachmentHits(string turnId, IReadOnlyList<MessageAttachment> attachments, string query)
+    {
+        for (var index = 0; index < attachments.Count; index++)
+            if (Occurrences(attachments[index].Name, query).Any())
+                yield return new(turnId, IsUser: true, Occurrence: 0, Offset: 0, AttachmentIndex: index);
+    }
+
     public static string VisibleMarkdown(string source, IReadOnlyList<InlineFileReference>? files = null) =>
         string.Join('\n', VisibleMarkdownBlocks(source, files));
 

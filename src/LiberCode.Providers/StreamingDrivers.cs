@@ -132,7 +132,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         psi.ArgumentList.Add("stream-json");
         psi.ArgumentList.Add("--verbose");
         psi.ArgumentList.Add("--include-partial-messages");
-        var effort = request.Selection.Effort.ToLowerInvariant();
+        var effort = ProviderSetup.ClaudeWireEffort(request.Selection.Effort.ToLowerInvariant(), request.Selection.ModelId);
         if (effort is "low" or "medium" or "high" or "xhigh" or "max")
         {
             psi.ArgumentList.Add("--effort");

@@ -118,24 +118,26 @@
                                                         Opening="PrepareDropdownFlyout" Opened="OpenScopeMenu">
                                                     <Border Width="{Binding ScopeMenuWidth}">
                                                         <StackPanel>
-                                                            <TextBlock Classes="menuTitle" Text="{local:UiString '设置范围'}" />
+                                                            <TextBlock Classes="menuTitle" Text="{Binding ScopeMenuTitle}" />
                                                             <Border Classes="menuRule" />
-                                                            <ItemsControl ItemsSource="{Binding ScopeMenuItems}" Margin="8,7,8,8">
-                                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsMenuOption">
-                                                                    <Button Classes="menuItem" Classes.selected="{Binding IsSelected}"
-                                                                            Height="33" Margin="0,0,0,3" Tag="{Binding Value}"
-                                                                            Click="ChooseScopeOption" ToolTip.Tip="{Binding Label}">
-                                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                                            <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
-                                                                                  Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
-                                                                                  StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
-                                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
-                                                                                       FontWeight="Medium" VerticalAlignment="Center"
-                                                                                       TextTrimming="CharacterEllipsis" />
-                                                                        </Grid>
-                                                                    </Button>
-                                                                </DataTemplate></ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
+                                                            <ScrollViewer MaxHeight="310" HorizontalScrollBarVisibility="Disabled">
+                                                                <ItemsControl ItemsSource="{Binding ScopeMenuItems}" Margin="8,7,8,8">
+                                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsMenuOption">
+                                                                        <Button Classes="menuItem" Classes.selected="{Binding IsSelected}"
+                                                                                Height="33" Margin="0,0,0,3" Tag="{Binding Value}"
+                                                                                Click="ChooseScopeOption" ToolTip.Tip="{Binding Label}">
+                                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                                                <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
+                                                                                      Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
+                                                                                      StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
+                                                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                                                                           FontWeight="Medium" VerticalAlignment="Center"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                            </Grid>
+                                                                        </Button>
+                                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </ScrollViewer>
                                                         </StackPanel>
                                                     </Border>
                                                 </Flyout>
@@ -161,24 +163,26 @@
                                                         Opening="PrepareDropdownFlyout" Opened="OpenScopeMenu">
                                                     <Border Width="{Binding ScopeMenuWidth}">
                                                         <StackPanel>
-                                                            <TextBlock Classes="menuTitle" Text="{local:UiString '设置范围'}" />
+                                                            <TextBlock Classes="menuTitle" Text="{Binding ScopeMenuTitle}" />
                                                             <Border Classes="menuRule" />
-                                                            <ItemsControl ItemsSource="{Binding ScopeMenuItems}" Margin="8,7,8,8">
-                                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsMenuOption">
-                                                                    <Button Classes="menuItem" Classes.selected="{Binding IsSelected}"
-                                                                            Height="33" Margin="0,0,0,3" Tag="{Binding Value}"
-                                                                            Click="ChooseScopeOption" ToolTip.Tip="{Binding Label}">
-                                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                                            <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
-                                                                                  Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
-                                                                                  StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
-                                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
-                                                                                       FontWeight="Medium" VerticalAlignment="Center"
-                                                                                       TextTrimming="CharacterEllipsis" />
-                                                                        </Grid>
-                                                                    </Button>
-                                                                </DataTemplate></ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
+                                                            <ScrollViewer MaxHeight="310" HorizontalScrollBarVisibility="Disabled">
+                                                                <ItemsControl ItemsSource="{Binding ScopeMenuItems}" Margin="8,7,8,8">
+                                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsMenuOption">
+                                                                        <Button Classes="menuItem" Classes.selected="{Binding IsSelected}"
+                                                                                Height="33" Margin="0,0,0,3" Tag="{Binding Value}"
+                                                                                Click="ChooseScopeOption" ToolTip.Tip="{Binding Label}">
+                                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                                                <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
+                                                                                      Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
+                                                                                      StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
+                                                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                                                                           FontWeight="Medium" VerticalAlignment="Center"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                            </Grid>
+                                                                        </Button>
+                                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </ScrollViewer>
                                                         </StackPanel>
                                                     </Border>
                                                 </Flyout>
@@ -205,6 +209,10 @@
                                         </Button>
                                     </Grid>
                                 </Grid>
+                                <TextBlock DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                           x:DataType="vm:SettingsViewModel" Text="{Binding ThreadWorkspaceFeedback}"
+                                           IsVisible="{Binding HasThreadWorkspaceFeedback}" Classes="muted"
+                                           TextWrapping="Wrap" Margin="0,0,0,8" />
                                 <Grid IsVisible="{Binding IsProviderSection}" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
                                     <TextBlock Text="{local:UiString '提供方实例'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"

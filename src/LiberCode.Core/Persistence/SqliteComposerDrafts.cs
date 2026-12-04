@@ -46,6 +46,31 @@ public sealed partial class SqliteOrchestrationEngine
         }
         cmd.ExecuteNonQuery();
     }
+    public bool TryAppendComposerDraftAttachment(string threadId, ComposerQueueAttachment attachment)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        // A completed import into a background conversation must not overwrite
+        // text or reply changes written while the file was being copied.
+        cmd.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body, attachments_json)
+            SELECT thread_id, '', $files FROM threads WHERE thread_id = $id
+            ON CONFLICT(thread_id) DO UPDATE
+            SET attachments_json = json_insert(
+                COALESCE(composer_drafts.attachments_json, '[]'), '$[#]', json_extract($files, '$[0]'))
+            WHERE NOT EXISTS (
+                SELECT 1 FROM json_each(composer_drafts.attachments_json)
+                WHERE json_extract(value, '$.Hash') = $hash AND json_extract(value, '$.Name') = $name
+            );
+            """;
+        cmd.Parameters.AddWithValue("$id", threadId);
+        cmd.Parameters.AddWithValue("$files", SerializeComposerFiles([attachment]));
+        cmd.Parameters.AddWithValue("$hash", attachment.Hash);
+        cmd.Parameters.AddWithValue("$name", attachment.Name);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     public bool TryInsertRecalledComposerText(string threadId, string body)
     {
         if (string.IsNullOrWhiteSpace(body)) return false;

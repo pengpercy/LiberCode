@@ -28,9 +28,14 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(AvailableProjects));
             UpdateThreadRows();
             Settings.RefreshProjectCheckouts();
+            Settings.RefreshCheckoutScopeTargets();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException) { }
     }
+
+    private Task<bool> VerifyRemoteCheckoutAsync(ProjectOption project, string root, CancellationToken token) =>
+        new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
+            .IsCheckoutRootAsync(project.Location, root, token);
 
     private void SaveProjectConfiguration(ProjectOption project, ProjectConfiguration configuration)
     {
@@ -56,6 +61,7 @@ public sealed partial class MainWindowViewModel
         if (before.DefaultModel != configuration.DefaultModel && DraftProject == project && ActiveThread is null && configuration.DefaultModel is { } model)
             ApplyProjectDefaultModel(model);
         if (before.CheckoutGrouping != configuration.CheckoutGrouping) Settings.RefreshProjectCheckouts();
+        if (before.Archived != configuration.Archived) Settings.RefreshCheckoutScopeTargets();
         if (configuration.Archived && CurrentProject is { IsArchived: true })
         {
             if (_projectFilter == CurrentProject.Id) ClearProjectFilter();
@@ -123,6 +129,11 @@ public sealed partial class MainWindowViewModel
         }
         foreach (var project in projects)
         {
+            var draft = ProjectDraftKey(project.Id);
+            _drafts.Remove(draft);
+            _draftAttachments.Remove(draft);
+            _replyDrafts.Remove(draft);
+            RememberProjectComposerRevision(project.Id, null);
             Projects.Remove(project);
             _projectDraftWorktrees.Remove(project.Id);
         }
@@ -279,11 +290,22 @@ public sealed partial class MainWindowViewModel
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromMinutes(12));
         var projectFile = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
-        var mode = project.Configuration.Workspace ?? projectFile.File?.DefaultThreadEnvMode;
-        if (worktreeOverride != true && repositories is null && baseBranch is null && mode != "worktree")
+        if (worktreeOverride != true && repositories is null && baseBranch is null)
         {
-            if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
-            return null;
+            string? checkoutRoot = null;
+            if (!machine.IsRemote || Settings.HasRegisteredSshHost(machine.Host))
+            {
+                try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token); }
+                catch (System.ComponentModel.Win32Exception) { /* A non-Git folder can still open in the current checkout. */ }
+            }
+            var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
+                Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host));
+            if (mode != "worktree")
+            {
+                if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
+                return null;
+            }
         }
         if (projectFile.Error is { } failure) throw new IOException($"t3.json: {failure}");
         var branch = $"libercode/session-{Guid.NewGuid():N}";
@@ -310,10 +332,12 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task<ThreadRecord?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection, ComposerSubmission submission)
+    private async Task<ThreadRecord?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection,
+        ComposerSubmission submission, ProjectComposerDraftSnapshot? starterDraft)
     {
         var prompt = submission.Text;
-        var draft = ProjectDraftId;
+        var context = ProjectDraftId;
+        var originalText = ComposerText;
         var mode = ActiveRuntimeMode;
         var interaction = _draftInteractionMode;
         _creatingThread = true;
@@ -340,17 +364,11 @@ public sealed partial class MainWindowViewModel
                 PersistThreadOrder();
                 UpdateThreadRows();
             }
-            if (ActiveThread is null && ProjectDraftId == draft && ComposerText.Trim() == prompt &&
+            FlushComposerTextDraft();
+            if (ActiveThread is null && ProjectDraftId == context && ComposerText == originalText &&
+                IsSameProjectComposerRevision(starterDraft) &&
                 Attachments.SequenceEqual(submission.Attachments) && ReplyDraft == submission.ReplyTo)
                 ActiveThread = created;
-            if (draft is not null && _drafts.TryGetValue(draft, out var saved) && saved.Trim() == prompt &&
-                (_draftAttachments.GetValueOrDefault(draft) ?? []).SequenceEqual(submission.Attachments) &&
-                _replyDrafts.GetValueOrDefault(draft) == submission.ReplyTo)
-            {
-                _drafts.Remove(draft);
-                _draftAttachments.Remove(draft);
-                _replyDrafts.Remove(draft);
-            }
             if (ReferenceEquals(_projectDraftWorktrees.GetValueOrDefault(project.Id), options))
             {
                 _projectDraftWorktrees.Remove(project.Id);

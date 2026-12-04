@@ -11,6 +11,108 @@ public sealed class ProjectSettingsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-settings-").FullName;
 
+    [Theory]
+    [InlineData("local", "worktree", "worktree", "local")]
+    [InlineData("worktree", "local", "local", "worktree")]
+    [InlineData(null, "local", "worktree", "local")]
+    [InlineData(null, "worktree", "local", "worktree")]
+    [InlineData(null, null, "worktree", "worktree")]
+    [InlineData(null, null, null, "local")]
+    [InlineData("invalid", "", "worktree", "worktree")]
+    public void ThreadWorkspaceResolvesTheSameDefaultsForPickerAndCreation(string? project, string? file,
+        string? device, string expected) =>
+        Assert.Equal(expected, ProjectConfiguration.ResolveThreadWorkspace(project, file, device));
+
+    [Theory]
+    [InlineData("local", null, "worktree", "worktree", "local")]
+    [InlineData(null, "local", "worktree", "worktree", "local")]
+    [InlineData(null, null, "local", "worktree", "worktree")]
+    [InlineData(null, null, "worktree", "local", "local")]
+    [InlineData(null, null, "worktree", "invalid", "worktree")]
+    [InlineData(null, null, null, null, "local")]
+    public void SshWorkspaceDefaultFallsBetweenProjectAndDevice(string? project, string? file,
+        string? device, string? environment, string expected) =>
+        Assert.Equal(expected, ProjectConfiguration.ResolveThreadWorkspace(project, file, device, environment));
+
+    [Theory]
+    [InlineData(0, "/workspace/shared", true)]
+    [InlineData(0, "/workspace/moved", false)]
+    [InlineData(0, "not an absolute root", false)]
+    [InlineData(255, "", false)]
+    public async Task SshCheckoutVerificationRequiresAnExactReachableRoot(int exit, string output, bool valid)
+    {
+        var machine = new ProjectMachine("alice@fixture.invalid", (location, command, args, _, _, _) =>
+        {
+            Assert.Equal("/workspace/shared/nested", location);
+            Assert.Equal("git", command);
+            Assert.Equal(["rev-parse", "--show-toplevel"], args);
+            return Task.FromResult((exit, output + "\n", ""));
+        });
+        Assert.Equal(valid, await new GitWorkspaceService(machine)
+            .IsCheckoutRootAsync("/workspace/shared/nested", "/workspace/shared"));
+    }
+
+    [Fact]
+    public void SshCheckoutDefaultsUseHostAndPathRatherThanEnvironmentOrLocalStorageKeys()
+    {
+        const string path = "/workspace/shared";
+        const string firstHost = "alice@station", secondHost = "bob@station";
+        var first = ProjectConfiguration.SshCheckoutWorkspaceKey(firstHost, path);
+        var second = ProjectConfiguration.SshCheckoutWorkspaceKey(secondHost, path);
+        Assert.NotEqual(first, second);
+        Assert.NotEqual(first, ProjectConfiguration.SshCheckoutWorkspaceKey(firstHost, path + "-other"));
+        Assert.NotEqual(first, ProjectConfiguration.SshThreadWorkspaceKey(firstHost));
+        Assert.NotEqual(first, ProjectConfiguration.LocalCheckoutWorkspaceKey(_root));
+        using var db = new SqliteOrchestrationEngine(Path.Combine(_root, "ssh-checkout-defaults.db"));
+        db.WriteSettings([(first, "worktree"), (second, "local")]);
+        Assert.Equal("worktree", ProjectConfiguration.ResolveThreadWorkspace("local", "local", "local", "local", db.ReadSetting(first)));
+        Assert.Equal("local", ProjectConfiguration.ResolveThreadWorkspace("worktree", "worktree", "worktree", "worktree", db.ReadSetting(second)));
+    }
+
+    [Fact]
+    public async Task CheckoutOverridesAreSeparateForLinkedWorktreesOfTheSameRepository()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_root, "main")).FullName;
+        var linked = Path.Combine(_root, "linked");
+        await RunGitAsync(root, "init", "--quiet");
+        File.WriteAllText(Path.Combine(root, "tracked.txt"), "fixture");
+        await RunGitAsync(root, "add", "tracked.txt");
+        await RunGitAsync(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+        await RunGitAsync(root, "worktree", "add", "--quiet", "--detach", linked, "HEAD");
+        var nested = Directory.CreateDirectory(Path.Combine(linked, "nested")).FullName;
+        var git = new GitWorkspaceService();
+        var first = Assert.IsType<GitCheckoutIdentity>(await git.ReadCheckoutIdentityAsync(root));
+        var second = Assert.IsType<GitCheckoutIdentity>(await git.ReadCheckoutIdentityAsync(linked));
+        var child = Assert.IsType<GitCheckoutIdentity>(await git.ReadCheckoutIdentityAsync(nested));
+        Assert.Equal(first.Repository, second.Repository);
+        Assert.Equal(second.CheckoutRoot, child.CheckoutRoot);
+        Assert.NotEqual(first.CheckoutRoot, second.CheckoutRoot);
+        var firstKey = ProjectConfiguration.LocalCheckoutWorkspaceKey(first.CheckoutRoot);
+        var secondKey = ProjectConfiguration.LocalCheckoutWorkspaceKey(second.CheckoutRoot);
+        Assert.NotEqual(firstKey, secondKey);
+        Assert.Equal(secondKey, ProjectConfiguration.LocalCheckoutWorkspaceKey(child.CheckoutRoot + Path.DirectorySeparatorChar));
+        using var db = new SqliteOrchestrationEngine(Path.Combine(_root, "checkout-defaults.db"));
+        db.WriteSettings([(firstKey, "local"), (secondKey, "worktree")]);
+        Assert.Equal("local", ProjectConfiguration.ResolveThreadWorkspace("worktree", "worktree", "worktree", "worktree", db.ReadSetting(firstKey)));
+        Assert.Equal("worktree", ProjectConfiguration.ResolveThreadWorkspace("local", "local", "local", "local", db.ReadSetting(secondKey)));
+        db.WriteSetting(secondKey, "");
+        Assert.Equal("local", db.ReadSetting(firstKey));
+        Assert.Equal("local", ProjectConfiguration.ResolveThreadWorkspace("local", null, "worktree", checkoutOverride: db.ReadSetting(secondKey)));
+        await RunGitAsync(root, "worktree", "remove", linked);
+        Assert.Null(await git.ReadCheckoutIdentityAsync(linked));
+    }
+
+    [Fact]
+    public void SshWorkspaceStorageUsesExactHostIdentityNotDisplayName()
+    {
+        var alice = ProjectConfiguration.SshThreadWorkspaceKey("alice@station");
+        var bob = ProjectConfiguration.SshThreadWorkspaceKey("bob@station");
+        Assert.NotEqual(alice, bob);
+        Assert.NotEqual(alice, ProjectConfiguration.DeviceThreadWorkspaceKey);
+        Assert.NotEqual(bob, ProjectConfiguration.SettingKey("bob@station"));
+    }
+
     [Fact]
     public void LayoutApprovalAppliesOnlyToTheApprovedKindAndExactCommand()
     {

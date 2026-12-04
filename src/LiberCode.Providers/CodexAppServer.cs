@@ -10,6 +10,11 @@ namespace LiberCode.Providers;
 
 public sealed partial class CodexCliDriver
 {
+    internal static bool IsSupportedServiceTier(string? tier) => tier is "fast" or "priority" or "ultrafast" or "flex";
+
+    internal static string ServiceTierField(string? tier) =>
+        IsSupportedServiceTier(tier) ? ",\"serviceTier\":" + Quote(tier!) : "";
+
     public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
@@ -71,7 +76,7 @@ public sealed partial class CodexCliDriver
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
                 var input = BuildInput(request);
                 var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
-                    policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
+                    ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
                 await SendAsync(writer, Request(3, "turn/start", turn), setupToken);
                 result = await ReadReplyAsync(output, writer, 3, setupToken, earlyFrames);
                 turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");

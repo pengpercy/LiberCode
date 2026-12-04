@@ -15,15 +15,23 @@ public sealed partial class DraftRepositoryChoice(string path, string name, bool
 public sealed partial class WorktreeDraftOptions : ObservableObject
 {
     private readonly ProjectOption _project;
-    private bool _defaultWorktree;
+    private string? _projectFileWorkspace;
+    private string? _repositoryRoot;
+    private bool _resolvedRepositoryRoot;
+    private readonly Func<string?, string?> _checkoutWorkspace;
+    private readonly Func<string?> _deviceWorkspace;
+    private readonly Func<string?> _environmentWorkspace;
     private bool _repositoriesEdited;
     private int _loadRevision;
 
-    public WorktreeDraftOptions(ProjectOption project)
+    public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace, Func<string?> environmentWorkspace,
+        Func<string?, string?> checkoutWorkspace)
     {
         _project = project;
+        _deviceWorkspace = deviceWorkspace;
+        _environmentWorkspace = environmentWorkspace;
+        _checkoutWorkspace = checkoutWorkspace;
         WorkspaceMode = WorkspaceModes[0];
-        _defaultWorktree = project.Configuration.Workspace == "worktree";
     }
 
     public IReadOnlyList<ProjectSettingChoice> WorkspaceModes { get; } =
@@ -37,7 +45,11 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string _baseBranch = "";
 
-    public bool UsesWorktree => WorkspaceMode?.Value is { } mode ? mode == "worktree" : _defaultWorktree;
+    public bool UsesWorktree => (WorkspaceMode?.Value ?? ProjectConfiguration.ResolveThreadWorkspace(_project.Configuration.Workspace,
+            _projectFileWorkspace, _deviceWorkspace(), _environmentWorkspace(),
+            _checkoutWorkspace(_resolvedRepositoryRoot ? _repositoryRoot : _project.CheckoutIdentity?.CheckoutRoot))) == "worktree";
+
+    internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
     internal string? BaseBranchOverride => UsesWorktree && BaseBranch.Trim() is { Length: > 0 } branch ? branch : null;
     internal IReadOnlySet<string>? SelectedRepositories => UsesWorktree && _repositoriesEdited
@@ -62,8 +74,10 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
                 return (file, folders, repo);
             }, timeout.Token);
             if (revision != _loadRevision || token.IsCancellationRequested) return;
-            _defaultWorktree = (settings.Workspace ?? file.File?.DefaultThreadEnvMode) == "worktree";
-            OnPropertyChanged(nameof(UsesWorktree));
+            _projectFileWorkspace = file.File?.DefaultThreadEnvMode;
+            _repositoryRoot = repositoryRoot;
+            _resolvedRepositoryRoot = true;
+            RefreshWorkspaceDefault();
             var eligible = folders.Where(folder => folder is { IsRepository: true, Exists: true, Source: "tracked" or "detected" } &&
                 (repositoryRoot is null || !machine.SamePath(folder.Path, repositoryRoot))).ToArray();
             var configured = settings.WorktreeExcludedRepositories;
@@ -102,9 +116,17 @@ public sealed partial class MainWindowViewModel
     private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project)
     {
         if (project?.Location is not { Length: > 0 }) return null;
-        var options = new WorktreeDraftOptions(project);
+        var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace,
+            () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
+            root => Settings.CheckoutThreadWorkspace(root, project.Configuration.RemoteHost));
         _ = options.LoadAsync(_hostLifetime.Token);
         return options;
+    }
+
+    private void RefreshWorkspaceDefaultChoices()
+    {
+        foreach (var options in _projectDraftWorktrees.Values) options.RefreshWorkspaceDefault();
+        NewThreadWorktreeOptions?.RefreshWorkspaceDefault();
     }
 
     private void ShowComposerWorktreeOptions(ProjectOption? project)

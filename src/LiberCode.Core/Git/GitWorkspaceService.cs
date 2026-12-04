@@ -7,7 +7,7 @@ public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyL
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
-public sealed record GitCheckoutIdentity(string Repository, string RelativePath);
+public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -32,14 +32,19 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             identity = _machine.IsAbsolute(common.Trim()) ? common.Trim() : root;
             if (_machine.IsRemote) identity = $"{_machine.Host}:{identity}";
         }
-        return new(identity, lines[1].TrimEnd('\r', '/'));
+        return new(identity, lines[1].TrimEnd('\r', '/'), root);
     }
 
     public async Task<string?> GetRepositoryRootAsync(string workingDirectory, CancellationToken ct = default)
     {
         var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
-        return code == 0 ? output.TrimEnd('\r', '\n') : null;
+        var root = output.TrimEnd('\r', '\n');
+        return code == 0 && _machine.IsAbsolute(root) ? root : null;
     }
+
+    public async Task<bool> IsCheckoutRootAsync(string directory, string expectedRoot, CancellationToken ct = default) =>
+        _machine.IsAbsolute(directory) && _machine.IsAbsolute(expectedRoot) &&
+        _machine.PathComparer.Equals(expectedRoot, await GetRepositoryRootAsync(directory, ct));
 
     public async Task<string?> GetRepositoryPrefixAsync(string workingDirectory, CancellationToken ct = default)
     {

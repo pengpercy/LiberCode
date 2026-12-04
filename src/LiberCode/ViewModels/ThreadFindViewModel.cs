@@ -84,10 +84,12 @@ public sealed partial class MainWindowViewModel
         var turns = stored.Take(_historyStart).Select(turn => (turn.TurnId,
                 User: turn.Execution?.IsAgentWake == true ? "" : UiText.T(turn.UserMessage),
                 Assistant: DemoConversation.TranslateMarkdown(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown),
-                Progress: turn.WorkLog?.ProgressMessages ?? [], IsLive: false, turn.ReferencedFiles))
+                Progress: turn.WorkLog?.ProgressMessages ?? [], IsLive: false, turn.ReferencedFiles,
+                Attachments: turn.Execution?.IsAgentWake == true ? [] : turn.Attachments ?? []))
             .Concat(ActiveTurns.Select(turn => (turn.Record.TurnId, User: turn.IsAgentWake ? "" : turn.UserMessage,
                 Assistant: turn.IsLive ? turn.StreamingText : turn.AssistantMessage,
-                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages, turn.IsLive, turn.Record.ReferencedFiles))).ToArray();
+                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages, turn.IsLive, turn.Record.ReferencedFiles,
+                Attachments: turn.IsAgentWake ? [] : turn.SentAttachmentRecords))).ToArray();
         if (preserveSelection && startTurn is null) startTurn = previous?.TurnId;
         startTurn ??= turns.ElementAtOrDefault(viewport).TurnId;
         var source = new CancellationTokenSource();
@@ -110,6 +112,8 @@ public sealed partial class MainWindowViewModel
                         foreach (var turn in turns)
                         {
                             token.ThrowIfCancellationRequested();
+                            // Cards appear above prompt text in the user bubble.
+                            matches.AddRange(ThreadFind.AttachmentHits(turn.TurnId, turn.Attachments, query));
                             Append(turn.TurnId, true, [turn.User]);
                             for (var progress = 0; progress < turn.Progress.Count; progress++)
                                 Append(turn.TurnId, false,
@@ -140,7 +144,8 @@ public sealed partial class MainWindowViewModel
                     _threadFindHits = hits;
                     var index = previous is null ? -1 : Array.IndexOf(hits, previous);
                     if (index < 0)
-                        index = Array.FindIndex(hits, hit => hit.TurnId == startTurn && (startUser is null || hit.IsUser == startUser));
+                        index = Array.FindIndex(hits, hit => hit.TurnId == startTurn &&
+                            (startUser is null || (hit.IsUser == startUser && hit.AttachmentIndex is null)));
                     if (index < 0)
                     {
                         // If the visible turn doesn't match, start at the first later turn and then wrap.
@@ -181,7 +186,8 @@ public sealed partial class MainWindowViewModel
         FindRevealedWorkTurn = null;
         if (_markedFindTurn is not null)
         {
-            _markedFindTurn.IsUserSearchMatch = active.IsUser;
+            _markedFindTurn.IsUserSearchMatch = active.IsUser && active.AttachmentIndex is null;
+            _markedFindTurn.MarkAttachmentFindHit(active.AttachmentIndex);
             _markedFindTurn.IsAssistantSearchMatch = !active.IsUser && active.ProgressIndex is null;
             if (active.ProgressIndex is not null && !_markedFindTurn.ShowWorkDetails)
             {
@@ -207,6 +213,7 @@ public sealed partial class MainWindowViewModel
     {
         if (_markedFindTurn is null) return;
         _markedFindTurn.IsUserSearchMatch = _markedFindTurn.IsAssistantSearchMatch = false;
+        _markedFindTurn.MarkAttachmentFindHit(null);
         _markedFindTurn = null;
     }
 

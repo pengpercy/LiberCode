@@ -11,6 +11,184 @@ public sealed class ComposerDraftTests : IDisposable
     private SqliteOrchestrationEngine Open() => new(Path.Combine(_directory.FullName, "workspace.db"));
 
     [Fact]
+    public async Task BackgroundAttachmentAppendsToTheOriginalConversationWithoutReplacingItsDraft()
+    {
+        using var engine = Open();
+        var original = AddConversation(engine, "first");
+        var other = AddConversation(engine, "second");
+        var turn = engine.AppendTurn(original, "prior question", "prior answer", engine.GetThread(original)!.Selection);
+        engine.WriteComposerDraft(original, "Edited while file was copying", turn.TurnId);
+        engine.WriteComposerDraft(other, "Leave untouched");
+
+        byte[] bytes = [4, 7, 9];
+        var file = new ComposerQueueAttachment(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+            "original.txt", "application/octet-stream", bytes.Length);
+        using var buffer = new MemoryStream(bytes, writable: false);
+        await engine.QueuedFiles.SaveAsync(file, buffer, CancellationToken.None);
+        Assert.True(engine.TryAppendComposerDraftAttachment(original, file));
+        Assert.False(engine.TryAppendComposerDraftAttachment(original, file));
+        var separateName = file with { Name = "same-bytes-different-name.txt" };
+        Assert.True(engine.TryAppendComposerDraftAttachment(original, separateName));
+        Assert.False(engine.TryAppendComposerDraftAttachment("discarded-conversation", file));
+
+        using var reopened = Open();
+        var draft = reopened.ReadFullComposerDraftState(original)!.Value;
+        Assert.Equal("Edited while file was copying", draft.Body);
+        Assert.Equal(turn.TurnId, draft.ReplyTurnId);
+        Assert.Equal([file, separateName], draft.Attachments);
+        Assert.Equal("Leave untouched", reopened.ReadComposerDraft(other));
+        Assert.Empty(reopened.ReadFullComposerDraftState(other)!.Value.Attachments);
+        Assert.Empty(reopened.ReadComposerQueue());
+        Assert.Contains(file.Hash, reopened.ReadReferencedComposerFiles());
+        reopened.DeleteThread(original);
+        Assert.DoesNotContain(file.Hash, reopened.ReadReferencedComposerFiles());
+        Assert.False(reopened.TryAppendComposerDraftAttachment(original, file));
+    }
+
+    [Fact]
+    public void BackgroundAttachmentCanStartAnAttachmentOnlyDraft()
+    {
+        using var engine = Open();
+        var original = AddConversation(engine, "first");
+        var attachment = new ComposerQueueAttachment(new string('A', 64), "photo.png", "image/png", 12);
+        Assert.True(engine.TryAppendComposerDraftAttachment(original, attachment));
+        using var reopened = Open();
+        var draft = reopened.ReadFullComposerDraftState(original)!.Value;
+        Assert.Equal("", draft.Body);
+        Assert.Null(draft.ReplyTurnId);
+        Assert.Equal(attachment, Assert.Single(draft.Attachments));
+        Assert.Empty(reopened.GetThread(original)!.Turns);
+        Assert.Empty(reopened.ReadComposerQueue());
+    }
+
+    [Fact]
+    public void ProjectComposerDraftsAreIsolatedFromTheNewThreadFlyoutAndConversationDrafts()
+    {
+        const string body = "  主输入框 📝\nSecond line  ";
+        string existing;
+        using (var engine = Open())
+        {
+            engine.WriteSetting("project.location:first", _directory.FullName);
+            engine.WriteSetting("project.location:second", _directory.FullName);
+            existing = AddConversation(engine, "first");
+            engine.WriteProjectComposerDraft("first", body, previousRevision: null);
+            engine.WriteProjectComposerDraft("second", "Other project", previousRevision: null);
+            engine.WriteNewThreadDraft("first", "Flyout", previousRevision: null);
+            engine.WriteComposerDraft(existing, "Existing conversation");
+        }
+        using var reopened = Open();
+        Assert.Equal(body, reopened.ReadProjectComposerDraft("first")?.Body);
+        Assert.Equal("Other project", reopened.ReadProjectComposerDraft("second")?.Body);
+        Assert.Equal("Flyout", reopened.ReadNewThreadDraft("first")?.Body);
+        Assert.Equal("Existing conversation", reopened.ReadComposerDraft(existing));
+        Assert.Single(reopened.ListThreads());
+        Assert.Empty(reopened.GetThread(existing)!.Turns);
+        Assert.Empty(reopened.SearchThreads("Second line"));
+        Assert.Empty(reopened.ReadComposerQueue());
+    }
+
+    [Fact]
+    public void SubmittingProjectTextConsumesOnlyItsExactSavedRevision()
+    {
+        using var engine = Open();
+        using var other = Open();
+        engine.WriteSetting("project.location:first", _directory.FullName);
+        var first = engine.WriteProjectComposerDraft("first", "  Same body  ", previousRevision: null)!;
+        var newer = other.WriteProjectComposerDraft("first", "  Same body  ", first)!;
+        Assert.False(engine.ConsumeProjectComposerDraft("first", "  Same body  ", first));
+        Assert.False(engine.ConsumeProjectComposerDraft("first", "Same body", newer));
+        Assert.Equal(newer, engine.ReadProjectComposerDraft("first")?.Revision);
+        Assert.True(engine.ConsumeProjectComposerDraft("first", "  Same body  ", newer));
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+    }
+
+    [Fact]
+    public void MovingOrDeletingProjectDraftsCannotRecreateDeletedProjectsOrClearNewerText()
+    {
+        using var engine = Open();
+        using var other = Open();
+        engine.WriteSetting("project.location:first", _directory.FullName);
+        var old = engine.WriteProjectComposerDraft("first", "previous", previousRevision: null);
+        var newer = other.WriteProjectComposerDraft("first", "newer", old);
+        engine.WriteProjectComposerDraft("first", "", old);
+        Assert.Equal("newer", engine.ReadProjectComposerDraft("first")?.Body);
+        engine.WriteProjectComposerDraft("first", "", newer);
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+        engine.WriteProjectComposerDraft("first", "will be removed", previousRevision: null);
+        engine.DeleteProject("first");
+        Assert.Null(other.WriteProjectComposerDraft("first", "late edit", newer));
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+    }
+
+    [Fact]
+    public void NewThreadDraftsPersistByProjectWithoutCreatingASession()
+    {
+        const string first = "  中文 📝\nsecond line\t  ";
+        using (var engine = Open())
+        {
+            engine.WriteSetting("project.location:alpha", _directory.FullName);
+            engine.WriteSetting("project.location:beta", _directory.FullName);
+            Assert.NotNull(engine.WriteNewThreadDraft("alpha", first, previousRevision: null));
+            Assert.NotNull(engine.WriteNewThreadDraft("beta", "Other project", previousRevision: null));
+        }
+        using var reopened = Open();
+        Assert.Equal(first, reopened.ReadNewThreadDraft("alpha")?.Body);
+        Assert.Equal("Other project", reopened.ReadNewThreadDraft("beta")?.Body);
+        Assert.Empty(reopened.ListThreads());
+        Assert.Empty(reopened.SearchThreads("second"));
+    }
+
+    [Fact]
+    public void CreatingAThreadTransfersTheExactNewThreadDraftWithoutSendingIt()
+    {
+        using var engine = Open();
+        var id = AddConversation(engine, "alpha");
+        const string body = "  new input\n";
+        var revision = engine.WriteNewThreadDraft("alpha", body, previousRevision: null);
+        Assert.True(engine.TransferNewThreadDraft("alpha", id, body, revision));
+        Assert.Null(engine.ReadNewThreadDraft("alpha"));
+        Assert.Equal(body, engine.ReadComposerDraft(id));
+        Assert.Empty(engine.GetThread(id)!.Turns);
+        Assert.Empty(engine.ReadComposerQueue());
+    }
+
+    [Fact]
+    public void TransferAndClearDoNotConsumeAnotherWritersNewerDraft()
+    {
+        using var engine = Open();
+        using var other = Open();
+        var id = AddConversation(engine, "alpha");
+        var firstRevision = engine.WriteNewThreadDraft("alpha", "same body", previousRevision: null);
+        var secondRevision = other.WriteNewThreadDraft("alpha", "same body", firstRevision);
+        Assert.NotEqual(firstRevision, secondRevision);
+        Assert.True(engine.TransferNewThreadDraft("alpha", id, "same body", firstRevision));
+        Assert.Equal(secondRevision, engine.ReadNewThreadDraft("alpha")?.Revision);
+        engine.WriteNewThreadDraft("alpha", "", firstRevision);
+        Assert.Equal(secondRevision, engine.ReadNewThreadDraft("alpha")?.Revision);
+        engine.WriteNewThreadDraft("alpha", "", secondRevision);
+        Assert.Null(engine.ReadNewThreadDraft("alpha"));
+    }
+
+    [Fact]
+    public void TransferRejectsDifferentProjectsOrExistingThreadDraftsAndDeletionRejectsLateSaves()
+    {
+        using var engine = Open();
+        using var other = Open();
+        var local = AddConversation(engine, "alpha");
+        var unrelated = AddConversation(engine, "beta");
+        engine.WriteComposerDraft(local, "already in this conversation");
+        var revision = engine.WriteNewThreadDraft("alpha", "unsent new conversation", previousRevision: null);
+        Assert.False(engine.TransferNewThreadDraft("alpha", unrelated, "unsent new conversation", revision));
+        Assert.False(engine.TransferNewThreadDraft("alpha", local, "unsent new conversation", revision));
+        Assert.Equal(revision, engine.ReadNewThreadDraft("alpha")?.Revision);
+        Assert.Equal("already in this conversation", engine.ReadComposerDraft(local));
+        Assert.Null(engine.ReadComposerDraft(unrelated));
+        engine.DeleteProject("alpha");
+        Assert.Null(other.WriteNewThreadDraft("alpha", "late callback", revision));
+        Assert.Null(engine.ReadNewThreadDraft("alpha"));
+    }
+
+    [Fact]
     public void ReopensIndependentDraftsWithoutPublishingThemToHistoryOrSearch()
     {
         string first;

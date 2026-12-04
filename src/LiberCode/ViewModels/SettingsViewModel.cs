@@ -198,15 +198,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string SendWithModifier = "⌘Enter";
     private const string SendMultilineWithModifier = "多行时使用修饰键 + Enter";
 
-    private readonly Dictionary<string, IReadOnlyList<SettingsGroup>> _scopes;
+    private readonly IReadOnlyList<SettingsGroup> _deviceGroups;
     private readonly List<SettingsProvider> _allProviders;
     private readonly List<string> _pageHistory = [];
     private int _pageHistoryIndex = -1;
     private string? _pageBeforeSearch;
 
-    public string[] Scopes { get; } = ["Device", "Environment", "Project", "Checkout"];
     public ObservableCollection<SettingsGroup> VisibleGroups { get; } = [];
-    internal IReadOnlyList<SettingsPage> CurrentPages => _scopes[Scope].SelectMany(group => group.Pages).ToArray();
+    internal IReadOnlyList<SettingsPage> CurrentPages => ScopedGroups.SelectMany(group => group.Pages).ToArray();
     public event Action<SettingsPage>? NavigateRequested;
     public event Action? LanguageChanged;
     public event Action<IReadOnlyList<ProviderInstanceInfo>>? ProvidersChanged;
@@ -293,9 +292,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private SettingsPage? _selectedPage;
 
-    [ObservableProperty]
-    private string _scope = "Device";
-
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSearch))]
     private string _search = "";
 
@@ -348,45 +344,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     private SettingsPage? _resetPage;
 
-    public string ScopeLabel => UiText.T(Scope switch
-    {
-        "Environment" => "环境",
-        "Project" => "项目",
-        "Checkout" => "工作树",
-        _ => "此设备"
-    });
-
-    public bool IsDeviceScope => Scope == "Device";
-    public bool IsEnvironmentScope => Scope == "Environment";
-    public bool IsProjectScope => Scope == "Project";
-    public bool IsCheckoutScope => Scope == "Checkout";
-
-    public bool IsCheckoutScopePage => SelectedPage?.UsesCheckoutScope == true;
-    public double ScopeMenuWidth => IsCheckoutScopePage ? 270 : 300;
-    // The checkout pages title their overlay 检出范围, the project scoped ones 设置范围.
-    public string ScopeMenuTitle => UiText.T(IsCheckoutScopePage ? "检出范围" : "设置范围");
-    public bool ShowScopeSecondary => !IsCheckoutScopePage;
-    public string ScopePrimaryLabel => IsCheckoutScopePage
-        ? UiText.T("所有检出")
-        : Scope == "Project" ? UiText.T("station 上的 LiberCode") : UiText.T("所有项目");
-    public string ScopeSecondaryLabel => Scope == "Environment" ? "station" : UiText.T("所有环境");
-    public string ScopePrimaryIcon => IsCheckoutScopePage ? "SettingsFilesIcon" : "FolderIcon";
-    public string ScopeSecondaryIcon => "MonitorIcon";
-
-    // Scope overlays follow the design: three project/environment entries, or two checkout entries.
-    public IReadOnlyList<SettingsMenuOption> ScopeMenuItems => IsCheckoutScopePage
-        ?
-        [
-            new(UiText.T("所有检出"), "Device", "SettingsFilesIcon", Scope != "Checkout"),
-            new("ui/provider-picker", "Checkout", "BranchIcon", Scope == "Checkout")
-        ]
-        :
-        [
-            new(UiText.T("所有项目和环境"), "Device", "GlobeIcon", Scope == "Device"),
-            new(UiText.T("station 上的 LiberCode"), "Project", "FolderIcon", Scope == "Project"),
-            new("station", "Environment", "MonitorIcon", Scope == "Environment")
-        ];
-
     public SettingsViewModel(IReadOnlyList<ProviderInstanceInfo> providers, IReadOnlyList<ProviderInstanceInfo> catalogProviders,
         ProviderSetup providerSetup, ProviderSecrets providerSecrets, IReadOnlyList<ProjectOption> projects)
     {
@@ -395,21 +352,18 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _providerSecrets = providerSecrets;
         _allProviders = providers.Select(provider => new SettingsProvider(provider)).ToList();
         CatalogProviders = catalogProviders.Select(provider => new SettingsProvider(provider)).ToArray();
+        _deviceGroups = BuildGroups();
         InitializeProviderDevices([]);
-        var groups = BuildGroups();
-        _scopes = Scopes.ToDictionary(scope => scope, scope => scope == "Device" ? groups : CopyGroups(groups));
-        // Device-only sections are shared across scope views. A project override must
-        // never create a second Language or Theme preference.
-
-        foreach (var page in _scopes.Values.SelectMany(scope => scope).SelectMany(group => group.Pages).Distinct())
+        foreach (var page in _deviceGroups.SelectMany(group => group.Pages))
             page.ObserveRows();
+        InitializeThreadWorkspaceScope();
         var language = FindDeviceRow("General", "语言");
         language.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName != nameof(SettingRowViewModel.Value))
                 return;
             UiText.SetLanguage(language.Value);
-            OnPropertyChanged(nameof(ScopeLabel));
+            RefreshScopeMenu();
             SelectedPage?.RefreshLanguage();
             RefreshPages(SelectedPage?.Name, refreshDetail: true);
             LanguageChanged?.Invoke();
@@ -439,49 +393,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OpenPage("General");
     }
 
-    private SettingRowViewModel FindDeviceRow(string page, string row) => _scopes["Device"].SelectMany(group => group.Pages)
+    private SettingRowViewModel FindDeviceRow(string page, string row) => _deviceGroups.SelectMany(group => group.Pages)
         .First(item => item.Name == page).Cards.SelectMany(card => card.Rows).First(item => item.Name == row);
-
-    private static IReadOnlyList<SettingsGroup> CopyGroups(IReadOnlyList<SettingsGroup> groups) => groups.Select(group =>
-        group with
-        {
-            Pages = group.Pages.Select(page => !page.SupportsScope ? page : new SettingsPage(page.Name, page.Label,
-                page.Cards.Select(card => card with { Rows = card.Rows.Select(row => row.Copy()).ToArray() }).ToArray())).ToArray()
-        }).ToArray();
 
     partial void OnSelectedPageChanged(SettingsPage? oldValue, SettingsPage? newValue)
     {
         if (oldValue is not null)
+        {
+            if (!ReferenceEquals(oldValue, newValue)) CancelCheckoutEdit();
             oldValue.IsSelected = false;
+        }
         if (newValue is not null)
             newValue.IsSelected = true;
         RefreshScopeMenu();
         if (newValue?.Name == UsagePage)
             _ = RefreshLocalUsageAsync();
-    }
-
-    private void RefreshScopeMenu()
-    {
-        OnPropertyChanged(nameof(IsCheckoutScopePage));
-        OnPropertyChanged(nameof(ScopeMenuWidth));
-        OnPropertyChanged(nameof(ScopeMenuTitle));
-        OnPropertyChanged(nameof(ShowScopeSecondary));
-        OnPropertyChanged(nameof(ScopePrimaryLabel));
-        OnPropertyChanged(nameof(ScopeSecondaryLabel));
-        OnPropertyChanged(nameof(ScopePrimaryIcon));
-        OnPropertyChanged(nameof(ScopeSecondaryIcon));
-        OnPropertyChanged(nameof(ScopeMenuItems));
-    }
-
-    partial void OnScopeChanged(string value)
-    {
-        OnPropertyChanged(nameof(ScopeLabel));
-        OnPropertyChanged(nameof(IsDeviceScope));
-        OnPropertyChanged(nameof(IsEnvironmentScope));
-        OnPropertyChanged(nameof(IsProjectScope));
-        OnPropertyChanged(nameof(IsCheckoutScope));
-        RefreshScopeMenu();
-        RefreshPages(SelectedPage?.Name, refreshDetail: true);
     }
 
     partial void OnSearchChanged(string? oldValue, string newValue)
@@ -579,9 +505,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         NavigateRequested?.Invoke(page);
     }
 
-    [RelayCommand]
-    private void SelectScope(string scope) => Scope = scope;
-
     public void RestoreDefaults(SettingsPage page)
     {
         // Each anchor resets its own section in the current scope.
@@ -602,6 +525,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private void CloseOverlays()
     {
+        CancelCheckoutEdit();
         DisconnectProviderAccountCancelCommand.Execute(null);
         ContinueAddEnvironmentCancelCommand.Execute(null);
         InstallCursorSdkCancelCommand.Execute(null);
@@ -651,7 +575,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 row.Help.Contains(term, StringComparison.OrdinalIgnoreCase));
 
         VisibleGroups.Clear();
-        foreach (var group in _scopes[Scope])
+        foreach (var group in ScopedGroups)
         {
             var pages = group.Pages.Where(page => !searching || PageMatches(page, term) ||
                 page.Cards.SelectMany(card => card.Rows).Any(row => row.IsSearchMatch) ||
@@ -743,6 +667,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 [
                     new("会话生命周期",
                     [
+                        new(WorkspaceDefaultRow, "用于新会话；会话手动选择和项目配置优先。", UseWorkspaceDefault, UseWorkspaceDefault, UseLocalWorkspace, UseWorktreeWorkspace),
                         new("自动命名", "用首条用户消息生成会话名称。", true),
                         new("自动收尾", "归档长时间未活动的会话。", false),
                         new("空闲压缩", "空闲时压缩对话上下文。", false),

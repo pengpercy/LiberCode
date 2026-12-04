@@ -162,7 +162,8 @@ public partial class MessagesTimeline : UserControl
 
         void Navigate(int turnIndex) => JumpToIndex(turnIndex,
             hit.IsUser ? "SearchUserMessage" : workspace.ActiveTurns[turnIndex].IsLive ? "StreamingAssistantMessage" : "SearchAssistantMessage",
-            occurrence: hit.Occurrence, progressIndex: hit.ProgressIndex);
+            occurrence: hit.AttachmentIndex is null ? hit.Occurrence : null,
+            progressIndex: hit.ProgressIndex, attachmentIndex: hit.AttachmentIndex);
     }
 
     internal bool IsFindFocused => ThreadFindField.IsFocused;
@@ -503,7 +504,7 @@ public partial class MessagesTimeline : UserControl
     }
 
     private void JumpToIndex(int index, string? targetName = null, bool toEnd = false, int? occurrence = null,
-        double offset = 24, int? progressIndex = null, bool animate = true)
+        double offset = 24, int? progressIndex = null, bool animate = true, int? attachmentIndex = null)
     {
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
@@ -532,7 +533,10 @@ public partial class MessagesTimeline : UserControl
         {
             unfolding = false;
             var row = TurnList.ContainerFromIndex(index);
-            var target = progressIndex is { } note
+            var target = attachmentIndex is { } card && card < workspace.ActiveTurns[index].MessageAttachments.Count
+                ? row?.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+                    button.Classes.Contains("sentAttachment") && ReferenceEquals(button.DataContext, workspace.ActiveTurns[index].MessageAttachments[card]))
+                : progressIndex is { } note
                 ? row?.GetVisualDescendants().OfType<MarkdownBody>()
                     .FirstOrDefault(body => body.DataContext is TurnProgressViewModel progress && progress.Index == note)
                 : targetName is null ? row : row?.GetVisualDescendants().OfType<Control>()

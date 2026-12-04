@@ -7,6 +7,28 @@ namespace LiberCode.Core.Tests;
 public sealed class SidebarSearchTests
 {
     [Fact]
+    public void SentAttachmentSearchMatchesOneResultPerCardUsingOnlyItsName()
+    {
+        MessageAttachment[] cards =
+        [
+            new("需求+v2 需求+v2.png", "image/png", "/cache-a/hidden-path"),
+            new("other.bin", "application/hidden-mime", "/private/需求+v2.txt"),
+            new("需求+V2 需求+V2.png", "image/png", "/cache-b/missing")
+        ];
+        var hits = ThreadFind.AttachmentHits("turn-1", cards, "需求+v2").ToArray();
+        Assert.Equal([0, 2], hits.Select(hit => hit.AttachmentIndex));
+        Assert.All(hits, hit =>
+        {
+            Assert.Equal("turn-1", hit.TurnId);
+            Assert.True(hit.IsUser);
+            Assert.Null(hit.ProgressIndex);
+        });
+        Assert.Empty(ThreadFind.AttachmentHits("turn-1", cards, "hidden-path"));
+        Assert.Empty(ThreadFind.AttachmentHits("turn-1", cards, "hidden-mime"));
+        Assert.Empty(ThreadFind.AttachmentHits("turn-1", cards, ""));
+    }
+
+    [Fact]
     public void FileReferenceSearchUsesTheRenderedNameAndLineInsteadOfMarkupOrDestination()
     {
         var files = new[] {

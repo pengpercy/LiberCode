@@ -33,6 +33,25 @@ public sealed record ProjectConfiguration
     public Dictionary<string, string> LayoutApprovals { get; init; } = new(StringComparer.Ordinal);
 
     public const string GlobalActionsKey = "project.actions";
+    public const string DeviceThreadWorkspaceKey = "threads.default-workspace";
+
+    public static string SshThreadWorkspaceKey(string host) => $"{DeviceThreadWorkspaceKey}:ssh:{host}";
+
+    public static string LocalCheckoutWorkspaceKey(string root)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        return $"{DeviceThreadWorkspaceKey}:checkout:{CommandFingerprint(OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path)}";
+    }
+
+    public static string SshCheckoutWorkspaceKey(string host, string root) =>
+        $"{DeviceThreadWorkspaceKey}:ssh-checkout:{CommandFingerprint(host + "\0" + root)}";
+
+    public static string? ValidWorkspaceMode(string? mode) => mode is "local" or "worktree" ? mode : null;
+
+    public static string ResolveThreadWorkspace(string? projectOverride, string? projectFile, string? deviceDefault,
+        string? environmentDefault = null, string? checkoutOverride = null) =>
+        ValidWorkspaceMode(checkoutOverride) ?? ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(environmentDefault)
+        ?? ValidWorkspaceMode(deviceDefault) ?? "local";
 
     public static string SettingKey(string projectId) => $"project.settings:{projectId}";
 

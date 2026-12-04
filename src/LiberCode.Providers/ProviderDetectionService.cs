@@ -99,11 +99,15 @@ public sealed partial class ProviderSetup
                 var id = Text(item, "model", "id");
                 if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) continue;
                 var efforts = StringArray(Field(item, "supportedReasoningEfforts"), value => Text(value, "reasoningEffort"));
-                var fast = Field(item, "additionalSpeedTiers") is { ValueKind: JsonValueKind.Array } tiers && tiers.GetArrayLength() > 0;
+                var tiers = StringArray(Field(item, "serviceTiers"), value => Text(value, "id"));
+                if (tiers.Length == 0)
+                    tiers = StringArray(Field(item, "additionalSpeedTiers"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
+                tiers = tiers.Where(CodexCliDriver.IsSupportedServiceTier).Distinct(StringComparer.Ordinal).ToArray();
                 var modalities = StringArray(Field(item, "inputModalities"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
                 inventory.Add(Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
                 {
-                    EffortLevels = efforts, DefaultEffort = Text(item, "defaultReasoningEffort"), SupportsFastMode = fast,
+                    EffortLevels = efforts, DefaultEffort = Text(item, "defaultReasoningEffort"),
+                    SupportsFastMode = tiers.Any(tier => tier is "fast" or "priority"), ServiceTiers = tiers,
                     SupportsImageInput = modalities.Length > 0 ? modalities.Contains("image", StringComparer.OrdinalIgnoreCase) : null
                 });
             }
@@ -255,6 +259,20 @@ public sealed partial class ProviderSetup
 
     private static async Task<IReadOnlyList<ModelDescriptor>> ReadClaudeModelsAsync(ProviderLaunch launch, CancellationToken ct)
     {
+        Version? version = null;
+        using (var versionCheck = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            versionCheck.CancelAfter(TimeSpan.FromSeconds(3));
+            try
+            {
+                var result = await RunAsync(launch, ["--version"], versionCheck.Token);
+                var match = Regex.Match(result.Output, @"^\s*(\d+\.\d+\.\d+)(?:\s|$)");
+                if (result.ExitCode == 0 && match.Success)
+                    Version.TryParse(match.Groups[1].Value, out version);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        }
+
         // Initialize Claude's control stream, with no prompt and no project MCP servers.
         string[] args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--setting-sources", "user", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}"];
@@ -269,14 +287,11 @@ public sealed partial class ProviderSetup
             {
                 var response = Field(Json(line), "response");
                 if (Text(response, "request_id") != "models") continue;
-                var catalog = Models(Field(Field(response, "response"), "models"), ProviderDriverKind.Claude,
-                    item => Text(item, "value"), "displayName");
-                if (catalog.Count > 0) return catalog;
-                break;
+                return CreateClaudeCatalog(Field(Field(response, "response"), "models"), version);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-        return [Model(ProviderDriverKind.Claude, "default", "Claude default")];
+        return CreateClaudeCatalog(default, version);
     }
 
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password, CancellationToken ct)
