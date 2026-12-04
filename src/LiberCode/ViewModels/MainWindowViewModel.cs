@@ -224,6 +224,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         };
         if (PersistentEngine is { } sqlite)
         {
+            Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
+                preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages
                 .Where(page => page.Name is "General" or "Appearance")
                 .SelectMany(page => page.Cards.SelectMany(card => card.Rows))

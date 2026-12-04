@@ -77,9 +77,11 @@ public partial class Composer : UserControl
                 }
             }
         }
-        var sendModifiers = workspace.Settings.SendShortcut == "Enter" ? KeyModifiers.None
-            : OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (args.Key == Key.Enter && args.KeyModifiers == sendModifiers &&
+        if (args.Key != Key.Enter) return;
+        var sendModifiers = workspace.Settings.RequiresComposerSendModifier(MessageInput.Text)
+            ? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)
+            : KeyModifiers.None;
+        if (args.KeyModifiers == sendModifiers &&
             (!string.IsNullOrWhiteSpace(workspace.ComposerText) || workspace.Attachments.Count > 0))
         {
             workspace.SendPromptCommand.Execute(null);

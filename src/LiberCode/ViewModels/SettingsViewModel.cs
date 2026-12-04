@@ -3,6 +3,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -176,6 +177,14 @@ public sealed partial class SettingRowViewModel : ViewModelBase
 
 public sealed partial class SettingsViewModel : ViewModelBase
 {
+    private const string ChatPage = "Chat";
+    private const string SendSetting = "发送消息";
+    private const string FollowUpSetting = "跟进消息";
+    private const string EffortSetting = "显示推理强度";
+    private const string DetailsSetting = "工具调用详情";
+    private const string SendWithModifier = "⌘Enter";
+    private const string SendMultilineWithModifier = "多行时使用修饰键 + Enter";
+
     private readonly Dictionary<string, IReadOnlyList<SettingsGroup>> _scopes;
     private readonly List<SettingsProvider> _allProviders;
     private readonly List<string> _pageHistory = [];
@@ -224,10 +233,46 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return false;
         }
     }
-    public string SendShortcut => FindDeviceRow("Chat", "发送消息").Value;
-    public string FollowUpBehavior => FindDeviceRow("Chat", "后续消息处理").Value;
-    public bool ShowEffort => FindDeviceRow("Chat", "显示推理强度").IsEnabled;
-    public bool ExpandToolDetails => FindDeviceRow("Chat", "工具调用详情").Value == "展开";
+    internal ComposerPreferences ReadComposerPreferences() => new(
+        FindDeviceRow(ChatPage, SendSetting).Value switch
+        {
+            SendWithModifier => ComposerSendShortcut.ModifierAlways,
+            SendMultilineWithModifier => ComposerSendShortcut.ModifierForMultiline,
+            _ => ComposerSendShortcut.Enter
+        },
+        FindDeviceRow(ChatPage, FollowUpSetting).Value == "中途引导" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
+        ShowEffort,
+        ExpandToolDetails);
+
+    internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
+    {
+        var send = FindDeviceRow(ChatPage, SendSetting);
+        var followUp = FindDeviceRow(ChatPage, FollowUpSetting);
+        var effort = FindDeviceRow(ChatPage, EffortSetting);
+        var details = FindDeviceRow(ChatPage, DetailsSetting);
+        send.Value = saved.SendShortcut switch
+        {
+            ComposerSendShortcut.ModifierAlways => SendWithModifier,
+            ComposerSendShortcut.ModifierForMultiline => SendMultilineWithModifier,
+            _ => "Enter"
+        };
+        followUp.Value = saved.FollowUp == ComposerFollowUp.Steer ? "中途引导" : "排队";
+        effort.IsEnabled = saved.ShowEffort;
+        details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
+
+        // Initialize all four rows before subscribing so restoring a saved value
+        // cannot replace the remaining settings with their defaults on startup.
+        foreach (var row in new[] { send, followUp, effort, details })
+            row.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == (row.IsToggle ? nameof(SettingRowViewModel.IsEnabled) : nameof(SettingRowViewModel.Value)))
+                    save(ReadComposerPreferences());
+            };
+    }
+
+    internal bool RequiresComposerSendModifier(string? prompt) => ReadComposerPreferences().RequiresSendModifier(prompt);
+    public bool ShowEffort => FindDeviceRow(ChatPage, EffortSetting).IsEnabled;
+    public bool ExpandToolDetails => FindDeviceRow(ChatPage, DetailsSetting).Value == "展开";
     public ObservableCollection<SettingsProvider> VisibleProviders { get; } = [];
     public IReadOnlyList<SettingsProvider> CatalogProviders { get; }
     public bool HasVisibleProviders => VisibleProviders.Count > 0;
@@ -362,7 +407,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (args.PropertyName == nameof(SettingRowViewModel.Value))
                 DeviceTheme = FindDeviceRow("Appearance", "主题").Value;
         };
-        FindDeviceRow("Chat", "显示推理强度").PropertyChanged += (_, args) =>
+        FindDeviceRow(ChatPage, EffortSetting).PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingRowViewModel.IsEnabled))
                 OnPropertyChanged(nameof(ShowEffort));
@@ -669,14 +714,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("ACP Registry", "配置兼容 ACP 的智能体。", "默认", "默认", "自定义")
                     ])
                 ]),
-                new("Chat", "对话",
+                new(ChatPage, "对话",
                 [
                     new("",
                     [
-                        new("发送消息", "选择发送草稿的按键。", "Enter", "Enter", "⌘Enter"),
-                        new("跟进消息", "选择运行期间新消息的处理方式。", "排队", "排队", "中途引导"),
-                        new("显示推理强度", "在模型按钮上显示推理强度。", true),
-                        new("工具调用详情", "选择工作记录的显示方式。", "折叠", "折叠", "展开")
+                        new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
+                        new(FollowUpSetting, "选择运行期间新消息的处理方式。", "排队", "排队", "中途引导"),
+                        new(EffortSetting, "在模型按钮上显示推理强度。", true),
+                        new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开")
                     ])
                 ]),
                 new("Threads", "线程",

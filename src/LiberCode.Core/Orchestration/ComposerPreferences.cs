@@ -1,0 +1,61 @@
+namespace LiberCode.Core.Orchestration;
+
+public enum ComposerSendShortcut
+{
+    Enter,
+    ModifierForMultiline,
+    ModifierAlways
+}
+
+public enum ComposerFollowUp
+{
+    Queue,
+    Steer
+}
+
+/// <summary>Device-local preferences; keys and stored values do not depend on the UI language.</summary>
+public sealed record ComposerPreferences(
+    ComposerSendShortcut SendShortcut = ComposerSendShortcut.Enter,
+    ComposerFollowUp FollowUp = ComposerFollowUp.Queue,
+    bool ShowEffort = true,
+    bool ExpandToolDetails = false)
+{
+    private const string SendKey = "client.composer.sendShortcut";
+    private const string FollowUpKey = "client.composer.followUp";
+    private const string EffortKey = "client.composer.showEffort";
+    private const string DetailsKey = "client.composer.expandToolDetails";
+
+    public bool RequiresSendModifier(string? prompt) =>
+        SendShortcut == ComposerSendShortcut.ModifierAlways ||
+        (SendShortcut == ComposerSendShortcut.ModifierForMultiline &&
+         prompt is not null && (prompt.Contains('\n') || prompt.Contains('\r')));
+
+    public ComposerFollowUp ResolveFollowUp(bool acceptsSteer, bool hasLiveRun) =>
+        FollowUp == ComposerFollowUp.Steer && acceptsSteer && hasLiveRun
+            ? ComposerFollowUp.Steer
+            : ComposerFollowUp.Queue;
+
+    public static ComposerPreferences Read(Func<string, string?> read) => new(
+        read(SendKey) switch
+        {
+            "mod-enter" => ComposerSendShortcut.ModifierAlways,
+            "mod-enter-multiline" => ComposerSendShortcut.ModifierForMultiline,
+            _ => ComposerSendShortcut.Enter
+        },
+        read(FollowUpKey) == "steer" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
+        bool.TryParse(read(EffortKey), out var effort) ? effort : true,
+        bool.TryParse(read(DetailsKey), out var details) && details);
+
+    public IReadOnlyList<(string Key, string Value)> StorageEntries() =>
+    [
+        (SendKey, SendShortcut switch
+        {
+            ComposerSendShortcut.ModifierAlways => "mod-enter",
+            ComposerSendShortcut.ModifierForMultiline => "mod-enter-multiline",
+            _ => "enter"
+        }),
+        (FollowUpKey, FollowUp == ComposerFollowUp.Steer ? "steer" : "queue"),
+        (EffortKey, ShowEffort ? "true" : "false"),
+        (DetailsKey, ExpandToolDetails ? "true" : "false")
+    ];
+}

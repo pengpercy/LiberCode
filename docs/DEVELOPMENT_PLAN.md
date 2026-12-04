@@ -1,5 +1,7 @@
 # LiberCode 开发计划与进度（v3 升级版 · 基于 `LiberCode-v2.figcraft`）
 
+[查看当前 T3 Code 功能对齐与验收表](T3CODE_PARITY_PLAN.md)。
+
 > **当前基线（2026-11-30）**：
 > - **M1–M6 工程与后端底座已完成**（commit `0eb96bf`）：`.NET 10 + Avalonia 12.2 + NativeAOT` 6 项目解决方案、SQLite WAL/FTS5 编排引擎、全量 11 Provider 驱动（Claude / Codex / ACP / Cursor / OpenCode / Grok / Kiro / Fx / Pi / Muse）、Git/Worktree、TerminalSession、内置 Orchestrator MCP (`--mcp-bridge`)、4-Workflow CI/CD 与 20/20 单元测试通过。
 > - **最新设计基准**：[design/LiberCode-v2.figcraft](../design/LiberCode-v2.figcraft)（8 页 / 740 帧中英双语高保真设计稿，覆盖工作区、会话与工作流、设置与工具、右侧多表面检查器）。

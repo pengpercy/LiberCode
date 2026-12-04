@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -143,7 +144,6 @@ public sealed partial class MainWindowViewModel
 
     public RuntimeMode DefaultRuntimeMode => Settings.DefaultPermission;
     private bool _draftRuntimeModeChosen;
-    public bool IsSteerByDefault => Settings.FollowUpBehavior == "中途引导";
     public string ActiveModelTriggerLabel => SelectedModel is not { } model ? UiText.T("选择模型")
         : Settings.ShowEffort && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
     public bool HasEffortLevels => SelectedModel?.EffortLevels.Count > 0;
@@ -535,9 +535,9 @@ public sealed partial class MainWindowViewModel
         }
 
         CommitSelection();
-        if (IsActiveThreadRunning && IsSteerByDefault && CanSteer)
+        if (CanSteer && TryDispatchSteer(submission, selection))
         {
-            Steer();
+            ClearComposer();
             return;
         }
 
@@ -555,19 +555,28 @@ public sealed partial class MainWindowViewModel
         ClearComposer();
     }
 
-    private void Steer()
+    private bool TryDispatchSteer(ComposerSubmission submission, ModelSelection selection)
     {
-        if (ComposerImportInProgress()) return;
-        if (!CanSteer || (string.IsNullOrWhiteSpace(ComposerText) && Attachments.Count == 0) || CurrentSelection() is not { } selection)
-            return;
-        var submission = SnapshotComposer(ComposerText.Trim(), selection);
-        if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
+        if (ActiveThread is not { } thread) return false;
+        _liveRuns.TryGetValue(thread.ThreadId, out var run);
+        if (Settings.ReadComposerPreferences().ResolveFollowUp(CanSteer, IsStaticPreview || run is not null) != ComposerFollowUp.Steer)
+            return false;
+
+        if (IsStaticPreview)
         {
-            AttachmentFeedback = feedback;
-            return;
+            _ = AddStaticPreviewRepliesAsync(thread, submission, [selection], steering: true);
+            return true;
         }
-        SendPreviewTurn(submission, [selection], steering: true);
-        ClearComposer();
+
+        // Put the follow-up ahead of the backlog before requesting interruption.
+        // If the process is missing, SendPrompt leaves it in the ordinary queue.
+        if (!_queues.TryGetValue(thread.ThreadId, out var queue))
+            _queues.Add(thread.ThreadId, queue = []);
+        queue.Insert(0, new QueuedPrompt(Guid.NewGuid(), selection, submission));
+        NotifyQueue();
+        _restartAfterSteer.Add(thread.ThreadId);
+        run!.Cancel();
+        return true;
     }
 
     [RelayCommand]
@@ -643,31 +652,19 @@ public sealed partial class MainWindowViewModel
         IsModelPickerOpen = false;
     }
 
-    private void SendPreviewTurn(ComposerSubmission submission, IReadOnlyList<ModelSelection> selections, bool steering = false,
+    private void SendPreviewTurn(ComposerSubmission submission, IReadOnlyList<ModelSelection> selections,
         ThreadRecord? target = null)
     {
         if ((target ?? ActiveThread) is not { } thread) return;
         if (IsStaticPreview)
         {
-            if (!steering && selections.Count == 1)
+            if (selections.Count == 1)
                 _ = PlayPreviewTurnAsync(thread, submission, selections[0]);
             else
-                _ = AddStaticPreviewRepliesAsync(thread, submission, selections, steering);
+                _ = AddStaticPreviewRepliesAsync(thread, submission, selections, steering: false);
             return;
         }
-        if (steering)
-        {
-            if (_liveRuns.TryGetValue(thread.ThreadId, out var run))
-            {
-                if (!_queues.TryGetValue(thread.ThreadId, out var queue))
-                    _queues.Add(thread.ThreadId, queue = []);
-                queue.Insert(0, new QueuedPrompt(Guid.NewGuid(), selections[0], submission));
-                NotifyQueue();
-                _restartAfterSteer.Add(thread.ThreadId);
-                run.Cancel();
-            }
-            return;
-        }
+
         _ = RunProviderTurnsAsync(thread, submission, selections);
     }
 
