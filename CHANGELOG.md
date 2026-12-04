@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.10
+
+### 中文
+
+- 审批与委派：已被取代的旧审批卡片不再影响新的同名审批，父任务只收到一次权威结案；提供方明确不支持图片时保留文字草稿，不再清空输入。只读工作区在 Git 预检发现检出被替换时拒绝继续，不写入任何对象。
+- 排队与附件：实际排队的消息在附件导入期间不会抢占草稿，导入结束才允许手动回填；同名附件按内容摘要区分持久引用，取消上传后的孤立副本会被回收。新轮次不再接收上一轮的迟到流事件。
+- 搜索与分页：同一会话在多候选结果中分页稳定，当前会话切换后丢弃过期定位；超长历史从热尾部跳到远处再返回时保持高亮锚点。
+- 设备与项目作用域：设备切换不再引用上一个项目的默认值，归档项目恢复时保留会话置顶顺序；相同 SSH 别名的重新注册会停止旧请求，设备删除后显式拒绝旧选择，不再悄悄落到本机。
+- Git 与发布：显式拉取的仓库不会被不同推送目标改变归属，没有唯一可识别仓库时不猜 PR 归属，模拟回执严格核对源/目标仓库与完整分支；二进制重命名保留两端文件名，文件模式变化不虚构文本修改。
+- 更新与诊断：ACP 更新失败或取消时保留旧版本并清理暂存，SDK 错误包元数据有上限，损坏缓存不会被当成合法版本；Git 子进程 PID 日志可跨日志轮转关联，但不会串到下一次启动。
+- 工作流与离线基准：离线 DAG 汇合会等待所有必要分支，候选执行计划顺序确定；新增本机历史导入、消息解析与滚动数据的离线基准，仅记录同机样本，不作为性能承诺。
+
+### English
+
+- Approvals and delegation: superseded approval cards no longer affect a new approval with the same name, and a parent task receives exactly one authoritative settlement; when a provider explicitly cannot accept images the text draft is preserved instead of being cleared. Read-only workspaces refuse to continue when the Git precheck finds the checkout was replaced, writing no objects.
+- Queue and attachments: a message that is actually queued no longer seizes the draft while attachments import, and manual refill is only allowed after import finishes; same-named attachments are distinguished by content digest for persistent references, and orphaned copies from cancelled uploads are reclaimed. A new turn no longer accepts late stream events from the previous one.
+- Search and paging: multi-candidate results page stably within the same conversation, stale positioning is dropped after switching conversations, and jumping from the hot tail to a distant point and back keeps the highlight anchored.
+- Device and project scope: switching devices no longer references the previous project's defaults, and restoring an archived project keeps pinned conversation order; re-registering the same SSH alias stops the old requests, and a deleted device rejects stale selections instead of silently falling back to local.
+- Git and publishing: an explicitly fetched repository is not re-attributed by a different push target, PR ownership is never guessed when no single repository is identifiable, and simulated receipts strictly verify source/target repository and full branch; binary renames keep both filenames and file-mode changes never fabricate text edits.
+- Updates and diagnostics: a failed or cancelled ACP update keeps the previous version and cleans staging, SDK error package metadata is capped, and a damaged cache is never treated as a valid version; Git child-process PID logs correlate across log rotation without leaking into the next launch.
+- Workflows and offline benchmarks: an offline DAG join waits for all required branches and candidate execution plans have a deterministic order; new offline benchmarks cover local history import, message parsing, and scroll payloads, recorded as same-machine samples only, not performance promises.
+
 ## 0.1.9
 
 ### 中文
