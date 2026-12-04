@@ -4,7 +4,10 @@ using LiberCode.Core.Projects;
 namespace LiberCode.Core.Git;
 
 public sealed record GitRollbackExpectation(
-    string CheckoutRoot, string CommonGitDirectory, string BranchReference, string Tip, string Checkpoint);
+    string CheckoutRoot, string CommonGitDirectory, string BranchReference, string Tip, string Checkpoint)
+{
+    internal (string Checkout, string CommonDirectory)? DirectoryIdentity { get; init; }
+}
 
 public enum GitRollbackPreflightStatus
 {
@@ -27,11 +30,34 @@ public enum GitRollbackPreflightStatus
 /// </summary>
 public sealed class GitRollbackPreflight
 {
+    /// <summary>
+    /// Captures the local checkout identity to display for confirmation. Null
+    /// means the exact checkout cannot be bound; no inspection can proceed.
+    /// </summary>
+    public async Task<GitRollbackExpectation?> CaptureExpectationAsync(
+        string directory, string checkpoint, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsCommitId(checkpoint) || NormalizePath(directory) is not { } root || !Directory.Exists(root))
+            return null;
+
+        try
+        {
+            var first = await ReadIdentityAsync(root, cancellationToken);
+            if (first is null || first.Tip.Length != checkpoint.Length) return null;
+            return first == await ReadIdentityAsync(root, cancellationToken) ? first with { Checkpoint = checkpoint } : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
     public async Task<GitRollbackPreflightStatus> InspectAsync(
         string directory, GitRollbackExpectation expected, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!IsCommitId(expected.Tip) || !IsCommitId(expected.Checkpoint) ||
+        if (expected.DirectoryIdentity is not { } directoryIdentity || !IsCommitId(expected.Tip) || !IsCommitId(expected.Checkpoint) ||
             expected.Tip.Length != expected.Checkpoint.Length ||
             expected.BranchReference?.StartsWith("refs/heads/", StringComparison.Ordinal) != true ||
             NormalizePath(directory) is not { } checkout ||
@@ -89,20 +115,58 @@ public sealed class GitRollbackPreflight
 
         async Task<GitRollbackPreflightStatus> CheckIdentityAsync()
         {
-            var result = await ReadAsync(checkout,
-                ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--symbolic-full-name", "HEAD"],
-                cancellationToken);
-            var fields = result.StdOut.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
-            if (result.ExitCode != 0 || fields.Length != 3 ||
-                !PathComparer.Equals(NormalizePath(fields[0]), expectedRoot) ||
-                !PathComparer.Equals(NormalizePath(fields[1]), expectedCommon) ||
-                !string.Equals(fields[2], expected.BranchReference, StringComparison.Ordinal))
+            var current = await ReadIdentityAsync(checkout, cancellationToken);
+            if (current is null) return GitRollbackPreflightStatus.CheckoutChanged;
+            if (!PathComparer.Equals(current.CheckoutRoot, expectedRoot) ||
+                !PathComparer.Equals(current.CommonGitDirectory, expectedCommon) ||
+                current.DirectoryIdentity != directoryIdentity ||
+                !string.Equals(current.BranchReference, expected.BranchReference, StringComparison.Ordinal))
                 return GitRollbackPreflightStatus.CheckoutChanged;
-            var tip = await ReadAsync(checkout, ["rev-parse", "--verify", "HEAD"], cancellationToken);
-            if (tip.ExitCode != 0) return GitRollbackPreflightStatus.InspectionFailed;
-            return string.Equals(tip.StdOut.TrimEnd('\r', '\n'), expected.Tip, StringComparison.OrdinalIgnoreCase)
+            return string.Equals(current.Tip, expected.Tip, StringComparison.OrdinalIgnoreCase)
                 ? GitRollbackPreflightStatus.Ready : GitRollbackPreflightStatus.TipChanged;
         }
+    }
+
+    private static async Task<GitRollbackExpectation?> ReadIdentityAsync(string checkout, CancellationToken token)
+    {
+        var before = await ReadDirectoryIdentityAsync(checkout, token);
+        if (before is null) return null;
+        var result = await ReadAsync(checkout,
+            ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--symbolic-full-name", "HEAD"], token);
+        var fields = result.StdOut.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        if (result.ExitCode != 0 || fields.Length != 3 ||
+            NormalizePath(fields[0]) is not { } root || !PathComparer.Equals(root, checkout) ||
+            NormalizePath(fields[1]) is not { } common || !fields[2].StartsWith("refs/heads/", StringComparison.Ordinal))
+            return null;
+
+        var commonIdentity = await ReadDirectoryIdentityAsync(common, token);
+        if (commonIdentity is null) return null;
+        var tip = await ReadAsync(checkout, ["rev-parse", "--verify", "HEAD"], token);
+        var sha = tip.StdOut.TrimEnd('\r', '\n');
+        if (tip.ExitCode != 0 || !IsCommitId(sha) || before != await ReadDirectoryIdentityAsync(root, token) ||
+            commonIdentity != await ReadDirectoryIdentityAsync(common, token))
+            return null;
+
+        return new(root, common, fields[2], sha, "") { DirectoryIdentity = (before, commonIdentity) };
+    }
+
+    private static async Task<string?> ReadDirectoryIdentityAsync(string path, CancellationToken token)
+    {
+        // Directory device/inode distinguish a replacement from the directory
+        // that the user confirmed even if its path and all Git objects match.
+        // There is no fallback to editable contents or pathname identity.
+        string[] options;
+        if (OperatingSystem.IsMacOS()) options = ["-L", "-f", "%d:%i", path];
+        else if (OperatingSystem.IsLinux()) options = ["-L", "-c", "%d:%i", "--", path];
+        else return null;
+
+        var start = new ProcessStartInfo("/usr/bin/stat") { WorkingDirectory = path };
+        foreach (var arg in options) start.ArgumentList.Add(arg);
+        var result = await ProjectMachine.RunProcessAsync(start, null, token);
+        var identity = result.StdOut.TrimEnd('\r', '\n');
+        var colon = identity.IndexOf(':');
+        return result.ExitCode == 0 && colon > 0 && colon < identity.Length - 1 &&
+            identity.All(ch => char.IsAsciiDigit(ch) || ch == ':') && identity.LastIndexOf(':') == colon ? identity : null;
     }
 
     private static StringComparer PathComparer => OperatingSystem.IsWindows()

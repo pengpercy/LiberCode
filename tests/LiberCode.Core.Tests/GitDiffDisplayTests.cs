@@ -107,6 +107,39 @@ public sealed class GitDiffDisplayTests : IDisposable
     }
 
     [Fact]
+    public async Task RealGitChangedBinaryRenameRetainsDecodedPathsWithoutSourceRowsEvenAtTheCap()
+    {
+        const string previous = "旧 archive.dat";
+        const string current = "新 archive.dat";
+        await SetupMetadataFixture();
+        var data = new byte[8192];
+        for (int index = 0; index < data.Length; index++)
+            data[index] = index % 64 == 63 ? (byte)'\n' : index % 64 == 0 ? (byte)0 : (byte)('A' + index / 64 % 26);
+        await File.WriteAllBytesAsync(Path.Combine(_checkout.FullName, previous), data);
+        await Git("add", "--", previous);
+        await Git("commit", "-m", "add binary");
+        await Git("mv", "--", previous, current);
+        data[77] ^= 1;
+        await File.WriteAllBytesAsync(Path.Combine(_checkout.FullName, current), data);
+        await Git("add", "--", current);
+
+        var marker = await new GitWorkspaceService().GetUnifiedDiffAsync(_checkout.FullName);
+        Assert.Contains("rename from " + previous, marker);
+        Assert.Contains("rename to " + current, marker);
+        Assert.Contains("Binary files ", marker);
+        var encoded = await ProjectMachine.Local.RunAsync(_checkout.FullName, "git",
+            ["-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--binary",
+                "--src-prefix=a/", "--dst-prefix=b/", "HEAD"], CancellationToken.None);
+        Assert.Equal(0, encoded.ExitCode);
+        Assert.Contains("GIT binary patch", encoded.StdOut);
+
+        var expected = new ParsedDiffLine("", "", current, ParsedDiffLineKind.Binary, PreviousPath: previous);
+        Assert.Equal(expected, Assert.Single(UnifiedDiffParser.Parse(marker)));
+        Assert.Equal(expected, Assert.Single(UnifiedDiffParser.Parse(marker, maxLines: 1)));
+        Assert.Equal(expected, Assert.Single(UnifiedDiffParser.Parse(encoded.StdOut)));
+    }
+
+    [Fact]
     public async Task RealGitShowsStagedEmptyCreationAndTrackedEmptyDeletionWithoutFakeHunks()
     {
         await SetupMetadataFixture();

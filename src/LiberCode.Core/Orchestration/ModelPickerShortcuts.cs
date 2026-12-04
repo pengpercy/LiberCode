@@ -54,6 +54,29 @@ public readonly record struct PickerShortcut(string Key, PickerShortcutModifiers
         return true;
     }
 
+    public static PickerShortcut FromKeyboardEvent(string virtualKey, string physicalKey, string? layoutSymbol,
+        PickerShortcutModifiers flags)
+    {
+        var logical = FromKey(virtualKey, flags);
+        // A real Latin layout letter (AZERTY, Dvorak, etc.) wins over
+        // the US key position. Some backends provide only the virtual key.
+        if (layoutSymbol is { Length: 1 } && char.IsAsciiLetter(layoutSymbol[0]))
+            return FromKey(layoutSymbol, flags);
+        if (logical.Key.Length == 1 &&
+            (char.IsAsciiDigit(logical.Key[0]) ||
+             string.IsNullOrEmpty(layoutSymbol) && char.IsAsciiLetter(logical.Key[0])))
+            return logical;
+
+        // Non-Latin layouts and the punctuation printed on the number row do
+        // not make the physical letter/digit shortcuts unreachable.
+        if (physicalKey.Length == 1 && char.IsAsciiLetter(physicalKey[0]))
+            return FromKey(physicalKey, flags);
+        if (physicalKey.Length == 6 && physicalKey.StartsWith("Digit", StringComparison.Ordinal) &&
+            char.IsAsciiDigit(physicalKey[5]))
+            return FromKey(physicalKey[5..], flags);
+        return logical;
+    }
+
     public static PickerShortcut FromKey(string key, PickerShortcutModifiers flags)
     {
         if (key.Length == 2 && key[0] == 'D' && char.IsAsciiDigit(key[1])) key = key[1..];

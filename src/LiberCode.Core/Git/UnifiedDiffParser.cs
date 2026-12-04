@@ -18,6 +18,7 @@ public static class UnifiedDiffParser
         var newLine = 0;
         var inHunk = false;
         string? renameFrom = null;
+        string? renameTo = null;
         string? filePaths = null;
         var fileStart = 0;
         ParsedDiffLineKind? filePresenceChange = null;
@@ -34,7 +35,7 @@ public static class UnifiedDiffParser
             {
                 AppendMetadataOnlyChange();
                 inHunk = false;
-                renameFrom = null;
+                renameFrom = renameTo = null;
                 filePresenceChange = null;
                 previousMode = currentMode = null;
                 filePaths = line["diff --git ".Length..];
@@ -44,6 +45,7 @@ public static class UnifiedDiffParser
 
             if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
+                AppendRename();
                 ParseHunkHeader(line, out oldLine, out newLine);
                 inHunk = true;
                 continue;
@@ -62,10 +64,7 @@ public static class UnifiedDiffParser
                 else if (line.StartsWith("rename from ", StringComparison.Ordinal))
                     renameFrom = DisplayRenamePath(line["rename from ".Length..]);
                 else if (renameFrom is not null && line.StartsWith("rename to ", StringComparison.Ordinal))
-                {
-                    result.Add(new("", "", DisplayRenamePath(line["rename to ".Length..]), ParsedDiffLineKind.Rename, renameFrom));
-                    renameFrom = null;
-                }
+                    renameTo = DisplayRenamePath(line["rename to ".Length..]);
                 else if (line.StartsWith("Binary files ", StringComparison.Ordinal) && line.EndsWith(" differ", StringComparison.Ordinal))
                 {
                     AppendBinaryChange(line["Binary files ".Length..^" differ".Length]);
@@ -103,6 +102,15 @@ public static class UnifiedDiffParser
 
         void AppendBinaryChange(string context)
         {
+            // A changed binary rename is one metadata row; don't spend the row
+            // budget on a separate rename before showing its binary nature.
+            if (renameFrom is not null && renameTo is not null)
+            {
+                result.Add(new("", "", renameTo, ParsedDiffLineKind.Binary, renameFrom));
+                renameFrom = renameTo = null;
+                return;
+            }
+
             // Git uses file mode headers for actual creation/deletion, but not
             // when a tracked binary is merely truncated to a zero-byte file.
             var kind = filePresenceChange switch
@@ -115,10 +123,19 @@ public static class UnifiedDiffParser
             result.Add(new("", "", path, kind));
         }
 
+        void AppendRename()
+        {
+            if (renameFrom is null || renameTo is null || result.Count >= maxLines) return;
+            result.Add(new("", "", renameTo, ParsedDiffLineKind.Rename, renameFrom));
+            renameFrom = renameTo = null;
+        }
+
         void AppendMetadataOnlyChange()
         {
             if (filePaths is null || inHunk || result.Count != fileStart || result.Count >= maxLines) return;
-            if (filePresenceChange is { } kind)
+            if (renameFrom is not null && renameTo is not null)
+                AppendRename();
+            else if (filePresenceChange is { } kind)
                 result.Add(new("", "", SingleFilePath(filePaths), kind));
             else if (previousMode is not null && currentMode is not null && previousMode != currentMode)
                 result.Add(new("", "", SingleFilePath(filePaths), ParsedDiffLineKind.ModeChange,

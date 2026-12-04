@@ -1,3 +1,4 @@
+using LiberCode.Contracts;
 using LiberCode.Core.Sync;
 using Xunit;
 
@@ -71,5 +72,59 @@ public sealed class ReadOnlyProjectionCheckpointTests
         Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream, saved with { Rows = [new("a", "forged text")] }));
         Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream, saved with { LatestReplay = receipt with { Text = null } }));
         Assert.Equal("kept", applied.Rows["a"]);
+    }
+
+    [Fact]
+    public void NegotiatedVersionCannotBeInterchangedAtRestoreOrIncrementBoundaries()
+    {
+        const string stream = "fixture:versioned";
+        var v1 = ReadOnlySyncVersionNegotiation.Negotiate([1], [1, 2]);
+        var v2 = ReadOnlySyncVersionNegotiation.Negotiate([1, 2], [1, 2]);
+        var snapshot = ReadOnlyProjection.FromSnapshot(stream, 12, [new("a", "initial")], v2);
+        var increment = new ReadOnlyProjectionIncrement(stream, 13, "a", "kept", v2.Version);
+        var updated = snapshot.Apply(increment).Projection;
+        var checkpoint = updated.CaptureCheckpoint();
+        Assert.Equal(2, checkpoint.ProtocolVersion);
+        Assert.Equal(increment, checkpoint.LatestReplay);
+        Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream, checkpoint, v1));
+        Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream, checkpoint));
+        Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream,
+            checkpoint with { LatestReplay = increment with { ProtocolVersion = 1 } }, v2));
+
+        var restored = ReadOnlyProjection.RestoreCheckpoint(stream, checkpoint, v2);
+        foreach (var foreign in new[] { increment with { ProtocolVersion = 1 }, increment with { ProtocolVersion = null },
+            increment with { ProtocolVersion = 1, Sequence = 14, Text = "not applied" } })
+        {
+            var rejected = restored.Apply(foreign);
+            Assert.Equal(ProjectionIncrementDisposition.WrongProtocolVersion, rejected.Disposition);
+            Assert.Same(restored, rejected.Projection);
+        }
+        var duplicate = restored.Apply(increment with { });
+        Assert.Equal(ProjectionIncrementDisposition.Duplicate, duplicate.Disposition);
+        Assert.Same(restored, duplicate.Projection);
+        var unchanged = duplicate.Projection.CaptureCheckpoint();
+        Assert.Equal(checkpoint.ProtocolVersion, unchanged.ProtocolVersion);
+        Assert.Equal(checkpoint.Sequence, unchanged.Sequence);
+        Assert.Equal(checkpoint.LatestReplay, unchanged.LatestReplay);
+        Assert.Equal(checkpoint.Rows.ToArray(), unchanged.Rows.ToArray());
+
+        var next = restored.Apply(increment with { Sequence = 14, Text = "next" });
+        Assert.Equal(ProjectionIncrementDisposition.Applied, next.Disposition);
+        Assert.Equal(v2.Version, next.Projection.ProtocolVersion);
+    }
+
+    [Fact]
+    public void VersionlessOrUnnegotiatedStateCannotBePromotedImplicitly()
+    {
+        const string stream = "fixture:local";
+        var original = ReadOnlyProjection.FromSnapshot(stream, 1, []);
+        var version = ReadOnlySyncVersionNegotiation.Negotiate([1], [1]);
+        var failed = ReadOnlySyncVersionNegotiation.Negotiate([1], [2]);
+        Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream, original.CaptureCheckpoint(), version));
+        Assert.Throws<ArgumentException>(() => ReadOnlyProjection.FromSnapshot(stream, 1, [], failed));
+        Assert.Throws<ArgumentException>(() => ReadOnlyProjection.RestoreCheckpoint(stream, original.CaptureCheckpoint(), default));
+        var foreign = original.Apply(new(stream, 2, "key", "unrecognized", 1));
+        Assert.Equal(ProjectionIncrementDisposition.WrongProtocolVersion, foreign.Disposition);
+        Assert.Same(original, foreign.Projection);
     }
 }

@@ -9,8 +9,9 @@ public sealed class GitRollbackPreflightTests : IDisposable
 {
     private readonly DirectoryInfo _fixture = Directory.CreateTempSubdirectory("libercode-rollback-preflight-");
     private readonly GitRollbackPreflight _preflight = new();
+    private string Checkout => Path.Combine(_fixture.FullName, "checkout");
 
-    [Fact]
+    [PosixFact]
     public async Task ReadyCheckLeavesHeadRefIndexAndWorktreeUntouched()
     {
         var expected = await CreateCheckoutAsync();
@@ -23,6 +24,9 @@ public sealed class GitRollbackPreflightTests : IDisposable
         var lastIndexWrite = File.GetLastWriteTimeUtc(index);
 
         Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(path, expected));
+        Assert.Equal(GitRollbackPreflightStatus.InvalidExpectation,
+            await _preflight.InspectAsync(path, new(expected.CheckoutRoot, expected.CommonGitDirectory,
+                expected.BranchReference, expected.Tip, expected.Checkpoint)));
         Assert.Equal(GitRollbackPreflightStatus.AlreadyAtCheckpoint,
             await _preflight.InspectAsync(path, expected with { Checkpoint = expected.Tip }));
 
@@ -33,7 +37,7 @@ public sealed class GitRollbackPreflightTests : IDisposable
         Assert.Equal("", await Git("status", "--porcelain=v1"));
     }
 
-    [Fact]
+    [PosixFact]
     public async Task InvalidMissingUnrelatedAndMovedTargetsAreRefused()
     {
         var expected = await CreateCheckoutAsync();
@@ -57,7 +61,7 @@ public sealed class GitRollbackPreflightTests : IDisposable
         Assert.Equal(GitRollbackPreflightStatus.TipChanged, await _preflight.InspectAsync(path, expected));
     }
 
-    [Theory]
+    [PosixTheory]
     [InlineData("tracked")]
     [InlineData("staged")]
     [InlineData("untracked")]
@@ -78,7 +82,7 @@ public sealed class GitRollbackPreflightTests : IDisposable
         Assert.Equal(expected.Tip, await Git("rev-parse", "HEAD"));
     }
 
-    [Fact]
+    [PosixFact]
     public async Task RepositoryExternalFilterConfigurationIsRejectedBeforeStatus()
     {
         var expected = await CreateCheckoutAsync();
@@ -87,7 +91,7 @@ public sealed class GitRollbackPreflightTests : IDisposable
             await _preflight.InspectAsync(expected.CheckoutRoot, expected));
     }
 
-    [Theory]
+    [PosixTheory]
     [InlineData("--assume-unchanged")]
     [InlineData("--skip-worktree")]
     public async Task IndexFlagsThatMaskTrackedEditsPreventReady(string option)
@@ -105,27 +109,77 @@ public sealed class GitRollbackPreflightTests : IDisposable
         Assert.Equal(snapshot, await File.ReadAllBytesAsync(index));
     }
 
+    [PosixTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SamePathAndHistoryCannotHideCheckoutOrMetadataReplacement(bool onlyMetadata)
+    {
+        var confirmed = await CreateCheckoutAsync();
+        var path = confirmed.CheckoutRoot;
+        Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(path, confirmed));
+
+        if (onlyMetadata)
+        {
+            var replica = Path.Combine(_fixture.FullName, "metadata-source");
+            await GitAt(_fixture.FullName, "clone", "--local", "--no-hardlinks", "--", path, replica);
+            Directory.Move(confirmed.CommonGitDirectory, Path.Combine(_fixture.FullName, "old-git"));
+            Directory.Move(Path.Combine(replica, ".git"), confirmed.CommonGitDirectory);
+        }
+        else
+        {
+            var moved = Path.Combine(_fixture.FullName, "old-checkout");
+            Directory.Move(path, moved);
+            await GitAt(_fixture.FullName, "clone", "--local", "--no-hardlinks", "--", moved, path);
+        }
+
+        // Both filesystems' directory paths and all Git facts still match.
+        var replacement = Assert.IsType<GitRollbackExpectation>(
+            await _preflight.CaptureExpectationAsync(path, confirmed.Checkpoint));
+        Assert.Equal(confirmed.CheckoutRoot, replacement.CheckoutRoot);
+        Assert.Equal(confirmed.CommonGitDirectory, replacement.CommonGitDirectory);
+        Assert.Equal(confirmed.BranchReference, replacement.BranchReference);
+        Assert.Equal(confirmed.Tip, replacement.Tip);
+        Assert.Equal(confirmed.Checkpoint, await Git("rev-parse", "HEAD~1"));
+        var index = Path.Combine(replacement.CommonGitDirectory, "index");
+        var snapshot = await File.ReadAllBytesAsync(index);
+        Assert.Equal(GitRollbackPreflightStatus.CheckoutChanged, await _preflight.InspectAsync(path, confirmed));
+        Assert.Equal(snapshot, await File.ReadAllBytesAsync(index));
+        Assert.Equal(confirmed.Tip, await Git("rev-parse", "HEAD"));
+        Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(path, replacement));
+    }
+
+    [Fact]
+    public async Task UnsupportedFilesystemIdentityCannotProduceAConfirmation()
+    {
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) return;
+        Directory.CreateDirectory(Checkout);
+        Assert.Null(await _preflight.CaptureExpectationAsync(Checkout, new string('a', 40)));
+    }
+
     private async Task<GitRollbackExpectation> CreateCheckoutAsync()
     {
+        Directory.CreateDirectory(Checkout);
         await Git("init", "-b", "fixture");
         await Git("config", "user.name", "Local fixture");
         await Git("config", "user.email", "fixture@example.invalid");
         await Git("config", "commit.gpgsign", "false");
-        await Git("config", "core.hooksPath", Path.Combine(_fixture.FullName, ".disabled-fixture-hooks"));
-        await File.WriteAllTextAsync(Path.Combine(_fixture.FullName, "tracked.txt"), "checkpoint bytes");
+        await Git("config", "core.hooksPath", Path.Combine(Checkout, ".disabled-fixture-hooks"));
+        await File.WriteAllTextAsync(Path.Combine(Checkout, "tracked.txt"), "checkpoint bytes");
         await Git("add", "--", "tracked.txt");
         await Git("commit", "-m", "checkpoint");
         var checkpoint = await Git("rev-parse", "HEAD");
-        await File.WriteAllTextAsync(Path.Combine(_fixture.FullName, "tracked.txt"), "new committed head bytes");
+        await File.WriteAllTextAsync(Path.Combine(Checkout, "tracked.txt"), "new committed head bytes");
         await Git("add", "--", "tracked.txt");
         await Git("commit", "-m", "head");
-        return new(await Git("rev-parse", "--show-toplevel"), await Git("rev-parse", "--path-format=absolute", "--git-common-dir"),
-            "refs/heads/fixture", await Git("rev-parse", "HEAD"), checkpoint);
+        var root = await Git("rev-parse", "--show-toplevel");
+        return Assert.IsType<GitRollbackExpectation>(await _preflight.CaptureExpectationAsync(root, checkpoint));
     }
 
-    private async Task<string> Git(params string[] args)
+    private Task<string> Git(params string[] args) => GitAt(Checkout, args);
+
+    private async Task<string> GitAt(string workingDirectory, params string[] args)
     {
-        var start = new ProcessStartInfo("git") { WorkingDirectory = _fixture.FullName };
+        var start = new ProcessStartInfo("git") { WorkingDirectory = workingDirectory };
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
             start.Environment.Remove(key);
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
@@ -134,6 +188,22 @@ public sealed class GitRollbackPreflightTests : IDisposable
         var result = await ProjectMachine.RunProcessAsync(start, null, CancellationToken.None);
         Assert.True(result.ExitCode == 0, result.StdErr);
         return result.StdOut.TrimEnd('\r', '\n');
+    }
+
+    private sealed class PosixFactAttribute : FactAttribute
+    {
+        public PosixFactAttribute()
+        {
+            if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) Skip = "Requires POSIX device/inode identity.";
+        }
+    }
+
+    private sealed class PosixTheoryAttribute : TheoryAttribute
+    {
+        public PosixTheoryAttribute()
+        {
+            if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) Skip = "Requires POSIX device/inode identity.";
+        }
     }
 
     public void Dispose() => _fixture.Delete(recursive: true);

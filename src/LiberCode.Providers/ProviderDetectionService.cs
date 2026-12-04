@@ -358,7 +358,8 @@ public sealed partial class ProviderSetup
                 var loggedIn = Field(json, "loggedIn").ValueKind;
                 if (loggedIn == JsonValueKind.False) return (ProviderHealth.SignedOut, []);
                 if (loggedIn != JsonValueKind.True || result.ExitCode != 0) return (ProviderHealth.Unverified, []);
-                return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, modelVersion, ct));
+                return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, modelVersion, ct,
+                    allowBundledFallback: !launch.Environment.ContainsKey("ANTHROPIC_BASE_URL")));
             case ProviderDriverKind.Kiro:
                 var account = Field(Json(result.Output.TrimStart().Split('\n')[0]), "account");
                 if (account.ValueKind == JsonValueKind.Null) return (ProviderHealth.SignedOut, []);
@@ -393,7 +394,7 @@ public sealed partial class ProviderSetup
     }
 
     private static async Task<IReadOnlyList<ModelDescriptor>> ReadClaudeModelsAsync(
-        ProviderLaunch launch, Version? version, CancellationToken ct)
+        ProviderLaunch launch, Version? version, CancellationToken ct, bool allowBundledFallback)
     {
         // Initialize Claude's control stream, with no prompt and no project MCP servers.
         string[] args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -412,11 +413,11 @@ public sealed partial class ProviderSetup
                 var settings = version >= new Version(2, 1, 261)
                     ? await ReadClaudeEffortSettingsAsync(rpc, token) : default;
                 ct.ThrowIfCancellationRequested();
-                return CreateClaudeCatalog(initialization, version, settings);
+                return CreateClaudeCatalog(initialization, version, settings, allowBundledFallback);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-        return CreateClaudeCatalog(default, version);
+        return CreateClaudeCatalog(default, version, allowBundledFallback: allowBundledFallback);
     }
 
     private static async Task<JsonElement> ReadClaudeEffortSettingsAsync(RpcProcess rpc, CancellationToken ct)

@@ -102,6 +102,7 @@ public sealed partial class SettingsViewModel
         if (args.KeyModifiers.HasFlag(KeyModifiers.Meta)) flags |= PickerShortcutModifiers.Meta;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Shift)) flags |= PickerShortcutModifiers.Shift;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Alt)) flags |= PickerShortcutModifiers.Alt;
-        return PickerShortcuts.Resolve(PickerShortcut.FromKey(args.Key.ToString(), flags), pickerOpen, terminalFocus, composing);
+        var chord = PickerShortcut.FromKeyboardEvent(args.Key.ToString(), args.PhysicalKey.ToString(), args.KeySymbol, flags);
+        return PickerShortcuts.Resolve(chord, pickerOpen, terminalFocus, composing);
     }
 }
