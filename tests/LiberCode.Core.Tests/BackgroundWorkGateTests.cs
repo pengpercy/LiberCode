@@ -98,4 +98,56 @@ public sealed class BackgroundWorkGateTests
             await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
+
+    [Fact]
+    public void ThrowingCallbackCannotReopenGateOrStopOtherCancellationsAndCleanup()
+    {
+        var lifetime = new BackgroundWorkGate();
+        using var first = lifetime.TryBeginDistinct("first")!;
+        using var second = lifetime.TryBeginDistinct("second")!;
+        using var unkeyed = lifetime.TryBegin()!;
+        var calls = new List<string>();
+        bool? reentrantClose = null;
+        bool refusedLate = false;
+        using var other = second.Cancellation.Token.Register(() => calls.Add("other"));
+        using var throws = first.Cancellation.Token.Register(() =>
+        {
+            calls.Add("throwing");
+            using var late = lifetime.TryBegin();
+            using var duplicate = lifetime.TryBeginDistinct("first");
+            using var different = lifetime.TryBeginDistinct("new");
+            refusedLate = late is null && duplicate is null && different is null;
+            reentrantClose = lifetime.Close();
+            throw new AggregateException(new InvalidOperationException("sample detail"),
+                new IOException("another sample detail"));
+        });
+        using var sibling = unkeyed.Token.Register(() => calls.Add("unkeyed"));
+
+        var cleanupCompleted = false;
+        if (lifetime.Close()) cleanupCompleted = true;
+        Assert.True(cleanupCompleted);
+        Assert.Equal(new[] { "other", "throwing", "unkeyed" }, calls.Order(StringComparer.Ordinal));
+        Assert.True(refusedLate);
+        Assert.False(reentrantClose);
+        Assert.Equal(2, lifetime.CancellationFailureCount);
+        Assert.True(first.Cancellation.IsCancellationRequested);
+        Assert.True(second.Cancellation.IsCancellationRequested);
+        Assert.True(unkeyed.IsCancellationRequested);
+        Assert.False(lifetime.Close());
+        Assert.Null(lifetime.TryBeginDistinct("first"));
+        Assert.Null(lifetime.TryBeginDistinct("new"));
+    }
+
+    [Fact]
+    public void CancellationCountsFailuresAndStillInvokesCallbacksRegisteredOnTheSameHostSource()
+    {
+        using var owner = new CancellationTokenSource();
+        var continued = false;
+        using var completes = owner.Token.Register(() => continued = true);
+        using var throws = owner.Token.Register(() => throw new InvalidOperationException("synthetic callback fault"));
+        Assert.Equal(1, BackgroundCancellation.Request(owner));
+        Assert.True(owner.IsCancellationRequested);
+        Assert.True(continued);
+        Assert.Equal(0, BackgroundCancellation.Request(owner)); // callbacks are not run twice
+    }
 }

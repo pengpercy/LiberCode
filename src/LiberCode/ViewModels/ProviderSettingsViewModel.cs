@@ -21,6 +21,7 @@ public sealed partial class SettingsViewModel
     private readonly BackgroundWorkGate _providerRefreshLifetime = new();
 
     internal bool StopProviderBackgroundRefresh() => _providerRefreshLifetime.Close();
+    internal int ProviderRefreshCancellationFailureCount => _providerRefreshLifetime.CancellationFailureCount;
     private ProviderDetection? _draftDetection;
     private string _providerCredentialProfileId = "";
     private bool _loadingProvider;

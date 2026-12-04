@@ -642,12 +642,12 @@ public sealed partial class MainWindowViewModel
 
     private void TryRunNextQueuedPrompt(string threadId, bool manualStart = false)
     {
-        if (_archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
+        if (IsOrchestrationClosing || _archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
             !_queues.TryGetValue(threadId, out var queue) ||
             Threads.FirstOrDefault(thread => thread.ThreadId == threadId) is not { } nextThread)
             return;
 
-        while (queue.FirstOrDefault() is { } prompt)
+        while (!IsOrchestrationClosing && queue.FirstOrDefault() is { } prompt)
         {
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
@@ -671,6 +671,10 @@ public sealed partial class MainWindowViewModel
                 ReplaceSidebarThread(nextThread);
             }
 
+            // A synchronous UI notification can start shutdown after an
+            // earlier claim. Keep the durable receipt for review, never begin
+            // a provider run once the owner has entered shutdown.
+            if (IsOrchestrationClosing) return;
             if (IsStaticPreview)
                 _ = PlayPreviewTurnAsync(nextThread, prompt.Submission, prompt.Selection);
             else

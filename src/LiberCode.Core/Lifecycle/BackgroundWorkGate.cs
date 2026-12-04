@@ -7,8 +7,12 @@ public sealed class BackgroundWorkGate
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<object, Request> _activeRequests = [];
     private bool _closed;
+    private int _cancellationFailureCount;
 
     public CancellationToken Token => _lifetime.Token;
+
+    // Populated by the one close owner after its callbacks have finished.
+    public int CancellationFailureCount => Volatile.Read(ref _cancellationFailureCount);
 
     public CancellationTokenSource? TryBegin()
     {
@@ -60,10 +64,12 @@ public sealed class BackgroundWorkGate
         {
             if (_closed) return false;
             _closed = true;
+            _activeRequests.Clear();
         }
 
-        // Close admission before invoking callbacks, outside the lock.
-        _lifetime.Cancel();
+        // Close admission before invoking callbacks, outside the lock. A
+        // faulty callback must not make the close owner skip later cleanup.
+        Volatile.Write(ref _cancellationFailureCount, BackgroundCancellation.Request(_lifetime));
         return true;
     }
 }

@@ -26,6 +26,27 @@ public sealed record ScheduledTaskRecord(
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
+/// <summary>A local preview of one exact occurrence, not approval or a reservation.</summary>
+public sealed class ScheduledOccurrenceExpectation
+{
+    internal ScheduledOccurrenceExpectation(ScheduledTaskRecord reviewedDefinition, DateTimeOffset dueAt,
+        Guid definitionRevision, string? storeIdentity, TimeZoneInfo? fixedTimeZone)
+    {
+        Definition = reviewedDefinition;
+        DueAt = dueAt;
+        DefinitionRevision = definitionRevision;
+        StoreIdentity = storeIdentity;
+        FixedTimeZone = fixedTimeZone;
+    }
+
+    public string TaskId => Definition.TaskId;
+    public DateTimeOffset DueAt { get; }
+    internal ScheduledTaskRecord Definition { get; }
+    internal Guid DefinitionRevision { get; }
+    internal string? StoreIdentity { get; }
+    internal TimeZoneInfo? FixedTimeZone { get; }
+}
+
 public enum ScheduledDefinitionStatus
 {
     Ready, Invalid, Disabled, Expired, AlreadyProcessed, NoRepresentableOccurrence
@@ -41,7 +62,8 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     private readonly TimeZoneInfo _timeZone = timeZone ?? TimeZoneInfo.Utc;
     private readonly object _gate = new();
     private readonly Dictionary<string, ScheduleState> _tasks = new(StringComparer.Ordinal);
-    private sealed record ScheduleState(ScheduledTaskRecord Record, DateTimeOffset? NextAt, DateTimeOffset? ProcessedDueAt = null);
+    private sealed record ScheduleState(ScheduledTaskRecord Record, DateTimeOffset? NextAt, DateTimeOffset? ProcessedDueAt = null,
+        Guid DefinitionRevision = default);
 
     private readonly LocalStore? _store;
 
@@ -106,18 +128,30 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     /// then by ordinal task ID. No occurrence is reserved or processed, even
     /// when a daily slot is too late. A later claim can see different state.
     /// </summary>
-    public IReadOnlyList<ScheduledOccurrence> PreviewDue()
+    public IReadOnlyList<ScheduledOccurrence> PreviewDue() =>
+        PreviewDueCore(static (state, due) => new ScheduledOccurrence(state.Record.TaskId, due));
+
+    /// <summary>Captures opaque expectations for callers that will claim a previewed occurrence later.</summary>
+    public IReadOnlyList<ScheduledOccurrenceExpectation> PreviewDueForClaim()
+    {
+        var identity = _store?.Identity;
+        return PreviewDueCore((state, due) => new ScheduledOccurrenceExpectation(state.Record, due, state.DefinitionRevision,
+            identity, state.Record.TriggerKind == ScheduleTriggerKind.FixedTime ? _timeZone : null));
+    }
+
+    private IReadOnlyList<T> PreviewDueCore<T>(Func<ScheduleState, DateTimeOffset, T> project)
     {
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            var dueOccurrences = new List<ScheduledOccurrence>();
+            var dueOccurrences = new List<(ScheduleState State, DateTimeOffset Due)>();
             IEnumerable<ScheduleState> states = _store is null ? _tasks.Values : _store.ReadAll();
             foreach (var state in states)
                 if (DueAt(state, now) is { } due && !MissedSlot(state, now, due))
-                    dueOccurrences.Add(new(state.Record.TaskId, due));
-            return dueOccurrences.OrderBy(occurrence => occurrence.DueAt)
-                .ThenBy(occurrence => occurrence.TaskId, StringComparer.Ordinal)
+                    dueOccurrences.Add((state, due));
+            return dueOccurrences.OrderBy(occurrence => occurrence.Due)
+                .ThenBy(occurrence => occurrence.State.Record.TaskId, StringComparer.Ordinal)
+                .Select(occurrence => project(occurrence.State, occurrence.Due))
                 .ToArray();
         }
     }
@@ -128,14 +162,37 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     /// one-off stays eligible after its due time; daily slots polled more than
     /// ten minutes late are skipped, not replayed.
     /// </summary>
-    public ScheduledOccurrence? TryClaimDue(string taskId) =>
+    public ScheduledOccurrence? TryClaimDue(string taskId) => ClaimDue(taskId, null);
+
+    /// <summary>
+    /// Claims exactly the still-current previewed definition and UTC slot.
+    /// Stale, replaced, late or already claimed expectations change nothing.
+    /// This method does not dispatch a task or update LastRunAt.
+    /// </summary>
+    public ScheduledOccurrence? TryClaimPreviewedDue(ScheduledOccurrenceExpectation expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (!string.Equals(expected.StoreIdentity, _store?.Identity,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
+            expected.FixedTimeZone is { } zone &&
+            (!string.Equals(zone.Id, _timeZone.Id, StringComparison.Ordinal) || !zone.HasSameRules(_timeZone)))
+            return null;
+        return ClaimDue(expected.TaskId, expected);
+    }
+
+    private ScheduledOccurrence? ClaimDue(string taskId, ScheduledOccurrenceExpectation? expected) =>
         Mutate<ScheduledOccurrence?>(taskId, state =>
         {
             if (state is null) return (null, null);
             var now = _clock.GetUtcNow();
             if (DueAt(state, now) is not { } due) return (state, null);
+            var missed = MissedSlot(state, now, due);
+            if (expected is not null &&
+                (missed || expected.DueAt != due || expected.DefinitionRevision != state.DefinitionRevision ||
+                 !SameDefinition(expected.Definition, state.Record)))
+                return (state, null);
             var updated = state with { NextAt = NextOccurrence(state.Record, now), ProcessedDueAt = due };
-            return (updated, MissedSlot(state, now, due) ? null : new(taskId, due));
+            return (updated, missed ? null : new(taskId, due));
         });
 
     private static DateTimeOffset? DueAt(ScheduleState state, DateTimeOffset now) =>
@@ -174,10 +231,11 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     private ScheduleState UpdateState(ScheduledTaskRecord task, ScheduleState? previous)
     {
         if (previous is null || !SameSchedule(previous.Record, task))
-            return new(task, FirstOccurrence(task, null));
+            return new(task, FirstOccurrence(task, null), DefinitionRevision: Guid.NewGuid());
         return previous with
         {
             Record = task,
+            DefinitionRevision = SameDefinition(previous.Record, task) ? previous.DefinitionRevision : Guid.NewGuid(),
             NextAt = previous.Record.Enabled == task.Enabled
                 ? previous.NextAt : FirstOccurrence(task, previous.ProcessedDueAt)
         };
@@ -257,6 +315,9 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     private static TimeOnly? ParseTime(string? time) =>
         TimeOnly.TryParseExact(time?.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var result) ? result : null;
+
+    private static bool SameDefinition(ScheduledTaskRecord left, ScheduledTaskRecord right) =>
+        left == right || (left with { LastRunAt = right.LastRunAt }) == right;
 
     private static bool SameSchedule(ScheduledTaskRecord left, ScheduledTaskRecord right) =>
         left.TriggerKind == right.TriggerKind && (left.TriggerKind switch
