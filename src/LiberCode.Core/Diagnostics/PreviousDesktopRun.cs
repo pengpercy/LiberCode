@@ -14,7 +14,9 @@ public enum PreviousDesktopRun
 
 public sealed partial class LocalDiagnosticLog
 {
-    private const int MaxPreviousSegmentBytes = 512 * 1024 + 8192;
+    private const int MaxPreviousRecordBytes = 512 * 1024;
+    private const int MaxPreviousSegmentBytes = MaxPreviousRecordBytes + 8192;
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
 
     public PreviousDesktopRun ReadPreviousDesktopRun()
     {
@@ -35,10 +37,13 @@ public sealed partial class LocalDiagnosticLog
                 var evidence = new LifecycleEvidence();
                 foreach (var segment in candidate)
                     ReadLifecycleEvidence(segment.File, evidence);
+                // An unread or malformed segment could contain a contradictory
+                // lifecycle marker. Do not use even positive partial evidence.
+                if (evidence.Incomplete) return PreviousDesktopRun.Unclassified;
                 if (evidence.Secondary) continue;
                 if (evidence.Failure) return PreviousDesktopRun.FailureRecorded;
                 if (evidence.NormalDesktopReturn) return PreviousDesktopRun.NormalExit;
-                if (evidence.AnyExitMarker || evidence.Incomplete || !evidence.Started)
+                if (evidence.AnyExitMarker || !evidence.Started)
                     return PreviousDesktopRun.Unclassified;
                 return PreviousDesktopRun.ClosureNotRecorded;
             }
@@ -100,87 +105,119 @@ public sealed partial class LocalDiagnosticLog
         }
 
         var bytes = new byte[(int)fileSize];
-        if (file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length)
+        if (file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length ||
+            file.Length != fileSize)
         {
             evidence.Incomplete = true;
             return;
         }
 
-        var text = Encoding.UTF8.GetString(bytes);
-        var remaining = text.AsSpan();
-        while (!remaining.IsEmpty)
+        ReadOnlySpan<byte> remaining = bytes;
+        try
         {
-            var endOfLine = remaining.IndexOf('\n');
-            if (endOfLine < 0)
+            while (!remaining.IsEmpty)
             {
-                evidence.Incomplete = true;
-                break;
-            }
+                var endOfLine = remaining.IndexOf((byte)'\n');
+                if (endOfLine < 0 || endOfLine >= MaxPreviousRecordBytes ||
+                    !TryReadLifecycleLine(StrictUtf8.GetString(remaining[..endOfLine]), evidence))
+                {
+                    evidence.Incomplete = true;
+                    return;
+                }
 
-            ReadLifecycleLine(remaining[..endOfLine], evidence);
-            remaining = remaining[(endOfLine + 1)..];
+                remaining = remaining[(endOfLine + 1)..];
+            }
         }
+        catch (DecoderFallbackException) { evidence.Incomplete = true; }
     }
 
-    private static void ReadLifecycleLine(ReadOnlySpan<char> line, LifecycleEvidence evidence)
+    private static bool TryReadLifecycleLine(ReadOnlySpan<char> line, LifecycleEvidence evidence)
     {
+        foreach (var character in line)
+            if (char.IsControl(character)) return false;
         int firstSpace = line.IndexOf(' ');
         if (firstSpace < 0 || !DateTimeOffset.TryParseExact(line[..firstSpace], "O", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out _))
-            return;
+            return false;
 
         var rest = line[(firstSpace + 1)..];
-        var argumentStart = rest.IndexOf(' ');
-        var code = argumentStart < 0 ? rest : rest[..argumentStart];
-        int? value = null;
-        if (argumentStart >= 0)
+        var code = ReadField(ref rest);
+        if (!IsFieldCode(code) || line[^1] == ' ') return false;
+
+        // Only lifecycle records affect classification. Do not parse arbitrary
+        // event payloads, exception type names, or stack frames as markers.
+        if (code is not ("process.start" or "process.secondary-instance" or "desktop.returned" or
+            "process.exit" or "desktop.exit.requested" or "desktop.cleanup.complete" or "desktop.fatal" or "process.unhandled"))
+            return true;
+
+        if (rest.StartsWith("phase=") && !IsFieldCode(ReadField(ref rest)[6..]))
+            return false;
+
+        if (code is "desktop.returned" or "process.exit" or "desktop.exit.requested" or "process.unhandled")
         {
-            // Only accept syntactically complete structured numeric fields. Never
-            // copy or interpret exception text or stack frames as lifecycle events.
-            var arguments = rest[(argumentStart + 1)..];
-            if (arguments.StartsWith("phase="))
+            var valueField = ReadField(ref rest);
+            if (!valueField.StartsWith("value=") || !TryReadExitValue(valueField[6..], out var value))
+                return false;
+
+            if (code is "process.unhandled")
             {
-                var phaseEnd = arguments.IndexOf(' ');
-                arguments = phaseEnd < 0 ? default : arguments[(phaseEnd + 1)..];
+                if (value is not (0 or 1) || !IsOptionalExceptionTail(rest)) return false;
+                if (value == 1) evidence.Failure = true;
             }
-            if (arguments.StartsWith("value="))
+            else
             {
-                var valueText = arguments[6..];
-                var valueEnd = valueText.IndexOf(' ');
-                if (valueEnd >= 0) valueText = valueText[..valueEnd];
-                if (int.TryParse(valueText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed))
-                    value = parsed;
+                if (!rest.IsEmpty) return false;
+                if (code is not "desktop.exit.requested") evidence.AnyExitMarker = true;
+                if (code is not "desktop.exit.requested" && value != 0) evidence.Failure = true;
+                if (code is "desktop.returned" && value == 0) evidence.NormalDesktopReturn = true;
             }
+            return true;
         }
 
+        if (code is "desktop.fatal")
+        {
+            if (!IsOptionalExceptionTail(rest)) return false;
+            evidence.Failure = true;
+            return true;
+        }
+
+        if (!rest.IsEmpty) return false;
         switch (code)
         {
-            case "process.start":
-                evidence.Started = true;
-                break;
-            case "process.secondary-instance":
-                evidence.Secondary = true;
-                break;
-            case "desktop.returned":
-                evidence.AnyExitMarker = true;
-                if (value == 0) evidence.NormalDesktopReturn = true;
-                else if (value.HasValue) evidence.Failure = true;
-                break;
-            case "process.exit":
-                evidence.AnyExitMarker = true;
-                if (value.HasValue && value != 0) evidence.Failure = true;
-                break;
-            case "desktop.cleanup.complete":
-                evidence.AnyExitMarker = true;
-                break;
-            case "desktop.fatal":
-                evidence.Failure = true;
-                break;
-            case "process.unhandled" when value == 1:
-                evidence.Failure = true;
-                break;
+            case "process.start": evidence.Started = true; break;
+            case "process.secondary-instance": evidence.Secondary = true; break;
+            case "desktop.cleanup.complete": evidence.AnyExitMarker = true; break;
         }
+        return true;
     }
+
+    private static ReadOnlySpan<char> ReadField(ref ReadOnlySpan<char> remaining)
+    {
+        var separator = remaining.IndexOf(' ');
+        var field = separator < 0 ? remaining : remaining[..separator];
+        remaining = separator < 0 ? default : remaining[(separator + 1)..];
+        return field;
+    }
+
+    private static bool IsFieldCode(ReadOnlySpan<char> value)
+    {
+        if (value.Length is < 1 or > 80) return false;
+        foreach (var character in value)
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('.' or '-'))
+                return false;
+        return true;
+    }
+
+    private static bool TryReadExitValue(ReadOnlySpan<char> field, out int value)
+    {
+        Span<char> canonical = stackalloc char[11];
+        return int.TryParse(field, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value) &&
+            value.TryFormat(canonical, out var written, provider: CultureInfo.InvariantCulture) &&
+            field.SequenceEqual(canonical[..written]);
+    }
+
+    private static bool IsOptionalExceptionTail(ReadOnlySpan<char> tail) =>
+        tail.IsEmpty || tail.Length > 10 && tail.StartsWith("exception=") && !char.IsWhiteSpace(tail[10]);
 
     private sealed class LifecycleEvidence
     {

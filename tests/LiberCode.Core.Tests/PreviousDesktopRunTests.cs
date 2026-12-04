@@ -77,6 +77,52 @@ public sealed class PreviousDesktopRunTests : IDisposable
         Assert.Equal(PreviousDesktopRun.NormalExit, MakeLog().ReadPreviousDesktopRun());
     }
 
+    [Theory]
+    [InlineData("desktop.returned value=0 value=9")]
+    [InlineData("desktop.returned value=+0")]
+    [InlineData("desktop.returned phase= value=0")]
+    [InlineData("desktop.returned value=0 extra=metadata")]
+    [InlineData("process.exit value=2147483648")]
+    [InlineData("process.unhandled value=1 value=0")]
+    [InlineData("desktop.fatal unstructured-data")]
+    [InlineData("desktop.fatal exception=\tprivate")]
+    public void MalformedLifecycleRecordsDoNotClaimNormalOrFailedExit(string malformed)
+    {
+        Write(Name(1), "process.start", malformed);
+        Assert.Equal(PreviousDesktopRun.Unclassified, MakeLog().ReadPreviousDesktopRun());
+    }
+
+    [Theory]
+    [InlineData("desktop.returned value=0")]
+    [InlineData("desktop.fatal exception=System.Exception")]
+    [InlineData("process.secondary-instance")]
+    public void CorruptCompanionSegmentOverridesPartialPositiveEvidence(string marker)
+    {
+        Write(Name(1), "process.start", "desktop.returned value=0");
+        Write(Name(2) + ".older", "process.start", marker);
+        File.WriteAllBytes(Path.Combine(_directory.FullName, Name(2) + ".log"), [0xff, 0xfe, 0x0a]);
+        Assert.Equal(PreviousDesktopRun.Unclassified, MakeLog().ReadPreviousDesktopRun());
+    }
+
+    [Fact]
+    public void RejectsALongSingleRecordEvenWhenTheSegmentFitsItsAllowance()
+    {
+        Write(Name(1), "process.start", "desktop.returned value=0", "startup.phase phase=" + new string('x', 512 * 1024));
+        Assert.Equal(PreviousDesktopRun.Unclassified, MakeLog().ReadPreviousDesktopRun());
+    }
+
+    [Fact]
+    public void ValidFatalMarkerFromTheWriterAndNonfatalUnhandledRemainDistinguishable()
+    {
+        var previous = MakeLog();
+        previous.Write("process.start", phase: "entry");
+        previous.Write("process.unhandled", new InvalidOperationException("opaque"), value: 0, phase: "entry");
+        Assert.Equal(PreviousDesktopRun.ClosureNotRecorded, MakeLog().ReadPreviousDesktopRun());
+
+        previous.Write("desktop.fatal", new InvalidOperationException("opaque"), phase: "avalonia-runtime");
+        Assert.Equal(PreviousDesktopRun.FailureRecorded, MakeLog().ReadPreviousDesktopRun());
+    }
+
     private LocalDiagnosticLog MakeLog() => new(_directory.FullName);
 
     private void Write(string name, params string[] events) =>

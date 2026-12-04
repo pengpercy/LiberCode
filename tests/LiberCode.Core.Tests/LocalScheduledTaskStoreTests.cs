@@ -21,6 +21,9 @@ public sealed class LocalScheduledTaskStoreTests
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
         Assert.Equal(definition, Assert.Single(reopened.List()));
         Assert.Equal(due, reopened.GetNextDueAt(definition.TaskId));
+        Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(original.PreviewDue()));
+        Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(reopened.PreviewDue()));
+        Assert.Null(Assert.Single(reopened.List()).LastRunAt);
         var contenders = await Task.WhenAll(new[] { original, reopened }.Select(service => Task.Run(() =>
             service.TryClaimDue(definition.TaskId))));
         Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(contenders.OfType<ScheduledOccurrence>()));
@@ -33,6 +36,7 @@ public sealed class LocalScheduledTaskStoreTests
         clock.Now = due.AddMinutes(1);
         Assert.Null(recovered.GetNextDueAt(definition.TaskId));
         Assert.Null(recovered.TryClaimDue(definition.TaskId));
+        Assert.Empty(recovered.PreviewDue());
         Assert.True(recovered.Delete(definition.TaskId));
         Assert.Empty(ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock).List());
     }
@@ -50,7 +54,12 @@ public sealed class LocalScheduledTaskStoreTests
 
         clock.Now = due.AddMinutes(11);
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, zone, clock);
-        Assert.Equal(due, reopened.GetNextDueAt("daily"));
+        Assert.Empty(reopened.PreviewDue());
+        var afterPreview = ScheduledTaskService.OpenLocal(folder.Database, zone, clock);
+        Assert.Equal(due, afterPreview.GetNextDueAt("daily"));
+        clock.Now = due.AddMinutes(10);
+        Assert.Equal(new ScheduledOccurrence("daily", due), Assert.Single(afterPreview.PreviewDue()));
+        clock.Now = due.AddMinutes(11);
         Assert.Null(reopened.TryClaimDue("daily"));
         Assert.Equal(due.AddDays(1), ScheduledTaskService.OpenLocal(folder.Database, zone, clock).GetNextDueAt("daily"));
         var wrongZone = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
@@ -83,6 +92,7 @@ public sealed class LocalScheduledTaskStoreTests
 
         clock.Now = clock.Now.AddMinutes(2);
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Throws<InvalidDataException>(() => reopened.PreviewDue());
         Assert.Throws<InvalidDataException>(() => reopened.TryClaimDue("interval"));
     }
 

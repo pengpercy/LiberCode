@@ -102,6 +102,41 @@ public sealed class ScheduledTaskServiceTests
         Assert.Equal(clock.Now.AddHours(1), service.GetNextDueAt("interval"));
     }
 
+    [Fact]
+    public void PreviewUsesOneInstantAndReturnsOnlyEligibleOccurrencesInStableOrder()
+    {
+        var start = Instant("2026-07-01T08:00:00Z");
+        var clock = new TestClock(start);
+        var service = new ScheduledTaskService(clock);
+        service.Upsert(new("first", "C", "", ScheduleTriggerKind.Interval, true, IntervalMs: 60_000));
+        service.Upsert(new("zeta", "A", "", ScheduleTriggerKind.Once, true, RunAt: start.AddMinutes(10)));
+        service.Upsert(new("alpha", "B", "", ScheduleTriggerKind.FixedTime, true, TimeOfDay: "08:10"));
+        service.Upsert(new("future", "D", "", ScheduleTriggerKind.Once, true, RunAt: start.AddMinutes(30)));
+        service.Upsert(new("disabled", "E", "", ScheduleTriggerKind.Once, false, RunAt: start.AddMinutes(2)));
+        service.Upsert(new("webhook", "F", "", ScheduleTriggerKind.Webhook, true));
+
+        clock.Now = start.AddMinutes(20);
+        var before = clock.ReadCount;
+        ScheduledOccurrence[] expected =
+        [
+            new("first", start.AddMinutes(1)),
+            new("alpha", start.AddMinutes(10)),
+            new("zeta", start.AddMinutes(10))
+        ];
+
+        Assert.Equal(expected, service.PreviewDue().ToArray());
+        Assert.Equal(before + 1, clock.ReadCount);
+        Assert.Equal(expected, service.PreviewDue().ToArray());
+        Assert.All(service.List(), task => Assert.Null(task.LastRunAt));
+
+        clock.Now = clock.Now.AddTicks(1);
+        Assert.Equal(new[] { expected[0], expected[2] }, service.PreviewDue().ToArray());
+        Assert.Equal(expected[0].DueAt, service.GetNextDueAt("first"));
+        Assert.Equal(expected[1].DueAt, service.GetNextDueAt("alpha"));
+        Assert.Equal(expected[2], service.TryClaimDue("zeta"));
+        Assert.Equal(expected[0], Assert.Single(service.PreviewDue()));
+    }
+
     private static ScheduledTaskRecord Fixed(string time) => new("task", "Daily", "", ScheduleTriggerKind.FixedTime, true, TimeOfDay: time);
 
     private static DateTimeOffset Instant(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
@@ -109,7 +144,12 @@ public sealed class ScheduledTaskServiceTests
     private sealed class TestClock(DateTimeOffset initial) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = initial;
-        public override DateTimeOffset GetUtcNow() => Now;
+        public int ReadCount { get; private set; }
+        public override DateTimeOffset GetUtcNow()
+        {
+            ReadCount++;
+            return Now;
+        }
     }
 
     private static TimeZoneInfo EasternFixture()
