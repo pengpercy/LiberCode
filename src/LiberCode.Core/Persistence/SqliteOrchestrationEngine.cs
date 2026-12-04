@@ -173,6 +173,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE composer_drafts ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('project_composer_drafts') WHERE name = 'attachments_json';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN attachments_json TEXT;";
+            cmd.ExecuteNonQuery();
+        }
         migration.Commit();
     }
 

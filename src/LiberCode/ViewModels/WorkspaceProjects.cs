@@ -332,7 +332,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task<ThreadRecord?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection,
+    private async Task<(ThreadRecord Thread, ComposerSubmission Submission)?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection,
         ComposerSubmission submission, ProjectComposerDraftSnapshot? starterDraft)
     {
         var prompt = submission.Text;
@@ -348,6 +348,16 @@ public sealed partial class MainWindowViewModel
             var worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
                 options?.SelectedRepositories, options?.WorkspaceOverride);
             if (!Projects.Contains(project) || project.IsArchived) return null;
+            if (submission.Attachments.Count > 0)
+            {
+                // Finish the verified attachment copy before creating the conversation or
+                // consuming the only unsent draft. Providers then use the sent-file copy.
+                submission = submission with
+                {
+                    PreparedAttachments = await PersistComposerAttachmentsAsync(submission, _hostLifetime.Token)
+                };
+                if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived) return null;
+            }
             var created = _engine.CreateThread(project.Id, project.Name, TitleFromPrompt(prompt), selection, mode);
             if (interaction == InteractionMode.Plan)
                 created = _engine.SetInteractionMode(created.ThreadId, interaction);
@@ -374,10 +384,10 @@ public sealed partial class MainWindowViewModel
                 _projectDraftWorktrees.Remove(project.Id);
                 if (DraftProject == project) ShowComposerWorktreeOptions(project);
             }
-            return created;
+            return (created, submission);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
-            or System.ComponentModel.Win32Exception or System.Data.Common.DbException or OperationCanceledException)
+            or System.ComponentModel.Win32Exception or System.Data.Common.DbException or InvalidDataException or OperationCanceledException)
         {
             AttachmentFeedback = ex.Message;
             return null;

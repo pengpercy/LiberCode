@@ -246,7 +246,7 @@ public sealed partial class MainWindowViewModel
             model.SetMessageAttachments(attachments);
             if (attachments.Count > 0 && ActiveThread?.ThreadId == id && IsThreadFindOpen)
                 QueueThreadFind(preserveSelection: true);
-            if (ValidateAttachments(submission.Attachments, selection) is { } feedback)
+            if (ValidateAttachments(submission.Attachments, selection, prepared: submission.PreparedAttachments is not null) is { } feedback)
                 throw new InvalidOperationException(feedback);
             var driver = _providerRouter.Resolve(selection.Driver)
                 ?? throw new InvalidOperationException($"{selection.Driver} 没有可用的流式驱动。");

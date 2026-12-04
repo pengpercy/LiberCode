@@ -41,7 +41,7 @@ public sealed partial class MainWindowViewModel
         }
         else if (DraftProject is { IsArchived: false } project)
         {
-            _pendingComposerTextDraft = (project.Id, true, ComposerText, null, []);
+            _pendingComposerTextDraft = (project.Id, true, ComposerText, null, CachedDraftAttachments());
         }
         else return;
         if (persistImmediately)
@@ -70,7 +70,8 @@ public sealed partial class MainWindowViewModel
         {
             if (draft.IsProject)
             {
-                var revision = store.WriteProjectComposerDraft(draft.Id, draft.Text, _projectComposerDraftRevisions.GetValueOrDefault(draft.Id));
+                var revision = store.WriteProjectComposerDraft(draft.Id, draft.Text,
+                    _projectComposerDraftRevisions.GetValueOrDefault(draft.Id), draft.Files);
                 RememberProjectComposerRevision(draft.Id, revision);
             }
             else store.WriteComposerDraft(draft.Id, draft.Text, draft.ReplyTurnId, draft.Files);
@@ -79,15 +80,22 @@ public sealed partial class MainWindowViewModel
         {
             // The live input remains available even if the local store is busy.
             Trace.TraceWarning("Could not save the local composer draft: {0}", exception.ErrorCode);
-            if (!draft.IsProject && draft.Files.Length > 0 && ActiveThread?.ThreadId == draft.Id)
+            if (draft.Files.Length > 0 && (draft.IsProject
+                    ? ActiveThread is null && DraftProject?.Id == draft.Id
+                    : ActiveThread?.ThreadId == draft.Id))
                 AttachmentFeedback = UiText.T("附件未能写入本机草稿；当前输入仍保留。");
         }
     }
 
-    private void SaveBackgroundDraftAttachment(string threadId, ComposerAttachment file)
+    private void SaveBackgroundDraftAttachment(string context, ProjectOption? project, ComposerAttachment file)
     {
         if (file.QueueSnapshot is not { } descriptor || PersistentEngine is not { } store) return;
-        try { store.TryAppendComposerDraftAttachment(threadId, descriptor); }
+        try
+        {
+            if (project is null) store.TryAppendComposerDraftAttachment(context, descriptor);
+            else if (store.TryAppendProjectComposerDraftAttachment(project.Id, descriptor) is { } revision)
+                RememberProjectComposerRevision(project.Id, revision);
+        }
         catch (DbException exception)
         {
             Trace.TraceWarning("Could not save a background composer attachment: {0}", exception.ErrorCode);
@@ -161,6 +169,8 @@ public sealed partial class MainWindowViewModel
             var saved = ReadProjectComposerDraft(project.Id);
             RememberProjectComposerRevision(project.Id, saved?.Revision);
             text = saved?.Body;
+            if (saved is { } state && PersistentEngine is { } projectStore)
+                files = state.Attachments.Select(item => ComposerAttachment.FromQueue(projectStore.QueuedFiles, item)).ToArray();
         }
         SetComposerDraftFields(text ?? "", reply, persist: false, files: files);
         ShowMissingComposerAttachments();
@@ -172,7 +182,7 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("草稿附件缺失，请移除后重新添加。");
     }
 
-    private (string Body, string Revision)? ReadProjectComposerDraft(string projectId)
+    private (string Body, string Revision, IReadOnlyList<ComposerQueueAttachment> Attachments)? ReadProjectComposerDraft(string projectId)
     {
         try { return PersistentEngine?.ReadProjectComposerDraft(projectId); }
         catch (DbException exception)
@@ -196,7 +206,8 @@ public sealed partial class MainWindowViewModel
         if (_drafts.TryGetValue(context, out var text))
             return text.Length > 0 || _draftAttachments.GetValueOrDefault(context) is { Length: > 0 } ||
                 _replyDrafts.ContainsKey(context);
-        return ReadProjectComposerDraft(project.Id)?.Body is { Length: > 0 };
+        return ReadProjectComposerDraft(project.Id) is { } saved &&
+            (saved.Body.Length > 0 || saved.Attachments.Count > 0);
     }
 
     private ProjectComposerDraftSnapshot? CaptureProjectComposerDraft(ProjectOption project)
@@ -221,7 +232,11 @@ public sealed partial class MainWindowViewModel
         _replyDrafts.Remove(draft.Context);
         if (draft.Revision is not { } revision) return;
         RememberProjectComposerRevision(draft.ProjectId, null);
-        try { PersistentEngine?.ConsumeProjectComposerDraft(draft.ProjectId, draft.Text, revision); }
+        try
+        {
+            var files = submission.Attachments.Select(file => file.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray();
+            PersistentEngine?.ConsumeProjectComposerDraft(draft.ProjectId, draft.Text, revision, files);
+        }
         catch (DbException exception)
         {
             Trace.TraceWarning("Could not clear the submitted project composer draft: {0}", exception.ErrorCode);

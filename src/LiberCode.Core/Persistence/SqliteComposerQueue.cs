@@ -43,11 +43,13 @@ public sealed partial class SqliteOrchestrationEngine
         var referenced = new HashSet<string>(StringComparer.Ordinal);
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
-        // One SQLite snapshot covers both tables, including a concurrent queue/draft swap.
+        // One SQLite snapshot covers every durable owner, including a concurrent queue/draft swap.
         cmd.CommandText = """
             SELECT payload_json, 1 FROM composer_queue
             UNION ALL
-            SELECT attachments_json, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL;
+            SELECT attachments_json, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL
+            UNION ALL
+            SELECT attachments_json, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL;
             """;
         using var reader = cmd.ExecuteReader();
         while (reader.Read())

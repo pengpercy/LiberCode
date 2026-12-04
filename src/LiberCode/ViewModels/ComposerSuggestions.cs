@@ -16,7 +16,10 @@ public sealed record ComposerSuggestion(string Label, string Detail, string Inse
 public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
     string ProviderId, IReadOnlyList<ProviderComposerAction> Actions, bool IsAgentWake = false,
     LiberCode.Core.Orchestration.ThreadDelivery? ThreadDelivery = null, TurnReplyReference? ReplyTo = null,
-    RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null);
+    RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null)
+{
+    internal IReadOnlyList<MessageAttachment>? PreparedAttachments { get; init; }
+}
 
 public sealed partial class MainWindowViewModel
 {
@@ -300,6 +303,7 @@ public sealed partial class MainWindowViewModel
 
     private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)
     {
+        if (submission.PreparedAttachments is { } prepared) return prepared;
         if (submission.Attachments.Count == 0) return [];
         var root = IsStaticPreview ? Path.Combine(Path.GetTempPath(), $"libercode-preview-{Environment.ProcessId}", "attachments")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments");

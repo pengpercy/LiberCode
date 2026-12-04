@@ -62,6 +62,86 @@ public sealed class ComposerDraftTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectAttachmentOnlyDraftKeepsItsPrivateSnapshotUntilItsLastOwnerIsRemoved()
+    {
+        var bytes = new byte[] { 3, 2, 1 };
+        var attachment = new ComposerQueueAttachment(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+            "照片 🧪.png", "image/png", bytes.Length);
+        using (var engine = Open())
+        {
+            engine.WriteSetting("project.location:first", _directory.FullName);
+            using var stream = new MemoryStream(bytes, writable: false);
+            await engine.QueuedFiles.SaveAsync(attachment, stream, CancellationToken.None);
+            Assert.NotNull(engine.WriteProjectComposerDraft("first", "", previousRevision: null, [attachment]));
+        }
+
+        using var reopened = Open();
+        var draft = reopened.ReadProjectComposerDraft("first")!.Value;
+        Assert.Empty(draft.Body);
+        Assert.Equal(attachment, Assert.Single(draft.Attachments));
+        Assert.True(await reopened.QueuedFiles.VerifyAsync(attachment, CancellationToken.None));
+        Assert.Contains(attachment.Hash, reopened.ReadReferencedComposerFiles());
+        Assert.Empty(reopened.ListThreads());
+        Assert.Empty(reopened.SearchThreads("照片"));
+        Assert.Empty(reopened.ReadComposerQueue());
+        Assert.False(reopened.ConsumeProjectComposerDraft("first", "", draft.Revision));
+        Assert.True(reopened.ConsumeProjectComposerDraft("first", "", draft.Revision, [attachment]));
+        Assert.DoesNotContain(attachment.Hash, reopened.ReadReferencedComposerFiles());
+    }
+
+    [Fact]
+    public void LateProjectAttachmentsAdvanceTheRevisionWithoutOverwritingTextOrResurrectingDeletedProjects()
+    {
+        using var engine = Open();
+        using var other = Open();
+        engine.WriteSetting("project.location:first", _directory.FullName);
+        engine.WriteSetting("project.location:second", _directory.FullName);
+        engine.WriteNewThreadDraft("first", "Flyout", previousRevision: null);
+        var prior = new ComposerQueueAttachment(new string('A', 64), "old.png", "image/png", 12);
+        var late = new ComposerQueueAttachment(new string('B', 64), "迟到 🧪.txt", "application/octet-stream", 10);
+        var revision = engine.WriteProjectComposerDraft("first", "  Text  ", previousRevision: null, [prior]);
+        var next = other.TryAppendProjectComposerDraftAttachment("first", late);
+        Assert.NotNull(next);
+        Assert.NotEqual(revision, next);
+        Assert.Null(other.TryAppendProjectComposerDraftAttachment("first", late));
+        Assert.False(engine.ConsumeProjectComposerDraft("first", "  Text  ", revision!, [prior]));
+        Assert.False(engine.ConsumeProjectComposerDraft("first", "  Text  ", next!, [late, prior]));
+        var draft = engine.ReadProjectComposerDraft("first")!.Value;
+        Assert.Equal("  Text  ", draft.Body);
+        Assert.Equal([prior, late], draft.Attachments);
+        Assert.Equal("Flyout", engine.ReadNewThreadDraft("first")?.Body);
+        Assert.Null(engine.ReadProjectComposerDraft("second"));
+        Assert.True(engine.ConsumeProjectComposerDraft("first", draft.Body, next!, [prior, late]));
+        Assert.NotNull(other.TryAppendProjectComposerDraftAttachment("first", late));
+        engine.DeleteProject("first");
+        Assert.Null(other.TryAppendProjectComposerDraftAttachment("first", late));
+        Assert.Null(engine.ReadProjectComposerDraft("first"));
+        Assert.DoesNotContain(late.Hash, engine.ReadReferencedComposerFiles());
+    }
+
+    [Fact]
+    public void ProjectComposerAttachmentMigrationPreservesExistingTextAndRevision()
+    {
+        string revision;
+        using (var engine = Open())
+        {
+            engine.WriteSetting("project.location:first", _directory.FullName);
+            revision = engine.WriteProjectComposerDraft("first", "  old body  ", previousRevision: null)!;
+            using var old = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = Path.Combine(_directory.FullName, "workspace.db") }.ToString());
+            old.Open();
+            using var cmd = old.CreateCommand();
+            cmd.CommandText = "ALTER TABLE project_composer_drafts DROP COLUMN attachments_json;";
+            cmd.ExecuteNonQuery();
+        }
+        using var migrated = Open();
+        var draft = migrated.ReadProjectComposerDraft("first")!.Value;
+        Assert.Equal("  old body  ", draft.Body);
+        Assert.Equal(revision, draft.Revision);
+        Assert.Empty(draft.Attachments);
+    }
+
+    [Fact]
     public void ProjectComposerDraftsAreIsolatedFromTheNewThreadFlyoutAndConversationDrafts()
     {
         const string body = "  主输入框 📝\nSecond line  ";

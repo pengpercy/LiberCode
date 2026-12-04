@@ -633,10 +633,12 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;
 
-    internal async Task AddComposerAttachmentAsync(string? threadId, ComposerAttachment attachment)
+    internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment)
     {
+        var project = Projects.FirstOrDefault(project => !project.IsArchived && ProjectDraftKey(project.Id) == context);
         var snapshotFailed = false;
-        if (threadId is not null && PersistentEngine is { } store && Threads.Any(thread => thread.ThreadId == threadId))
+        if (context is not null && PersistentEngine is { } store &&
+            (project is not null || Threads.Any(thread => thread.ThreadId == context)))
         {
             try
             {
@@ -651,16 +653,16 @@ public sealed partial class MainWindowViewModel
         }
         if (_hostLifetime.IsCancellationRequested) return;
 
-        if (threadId != ComposerContextId)
+        if (context != ComposerContextId)
         {
-            if (threadId is not null && (Threads.Any(thread => thread.ThreadId == threadId) ||
-                Projects.Any(project => threadId == $"draft:{project.Id}")))
+            if (context is not null && (Threads.Any(thread => thread.ThreadId == context) ||
+                project is { IsArchived: false } && Projects.Contains(project)))
             {
-                var draft = _draftAttachments.GetValueOrDefault(threadId) ?? [];
+                var draft = _draftAttachments.GetValueOrDefault(context) ?? [];
                 if (draft.Length < ComposerAttachment.MaxCount && !draft.Any(attachment.Matches) && !ExceedsImageBudget(draft, attachment))
                 {
-                    _draftAttachments[threadId] = [.. draft, attachment];
-                    SaveBackgroundDraftAttachment(threadId, attachment);
+                    _draftAttachments[context] = [.. draft, attachment];
+                    SaveBackgroundDraftAttachment(context, project, attachment);
                 }
             }
             return;
@@ -690,9 +692,9 @@ public sealed partial class MainWindowViewModel
         AttachmentFeedback = "";
     }
 
-    private string? ValidateAttachments(IReadOnlyList<ComposerAttachment> files, ModelSelection selection)
+    private string? ValidateAttachments(IReadOnlyList<ComposerAttachment> files, ModelSelection selection, bool prepared = false)
     {
-        if (files.Any(file => !file.SnapshotIsAvailable))
+        if (!prepared && files.Any(file => !file.SnapshotIsAvailable))
             return UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
         if (files.Count == 0 || IsStaticPreview) return null;
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
@@ -765,8 +767,10 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             starterDraft = CaptureProjectComposerDraft(project);
-            var created = await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft);
-            if (created is null) return;
+            if (await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft) is not { } result)
+                return;
+            var (created, prepared) = result;
+            submission = prepared;
             if (ActiveThread?.ThreadId != created.ThreadId)
             {
                 SendPreviewTurn(submission, selections, target: created);
