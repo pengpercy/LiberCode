@@ -63,6 +63,8 @@ public sealed class ModelPickerShortcutTests
     [InlineData("left", "invalid")]
     [InlineData("option+c", "invalid")]
     [InlineData("invalid+shift+m", "invalid")]
+    [InlineData("cmd+escape", "unsupported")]
+    [InlineData("cmd+", "invalid")]
     public void RejectsConflictsAndInvalidKeysWithoutReplacingActiveShortcut(string chord, string reason)
     {
         var shortcuts = new ModelPickerShortcuts(isMac: true);
@@ -90,6 +92,30 @@ public sealed class ModelPickerShortcutTests
         Assert.True(shortcuts.TrySet(ModelPickerShortcuts.Toggle, chord, out error, out conflictingCommand));
         Assert.Null(conflictingCommand);
         Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "E", platformMod | Shift));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoreExplainsRejectedChordsAndPreservesTheirDefaults(bool isMac)
+    {
+        var shortcuts = new ModelPickerShortcuts(isMac);
+        var platformMod = isMac ? Meta : Control;
+        var issues = shortcuts.Restore(new Dictionary<string, string>
+        {
+            [ModelPickerShortcuts.Toggle] = "mod+shift+e",
+            [ModelPickerShortcuts.Effort] = "mod+escape",
+            [ModelPickerShortcuts.PreviousProvider] = "f9",
+            [ModelPickerShortcuts.NextProvider] = "f9",
+        });
+
+        Assert.Equal(new PickerShortcutIssue("unsupported"), issues[ModelPickerShortcuts.Effort]);
+        Assert.Equal(new PickerShortcutIssue("conflict", ModelPickerShortcuts.Effort), issues[ModelPickerShortcuts.Toggle]);
+        Assert.Equal(new PickerShortcutIssue("conflict", ModelPickerShortcuts.PreviousProvider), issues[ModelPickerShortcuts.NextProvider]);
+        Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "M", platformMod | Shift));
+        Assert.Equal(ModelPickerShortcuts.Effort, Resolve(shortcuts, "E", platformMod | Shift));
+        Assert.Equal(ModelPickerShortcuts.PreviousProvider, Resolve(shortcuts, "F9", None, open: true));
+        Assert.Equal(ModelPickerShortcuts.NextProvider, Resolve(shortcuts, "Down", platformMod | Shift, open: true));
     }
 
     private static string? Resolve(ModelPickerShortcuts bindings, string key, PickerShortcutModifiers modifiers, bool open = false)

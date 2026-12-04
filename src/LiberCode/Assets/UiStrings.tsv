@@ -1090,3 +1090,5 @@ Git 检出	Git checkout
 本机附件副本未通过完整性校验，请重新添加；没有发送。	The local attachment copy failed its integrity check. Remove and attach it again. Nothing was sent.
 草稿附件的本机副本不可用，请重新添加。	The local copy of a draft attachment is unavailable. Remove and attach it again.
 草稿附件的本机副本已损坏，请重新添加。	The local copy of a draft attachment is damaged. Remove and attach it again.
+模型选择器不支持此按键，仍使用 {0}。	The model picker does not support this key. Still using {0}.
+模型选择器不支持此按键，此动作仍停用。	The model picker does not support this key. This action is still disabled.
