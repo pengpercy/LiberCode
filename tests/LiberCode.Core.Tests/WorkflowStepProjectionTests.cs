@@ -15,15 +15,19 @@ public sealed class WorkflowStepProjectionTests
         new("parallel", WorkflowStepKind.Sleep)
     ];
 
-    [Fact]
-    public void FailureBlocksOnlyDescendantsAndReadyBranchesStayEligible()
+    [Theory]
+    [InlineData(WorkflowStepOutcome.Failed, WorkflowProjectedStatus.Failed)]
+    [InlineData(WorkflowStepOutcome.Cancelled, WorkflowProjectedStatus.Cancelled)]
+    [InlineData(WorkflowStepOutcome.TimedOut, WorkflowProjectedStatus.TimedOut)]
+    public void UnsuccessfulTerminalStepBlocksOnlyDescendantsAndReadyBranchesStayEligible(
+        WorkflowStepOutcome outcome, WorkflowProjectedStatus terminal)
     {
         var result = WorkflowStepProjection.Project(Graph,
-            [new("broken", WorkflowStepOutcome.Failed), new("prepare", WorkflowStepOutcome.Succeeded)]);
+            [new("broken", outcome), new("prepare", WorkflowStepOutcome.Succeeded)]);
         Assert.True(result.IsValid);
         Assert.Equal(["prepare", "broken", "right", "join", "tail", "parallel"], result.Steps.Select(step => step.Id));
         var steps = result.Steps.ToDictionary(step => step.Id);
-        Assert.Equal(WorkflowProjectedStatus.Failed, steps["broken"].Status);
+        Assert.Equal(terminal, steps["broken"].Status);
         Assert.Equal(WorkflowProjectedStatus.Succeeded, steps["prepare"].Status);
         Assert.Equal(WorkflowProjectedStatus.Ready, steps["right"].Status);
         Assert.Equal(WorkflowProjectedStatus.Ready, steps["parallel"].Status);
@@ -31,6 +35,44 @@ public sealed class WorkflowStepProjectionTests
         Assert.Equal(["broken"], steps["join"].BlockedBy);
         Assert.Equal(WorkflowProjectedStatus.Blocked, steps["tail"].Status);
         Assert.Equal(["join"], steps["tail"].BlockedBy);
+    }
+
+    [Fact]
+    public void JoinPreservesDistinctTerminalCausesAndTheirDependencyOrder()
+    {
+        var result = WorkflowStepProjection.Project(Graph, [
+            new("right", WorkflowStepOutcome.TimedOut),
+            new("broken", WorkflowStepOutcome.Cancelled),
+            new("prepare", WorkflowStepOutcome.Succeeded)
+        ]);
+
+        Assert.True(result.IsValid);
+        var steps = result.Steps.ToDictionary(step => step.Id);
+        Assert.Equal(WorkflowProjectedStatus.Cancelled, steps["broken"].Status);
+        Assert.Equal(WorkflowProjectedStatus.TimedOut, steps["right"].Status);
+        Assert.Equal(WorkflowProjectedStatus.Blocked, steps["join"].Status);
+        Assert.Equal(["broken", "right"], steps["join"].BlockedBy);
+        Assert.Equal(WorkflowProjectedStatus.Blocked, steps["tail"].Status);
+        Assert.Equal(["join"], steps["tail"].BlockedBy);
+        Assert.Equal(WorkflowProjectedStatus.Ready, steps["parallel"].Status);
+        Assert.Empty(steps["parallel"].BlockedBy);
+    }
+
+    [Theory]
+    [InlineData(WorkflowStepOutcome.Cancelled)]
+    [InlineData(WorkflowStepOutcome.TimedOut)]
+    public void NewTerminalOutcomesCannotBypassPrerequisitesOrOverwriteAnObservation(WorkflowStepOutcome outcome)
+    {
+        var unmet = WorkflowStepProjection.Project(Graph, [new("broken", outcome)]);
+        Assert.False(unmet.IsValid);
+        Assert.Equal(new WorkflowObservationError(WorkflowObservationProblem.UnmetDependency, "broken"), unmet.ObservationError);
+        Assert.Empty(unmet.Steps);
+
+        var duplicate = WorkflowStepProjection.Project(Graph,
+            [new("prepare", WorkflowStepOutcome.Succeeded), new("prepare", outcome)]);
+        Assert.False(duplicate.IsValid);
+        Assert.Equal(new WorkflowObservationError(WorkflowObservationProblem.DuplicateStep, "prepare"), duplicate.ObservationError);
+        Assert.Empty(duplicate.Steps);
     }
 
     [Fact]

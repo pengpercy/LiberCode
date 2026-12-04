@@ -12,6 +12,21 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    private (ProviderInstanceInfo Provider, ProjectOption? Project) RequireExecutionRoute(ThreadRecord thread, ModelSelection selection)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == thread.ProjectId);
+        var projectHost = project is not null ? project.Configuration.RemoteHost :
+            ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(thread.ProjectId))).RemoteHost;
+        var route = ExecutionEnvironmentRoute.Resolve(selection, projectHost, Providers, Settings.ProviderDevices);
+        if (route.Provider is { } provider) return (provider, project);
+        throw new InvalidOperationException(UiText.T(route.Error switch
+        {
+            ExecutionEnvironmentError.EnvironmentMissing => "所选 SSH 设备已不可用。请重新添加该设备或明确选择其他提供方。",
+            ExecutionEnvironmentError.HostMismatch => "请选择项目所在 SSH 设备上的提供方。",
+            _ => "请先在设置中添加此提供方。"
+        }));
+    }
+
     private readonly Dictionary<string, CancellationTokenSource> _liveRuns = [];
     private readonly Dictionary<string, string> _settlementLabels = [];
     private readonly Dictionary<string, Task<ChatTurnRecord>> _turnWrites = [];
@@ -244,6 +259,7 @@ public sealed partial class MainWindowViewModel
         {
             _preparingProviderExecutions[id] = selection;
             RefreshProviderRuntimePicker(id);
+            var preparedRoute = RequireExecutionRoute(thread, selection);
             await RestoreWorktreeBeforeTurnAsync(thread, token);
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             model.SetMessageAttachments(attachments);
@@ -254,9 +270,10 @@ public sealed partial class MainWindowViewModel
             var driver = _providerRouter.Resolve(selection.Driver)
                 ?? throw new InvalidOperationException($"{selection.Driver} 没有可用的流式驱动。");
             var directory = ComposerDirectory(thread);
-            var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId)
-                ?? throw new InvalidOperationException("请先在设置中添加此提供方。");
-            provider = ProjectProvider(provider, Projects.FirstOrDefault(project => project.Id == thread.ProjectId), directory);
+            var currentRoute = RequireExecutionRoute(thread, selection);
+            if ((preparedRoute.Provider.Configuration?.RemoteHost ?? "") != (currentRoute.Provider.Configuration?.RemoteHost ?? ""))
+                throw new InvalidOperationException(UiText.T("所选执行设备已更改。请确认提供方后重试。"));
+            var provider = ProjectProvider(currentRoute.Provider, currentRoute.Project, directory);
             EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
             var credentials = _providerSecrets.Read(provider.InstanceId);
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
