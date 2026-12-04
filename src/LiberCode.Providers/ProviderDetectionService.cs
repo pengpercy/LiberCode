@@ -36,7 +36,7 @@ public sealed partial class ProviderSetup
             }
             if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
             {
-                launch = CursorSdkLaunch("check");
+                launch = CursorSdkLaunch("check", config);
                 if (launch is null) return Result(ProviderHealth.Missing);
                 try { await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct); }
                 catch (CursorSdkRuntimeException failure)
@@ -376,7 +376,7 @@ public sealed partial class ProviderSetup
                 if (loggedIn == JsonValueKind.False) return (ProviderHealth.SignedOut, []);
                 if (loggedIn != JsonValueKind.True || result.ExitCode != 0) return (ProviderHealth.Unverified, []);
                 return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, modelVersion, ct,
-                    allowBundledFallback: !launch.Environment.ContainsKey("ANTHROPIC_BASE_URL")));
+                    allowBundledFallback: !HasClaudeEndpointOverride(launch)));
             case ProviderDriverKind.Kiro:
                 var account = Field(Json(result.Output.TrimStart().Split('\n')[0]), "account");
                 if (account.ValueKind == JsonValueKind.Null) return (ProviderHealth.SignedOut, []);

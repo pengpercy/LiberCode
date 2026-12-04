@@ -595,6 +595,25 @@
                             </Grid>
                             <Expander Header="{local:UiString '高级'}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                 <StackPanel Spacing="5">
+                                    <StackPanel Spacing="5" IsVisible="{Binding ShowProviderProxy}">
+                                        <TextBlock Classes="fieldLabel" Text="{local:UiString '本机智能体代理'}" />
+                                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                                   Text="{local:UiString '留空则继承环境。仅用于此实例的本机子进程，不保存代理账号或密码。'}" />
+                                        <Grid ColumnDefinitions="136,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="5">
+                                            <TextBlock Grid.Row="0" Classes="fieldLabel" Text="HTTP_PROXY" />
+                                            <TextBox Grid.Row="0" Grid.Column="1" Classes="compact"
+                                                     Text="{Binding ProviderHttpProxy}" AutomationProperties.Name="HTTP_PROXY" />
+                                            <TextBlock Grid.Row="1" Classes="fieldLabel" Text="HTTPS_PROXY" />
+                                            <TextBox Grid.Row="1" Grid.Column="1" Classes="compact"
+                                                     Text="{Binding ProviderHttpsProxy}" AutomationProperties.Name="HTTPS_PROXY" />
+                                            <TextBlock Grid.Row="2" Classes="fieldLabel" Text="ALL_PROXY" />
+                                            <TextBox Grid.Row="2" Grid.Column="1" Classes="compact"
+                                                     Text="{Binding ProviderAllProxy}" AutomationProperties.Name="ALL_PROXY" />
+                                            <TextBlock Grid.Row="3" Classes="fieldLabel" Text="NO_PROXY" />
+                                            <TextBox Grid.Row="3" Grid.Column="1" Classes="compact"
+                                                     Text="{Binding ProviderNoProxy}" AutomationProperties.Name="NO_PROXY" />
+                                        </Grid>
+                                    </StackPanel>
                                     <TextBlock Classes="fieldLabel" Text="{local:UiString '启动参数'}" />
                                     <TextBox Classes="compact" Text="{Binding ProviderArguments}" AutomationProperties.Name="{local:UiString '启动参数'}" />
                                     <StackPanel Spacing="5" IsVisible="{Binding ShowProviderRegistryId}">

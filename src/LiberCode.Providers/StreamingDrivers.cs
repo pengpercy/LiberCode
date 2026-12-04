@@ -109,6 +109,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+        if (request.Launch?.Remote is null)
+            ProviderSetup.RemoveClaudeHostSessionEnvironment(psi);
         request.Launch?.Apply(psi);
         psi.ArgumentList.Add("-p");
         if (request.Orchestrator is { } interfaceLaunch)

@@ -167,12 +167,13 @@ public sealed partial class ProviderSetup
         }
     }
 
-    public async Task<bool> LoginCursorSdkAsync(string instanceId, string displayName, Action<Uri> onAuthorization, CancellationToken cancellationToken)
+    public async Task<bool> LoginCursorSdkAsync(string instanceId, string displayName, Action<Uri> onAuthorization, CancellationToken cancellationToken,
+        ProviderConfiguration? configuration = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
-        var launch = CursorSdkLaunch("login") ?? throw new InvalidOperationException("Cursor SDK is not installed.");
+        var launch = CursorSdkLaunch("login", configuration) ?? throw new InvalidOperationException("Cursor SDK is not installed.");
         await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct);
         using var rpc = new RpcProcess(launch, [], ct);
         await rpc.SendAsync(JsonSerializer.Serialize(new CursorSdkLoginRequest(displayName), CursorSdkJson.Default.CursorSdkLoginRequest), ct);
@@ -217,14 +218,15 @@ public sealed partial class ProviderSetup
         return Environment.GetEnvironmentVariable("CURSOR_API_KEY")?.Trim() ?? "";
     }
 
-    private ProviderLaunch? CursorSdkLaunch(string action)
+    private ProviderLaunch? CursorSdkLaunch(string action, ProviderConfiguration? configuration)
     {
         if (!HasCursorSdk || FindCommand("node") is not { } node) return null;
         RefreshCursorSdkBridge();
-        return new(node, [CursorSdkScript, action], new Dictionary<string, string>
+        var launch = new ProviderLaunch(node, [CursorSdkScript, action], new Dictionary<string, string>
         {
             ["PATH"] = SearchPath, ["CURSOR_BACKEND_URL"] = "https://api.cursor.com", ["CURSOR_WEBSITE_URL"] = "https://cursor.com"
         });
+        return DecorateLocalLaunch(launch, ProviderDriverKind.Cursor, configuration ?? new());
     }
 
     private void RefreshCursorSdkBridge()
@@ -247,7 +249,7 @@ public sealed partial class ProviderSetup
 
     private ProviderLaunch? CreateCursorSdkTurn(ProviderInstanceInfo instance, string secret)
     {
-        var launch = CursorSdkLaunch("turn");
+        var launch = CursorSdkLaunch("turn", instance.Configuration);
         if (launch is null) return null;
         var key = CursorSdkKey(OwnedCredentialId(instance), secret);
         if (key.Length == 0) return null;

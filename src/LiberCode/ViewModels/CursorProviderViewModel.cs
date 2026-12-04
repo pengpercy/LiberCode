@@ -52,7 +52,7 @@ public sealed partial class SettingsViewModel
                     if (ct.IsCancellationRequested || !IsProviderInstanceOpen || !IsCursorSdk) return;
                     ProviderAuthorizationUrl = url;
                     ProviderFeedback = UiText.T("在浏览器完成 Cursor 登录，状态将自动更新。");
-                }), ct);
+                }), ct, instance.Configuration);
             if (!ct.IsCancellationRequested && IsProviderInstanceOpen && IsCursorSdk)
             {
                 if (signedIn) await DetectProviderAsync();

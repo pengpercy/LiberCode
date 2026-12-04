@@ -136,7 +136,7 @@ public sealed partial class ProviderSetup
         // These agents also discover skills on disk. Read bounded frontmatter only; never run skill files while suggesting them.
         var roots = kind switch
         {
-            ProviderDriverKind.Claude => new[] { Path.Combine(directory, ".claude"), launch.Environment.GetValueOrDefault("CLAUDE_CONFIG_DIR", Path.Combine(UserHome, ".claude")) },
+            ProviderDriverKind.Claude => new[] { Path.Combine(directory, ".claude"), LocalClaudeSkillsHome(launch, directory) },
             ProviderDriverKind.Antigravity => new[] { Path.Combine(directory, ".agents"), Path.Combine(directory, ".gemini"),
                 Path.Combine(UserHome, ".gemini"), Path.Combine(UserHome, ".gemini", "antigravity-cli"),
                 launch.Environment.GetValueOrDefault("GEMINI_HOME", Path.Combine(UserHome, ".gemini")) },

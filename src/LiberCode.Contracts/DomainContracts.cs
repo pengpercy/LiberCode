@@ -110,7 +110,12 @@ public sealed record ProviderConfiguration(
     string RegistryDistribution = "",
     string RemoteHost = "",
     string RemoteWorkingDirectory = "",
-    string CredentialProfileId = "");
+    string CredentialProfileId = "",
+    ProviderProxySettings? Proxy = null);
+
+// Instance-specific settings contain endpoints only. Authenticated proxy URLs remain
+// in the user's own environment, not in the persisted provider configuration.
+public sealed record ProviderProxySettings(string Http = "", string Https = "", string All = "", string NoProxy = "");
 
 public sealed record ProviderDevice(string Host, string Label);
 

@@ -30,6 +30,10 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private bool _isDetectingProvider;
     [ObservableProperty] private string _providerHome = "";
     [ObservableProperty] private string _providerArguments = "";
+    [ObservableProperty] private string _providerHttpProxy = "";
+    [ObservableProperty] private string _providerHttpsProxy = "";
+    [ObservableProperty] private string _providerAllProxy = "";
+    [ObservableProperty] private string _providerNoProxy = "";
     [ObservableProperty] private string _providerServer = "";
     [ObservableProperty] private string _providerSecret = "";
     [ObservableProperty] private string _providerProject = "";
@@ -65,6 +69,8 @@ public sealed partial class SettingsViewModel
     public string ProviderTitle => IsNewProvider ? UiText.T("配置提供方") : UiText.T("提供方实例");
     public string ProviderSaveLabel => UiText.T(IsNewProvider ? "添加提供方" : "保存");
     public bool ShowProviderHome => !IsManagedCodex && Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude;
+    public bool ShowProviderProxy => !IsRemoteProvider &&
+        (Driver != ProviderDriverKind.OpenCode || string.IsNullOrWhiteSpace(ProviderServer));
     public string ProviderHomeLabel => Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
     public bool ShowProviderServer => !IsRemoteProvider && (Driver is ProviderDriverKind.OpenCode || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key");
     public bool ShowProviderRegistryId => Driver == ProviderDriverKind.AcpRegistry;
@@ -142,6 +148,10 @@ public sealed partial class SettingsViewModel
         ProviderDisplayName = instance.DisplayName;
         ProviderHome = config.HomePath;
         ProviderArguments = config.LaunchArguments;
+        ProviderHttpProxy = config.Proxy?.Http ?? "";
+        ProviderHttpsProxy = config.Proxy?.Https ?? "";
+        ProviderAllProxy = config.Proxy?.All ?? "";
+        ProviderNoProxy = config.Proxy?.NoProxy ?? "";
         ProviderServer = config.ServerUrl;
         ProviderProject = config.CloudProject;
         ProviderRegion = config.CloudRegion;
@@ -179,9 +189,21 @@ public sealed partial class SettingsViewModel
             Driver == ProviderDriverKind.AcpRegistry ? ProviderAuthMethodId.Trim() : ProviderLoginOption?.Id ?? "", ShowProviderServer ? ProviderServer.Trim() : "", ProviderProject.Trim(), ProviderRegion.Trim(),
             ShowRegistryBrowser ? ProviderRegistryId.Trim() : "", ProviderCustomModels.Trim(),
             ShowRegistryBrowser ? _registryVersion : "", ShowRegistryBrowser ? _registryDistribution : "",
-            SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId)
+            SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId, ReadProviderProxyDraft())
     };
 
+    private ProviderProxySettings? ReadProviderProxyDraft()
+    {
+        if (!ShowProviderProxy) return null;
+        var proxy = new ProviderProxySettings(ProviderHttpProxy.Trim(), ProviderHttpsProxy.Trim(),
+            ProviderAllProxy.Trim(), ProviderNoProxy.Trim());
+        return proxy == new ProviderProxySettings() ? null : proxy;
+    }
+
+    partial void OnProviderHttpProxyChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderHttpsProxyChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderAllProxyChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderNoProxyChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderPathChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderHomeChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderArgumentsChanged(string value) => InvalidateProviderCheck();
@@ -208,7 +230,7 @@ public sealed partial class SettingsViewModel
     {
         if (_loadingProvider) return;
         foreach (var property in new[] { nameof(ProviderDefaultExecutable), nameof(ProviderTitle), nameof(ProviderSaveLabel),
-            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderServer), nameof(ShowProviderRegistryId),
+            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderServer), nameof(ShowProviderRegistryId),
             nameof(ShowProviderCloud), nameof(ShowProviderSecret), nameof(ProviderSecretLabel), nameof(HasLoginOptions),
             nameof(CanOpenProviderGuide), nameof(CanSignInToProvider), nameof(ProviderSetupHint),
             nameof(ShowRegistryBrowser), nameof(ShowLocalProviderExecutable), nameof(IsRemoteProvider), nameof(CanBrowseProviderExecutable), nameof(IsCursorSdk), nameof(IsManagedCodex), nameof(CanDisconnectProviderAccount), nameof(ShowCursorSdkInstall), nameof(ShowProviderBrowserLogin) })

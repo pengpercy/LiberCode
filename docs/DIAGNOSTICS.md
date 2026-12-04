@@ -42,3 +42,18 @@ LiberCode 将本机 Codex App Server（含启动时的账号与模型探测）�
 本机 Codex App Server（包括登录、模型探测和对话）启动前，会读取实际 `CODEX_HOME/.env`；未指定目录时使用用户目录下的 `.codex/.env`。LiberCode 只将 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 及其小写形式的字面值显式传给 Codex 子进程；同名配置覆盖继承值，没有配置的变量照常继承。这与 [T3 的子进程环境合并方式](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/packages/provider-core/src/server/instanceEnvironment.ts) 一致，LiberCode 的配置来源仍是实际的 Codex 目录。
 
 不会执行 `.env` 里的命令、读取项目目录的 `.env`、把代理值写进日志，或把本机代理转发给远程 SSH。需要变量展开等完整 dotenv 语义时，仍由 Codex 自己处理。此变更不强制使用 HTTP，也不改变 Codex 的传输回退策略。
+
+### 提供方实例的本机代理
+
+在「设置 → 提供方 → 实例 → 高级」可以分别设定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 和 `NO_PROXY`。这些值只传给本机提供方的子进程，留空不覆盖继承环境。Windows 环境名不区分大小写；POSIX 上显式代理同时设置大小写两种拼写，避免不同客户端选择不同变量。可填写 HTTP、HTTPS 或 SOCKS 代理端点；含用户名、密码、路径或查询参数的地址不能保存。需要带密码的代理时，用你自己的进程环境或 CLI 原生配置，不要填进实例设置。
+
+| 路径 | 启动环境与仍需验证的范围 |
+| --- | --- |
+| Codex | 实例代理传给 App Server；当前 Codex home 的原生 `.env` 保持原有优先级。 |
+| Claude Code | 探测、启动、对话和从应用打开的登录终端不再继承宿主 Claude 会话、IPC 或 Electron 模式变量，不更改 `HOME`。显式配置目录转换为绝对路径；本机技能发现也认继承的 `CLAUDE_CONFIG_DIR`。继承的 `ANTHROPIC_BASE_URL` 不再被误当作默认网关。Claude 自己处理 `settings.json`；完整自定义网关识别尚不等同 T3。 |
+| Cursor SDK / CLI | CLI 与 SDK 子进程使用实例代理；SDK 用来核验账号和目录的应用内 HTTP 请求仍使用应用网络环境。 |
+| Antigravity、Kiro、Pi、FX、Muse、ACP Registry、OpenCode CLI | 共用本机启动规则；各 CLI 对代理协议与自身配置的支持仍由提供方决定。 |
+| Grok（独立 xAI CLI） | 同样支持本机覆盖；它不是上游 Cursor SDK 的 Grok Build，不据此认定协议对齐。 |
+| SSH、外部 OpenCode HTTP 地址、应用内安装及更新请求 | 不使用这些子进程代理字段；SSH 保持远端自己的配置，HTTP 请求保留现有应用网络策略。 |
+
+对照基线：[T3 内建提供方](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/apps/server/src/provider/builtInDrivers.ts)、[T3 实例环境](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/packages/provider-core/src/server/instanceEnvironment.ts)、[T3 Claude 启动规则](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/apps/server/src/provider/Drivers/ClaudeHome.ts)。LiberCode 此处只对齐代理和 Claude 会话隔离，没有接入 T3 的通用实例环境变量或托管策略。
