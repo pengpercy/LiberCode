@@ -1047,3 +1047,12 @@ Git 检出	Git checkout
 项目暂存暂不可用	Project stashes are temporarily unavailable
 会话已切换，请重新打开暂存列表。	The conversation changed. Reopen the stash list.
 选中的暂存已不可用，或当前会话已有已保存草稿。	That stash is unavailable or this conversation already has a saved draft.
+插入 Markdown 代码块	Insert Markdown Code Block
+二进制文件（无文本差异）	Binary file (no text diff)
+地址已修改，点击刷新进行校验。	Address changed. Refresh to validate it.
+请输入预览地址。	Enter a preview address.
+预览地址格式无效。	The preview address is invalid.
+请输入完整的 HTTP/HTTPS 地址或本机地址（如 localhost:5173）。	Enter a complete HTTP/HTTPS URL or a local address such as localhost:5173.
+预览地址不能包含账号或密码。	The preview address cannot contain a username or password.
+不支持网络文件预览地址。	Network file addresses are not supported.
+仅显示地址；当前视图不会加载网页。	Address only. This view does not load the page.

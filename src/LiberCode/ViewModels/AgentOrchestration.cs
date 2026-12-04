@@ -55,6 +55,7 @@ public sealed partial class MainWindowViewModel
 
     internal void CloseOrchestration()
     {
+        _threadSnoozeTimer?.Stop();
         FlushComposerTextDraft();
         FlushNewThreadDraft();
         _delegations.TaskChanged -= AgentTaskChanged;

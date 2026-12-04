@@ -1,0 +1,85 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.VisualTree;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Views;
+
+public partial class Composer
+{
+    private void ConfigureCodeFenceMenu()
+    {
+        var menu = new ContextMenu();
+        var cut = Add(MessageInput.Cut, TextBox.CutGesture);
+        var copy = Add(MessageInput.Copy, TextBox.CopyGesture);
+        var paste = Add(MessageInput.Paste, TextBox.PasteGesture);
+        var selectAll = Add(MessageInput.SelectAll);
+        menu.Items.Add(new Separator());
+        var fence = Add(InsertCodeFence);
+        fence.Name = "InsertCodeFence";
+        menu.Opening += (_, _) =>
+        {
+            cut.Header = UiText.T("剪切");
+            copy.Header = UiText.T("复制");
+            paste.Header = UiText.T("粘贴");
+            selectAll.Header = UiText.T("全选");
+            fence.Header = UiText.T("插入 Markdown 代码块");
+            cut.IsEnabled = MessageInput.CanCut;
+            copy.IsEnabled = MessageInput.CanCopy;
+            paste.IsEnabled = MessageInput.CanPaste;
+            selectAll.IsEnabled = !string.IsNullOrEmpty(MessageInput.Text);
+            fence.IsEnabled = CanInsertCodeFence();
+        };
+        MessageInput.ContextMenu = menu;
+
+        MenuItem Add(Action action, Avalonia.Input.KeyGesture? gesture = null)
+        {
+            var item = new MenuItem { InputGesture = gesture };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+            return item;
+        }
+    }
+
+    private bool CanInsertCodeFence() => !MessageInput.IsReadOnly &&
+        !MessageInput.GetVisualDescendants().OfType<TextPresenter>()
+            .Any(presenter => presenter.PreeditText is { Length: > 0 });
+
+    private void InsertCodeFence()
+    {
+        if (!CanInsertCodeFence()) return;
+
+        var text = MessageInput.Text ?? "";
+        var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
+        var end = Math.Max(MessageInput.SelectionStart, MessageInput.SelectionEnd);
+        var selected = text[start..end];
+        var eol = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : MessageInput.NewLine;
+        var fence = GetCodeFence(selected);
+        var leading = start > 0 && text[start - 1] is not ('\r' or '\n') ? eol : "";
+        var trailing = end < text.Length && text[end] is not ('\r' or '\n') ? eol : "";
+        var beforeClosing = selected.EndsWith('\n') || selected.EndsWith('\r') ? "" : eol;
+        var contentStart = start + leading.Length + fence.Length + eol.Length;
+
+        // Use the TextBox input path used by native paste/replacement so
+        // the insertion is recorded as one undoable edit.
+        MessageInput.Focus();
+        MessageInput.SelectionStart = start;
+        MessageInput.SelectionEnd = end;
+        MessageInput.SelectedText = leading + fence + eol + selected + beforeClosing + fence + trailing;
+        MessageInput.CaretIndex = contentStart + selected.Length;
+        MessageInput.SelectionStart = contentStart;
+        MessageInput.SelectionEnd = contentStart + selected.Length;
+    }
+
+    private static string GetCodeFence(string selected)
+    {
+        var longest = 0;
+        var run = 0;
+        foreach (var character in selected)
+        {
+            run = character == '`' ? run + 1 : 0;
+            longest = Math.Max(run, longest);
+        }
+        return new string('`', Math.Max(3, longest + 1));
+    }
+}

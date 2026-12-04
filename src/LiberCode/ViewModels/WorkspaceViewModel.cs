@@ -177,7 +177,7 @@ public sealed partial class MainWindowViewModel
     }
 
     public bool AutoSettleEnabled(ThreadRecord thread) => !_autoSettleDisabled.Contains(thread.ThreadId);
-    public bool IsSnoozed(ThreadRecord thread) => _snoozes.TryGetValue(thread.ThreadId, out var until) && until > DateTimeOffset.Now;
+    public bool IsSnoozed(ThreadRecord thread) => _snoozes.TryGetValue(thread.ThreadId, out var until) && until > DateTimeOffset.UtcNow;
 
     public void SetAutoSettle(ThreadRecord thread, bool enabled)
     {
@@ -190,11 +190,15 @@ public sealed partial class MainWindowViewModel
 
     public void Snooze(ThreadRecord thread, DateTimeOffset? until)
     {
-        if (until is { } date)
+        if (!Threads.Any(item => item.ThreadId == thread.ThreadId)) return;
+        if (until is { } date && date > DateTimeOffset.UtcNow)
+        {
+            if (_snoozes.GetValueOrDefault(thread.ThreadId) == date) return;
             _snoozes[thread.ThreadId] = date;
-        else
-            _snoozes.Remove(thread.ThreadId);
+        }
+        else if (!_snoozes.Remove(thread.ThreadId)) return;
         PersistThreadUiState(thread);
+        ScheduleThreadSnoozeExpiry();
         UpdateThreadRows();
     }
 
@@ -252,6 +256,7 @@ public sealed partial class MainWindowViewModel
             {
                 PersistentEngine?.DeleteThread(thread.ThreadId);
                 _threadUiStates.Remove(thread.ThreadId);
+                if (_snoozes.Remove(thread.ThreadId)) ScheduleThreadSnoozeExpiry();
                 Threads.Remove(thread);
             }
             if (ActiveThread?.ThreadId == thread.ThreadId)
@@ -796,16 +801,20 @@ public sealed partial class MainWindowViewModel
         if (sqlite is not null)
         {
             _preferredProjectFilter = SidebarProjectScope.Read(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
+            var now = DateTimeOffset.UtcNow;
+            PrunePersistedThreadSnoozes(now);
             foreach (var (id, state) in sqlite.ReadThreadUiStates())
             {
-                _threadUiStates[id] = state;
+                _threadUiStates[id] = state.SnoozedUntil is { } deadline && deadline <= now
+                    ? state with { SnoozedUntil = null } : state;
                 if (state.IsArchived)
                     _archivedThreads.Add(id);
                 if (!state.AutoSettleEnabled)
                     _autoSettleDisabled.Add(id);
-                if (state.SnoozedUntil is { } until)
+                if (state.SnoozedUntil is { } until && until > now)
                     _snoozes[id] = until;
             }
+            ScheduleThreadSnoozeExpiry();
         }
 
         if (threads.Count == 0 && !IsStaticPreview)

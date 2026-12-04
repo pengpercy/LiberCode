@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
+using LiberCode.Core.Preview;
 using LiberCode.Core.Terminal;
 
 namespace LiberCode.ViewModels;
@@ -159,6 +160,20 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private string _displayedPreviewAddress = "http://localhost:5173/history";
+    private bool _previewAddressDirty;
+    private PreviewAddressError _previewAddressError;
+
+    public string PreviewAddressStatus => UiText.T(_previewAddressDirty
+        ? "地址已修改，点击刷新进行校验。"
+        : _previewAddressError switch
+        {
+            PreviewAddressError.Empty => "请输入预览地址。",
+            PreviewAddressError.Malformed => "预览地址格式无效。",
+            PreviewAddressError.UnsupportedScheme => "请输入完整的 HTTP/HTTPS 地址或本机地址（如 localhost:5173）。",
+            PreviewAddressError.Credentials => "预览地址不能包含账号或密码。",
+            PreviewAddressError.NetworkFile => "不支持网络文件预览地址。",
+            _ => "仅显示地址；当前视图不会加载网页。"
+        }) + "\n" + DisplayedPreviewAddress;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
@@ -242,7 +257,13 @@ public sealed partial class MainWindowViewModel
                     if (change.Count == 0) continue;
                     if (repositories.Length > 1) diffs.Add(new("", "", Path.GetRelativePath(root, repository)));
                     diffs.AddRange(change.Take(400 - diffs.Count)
-                        .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Content)));
+                        .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Kind switch
+                        {
+                            ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content,
+                            ParsedDiffLineKind.Binary => UiText.T("二进制文件（无文本差异）") +
+                                (line.Content.Length == 0 ? "" : " · " + line.Content),
+                            _ => line.Content
+                        })));
                     if (diffs.Count >= 400) break;
                 }
                 lines = diffs.ToArray();
@@ -506,8 +527,21 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    partial void OnPreviewAddressChanged(string value)
+    {
+        _previewAddressDirty = true;
+        OnPropertyChanged(nameof(PreviewAddressStatus));
+    }
+
     [RelayCommand]
-    private void RefreshPreview() => DisplayedPreviewAddress = PreviewAddress.Trim();
+    private void RefreshPreview()
+    {
+        var result = PreviewAddressPolicy.Normalize(PreviewAddress);
+        _previewAddressDirty = false;
+        _previewAddressError = result.Error;
+        if (result.IsAccepted) DisplayedPreviewAddress = result.Address!;
+        OnPropertyChanged(nameof(PreviewAddressStatus));
+    }
 
     private void RefreshInspector(bool switchedThread)
     {

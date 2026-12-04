@@ -1,0 +1,51 @@
+using Avalonia.Threading;
+using LiberCode.Core.Diagnostics;
+
+namespace LiberCode.Helpers;
+
+internal static class AppDiagnostics
+{
+    private static LocalDiagnosticLog? _log;
+    private static volatile string _phase = "entry";
+
+    public static void Start()
+    {
+        try { _log = new(LocalDiagnosticLog.DefaultDirectory()); }
+        catch (Exception) { return; }
+        Event("process.start");
+        if (typeof(App).Assembly.GetName().Version is { } version)
+            Event("app.version-" + version);
+        Event("process.arch-" + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            Event("process.unhandled", args.ExceptionObject as Exception, args.IsTerminating ? 1 : 0);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Event("process.exit", value: Environment.ExitCode);
+        TaskScheduler.UnobservedTaskException += (_, args) => Event("task.unobserved", args.Exception);
+    }
+
+    public static void AttachDispatcher()
+    {
+        if (_log is not null)
+            Dispatcher.UIThread.UnhandledException += (_, args) => Event("dispatcher.unhandled", args.Exception);
+    }
+
+    public static void Phase(string phase)
+    {
+        _phase = phase;
+        Event("startup.phase");
+    }
+
+    public static void Event(string code, Exception? exception = null, int? value = null) =>
+        _log?.Write(code, exception, value, _phase);
+
+    public static async Task ObserveStartupAsync(string taskCode, Func<Task> start)
+    {
+        Event(taskCode + ".start");
+        try
+        {
+            await start().ConfigureAwait(false);
+            Event(taskCode + ".complete");
+        }
+        catch (OperationCanceledException) { Event(taskCode + ".cancelled"); }
+        catch (Exception exception) { Event(taskCode + ".failed", exception); }
+    }
+}

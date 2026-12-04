@@ -26,12 +26,28 @@ sealed class Program
             return;
         }
 
-        using var singleInstance = SingleInstanceGuard.Acquire();
-        if (!singleInstance.IsPrimaryInstance)
-            return;
+        AppDiagnostics.Start();
+        try
+        {
+            AppDiagnostics.Phase("single-instance");
+            using var singleInstance = SingleInstanceGuard.Acquire();
+            if (!singleInstance.IsPrimaryInstance)
+            {
+                AppDiagnostics.Event("process.secondary-instance");
+                return;
+            }
 
-        var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
-        BuildAvaloniaApp(preview).StartWithClassicDesktopLifetime(args);
+            var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
+            AppDiagnostics.Phase("avalonia-runtime");
+            var exitCode = BuildAvaloniaApp(preview).StartWithClassicDesktopLifetime(args);
+            Environment.ExitCode = exitCode;
+            AppDiagnostics.Event("desktop.returned", value: exitCode);
+        }
+        catch (Exception exception)
+        {
+            AppDiagnostics.Event("desktop.fatal", exception);
+            throw;
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(false);

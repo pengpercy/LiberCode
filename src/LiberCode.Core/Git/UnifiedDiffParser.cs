@@ -1,6 +1,9 @@
 namespace LiberCode.Core.Git;
 
-public sealed record ParsedDiffLine(string LineNumber, string Prefix, string Content);
+public enum ParsedDiffLineKind { Source, Rename, Binary }
+
+public sealed record ParsedDiffLine(string LineNumber, string Prefix, string Content,
+    ParsedDiffLineKind Kind = ParsedDiffLineKind.Source, string? PreviousPath = null);
 
 public static class UnifiedDiffParser
 {
@@ -12,6 +15,9 @@ public static class UnifiedDiffParser
         var result = new List<ParsedDiffLine>();
         var oldLine = 0;
         var newLine = 0;
+        var inHunk = false;
+        string? renameFrom = null;
+        string? filePaths = null;
 
         foreach (var raw in unifiedDiff.Split('\n'))
         {
@@ -19,20 +25,44 @@ public static class UnifiedDiffParser
                 break;
 
             var line = raw.TrimEnd('\r');
-            if (line.StartsWith("diff --git", StringComparison.Ordinal) ||
-                line.StartsWith("index ", StringComparison.Ordinal) ||
-                line.StartsWith("--- ", StringComparison.Ordinal) ||
-                line.StartsWith("+++ ", StringComparison.Ordinal))
+            if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
+                inHunk = false;
+                renameFrom = null;
+                filePaths = line["diff --git ".Length..];
                 continue;
             }
 
-            if (line.StartsWith("@@", StringComparison.Ordinal))
+            if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
                 ParseHunkHeader(line, out oldLine, out newLine);
+                inHunk = true;
                 continue;
             }
 
+            if (!inHunk)
+            {
+                if (line.StartsWith("rename from ", StringComparison.Ordinal))
+                    renameFrom = line["rename from ".Length..];
+                else if (renameFrom is not null && line.StartsWith("rename to ", StringComparison.Ordinal))
+                {
+                    result.Add(new("", "", line["rename to ".Length..], ParsedDiffLineKind.Rename, renameFrom));
+                    renameFrom = null;
+                }
+                else if (line.StartsWith("Binary files ", StringComparison.Ordinal) && line.EndsWith(" differ", StringComparison.Ordinal))
+                {
+                    result.Add(new("", "", line["Binary files ".Length..^" differ".Length], ParsedDiffLineKind.Binary));
+                }
+                else if (line == "GIT binary patch")
+                {
+                    // The encoded binary patch is not source text. Show only its file context.
+                    result.Add(new("", "", filePaths ?? "", ParsedDiffLineKind.Binary));
+                }
+                continue;
+            }
+
+            // Inside a hunk "--- " and "+++ " are ordinary changed text,
+            // not the file headers with those same prefixes.
             if (line.StartsWith('+'))
             {
                 result.Add(new ParsedDiffLine(newLine.ToString(), "+", line[1..]));

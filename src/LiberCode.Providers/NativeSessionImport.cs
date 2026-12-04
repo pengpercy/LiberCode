@@ -210,7 +210,7 @@ public sealed partial class ProviderSetup
                     var source = Field(payload, "source");
                     if (Field(source, "subagent").ValueKind != JsonValueKind.Undefined ||
                         Field(source, "subAgent").ValueKind != JsonValueKind.Undefined) return null;
-                    if (id.Length == 0) id = Text(payload, "id", "session_id");
+                    if (id.Length == 0) id = Text(payload, "id", "session_id").Trim();
                     if (folder.Length == 0) folder = Text(payload, "cwd");
                 }
                 if (driver == ProviderDriverKind.Claude)
@@ -219,7 +219,7 @@ public sealed partial class ProviderSetup
                         Field(record, "isMeta").ValueKind == JsonValueKind.True ||
                         Field(record, "isCompactSummary").ValueKind == JsonValueKind.True) continue;
                     if (folder.Length == 0) folder = Text(record, "cwd");
-                    if (id.Length == 0) id = Text(record, "sessionId");
+                    if (id.Length == 0) id = Text(record, "sessionId").Trim();
                     if (Text(record, "customTitle", "aiTitle") is { Length: > 0 } named) title = named;
                 }
                 if (driver == ProviderDriverKind.Pi && type == "session_info" && Text(record, "name") is { Length: > 0 } name)
@@ -267,8 +267,18 @@ public sealed partial class ProviderSetup
             }
         }
 
-        if (id.Length == 0 || (provider.Configuration?.RemoteHost is { Length: > 0 }
-                ? !folder.StartsWith('/') : !Path.IsPathFullyQualified(folder))) return null;
+        if (provider.Configuration?.RemoteHost is { Length: > 0 }
+                ? !folder.StartsWith('/') : !Path.IsPathFullyQualified(folder)) return null;
+        // Claude and Pi can identify an otherwise usable transcript by its basename.
+        // A Codex rollout basename includes a timestamp and is not a session ID.
+        var useFileIdentity = id.Length == 0;
+        if (useFileIdentity)
+        {
+            if (driver is not (ProviderDriverKind.Claude or ProviderDriverKind.Pi) ||
+                !IsNativeTranscript(driver, file)) return null;
+            id = Path.GetFileNameWithoutExtension(file).Trim();
+            if (id.Length == 0) return null;
+        }
         IEnumerable<TranscriptEntry> entries = driver switch
         {
             ProviderDriverKind.Pi => ActivePiHistory(parsed),
@@ -277,6 +287,7 @@ public sealed partial class ProviderSetup
         };
         var messages = entries.Select(item => item.Message).OfType<NativeSessionMessage>().ToArray();
         var firstUser = messages.FirstOrDefault(message => message.Role == "user");
+        if (useFileIdentity && firstUser is null) return null;
         if (title.Length == 0) title = firstUser?.Content ?? Path.GetFileNameWithoutExtension(file);
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];

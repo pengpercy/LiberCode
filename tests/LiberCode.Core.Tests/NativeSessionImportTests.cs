@@ -57,6 +57,59 @@ public sealed class NativeSessionImportTests
         ], history.Messages.Select(message => message.Content));
     }
 
+    [Theory]
+    [InlineData(ProviderDriverKind.Claude, "projects")]
+    [InlineData(ProviderDriverKind.Pi, "sessions")]
+    public async Task NativeScanAndReadUseFilenameOnlyWhenTranscriptIdIsMissing(
+        ProviderDriverKind driver, string root)
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-fixture-");
+        try
+        {
+            var logs = home.CreateSubdirectory(root).CreateSubdirectory("project");
+            var provider = new ProviderInstanceInfo("fixture", driver, "Test", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            string Header(string id) => driver == ProviderDriverKind.Claude
+                ? JsonSerializer.Serialize(new
+                {
+                    type = "user", sessionId = id, cwd = home.FullName,
+                    message = new { role = "user", content = "Question" }
+                })
+                : JsonSerializer.Serialize(new { type = "session", id, cwd = home.FullName });
+            var prompt = driver == ProviderDriverKind.Claude ? "{corrupt"
+                : """{"type":"message","id":"question","message":{"role":"user","content":"Question"}}""";
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "filename-id.jsonl"), [Header(" "), prompt]);
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "not-the-native-id.jsonl"), [Header("  native-id  "), prompt]);
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "no-conversation.jsonl"),
+                [JsonSerializer.Serialize(new { type = "session", cwd = home.FullName }), "{corrupt"]);
+
+            var setup = new ProviderSetup(home.FullName);
+            var candidates = await setup.ScanNativeSessionsAsync(provider, CancellationToken.None);
+            Assert.Equal(new[] { "filename-id", "native-id" },
+                candidates.Select(candidate => candidate.Id).OrderBy(id => id, StringComparer.Ordinal));
+            foreach (var candidate in candidates)
+            {
+                var history = await setup.ReadNativeSessionAsync(candidate, CancellationToken.None);
+                Assert.Equal(candidate.Id, history.Candidate.Id);
+                Assert.Equal(home.FullName, history.Candidate.Folder);
+                Assert.Equal("Question", Assert.Single(history.Messages).Content);
+            }
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CodexDoesNotTreatRolloutFilenameAsTheSessionId()
+    {
+        var provider = new ProviderInstanceInfo("codex-fixture", ProviderDriverKind.Codex, "Codex", "", false, false, []);
+        var metadata = JsonSerializer.Serialize(new { type = "session_meta", payload = new { cwd = Path.GetTempPath() } });
+        Assert.Null(ProviderSetup.ParseNativeHistory(provider, "rollout-2026-08-24-id.jsonl",
+            string.Join('\n', metadata, Event("Question", "2026-08-24T10:00:00Z")), Written));
+    }
+
     private static NativeSessionHistory Parse(params string[] contents)
     {
         var localFolder = Path.GetTempPath();

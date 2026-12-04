@@ -286,7 +286,8 @@
                             <local:SymbolIcon Classes="icon accent" IconKey="GlobeIcon" Width="15" Height="15" HorizontalAlignment="Left" />
                             <TextBlock Text="{local:UiString '打开本地预览'}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
                             <TextBlock Text="{local:UiString '启动项目服务后，在上方输入它的地址。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding DisplayedPreviewAddress}" Classes="muted mono" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
                     </Border>
                     <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"

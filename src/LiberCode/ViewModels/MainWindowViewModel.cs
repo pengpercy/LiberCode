@@ -265,8 +265,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RestoreThreadMailbox();
         if (PersistentEngine is not null)
         {
-            _ = AdoptExistingProjectWorktreesAsync();
-            _ = RunWorktreeMaintenanceAsync();
+            _ = AppDiagnostics.ObserveStartupAsync("startup.adopt-worktrees", AdoptExistingProjectWorktreesAsync);
+            _ = AppDiagnostics.ObserveStartupAsync("startup.worktree-maintenance", RunWorktreeMaintenanceAsync);
         }
     }
 
