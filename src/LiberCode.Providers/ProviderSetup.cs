@@ -151,7 +151,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
                 || kind == ProviderDriverKind.Antigravity && config.LoginMethod is "gemini-api-key" or "agent-platform")
                 return "此 SSH 设备使用远程 CLI 和设备上的凭据。";
         }
-        if (SupportsLocalProcessProxy(kind, config) && ValidateProxySettings(config.Proxy) is { } proxyError)
+        if (config.RemoteHost.Length == 0 && ValidateProxySettings(config.Proxy) is { } proxyError)
             return proxyError;
         if (kind == ProviderDriverKind.Claude && config.RemoteHost.Length == 0 && !string.IsNullOrWhiteSpace(config.HomePath))
         {
@@ -326,12 +326,14 @@ public sealed partial class ProviderSetup(string dataDirectory)
         private int _id;
 
         public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
+            : this(StartInfo(launch, args, rpc: true, workingDirectory), args is ["app-server"], launch.Remote is null, ct) { }
+
+        public RpcProcess(ProcessStartInfo start, bool isCodexAppServer, bool local, CancellationToken ct,
+            bool environmentPrepared = false, bool discardCodexError = false)
         {
-            var start = StartInfo(launch, args, rpc: true, workingDirectory);
-            var isCodexAppServer = args is ["app-server"];
-            _isLocalCodexAppServer = isCodexAppServer && launch.Remote is null;
+            _isLocalCodexAppServer = isCodexAppServer && local;
             if (isCodexAppServer)
-                (_process, _stderr) = CodexProcessSession.Start(start, _isLocalCodexAppServer, ct);
+                (_process, _stderr) = CodexProcessSession.Start(start, _isLocalCodexAppServer, ct, environmentPrepared, discardCodexError);
             else
             {
                 _process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
@@ -340,6 +342,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
             _stdout = new(_process.StandardOutput);
         }
 
+        public bool HasExited => _process.HasExited;
+        public void Stop() => ProviderProcess.Stop(_process);
         public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _stdout.ReadUnboundedLineAsync(ct);
 
         public ProviderLineReader ReadTurnOutput(CancellationToken ct, Action<string, ProviderApprovals>? observe = null) =>

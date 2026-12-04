@@ -70,6 +70,7 @@ public sealed partial class MainWindowViewModel
         CancelSidebarSearch();
         CloseThreadFind();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
+        _providerSetup.CloseCodexSkillsAppServer();
         WaitForStartedTurnWrites();
         var providerFailures = Settings.ProviderRefreshCancellationFailureCount;
         if (providerFailures > 0)

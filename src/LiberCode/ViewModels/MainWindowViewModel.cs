@@ -97,6 +97,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode");
         _providerSetup = new ProviderSetup(providerData)
         {
+            EnableCodexSkillsAppServerReuse = !staticPreview,
             OnProviderProbeDiagnostic = code => AppDiagnostics.Event(code)
         };
         _providerSecrets = new ProviderSecrets(Path.Combine(providerData, "provider-credentials"));

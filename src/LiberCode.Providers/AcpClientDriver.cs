@@ -8,7 +8,7 @@ using ActivityKind = LiberCode.Contracts.ActivityKind;
 
 namespace LiberCode.Providers;
 
-internal enum AcpInitializeContract { Malformed, LegacyV1, V1, UnsupportedVersion }
+internal enum AcpInitializeContract { Malformed, LegacyV1, V1, V2, UnsupportedVersion }
 
 /// <summary>
 /// Standard Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio driver.
@@ -389,19 +389,56 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(session) +
         ",\"configId\":" + Quote(config) + ",\"value\":" + Quote(value) + "}}";
 
-    internal static AcpInitializeContract ReadInitializeContract(JsonElement initialized)
+    internal static AcpInitializeContract ReadInitializeContract(JsonElement initialized, int requestedVersion = 1)
     {
+        if (requestedVersion is not (1 or 2)) throw new ArgumentOutOfRangeException(nameof(requestedVersion));
         if (initialized.ValueKind != JsonValueKind.Object) return AcpInitializeContract.Malformed;
-        // Some older providers omit protocolVersion. An explicit version must match
-        // the v1 initialize request, since subsequent calls use v1 session semantics.
-        if (!initialized.TryGetProperty("protocolVersion", out var version)) return AcpInitializeContract.LegacyV1;
+        // Compatibility for older adapters only when we explicitly requested v1.
+        if (!initialized.TryGetProperty("protocolVersion", out var version))
+            return requestedVersion == 1 ? AcpInitializeContract.LegacyV1 : AcpInitializeContract.Malformed;
         if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var negotiated) || negotiated <= 0)
             return AcpInitializeContract.Malformed;
-        return negotiated == 1 ? AcpInitializeContract.V1 : AcpInitializeContract.UnsupportedVersion;
+        if (negotiated == 1) return AcpInitializeContract.V1;
+        if (negotiated != 2 || requestedVersion != 2) return AcpInitializeContract.UnsupportedVersion;
+        // Official v2 Preview, not just a v1-shaped response identifying itself as version 2.
+        return initialized.Field("capabilities").ValueKind == JsonValueKind.Object
+            && initialized.Field("info").ValueKind == JsonValueKind.Object
+            && !string.IsNullOrWhiteSpace(initialized.Field("info").Text("name"))
+            && !string.IsNullOrWhiteSpace(initialized.Field("info").Text("version"))
+            ? AcpInitializeContract.V2 : AcpInitializeContract.Malformed;
     }
 
     internal static bool SupportsInitializeResponse(JsonElement initialized) =>
         ReadInitializeContract(initialized) is AcpInitializeContract.V1 or AcpInitializeContract.LegacyV1;
+
+    internal static bool IsValidSessionSetup(JsonElement session, AcpInitializeContract contract)
+    {
+        if (string.IsNullOrWhiteSpace(session.Text("sessionId"))) return false;
+        return contract switch
+        {
+            AcpInitializeContract.V1 or AcpInitializeContract.LegacyV1 => true,
+            AcpInitializeContract.V2 =>
+                (session.Field("configOptions").ValueKind is JsonValueKind.Undefined or JsonValueKind.Array) &&
+                (session.Field("availableCommands").ValueKind is JsonValueKind.Undefined or JsonValueKind.Array),
+            _ => false
+        };
+    }
+
+    // Offline/opt-in Preview entry point. Deliberately negotiates and creates only an empty session:
+    // neither login nor a prompt is ever dispatched. Callers own the connection and its timeout.
+    internal static async Task<(AcpInitializeContract Contract, JsonElement Session)> StartPreviewSessionAsync(
+        string cwd, Func<string, CancellationToken, Task<JsonElement>> request, CancellationToken ct)
+    {
+        // Reject an invalid workspace even before initialize. Building the request does not access disk.
+        var sessionBody = BuildSessionNewBody(cwd, AcpInitializeContract.V2);
+        ct.ThrowIfCancellationRequested();
+        var initialize = await request(BuildInitializeBody(2), ct);
+        var contract = ReadInitializeContract(initialize, requestedVersion: 2);
+        if (contract is not (AcpInitializeContract.V1 or AcpInitializeContract.V2)) return (contract, default);
+        ct.ThrowIfCancellationRequested();
+        var session = await request(contract == AcpInitializeContract.V2 ? sessionBody : BuildSessionNewBody(cwd, contract), ct);
+        return (contract, IsValidSessionSetup(session, contract) ? session : default);
+    }
 
     internal static bool? ReadImageCapability(JsonElement initializeResult) =>
         initializeResult.Field("agentCapabilities").Field("promptCapabilities").Field("image").ValueKind switch
@@ -441,15 +478,41 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
             Quote(id) + ",\"modeId\":" + Quote(mode) + "}}";
     }
 
-    public static string BuildInitializeRequest(int id) =>
-        "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientInfo\":{\"name\":\"LiberCode\",\"version\":\"0.1.0\"}}}";
+    public static string BuildInitializeRequest(int id) => WrapRequest(id, BuildInitializeBody(1));
 
-    public static string BuildSessionNewRequest(int id, string cwd, ProviderOrchestrator? orchestrator = null)
+    internal static string BuildInitializeBody(int version, bool terminalAuth = false)
     {
-        var servers = orchestrator is null ? "[]" : "[{\"name\":\"libercode\"," + orchestrator.AsStdioJson()[1..^1] + ",\"env\":[]}]";
-        return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/new\",\"params\":{\"cwd\":" +
-            ProviderOrchestrator.Encode(cwd) + ",\"mcpServers\":" + servers + "}}";
+        const string info = "{\"name\":\"LiberCode\",\"version\":\"0.1.0\"}";
+        return version switch
+        {
+            1 => "\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientInfo\":" + info +
+                (terminalAuth ? ",\"clientCapabilities\":{\"auth\":{\"terminal\":true}}" : "") + "}",
+            // Do not advertise capabilities with different v2 auth/permission semantics.
+            2 when !terminalAuth => "\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":2,\"capabilities\":{},\"info\":" + info + "}",
+            _ => throw new ArgumentOutOfRangeException(nameof(version))
+        };
     }
+
+    public static string BuildSessionNewRequest(int id, string cwd, ProviderOrchestrator? orchestrator = null) =>
+        WrapRequest(id, BuildSessionNewBody(cwd, AcpInitializeContract.V1, orchestrator));
+
+    internal static string BuildSessionNewBody(string cwd, AcpInitializeContract contract, ProviderOrchestrator? orchestrator = null)
+    {
+        if (contract is not (AcpInitializeContract.V1 or AcpInitializeContract.LegacyV1 or AcpInitializeContract.V2))
+            throw new ArgumentOutOfRangeException(nameof(contract));
+        if (contract == AcpInitializeContract.V2 && !Path.IsPathFullyQualified(cwd))
+            throw new ArgumentException("ACP v2 needs an absolute session working directory.", nameof(cwd));
+        // The preview makes stdio MCP opt-in by agent capability. Leave it disabled until below-startup
+        // operations are version-aware; never silently remove a caller's orchestrator.
+        if (contract == AcpInitializeContract.V2 && orchestrator is not null)
+            throw new NotSupportedException("ACP v2 MCP startup integration is not enabled.");
+        var servers = orchestrator is null ? "[]" : "[{\"name\":\"libercode\"," + orchestrator.AsStdioJson()[1..^1] + ",\"env\":[]}]";
+        return "\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" +
+            ProviderOrchestrator.Encode(cwd) + ",\"mcpServers\":" + servers + "}";
+    }
+
+    private static string WrapRequest(int id, string body) =>
+        "{\"id\":" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + body + "}";
 
     public static string BuildSessionPromptRequest(int id, string prompt)
     {

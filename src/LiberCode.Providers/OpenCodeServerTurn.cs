@@ -14,7 +14,6 @@ internal static class OpenCodeServerTurn
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null)
     {
-        client ??= Client;
         if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.Launch?.Remote is not null ||
             request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits ||
             request.Configuration?.RemoteHost is { Length: > 0 } || request.Configuration?.LaunchArguments is { Length: > 0 })
@@ -26,6 +25,8 @@ internal static class OpenCodeServerTurn
             url.Scheme is not ("http" or "https") || url.UserInfo.Length > 0 || url.Query.Length > 0 || url.Fragment.Length > 0)
             throw new InvalidOperationException("OpenCode 服务器地址无效。");
 
+        using var scopedClient = client is null ? ProviderSetup.CreateOpenCodeServerClient(request.Configuration, url) : null;
+        client ??= scopedClient ?? Client;
         var password = request.Launch?.Environment.GetValueOrDefault("OPENCODE_SERVER_PASSWORD") ?? "";
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
         setup.CancelAfter(TimeSpan.FromSeconds(30));

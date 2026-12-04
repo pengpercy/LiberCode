@@ -12,6 +12,7 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
     [InlineData("timeout", "初始化超时")]
     [InlineData("rejected", "拒绝了初始化")]
     [InlineData("closed", "初始化时关闭了连接")]
+    [InlineData("terminal", "初始化完成前结束了会话")]
     [InlineData("flags-timeout", "应用模型选项超时")]
     public async Task StartupFailureHasAReasonAndNeverSendsThePrompt(string failure, string expected)
     {
@@ -30,6 +31,10 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
                 """,
             "rejected" => """
                 printf '%s\n' '{"type":"control_response","response":{"subtype":"error","request_id":"libercode-initialize","error":"PRIVATE-REPLY-FIXTURE"}}'
+                if IFS= read -r extra; then printf '%s\n' "$extra" > unexpected; fi
+                """,
+            "terminal" => """
+                printf '%s\n' '{"type":"result","is_error":true,"result":"PRIVATE-TERMINAL-FIXTURE"}'
                 if IFS= read -r extra; then printf '%s\n' "$extra" > unexpected; fi
                 """,
             "flags-timeout" => """
@@ -91,6 +96,65 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
         Assert.Empty(received);
         Assert.False(File.Exists(Path.Combine(_root.FullName, "unexpected")));
     }
+
+    [Fact]
+    public async Task PreservesOnlyParentStartupIdentityAndWaitsForFlagsBeforeResumedPrompt()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string session = "70cd36ea-804c-4d12-aaa1-cee2312067e8";
+        var request = await RequestAsync("""
+            #!/bin/sh
+            printf '%s\n' "$@" > argv
+            IFS= read -r init || exit 2
+            case "$init" in *libercode-initialize*) ;; *) exit 3 ;; esac
+            printf '%s\n' '{"type":"system","subtype":"init","session_id":"70cd36ea-804c-4d12-aaa1-cee2312067e8"}'
+            printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+            IFS= read -r flags || exit 4
+            case "$flags" in *apply_flag_settings*) ;; *) exit 5 ;; esac
+            printf '%s\n' '{"type":"result","parent_tool_use_id":"child","result":"ignore"}'
+            printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-model-settings","response":{}}}'
+            IFS= read -r prompt || exit 6
+            printf '%s\n' "$prompt" > prompt
+            printf '%s\n' '{"type":"system","subtype":"init","session_id":"70cd36ea-804c-4d12-aaa1-cee2312067e8"}'
+            printf '%s\n' '{"type":"system","subtype":"init","parent_tool_use_id":"child","session_id":"70cd36ea-804c-4d12-aaa1-cee2312067e9"}'
+            printf '%s\n' '{"type":"result","result":"fixture done","is_error":false}'
+            """, fast: true);
+        var events = await CollectAsync(request with { ResumeSessionId = session });
+
+        Assert.Collection(events,
+            item => { Assert.Equal(ProviderStreamEventKind.SessionIdentity, item.Kind); Assert.Equal(session, item.Text); },
+            item => { Assert.Equal(ProviderStreamEventKind.Completed, item.Kind); Assert.Equal("fixture done", item.Text); });
+        var argv = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "argv"));
+        Assert.Equal(session, argv[Array.IndexOf(argv, "--resume") + 1]);
+        Assert.Contains("Do not send this until ready", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "prompt")));
+    }
+
+    [Fact]
+    public async Task BrokenFirstPromptPipeReturnsUncertainDeliveryRatherThanLeakingAnException()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var request = await RequestAsync("""
+            #!/bin/sh
+            IFS= read -r init || exit 2
+            exec 0<&-
+            printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+            printf '%s\n' 'PRIVATE-STDERR-FIXTURE' >&2
+            """);
+        var error = Assert.Single(await CollectAsync(request with { Prompt = new string('a', 128 * 1024) }));
+        Assert.Equal(ProviderStreamEventKind.Error, error.Kind);
+        Assert.Contains("无法确认是否收到", error.Text);
+        Assert.DoesNotContain("PRIVATE-", error.Text);
+    }
+
+    private static Task<List<ProviderStreamEvent>> CollectAsync(ProviderTurnRequest request) =>
+        ExecutableFixture.RunAsync(async () =>
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var received = new List<ProviderStreamEvent>();
+            await foreach (var item in new ClaudeCliDriver().ExecuteTurnAsync(request, deadline.Token))
+                received.Add(item);
+            return received;
+        });
 
     private async Task<ProviderTurnRequest> RequestAsync(string script, bool fast = false)
     {

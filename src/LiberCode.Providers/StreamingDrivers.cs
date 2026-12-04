@@ -195,8 +195,15 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             }
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。");
-            await input.SendAsync(await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken),
-                cancellationToken, beginsTurn: true);
+            var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken);
+            if (await WriteClaudeFirstPromptAsync(input, prompt, cancellationToken) is { } promptError)
+            {
+                yield return new(ProviderStreamEventKind.Error, promptError);
+                yield break;
+            }
+            var sessionId = startup.SessionId;
+            if (sessionId is not null)
+                yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             var streamedText = false;
             while (await output.ReadAsync(cancellationToken) is { } line)
             {
@@ -232,7 +239,15 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
-                foreach (var orchestration in ProviderOrchestrationEvents.ParseClaude(line)) yield return orchestration;
+                foreach (var orchestration in ProviderOrchestrationEvents.ParseClaude(line))
+                {
+                    if (orchestration.Kind == ProviderStreamEventKind.SessionIdentity)
+                    {
+                        if (isChildFrame || orchestration.Text == sessionId) continue;
+                        sessionId = orchestration.Text;
+                    }
+                    yield return orchestration;
+                }
                 if (isChildFrame) continue;
                 var evt = ParseClaudeNdjsonLine(line, streamedText, out var partialText);
                 streamedText |= partialText;
@@ -267,7 +282,26 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         }
     }
 
-    private async Task<(bool FastBlocked, string? Error)> InitializeClaudeTurnAsync(
+    private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct)
+    {
+        try
+        {
+            await input.SendAsync(prompt, ct, beginsTurn: true);
+            ct.ThrowIfCancellationRequested();
+            return null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return "向 Claude Code 发送首条消息超时，无法确认是否收到。";
+        }
+        catch (IOException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return "向 Claude Code 发送首条消息时连接关闭，无法确认是否收到。";
+        }
+    }
+
+    private async Task<(bool FastBlocked, string? Error, string? SessionId)> InitializeClaudeTurnAsync(
         ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -280,11 +314,12 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             const string init = "libercode-initialize";
             await input.SendAsync("{\"type\":\"control_request\",\"request_id\":\"" + init +
                 "\",\"request\":{\"subtype\":\"initialize\"}}", token);
-            var initialized = await ReadClaudeStartupResponseAsync(output, init, token);
+            var (initialized, sessionId, ended) = await ReadClaudeStartupResponseAsync(output, init, token);
+            if (ended) return (false, "Claude Code 在初始化完成前结束了会话，未发送消息。", null);
             if (initialized.ValueKind == JsonValueKind.Undefined)
-                return (false, "Claude Code 在初始化时关闭了连接，未发送消息。");
+                return (false, "Claude Code 在初始化时关闭了连接，未发送消息。", null);
             if (initialized.Text("subtype") != "success")
-                return (false, "Claude Code 拒绝了初始化，未发送消息。");
+                return (false, "Claude Code 拒绝了初始化，未发送消息。", null);
             fastBlocked = selection.ServiceTier == "fast" &&
                 ProviderSetup.HasClaudeBlockedFastMode(initialized.Field("response"));
 
@@ -295,37 +330,47 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 await input.SendAsync(
                     "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
                     "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", token);
-                var applied = await ReadClaudeStartupResponseAsync(output, requestId, token);
+                var (applied, appliedSessionId, endedDuringFlags) = await ReadClaudeStartupResponseAsync(output, requestId, token);
+                if (endedDuringFlags) return (fastBlocked, "Claude Code 在应用模型选项前结束了会话，未发送消息。", null);
                 if (applied.ValueKind == JsonValueKind.Undefined)
-                    return (fastBlocked, "Claude Code 在应用模型选项时关闭了连接，未发送消息。");
+                    return (fastBlocked, "Claude Code 在应用模型选项时关闭了连接，未发送消息。", null);
                 if (applied.Text("subtype") != "success")
-                    return (fastBlocked, "Claude Code 未接受选定的模型选项，未发送消息。");
+                    return (fastBlocked, "Claude Code 未接受选定的模型选项，未发送消息。", null);
+                sessionId ??= appliedSessionId;
             }
-            return (fastBlocked, null);
+            return (fastBlocked, null, sessionId);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // Includes both the overall startup deadline and the per-write send deadline.
-            return (fastBlocked, $"Claude Code {stage}超时，未发送消息。");
+            return (fastBlocked, $"Claude Code {stage}超时，未发送消息。", null);
         }
         catch (IOException)
         {
             ct.ThrowIfCancellationRequested();
             // Vendor stderr and protocol error text can contain paths or credentials.
-            return (fastBlocked, $"Claude Code 在{stage}时关闭了连接，未发送消息。");
+            return (fastBlocked, $"Claude Code 在{stage}时关闭了连接，未发送消息。", null);
         }
     }
 
-    private static async Task<JsonElement> ReadClaudeStartupResponseAsync(
+    private static async Task<(JsonElement Response, string? SessionId, bool Ended)> ReadClaudeStartupResponseAsync(
         ProviderLineReader output, string requestId, CancellationToken ct)
     {
+        string? sessionId = null;
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = ProviderWire.Parse(line);
+            if (frame.Field("parent_tool_use_id").ValueKind == JsonValueKind.String) continue;
+            if (frame.Text("type") == "result") return (default, null, true);
+            // The SDK's message reader runs during initialize; remember only a validated
+            // parent identity here, not arbitrary startup frames, payloads or approvals.
+            if (frame.Text("type") == "system" && frame.Text("subtype") == "init" &&
+                frame.Text("session_id") is { } id && ProviderOrchestrationEvents.IsSessionId(id))
+                sessionId ??= id;
             if (frame.Text("type") != "control_response") continue;
             var response = frame.Field("response");
             if (response.Text("request_id") == requestId && response.Text("subtype") is "success" or "error")
-                return response;
+                return (response, sessionId, false);
         }
         return default;
     }

@@ -62,6 +62,100 @@ public sealed class AntigravityReadinessTests : IDisposable
         Assert.Empty(result.Instance.Models);
     }
 
+    [Fact]
+    public async Task PickerReadsVerifiedMetadataWithoutLaunchingOrClaimingAuthentication()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await WriteInventoryFixture();
+        var provider = Instance(new(BinaryPath: binary, LoginMethod: "agent-platform", CloudProject: "current", CloudRegion: "us"));
+        var setup = new ProviderSetup(Path.Combine(_root.FullName, "data"));
+        const string originalSecret = "first-test-key";
+
+        await ReplyWith(binary, """{"sessionId":"fixture","models":{"availableModels":[{"modelId":"verified"}]}}""");
+        Assert.Equal(ProviderHealth.Ready, (await DetectFixture(setup, provider, originalSecret)).Health);
+        File.Delete(binary + ".spawn-marker");
+
+        var cached = setup.InspectCachedAntigravityReadiness(provider, originalSecret, default);
+        Assert.False(File.Exists(binary + ".spawn-marker"));
+        Assert.Equal(ProviderHealth.Unverified, cached.Health);
+        Assert.False(cached.Instance.IsAuthenticated);
+        Assert.Equal("verified", Assert.Single(cached.Instance.Models).Id);
+
+        var otherProject = provider with { Configuration = provider.Configuration! with { CloudProject = "different" } };
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(otherProject, originalSecret, default).Instance.Models);
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(provider, originalSecret, default).Instance.Models);
+        await DetectFixture(setup, provider, originalSecret);
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(provider, "rotated-test-key", default).Instance.Models);
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(provider, originalSecret, default).Instance.Models);
+    }
+
+    [Theory]
+    [InlineData("""{"sessionId":"fixture"}""")]
+    [InlineData("""{"sessionId":"fixture","models":{"availableModels":[{"name":"bad-entry"}]}}""")]
+    public async Task UnknownInventoryCanRetainVerifiedMetadataButAnExplicitEmptyReplacesIt(string unknown)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await WriteInventoryFixture();
+        var provider = Instance(new(BinaryPath: binary, LoginMethod: "gemini-api-key"));
+        const string secret = "fixture-only-key";
+        var setup = new ProviderSetup(Path.Combine(_root.FullName, "data"));
+
+        await ReplyWith(binary, """{"sessionId":"fixture","models":{"availableModels":[{"modelId":"verified"}]}}""");
+        await DetectFixture(setup, provider, secret);
+
+        await ReplyWith(binary, unknown);
+        var inconclusive = await DetectFixture(setup, provider, secret);
+        Assert.Equal(ProviderHealth.ModelCatalogUnavailable, inconclusive.Health);
+        Assert.False(inconclusive.Instance.IsAuthenticated);
+        Assert.Equal("verified", Assert.Single(inconclusive.Instance.Models).Id);
+
+        await ReplyWith(binary, """{"sessionId":"fixture","models":{"availableModels":[]}}""");
+        var empty = await DetectFixture(setup, provider, secret);
+        Assert.Equal(ProviderHealth.Ready, empty.Health);
+        Assert.Empty(empty.Instance.Models);
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(provider, secret, default).Instance.Models);
+    }
+
+    [Fact]
+    public async Task SignedOutClearsCacheAndUnobservableOAuthAccountIsNeverCached()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await WriteInventoryFixture();
+        var provider = Instance(new(BinaryPath: binary, LoginMethod: "gemini-api-key"));
+        const string secret = "fixture-only-key";
+        var setup = new ProviderSetup(Path.Combine(_root.FullName, "data"));
+        const string catalog = """{"sessionId":"fixture","models":{"availableModels":[{"modelId":"verified"}]}}""";
+        await ReplyWith(binary, catalog);
+        await DetectFixture(setup, provider, secret);
+        await File.WriteAllTextAsync(binary + ".reply", """{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"sign in"}}""");
+        Assert.Equal(ProviderHealth.SignedOut, (await DetectFixture(setup, provider, secret)).Health);
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(provider, secret, default).Instance.Models);
+
+        var oauth = provider with { Configuration = new(BinaryPath: binary, LoginMethod: "oauth-personal") };
+        await ReplyWith(binary, catalog);
+        Assert.Equal(ProviderHealth.Ready, (await DetectFixture(setup, oauth, "")).Health);
+        Assert.Empty(setup.InspectCachedAntigravityReadiness(oauth, "", default).Instance.Models);
+    }
+
+    private Task<string> WriteInventoryFixture() => ExecutableFixture.WriteAsync(Path.Combine(_root.FullName, "agy"), """
+        #!/bin/sh
+        : > "$0.spawn-marker"
+        IFS= read -r req || exit 3
+        printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+        IFS= read -r req || exit 4
+        cat "$0.reply"
+        printf '\n'
+        """);
+
+    private static Task ReplyWith(string binary, string result) => File.WriteAllTextAsync(binary + ".reply",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":" + result + "}");
+
+    private static async Task<ProviderDetection> DetectFixture(ProviderSetup setup, ProviderInstanceInfo provider, string secret)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        return await ExecutableFixture.RunAsync(() => setup.DetectAsync(provider, secret, deadline.Token));
+    }
+
     private static ProviderInstanceInfo Instance(ProviderConfiguration config) =>
         new("agy", ProviderDriverKind.Antigravity, "Antigravity fixture", "", false, false, [], config);
 

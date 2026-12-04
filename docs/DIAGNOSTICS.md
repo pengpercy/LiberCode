@@ -45,7 +45,7 @@ LiberCode 将本机 Codex App Server（含启动时的账号与模型探测）�
 
 ### 提供方实例的本机代理
 
-在「设置 → 提供方 → 实例 → 高级」可以分别设定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 和 `NO_PROXY`。这些值只用于选中的本机提供方：传给它的子进程，也适用于 Cursor SDK 的账号/模型查询。留空不覆盖继承环境。Windows 环境名不区分大小写；POSIX 上显式代理同时设置大小写两种拼写，避免不同客户端选择不同变量。可填写 HTTP、HTTPS 或 SOCKS 代理端点；含用户名、密码、路径或查询参数的地址不能保存。需要带密码的代理时，用你自己的进程环境或 CLI 原生配置，不要填进实例设置。
+在「设置 → 提供方 → 实例 → 高级」可以分别设定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 和 `NO_PROXY`。这些值只用于选中的本机提供方：传给它的子进程，也适用于 Cursor SDK 的账号/模型查询及显式配置的外部 OpenCode HTTP 服务器。留空不覆盖继承环境。Windows 环境名不区分大小写；POSIX 上显式代理同时设置大小写两种拼写，避免不同客户端选择不同变量。可填写 HTTP、HTTPS 或 SOCKS 代理端点；含用户名、密码、路径或查询参数的地址不能保存。需要带密码的代理时，用你自己的进程环境或 CLI 原生配置，不要填进实例设置。
 
 | 路径 | 启动环境与仍需验证的范围 |
 | --- | --- |
@@ -54,7 +54,8 @@ LiberCode 将本机 Codex App Server（含启动时的账号与模型探测）�
 | Cursor SDK / CLI | CLI 与 SDK 子进程使用实例代理；Cursor SDK 核验账号和目录时也按实例代理及 NO_PROXY 发起 HTTP 请求。控制面仅访问固定的 Cursor HTTPS 地址，不跟随重定向。 |
 | Antigravity、Kiro、Pi、FX、Muse、ACP Registry、OpenCode CLI | 共用本机启动规则；各 CLI 对代理协议与自身配置的支持仍由提供方决定。 |
 | Grok（独立 xAI CLI） | 同样支持本机覆盖；它不是上游 Cursor SDK 的 Grok Build，不据此认定协议对齐。 |
-| SSH、外部 OpenCode HTTP 地址、应用内安装及更新请求 | 不使用这些子进程代理字段；SSH 保持远端自己的配置，HTTP 请求保留现有应用网络策略。 |
+| 外部 OpenCode HTTP 地址 | 启动探测、模型目录和对话共用同一实例代理策略；只作用于所配置的来源地址，仍不跟随重定向。 |
+| SSH、应用内安装及更新请求 | 不使用这些实例代理字段；SSH 保持远端自己的配置，安装和更新保留原应用网络策略。 |
 
 对照基线：[T3 内建提供方](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/apps/server/src/provider/builtInDrivers.ts)、[T3 实例环境](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/packages/provider-core/src/server/instanceEnvironment.ts)、[T3 Claude 启动规则](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/apps/server/src/provider/Drivers/ClaudeHome.ts)。LiberCode 此处只对齐代理和 Claude 会话隔离，没有接入 T3 的通用实例环境变量或托管策略。
 

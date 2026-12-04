@@ -31,17 +31,10 @@ public sealed partial class ProviderSetup
             switch (instance.Driver)
             {
                 case ProviderDriverKind.Codex:
-                    using (var rpc = new RpcProcess(CodexAppServerStartup.ForStartupProbe(launch, launch.Arguments), ["app-server"], ct, directory))
-                    {
-                        if (!await InitializeCodexAsync(rpc, ct)) break;
-                        var result = Field(await rpc.RequestAsync("\"method\":\"skills/list\",\"params\":{\"cwds\":[" + Quote(directory) + "]}", false, ct), "result");
-                        if (Field(result, "data") is { ValueKind: JsonValueKind.Array } roots)
-                        {
-                            foreach (var root in roots.EnumerateArray())
-                                ReadActionArray(Field(root, "skills"), actions, skill: true, pathKey: "path");
-                            await rpc.CompleteSuccessfulLocalCodexProbeAsync(ct);
-                        }
-                    }
+                    var result = await ReadCodexSkillsAsync(instance, launch, directory, ct);
+                    if (Field(result, "data") is { ValueKind: JsonValueKind.Array } roots)
+                        foreach (var root in roots.EnumerateArray())
+                            ReadActionArray(Field(root, "skills"), actions, skill: true, pathKey: "path");
                     break;
                 case ProviderDriverKind.Claude:
                     using (var rpc = new RpcProcess(launch, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",

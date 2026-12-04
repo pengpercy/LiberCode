@@ -17,7 +17,10 @@ public sealed partial class ProviderSetup
     public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
         bool checkModelUpdateChannel = false, bool offlineExecutableResolution = false)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var config = instance.Configuration ?? new();
+        var antigravityProbe = instance.Driver == ProviderDriverKind.Antigravity
+            ? BeginAntigravityInventoryProbe(instance.InstanceId, config, secret) : 0;
         ProviderLaunch? launch = null;
         IReadOnlyList<ProviderAuthMethod>? authMethods = null;
         Version? modelVersion = null;
@@ -34,7 +37,8 @@ public sealed partial class ProviderSetup
                 return Result(ProviderHealth.Misconfigured);
             if (instance.Driver == ProviderDriverKind.OpenCode && TryServerUri(config.ServerUrl, out var server))
             {
-                var (state, models) = await ReadOpenCodeServerAsync(server!, secret, ct);
+                using var client = CreateOpenCodeServerClient(config, server!);
+                var (state, models) = await ReadOpenCodeServerAsync(server!, secret, ct, client);
                 return Result(state, models);
             }
             if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
@@ -104,9 +108,15 @@ public sealed partial class ProviderSetup
             var available = status != ProviderHealth.AcpProtocolIncompatible &&
                 (status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut
                 or ProviderHealth.ModelCatalogUnavailable || launch is not null);
+            if (antigravityProbe != 0 && !cancellationToken.IsCancellationRequested)
+                CompleteAntigravityInventoryProbe(instance, antigravityProbe, launch?.Executable ?? "", secret, status, inventory);
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
                 ? (localClaudeGateway ? inventory ?? [] : ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live))
-                    .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
+                    .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() :
+                instance.Driver == ProviderDriverKind.Antigravity &&
+                status is ProviderHealth.Unverified or ProviderHealth.ModelCatalogUnavailable
+                    ? ReadVerifiedAntigravityInventory(instance, launch?.Executable ?? "", secret) ?? []
+                    : [];
             IReadOnlyList<ProviderModelUpdateRequirement> requirements = localClaudeGateway ? [] :
                 GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory ?? [], live);
             var newModelIds = NewProviderModelIds(instance.Driver, models, live, DateTimeOffset.UtcNow);
@@ -298,13 +308,15 @@ public sealed partial class ProviderSetup
             case AcpInitializeContract.Malformed: return (ProviderHealth.Unverified, [], []);
         }
         var methods = ReadAcpAuthMethods(initialized);
-        var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" + Quote(launch.Remote?.Directory ?? UserHome) + ",\"mcpServers\":[]}", false, ct);
+        var response = await rpc.RequestAsync(AcpClientDriver.BuildSessionNewBody(launch.Remote?.Directory ?? UserHome, AcpInitializeContract.V1), false, ct);
         var error = Field(response, "error");
         if (Field(error, "code").ToString() == "-32000" || SignedOut().IsMatch(Text(error, "message")))
             return (ProviderHealth.SignedOut, [], methods);
         var session = Field(response, "result");
-        if (Text(session, "sessionId").Length == 0)
+        if (!AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V1))
             return (ProviderHealth.Unverified, [], methods);
+        if (driver == ProviderDriverKind.Antigravity && !ReportsAntigravityInventory(session))
+            return (ProviderHealth.ModelCatalogUnavailable, [], methods);
         var models = AcpClientDriver.EnumerateConfigChoices(AcpClientDriver.FindSessionConfig(session, "model"))
             .Select(item => Model(driver, Text(item, "value"), Text(item, "name"))).Where(model => model.Id.Length > 0).ToArray();
         if (models.Length == 0)
@@ -331,10 +343,9 @@ public sealed partial class ProviderSetup
             directory = launch.Remote?.Directory ?? (Directory.Exists(directory) ? directory : UserHome);
             using var rpc = new RpcProcess(launch, [], token, directory);
             if (!AcpClientDriver.SupportsInitializeResponse(await InitializeAcpAsync(rpc, token))) return null;
-            var session = Field(await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" +
-                Quote(directory) + ",\"mcpServers\":[]}", false, token), "result");
+            var session = Field(await rpc.RequestAsync(AcpClientDriver.BuildSessionNewBody(directory, AcpInitializeContract.V1), false, token), "result");
             var sessionId = Text(session, "sessionId");
-            if (sessionId.Length == 0) return null;
+            if (!AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V1)) return null;
             if (!AcpClientDriver.TryBuildModelRequestBody(session, sessionId, model.Id, out var request, requireEvidence: true)) return null;
             if (request is not null)
             {
@@ -379,7 +390,7 @@ public sealed partial class ProviderSetup
 
     private static async Task<JsonElement> InitializeAcpAsync(RpcProcess rpc, CancellationToken ct)
     {
-        var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"auth\":{\"terminal\":true}}}", false, ct);
+        var response = await rpc.RequestAsync(AcpClientDriver.BuildInitializeBody(1, terminalAuth: true), false, ct);
         return Field(response, "error").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(response, "result") : default;
     }
 

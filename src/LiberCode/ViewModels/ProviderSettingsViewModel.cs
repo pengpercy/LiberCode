@@ -69,8 +69,7 @@ public sealed partial class SettingsViewModel
     public string ProviderTitle => IsNewProvider ? UiText.T("配置提供方") : UiText.T("提供方实例");
     public string ProviderSaveLabel => UiText.T(IsNewProvider ? "添加提供方" : "保存");
     public bool ShowProviderHome => !IsManagedCodex && Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude;
-    public bool ShowProviderProxy => !IsRemoteProvider &&
-        (Driver != ProviderDriverKind.OpenCode || string.IsNullOrWhiteSpace(ProviderServer));
+    public bool ShowProviderProxy => !IsRemoteProvider;
     public string ProviderHomeLabel => Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
     public bool ShowProviderServer => !IsRemoteProvider && (Driver is ProviderDriverKind.OpenCode || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key");
     public bool ShowProviderRegistryId => Driver == ProviderDriverKind.AcpRegistry;
@@ -332,6 +331,9 @@ public sealed partial class SettingsViewModel
                 if (previousSecret != secret) _providerSecrets.Write(instance.InstanceId, previousSecret);
                 throw;
             }
+            if (instance.Driver == ProviderDriverKind.Antigravity && detection is null &&
+                (previousSecret != secret || selected.Instance.Configuration != instance.Configuration))
+                _providerSetup.InvalidateAntigravityInventory(instance.InstanceId);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DbException)
         {
@@ -358,6 +360,8 @@ public sealed partial class SettingsViewModel
                 if (previousSecret.Length > 0) _providerSecrets.Write(selected.Instance.InstanceId, previousSecret);
                 throw;
             }
+            if (selected.Instance.Driver == ProviderDriverKind.Antigravity)
+                _providerSetup.InvalidateAntigravityInventory(selected.Instance.InstanceId);
             if (selected.Instance.Driver == ProviderDriverKind.Cursor) _providerSetup.LogoutCursorSdk(ProviderSetup.OwnedCredentialId(selected.Instance));
             ++_providerConfigurationRevision;
             SyncProviders(remaining);
@@ -449,7 +453,7 @@ public sealed partial class SettingsViewModel
                     {
                         var secret = _providerSecrets.Read(provider.Instance.InstanceId);
                         return interactive && provider.Instance.Driver == ProviderDriverKind.Antigravity
-                            ? Task.FromResult(ProviderSetup.InspectLocalAntigravityReadiness(provider.Instance, secret, refresh.Token))
+                            ? Task.FromResult(_providerSetup.InspectCachedAntigravityReadiness(provider.Instance, secret, refresh.Token))
                             : _providerSetup.DetectAsync(provider.Instance, secret, refresh.Token, checkChannels, offlineExecutableResolution: true);
                     }, refresh.Token);
                 }
@@ -458,7 +462,8 @@ public sealed partial class SettingsViewModel
                 {
                     result = new(provider.Instance with { IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null }, ProviderHealth.Unverified);
                 }
-                result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
+                if (provider.Instance.Driver != ProviderDriverKind.Antigravity)
+                    result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
                 // A concurrent edit or removal owns the newer row.
                 if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
                     ReplaceProvider(new(result.Instance, result.Health, result.Executable), persist: false);

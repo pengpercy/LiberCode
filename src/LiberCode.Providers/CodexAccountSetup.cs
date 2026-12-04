@@ -17,6 +17,7 @@ public sealed partial class ProviderSetup
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         await CodexLoginGate.WaitAsync(ct);
+        InvalidateCodexSkillsAppServer();
         try
         {
             using var rpc = new RpcProcess(launch, ["app-server"], ct);
@@ -40,7 +41,11 @@ public sealed partial class ProviderSetup
             }
             return false;
         }
-        finally { CodexLoginGate.Release(); }
+        finally
+        {
+            InvalidateCodexSkillsAppServer();
+            CodexLoginGate.Release();
+        }
     }
 
     public async Task<bool> LogoutCodexAccountAsync(ProviderInstanceInfo instance, CancellationToken ct)
@@ -49,10 +54,15 @@ public sealed partial class ProviderSetup
             || CreateLaunch(instance, "", forTurn: false) is not { Remote: null } launch) return false;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
-        using var rpc = new RpcProcess(launch, ["app-server"], timeout.Token);
-        if (!await InitializeCodexAsync(rpc, timeout.Token)) return false;
-        var response = await rpc.RequestAsync("\"method\":\"account/logout\",\"params\":{}", false, timeout.Token);
-        return Field(response, "error").ValueKind == JsonValueKind.Undefined && Field(response, "result").ValueKind == JsonValueKind.Object;
+        InvalidateCodexSkillsAppServer();
+        try
+        {
+            using var rpc = new RpcProcess(launch, ["app-server"], timeout.Token);
+            if (!await InitializeCodexAsync(rpc, timeout.Token)) return false;
+            var response = await rpc.RequestAsync("\"method\":\"account/logout\",\"params\":{}", false, timeout.Token);
+            return Field(response, "error").ValueKind == JsonValueKind.Undefined && Field(response, "result").ValueKind == JsonValueKind.Object;
+        }
+        finally { InvalidateCodexSkillsAppServer(); }
     }
 
     private static async Task<bool> InitializeCodexAsync(RpcProcess rpc, CancellationToken ct)
