@@ -44,10 +44,10 @@ public sealed partial class CodexCliDriver
             start.ArgumentList.Add(value);
         }
         start.ArgumentList.Add("app-server");
-        using var process = Process.Start(ProviderSetup.WrapRemote(start, request.Launch))
-            ?? throw new InvalidOperationException("无法启动 Codex App Server。");
+        var (started, stderr) = CodexProcessSession.Start(ProviderSetup.WrapRemote(start, request.Launch),
+            request.Launch?.Remote is null, ct);
+        using var process = started;
         using var stop = ct.Register(() => ProviderProcess.Stop(process));
-        var stderr = process.StandardError.ReadToEndAsync(ct);
         string? activeThreadId = null, activeTurnId = null;
         await using var output = new ProviderLineReader(process.StandardOutput, ct, (line, approvals) =>
             ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId)));

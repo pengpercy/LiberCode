@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
 using LiberCode.Helpers;
+using LiberCode.Providers;
 
 namespace LiberCode;
 
@@ -10,6 +11,12 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (CodexProcessSession.TryRunLauncher(args, out var launcherExit))
+        {
+            Environment.ExitCode = launcherExit;
+            return;
+        }
+
         var bridge = Array.IndexOf(args, "--mcp-bridge");
         if (bridge >= 0)
         {
@@ -27,6 +34,12 @@ sealed class Program
         }
 
         AppDiagnostics.Start();
+        if (OperatingSystem.IsMacOS() && Environment.ProcessPath is { } host)
+        {
+            var managedEntry = Path.GetFileName(host) == "dotnet" ? typeof(Program).Assembly.Location : null;
+            CodexProcessSession.ConfigureDesktop(host, managedEntry,
+                (code, value) => AppDiagnostics.Event(code, value: value));
+        }
         try
         {
             AppDiagnostics.Phase("single-instance");
