@@ -312,6 +312,9 @@ public sealed partial class MainWindowViewModel
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
+            // An unchanged instance registration does not prove its stored credential stayed unchanged.
+            if (!string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
+                throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
@@ -370,7 +373,9 @@ public sealed partial class MainWindowViewModel
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
-                AdditionalWorkingDirectories: additionalDirectories);
+                AdditionalWorkingDirectories: additionalDirectories,
+                ConversationOwnerId: id,
+                CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null);
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;

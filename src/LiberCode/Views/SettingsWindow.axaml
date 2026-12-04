@@ -532,7 +532,7 @@
                                 <StackPanel Spacing="4" IsVisible="{Binding ShowAcpV2Preview}">
                                     <CheckBox Content="{local:UiString 'ACP v2 预览'}" IsChecked="{Binding ProviderAcpV2Preview}" />
                                     <TextBlock Classes="muted" TextWrapping="Wrap"
-                                               Text="{local:UiString '仅限本地、已登录的智能体。仅支持全权限文本；客户端会拒绝工具授权，输出在本轮结束时显示。'}" />
+                                               Text="{local:UiString '仅限本地、已登录的智能体。支持全权限文本、智能体声明的图片输入及部分前台工具审批，回复在本轮结束时显示。'}" />
                                 </StackPanel>
                                 <StackPanel Spacing="7" IsVisible="{Binding ShowRegistryBrowser}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

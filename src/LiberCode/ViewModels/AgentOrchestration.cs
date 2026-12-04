@@ -71,6 +71,7 @@ public sealed partial class MainWindowViewModel
         CloseThreadFind();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         _providerSetup.CloseCodexSkillsAppServer();
+        _providerRouter.Dispose();
         WaitForStartedTurnWrites();
         var providerFailures = Settings.ProviderRefreshCancellationFailureCount;
         if (providerFailures > 0)

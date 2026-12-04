@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -31,6 +32,71 @@ public sealed partial class CodexCliDriver
             yield break;
         }
         ct.ThrowIfCancellationRequested();
+        var owner = request.ConversationOwnerId;
+        if (!EnterLiveOwner(owner))
+        {
+            yield return new(ProviderStreamEventKind.Error, "此 Codex 会话已有正在运行的请求。");
+            yield break;
+        }
+        try
+        {
+            if (TryPrepareScopedTurn(request) is { } prepared)
+            {
+                var unsupported = false;
+                await using (var scoped = ExecuteTurnCoreAsync(request, prepared.Start, prepared.Scope, prepared.ManagedHome, prepared.Epoch, ct).GetAsyncEnumerator(ct))
+                {
+                    bool first;
+                    try { first = await scoped.MoveNextAsync(); }
+                    catch (CodexScopedAppServerUnavailableException)
+                    {
+                        // Only initialize has been sent. Start the unchanged
+                        // independent transport before creating a thread or prompt.
+                        unsupported = true;
+                        first = false;
+                    }
+                    if (!unsupported)
+                    {
+                        if (first)
+                        {
+                            do { yield return scoped.Current; }
+                            while (await scoped.MoveNextAsync());
+                        }
+                        yield break;
+                    }
+                }
+            }
+            await foreach (var item in ExecuteTurnCoreAsync(request, CreateCodexTurnStartInfo(request, scoped: false), null, null, 0, ct))
+                yield return item;
+        }
+        finally { LeaveLiveOwner(owner); }
+    }
+
+    private static (ProcessStartInfo Start, string Scope, string? ManagedHome, long Epoch)? TryPrepareScopedTurn(ProviderTurnRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ConversationOwnerId) ||
+            string.IsNullOrWhiteSpace(request.CodexThreadReuseScope) ||
+            request.Launch is not { Remote: null, Arguments.Count: 0 } || request.Orchestrator is null)
+            return null;
+
+        var start = CreateCodexTurnStartInfo(request, scoped: true);
+        CodexProcessSession.ApplyLocalEnvironment(start);
+        var launchScope = ProviderSetup.TryCodexAppServerScope(request.Selection.InstanceId, request.Configuration, start);
+        if (launchScope is null) return null;
+        string? managedHome = null;
+        if (request.Configuration?.LoginMethod == "managed" &&
+            (!start.Environment.TryGetValue("CODEX_HOME", out managedHome) || string.IsNullOrWhiteSpace(managedHome)))
+            return null;
+        if (ProviderSetup.CodexManagedAuthEpoch(managedHome) is not { } epoch) return null;
+        var scope = string.Join('\0', new[]
+        {
+            request.ConversationOwnerId, request.CodexThreadReuseScope, launchScope, request.RuntimeMode.ToString(),
+            request.InteractionMode.ToString(), request.IsDelegated.ToString(), epoch.ToString(CultureInfo.InvariantCulture)
+        }.Concat(request.AdditionalWorkingDirectories ?? []));
+        return (start, scope, managedHome, epoch);
+    }
+
+    private static ProcessStartInfo CreateCodexTurnStartInfo(ProviderTurnRequest request, bool scoped)
+    {
         var start = new ProcessStartInfo(request.Launch?.Executable ?? "codex")
         {
             WorkingDirectory = request.WorkingDirectory,
@@ -41,7 +107,7 @@ public sealed partial class CodexCliDriver
             StandardInputEncoding = new UTF8Encoding(false)
         };
         request.Launch?.Apply(start);
-        if (request.Orchestrator is { } orchestrator)
+        if (!scoped && request.Orchestrator is { } orchestrator)
         {
             AddConfig("mcp_servers.libercode.command=" + ProviderOrchestrator.Encode(orchestrator.Command));
             AddConfig("mcp_servers.libercode.args=[" + string.Join(',', orchestrator.Arguments.Select(ProviderOrchestrator.Encode)) + "]");
@@ -52,14 +118,22 @@ public sealed partial class CodexCliDriver
             start.ArgumentList.Add(value);
         }
         start.ArgumentList.Add("app-server");
-        var (started, stderr) = CodexProcessSession.Start(ProviderSetup.WrapRemote(start, request.Launch),
-            request.Launch?.Remote is null, ct);
-        using var process = started;
-        using var stop = ct.Register(() => ProviderProcess.Stop(process));
-        string? activeThreadId = null, activeTurnId = null;
-        await using var output = new ProviderLineReader(process.StandardOutput, ct, (line, approvals) =>
-            ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId)));
+        return ProviderSetup.WrapRemote(start, request.Launch);
+    }
+
+    private async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnCoreAsync(ProviderTurnRequest request, ProcessStartInfo start,
+        string? scope, string? managedHome, long authEpoch, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var reuseCandidate = scope is not null;
+        var connection = await RentLiveAsync(start, scope, request.ResumeSessionId, request.Launch?.Remote is null, ct);
+        var process = connection.Process;
+        var output = connection.Output;
         var writer = process.StandardInput;
+        var stop = ct.Register(connection.Stop);
+        using var approvalsLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct, output.Disconnected);
+        var approvals = new ProviderApprovals(approvalsLifetime.Token);
+        string? activeThreadId = null, activeTurnId = null, unloadedNativeId = null;
+        connection.Observe(line => ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId)));
         try
         {
             var policy = ResolvePolicy(request);
@@ -93,18 +167,21 @@ public sealed partial class CodexCliDriver
                     }
                     var matches = body.Text("threadId") == threadId && body.Text("turnId") == turnId;
                     var paths = matches && body.Text("itemId") is { } itemId ? fileChanges.GetValueOrDefault(itemId) : null;
-                    var approval = output.Approvals.Begin(id, ToolName(method, body), DescribeApproval(method, body, paths));
+                    var approval = approvals.Begin(id, ToolName(method, body), DescribeApproval(method, body, paths));
                     if (approval is null) continue;
                     if (!matches || request.InteractionMode == InteractionMode.Plan || !CanApprove(method, body)) approval.Cancel();
                     else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                     var decision = await approval.WaitAsync();
-                    if (output.Approvals.CanReply(id))
+                    if (approvals.CanReply(id))
                         await SendAsync(writer, BuildApprovalReply(id, method, body, decision), output.Disconnected);
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
-                foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
-                if (body.Text("threadId") != threadId || body.Text("turnId") is { } eventTurn && eventTurn != turnId) continue;
+                var matchesThread = body.Text("threadId") == threadId &&
+                    (body.Text("turnId") is not { } eventTurn || eventTurn == turnId);
+                if (!reuseCandidate || matchesThread)
+                    foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
+                if (!matchesThread) continue;
                 var changedItem = body.Field("item");
                 if (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange"))
                 {
@@ -117,17 +194,28 @@ public sealed partial class CodexCliDriver
                 {
                     var result = body.Field("turn");
                     if (result.Text("id") != turnId) continue;
-                    yield return result.Text("status") == "completed"
+                    var completed = result.Text("status") == "completed";
+                    yield return completed
                         ? new(ProviderStreamEventKind.Completed, "")
                         : new(ProviderStreamEventKind.Error, result.Field("error").Text("message") ?? "Codex 未正常完成轮次。");
+                    if (completed && reuseCandidate && HasCurrentAuth() && await TryUnloadCodexThreadAsync(connection, threadId, ct))
+                        unloadedNativeId = threadId;
                     yield break;
                 }
                 if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
             }
             await process.WaitForExitAsync(ct);
-            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(await stderr).Trim()}");
+            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(await connection.Error.WaitAsync(ct)).Trim()}");
         }
-        finally { ProviderProcess.Stop(process); }
+        finally
+        {
+            connection.Observe(null);
+            approvals.Close();
+            await stop.DisposeAsync();
+            await ReleaseLiveAsync(connection, scope, ct.IsCancellationRequested || !HasCurrentAuth() ? null : unloadedNativeId);
+        }
+
+        bool HasCurrentAuth() => managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch;
 
         async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(CodexPolicy policy, Queue<string> earlyFrames)
         {
@@ -139,26 +227,45 @@ public sealed partial class CodexCliDriver
             var stage = "初始化";
             try
             {
-                await SendAsync(writer, Request(1, "initialize", CodexAppServerStartup.InitializeParams), initialize.Token);
-                await ReadReplyAsync(output, writer, 1, initialize.Token);
-                await SendAsync(writer, "{\"method\":\"initialized\"}", initialize.Token);
+                if (!connection.Initialized)
+                {
+                    var initializeId = connection.RequestId();
+                    await SendAsync(writer, Request(initializeId, "initialize", CodexAppServerStartup.InitializeParams), initialize.Token);
+                    var initialized = await ReadReplyAsync(output, writer, approvals, initializeId, initialize.Token, redactProviderError: reuseCandidate);
+                    if (reuseCandidate && !SupportsScopedCodexTurns(initialized))
+                        throw new CodexScopedAppServerUnavailableException();
+                    await SendAsync(writer, "{\"method\":\"initialized\"}", initialize.Token);
+                    connection.Initialized = true;
+                }
+                if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
                 var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);
                 stage = resume ? "恢复会话" : "创建会话";
                 var model = string.IsNullOrWhiteSpace(request.Selection.ModelId) ? "" : ",\"model\":" + Quote(request.Selection.ModelId);
+                // The bridge identifies only this admitted run. Never place it
+                // in the argv or global environment of a retained app-server.
+                var scopedMcp = reuseCandidate
+                    ? ",\"config\":{\"mcp_servers.libercode\":" + request.Orchestrator!.AsStdioJson() + "}"
+                    : "";
                 var thread = "{\"cwd\":" + Quote(request.WorkingDirectory) + policy.ApprovalFields + ",\"sandbox\":" + Quote(policy.SandboxMode) + model +
-                    (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") + "}";
-                await SendAsync(writer, Request(2, resume ? "thread/resume" : "thread/start", thread), setupToken);
-                var result = await ReadReplyAsync(output, writer, 2, setupToken);
+                    (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") +
+                    (resume && reuseCandidate ? ",\"excludeTurns\":true" : "") + scopedMcp + "}";
+                var threadRequestId = connection.RequestId();
+                await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
+                var result = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
                 var threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
+                if (reuseCandidate && (!ProviderOrchestrationEvents.IsSessionId(threadId) || resume && threadId != request.ResumeSessionId))
+                    throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");
                 Volatile.Write(ref activeThreadId, threadId);
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
                 var input = BuildInput(request);
                 var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
                     ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
+                if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
                 stage = "启动轮次";
-                await SendAsync(writer, Request(3, "turn/start", turn), setupToken);
-                result = await ReadReplyAsync(output, writer, 3, setupToken, earlyFrames);
+                var turnRequestId = connection.RequestId();
+                await SendAsync(writer, Request(turnRequestId, "turn/start", turn), setupToken);
+                result = await ReadReplyAsync(output, writer, approvals, turnRequestId, setupToken, earlyFrames, redactProviderError: reuseCandidate);
                 var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
                 Volatile.Write(ref activeTurnId, turnId);
                 return (threadId, turnId, null);
@@ -224,8 +331,9 @@ public sealed partial class CodexCliDriver
     private static string Request(int id, string method, string body) =>
         "{\"id\":" + id + ",\"method\":" + Quote(method) + ",\"params\":" + body + "}";
 
-    private static async Task<JsonElement> ReadReplyAsync(ProviderLineReader output, StreamWriter writer, int id, CancellationToken ct,
-        Queue<string>? earlyFrames = null)
+    private static async Task<JsonElement> ReadReplyAsync(ProviderLineReader output, StreamWriter writer, ProviderApprovals approvals,
+        int id, CancellationToken ct,
+        Queue<string>? earlyFrames = null, bool redactProviderError = false)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
@@ -233,15 +341,17 @@ public sealed partial class CodexCliDriver
             if (frame.IsResponse(id))
             {
                 if (frame.Field("result").ValueKind == JsonValueKind.Object) return frame.Field("result");
-                throw new InvalidOperationException(frame.Field("error").Text("message") ?? "Codex App Server 拒绝了会话请求。");
+                throw new InvalidOperationException(redactProviderError ? "Codex App Server 拒绝了会话请求。" :
+                    frame.Field("error").Text("message") ?? "Codex App Server 拒绝了会话请求。");
             }
             if (earlyFrames is not null && frame.Text("method") is not null)
             {
-                if (earlyFrames.Count >= 4096) throw new IOException("Codex 返回轮次 ID 前的消息过多。");
+                if (earlyFrames.Count >= (redactProviderError ? 64 : 4096))
+                    throw new IOException("Codex 返回轮次 ID 前的消息过多。");
                 earlyFrames.Enqueue(line);
             }
             else if (frame.RpcId() is { } incoming && frame.Text("method") is { } method &&
-                output.Approvals.Begin(incoming, "", "") is { } pending)
+                approvals.Begin(incoming, "", "") is { } pending)
             {
                 pending.Cancel();
                 await SendAsync(writer, IsApproval(method) ? BuildApprovalReply(incoming, method, frame.Field("params"), ProviderApprovalDecision.Cancelled)

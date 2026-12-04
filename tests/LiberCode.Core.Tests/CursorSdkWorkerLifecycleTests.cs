@@ -77,12 +77,107 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         catch (ArgumentException) { } // Already reaped.
     }
 
+    [Fact]
+    public async Task WarmWorkerReusesProcessButCreatesFreshAgentAndBridgeForEachTurn()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "reuse", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        var initial = fixture.Request with
+        {
+            ConversationOwnerId = "thread-a", Prompt = "first", Orchestrator = new("bridge-first", ["pipe-a"])
+        };
+        var first = await ReadTurn(initial, pool);
+        var second = await ReadTurn(initial with
+        {
+            Prompt = "second", Orchestrator = new("bridge-second", ["pipe-b"]), ResumeSessionId = "fixture-agent"
+        }, pool);
+        Assert.Equal("first", Assert.Single(first, frame => frame.Kind == ProviderStreamEventKind.TextDelta).Text);
+        Assert.Equal("second", Assert.Single(second, frame => frame.Kind == ProviderStreamEventKind.TextDelta).Text);
+        var trace = await File.ReadAllLinesAsync(fixture.Trace);
+        Assert.Equal(8, trace.Length);
+        var create = trace[0].Split(':');
+        var resume = trace[4].Split(':');
+        Assert.Equal("create", create[0]);
+        Assert.Equal("resume", resume[0]);
+        Assert.Equal(create[1], resume[1]); // same warm OS process
+        Assert.Equal(new[] { "bridge-first", "pipe-a", "1" }, create[2..]);
+        Assert.Equal(new[] { "bridge-second", "pipe-b", "2" }, resume[2..]); // new Agent and MCP handle
+        Assert.Equal("dispose-done", trace[3]); // disposal before the second Agent opens
+        Assert.Equal("dispose-done", trace[7]);
+    }
+
+    [Theory]
+    [InlineData("credential")]
+    [InlineData("owner")]
+    [InlineData("sandbox")]
+    [InlineData("store")]
+    public async Task WarmWorkersDoNotCrossScopeBoundaries(string difference)
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "reuse", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        var first = fixture.Request with { ConversationOwnerId = "thread-a" };
+        var second = difference switch
+        {
+            "credential" => first with { Launch = first.Launch! with { Environment =
+                new Dictionary<string, string>(first.Launch!.Environment) { ["LIBERCODE_CURSOR_KEY"] = "different-fake-key" } } },
+            "owner" => first with { ConversationOwnerId = "thread-b" },
+            "sandbox" => first with { RuntimeMode = RuntimeMode.FullAccess },
+            _ => first with { SessionDirectory = first.SessionDirectory + "-other" }
+        };
+        await ReadTurn(first, pool);
+        await ReadTurn(second, pool);
+        var trace = await File.ReadAllLinesAsync(fixture.Trace);
+        Assert.NotEqual(trace[0].Split(':')[1], trace[4].Split(':')[1]);
+    }
+
+    [Fact]
+    public async Task ASecondWorkerCannotWriteTheSameStoreWhileFirstIsActive()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "wait-for-cancel", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        await using var first = ProviderSetup.ExecuteCursorSdkTurnAsync(fixture.Request, deadline.Token, pool).GetAsyncEnumerator();
+        while (await first.MoveNextAsync() && first.Current.Kind != ProviderStreamEventKind.TextDelta) { }
+        Assert.Equal(ProviderStreamEventKind.TextDelta, first.Current.Kind);
+        var second = await ReadTurn(fixture.Request with { ConversationOwnerId = "different-owner" }, pool);
+        Assert.Contains(second, frame => frame.Kind == ProviderStreamEventKind.Error);
+        Assert.Single(await File.ReadAllLinesAsync(fixture.Trace), value => value == "send");
+    }
+
+    [Fact]
+    public async Task PoolDisposalReapsIdleProcess()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "reuse", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        await ReadTurn(fixture.Request, pool);
+        var trace = await File.ReadAllLinesAsync(fixture.Trace);
+        var pid = int.Parse(trace[0].Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+        using var process = Process.GetProcessById(pid);
+        Assert.False(process.HasExited);
+        pool.Dispose();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        await process.WaitForExitAsync(deadline.Token);
+    }
+
+    private static async Task<List<ProviderStreamEvent>> ReadTurn(ProviderTurnRequest request, ProviderSetup.CursorSdkWorkerPool pool)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var frames = new List<ProviderStreamEvent>();
+        await foreach (var frame in ProviderSetup.ExecuteCursorSdkTurnAsync(request, deadline.Token, pool))
+            frames.Add(frame);
+        return frames;
+    }
+
     private static string? FindNode() =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
             .Select(directory => Path.Combine(directory, OperatingSystem.IsWindows() ? "node.exe" : "node"))
             .FirstOrDefault(File.Exists);
 
-    private async Task<(ProviderTurnRequest Request, string Trace)> PrepareFixtureAsync(string node, string scenario)
+    private async Task<(ProviderTurnRequest Request, string Trace)> PrepareFixtureAsync(string node, string scenario, bool warm = false)
     {
         var bridge = Path.Combine(_root.FullName, "cursor-sdk.mjs");
         await using (var resource = typeof(ProviderSetup).Assembly.GetManifestResourceStream("LiberCode.Providers.cursor-sdk.mjs")!)
@@ -97,8 +192,10 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
             const mark = (line) => appendFileSync(process.env.TEST_CURSOR_TRACE, line + '\n');
             export const Cursor = {};
             export class JsonlLocalAgentStore {}
+            let next = 0;
             export class Agent {
-                static async create() {
+                static async create(options) {
+                    if (scenario === 'reuse') return Agent.open('create', options);
                     if (scenario === 'create-hang') {
                         mark('create:' + process.pid);
                         await new Promise(() => { setInterval(() => {}, 500); });
@@ -106,14 +203,24 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
                     mark('create');
                     return new Agent();
                 }
+                static async resume(id, options) {
+                    if (id !== 'fixture-agent') throw new Error('unexpected continuation');
+                    return Agent.open('resume', options);
+                }
+                static open(action, options) {
+                    const mcp = options.mcpServers?.libercode;
+                    if (!options.local.sandboxOptions.enabled) throw new Error('sandbox disabled');
+                    mark(action + ':' + process.pid + ':' + (mcp?.command ?? '') + ':' + (mcp?.args?.[0] ?? '') + ':' + (++next));
+                    return new Agent();
+                }
                 agentId = 'fixture-agent';
-                async send() {
+                async send(message) {
                     mark('send');
                     let finish;
                     const done = new Promise((resolve) => { finish = resolve; });
                     return {
                         async *stream() {
-                            yield { type: 'assistant', message: { content: [{ type: 'text', text: 'synthetic' }] } };
+                            yield { type: 'assistant', message: { content: [{ type: 'text', text: scenario === 'reuse' ? message : 'synthetic' }] } };
                             if (scenario === 'wait-for-cancel') await done;
                         },
                         async wait() { return { status: 'finished' }; },
@@ -131,7 +238,7 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
             """);
 
         var trace = Path.Combine(_root.FullName, "trace");
-        var launch = new ProviderLaunch(node, [bridge, "turn"], new Dictionary<string, string>
+        var launch = new ProviderLaunch(node, [bridge, warm ? "worker" : "turn"], new Dictionary<string, string>
         {
             ["LIBERCODE_CURSOR_KEY"] = "fake-fixture-only",
             ["TEST_CURSOR_SCENARIO"] = scenario,

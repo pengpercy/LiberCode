@@ -88,6 +88,18 @@ internal sealed class ProviderApprovals(CancellationToken lifetime, TimeSpan? ti
         }
     }
 
+    // ACP v2 still sends one cancelled outcome after revocation; do not consume the wire ID.
+    internal void Revoke(string? id = null)
+    {
+        lock (_requests)
+        {
+            if (id is null)
+                foreach (var approval in _requests.Values) approval?.Cancel();
+            else if (_requests.TryGetValue(id, out var specific))
+                specific?.Cancel();
+        }
+    }
+
     public bool CanReply(string id)
     {
         lock (_requests)
@@ -100,19 +112,20 @@ internal sealed class ProviderLineReader : IAsyncDisposable
 {
     private readonly CancellationTokenSource _lifetime;
     private readonly Task _pump;
-    private readonly Channel<string> _lines = Channel.CreateBounded<string>(new BoundedChannelOptions(4096)
-    {
-        SingleReader = true,
-        SingleWriter = true
-    });
+    private readonly Channel<string> _lines;
 
     public ProviderLineReader(StreamReader reader, CancellationToken ct,
         Action<string, ProviderApprovals>? observe = null)
         : this(reader.ReadLineAsync, ct, observe) { }
 
     internal ProviderLineReader(Func<CancellationToken, ValueTask<string?>> readLine, CancellationToken ct,
-        Action<string, ProviderApprovals>? observe = null)
+        Action<string, ProviderApprovals>? observe = null, int bufferCapacity = 4096)
     {
+        _lines = Channel.CreateBounded<string>(new BoundedChannelOptions(bufferCapacity)
+        {
+            SingleReader = true,
+            SingleWriter = true
+        });
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Disconnected = _lifetime.Token;
         Approvals = new(Disconnected);

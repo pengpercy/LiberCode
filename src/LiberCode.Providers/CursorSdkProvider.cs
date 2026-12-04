@@ -252,7 +252,7 @@ public sealed partial class ProviderSetup
 
     private ProviderLaunch? CreateCursorSdkTurn(ProviderInstanceInfo instance, string secret)
     {
-        var launch = CursorSdkLaunch("turn", instance.Configuration);
+        var launch = CursorSdkLaunch("worker", instance.Configuration);
         if (launch is null) return null;
         var key = CursorSdkKey(OwnedCredentialId(instance), secret);
         if (key.Length == 0) return null;
@@ -329,8 +329,10 @@ public sealed partial class ProviderSetup
     }
 
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteCursorSdkTurnAsync(ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken ct)
+        [EnumeratorCancellation] CancellationToken ct, CursorSdkWorkerPool? pool = null)
     {
+        using var lifetime = pool is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct, pool.Lifetime);
+        if (lifetime is not null) ct = lifetime.Token;
         if (request.IsDelegated || request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits)
         {
             yield return new(ProviderStreamEventKind.Error, "Cursor SDK 无法执行所选权限模式或受限委派。SDK 仅提供原生自动审核和沙箱设置。");
@@ -349,14 +351,28 @@ public sealed partial class ProviderSetup
         var input = new CursorSdkTurnInput(request.WorkingDirectory, Path.Combine(state, "store"), prompt,
             request.Selection.ModelId, request.RuntimeMode.ToString(), request.InteractionMode == InteractionMode.Plan ? "plan" : "agent", agentId, images, request.Orchestrator);
         ct.ThrowIfCancellationRequested();
-        using var rpc = new RpcProcess(launch, [], ct, discardError: true);
+        // A caller without a driver lifetime must never keep a warm process.
+        var workerProtocol = launch.Remote is null && launch.Arguments.Count == 2 && launch.Arguments[1] == "worker";
+        var turnId = workerProtocol ? Guid.NewGuid().ToString("N") : null;
+        var rental = pool is null
+            ? new CursorSdkWorkerPool.Rental(new RpcProcess(launch, [], ct, discardError: true), null, null, 0)
+            : pool.TryRent(launch, request, input.StoreDirectory, workerProtocol, ct);
+        if (rental is null)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Cursor SDK 正在使用当前会话，请等待本轮结束。");
+            yield break;
+        }
+        var rpc = rental.Process;
         ProviderStreamEvent? terminal = null;
+        var idleAcknowledged = false;
         try
         {
-            await rpc.SendAsync(JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput), ct);
+            var body = JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput);
+            await rpc.SendAsync(turnId is null ? body : "{\"type\":\"turn\",\"id\":\"" + turnId + "\",\"request\":" + body + "}", ct);
             while (await rpc.ReadLineAsync(ct) is { } line)
             {
                 var frame = Json(line);
+                if (turnId is not null && Text(frame, "turnId") != turnId) break;
                 switch (Text(frame, "type"))
                 {
                     case "agent":
@@ -368,7 +384,10 @@ public sealed partial class ProviderSetup
                     case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
                     case "tool-start": yield return new(ProviderStreamEventKind.ToolCallStarted, Text(frame, "name"), Text(frame, "name")); break;
                     case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
-                    case "completed": terminal = new(ProviderStreamEventKind.Completed, ""); break;
+                    case "completed":
+                        idleAcknowledged = Field(frame, "idle").ValueKind == JsonValueKind.True;
+                        terminal = new(ProviderStreamEventKind.Completed, "");
+                        break;
                     case "error":
                         terminal = new(ProviderStreamEventKind.Error, Text(frame, "code") switch
                         {
@@ -384,20 +403,31 @@ public sealed partial class ProviderSetup
         finally
         {
             // Tokens used by the caller are already canceled when this is most needed.
-            // Give this one-shot worker time to cancel/dispose, then force-reap it.
-            await FinishCursorSdkWorkerAsync(rpc, abort: terminal is null);
+            // Only a clean terminal enters the warm pool. Everything else retires this process.
+            var returned = rental.Scope is not null && idleAcknowledged && !ct.IsCancellationRequested &&
+                !rpc.HasExited && pool!.TryReturn(rental);
+            if (!returned)
+            {
+                try { await FinishCursorSdkWorkerAsync(rpc, abort: terminal is null,
+                    shutdown: workerProtocol && terminal is not null); }
+                finally
+                {
+                    rpc.Dispose();
+                    pool?.Release(rental);
+                }
+            }
         }
         ct.ThrowIfCancellationRequested();
         yield return terminal ?? new(ProviderStreamEventKind.Error, "Cursor SDK 在返回结果前退出。");
     }
 
-    private static async Task FinishCursorSdkWorkerAsync(RpcProcess rpc, bool abort)
+    private static async Task FinishCursorSdkWorkerAsync(RpcProcess rpc, bool abort, bool shutdown = false)
     {
         if (rpc.HasExited) return;
         using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        if (abort)
+        if (abort || shutdown)
         {
-            try { await rpc.SendAsync("""{"type":"abort"}""", grace.Token); }
+            try { await rpc.SendAsync(abort ? """{"type":"abort"}""" : """{"type":"shutdown"}""", grace.Token); }
             catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
         }
         try { await rpc.WaitForExitAsync(grace.Token); }

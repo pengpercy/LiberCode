@@ -50,7 +50,9 @@ public sealed record ProviderTurnRequest(
     string? ResumeSessionId = null,
     ProviderOrchestrator? Orchestrator = null,
     bool IsDelegated = false,
-    IReadOnlyList<string>? AdditionalWorkingDirectories = null);
+    IReadOnlyList<string>? AdditionalWorkingDirectories = null,
+    string? ConversationOwnerId = null,
+    string? CodexThreadReuseScope = null);
 
 public interface IStreamingProviderDriver : IProviderDriver
 {
@@ -89,9 +91,49 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
     public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
 
+    internal const string DynamicMcpEnvironment = "LIBERCODE_CLAUDE_DYNAMIC_MCP";
+    internal const string DynamicMcpArgument = "--libercode-dynamic-mcp";
+
     public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
         ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var launch = request.Launch;
+        var argumentOptIn = launch?.Arguments.Contains(DynamicMcpArgument, StringComparer.Ordinal) == true;
+        if (argumentOptIn && launch is not null)
+            request = request with { Launch = launch with
+            {
+                Arguments = launch.Arguments.Where(arg => arg != DynamicMcpArgument).ToArray()
+            } };
+        var environmentOptIn = launch?.Environment.TryGetValue(DynamicMcpEnvironment, out var configured) == true
+            ? configured == "1"
+            : launch?.RemovedEnvironment.Contains(DynamicMcpEnvironment, StringComparer.Ordinal) != true &&
+                Environment.GetEnvironmentVariable(DynamicMcpEnvironment) == "1";
+        // A persistent/configured CLI MCP registration set is not ours to replace.
+        var mode = request.Launch?.Remote is null && request.Orchestrator is not null &&
+            request.Launch?.Arguments.Any(arg => arg.Split('=', 2)[0] == "--mcp-config") != true &&
+            (argumentOptIn || environmentOptIn)
+            ? new DynamicMcpAttempt() : null;
+        await foreach (var evt in ExecuteClaudeTurnAsync(request, mode, cancellationToken))
+            yield return evt;
+        if (mode?.FallbackBeforePrompt == true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new(ProviderStreamEventKind.PermissionNotice,
+                "Claude Code 不支持为此轮动态连接 LiberCode 工具，正在改用标准连接方式。");
+            await foreach (var evt in ExecuteClaudeTurnAsync(request, null, cancellationToken))
+                yield return evt;
+        }
+    }
+
+    private sealed class DynamicMcpAttempt
+    {
+        public bool FallbackBeforePrompt { get; set; }
+    }
+
+    private async IAsyncEnumerable<ProviderStreamEvent> ExecuteClaudeTurnAsync(
+        ProviderTurnRequest request, DynamicMcpAttempt? dynamicMcp,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (request.Launch?.Arguments.Any(IsPermissionOverride) == true)
         {
@@ -118,8 +160,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         if (request.Launch?.Remote is null)
             ProviderSetup.RemoveClaudeHostSessionEnvironment(psi);
         request.Launch?.Apply(psi);
+        if (request.Launch?.Remote is null) psi.Environment.Remove(DynamicMcpEnvironment);
         psi.ArgumentList.Add("-p");
-        if (request.Orchestrator is { } interfaceLaunch)
+        if (dynamicMcp is null && request.Orchestrator is { } interfaceLaunch)
         {
             psi.ArgumentList.Add("--mcp-config");
             psi.ArgumentList.Add("{\"mcpServers\":{\"libercode\":" + interfaceLaunch.AsStdioJson() + "}}");
@@ -195,6 +238,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 yield return new(ProviderStreamEventKind.Error, startupError);
                 yield break;
             }
+            var sessionId = startup.SessionId;
+            if (dynamicMcp is not null)
+            {
+                var (attached, bridgeSession) = await SetClaudeTurnMcpAsync(input, output, request.Orchestrator, cancellationToken);
+                if (!attached)
+                {
+                    // The outer iterator can retry with argv MCP only while no user payload has been written.
+                    dynamicMcp.FallbackBeforePrompt = true;
+                    yield break;
+                }
+                sessionId ??= bridgeSession;
+            }
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。");
             var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken);
@@ -203,7 +258,6 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 yield return new(ProviderStreamEventKind.Error, promptError);
                 yield break;
             }
-            var sessionId = startup.SessionId;
             if (sessionId is not null)
                 yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             var streamedText = false;
@@ -214,6 +268,13 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 var frame = ProviderWire.Parse(line);
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
+                var canDrain = true;
+                if (completed && dynamicMcp is not null)
+                {
+                    var (detached, _) = await SetClaudeTurnMcpAsync(input, output, null, cancellationToken);
+                    canDrain = detached;
+                    if (!detached) ProviderProcess.Stop(proc);
+                }
                 if (!fastNoticeShown && requestedFast && completed && ProviderSetup.HasClaudeBlockedFastMode(frame))
                 {
                     fastNoticeShown = true;
@@ -265,6 +326,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 if (completed)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    // If revocation was ambiguous, the transport has already been killed.
+                    if (!canDrain) yield break;
                     try { await input.CloseAsync(cancellationToken); }
                     catch (IOException) { cancellationToken.ThrowIfCancellationRequested(); }
                     await WaitForClaudeExitAsync(proc, cancellationToken);
@@ -288,6 +351,38 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             await stderrLifetime.CancelAsync();
             try { await stderr.WaitAsync(TimeSpan.FromMilliseconds(300)); }
             catch (Exception error) when (error is OperationCanceledException or IOException or TimeoutException) { }
+        }
+    }
+
+    private static async Task<(bool Accepted, string? SessionId)> SetClaudeTurnMcpAsync(ClaudeTurnInput input, ProviderLineReader output,
+        ProviderOrchestrator? bridge, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(3));
+        var token = deadline.Token;
+        var requestId = bridge is null ? "libercode-detach-bridge" : "libercode-attach-bridge";
+        var servers = bridge is null ? "{}" : "{\"libercode\":" + bridge.AsStdioJson() + "}";
+        try
+        {
+            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + ProviderWire.Quote(requestId) +
+                ",\"request\":{\"subtype\":\"mcp_set_servers\",\"servers\":" + servers + "}}", token);
+            var (response, sessionId, ended) = await ReadClaudeStartupResponseAsync(output, requestId, token);
+            if (ended || response.Text("subtype") != "success") return (false, null);
+            var result = response.Field("response");
+            var errors = result.Field("errors");
+            var changed = result.Field(bridge is null ? "removed" : "added");
+            var unchanged = result.Field(bridge is null ? "added" : "removed");
+            if (errors.ValueKind != JsonValueKind.Object || errors.EnumerateObject().Any() ||
+                unchanged.ValueKind != JsonValueKind.Array || unchanged.GetArrayLength() != 0 ||
+                changed.ValueKind != JsonValueKind.Array || changed.GetArrayLength() != 1 ||
+                changed[0].ValueKind != JsonValueKind.String || changed[0].GetString() != "libercode")
+                return (false, null);
+            return (true, sessionId);
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return (false, null);
         }
     }
 

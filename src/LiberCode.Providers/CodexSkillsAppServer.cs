@@ -32,7 +32,7 @@ public sealed partial class ProviderSetup
             if (_codexSkills.Generation is not { } generation) return default;
             var start = StartInfo(launch, ["app-server"], rpc: true, directory);
             CodexProcessSession.ApplyLocalEnvironment(start);
-            if (TryCodexSkillsScope(instance, start) is { } scope)
+            if (TryCodexAppServerScope(instance.InstanceId, instance.Configuration, start) is { } scope)
                 return await _codexSkills.ReadAsync(scope, generation, start, request + ",\"forceReload\":true}",
                     CodexSkillsIdleTimeout, ct).ConfigureAwait(false);
         }
@@ -47,7 +47,7 @@ public sealed partial class ProviderSetup
         return result;
     }
 
-    private static string? TryCodexSkillsScope(ProviderInstanceInfo instance, ProcessStartInfo start)
+    internal static string? TryCodexAppServerScope(string instanceId, ProviderConfiguration? configuration, ProcessStartInfo start)
     {
         try
         {
@@ -56,9 +56,9 @@ public sealed partial class ProviderSetup
             var workspace = Path.GetFullPath(start.WorkingDirectory);
             Add(Path.GetFullPath(start.FileName));
             Add(workspace);
-            Add(instance.InstanceId);
-            Add(instance.Configuration?.LoginMethod ?? "");
-            Add(instance.Configuration?.CredentialProfileId ?? "");
+            Add(instanceId);
+            Add(configuration?.LoginMethod ?? "");
+            Add(configuration?.CredentialProfileId ?? "");
             foreach (var arg in start.ArgumentList) { Add("arg"); Add(arg); }
             foreach (var (key, value) in start.Environment.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {

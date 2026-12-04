@@ -8,10 +8,11 @@ namespace LiberCode.Providers;
 /// <summary>
 /// Print-mode CLI transport for providers with no connected approval protocol.
 /// </summary>
-public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
+public sealed class GenericCliStreamingDriver : IStreamingProviderDriver, IDisposable
 {
     private readonly string _executable;
     private readonly Func<ProviderTurnRequest, IReadOnlyList<string>> _argBuilder;
+    private readonly ProviderSetup.CursorSdkWorkerPool? _cursorWorkerPool;
 
     public ProviderDriverKind Kind { get; }
     public string DisplayName { get; }
@@ -26,7 +27,10 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
         DisplayName = displayName;
         _executable = executable;
         _argBuilder = argBuilder;
+        if (kind == ProviderDriverKind.Cursor) _cursorWorkerPool = new();
     }
+
+    public void Dispose() => _cursorWorkerPool?.Dispose();
 
     public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
@@ -42,7 +46,7 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver
                 yield return new(ProviderStreamEventKind.Error, "Cursor SDK 只支持本地会话，SSH 连接需要单独配置 Cursor CLI。");
                 yield break;
             }
-            await foreach (var item in ProviderSetup.ExecuteCursorSdkTurnAsync(request, cancellationToken))
+            await foreach (var item in ProviderSetup.ExecuteCursorSdkTurnAsync(request, cancellationToken, _cursorWorkerPool))
                 yield return item;
             yield break;
         }

@@ -52,7 +52,7 @@ async function cleanupWithin(action, timeout) {
     }
 }
 
-async function consumeRun(run, isAborted) {
+async function consumeRun(run, isAborted, emit) {
     let hasText = false;
     for await (const event of run.stream()) {
         if (isAborted()) break;
@@ -76,8 +76,7 @@ async function consumeRun(run, isAborted) {
     return { type: 'completed' };
 }
 
-async function turn(Agent, JsonlLocalAgentStore) {
-    const io = turnInput();
+async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = emit) {
     let agent, run;
     let aborted = false;
     let finished = false;
@@ -105,12 +104,12 @@ async function turn(Agent, JsonlLocalAgentStore) {
         };
         agent = request.agentId ? await Agent.resume(request.agentId, options) : await Agent.create(options);
         if (aborted) return { type: 'error', code: 'cancelled' };
-        emit({ type: 'agent', id: agent.agentId });
+        emitTurn({ type: 'agent', id: agent.agentId });
         const message = request.images?.length ? { text: request.prompt, images: request.images } : request.prompt;
         run = await agent.send(message, { mode: request.mode, model });
         if (aborted) return { type: 'error', code: 'cancelled' };
         terminal = await Promise.race([
-            consumeRun(run, () => aborted).then((result) => { finished = true; return result; }),
+            consumeRun(run, () => aborted, emitTurn).then((result) => { finished = true; return result; }),
             cancelled,
         ]);
     } finally {
@@ -122,6 +121,55 @@ async function turn(Agent, JsonlLocalAgentStore) {
         if (!disposed && terminal?.type === 'completed') terminal = { type: 'error', code: 'sdk' };
     }
     return terminal;
+}
+
+async function worker(Agent, JsonlLocalAgentStore) {
+    const lines = createInterface({ input: process.stdin, terminal: false });
+    let busy, stopping = false;
+    let stop;
+    const done = new Promise((resolve) => { stop = resolve; });
+    const close = () => {
+        stopping = true;
+        if (busy) busy.abort();
+        else stop();
+    };
+    lines.on('close', close);
+    lines.on('line', (line) => {
+        let frame;
+        try { frame = JSON.parse(line); } catch { close(); return; }
+        if (frame?.type === 'shutdown') { close(); return; }
+        if (frame?.type === 'abort') { close(); return; }
+        if (stopping) return;
+        // Never queue, overlap, or replay a turn inside a worker.
+        if (frame?.type !== 'turn' || !frame.request || typeof frame.id !== 'string' || busy) { close(); return; }
+        let abort;
+        const aborted = new Promise((resolve) => { abort = resolve; });
+        const current = { abort };
+        busy = current;
+        const emitTurn = (data) => {
+            if (busy === current && !stopping) emit({ ...data, turnId: frame.id });
+        };
+        void (async () => {
+            let terminal;
+            try {
+                terminal = await turn(Agent, JsonlLocalAgentStore, {
+                    received: Promise.resolve(frame.request), aborted, close() {},
+                }, emitTurn);
+            } catch (error) {
+                terminal = { type: 'error', code: error?.name === 'AuthenticationError' ? 'authentication' : 'sdk' };
+            }
+            busy = undefined;
+            if (terminal.type === 'completed' && !stopping) {
+                // Idle is acknowledged only after the per-turn agent has disposed.
+                emit({ ...terminal, turnId: frame.id, idle: true });
+            } else {
+                emit({ ...terminal, turnId: frame.id });
+                process.exitCode = 1;
+                close();
+            }
+        })();
+    });
+    try { await done; } finally { lines.close(); }
 }
 
 try {
@@ -138,6 +186,8 @@ try {
             onLoginUrl: (url) => emit({ type: 'authorization', url }),
         });
         emit({ type: 'credential', key: result.apiKey, expiresAt: result.apiKeyExpiresAtMs });
+    } else if (action === 'worker') {
+        await worker(Agent, JsonlLocalAgentStore);
     } else if (action === 'turn') {
         const terminal = await turn(Agent, JsonlLocalAgentStore);
         emit(terminal);

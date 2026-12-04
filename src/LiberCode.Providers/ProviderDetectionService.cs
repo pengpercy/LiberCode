@@ -309,20 +309,28 @@ public sealed partial class ProviderSetup
             launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
         using var rpc = new RpcProcess(launch, [], ct);
         var signedOut = false;
+        var supportsPictures = false;
         var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(UserHome, async (body, token) =>
         {
             var message = await rpc.RequestAsync(body, false, token);
             var error = Field(message, "error");
             if (Field(error, "code") is { ValueKind: JsonValueKind.Number } code &&
                 code.TryGetInt32(out var value) && value == -32000) signedOut = true;
-            return error.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(message, "result") : default;
+            var result = error.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(message, "result") : default;
+            if (AcpClientDriver.ReadInitializeContract(result, 2) == AcpInitializeContract.V2)
+                supportsPictures = AcpClientDriver.SupportsPreviewPictures(result);
+            return result;
         }, ct, allowV1Downgrade: false);
         if (contract is AcpInitializeContract.V1 or AcpInitializeContract.UnsupportedVersion)
             return (ProviderHealth.AcpProtocolIncompatible, []);
         if (signedOut) return (ProviderHealth.SignedOut, []);
-        return AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V2)
-            ? (ProviderHealth.ReadyWithUnknownLogin, [new("default", "Default", ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: false)])
-            : (ProviderHealth.Unverified, []);
+        if (!AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V2))
+            return (ProviderHealth.Unverified, []);
+        var options = AcpClientDriver.EnumerateConfigChoices(AcpClientDriver.ReadPreviewModelOption(session));
+        var models = new List<ModelDescriptor> { new("default", "Default", ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: supportsPictures) };
+        models.AddRange(options.Where(item => Text(item, "value") != "default").Select(item =>
+            new ModelDescriptor(Text(item, "value"), Text(item, "name"), ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: supportsPictures)));
+        return (ProviderHealth.ReadyWithUnknownLogin, models);
     }
 
     private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, IReadOnlyList<ProviderAuthMethod> Methods)> DetectAcpAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct)

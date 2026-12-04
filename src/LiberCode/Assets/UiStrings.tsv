@@ -1235,4 +1235,4 @@ NO_PROXY 只接受用逗号分隔的主机名、IP 地址或网段。	Use a comm
 Claude 配置目录无效。	The Claude configuration directory is invalid.
 此智能体与所选 ACP 协议版本不兼容。	This agent is incompatible with the selected ACP protocol version.
 ACP v2 预览	ACP v2 Preview
-仅限本地、已登录的智能体。仅支持全权限文本；客户端会拒绝工具授权，输出在本轮结束时显示。	Local agents already signed in only. Text with Full Access only; client tool approval requests are declined and output appears at the end.
+仅限本地、已登录的智能体。支持全权限文本、智能体声明的图片输入及部分前台工具审批，回复在本轮结束时显示。	Local agents already signed in only. Supports text with Full Access, agent-advertised image input, and certain foreground tool approvals. Replies appear at the end of each turn.

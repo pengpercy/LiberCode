@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using LiberCode.Contracts;
 
@@ -6,6 +7,24 @@ namespace LiberCode.Providers;
 public sealed partial class ProviderSetup
 {
     private static readonly SemaphoreSlim CodexLoginGate = new(1);
+
+    private static readonly ConcurrentDictionary<string, (long Epoch, int Busy)> CodexAuthEpochs = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    internal static long? CodexManagedAuthEpoch(string? home)
+    {
+        if (home is null || !CodexAuthEpochs.TryGetValue(home, out var state)) return 0;
+        return state.Busy == 0 ? state.Epoch : null;
+    }
+
+    private void ChangeCodexManagedAuthEpoch(ProviderLaunch launch, bool begin)
+    {
+        if (launch.Environment.TryGetValue("CODEX_HOME", out var home))
+            CodexAuthEpochs.AddOrUpdate(home, (1, begin ? 1 : 0),
+                (_, state) => (state.Epoch + 1, begin ? state.Busy + 1 : Math.Max(0, state.Busy - 1)));
+        InvalidateCodexSkillsAppServer();
+    }
+
 
     public async Task<bool> LoginCodexAccountAsync(ProviderInstanceInfo instance, Action<Uri> authorize, CancellationToken cancellationToken)
     {
@@ -17,7 +36,7 @@ public sealed partial class ProviderSetup
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         await CodexLoginGate.WaitAsync(ct);
-        InvalidateCodexSkillsAppServer();
+        ChangeCodexManagedAuthEpoch(launch, begin: true);
         try
         {
             using var rpc = new RpcProcess(launch, ["app-server"], ct);
@@ -43,7 +62,7 @@ public sealed partial class ProviderSetup
         }
         finally
         {
-            InvalidateCodexSkillsAppServer();
+            ChangeCodexManagedAuthEpoch(launch, begin: false);
             CodexLoginGate.Release();
         }
     }
@@ -54,7 +73,7 @@ public sealed partial class ProviderSetup
             || CreateLaunch(instance, "", forTurn: false) is not { Remote: null } launch) return false;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
-        InvalidateCodexSkillsAppServer();
+        ChangeCodexManagedAuthEpoch(launch, begin: true);
         try
         {
             using var rpc = new RpcProcess(launch, ["app-server"], timeout.Token);
@@ -62,7 +81,7 @@ public sealed partial class ProviderSetup
             var response = await rpc.RequestAsync("\"method\":\"account/logout\",\"params\":{}", false, timeout.Token);
             return Field(response, "error").ValueKind == JsonValueKind.Undefined && Field(response, "result").ValueKind == JsonValueKind.Object;
         }
-        finally { InvalidateCodexSkillsAppServer(); }
+        finally { ChangeCodexManagedAuthEpoch(launch, begin: false); }
     }
 
     private static async Task<bool> InitializeCodexAsync(RpcProcess rpc, CancellationToken ct)

@@ -317,7 +317,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
         return new(result.ExitCode, result.Output, result.Error);
     }
 
-    private sealed class RpcProcess : IDisposable
+    internal sealed class RpcProcess : IDisposable
     {
         private readonly Process _process;
         private readonly Task _stderr;

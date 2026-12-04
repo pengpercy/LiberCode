@@ -593,9 +593,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
     }
 }
 
-public sealed class ProviderRouter
+public sealed class ProviderRouter : IDisposable
 {
     private readonly Dictionary<ProviderDriverKind, IStreamingProviderDriver> _drivers;
+    private int _closed;
 
     public ProviderRouter()
     {
@@ -618,5 +619,12 @@ public sealed class ProviderRouter
     public IReadOnlyCollection<ProviderDriverKind> RegisteredDrivers => _drivers.Keys;
 
     public IStreamingProviderDriver? Resolve(ProviderDriverKind kind) =>
-        _drivers.TryGetValue(kind, out var driver) ? driver : null;
+        Volatile.Read(ref _closed) == 0 && _drivers.TryGetValue(kind, out var driver) ? driver : null;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+        foreach (var driver in _drivers.Values)
+            if (driver is IDisposable owned) owned.Dispose();
+    }
 }
