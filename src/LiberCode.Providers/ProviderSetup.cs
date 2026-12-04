@@ -320,16 +320,18 @@ public sealed partial class ProviderSetup(string dataDirectory)
     private sealed class RpcProcess : IDisposable
     {
         private readonly Process _process;
-        private readonly Task<string> _stderr;
+        private readonly Task _stderr;
         private readonly ProviderStartupFrameReader _stdout;
         private readonly bool _isLocalCodexAppServer;
         private int _id;
 
-        public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
-            : this(StartInfo(launch, args, rpc: true, workingDirectory), args is ["app-server"], launch.Remote is null, ct) { }
+        public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null,
+            bool discardError = false)
+            : this(StartInfo(launch, args, rpc: true, workingDirectory), args is ["app-server"], launch.Remote is null, ct,
+                discardError: discardError) { }
 
         public RpcProcess(ProcessStartInfo start, bool isCodexAppServer, bool local, CancellationToken ct,
-            bool environmentPrepared = false, bool discardCodexError = false)
+            bool environmentPrepared = false, bool discardCodexError = false, bool discardError = false)
         {
             _isLocalCodexAppServer = isCodexAppServer && local;
             if (isCodexAppServer)
@@ -337,12 +339,15 @@ public sealed partial class ProviderSetup(string dataDirectory)
             else
             {
                 _process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
-                _stderr = _process.StandardError.ReadToEndAsync(ct);
+                _stderr = discardError
+                    ? _process.StandardError.BaseStream.CopyToAsync(Stream.Null)
+                    : _process.StandardError.ReadToEndAsync(ct);
             }
             _stdout = new(_process.StandardOutput);
         }
 
         public bool HasExited => _process.HasExited;
+        public Task WaitForExitAsync(CancellationToken ct) => _process.WaitForExitAsync(ct);
         public void Stop() => ProviderProcess.Stop(_process);
         public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _stdout.ReadUnboundedLineAsync(ct);
 

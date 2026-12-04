@@ -26,6 +26,7 @@ public sealed partial class SettingsViewModel
     private string _providerCredentialProfileId = "";
     private bool _loadingProvider;
 
+    [ObservableProperty] private bool _providerAcpV2Preview;
     [ObservableProperty] private bool _isNewProvider;
     [ObservableProperty] private bool _isDetectingProvider;
     [ObservableProperty] private string _providerHome = "";
@@ -73,6 +74,7 @@ public sealed partial class SettingsViewModel
     public string ProviderHomeLabel => Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
     public bool ShowProviderServer => !IsRemoteProvider && (Driver is ProviderDriverKind.OpenCode || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key");
     public bool ShowProviderRegistryId => Driver == ProviderDriverKind.AcpRegistry;
+    public bool ShowAcpV2Preview => ShowProviderRegistryId && !IsRemoteProvider;
     public bool ShowProviderCloud => !IsRemoteProvider && Driver == ProviderDriverKind.Antigravity && ProviderLoginOption?.Id is "oauth-business" or "agent-platform";
     public bool ShowProviderSecret => !IsRemoteProvider && (Driver is ProviderDriverKind.Cursor or ProviderDriverKind.Grok or ProviderDriverKind.Kiro
         || Driver == ProviderDriverKind.OpenCode && !string.IsNullOrWhiteSpace(ProviderServer)
@@ -156,6 +158,7 @@ public sealed partial class SettingsViewModel
         ProviderRegion = config.CloudRegion;
         ReadRegistryConfiguration(config, isNew);
         ProviderAuthMethodId = Driver == ProviderDriverKind.AcpRegistry ? config.LoginMethod : "";
+        ProviderAcpV2Preview = config.AcpV2Preview;
         ProviderCustomModels = config.CustomModels;
         LoginOptions = BuildLoginOptions();
         OnPropertyChanged(nameof(LoginOptions));
@@ -188,7 +191,8 @@ public sealed partial class SettingsViewModel
             Driver == ProviderDriverKind.AcpRegistry ? ProviderAuthMethodId.Trim() : ProviderLoginOption?.Id ?? "", ShowProviderServer ? ProviderServer.Trim() : "", ProviderProject.Trim(), ProviderRegion.Trim(),
             ShowRegistryBrowser ? ProviderRegistryId.Trim() : "", ProviderCustomModels.Trim(),
             ShowRegistryBrowser ? _registryVersion : "", ShowRegistryBrowser ? _registryDistribution : "",
-            SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId, ReadProviderProxyDraft())
+            SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId, ReadProviderProxyDraft(),
+            ShowAcpV2Preview && ProviderAcpV2Preview)
     };
 
     private ProviderProxySettings? ReadProviderProxyDraft()
@@ -199,6 +203,7 @@ public sealed partial class SettingsViewModel
         return proxy == new ProviderProxySettings() ? null : proxy;
     }
 
+    partial void OnProviderAcpV2PreviewChanged(bool value) => InvalidateProviderCheck();
     partial void OnProviderHttpProxyChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderHttpsProxyChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderAllProxyChanged(string value) => InvalidateProviderCheck();
@@ -229,7 +234,7 @@ public sealed partial class SettingsViewModel
     {
         if (_loadingProvider) return;
         foreach (var property in new[] { nameof(ProviderDefaultExecutable), nameof(ProviderTitle), nameof(ProviderSaveLabel),
-            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderServer), nameof(ShowProviderRegistryId),
+            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview),
             nameof(ShowProviderCloud), nameof(ShowProviderSecret), nameof(ProviderSecretLabel), nameof(HasLoginOptions),
             nameof(CanOpenProviderGuide), nameof(CanSignInToProvider), nameof(ProviderSetupHint),
             nameof(ShowRegistryBrowser), nameof(ShowLocalProviderExecutable), nameof(IsRemoteProvider), nameof(CanBrowseProviderExecutable), nameof(IsCursorSdk), nameof(IsManagedCodex), nameof(CanDisconnectProviderAccount), nameof(ShowCursorSdkInstall), nameof(ShowProviderBrowserLogin) })

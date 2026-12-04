@@ -13,32 +13,35 @@ public sealed partial class ProviderSetup
     private readonly CodexSkillsLease _codexSkills = new();
 
     public bool EnableCodexSkillsAppServerReuse { get; init; }
+    internal TimeSpan CodexSkillsIdleTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     // MainWindow's lifetime owns the only retained read-only provider process.
     public void CloseCodexSkillsAppServer() => _codexSkills.Close();
 
-    private void InvalidateCodexSkillsAppServer() => _codexSkills.Invalidate();
+    internal void InvalidateCodexSkillsAppServer() => _codexSkills.Invalidate();
 
-    private async Task<JsonElement> ReadCodexSkillsAsync(ProviderInstanceInfo instance, ProviderLaunch launch,
+    internal async Task<JsonElement> ReadCodexSkillsAsync(ProviderInstanceInfo instance, ProviderLaunch launch,
         string directory, CancellationToken ct)
     {
         launch = CodexAppServerStartup.ForStartupProbe(launch, launch.Arguments);
-        var request = "\"method\":\"skills/list\",\"params\":{\"cwds\":[" + Quote(directory) + "],\"forceReload\":true}";
+        var request = "\"method\":\"skills/list\",\"params\":{\"cwds\":[" + Quote(directory) + "]";
         if (launch.Remote is null)
             launch = PrepareProbeLaunch(launch, offlineExecutableResolution: true)!;
         if (EnableCodexSkillsAppServerReuse && launch.Remote is null)
         {
+            if (_codexSkills.Generation is not { } generation) return default;
             var start = StartInfo(launch, ["app-server"], rpc: true, directory);
             CodexProcessSession.ApplyLocalEnvironment(start);
             if (TryCodexSkillsScope(instance, start) is { } scope)
-                return await _codexSkills.ReadAsync(scope, start, request, ct).ConfigureAwait(false);
+                return await _codexSkills.ReadAsync(scope, generation, start, request + ",\"forceReload\":true}",
+                    CodexSkillsIdleTimeout, ct).ConfigureAwait(false);
         }
 
         // Preserve one-shot behavior if local identity cannot be established, or
         // when launching via SSH. Neither route can enter the warm slot.
         using var rpc = new RpcProcess(launch, ["app-server"], ct, directory);
         if (!await InitializeCodexAsync(rpc, ct)) return default;
-        var result = Field(await rpc.RequestAsync(request, false, ct), "result");
+        var result = Field(await rpc.RequestAsync(request + "}", false, ct), "result");
         if (Field(result, "data").ValueKind == JsonValueKind.Array)
             await rpc.CompleteSuccessfulLocalCodexProbeAsync(ct);
         return result;
@@ -119,7 +122,6 @@ public sealed partial class ProviderSetup
 
     private sealed class CodexSkillsLease
     {
-        private static readonly TimeSpan IdleTime = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(2);
         private readonly SemaphoreSlim _lease = new(1);
         private readonly Lock _state = new();
@@ -128,7 +130,13 @@ public sealed partial class ProviderSetup
         private int _generation;
         private bool _closed;
 
-        public async Task<JsonElement> ReadAsync(string scope, ProcessStartInfo start, string request, CancellationToken ct)
+        public int? Generation
+        {
+            get { lock (_state) return _closed ? null : _generation; }
+        }
+
+        public async Task<JsonElement> ReadAsync(string scope, int generation, ProcessStartInfo start, string request,
+            TimeSpan idleTimeout, CancellationToken ct)
         {
             using var operation = CancellationTokenSource.CreateLinkedTokenSource(ct, _closing.Token);
             await _lease.WaitAsync(operation.Token).ConfigureAwait(false);
@@ -136,7 +144,8 @@ public sealed partial class ProviderSetup
             CancellationTokenRegistration stopOnClose = default;
             try
             {
-                if (!TryTake(out var previous, out var generation)) return default;
+                operation.Token.ThrowIfCancellationRequested();
+                if (!TryTake(generation, out var previous)) return default;
                 entry = previous;
                 if (entry is not null && (entry.Scope != scope || !IsUsable(entry)))
                 {
@@ -156,6 +165,11 @@ public sealed partial class ProviderSetup
                 else
                     stopOnClose = _closing.Token.Register(entry.Rpc.Stop);
 
+                lock (_state)
+                    if (_closed || generation != _generation) return default;
+
+                // If the transport disappears or rejects the request, retire it.
+                // Only a later independent request can reconnect; never resend this frame.
                 var result = Field(await entry.Rpc.RequestAsync(request, false, operation.Token).ConfigureAwait(false), "result");
                 operation.Token.ThrowIfCancellationRequested();
                 if (Field(result, "data").ValueKind != JsonValueKind.Array) return default;
@@ -164,8 +178,11 @@ public sealed partial class ProviderSetup
                 {
                     if (_closed || generation != _generation) return default;
                     if (!IsUsable(entry)) return result;
+                    var absoluteRemaining = MaximumAge - Stopwatch.GetElapsedTime(entry.Opened);
+                    var delay = absoluteRemaining < idleTimeout ? absoluteRemaining : idleTimeout;
+                    if (delay <= TimeSpan.Zero) return result;
                     var idle = new Idle(entry);
-                    idle.Timer = new Timer(_ => Expire(idle), null, IdleTime, Timeout.InfiniteTimeSpan);
+                    idle.Timer = new Timer(_ => Expire(idle), null, delay, Timeout.InfiniteTimeSpan);
                     _idle = idle;
                     entry = null; // Only the idle slot now owns the process.
                 }
@@ -179,16 +196,19 @@ public sealed partial class ProviderSetup
             }
         }
 
-        private bool TryTake(out Entry? entry, out int generation)
+        private bool TryTake(int generation, out Entry? entry)
         {
             lock (_state)
             {
+                entry = null;
+                // A queued caller carries environment and settings from its own
+                // generation; it must not start a stale process after invalidation.
+                if (_closed || generation != _generation) return false;
                 var idle = _idle;
                 _idle = null;
                 idle?.Timer?.Dispose();
                 entry = idle?.Entry;
-                generation = _generation;
-                return !_closed;
+                return true;
             }
         }
 

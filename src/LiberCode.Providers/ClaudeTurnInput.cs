@@ -10,22 +10,26 @@ internal sealed class ClaudeTurnInput(Process process, CancellationToken caller)
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly object _stopGate = new();
     private Task? _stop;
-    private bool _active;
+    private bool _promptWritten;
+    private bool _completed;
 
-    public async Task SendAsync(string frame, CancellationToken token, bool beginsTurn = false)
+    public bool IsCompleted => Volatile.Read(ref _completed);
+
+    public async Task SendAsync(string frame, CancellationToken token, bool beginsTurn = false, Func<bool>? mayWrite = null)
     {
         await _writes.WaitAsync(token);
         try
         {
             caller.ThrowIfCancellationRequested();
             token.ThrowIfCancellationRequested();
+            if (mayWrite is not null && !mayWrite()) return;
             await ProviderWire.SendAsync(process.StandardInput, frame, token);
-            if (beginsTurn) Volatile.Write(ref _active, true);
+            if (beginsTurn) Volatile.Write(ref _promptWritten, true);
         }
         finally { _writes.Release(); }
     }
 
-    public void MarkCompleted() => Volatile.Write(ref _active, false);
+    public void MarkCompleted() => Volatile.Write(ref _completed, true);
 
     public async Task CloseAsync(CancellationToken token)
     {
@@ -65,7 +69,7 @@ internal sealed class ClaudeTurnInput(Process process, CancellationToken caller)
             {
                 // A startup rejection, process exit, or completed result must not
                 // trigger an interrupt; the session hasn't started or is already done.
-                if (!Volatile.Read(ref _active) || process.HasExited) return;
+                if (!Volatile.Read(ref _promptWritten) || IsCompleted || process.HasExited) return;
                 // See anthropics/claude-agent-sdk-python, _internal/query.py::interrupt.
                 await ProviderWire.SendAsync(process.StandardInput,
                     """{"type":"control_request","request_id":"libercode-interrupt","request":{"subtype":"interrupt"}}""",

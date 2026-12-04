@@ -14,7 +14,7 @@ internal enum AcpInitializeContract { Malformed, LegacyV1, V1, V2, UnsupportedVe
 /// Standard Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio driver.
 /// Supports Antigravity (agy) and any custom ACP-compliant agent in the ACP Registry.
 /// </summary>
-public sealed class AcpClientDriver : IStreamingProviderDriver
+public sealed partial class AcpClientDriver : IStreamingProviderDriver
 {
     private readonly string _executable;
     private readonly IReadOnlyList<string> _baseArgs;
@@ -44,6 +44,16 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         if (Kind == ProviderDriverKind.OpenCode && request.Configuration?.ServerUrl is { Length: > 0 })
         {
             await foreach (var item in OpenCodeServerTurn.ExecuteAsync(request, cancellationToken)) yield return item;
+            yield break;
+        }
+        if (request.Configuration?.AcpV2Preview == true)
+        {
+            await using var preview = ExecutePreviewTurnAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (await MovePreviewAsync(preview, cancellationToken) is { } item)
+            {
+                yield return item;
+                if (item.Kind == ProviderStreamEventKind.Error) yield break;
+            }
             yield break;
         }
         if (request.InteractionMode == InteractionMode.Plan && Kind != ProviderDriverKind.OpenCode)
@@ -427,14 +437,15 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
     // Offline/opt-in Preview entry point. Deliberately negotiates and creates only an empty session:
     // neither login nor a prompt is ever dispatched. Callers own the connection and its timeout.
     internal static async Task<(AcpInitializeContract Contract, JsonElement Session)> StartPreviewSessionAsync(
-        string cwd, Func<string, CancellationToken, Task<JsonElement>> request, CancellationToken ct)
+        string cwd, Func<string, CancellationToken, Task<JsonElement>> request, CancellationToken ct, bool allowV1Downgrade = true)
     {
         // Reject an invalid workspace even before initialize. Building the request does not access disk.
         var sessionBody = BuildSessionNewBody(cwd, AcpInitializeContract.V2);
         ct.ThrowIfCancellationRequested();
         var initialize = await request(BuildInitializeBody(2), ct);
         var contract = ReadInitializeContract(initialize, requestedVersion: 2);
-        if (contract is not (AcpInitializeContract.V1 or AcpInitializeContract.V2)) return (contract, default);
+        if (contract != AcpInitializeContract.V2 && !(allowV1Downgrade && contract == AcpInitializeContract.V1))
+            return (contract, default);
         ct.ThrowIfCancellationRequested();
         var session = await request(contract == AcpInitializeContract.V2 ? sessionBody : BuildSessionNewBody(cwd, contract), ct);
         return (contract, IsValidSessionSetup(session, contract) ? session : default);

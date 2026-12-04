@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Mcp;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -319,10 +320,12 @@ public sealed partial class MainWindowViewModel
                 if (command is not null) arguments = (arguments ?? "") + "\n\n" + reference;
                 else input += "\n\n" + reference;
             }
-            var orchestrator = CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out var runPipe);
+            var usingAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry && provider.Configuration?.AcpV2Preview == true;
+            OrchestratorPipe? runPipe = null;
+            var orchestrator = usingAcpPreview ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk || usingAcpPreview;
             var canResume = supportsNative && ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
@@ -337,7 +340,7 @@ public sealed partial class MainWindowViewModel
             var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
             var checkpoint = canResume && !fresh
                 ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
-                    ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope)
+                    (usingAcpPreview ? null : ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope))
                 : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
             if (inbound is not null)
@@ -345,7 +348,7 @@ public sealed partial class MainWindowViewModel
                 var routeBack = orchestrator is null ? "" : " If a reply is needed, call t3_thread_send with that threadId.";
                 input = $"Message from LiberCode conversation {inbound.SenderThreadId}.{routeBack}\n\n{input}";
             }
-            if (handoff.Context is { } context)
+            if (!usingAcpPreview && handoff.Context is { } context)
             {
                 if (command is not null) arguments = (arguments ?? "") + "\n\n" + context;
                 input = input.StartsWith("/skill:", StringComparison.Ordinal)

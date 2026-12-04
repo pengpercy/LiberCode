@@ -529,6 +529,11 @@
                             </Grid>
                             <StackPanel Spacing="7" IsVisible="{Binding ShowProviderRegistryId}">
                                 <CheckBox Content="{local:UiString '使用本地命令'}" IsChecked="{Binding UseLocalAcpCommand}" />
+                                <StackPanel Spacing="4" IsVisible="{Binding ShowAcpV2Preview}">
+                                    <CheckBox Content="{local:UiString 'ACP v2 预览'}" IsChecked="{Binding ProviderAcpV2Preview}" />
+                                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                                               Text="{local:UiString '仅限本地、已登录的智能体。仅支持全权限文本；客户端会拒绝工具授权，输出在本轮结束时显示。'}" />
+                                </StackPanel>
                                 <StackPanel Spacing="7" IsVisible="{Binding ShowRegistryBrowser}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox Classes="compact" Text="{Binding RegistrySearch}" PlaceholderText="{local:UiString '搜索 ACP Registry'}"

@@ -176,8 +176,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
 
         using var input = new ClaudeTurnInput(proc, cancellationToken);
         using var stop = cancellationToken.Register(input.RequestCancellation);
-        var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
-        await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, ObserveCancellation);
+        using var stderrLifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var stderr = proc.StandardError.BaseStream.CopyToAsync(Stream.Null, stderrLifetime.Token);
+        await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken,
+            (line, approvals) => ObserveClaudeControl(line, approvals, input));
         try
         {
             var requestedFast = request.Selection.ServiceTier == "fast";
@@ -212,7 +214,6 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 var frame = ProviderWire.Parse(line);
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
-                if (completed) input.MarkCompleted();
                 if (!fastNoticeShown && requestedFast && completed && ProviderSetup.HasClaudeBlockedFastMode(frame))
                 {
                     fastNoticeShown = true;
@@ -225,7 +226,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                     var toolInput = body.Field("input");
                     if (body.Text("subtype") != "can_use_tool" || string.IsNullOrWhiteSpace(tool) || toolInput.ValueKind != JsonValueKind.Object)
                     {
-                        await input.SendAsync(ControlReply(id, "error", "\"error\":\"Unsupported control request\""), cancellationToken);
+                        await SendClaudeControlAsync(input, output,
+                            ControlReply(id, "error", "\"error\":\"Unsupported control request\""), cancellationToken);
                         continue;
                     }
                     var approval = output.Approvals.Begin(id, tool, DescribeAction(body, toolInput));
@@ -235,7 +237,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                     var decision = await approval.WaitAsync();
                     cancellationToken.ThrowIfCancellationRequested();
                     if (output.Approvals.CanReply(id))
-                        await input.SendAsync(BuildApprovalReply(id, toolInput, decision), output.Disconnected);
+                        await SendClaudeControlAsync(input, output, BuildApprovalReply(id, toolInput, decision),
+                            cancellationToken, () => output.Approvals.CanReply(id));
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
@@ -261,24 +264,53 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                     yield return evt;
                 if (completed)
                 {
-                    await input.CloseAsync(cancellationToken);
-                    using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    drain.CancelAfter(TimeSpan.FromSeconds(2));
-                    try { await proc.WaitForExitAsync(drain.Token); }
-                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try { await input.CloseAsync(cancellationToken); }
+                    catch (IOException) { cancellationToken.ThrowIfCancellationRequested(); }
+                    await WaitForClaudeExitAsync(proc, cancellationToken);
                     yield break;
                 }
             }
 
-            await proc.WaitForExitAsync(cancellationToken);
-            var error = await stderr;
-            yield return new(ProviderStreamEventKind.Error, $"Claude 在返回结果前退出（{proc.ExitCode}）。{error.Trim()}");
+            if (await WaitForClaudeExitAsync(proc, cancellationToken))
+                yield return new(ProviderStreamEventKind.Error, $"Claude 在返回结果前退出（{proc.ExitCode}）。");
+            else
+            {
+                ProviderProcess.Stop(proc);
+                yield return new(ProviderStreamEventKind.Error, "Claude 在返回结果前关闭了连接。");
+            }
         }
         finally
         {
             // Unregister before disposing the writer gate; cancellation may race cleanup.
             await stop.DisposeAsync();
             await input.FinishAsync();
+            await stderrLifetime.CancelAsync();
+            try { await stderr.WaitAsync(TimeSpan.FromMilliseconds(300)); }
+            catch (Exception error) when (error is OperationCanceledException or IOException or TimeoutException) { }
+        }
+    }
+
+    private static async Task<bool> WaitForClaudeExitAsync(Process proc, CancellationToken ct)
+    {
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        drain.CancelAfter(TimeSpan.FromSeconds(2));
+        try { await proc.WaitForExitAsync(drain.Token); return true; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+    }
+
+    private static async Task SendClaudeControlAsync(ClaudeTurnInput input, ProviderLineReader output,
+        string frame, CancellationToken ct, Func<bool>? mayWrite = null)
+    {
+        try
+        {
+            await input.SendAsync(frame, output.Disconnected,
+                mayWrite: () => !input.IsCompleted && (mayWrite?.Invoke() ?? true));
+        }
+        catch (Exception error) when (output.Disconnected.IsCancellationRequested &&
+            error is OperationCanceledException or IOException)
+        {
+            ct.ThrowIfCancellationRequested();
         }
     }
 
@@ -396,14 +428,19 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         body.Text("description"), body.Text("blocked_path"), input.GetRawText(), body.Text("decision_reason")
     }.Where(value => !string.IsNullOrWhiteSpace(value)));
 
-    private static void ObserveCancellation(string line, ProviderApprovals approvals)
+    private static void ObserveClaudeControl(string line, ProviderApprovals approvals, ClaudeTurnInput input)
     {
         if (!line.Contains("control_cancel_request", StringComparison.Ordinal) && !line.Contains("result", StringComparison.Ordinal)) return;
         var frame = ProviderWire.Parse(line);
         if (frame.Text("type") == "control_cancel_request" && frame.Text("request_id") is { Length: > 0 } id)
             approvals.Cancel(id);
         if (frame.Text("type") == "result" && frame.Field("parent_tool_use_id").ValueKind != JsonValueKind.String)
+        {
+            // Output pumping is independent from the UI consuming stream events.
+            // A terminal result wins even if it arrives before the prompt flush returns.
+            input.MarkCompleted();
             approvals.Close();
+        }
     }
 
     internal static string BuildApprovalReply(string id, JsonElement input, ProviderApprovalDecision decision) =>

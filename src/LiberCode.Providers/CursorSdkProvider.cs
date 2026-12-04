@@ -348,34 +348,66 @@ public sealed partial class ProviderSetup
         var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
         var input = new CursorSdkTurnInput(request.WorkingDirectory, Path.Combine(state, "store"), prompt,
             request.Selection.ModelId, request.RuntimeMode.ToString(), request.InteractionMode == InteractionMode.Plan ? "plan" : "agent", agentId, images, request.Orchestrator);
-        using var rpc = new RpcProcess(launch, [], ct);
-        await rpc.SendAsync(JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput), ct);
-        while (await rpc.ReadLineAsync(ct) is { } line)
+        ct.ThrowIfCancellationRequested();
+        using var rpc = new RpcProcess(launch, [], ct, discardError: true);
+        ProviderStreamEvent? terminal = null;
+        try
         {
-            var frame = Json(line);
-            switch (Text(frame, "type"))
+            await rpc.SendAsync(JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput), ct);
+            while (await rpc.ReadLineAsync(ct) is { } line)
             {
-                case "agent":
-                    var id = Text(frame, "id");
-                    if (ProviderOrchestrationEvents.IsSessionId(id))
-                        yield return new(ProviderStreamEventKind.SessionIdentity, id);
-                    break;
-                case "text": yield return new(ProviderStreamEventKind.TextDelta, Text(frame, "text")); break;
-                case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
-                case "tool-start": yield return new(ProviderStreamEventKind.ToolCallStarted, Text(frame, "name"), Text(frame, "name")); break;
-                case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
-                case "completed": yield return new(ProviderStreamEventKind.Completed, ""); yield break;
-                case "error":
-                    yield return new(ProviderStreamEventKind.Error, Text(frame, "code") switch
-                    {
-                        "authentication" => "Cursor SDK 需要重新登录。",
-                        "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
-                        _ => "Cursor SDK 未能完成本轮会话。"
-                    });
-                    yield break;
+                var frame = Json(line);
+                switch (Text(frame, "type"))
+                {
+                    case "agent":
+                        var id = Text(frame, "id");
+                        if (ProviderOrchestrationEvents.IsSessionId(id))
+                            yield return new(ProviderStreamEventKind.SessionIdentity, id);
+                        break;
+                    case "text": yield return new(ProviderStreamEventKind.TextDelta, Text(frame, "text")); break;
+                    case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
+                    case "tool-start": yield return new(ProviderStreamEventKind.ToolCallStarted, Text(frame, "name"), Text(frame, "name")); break;
+                    case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
+                    case "completed": terminal = new(ProviderStreamEventKind.Completed, ""); break;
+                    case "error":
+                        terminal = new(ProviderStreamEventKind.Error, Text(frame, "code") switch
+                        {
+                            "authentication" => "Cursor SDK 需要重新登录。",
+                            "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
+                            _ => "Cursor SDK 未能完成本轮会话。"
+                        });
+                        break;
+                }
+                if (terminal is not null) break;
             }
         }
-        yield return new(ProviderStreamEventKind.Error, "Cursor SDK 在返回结果前退出。");
+        finally
+        {
+            // Tokens used by the caller are already canceled when this is most needed.
+            // Give this one-shot worker time to cancel/dispose, then force-reap it.
+            await FinishCursorSdkWorkerAsync(rpc, abort: terminal is null);
+        }
+        ct.ThrowIfCancellationRequested();
+        yield return terminal ?? new(ProviderStreamEventKind.Error, "Cursor SDK 在返回结果前退出。");
+    }
+
+    private static async Task FinishCursorSdkWorkerAsync(RpcProcess rpc, bool abort)
+    {
+        if (rpc.HasExited) return;
+        using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        if (abort)
+        {
+            try { await rpc.SendAsync("""{"type":"abort"}""", grace.Token); }
+            catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
+        }
+        try { await rpc.WaitForExitAsync(grace.Token); }
+        catch (OperationCanceledException) when (grace.IsCancellationRequested)
+        {
+            rpc.Stop();
+            using var reap = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            try { await rpc.WaitForExitAsync(reap.Token); }
+            catch (OperationCanceledException) when (reap.IsCancellationRequested) { }
+        }
     }
 
     public string CursorSessionDirectory(string threadId, string instanceId)

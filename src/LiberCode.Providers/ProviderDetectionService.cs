@@ -61,9 +61,16 @@ public sealed partial class ProviderSetup
                 return Result(config.RemoteHost.Length > 0 ? ProviderHealth.RemoteUnavailable : ProviderHealth.Missing);
             if (launch.Remote is not null)
             {
+                if (instance.Driver == ProviderDriverKind.AcpRegistry && config.AcpV2Preview)
+                    return Result(ProviderHealth.Misconfigured);
                 var (resolved, remoteHealth) = await ResolveRemoteProviderAsync(launch, ct);
                 launch = resolved;
                 if (launch is null) return Result(remoteHealth);
+            }
+            if (instance.Driver == ProviderDriverKind.AcpRegistry && config.AcpV2Preview)
+            {
+                var preview = await DetectAcpPreviewAsync(launch, ct);
+                return Result(preview.Health, preview.Models);
             }
             if (instance.Driver is ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)
             {
@@ -295,6 +302,29 @@ public sealed partial class ProviderSetup
             ? ProviderHealth.SignedOut : ProviderHealth.Unverified, models);
     }
 
+    private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> DetectAcpPreviewAsync(
+        ProviderLaunch launch, CancellationToken ct)
+    {
+        if (!OperatingSystem.IsWindows())
+            launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
+        using var rpc = new RpcProcess(launch, [], ct);
+        var signedOut = false;
+        var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(UserHome, async (body, token) =>
+        {
+            var message = await rpc.RequestAsync(body, false, token);
+            var error = Field(message, "error");
+            if (Field(error, "code") is { ValueKind: JsonValueKind.Number } code &&
+                code.TryGetInt32(out var value) && value == -32000) signedOut = true;
+            return error.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(message, "result") : default;
+        }, ct, allowV1Downgrade: false);
+        if (contract is AcpInitializeContract.V1 or AcpInitializeContract.UnsupportedVersion)
+            return (ProviderHealth.AcpProtocolIncompatible, []);
+        if (signedOut) return (ProviderHealth.SignedOut, []);
+        return AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V2)
+            ? (ProviderHealth.ReadyWithUnknownLogin, [new("default", "Default", ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: false)])
+            : (ProviderHealth.Unverified, []);
+    }
+
     private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, IReadOnlyList<ProviderAuthMethod> Methods)> DetectAcpAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct)
     {
         // Suppress opportunistic browser opening during background health checks.
@@ -330,7 +360,8 @@ public sealed partial class ProviderSetup
     public async Task<ModelDescriptor?> ReadAcpModelOptionsAsync(ProviderInstanceInfo instance, ModelDescriptor model,
         string directory, string secret, CancellationToken ct)
     {
-        if (instance.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return null;
+        if (instance.Configuration?.AcpV2Preview == true ||
+            instance.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         var token = timeout.Token;

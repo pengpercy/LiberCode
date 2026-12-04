@@ -1233,4 +1233,6 @@ PDF 或工作区已更改，请重新选择文件。	The PDF or workspace change
 代理地址必须是有效的 HTTP、HTTPS 或 SOCKS 地址，且不含凭据、路径或查询参数。	Use an HTTP, HTTPS, or SOCKS proxy URL without credentials, a path, or a query.
 NO_PROXY 只接受用逗号分隔的主机名、IP 地址或网段。	Use a comma-separated list of hostnames, IP addresses, or IP ranges for NO_PROXY.
 Claude 配置目录无效。	The Claude configuration directory is invalid.
-此智能体的 ACP 协议版本不兼容；目前仅支持 ACP v1。	This agent uses an incompatible ACP version; only ACP v1 is currently supported.
+此智能体与所选 ACP 协议版本不兼容。	This agent is incompatible with the selected ACP protocol version.
+ACP v2 预览	ACP v2 Preview
+仅限本地、已登录的智能体。仅支持全权限文本；客户端会拒绝工具授权，输出在本轮结束时显示。	Local agents already signed in only. Text with Full Access only; client tool approval requests are declined and output appears at the end.
