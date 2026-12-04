@@ -429,7 +429,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 AssistantMarkdown: assistantReply,
                 ProviderLabel: selection.Driver.ToString(),
                 ModelLabel: $"{selection.ModelId} · {selection.Effort}",
-                WorkedDurationLabel: "工作了 18 秒",
+                WorkedDurationLabel: "",
                 Timestamp: DateTime.Now.ToString("HH:mm"),
                 Activities: activities ?? [],
                 ReferencedFiles: files ?? [],

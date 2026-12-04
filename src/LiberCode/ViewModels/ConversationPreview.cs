@@ -180,6 +180,7 @@ public sealed partial class MainWindowViewModel
         // Picker changes take effect on send. Measure the divider from the last run that started.
         var previous = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
         var workStartedAt = DateTimeOffset.Now;
+        var providerClock = new ProviderTurnClock();
         var turn = new ChatTurnRecord(Guid.NewGuid().ToString("N"), prompt, "", selection.Driver.ToString(),
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
@@ -278,6 +279,7 @@ public sealed partial class MainWindowViewModel
             if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
             _delegations.ReportRunState(id, DelegatedTaskState.Running);
             var completed = false;
+            providerClock.Start();
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
                 token.ThrowIfCancellationRequested();
@@ -317,6 +319,7 @@ public sealed partial class MainWindowViewModel
                         model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
+                        providerClock.Stop();
                         completed = true;
                         if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
                         break;
@@ -344,6 +347,7 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            providerClock.Stop();
             if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
             _delegations.InterruptNative(id, turn.TurnId);
             RefreshPendingAction();
@@ -353,7 +357,7 @@ public sealed partial class MainWindowViewModel
             status == ThreadStatus.Completed ? sessionId : null, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
             inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, inbound?.FreshContext == true);
-        var workLog = model.FinishWorkLog(workStartedAt, DateTimeOffset.Now);
+        var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
             .Append(finalReply).Where(text => text.Length > 0));

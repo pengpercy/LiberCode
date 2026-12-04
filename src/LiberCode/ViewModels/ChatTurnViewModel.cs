@@ -184,7 +184,10 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
                 seconds is >= 0 and <= long.MaxValue / 1000)
                 milliseconds = seconds * 1000;
             if (milliseconds is { } duration) return TimelineWorkText.Format(continuation ? "继续工作了 {0}" : "工作了 {0}", TimelineWorkText.Duration(duration));
-            if (Record.WorkedDurationLabel.StartsWith("工作了 ", StringComparison.Ordinal)) return UiText.T(Record.WorkedDurationLabel);
+            // Older local records used this exact placeholder even when no run was measured.
+            if (Record.WorkedDurationLabel != "工作了 18 秒" &&
+                Record.WorkedDurationLabel.StartsWith("工作了 ", StringComparison.Ordinal))
+                return UiText.T(Record.WorkedDurationLabel);
             return UiText.T(continuation ? "继续工作" : "已工作");
         }
     }
@@ -326,7 +329,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         RebuildWorkRows(_liveProgress);
     }
 
-    internal TurnWorkLog FinishWorkLog(DateTimeOffset start, DateTimeOffset end)
+    internal TurnWorkLog FinishWorkLog(DateTimeOffset start, long? measuredDurationMilliseconds)
     {
         var final = StreamingText.Trim();
         var progress = _liveProgress.ToArray();
@@ -336,7 +339,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             final = progress[^1].Markdown;
             progress = progress[..^1];
         }
-        return new(start.ToString("O"), Math.Max(0, (long)(end - start).TotalMilliseconds), progress, final,
+        return new(start.ToString("O"), measuredDurationMilliseconds, progress, final,
             AssistantUpdatedAt: _lastAssistantUpdate);
     }
 
