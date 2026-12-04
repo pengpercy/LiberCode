@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.9
+
+### 中文
+
+- 定时任务支持只读到期预览，不认领任务也不推进去重水位；停用的任务在定时扫描中不会被误认领。离线工作流在失败时只阻塞后继步骤，校验阶段能识别循环依赖、缺失依赖和重复 ID。
+- 只读同步按版本交集协商，选最高共同版本，无交集时明确拒绝；重复重放已知版本不会改动检查点。预览地址拒绝内嵌凭据和歧义写法，不发起网络访问，并按项目隔离重开与左右切换。
+- 终端把「启动失败」和「短命进程正常退出」区分开，显示实际退出码，不宣称已实现 PTY。更新检查支持取消收尾，取消后不提交临时文件，退出时停止接收新的提供方探测。
+- 修复一批本机数据边界：暂存恢复遇到目标草稿竞态不覆盖，归档与过期稍后状态正确继承，损坏的只读历史行和截断尾行跳过，队列恢复或取消竞态保留正确引用，重复置顶写入保持稳定顺序。
+- 精确搜索对齐重音、引号和实际显示命中，多候选结果分页稳定；附件失效区分「找不到」与「损坏」；项目改名保留稳定筛选身份；模型目录切换保留合法收藏，未知条目不误删。
+- 工作区与审批：同名本机/SSH 工作区设置互不串写，worktree 清理前再次保全未提交数据，已验证分支续接遇到本地漂移时拒绝；审批过期或重复响应保持原终态，已撤销的审批不会覆盖新的同名请求。
+
+### English
+
+- Preview scheduled tasks read-only without claiming them or advancing the dedupe watermark; disabled tasks are no longer picked up by the scheduled scan. Offline workflows now block only downstream steps on failure and detect cycles, missing dependencies, and duplicate IDs during validation.
+- Negotiate read-only sync by version intersection, choosing the highest shared version and rejecting explicitly when there is none; replaying a known version no longer moves the checkpoint. Preview addresses reject embedded credentials and ambiguous forms without any network access, and stay isolated per project across reopen and split switching.
+- Distinguish terminal launch failures from short-lived processes exiting normally, showing the real exit code and not claiming PTY support. Update checks can be cancelled cleanly without committing temporary files, and exit stops accepting new provider probes.
+- Fix a batch of local data boundaries: stashed-text restore no longer overwrites a racing target draft, archived and expired-snooze states inherit correctly, damaged read-only history rows and truncated tail lines are skipped, queue restore and cancel races keep the right reference, and repeated pin writes keep a stable order.
+- Align exact search with accents, quotes, and what is actually displayed, and keep multi-candidate result paging stable; distinguish missing attachments from damaged ones; keep a stable filter identity across project renames; retain valid favorites when switching model catalogs and never drop unknown entries.
+- Workspaces and approvals: same-named local and SSH workspace settings no longer cross-write, worktree cleanup preserves uncommitted data again before acting, and verified branch continuation refuses local drift; expired or duplicate approval responses keep their original terminal state, and a revoked approval never overrides a new request with the same name.
+
 ## 0.1.8
 
 ### 中文
