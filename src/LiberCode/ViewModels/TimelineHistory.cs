@@ -40,9 +40,19 @@ public sealed partial class MainWindowViewModel
         if (ActiveTurns.FirstOrDefault() is { } oldest) oldest.ShowEarlierHistory = false;
         _historyStart = start;
         _historyStarts[thread.ThreadId] = start;
-        // Insert backwards so the virtualizing panel can retain its existing anchor containers.
-        for (var i = first - 1; i >= start; i--)
-            ActiveTurns.Insert(0, GetTurnModel(records[i]));
+        if (throughTurnId is not null && first - start > EarlierHistoryUserTurns)
+        {
+            // Targeted navigation explicitly reanchors by turn ID. Avoid thousands
+            // of collection notifications before the target can be brought into view.
+            var expanded = records.Skip(start).Take(first - start).Select(GetTurnModel).Concat(ActiveTurns).ToArray();
+            _activeTurns.ReplaceWith(expanded);
+        }
+        else
+        {
+            // Ordinary “load earlier” keeps the panel's existing anchor containers.
+            for (var i = first - 1; i >= start; i--)
+                ActiveTurns.Insert(0, GetTurnModel(records[i]));
+        }
         UpdateEarlierHistoryButton();
         return first - start;
     }

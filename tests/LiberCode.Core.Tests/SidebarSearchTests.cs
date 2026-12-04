@@ -7,6 +7,28 @@ namespace LiberCode.Core.Tests;
 public sealed class SidebarSearchTests
 {
     [Fact]
+    public void ThreadFindPreservesCodeLiteralsAndOmitsOnlyVisibleScaffolding()
+    {
+        const string raw = """
+            # Heading
+            - **A = "<Tag>"**
+            ```sql
+            1. SELECT `value` = '<Tag>' AS `key`;
+            **literal [label](destination)** and "<Tag>"
+            ```
+            `[inline](kept)` and [click me](https://hidden.example)
+            """;
+        var display = ThreadFind.VisibleMarkdown(raw);
+        Assert.DoesNotContain("```sql", display);
+        Assert.DoesNotContain("https://hidden.example", display);
+        Assert.Contains("1. SELECT `value` = '<Tag>' AS `key`;", display);
+        Assert.Contains("**literal [label](destination)**", display);
+        Assert.Contains("[inline](kept) and click me", display);
+        Assert.Equal(2, ThreadFind.Occurrences(display, "\"<Tag>\"").Count());
+        Assert.Single(ThreadFind.Occurrences(display, "`value` = '<Tag>'"));
+    }
+
+    [Fact]
     public void ThreadFindCountsLiteralOccurrencesWithoutSearchingLinkDestinations()
     {
         var visible = ThreadFind.VisibleMarkdown("**Check the build** [check the build](https://hidden.example/needle)");
