@@ -79,6 +79,7 @@ public sealed partial class MainWindowViewModel
             if (_projectDraftWorktrees.TryGetValue(project.Id, out var draft)) _ = draft.LoadAsync(_hostLifetime.Token);
             if (NewThreadProject == project && NewThreadWorktreeOptions is { } options) _ = options.LoadAsync(_hostLifetime.Token);
         }
+        SyncPreviewProject();
         if (changedFolders && CurrentProject == project)
         {
             _composerFiles = null;
@@ -141,6 +142,7 @@ public sealed partial class MainWindowViewModel
             Projects.Remove(project);
             _projectDraftWorktrees.Remove(project.Id);
         }
+        SyncPreviewProject();
         if (_preferredProjectFilter is { } preferred && ids.Contains(preferred)) ClearProjectFilter();
         OnPropertyChanged(nameof(AvailableProjects));
         UpdateThreadRows();
@@ -232,11 +234,14 @@ public sealed partial class MainWindowViewModel
         if (!IsInspectorTerminal) IsTerminalOpen = true;
         if (threadId is not null) _projectActionTerminals[(threadId, action.Id)] = (terminal, action.StopOnSettle);
         _ = terminal.RunCommandAsync(action.Command);
-        OpenActionPreview(action);
+        OpenActionPreview(project, action);
     }
 
-    private void OpenActionPreview(ProjectAction action)
+    private void OpenActionPreview(ProjectOption project, ProjectAction action)
     {
+        if (PreviewProjectScope(project) is not { } source || source != PreviewProjectScope(CurrentProject))
+            return;
+        SyncPreviewProject();
         if (action.AutoOpenPreview && Uri.TryCreate(action.PreviewUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
         {
             PreviewAddress = url.AbsoluteUri;
@@ -282,7 +287,7 @@ public sealed partial class MainWindowViewModel
                 .RunScriptAsync(path, action.Command, null, timeout.Token);
             if (result.ExitCode != 0)
                 throw new IOException($"{action.Name} ({result.ExitCode})\n{result.Output}");
-            OpenActionPreview(action);
+            OpenActionPreview(project, action);
         }
     }
 

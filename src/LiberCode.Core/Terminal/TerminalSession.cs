@@ -18,7 +18,10 @@ public sealed class TerminalSession : IDisposable
     public string WorkingDirectory { get; }
     public event Action<string>? OutputReceived;
 
-    public TerminalSession(string id, string workingDirectory, ProcessStartInfo? launch = null)
+    /// <summary>Actual shell exit code after redirected output is drained, or null for intentional disposal.</summary>
+    public Task<int?> Completion { get; }
+
+    public TerminalSession(string id, string workingDirectory, ProcessStartInfo? launch = null, Action<string>? initialOutputReceiver = null)
     {
         Id = id;
         WorkingDirectory = launch is not null || Directory.Exists(workingDirectory)
@@ -35,9 +38,36 @@ public sealed class TerminalSession : IDisposable
         psi.StandardOutputEncoding = psi.StandardErrorEncoding = Encoding.UTF8;
         psi.CreateNoWindow = true;
 
+        // Attach the first listener before starting the pumps: an SSH failure
+        // or a fast-exiting shell can write and terminate during construction.
+        OutputReceived = initialOutputReceiver;
         _process = Process.Start(psi) ?? throw new InvalidOperationException($"Unable to start shell: {shell}");
-        _ = PumpStreamAsync(_process.StandardOutput, _cts.Token);
-        _ = PumpStreamAsync(_process.StandardError, _cts.Token);
+        var output = PumpStreamAsync(_process.StandardOutput, _cts.Token);
+        var errors = PumpStreamAsync(_process.StandardError, _cts.Token);
+        Completion = ObserveExitAsync(output, errors, _cts.Token);
+    }
+
+    private async Task<int?> ObserveExitAsync(Task output, Task errors, CancellationToken ct)
+    {
+        try
+        {
+            await _process.WaitForExitAsync(ct).ConfigureAwait(false);
+            var exitCode = _process.ExitCode;
+            try
+            {
+                // A detached descendant can keep a redirected pipe open even after
+                // the shell exits. Drain normal trailing output without waiting forever.
+                await Task.WhenAll(output, errors).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                _cts.Cancel();
+            }
+
+            return Volatile.Read(ref _disposed) == 0 ? exitCode : null;
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (InvalidOperationException) when (Volatile.Read(ref _disposed) != 0) { return null; }
     }
 
     public async Task WriteCommandAsync(string command, CancellationToken ct = default)
@@ -63,7 +93,7 @@ public sealed class TerminalSession : IDisposable
         {
             while (!ct.IsCancellationRequested && await reader.ReadLineAsync(ct) is { } line)
             {
-                OutputReceived?.Invoke(line);
+                if (!ct.IsCancellationRequested) OutputReceived?.Invoke(line);
             }
         }
         catch (OperationCanceledException) { }

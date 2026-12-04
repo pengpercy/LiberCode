@@ -1081,3 +1081,4 @@ Git 检出	Git checkout
 新增空文件	Empty file added
 删除空文件	Empty file deleted
 文件模式已更改	File mode changed
+终端已退出（退出码 {0}）。	Shell exited with code {0}.

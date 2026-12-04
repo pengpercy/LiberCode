@@ -68,6 +68,69 @@ public sealed class GitPublicationWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentRetriesOfAConfirmedReceiptOpenAtMostOnePullRequest()
+    {
+        await InitializeAsync();
+        var opening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fake = new FakePublisher
+        {
+            BeforeOpenPullRequest = async token =>
+            {
+                opening.TrySetResult();
+                await release.Task.WaitAsync(token);
+            }
+        };
+        // A second workflow façade can continue the same captured confirmation.
+        var service = new GitPublicationWorkflow(fake);
+        var other = new GitPublicationWorkflow(fake);
+        var receipt = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        using var fixtureTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var first = service.ContinueAsync(receipt, fixtureTimeout.Token);
+        Task<GitPublicationReceipt> sibling;
+        try
+        {
+            await opening.Task.WaitAsync(fixtureTimeout.Token);
+            sibling = other.ContinueAsync(receipt, fixtureTimeout.Token);
+            using var stop = new CancellationTokenSource();
+            var cancelled = other.ContinueAsync(receipt, stop.Token);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await cancelled);
+        }
+        finally { release.TrySetResult(); }
+
+        var verified = await first;
+        Assert.Equal(PullRequest, verified.PullRequest);
+        Assert.Same(verified, await sibling);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+        Assert.Equal(1, fake.FindPullRequestCalls);
+
+        await Git("switch", "-c", "different");
+        Assert.Equal(GitPublicationStop.TargetChanged, (await service.ContinueAsync(receipt)).Stop);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Fact]
+    public async Task RetryingTheOriginalReceiptCannotRepushAfterPushWasVerified()
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { FailPullRequest = true };
+        var service = new GitPublicationWorkflow(fake);
+        var original = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        Assert.True((await service.ContinueAsync(original)).PushVerified);
+
+        fake.Published = new string('a', 40);
+        fake.FailPullRequest = false;
+        var retry = await service.ContinueAsync(original);
+
+        Assert.Equal(GitPublicationStage.PullRequest, retry.Stage);
+        Assert.Equal(GitPublicationStop.PublishedHeadChanged, retry.Stop);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Fact]
     public async Task ChangedCheckoutHeadOrEffectiveDestinationStopsBeforeAnyExternalAction()
     {
         await InitializeAsync();
@@ -152,6 +215,7 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         public Uri? Existing;
         public int ReadCalls, PushCalls, FindPullRequestCalls, PullRequestCalls;
         public bool FailPush, FailPullRequest, LosePushReply, LosePullRequestReply, ThrowOnRead, ThrowOnLookup;
+        public Func<CancellationToken, Task>? BeforeOpenPullRequest;
 
         public Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token)
         {
@@ -180,14 +244,15 @@ public sealed class GitPublicationWorkflowTests : IDisposable
             return Task.FromResult(new GitPublishedPullRequest(true, Existing));
         }
 
-        public Task<GitPublishedPullRequest> OpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
+        public async Task<GitPublishedPullRequest> OpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
         {
             PullRequestCalls++;
             Assert.Equal(Intent, target.Intent);
-            if (FailPullRequest) return Task.FromResult(new GitPublishedPullRequest(false));
+            if (BeforeOpenPullRequest is { } pause) await pause(token);
+            if (FailPullRequest) return new(false);
             Existing = PullRequest;
             if (LosePullRequestReply) throw new IOException("lost response");
-            return Task.FromResult(new GitPublishedPullRequest(true, Existing));
+            return new(true, Existing);
         }
     }
 

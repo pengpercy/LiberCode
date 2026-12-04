@@ -38,6 +38,11 @@ public sealed class GitPublicationTarget
     public string PushEndpoint { get; }
 
     internal string GitDirectory { get; }
+
+    // Receipts derived from one confirmation all share this in-process gate.
+    // Keep only verified progress, never assume an ambiguous transport succeeded.
+    internal SemaphoreSlim ContinuationGate { get; } = new(1, 1);
+    internal GitPublicationReceipt? VerifiedProgress { get; set; }
 }
 
 public sealed class GitPublicationReceipt
@@ -102,8 +107,25 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
     // method. A retry takes the old receipt, never a fresh default-branch plan.
     public async Task<GitPublicationReceipt> ContinueAsync(GitPublicationReceipt receipt, CancellationToken token = default)
     {
-        var target = receipt.Target;
         if (receipt.Stage == GitPublicationStage.Complete) return receipt;
+        var target = receipt.Target;
+        await target.ContinuationGate.WaitAsync(token);
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if (target.VerifiedProgress is { Stage: GitPublicationStage.Complete } completed)
+                return await MatchesAsync(target, token) ? completed : new(target, receipt.Stage, GitPublicationStop.TargetChanged);
+            if (receipt.Stage == GitPublicationStage.Push &&
+                target.VerifiedProgress is { Stage: GitPublicationStage.PullRequest } pushVerified)
+                receipt = pushVerified;
+            return await ContinueConfirmedTargetAsync(receipt, token);
+        }
+        finally { target.ContinuationGate.Release(); }
+    }
+
+    private async Task<GitPublicationReceipt> ContinueConfirmedTargetAsync(GitPublicationReceipt receipt, CancellationToken token)
+    {
+        var target = receipt.Target;
         if (!await MatchesAsync(target, token)) return Fail(receipt.Stage, GitPublicationStop.TargetChanged);
 
         if (receipt.Stage == GitPublicationStage.Push)
@@ -124,7 +146,10 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
                 if (!ValidHead(head = await ReadPublishedHeadAsync(target, token)) || !EqualCommit(head.Commit, target.Commit))
                     return Fail(GitPublicationStage.Push, GitPublicationStop.PushUnconfirmed);
             }
-            if (target.Intent.PullRequestRepository is null) return new(target, GitPublicationStage.Complete);
+            if (target.Intent.PullRequestRepository is null) return Complete();
+            // This milestone survives cancellation or an ambiguous PR reply
+            // even when a caller retries from the original pre-push receipt.
+            target.VerifiedProgress = new(target, GitPublicationStage.PullRequest);
         }
 
         if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
@@ -135,7 +160,7 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         var existing = await ObserveAsync(() => backend.FindOpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
         if (!existing.Succeeded || existing.Link is { } invalid && !MatchesPullRequestRepository(target, invalid))
             return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PullRequestLookupFailed);
-        if (existing.Link is { } known) return new(target, GitPublicationStage.Complete, pullRequest: known);
+        if (existing.Link is { } known) return Complete(known);
 
         if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
         published = await ReadPublishedHeadAsync(target, token);
@@ -143,8 +168,11 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         if (!EqualCommit(published.Commit, target.Commit)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PublishedHeadChanged);
         var result = await ObserveAsync(() => backend.OpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
         return result is { Succeeded: true, Link: { } link } && MatchesPullRequestRepository(target, link)
-            ? new(target, GitPublicationStage.Complete, pullRequest: link)
+            ? Complete(link)
             : Fail(GitPublicationStage.PullRequest, GitPublicationStop.PullRequestUnconfirmed);
+
+        GitPublicationReceipt Complete(Uri? link = null) =>
+            target.VerifiedProgress = new(target, GitPublicationStage.Complete, pullRequest: link);
 
         GitPublicationReceipt Fail(GitPublicationStage stage, GitPublicationStop reason) => new(target, stage, reason);
     }

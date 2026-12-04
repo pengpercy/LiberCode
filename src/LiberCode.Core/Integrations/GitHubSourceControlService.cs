@@ -1,5 +1,6 @@
 using LiberCode.Core.Projects;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LiberCode.Core.Integrations;
 
@@ -12,6 +13,9 @@ public sealed record IssueSummary(int Number, string Title, string State, string
 public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
 {
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
+    private static readonly Regex FetchRemoteLine = new(@"^\S+\s+(.+?)\s+\(fetch\)(?:\s+\[[^\]]+\])?$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
     public async Task<IReadOnlyList<PullRequestSummary>> ListOpenPullRequestsAsync(string workingDirectory, CancellationToken ct = default)
         => (await GetOpenPullRequestsAsync(workingDirectory, ct)).Items;
 
@@ -21,6 +25,8 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     public async Task<(IReadOnlyList<PullRequestSummary> Items, string? Error)> GetOpenPullRequestsAsync(
         string workingDirectory, CancellationToken ct = default)
     {
+        if (await UnsupportedFetchHostAsync(workingDirectory, ct) is { } unsupported)
+            return ([], unsupported);
         var (stdout, error) = await RunGhAsync(workingDirectory,
             ["pr", "list", "--state", "open", "--json", "number,title,state,url,headRefName", "--limit", "20"], ct);
         return (error is null ? ParsePullRequestsJson(stdout) : [], error);
@@ -29,9 +35,62 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     public async Task<(IReadOnlyList<IssueSummary> Items, string? Error)> GetOpenIssuesAsync(
         string workingDirectory, CancellationToken ct = default)
     {
+        if (await UnsupportedFetchHostAsync(workingDirectory, ct) is { } unsupported)
+            return ([], unsupported);
         var (stdout, error) = await RunGhAsync(workingDirectory,
             ["issue", "list", "--state", "open", "--json", "number,title,state,url", "--limit", "20"], ct);
         return (error is null ? ParseIssuesJson(stdout) : [], error);
+    }
+
+    private async Task<string?> UnsupportedFetchHostAsync(string workingDirectory, CancellationToken ct)
+    {
+        // Keep gh's own resolution when the user explicitly overrides a local repo,
+        // or when the configured Git host might be GitHub Enterprise or an SSH alias.
+        if (!_machine.IsRemote && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GH_REPO")))
+            return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        try
+        {
+            var result = await _machine.RunAsync(workingDirectory, "git", ["remote", "-v"], timeout.Token);
+            if (result.ExitCode != 0) return null;
+            var unsupported = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var line in result.StdOut.Split('\n'))
+            {
+                var match = FetchRemoteLine.Match(line.Trim());
+                if (!match.Success) continue;
+                if (KnownNonGitHubProvider(match.Groups[1].Value) is not { } provider) return null;
+                unsupported.Add(provider);
+            }
+            return unsupported.Count == 0 ? null
+                : $"当前仓库的托管平台暂不支持读取拉取请求或 Issue（{string.Join("、", unsupported)}）。";
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { return null; }
+    }
+
+    private static string? KnownNonGitHubProvider(string remote)
+    {
+        if (remote.Any(char.IsWhiteSpace) || remote.Contains('\\')) return null;
+        var colon = remote.IndexOf(':');
+        // Git SCP syntax: git@host:owner/repo. A colon following an initial
+        // path component (or a Windows drive letter) is not a network remote.
+        if (colon > 1 && !remote.Contains("://", StringComparison.Ordinal) &&
+            !remote.AsSpan(0, colon).Contains('/'))
+            remote = $"ssh://{remote[..colon]}/{remote[(colon + 1)..]}";
+        if (!Uri.TryCreate(remote, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "ssh" or "git"))
+            return null;
+
+        return uri.Host.ToLowerInvariant().TrimEnd('.') switch
+        {
+            "gitlab.com" or "altssh.gitlab.com" => "GitLab",
+            "bitbucket.org" or "altssh.bitbucket.org" => "Bitbucket",
+            "dev.azure.com" or "ssh.dev.azure.com" or "vs-ssh.visualstudio.com" => "Azure DevOps",
+            "codeberg.org" => "Codeberg",
+            "gitee.com" => "Gitee",
+            var host when host.EndsWith(".visualstudio.com", StringComparison.Ordinal) => "Azure DevOps",
+            _ => null
+        };
     }
 
     public static IReadOnlyList<PullRequestSummary> ParsePullRequestsJson(string json)

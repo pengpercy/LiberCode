@@ -8,6 +8,7 @@ public sealed record GitChangedFile(string Status, string RelativePath, int Adde
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
+internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -40,6 +41,23 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
         var root = output.TrimEnd('\r', '\n');
         return code == 0 && _machine.IsAbsolute(root) ? root : null;
+    }
+
+    internal async Task<string?> GetCommonGitDirectoryAsync(string directory, CancellationToken token)
+    {
+        var (code, output, _) = await RunGitAsync(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], token);
+        var path = output.TrimEnd('\r', '\n');
+        return code == 0 && !path.Contains('\n') && !path.Contains('\r') && _machine.IsAbsolute(path) ? path : null;
+    }
+
+    internal async Task<GitWorktreeOwnership?> ReadWorktreeOwnershipAsync(string directory, CancellationToken token)
+    {
+        var (code, output, _) = await RunGitAsync(directory,
+            ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--symbolic-full-name", "HEAD"], token);
+        var lines = output.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        return code == 0 && lines.Length == 3 && _machine.IsAbsolute(lines[0]) && _machine.IsAbsolute(lines[1]) &&
+            lines[2].StartsWith("refs/heads/", StringComparison.Ordinal)
+            ? new(lines[0], lines[1], lines[2]) : null;
     }
 
     public async Task<bool> IsCheckoutRootAsync(string directory, string expectedRoot, CancellationToken ct = default) =>
