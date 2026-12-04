@@ -118,15 +118,14 @@ public sealed class UpdateService : IDisposable
         // a previously downloaded copy when the app is closing.
         var stagingPath = Path.Combine(destinationDirectory, $".libercode-update-{Guid.NewGuid():N}.partial");
 
-        using var response = await _downloadClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        var totalBytes = response.Content.Headers.ContentLength ?? asset.Size;
         try
         {
-            await using (var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true))
+            using (var response = await _downloadClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
+                response.EnsureSuccessStatusCode();
+                var totalBytes = response.Content.Headers.ContentLength ?? asset.Size;
+                await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                await using var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true);
                 var buffer = new byte[16 * 1024];
                 long downloaded = 0;
                 int read;
@@ -143,6 +142,8 @@ public sealed class UpdateService : IDisposable
                     throw new IOException("The update download ended before its expected length.");
             }
 
+            // Release the response and both streams before the commit boundary.
+            // Closing a response can itself deliver cancellation.
             ct.ThrowIfCancellationRequested();
             File.Move(stagingPath, targetPath, overwrite: true);
         }

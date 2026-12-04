@@ -1053,6 +1053,8 @@ Git 检出	Git checkout
 选中的暂存已不可用，或当前会话已有已保存草稿。	That stash is unavailable or this conversation already has a saved draft.
 插入 Markdown 代码块	Insert Markdown Code Block
 二进制文件（无文本差异）	Binary file (no text diff)
+新增二进制文件（无文本差异）	Binary file added (no text diff)
+删除二进制文件（无文本差异）	Binary file deleted (no text diff)
 地址已修改，点击刷新进行校验。	Address changed. Refresh to validate it.
 请输入预览地址。	Enter a preview address.
 预览地址格式无效。	The preview address is invalid.
@@ -1082,3 +1084,5 @@ Git 检出	Git checkout
 删除空文件	Empty file deleted
 文件模式已更改	File mode changed
 终端已退出（退出码 {0}）。	Shell exited with code {0}.
+终端未能启动。请检查 shell、工作目录或 SSH 配置。	The terminal could not start. Check the shell, working directory, or SSH configuration.
+无法确认终端的退出状态。	Could not determine how the terminal exited.

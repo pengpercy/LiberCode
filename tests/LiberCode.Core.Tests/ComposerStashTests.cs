@@ -287,6 +287,73 @@ public sealed class ComposerStashTests
         Assert.Equal("replacement", store.TryRestoreThreadComposerStashEntry(thread, replacement.Id, replacement.Token));
     }
 
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    public void PreviouslyListedStashCannotOverwriteDraftCommittedByAnotherInstance(
+        bool project, bool exactChoice, bool attachmentOnly)
+    {
+        using var fixture = new StashDatabase();
+        using var chooser = new SqliteOrchestrationEngine(fixture.Path);
+        using var writer = new SqliteOrchestrationEngine(fixture.Path);
+        var target = chooser.CreateThread("p", "Local", "Target", Selection).ThreadId;
+        var source = project ? chooser.CreateThread("p", "Local", "Source", Selection).ThreadId : target;
+        const string original = "Originally stashed and not sent";
+        Stash(chooser, source, original);
+        var offered = List(chooser);
+        Assert.Equal(original, offered.Preview);
+
+        // This is intentionally ordered rather than sleep-based: a different
+        // connection owner commits its new target draft after the menu opens.
+        const string lateBody = "Newer draft from second instance";
+        var lateAttachment = new ComposerQueueAttachment(new string('A', 64), "late.txt", "text/plain", 8);
+        if (attachmentOnly)
+            writer.WriteComposerDraft(target, "", attachments: [lateAttachment]);
+        else
+            writer.WriteComposerDraft(target, lateBody, replyTurnId: "late-reply");
+
+        Assert.Null(Restore());
+        var saved = chooser.ReadFullComposerDraftState(target)!.Value;
+        Assert.Equal(attachmentOnly ? "" : lateBody, saved.Body);
+        Assert.Equal(attachmentOnly ? null : "late-reply", saved.ReplyTurnId);
+        if (attachmentOnly) Assert.Equal(lateAttachment, Assert.Single(saved.Attachments));
+        else Assert.Empty(saved.Attachments);
+        Assert.Equal(offered, List(writer));
+
+        writer.WriteComposerDraft(target, "");
+        Assert.Equal(original, Restore());
+        Assert.Equal(original, writer.ReadComposerDraft(target));
+        Assert.Empty(writer.ListThreadComposerStash(source));
+        Assert.Null(Restore());
+        Assert.Empty(writer.GetThread(target)!.Turns);
+        Assert.Empty(writer.ReadComposerQueue());
+
+        (long Id, string Token, string Preview) List(SqliteOrchestrationEngine engine)
+        {
+            if (project)
+            {
+                var entry = Assert.Single(engine.ListProjectComposerStash(target));
+                return (entry.Id, entry.Token, entry.Preview);
+            }
+            var own = Assert.Single(engine.ListThreadComposerStash(target));
+            return (own.Id, own.Token, own.Preview);
+        }
+
+        string? Restore() => (project, exactChoice) switch
+        {
+            (true, true) => chooser.TryRestoreProjectComposerStashEntry(target, offered.Id, offered.Token),
+            (true, false) => chooser.TryRestoreLatestProjectComposerStash(target),
+            (false, true) => chooser.TryRestoreThreadComposerStashEntry(target, offered.Id, offered.Token),
+            _ => chooser.TryRestoreStashedComposerDraft(target)
+        };
+    }
+
     private static void Stash(SqliteOrchestrationEngine store, string threadId, string body)
     {
         store.WriteComposerDraft(threadId, body);

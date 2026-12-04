@@ -49,41 +49,49 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
                     ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory),
                     line => Dispatcher.UIThread.Post(() => AppendLine(line)));
             });
-            _ = ReportStartupAsync(_session);
+            _ = ReportLifecycleAsync(_session);
         }
     }
 
-    private async Task ReportStartupAsync(Task<TerminalSession> startup)
+    private async Task ReportLifecycleAsync(Task<TerminalSession> startup)
     {
+        TerminalSession session;
+        try { session = await startup; }
+        catch (Exception)
+        {
+            Dispatcher.UIThread.Post(() => AppendLine(UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。")));
+            return;
+        }
+
         try
         {
-            var session = await startup;
             if (await session.Completion is { } exitCode)
                 Dispatcher.UIThread.Post(() => AppendLine(string.Format(
                     System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode)));
         }
-        catch (Exception error)
+        catch (Exception)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(error.Message));
+            Dispatcher.UIThread.Post(() => AppendLine(UiText.T("无法确认终端的退出状态。")));
         }
     }
 
     public async Task RunCommandAsync(string command)
     {
         if (string.IsNullOrWhiteSpace(command) || _disposed) return;
-        AppendLine($"› {command}");
         if (_session is null)
         {
+            AppendLine($"› {command}");
             AppendLine(UiText.T("静态终端预览"));
             return;
         }
 
-        try
-        {
-            var session = await _session;
-            if (!_disposed)
-                await Task.Run(() => session.WriteCommandAsync(command));
-        }
+        TerminalSession session;
+        try { session = await _session; }
+        catch (Exception) { return; } // The lifecycle observer reports launch failures once.
+        if (_disposed) return;
+
+        AppendLine($"› {command}");
+        try { await Task.Run(() => session.WriteCommandAsync(command)); }
         catch (Exception error)
         {
             Dispatcher.UIThread.Post(() => AppendLine(error.Message));
@@ -107,7 +115,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _ = Task.Run(async () =>
             {
                 try { (await startup).Dispose(); }
-                catch { /* Startup failures are reported by ReportStartupAsync. */ }
+                catch { /* Startup failures are reported by the lifecycle observer. */ }
             });
     }
 }
@@ -270,6 +278,8 @@ public sealed partial class MainWindowViewModel
                             ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content,
                             ParsedDiffLineKind.Binary => UiText.T("二进制文件（无文本差异）") +
                                 (line.Content.Length == 0 ? "" : " · " + line.Content),
+                            ParsedDiffLineKind.BinaryAddition => UiText.T("新增二进制文件（无文本差异）") + " · " + line.Content,
+                            ParsedDiffLineKind.BinaryRemoval => UiText.T("删除二进制文件（无文本差异）") + " · " + line.Content,
                             ParsedDiffLineKind.EmptyAddition => UiText.T("新增空文件") + " · " + line.Content,
                             ParsedDiffLineKind.EmptyRemoval => UiText.T("删除空文件") + " · " + line.Content,
                             ParsedDiffLineKind.ModeChange => UiText.T("文件模式已更改") + " · " + line.Content +

@@ -1,7 +1,12 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
 namespace LiberCode.Core.Terminal;
+
+/// <summary>The shell process was never created; no exit code is available.</summary>
+public sealed class TerminalLaunchException(Exception? innerException = null)
+    : InvalidOperationException("The terminal process could not be started.", innerException);
 
 /// <summary>
 /// Cross-platform persistent interactive shell session for the bottom TerminalDrawer.
@@ -41,7 +46,18 @@ public sealed class TerminalSession : IDisposable
         // Attach the first listener before starting the pumps: an SSH failure
         // or a fast-exiting shell can write and terminate during construction.
         OutputReceived = initialOutputReceiver;
-        _process = Process.Start(psi) ?? throw new InvalidOperationException($"Unable to start shell: {shell}");
+        try
+        {
+            _process = Process.Start(psi) ?? throw new TerminalLaunchException();
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException or
+            NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            _cts.Dispose();
+            _writeGate.Dispose();
+            if (error is TerminalLaunchException) throw;
+            throw new TerminalLaunchException(error);
+        }
         var output = PumpStreamAsync(_process.StandardOutput, _cts.Token);
         var errors = PumpStreamAsync(_process.StandardError, _cts.Token);
         Completion = ObserveExitAsync(output, errors, _cts.Token);

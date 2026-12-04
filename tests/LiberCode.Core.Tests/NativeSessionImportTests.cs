@@ -151,6 +151,86 @@ public sealed class NativeSessionImportTests
         }
     }
 
+    [Theory]
+    [InlineData(ProviderDriverKind.Codex, "sessions")]
+    [InlineData(ProviderDriverKind.Claude, "projects")]
+    [InlineData(ProviderDriverKind.Pi, "sessions")]
+    public async Task ProductionScanAndReadSalvageCompleteRowsAroundCorruption(
+        ProviderDriverKind driver, string root)
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-recovery-");
+        try
+        {
+            var logs = home.CreateSubdirectory(root).CreateSubdirectory("project");
+            const string id = "original-session-id";
+            const string question = "Original question";
+            const string reply = "Complete response after corrupt row";
+            const string followUp = "Last complete follow-up";
+            const string promptTime = "2026-08-24T10:00:00Z";
+            var provider = new ProviderInstanceInfo("fixture", driver, "Test", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            string PiMessage(string rowId, string parentId, string role, string content) =>
+                JsonSerializer.Serialize(new
+                {
+                    type = "message", id = rowId, parentId, timestamp = promptTime,
+                    message = new { role, content }
+                });
+            string ClaudeMessage(string role, string content) =>
+                JsonSerializer.Serialize(new
+                {
+                    type = role, sessionId = id, cwd = home.FullName, timestamp = promptTime,
+                    message = new { role, content }
+                });
+
+            var initial = driver switch
+            {
+                ProviderDriverKind.Codex => new[]
+                {
+                    JsonSerializer.Serialize(new { type = "session_meta", payload = new { id, cwd = home.FullName } }),
+                    Event(question, promptTime)
+                },
+                ProviderDriverKind.Claude => [ClaudeMessage("user", question)],
+                _ =>
+                [
+                    JsonSerializer.Serialize(new { type = "session", id, cwd = home.FullName }),
+                    PiMessage("q", "", "user", question)
+                ]
+            };
+            var afterCorruption = driver switch
+            {
+                ProviderDriverKind.Codex => new[] { Assistant(reply), Event(followUp, promptTime) },
+                ProviderDriverKind.Claude => [ClaudeMessage("assistant", reply), ClaudeMessage("user", followUp)],
+                _ => [PiMessage("a", "q", "assistant", reply), PiMessage("q2", "a", "user", followUp)]
+            };
+            var truncated = driver switch
+            {
+                ProviderDriverKind.Codex => Event("not a complete JSONL record", promptTime)[..^1],
+                ProviderDriverKind.Claude => ClaudeMessage("user", "not a complete JSONL record")[..^1],
+                _ => PiMessage("q3", "q2", "user", "not a complete JSONL record")[..^1]
+            };
+
+            // No terminating newline: this is a realistically interrupted append.
+            await File.WriteAllTextAsync(Path.Combine(logs.FullName, "damaged-but-readable.jsonl"),
+                string.Join('\n', [.. initial, "{malformed interior", "[]", .. afterCorruption, truncated]));
+            await File.WriteAllTextAsync(Path.Combine(logs.FullName, "unrecoverable.jsonl"),
+                string.Join('\n', "{malformed only", "[]", truncated));
+
+            var setup = new ProviderSetup(home.FullName);
+            var candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal("project/damaged-but-readable.jsonl", candidate.File);
+            Assert.Equal(id, candidate.Id);
+            Assert.Equal(home.FullName, candidate.Folder);
+            Assert.Equal(question, candidate.Title);
+            var history = await setup.ReadNativeSessionAsync(candidate, CancellationToken.None);
+            Assert.Equal(id, history.Candidate.Id);
+            Assert.Equal([
+                ("user", question), ("assistant", reply), ("user", followUp)
+            ], history.Messages.Select(message => (message.Role, message.Content)));
+            Assert.Equal(DateTimeOffset.Parse(promptTime), history.Messages[0].CreatedAt);
+        }
+        finally { home.Delete(recursive: true); }
+    }
+
     private static NativeSessionHistory Parse(params string[] contents)
     {
         var localFolder = Path.GetTempPath();

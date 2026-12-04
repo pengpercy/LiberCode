@@ -98,6 +98,36 @@ public sealed class GitDiffDisplayTests : IDisposable
     }
 
     [Fact]
+    public async Task RealGitDistinguishesBinaryDeletionAndAdditionFromTruncationAndEmptyRemoval()
+    {
+        await SetupMetadataFixture();
+        var truncated = Path.Combine(_checkout.FullName, "truncated image.dat");
+        var removed = Path.Combine(_checkout.FullName, "旧 image.dat");
+        var removedEmpty = Path.Combine(_checkout.FullName, "empty.dat");
+        var created = Path.Combine(_checkout.FullName, "新 image.dat");
+        await File.WriteAllBytesAsync(truncated, [0, 1, 0, 2]);
+        await File.WriteAllBytesAsync(removed, [0, 3, 0, 4]);
+        await File.WriteAllBytesAsync(removedEmpty, []);
+        await Git("add", "--", ".");
+        await Git("commit", "-m", "add fixtures");
+        await File.WriteAllBytesAsync(truncated, []);
+        File.Delete(removed);
+        File.Delete(removedEmpty);
+        await File.WriteAllBytesAsync(created, new byte[129]);
+        await Git("add", "--", "新 image.dat");
+
+        var git = new GitWorkspaceService();
+        var rows = UnifiedDiffParser.Parse(await git.GetUnifiedDiffAsync(_checkout.FullName));
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.Equal(("", ""), (row.LineNumber, row.Prefix)));
+        Assert.Equal("新 image.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.BinaryAddition).Content);
+        Assert.Equal("旧 image.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.BinaryRemoval).Content);
+        Assert.Contains("truncated image.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.Binary).Content);
+        Assert.Equal("empty.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.EmptyRemoval).Content);
+        Assert.DoesNotContain(rows, row => row.Kind is ParsedDiffLineKind.Source or ParsedDiffLineKind.EmptyAddition);
+    }
+
+    [Fact]
     public async Task RealGitModeOnlyChangeShowsOldAndNewModesWithoutSourceLines()
     {
         if (OperatingSystem.IsWindows()) return;
