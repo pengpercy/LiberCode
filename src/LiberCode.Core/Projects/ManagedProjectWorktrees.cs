@@ -256,7 +256,13 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                 throw new IOException($"The branch changed during cleanup: {checkout.Path}");
             // Recheck facts that Git's non-force removal cannot see, including
             // overlooked files that appeared after whole-workspace preflight.
-            if (automatic && await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, NestedUnder(checkout), token,
+            // Descendants were already processed in deepest-first order. Do not
+            // exclude their old paths: a separate checkout or data may now be there.
+            foreach (var nested in record.Checkouts.Where(item => !_machine.SamePath(item.Path, checkout.Path) &&
+                         _machine.Contains(checkout.Path, item.Path)))
+                if ((await _machine.EntryAsync(nested.Path, token)).Exists)
+                    throw new IOException($"The nested checkout path still contains local data: {nested.Path}");
+            if (automatic && await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], token,
                     protectHiddenLocalFiles: true) is { } reason)
                 throw new IOException(reason);
             // Git's non-force removal is the final check for ordinary concurrent modifications.

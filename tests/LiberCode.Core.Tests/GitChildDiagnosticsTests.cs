@@ -41,26 +41,93 @@ public sealed class GitChildDiagnosticsTests
     }
 
     [Fact]
-    public async Task LocalGitReportsMatchingStartAndExitPidEvenWithFailingDiagnosticSink()
+    public async Task LocalGitFailureKeepsSameResultWithDiagnosticsAbsentAndThrowing()
     {
+        const string privateKey = "libercode-private-fixture-key";
+        var owned = new AsyncLocal<bool>();
         var events = new ConcurrentQueue<GitChildObservation>();
-        void Record(GitChildObservation item)
-        {
-            if (item.Operation == "check-ignore") events.Enqueue(item);
-            throw new InvalidOperationException("Diagnostic failures must not affect the Git result.");
-        }
+        void Throw(GitChildObservation _) => throw new InvalidOperationException("A broken diagnostic sink");
+        void Record(GitChildObservation item) { if (owned.Value) events.Enqueue(item); }
         var directory = Directory.CreateTempSubdirectory("libercode-git-log-test-");
-        GitChildDiagnostics.Observed += Record;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var result = await ProjectMachine.Local.RunAsync(directory.FullName, "git",
-                ["check-ignore", "--invalid-libercode-test-option", "private-fixture-name"], timeout.Token);
-            Assert.NotEqual(0, result.ExitCode);
-            var observations = events.ToArray();
-            Assert.Contains(observations, start => start is { Stage: GitChildStage.Started, Pid: > 0 } &&
-                observations.Any(exit => exit.Stage == GitChildStage.Exited && exit.Pid == start.Pid &&
-                    exit.ExitCode == result.ExitCode));
+            Task<(int ExitCode, string StdOut, string StdErr)> Run() => ProjectMachine.Local.RunAsync(directory.FullName, "git",
+                ["-c", "libercode.privatefixture=private-fixture-value", "config", "--" + privateKey], timeout.Token);
+            var disabled = await Run();
+            Assert.NotEqual(0, disabled.ExitCode);
+            Assert.Contains(privateKey, disabled.StdErr);
+
+            GitChildDiagnostics.Observed += Throw;
+            GitChildDiagnostics.Observed += Record;
+            owned.Value = true;
+            Assert.Equal(disabled, await Run());
+            Assert.Collection(events,
+                start => Assert.True(start is { Operation: "config", Stage: GitChildStage.Started, Pid: > 0, ExitCode: null }),
+                exit => Assert.Equal(new GitChildObservation("config", GitChildStage.Exited,
+                    events.First().Pid, disabled.ExitCode), exit));
+            Assert.All(events, item => Assert.DoesNotContain(privateKey, item.ToString()));
+            Assert.All(events, item => Assert.DoesNotContain("private-fixture-value", item.ToString()));
+        }
+        finally
+        {
+            GitChildDiagnostics.Observed -= Throw;
+            GitChildDiagnostics.Observed -= Record;
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LaunchFailureReportsFixedLabelWithoutPidOrPrivateParameters()
+    {
+        var owned = new AsyncLocal<bool>();
+        var events = new ConcurrentQueue<GitChildObservation>();
+        void Record(GitChildObservation item) { if (owned.Value) events.Enqueue(item); }
+        var directory = Directory.CreateTempSubdirectory("libercode-git-log-missing-");
+        GitChildDiagnostics.Observed += Record;
+        try
+        {
+            owned.Value = true;
+            var launch = new ProcessStartInfo(Path.Combine(directory.FullName, OperatingSystem.IsWindows() ? "git.exe" : "git"));
+            launch.ArgumentList.Add("status");
+            launch.ArgumentList.Add("private-launch-argument");
+            await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => ProjectMachine.RunProcessAsync(launch, null, default));
+            Assert.Equal(new GitChildObservation("status", GitChildStage.StartFailed, null, null), Assert.Single(events));
+        }
+        finally
+        {
+            GitChildDiagnostics.Observed -= Record;
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CancelAfterStartReportsOnlyMatchingPidAndSafeOperation()
+    {
+        var owned = new AsyncLocal<bool>();
+        var events = new ConcurrentQueue<GitChildObservation>();
+        using var source = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        void Record(GitChildObservation item)
+        {
+            if (!owned.Value) return;
+            events.Enqueue(item);
+            if (item.Stage == GitChildStage.Started) source.Cancel();
+        }
+        var directory = Directory.CreateTempSubdirectory("libercode-git-log-cancel-");
+        GitChildDiagnostics.Observed += Record;
+        try
+        {
+            owned.Value = true;
+            var launch = new ProcessStartInfo("git") { WorkingDirectory = directory.FullName };
+            foreach (var arg in new[] { "-c", "http.extraHeader=private-cancel-header", "hash-object", "--stdin" })
+                launch.ArgumentList.Add(arg);
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                ProjectMachine.RunProcessAsync(launch, "private-cancel-stdin", source.Token));
+            Assert.Equal(source.Token, error.CancellationToken);
+            Assert.Collection(events,
+                start => Assert.True(start is { Operation: "other", Stage: GitChildStage.Started, Pid: > 0, ExitCode: null }),
+                cancel => Assert.Equal(new GitChildObservation("other", GitChildStage.Cancelled,
+                    events.First().Pid, null), cancel));
         }
         finally
         {

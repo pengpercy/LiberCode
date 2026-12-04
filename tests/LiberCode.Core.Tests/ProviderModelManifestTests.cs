@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using Xunit;
 
@@ -197,6 +199,55 @@ public sealed class ProviderModelManifestTests
         var model = new ModelDescriptor("openai.gpt-preview", "Live CLI model", ProviderDriverKind.Codex, ["high"], "high");
         Assert.Single(ProviderSetup.ApplyProviderModelManifest(codex, new(0, 159, 0), [model], codexCatalog));
         Assert.Empty(ProviderSetup.GetProviderModelUpdateRequirements(ProviderDriverKind.Codex, new(0, 159, 0), [model], codexCatalog));
+    }
+
+    [Fact]
+    public void ClaudeVersionGateShowsUpgradeHintAndKeepsSavedPreferencesThroughVisibleReorder()
+    {
+        var provider = new ProviderInstanceInfo("work", ProviderDriverKind.Claude, "Claude", "", true, true, []);
+        var driver = provider.Driver;
+        var gated = new ModelDescriptor("claude-sonnet-upcoming", "CLI name", driver, ["low", "high"], "low");
+        var first = gated with { Id = "other-first" };
+        var second = gated with { Id = "other-second" };
+        ModelDescriptor[] reported = [first, gated, second];
+        var catalog = ProviderManifestSnapshot.Parse(Feed("Upcoming Sonnet"))!.Catalog(driver);
+        var below = new Version(2, 1, 299);
+        var supported = new Version(2, 1, 300);
+        var favorite = new ModelFavorite(provider.InstanceId, gated.Id);
+        var selection = new ModelSelection(provider.InstanceId, driver, gated.Id, "high");
+        var directory = Directory.CreateTempSubdirectory("libercode-version-gated-prefs-");
+        try
+        {
+            var database = Path.Combine(directory.FullName, "orchestration.db");
+            string threadId;
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                threadId = store.CreateThread("project", "Project", "Example", selection).ThreadId;
+                store.WriteModelFavorites([favorite]);
+                store.WriteModelOrder(provider.InstanceId, [first.Id, gated.Id, second.Id]);
+
+                var filtered = ProviderSetup.ApplyProviderModelManifest(provider, below, reported, catalog);
+                Assert.Equal([first.Id, second.Id], filtered.Select(model => model.Id));
+                var requirements = ProviderSetup.GetProviderModelUpdateRequirements(driver, below, reported, catalog);
+                var hint = ProviderModelUpdateNotice.Match(requirements, "sonnet");
+                Assert.Equal("Upcoming Sonnet", Assert.Single(hint!.ModelNames));
+                Assert.Equal("2.1.300", hint.MinimumVersion);
+
+                var saved = store.ReadModelOrder(provider.InstanceId);
+                store.WriteModelOrder(provider.InstanceId,
+                    ProviderModelOrdering.PreserveHiddenSlots(saved, filtered.Reverse().Select(model => model.Id).ToArray()));
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            Assert.Equal(favorite, Assert.Single(reopened.ReadModelFavorites()!));
+            Assert.Equal(selection, reopened.GetThread(threadId)!.Selection);
+            var restored = ProviderSetup.ApplyProviderModelManifest(provider, supported, reported, catalog);
+            var ordered = ProviderModelOrdering.Sort(restored, model => model.Id, reopened.ReadModelOrder(provider.InstanceId));
+            Assert.Equal([second.Id, gated.Id, first.Id], ordered.Select(model => model.Id));
+            Assert.Contains(selection.Effort, ordered[1].EffortLevels);
+            Assert.Empty(ProviderSetup.GetProviderModelUpdateRequirements(driver, supported, reported, catalog));
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     [Fact]

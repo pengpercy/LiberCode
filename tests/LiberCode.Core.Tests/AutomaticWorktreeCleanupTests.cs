@@ -117,7 +117,70 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
         Assert.Contains($"branch refs/heads/{workspace.Branch}", await Git(checkout.Source, "worktree", "list", "--porcelain"));
     }
 
-    private async Task<(ManagedProjectWorktrees Manager, ManagedProjectWorktree Workspace)> CreateAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParentCleanupRechecksThePreviouslyManagedNestedPath(bool replaceChild)
+    {
+        var (_, original) = await CreateAsync("nested checkout/*");
+        var parent = Assert.Single(original.Checkouts);
+        var childPath = Path.Combine(parent.Path, "nested checkout"); // Contents ignored by the parent.
+        var childSource = _temp.CreateSubdirectory("child-source").FullName;
+        var foreignSource = _temp.CreateSubdirectory("foreign-source").FullName;
+        await SeedCheckout(childSource, "owned child");
+        await SeedCheckout(foreignSource, "separately owned child");
+        await Git(childSource, "worktree", "add", "-b", original.Branch, "--", childPath, "HEAD");
+        var child = new ManagedCheckout(childSource, childPath, await Git(childSource, "rev-parse", "HEAD"), "none", null);
+        var workspace = original with { Checkouts = [parent, child] };
+        var attempts = new List<string>();
+        var machine = new ProjectMachine(command: async (directory, executable, arguments, input, environment, token) =>
+        {
+            bool removing = executable == "git" && arguments.Take(2).SequenceEqual(["worktree", "remove"]);
+            if (removing)
+            {
+                var checkout = arguments[^1];
+                Assert.Equal(new[] { "worktree", "remove", "--", checkout }, arguments);
+                Assert.Contains(checkout, new[] { childPath, parent.Path });
+                attempts.Add(checkout);
+            }
+            var result = await ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, environment);
+            if (replaceChild && removing && arguments[^1] == childPath && result.ExitCode == 0)
+                await Git(foreignSource, "worktree", "add", "-b", "different-owner", "--", childPath, "HEAD");
+            return result;
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"), machine);
+
+        if (!replaceChild)
+        {
+            await manager.RemoveAsync(workspace, new(), allowCustomCommand: false, CancellationToken.None, automatic: true);
+            Assert.Equal(new[] { childPath, parent.Path }, attempts);
+            Assert.False(Directory.Exists(workspace.Root));
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: false, CancellationToken.None, automatic: true));
+        Assert.Contains("nested checkout path", error.Message);
+        Assert.Equal(new[] { childPath }, attempts);
+        Assert.Equal("separately owned child", File.ReadAllText(Path.Combine(childPath, "tracked.txt")));
+        Assert.Equal("different-owner", await Git(childPath, "branch", "--show-current"));
+        Assert.Contains("branch refs/heads/different-owner", await Git(foreignSource, "worktree", "list", "--porcelain"));
+        Assert.Equal(workspace.Branch, await Git(parent.Path, "branch", "--show-current"));
+
+        static async Task SeedCheckout(string source, string marker)
+        {
+            await Git(source, "init", "-b", "main");
+            await Git(source, "config", "user.name", "Fixture");
+            await Git(source, "config", "user.email", "fixture@example.invalid");
+            await Git(source, "config", "commit.gpgsign", "false");
+            await Git(source, "config", "core.hooksPath", Path.Combine(source, ".no-hooks"));
+            File.WriteAllText(Path.Combine(source, "tracked.txt"), marker);
+            await Git(source, "add", "--", "tracked.txt");
+            await Git(source, "commit", "-m", "base");
+        }
+    }
+
+    private async Task<(ManagedProjectWorktrees Manager, ManagedProjectWorktree Workspace)> CreateAsync(string? extraIgnore = null)
     {
         var checkout = _temp.CreateSubdirectory("checkout").FullName;
         await Git(checkout, "init", "-b", "main");
@@ -126,7 +189,7 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
         await Git(checkout, "config", "commit.gpgsign", "false");
         await Git(checkout, "config", "core.hooksPath", Path.Combine(checkout, ".no-hooks"));
         File.WriteAllText(Path.Combine(checkout, "tracked.txt"), "original text\n");
-        File.WriteAllText(Path.Combine(checkout, ".gitignore"), "*.local\n");
+        File.WriteAllText(Path.Combine(checkout, ".gitignore"), "*.local\n" + (extraIgnore is null ? "" : extraIgnore + "\n"));
         await Git(checkout, "add", "--", ".");
         await Git(checkout, "commit", "-m", "base");
         var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"));

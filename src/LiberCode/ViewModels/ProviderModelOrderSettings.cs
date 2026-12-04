@@ -57,7 +57,8 @@ public sealed partial class SettingsViewModel
         if (adjacent < 0) return;
         var order = rows.Select(item => item.ModelId).ToArray();
         (order[index], order[adjacent]) = (order[adjacent], order[index]);
-        SaveProviderModelOrder(order);
+        var saved = SelectedProvider is { } provider ? ProviderModelOrderReader?.Invoke(provider.Instance.InstanceId) : null;
+        SaveProviderModelOrder(ProviderModelOrdering.PreserveHiddenSlots(saved ?? [], order));
     }
 
     private void SaveProviderModelOrder(IReadOnlyList<string> order)

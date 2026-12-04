@@ -15,6 +15,21 @@ public static class ProviderModelOrdering
             .ThenBy(model => ranks.GetValueOrDefault(modelId(model), int.MaxValue)).ToArray();
     }
 
+    /// <summary>Reorders the displayed models without deleting the saved slots of temporarily hidden models.</summary>
+    public static string[] PreserveHiddenSlots(IReadOnlyList<string> saved, IReadOnlyList<string> reorderedVisible)
+    {
+        var visibleIds = reorderedVisible.ToHashSet(StringComparer.Ordinal);
+        var merged = new List<string>();
+        var index = 0;
+        foreach (var id in saved.Distinct(StringComparer.Ordinal))
+        {
+            if (!visibleIds.Contains(id)) merged.Add(id);
+            else merged.Add(reorderedVisible[index++]);
+        }
+        for (; index < reorderedVisible.Count; index++) merged.Add(reorderedVisible[index]);
+        return merged.ToArray();
+    }
+
     public static int AdjacentInGroup<T>(IReadOnlyList<T> ordered, int index, int direction, Func<T, bool> favorite)
     {
         if (direction is not (-1 or 1) || index < 0 || index >= ordered.Count) return -1;

@@ -441,15 +441,17 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
             var safeToken = query.Replace("\"", "\"\"").Trim();
-            // Limit and sort narrow rows first. A broad FTS match should not pull
-            // the JSON transcript payload into SQLite's sorter for each candidate.
+            // Limit and sort narrow rows first. Count each durable thread once,
+            // keeping its earliest matching FTS row as the existing tie-breaker.
+            // The JSON payload stays out of the FTS grouping and sorting work.
             cmd.CommandText = """
                 WITH top_matches AS MATERIALIZED (
-                    SELECT t.rowid AS thread_rowid, t.updated_at, f.rowid AS match_rowid
+                    SELECT t.rowid AS thread_rowid, t.updated_at, MIN(f.rowid) AS match_rowid
                     FROM threads_fts f
                     JOIN threads t ON t.thread_id = f.thread_id
                     WHERE threads_fts MATCH $q
-                    ORDER BY t.updated_at DESC, f.rowid
+                    GROUP BY t.rowid, t.updated_at
+                    ORDER BY t.updated_at DESC, match_rowid
                     LIMIT 50
                 )
                 SELECT t.payload_json, m.updated_at

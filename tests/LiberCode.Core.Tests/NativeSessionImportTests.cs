@@ -231,6 +231,54 @@ public sealed class NativeSessionImportTests
         finally { home.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task NativeDiscoveryRefusesTheSameIdFromDistinctLocalProjectFolders()
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-folder-collision-");
+        try
+        {
+            var logs = home.CreateSubdirectory("sessions");
+            var projectA = home.CreateSubdirectory("repo-a").FullName;
+            var projectB = home.CreateSubdirectory("repo-b").FullName;
+            var provider = new ProviderInstanceInfo("fixture", ProviderDriverKind.Codex, "Fixture", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            const string duplicated = "same-reported-id";
+            const string unaffected = "unambiguous-id";
+            var older = Path.Combine(logs.FullName, "older-a.jsonl");
+            var newer = Path.Combine(logs.FullName, "newer-b.jsonl");
+            var isolated = Path.Combine(logs.FullName, "independent.jsonl");
+            string Metadata(string id, string folder) =>
+                JsonSerializer.Serialize(new { type = "session_meta", payload = new { id, cwd = folder } });
+
+            await File.WriteAllLinesAsync(older, [Metadata(duplicated, projectA), Event("Only in repository A", "2026-08-24T10:00:00Z")]);
+            await File.WriteAllLinesAsync(isolated, [Metadata(unaffected, projectB), Event("Other session remains visible", "2026-08-24T10:00:00Z")]);
+            File.SetLastWriteTimeUtc(older, Written.UtcDateTime);
+            var setup = new ProviderSetup(home.FullName);
+            var prior = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None), item => item.Id == duplicated);
+
+            await File.WriteAllLinesAsync(newer, [Metadata(duplicated, projectB), Event("Only in repository B", "2026-08-24T10:00:00Z")]);
+            File.SetLastWriteTimeUtc(newer, Written.AddMinutes(1).UtcDateTime);
+
+            var selected = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal(unaffected, selected.Id);
+            Assert.Equal(projectB, selected.Folder);
+            Assert.Equal("Other session remains visible",
+                Assert.Single((await setup.ReadNativeSessionAsync(selected, CancellationToken.None)).Messages).Content);
+            await Assert.ThrowsAsync<IOException>(() => setup.ReadNativeSessionAsync(prior with { File = "newer-b.jsonl" }, CancellationToken.None));
+
+            // Same-folder copies are still legitimate (e.g. local metadata may
+            // include a textual /./ alias). The normal newest-readable rule applies.
+            await File.WriteAllLinesAsync(newer, [Metadata(duplicated, Path.Combine(projectA, ".")),
+                Event("Newest same-repository copy", "2026-08-24T10:00:00Z")]);
+            File.SetLastWriteTimeUtc(newer, Written.AddMinutes(2).UtcDateTime);
+            selected = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None), item => item.Id == duplicated);
+            Assert.Equal("newer-b.jsonl", selected.File);
+            Assert.Equal("Newest same-repository copy",
+                Assert.Single((await setup.ReadNativeSessionAsync(selected, CancellationToken.None)).Messages).Content);
+        }
+        finally { home.Delete(recursive: true); }
+    }
+
     private static NativeSessionHistory Parse(params string[] contents)
     {
         var localFolder = Path.GetTempPath();

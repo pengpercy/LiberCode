@@ -68,8 +68,12 @@ public static class GitChildDiagnostics
 
     internal static void Publish(string? operation, GitChildStage stage, int? pid = null, int? exitCode = null)
     {
-        if (operation is null) return;
-        try { Observed?.Invoke(new(operation, stage, pid, exitCode)); }
-        catch (Exception) { /* A diagnostic sink cannot interfere with Git. */ }
+        if (operation is null || Observed is not { } sinks) return;
+        var observation = new GitChildObservation(operation, stage, pid, exitCode);
+        foreach (Action<GitChildObservation> sink in sinks.GetInvocationList())
+        {
+            try { sink(observation); }
+            catch (Exception) { /* A diagnostic sink cannot interfere with Git or the other sinks. */ }
+        }
     }
 }
