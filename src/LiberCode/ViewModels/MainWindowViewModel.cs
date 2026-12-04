@@ -281,6 +281,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void RestoreComposerDraft(string? previous, string? next)
     {
+        FlushComposerTextDraft();
         AttachmentFeedback = "";
         if (previous is not null)
         {
@@ -289,7 +290,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (ReplyDraft is { } reply) _replyDrafts[previous] = reply;
             else _replyDrafts.Remove(previous);
         }
-        ComposerText = next is not null ? _drafts.GetValueOrDefault(next, "") : "";
+        RestoreComposerText(next);
         ReplyDraft = next is not null ? _replyDrafts.GetValueOrDefault(next) : null;
         Attachments.Clear();
         if (next is not null && _draftAttachments.Remove(next, out var attachments))

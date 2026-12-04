@@ -55,6 +55,7 @@ public sealed partial class MainWindowViewModel
 
     internal void CloseOrchestration()
     {
+        FlushComposerTextDraft();
         _delegations.TaskChanged -= AgentTaskChanged;
         CancelSidebarSearch();
         CloseThreadFind();

@@ -52,6 +52,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 payload_json TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS composer_drafts (
+                thread_id TEXT PRIMARY KEY,
+                body TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS thread_deliveries (
                 run_id TEXT PRIMARY KEY,
                 payload_json TEXT NOT NULL
@@ -257,6 +262,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var tx = conn.BeginTransaction();
             cmd.Transaction = tx;
             cmd.CommandText = """
+                DELETE FROM composer_drafts WHERE thread_id = $id;
                 DELETE FROM thread_ui_state WHERE thread_id = $id;
                 DELETE FROM threads_fts WHERE thread_id = $id;
                 DELETE FROM events WHERE thread_id = $id;
@@ -284,6 +290,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     OR json_extract(payload_json, '$.threadId') IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM delegated_tasks WHERE parent_id IN (SELECT thread_id FROM threads WHERE project_id = $id)
                     OR child_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM composer_drafts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM thread_ui_state WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM threads_fts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM events WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);

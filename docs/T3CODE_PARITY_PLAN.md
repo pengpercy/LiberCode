@@ -27,7 +27,7 @@
 | A03 | P0 | 三种发送键策略：`web/composer-logic.ts` | 两种。 `Composer.HandleInputKey` 把 Enter 与修饰键 Enter 二选一。 | 增加仅多行用修饰键模式；单行、LF/CRLF、修饰键、换行与候选菜单互不抢键。 |
 | A04 | P1 | 设备 / 环境 / 项目作用域：`contracts/settings.ts`、`server/serverSettings.ts` | 部分。项目配置独立保存；设置窗口部分 Scope 选项使用固定演示名称。 | 用真实环境和仓库 ID 建模；继承、覆盖、还原分别测试；不可达目标不能回退写到其他目标。 |
 | A05 | P1 | 富文本、撤销、代码块、引用：`ComposerPromptEditorTiptap.tsx` | 部分。Avalonia 文本输入、附件、候选提示、回复链接已接线。 | 在现有编辑区逐轮补齐富文本等价行为和撤销粒度，不复制浏览器编辑器、不改主界面布局。 |
-| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts` | 部分。`ComposerViewModel` 有草稿与队列；没有证明与收藏、历史编辑同等。 | 按会话存储，覆盖断电恢复、编辑旧提示、尽量复用已有输入入口；不吞原草稿。 |
+| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts` | 部分。已有会话的草稿文本按会话 ID 存入本机 SQLite，普通输入防抖写入，切换/正常退出时立即保存。附件、回复引用和未创建会话的项目草稿仍只在本次运行保留。 | 后续核对收藏、历史回填和编辑旧提示；不吞原草稿。突然退出可能丢掉最后一小段未写入的输入。 |
 | A07 | P1 | 文件、图片、上下文附件及来源设备：`contracts/chatAttachment.ts`、`server/attachmentStore.ts` | 已有本地附件和 Provider 校验；跨设备、多窗口与大型文件生命周期待验收。 | 明确大小、引用和清理规则；同名文件和目录外附件必须可区分；取消上传不会留下悬空草稿。 |
 | A08 | P1 | 时间轴、找字、侧栏搜索、minimap：`web/threadSync.ts`、`contracts/threadSearch.ts` | 已有 `TimelineHistory/ThreadFind/SidebarSearch` 及单测；大规模、旧轮次与特殊字符待对照。 | 为等号、引号、尖括号和跨分页查找做回归；验收定位、键盘焦点、滚动锚点和虚拟化。 |
 | A09 | P1 | Plan、权限、审批与提问附件：`contracts/orchestrationV2.ts`、`pendingUserInput.ts` | 审批、计划和用户输入已有部分处理；不同 Provider 和提问附件尚未全验。 | 用能力矩阵展示交集且不放宽默认权限；测试拒绝、取消、重复回应、缺少 Provider 能力。 |
