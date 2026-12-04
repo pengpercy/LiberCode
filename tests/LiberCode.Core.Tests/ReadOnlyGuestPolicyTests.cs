@@ -81,6 +81,55 @@ public sealed class ReadOnlyGuestPolicyTests
         Assert.Equal(GuestReadDecision.InvalidGrant, Evaluate(Read, Grant with { NotBefore = End.AddTicks(1) }, Start));
     }
 
+    [Theory]
+    [InlineData(-1, GuestReadDecision.NotYetValid)]
+    [InlineData(0, GuestReadDecision.Allowed)]
+    [InlineData(1, GuestReadDecision.Allowed)]
+    [InlineData(2, GuestReadDecision.Expired)]
+    public void GlobalDisableThenExactRevocationTakePrecedenceAcrossTheWholeWindow(
+        int timeIndex, GuestReadDecision withoutRevocation)
+    {
+        var now = timeIndex switch
+        {
+            -1 => Start.AddTicks(-1),
+            0 => Start,
+            1 => End.AddTicks(-1),
+            _ => End
+        };
+        var revoked = Grant with { Revoked = true };
+        Assert.Equal(withoutRevocation, Evaluate(Read, Grant, now));
+        Assert.Equal(GuestReadDecision.Revoked, Evaluate(Read, revoked, now));
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(Read, Grant, now, guestReadsEnabled: false));
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(Read, revoked, now, guestReadsEnabled: false));
+    }
+
+    [Fact]
+    public void ReenablingGuestReadsCannotRestoreAnAlreadyRevokedGrant()
+    {
+        var now = Start.AddMinutes(1);
+        var active = Grant with { };
+        Assert.Equal(GuestReadDecision.Allowed, Evaluate(Read, active, now));
+        var revoked = active with { Revoked = true };
+        Assert.Equal(GuestReadDecision.Revoked, Evaluate(Read, revoked, now));
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(Read, revoked, now, guestReadsEnabled: false));
+        Assert.Equal(GuestReadDecision.Revoked, ReadOnlyGuestPolicy.Evaluate(Read, revoked, now, guestReadsEnabled: true));
+    }
+
+    [Fact]
+    public void DisabledPolicyDoesNotConsultGrantDetailsAndMismatchedScopeGetsNoRevocationDecision()
+    {
+        var revoked = Grant with { Revoked = true };
+        var wrongScope = Read with { Scope = Scope with { ThreadId = "thread:unshared" } };
+        var malformed = revoked with { ExpiresAt = Start.AddTicks(-1) };
+        Assert.Equal(GuestReadDecision.ScopeMismatch, Evaluate(wrongScope, revoked, Start));
+        Assert.Equal(GuestReadDecision.InvalidGrant, Evaluate(Read, malformed, Start));
+
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(wrongScope, revoked, Start));
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(Read, malformed, Start));
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(null, revoked, Start));
+        Assert.Equal(GuestReadDecision.Disabled, ReadOnlyGuestPolicy.Evaluate(Read, null, Start));
+    }
+
     private static GuestReadDecision Evaluate(GuestReadRequest? request, GuestReadGrant? grant, DateTimeOffset now) =>
         ReadOnlyGuestPolicy.Evaluate(request, grant, now, guestReadsEnabled: true);
 }

@@ -36,7 +36,7 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <Button Grid.Column="1" Classes="ghost terminal-action" ToolTip.Tip="{local:UiString '新终端'}" AutomationProperties.Name="{local:UiString '新终端'}"
+                    <Button x:Name="TerminalAddButton" Grid.Column="1" Classes="ghost terminal-action" ToolTip.Tip="{local:UiString '新终端'}" AutomationProperties.Name="{local:UiString '新终端'}"
                             Command="{Binding AddTerminalCommand}" VerticalAlignment="Center">
                         <local:SymbolIcon Classes="icon xs" IconKey="PlusIcon" />
                     </Button>

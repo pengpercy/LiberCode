@@ -131,6 +131,14 @@ public partial class Composer : UserControl
                     return;
                 }
             }
+            if (args.Key == Key.Enter && !workspace.Settings.RequiresComposerSendModifier(MessageInput.Text))
+            {
+                // An empty completion popup must not convert plain Enter to
+                // Send. If configured for a modifier, native Enter may still
+                // insert a newline when there is no completion to accept.
+                args.Handled = true;
+                return;
+            }
         }
         if (args.Key is Key.Up or Key.Down && args.KeyModifiers == KeyModifiers.None &&
             workspace.CanBrowseComposerHistory)

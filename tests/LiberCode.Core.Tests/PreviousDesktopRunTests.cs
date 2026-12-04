@@ -104,6 +104,34 @@ public sealed class PreviousDesktopRunTests : IDisposable
         Assert.Equal(PreviousDesktopRun.Unclassified, MakeLog().ReadPreviousDesktopRun());
     }
 
+    [Theory]
+    [InlineData("desktop.returned value=0", PreviousDesktopRun.NormalExit)]
+    [InlineData("desktop.fatal exception=System.Exception", PreviousDesktopRun.FailureRecorded)]
+    [InlineData("process.secondary-instance", PreviousDesktopRun.NormalExit)]
+    public void InterruptedRotationNeverTrustsAnOrphanedOlderSegment(string marker, PreviousDesktopRun complete)
+    {
+        Write(Name(1), "process.start", "desktop.returned value=0");
+        Write(Name(2) + ".older", "process.start", marker);
+
+        Assert.Equal(PreviousDesktopRun.Unclassified, MakeLog().ReadPreviousDesktopRun());
+
+        Write(Name(2), "process.exit value=0");
+        Assert.Equal(complete, MakeLog().ReadPreviousDesktopRun());
+    }
+
+    [Fact]
+    public void ALinkedCurrentSegmentCannotCompleteARotationPair()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write(Name(1), "process.start", "desktop.returned value=0");
+        Write(Name(2) + ".older", "process.start", "desktop.returned value=0");
+        var target = Path.Combine(_directory.FullName, "outside-app-log.txt");
+        File.WriteAllText(target, Stamp + " process.exit value=77\n");
+        File.CreateSymbolicLink(Path.Combine(_directory.FullName, Name(2) + ".log"), target);
+
+        Assert.Equal(PreviousDesktopRun.Unclassified, MakeLog().ReadPreviousDesktopRun());
+    }
+
     [Fact]
     public void RejectsALongSingleRecordEvenWhenTheSegmentFitsItsAllowance()
     {

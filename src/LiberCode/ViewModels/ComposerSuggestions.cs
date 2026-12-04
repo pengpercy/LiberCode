@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -19,6 +20,12 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null)
 {
     internal IReadOnlyList<MessageAttachment>? PreparedAttachments { get; init; }
+}
+
+internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotStatus status)
+    : IOException("A local attachment copy could not be prepared.")
+{
+    public AttachmentSnapshotStatus Status { get; } = status;
 }
 
 public sealed partial class MainWindowViewModel
@@ -307,13 +314,45 @@ public sealed partial class MainWindowViewModel
     {
         if (submission.PreparedAttachments is { } prepared) return prepared;
         if (submission.Attachments.Count == 0) return [];
-        var root = IsStaticPreview ? Path.Combine(Path.GetTempPath(), $"libercode-preview-{Environment.ProcessId}", "attachments")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments");
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(root);
-        else Directory.CreateDirectory(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var attachments = new List<MessageAttachment>(submission.Attachments.Count);
-        foreach (var attachment in submission.Attachments)
-            attachments.Add(await attachment.PersistAsync(root, ct));
+        return await PersistComposerAttachmentCopiesAsync(submission.Attachments, ComposerAttachmentRoot, ct);
+    }
+
+    private string ComposerAttachmentRoot => IsStaticPreview
+        ? Path.Combine(Path.GetTempPath(), $"libercode-preview-{Environment.ProcessId}", "attachments")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments");
+
+    private static async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentCopiesAsync(
+        IReadOnlyList<ComposerAttachment> files, string root, CancellationToken ct)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(root);
+            else Directory.CreateDirectory(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new ComposerAttachmentPreparationException(AttachmentSnapshotStatus.Unavailable);
+        }
+
+        var attachments = new List<MessageAttachment>(files.Count);
+        foreach (var attachment in files)
+        {
+            var status = attachment.SnapshotStatus;
+            if (status != AttachmentSnapshotStatus.Available) throw new ComposerAttachmentPreparationException(status);
+            try { attachments.Add(await attachment.PersistAsync(root, ct)); }
+            catch (InvalidDataException)
+            {
+                // A previously readable cache entry may disappear while the
+                // checked copy is being made. Distinguish that from bad bytes.
+                var current = attachment.SnapshotStatus;
+                throw new ComposerAttachmentPreparationException(current == AttachmentSnapshotStatus.Unavailable
+                    ? current : AttachmentSnapshotStatus.Corrupt);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new ComposerAttachmentPreparationException(AttachmentSnapshotStatus.Unavailable);
+            }
+        }
         return attachments;
     }
 
@@ -392,5 +431,7 @@ public sealed partial class MainWindowViewModel
         }
         else _draftInteractionMode = mode;
         OnPropertyChanged(nameof(IsPlanMode));
+        OnPropertyChanged(nameof(PermissionPreviewLabel));
+        OnPropertyChanged(nameof(PermissionDescription));
     }
 }

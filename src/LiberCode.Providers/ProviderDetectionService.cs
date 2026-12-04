@@ -38,6 +38,12 @@ public sealed partial class ProviderSetup
             {
                 launch = CursorSdkLaunch("check");
                 if (launch is null) return Result(ProviderHealth.Missing);
+                try { await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct); }
+                catch (CursorSdkRuntimeException failure)
+                {
+                    return Result(failure.Problem == CursorSdkRuntimeProblem.BelowMinimum
+                        ? ProviderHealth.RuntimeIncompatible : ProviderHealth.Unverified);
+                }
                 var (state, models) = await ReadCursorSdkStatusAsync(CursorSdkKey(OwnedCredentialId(instance), secret), ct);
                 return Result(state, models);
             }
@@ -159,12 +165,17 @@ public sealed partial class ProviderSetup
                 Text(value, "reasoningEffort"), "", Text(value, "description")))
                 .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
         var tiers = ReadCodexServiceTiers(item);
+        // Match the pinned T3 Codex capability projection: a claimed default
+        // is not itself a supported option, including the Astra family override.
+        var defaultEffort = ModelFamily(ProviderDriverKind.Codex, id) == "gpt-6-astra"
+            ? "medium" : Text(item, "defaultReasoningEffort");
+        var defaultTier = Text(item, "defaultServiceTier");
         return Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
         {
             EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
-            DefaultEffort = Text(item, "defaultReasoningEffort"),
+            DefaultEffort = effortOptions.Any(option => option.Id == defaultEffort) ? defaultEffort : "",
             SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
-            DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
+            DefaultServiceTier = tiers.Any(tier => tier.Id == defaultTier) ? defaultTier : null,
             IsLegacy = Text(item, "upgrade").Length > 0,
             SupportsImageInput = ReadCodexImageInput(Field(item, "inputModalities"))
         };
@@ -283,7 +294,7 @@ public sealed partial class ProviderSetup
                 if (Field(result, "configOptions").ValueKind != JsonValueKind.Array) return null;
                 session = result;
             }
-            return WithAcpModelOptions(model, session);
+            return ReadReportedAcpModelOptions(model, session);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or JsonException)
@@ -291,6 +302,9 @@ public sealed partial class ProviderSetup
             return null;
         }
     }
+
+    internal static ModelDescriptor? ReadReportedAcpModelOptions(ModelDescriptor model, JsonElement session) =>
+        Field(session, "configOptions").ValueKind == JsonValueKind.Array ? WithAcpModelOptions(model, session) : null;
 
     private static ModelDescriptor WithAcpModelOptions(ModelDescriptor model, JsonElement session)
     {
@@ -302,11 +316,14 @@ public sealed partial class ProviderSetup
         var tiers = AcpClientDriver.EnumerateConfigChoices(speed).Select(choice =>
             new ModelServiceTier(Text(choice, "value"), Text(choice, "name", "value"), Text(choice, "description")))
             .Where(choice => choice.Id.Length > 0).DistinctBy(choice => choice.Id).ToArray();
+        var currentEffort = Text(reasoning, "currentValue");
+        var currentTier = Text(speed, "currentValue");
         return model with
         {
             EffortLevels = levels.Select(level => level.Id).ToArray(), EffortOptions = levels,
-            DefaultEffort = Text(reasoning, "currentValue"), ServiceTiers = tiers,
-            DefaultServiceTier = Text(speed, "currentValue") is { Length: > 0 } current ? current : null
+            DefaultEffort = levels.Any(level => level.Id == currentEffort) ? currentEffort : "",
+            ServiceTiers = tiers,
+            DefaultServiceTier = tiers.Any(tier => tier.Id == currentTier) ? currentTier : null
         };
     }
 

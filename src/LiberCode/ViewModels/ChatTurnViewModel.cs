@@ -194,16 +194,10 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         get
         {
             var continuation = Record.WorkLog?.IsContinuation == true;
-            var milliseconds = Record.WorkLog?.DurationMilliseconds;
-            if (milliseconds is null && Record.WorkedDurationLabel.EndsWith(" s", StringComparison.Ordinal) &&
-                long.TryParse(Record.WorkedDurationLabel.AsSpan(0, Record.WorkedDurationLabel.Length - 2), out var seconds) &&
-                seconds is >= 0 and <= long.MaxValue / 1000)
-                milliseconds = seconds * 1000;
-            if (milliseconds is { } duration) return TimelineWorkText.Format(continuation ? "继续工作了 {0}" : "工作了 {0}", TimelineWorkText.Duration(duration));
-            // Older local records used this exact placeholder even when no run was measured.
-            if (Record.WorkedDurationLabel != "工作了 18 秒" &&
-                Record.WorkedDurationLabel.StartsWith("工作了 ", StringComparison.Ordinal))
-                return UiText.T(Record.WorkedDurationLabel);
+            // Legacy display labels were not measurement data. Only a
+            // structured, nonnegative duration (including zero) is measured.
+            if (Record.WorkLog?.DurationMilliseconds is long duration && duration >= 0)
+                return TimelineWorkText.Format(continuation ? "继续工作了 {0}" : "工作了 {0}", TimelineWorkText.Duration(duration));
             return UiText.T(continuation ? "继续工作" : "已工作");
         }
     }

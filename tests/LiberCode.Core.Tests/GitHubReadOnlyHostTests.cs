@@ -219,6 +219,106 @@ public sealed class GitHubReadOnlyHostTests
         else Assert.Null(error);
     }
 
+    [Theory]
+    [InlineData("team/project", "main", "team/project", "main", true, 1)]
+    [InlineData("team/project", "main", "team/project", "release", false, 1)]
+    [InlineData("team/project", "main", "renamed/project", "main", false, 1)]
+    [InlineData("team/project", "main", "team/project", null, false, 1)]
+    [InlineData("renamed/project", "main", "team/project", "main", false, 0)]
+    public async Task MergedHeadRequiresTheSameHostedDefaultBranchAfterReadOnlyLookup(
+        string initiallyReturnedRepo, string initialDefault, string latestRepo, string? latestDefault, bool expected, int expectedPrReads)
+    {
+        const string checkout = "synthetic-checkout";
+        const string repository = "github.com/team/project";
+        const string branch = "feature";
+        var commit = new string('a', 40);
+        var metadataReads = 0;
+        var prReads = 0;
+        var service = new GitHubSourceControlService(new ProjectMachine("fake-only", (directory, executable, args, _, _, _) =>
+        {
+            Assert.Equal(checkout, directory);
+            if (executable == "git")
+            {
+                if (args.SequenceEqual(["remote"]))
+                    return Task.FromResult((0, "origin\n", ""));
+                if (args.SequenceEqual(["remote", "get-url", "--", "origin"]) ||
+                    args.SequenceEqual(["remote", "get-url", "--push", "--", "origin"]))
+                    return Task.FromResult((0, $"https://{repository}.git\n", ""));
+                Assert.Equal("config", args[0]);
+                Assert.Equal("--get-regexp", args[1]);
+                return Task.FromResult((1, "", ""));
+            }
+
+            Assert.Equal("gh", executable);
+            if (args[0] == "repo")
+            {
+                Assert.Equal(new[] { "repo", "view", repository, "--json", "nameWithOwner,defaultBranchRef,parent" }, args);
+                var first = ++metadataReads == 1;
+                var repo = first ? initiallyReturnedRepo : latestRepo;
+                var defaultBranch = first ? initialDefault : latestDefault;
+                return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    nameWithOwner = repo,
+                    defaultBranchRef = defaultBranch is null ? null : new { name = defaultBranch }
+                }), ""));
+            }
+
+            Assert.Equal(new[] { "pr", "list", "--repo", repository, "--state", "merged", "--head", branch, "--base",
+                initialDefault, "--limit", "100", "--json", "state,headRefName,headRefOid,baseRefName,headRepository,headRepositoryOwner" }, args);
+            prReads++;
+            return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new { state = "MERGED", headRefName = branch, headRefOid = commit, baseRefName = initialDefault,
+                    headRepository = new { nameWithOwner = "team/project" } }
+            }), ""));
+        }));
+
+        Assert.Equal(expected, await service.HasMergedHeadAsync(checkout, branch, commit, default));
+        Assert.Equal(expectedPrReads, prReads);
+        Assert.Equal(expectedPrReads == 0 ? 1 : 2, metadataReads);
+    }
+
+    [Theory]
+    [InlineData(4, "", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(1, "To get started with GitHub CLI, please run:  gh auth login", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(1, "HTTP 401: Bad credentials", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(1, "GraphQL: Bad credentials (repository)", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(2, "Cancelled by user", "GitHub CLI 请求已取消。")]
+    [InlineData(1, "HTTP 403: API rate limit exceeded", "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。")]
+    [InlineData(1, "GraphQL: Could not resolve to a Repository", "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。")]
+    public async Task CliStatusDoesNotLeakOutputOrInvokeAuthentication(
+        int exitCode, string signal, string expectedMessage)
+    {
+        var calls = new List<string>();
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, environment, _) =>
+        {
+            calls.Add(executable + ":" + args[0]);
+            if (executable == "git")
+                return args[0] == "remote"
+                    ? Task.FromResult((0, "origin git@github.com:fixture/review.git (fetch)\n" +
+                        "origin git@github.com:fixture/writes-only.git (push)", ""))
+                    : Task.FromResult((1, "", ""));
+
+            Assert.Equal("gh", executable);
+            Assert.Contains(args[0], new[] { "pr", "issue" });
+            Assert.Equal("list", args[1]);
+            Assert.Equal("1", environment!["GH_PROMPT_DISABLED"]);
+            Assert.Equal(new[] { "--repo", "github.com/fixture/review" }, args.TakeLast(2));
+            return Task.FromResult((exitCode, "fixture-sensitive-stdout",
+                signal + "\r\nrequest details: https://user:fixture-secret@github.com/fixture/review"));
+        }));
+
+        var (pullRequests, prError) = await service.GetOpenPullRequestsAsync("fixture");
+        var (issues, issueError) = await service.GetOpenIssuesAsync("fixture");
+        Assert.Empty(pullRequests);
+        Assert.Empty(issues);
+        Assert.Equal(expectedMessage, prError);
+        Assert.Equal(expectedMessage, issueError);
+        Assert.DoesNotContain("fixture-secret", prError);
+        Assert.DoesNotContain("fixture-sensitive-stdout", issueError);
+        Assert.Equal(new[] { "git:remote", "git:config", "gh:pr", "git:remote", "git:config", "gh:issue" }, calls);
+    }
+
     [Fact]
     public async Task EquivalentPublicFetchUrlsDoNotManufactureAmbiguity()
     {

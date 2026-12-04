@@ -51,6 +51,8 @@ public sealed class ManagedWorktreeOwnershipTests : IDisposable
             return ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, environment);
         });
         var manager = new ManagedProjectWorktrees(storage, audit);
+        var readiness = await Assert.ThrowsAsync<IOException>(() => manager.IsPresentAsync(created, default));
+        Assert.Contains("no longer matches the live repository and branch", readiness.Message);
         var rejected = await Assert.ThrowsAsync<IOException>(() => manager.RemoveAsync(created, new(),
             allowCustomCommand: true, CancellationToken.None, automatic));
         Assert.Contains("no longer matches the live repository and branch", rejected.Message);
@@ -60,6 +62,54 @@ public sealed class ManagedWorktreeOwnershipTests : IDisposable
         Assert.Equal("original commit", (await File.ReadAllTextAsync(Path.Combine(checkout.Path, "tracked.txt"))).Trim());
         Assert.True(File.Exists(Path.Combine(original, "tracked.txt")));
         Assert.Equal(head, await Git(checkout.Path, "rev-parse", "HEAD"));
+    }
+
+    [Fact]
+    public async Task ReadOnlyPresenceDoesNotAcceptAReplacementAfterGitRenamesAWorktree()
+    {
+        var source = _temp.CreateSubdirectory("source").FullName;
+        await Git(source, "init", "-b", "main");
+        await Git(source, "config", "user.name", "Fixture");
+        await Git(source, "config", "user.email", "fixture@example.invalid");
+        await Git(source, "config", "commit.gpgsign", "false");
+        await Git(source, "config", "core.hooksPath", Path.Combine(source, ".no-hooks"));
+        await File.WriteAllTextAsync(Path.Combine(source, "tracked.txt"), "content from the common commit");
+        await Git(source, "add", "--", "tracked.txt");
+        await Git(source, "commit", "-m", "base");
+
+        var storage = _temp.CreateSubdirectory("worktrees").FullName;
+        var record = await new ManagedProjectWorktrees(storage).CreateAsync(source, new(), null, "fixture-move", "main", default);
+        var checkout = Assert.Single(record.Checkouts);
+        var reads = new List<string>();
+        var audit = new ProjectMachine(command: (directory, executable, arguments, input, environment, token) =>
+        {
+            Assert.Equal("git", executable);
+            Assert.True(arguments[0] == "rev-parse" || arguments.Take(2).SequenceEqual(["worktree", "list"]),
+                "Presence validation may only read Git ownership and registration.");
+            reads.Add(arguments[0]);
+            return ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, environment);
+        });
+        var manager = new ManagedProjectWorktrees(storage, audit);
+        Assert.True(await manager.IsPresentAsync(record, default));
+
+        var renamed = Path.Combine(storage, "renamed-fixture");
+        await Git(source, "worktree", "move", "--", checkout.Path, renamed);
+        Assert.False(await manager.IsPresentAsync(record, default));
+
+        await Git(_temp.FullName, "clone", "--no-hardlinks", "--branch", record.Branch, "--", source, checkout.Path);
+        Assert.Equal(await Git(renamed, "rev-parse", "HEAD"), await Git(checkout.Path, "rev-parse", "HEAD"));
+        Assert.Equal(record.Branch, await Git(checkout.Path, "branch", "--show-current"));
+        var registration = await Git(source, "worktree", "list", "--porcelain");
+        var error = await Assert.ThrowsAsync<IOException>(() => manager.IsPresentAsync(record, default));
+        Assert.Contains("Git does not own the expected checkout", error.Message);
+        Assert.Contains("worktree", reads);
+        Assert.Contains("rev-parse", reads);
+        var restore = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RestoreAsync(record with { UsesCustomLayout = true }, new(), default));
+        Assert.Equal(error.Message, restore.Message);
+        Assert.Equal(registration, await Git(source, "worktree", "list", "--porcelain"));
+        Assert.Equal("content from the common commit", await File.ReadAllTextAsync(Path.Combine(checkout.Path, "tracked.txt")));
+        Assert.Equal("content from the common commit", await File.ReadAllTextAsync(Path.Combine(renamed, "tracked.txt")));
     }
 
     private static async Task<string> Git(string directory, params string[] args)

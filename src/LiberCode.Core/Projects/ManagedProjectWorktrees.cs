@@ -37,11 +37,14 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                 projectRepository = _machine.Parent(projectRepository!)!;
         var folders = (await ProjectWorkspace.ListFoldersAsync(_machine, project, configuration, file, token))
             .Where(folder => folder.Exists && folder.Source != "workspace").ToArray();
-        var repositories = folders.Where(folder => folder.IsRepository &&
-                !_machine.PathComparer.Equals(folder.Path, projectRepository) &&
-                (selectedRepositories?.Contains(folder.Path) ??
-                    !configuration.WorktreeExcludedRepositories.Contains(folder.Path, _machine.PathComparer)))
+        var eligible = folders.Where(folder => folder.IsRepository && !_machine.PathComparer.Equals(folder.Path, projectRepository))
             .Select(folder => folder.Path).Distinct(_machine.PathComparer).ToArray();
+        if (selectedRepositories is not null &&
+            WorktreeRepositorySelection.HasMissingRepository(selectedRepositories, eligible, _machine.PathComparer))
+            throw new IOException("A selected repository is no longer available. Review the repository selection.");
+        var selected = selectedRepositories?.ToHashSet(_machine.PathComparer);
+        var repositories = eligible.Where(path => selected?.Contains(path) ??
+            !configuration.WorktreeExcludedRepositories.Contains(path, _machine.PathComparer)).ToArray();
         if (projectRepository is null && repositories.Length == 0 && file?.WorktreeLayout is null)
             throw new IOException("The project has no Git repository for a worktree.");
         if (repositories.Length > DefaultRepositoryLimit && file?.WorktreeLayout is null && selectedRepositories is null)
@@ -49,6 +52,8 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
         var root = _machine.Resolve($"workspace-{Guid.NewGuid():N}", _storage);
         var checkoutSources = projectRepository is null ? repositories : [projectRepository, ..repositories];
+        if (selected is not null && checkoutSources.Length > 0)
+            await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(checkoutSources, _machine, _workspace, token);
         var sharedFolders = checkoutSources.Concat(folders.Where(folder => !folder.IsRepository).Select(folder => folder.Path));
         var anchor = project;
         foreach (var folder in sharedFolders)
@@ -161,16 +166,27 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         return allUnchanged || allIntegrated && someCommitChanged;
     }
 
+    /// <summary>Verifies live Git ownership before reusing a workspace. An occupied but
+    /// unverified path is not a missing workspace and must not trigger restoration.</summary>
     public async Task<bool> IsPresentAsync(ManagedProjectWorktree record, CancellationToken token)
     {
         await ValidateAsync(record, token);
-        if (!await _machine.DirectoryExistsAsync(record.ProjectPath, token)) return false;
+        var projectEntry = await _machine.EntryAsync(record.ProjectPath, token);
+        if (projectEntry.Exists && !projectEntry.IsDirectory)
+            throw new IOException($"The project folder path is occupied: {record.ProjectPath}");
+        var present = projectEntry.IsDirectory;
         foreach (var checkout in record.Checkouts)
         {
             await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
-            if (!await _machine.DirectoryExistsAsync(checkout.Path, token)) return false;
+            var entry = await _machine.EntryAsync(checkout.Path, token);
+            if (entry.IsDirectory)
+                await VerifyRegisteredCheckoutAsync(record, checkout, token);
+            else if (entry.Exists)
+                throw new IOException($"The checkout path is occupied: {checkout.Path}");
+            else
+                present = false;
         }
-        return true;
+        return present;
     }
 
     public async Task<bool> IsOnDiskAsync(ManagedProjectWorktree record, CancellationToken token)
@@ -357,6 +373,11 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
     private async Task VerifyCheckoutAsync(ManagedProjectWorktree record, ManagedCheckout checkout, CancellationToken token)
     {
         await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
+        await VerifyRegisteredCheckoutAsync(record, checkout, token);
+    }
+
+    private async Task VerifyRegisteredCheckoutAsync(ManagedProjectWorktree record, ManagedCheckout checkout, CancellationToken token)
+    {
         var entries = await _workspace.ListWorktreesAsync(checkout.Source, token);
         if (!entries.Any(entry => _machine.SamePath(entry.Path, checkout.Path) && entry.Branch == record.Branch))
             throw new IOException($"Git does not own the expected checkout at {checkout.Path}.");

@@ -67,7 +67,7 @@ internal static class TimelineWorkText
 
     internal static string Duration(long milliseconds)
     {
-        if (milliseconds < 1000) return Format("{0} 毫秒", Math.Max(1, milliseconds));
+        if (milliseconds < 1000) return Format("{0} 毫秒", milliseconds);
         if (milliseconds < 10000) return Format("{0} 秒", Math.Round(milliseconds / 1000d, 1, MidpointRounding.AwayFromZero));
         var seconds = (long)Math.Round(milliseconds / 1000d, MidpointRounding.AwayFromZero);
         return seconds switch

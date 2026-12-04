@@ -112,7 +112,7 @@
                 </Grid>
             </Button>
             <ItemsControl Margin="10,0" ItemsSource="{Binding CurrentProjectActions}">
-                <ItemsControl.ItemTemplate><DataTemplate x:DataType="projects:ProjectAction">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScopedProjectAction">
                     <Button Classes="ghost row" ToolTip.Tip="{Binding Command}"
                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RunCurrentProjectActionCommand}"
                             CommandParameter="{Binding}">

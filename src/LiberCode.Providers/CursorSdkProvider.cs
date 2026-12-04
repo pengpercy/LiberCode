@@ -21,6 +21,19 @@ internal sealed record CursorSdkImage(string Data, string MimeType);
 [JsonSerializable(typeof(CursorSdkTurnInput))]
 internal partial class CursorSdkJson : JsonSerializerContext;
 
+public enum CursorSdkRuntimeProblem { Missing, BelowMinimum, Unverified }
+
+public sealed class CursorSdkRuntimeException(CursorSdkRuntimeProblem problem) : InvalidOperationException(
+    problem switch
+    {
+        CursorSdkRuntimeProblem.Missing => "Node.js is not available. Cursor SDK requires Node.js 22.13 or later.",
+        CursorSdkRuntimeProblem.BelowMinimum => "The installed Node.js is too old. Cursor SDK requires Node.js 22.13 or later.",
+        _ => "Could not verify the Node.js version. Cursor SDK requires Node.js 22.13 or later."
+    })
+{
+    public CursorSdkRuntimeProblem Problem { get; } = problem;
+}
+
 public sealed partial class ProviderSetup
 {
     public const string CursorSdkVersion = "1.5.2";
@@ -71,7 +84,10 @@ public sealed partial class ProviderSetup
         return file.ReadByte() < 0 ? bytes : null;
     }
 
-    public async Task InstallCursorSdkAsync(CancellationToken cancellationToken)
+    public Task InstallCursorSdkAsync(CancellationToken cancellationToken) =>
+        InstallCursorSdkAsync(FindCommand("node"), cancellationToken);
+
+    internal async Task InstallCursorSdkAsync(string? node, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(4));
@@ -79,12 +95,10 @@ public sealed partial class ProviderSetup
         await CursorSdkInstallGate.WaitAsync(ct);
         try
         {
-            if (HasCursorSdk) return;
+            if (node is null) throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Missing);
             var environment = new Dictionary<string, string> { ["PATH"] = SearchPath };
-            var node = FindCommand("node") ?? throw new InvalidOperationException("Node.js 22.13 or newer is required.");
-            var version = await RunAsync(new(node, [], environment), ["--version"], ct);
-            if (!Version.TryParse(version.Output.Trim().TrimStart('v'), out var parsed) || parsed < new Version(22, 13))
-                throw new InvalidOperationException("Node.js 22.13 or newer is required.");
+            await VerifyCursorSdkRuntimeAsync(new(node, [], environment), ct);
+            if (HasPinnedCursorSdkFiles()) return;
             Directory.CreateDirectory(CursorSdkRoot);
             // A stale marker must not make a partially repaired package launchable.
             File.Delete(CursorSdkReceipt);
@@ -109,12 +123,57 @@ public sealed partial class ProviderSetup
         finally { CursorSdkInstallGate.Release(); }
     }
 
+    private static async Task VerifyCursorSdkRuntimeAsync(ProviderLaunch node, CancellationToken ct)
+    {
+        using var probe = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        probe.CancelAfter(TimeSpan.FromSeconds(5));
+        var token = probe.Token;
+        try
+        {
+            using var process = Process.Start(StartInfo(node, ["--version"])) ??
+                throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Unverified);
+            using var stop = token.Register(() => ProviderProcess.Stop(process));
+            // Node emits one short SemVer line. Do not capture arbitrary
+            // output or include executable-provided text in diagnostics.
+            var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
+            try
+            {
+                var output = new char[65];
+                var read = await process.StandardOutput.ReadBlockAsync(output.AsMemory(), token);
+                if (read == output.Length) throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Unverified);
+                await Task.WhenAll(process.WaitForExitAsync(token), stderr);
+                if (process.ExitCode != 0) throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Unverified);
+                var text = new string(output, 0, read).Trim();
+                if (text.StartsWith('v')) text = text[1..];
+                if (!Version.TryParse(text, out var version) || version.Build < 0 || version.Revision >= 0)
+                    throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Unverified);
+                if (version < new Version(22, 13, 0))
+                    throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.BelowMinimum);
+            }
+            finally
+            {
+                ProviderProcess.Stop(process);
+                try { await stderr; }
+                catch (Exception error) when (error is IOException or OperationCanceledException) { }
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Unverified);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            throw new CursorSdkRuntimeException(CursorSdkRuntimeProblem.Unverified);
+        }
+    }
+
     public async Task<bool> LoginCursorSdkAsync(string instanceId, string displayName, Action<Uri> onAuthorization, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         var launch = CursorSdkLaunch("login") ?? throw new InvalidOperationException("Cursor SDK is not installed.");
+        await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct);
         using var rpc = new RpcProcess(launch, [], ct);
         await rpc.SendAsync(JsonSerializer.Serialize(new CursorSdkLoginRequest(displayName), CursorSdkJson.Default.CursorSdkLoginRequest), ct);
         while (await rpc.ReadLineAsync(ct) is { } line)

@@ -21,10 +21,21 @@ public enum ProjectionIncrementDisposition
     Gap,
     WrongStream,
     InvalidIncrement,
-    WrongProtocolVersion
+    WrongProtocolVersion,
+    LimitExceeded
 }
 
 public sealed record ProjectionIncrementResult(ProjectionIncrementDisposition Disposition, ReadOnlyProjection Projection);
+
+public enum ProjectionReplayDisposition { Complete, SnapshotRequired, InvalidBatch, LimitExceeded }
+
+/// <summary>Offline replay result. A failed batch never returns a partially replayed projection.</summary>
+/// <remarks>FailedIndex is the zero-based position of the first rejected increment, when applicable.</remarks>
+public sealed record ProjectionReplayResult(ProjectionReplayDisposition Disposition, ReadOnlyProjection? Projection,
+    int? FailedIndex = null, ProjectionIncrementDisposition? IncrementDisposition = null);
+
+public enum ProjectionSnapshotDisposition { Replaced, InvalidSnapshot, LimitExceeded }
+public sealed record ProjectionSnapshotResult(ProjectionSnapshotDisposition Disposition, ReadOnlyProjection Projection);
 
 /// <summary>An immutable display snapshot and a dense replay cursor for one already selected stream.</summary>
 /// <remarks>
@@ -34,7 +45,17 @@ public sealed record ProjectionIncrementResult(ProjectionIncrementDisposition Di
 /// </remarks>
 public sealed class ReadOnlyProjection
 {
+    public const int MaximumReplayBatch = 1_024;
+    public const int MaximumRows = 4_096;
+    public const int MaximumIdentifierCharacters = 256;
+    public const int MaximumRowTextCharacters = 64 * 1_024;
+    public const int MaximumSnapshotCharacters = 2 * 1_024 * 1_024;
+
     private readonly ReadOnlyProjectionIncrement? _lastApplied;
+    private readonly int _snapshotCharacters;
+
+    private sealed class SnapshotLimitException(string parameter)
+        : ArgumentException("The offline projection exceeds its resource limits.", parameter);
 
     public string Stream { get; }
     public long Sequence { get; }
@@ -42,8 +63,9 @@ public sealed class ReadOnlyProjection
     public ImmutableDictionary<string, string> Rows { get; }
 
     private ReadOnlyProjection(string stream, long sequence, ImmutableDictionary<string, string> rows,
-        ReadOnlyProjectionIncrement? lastApplied, int? protocolVersion)
+        ReadOnlyProjectionIncrement? lastApplied, int? protocolVersion, int snapshotCharacters)
     {
+        _snapshotCharacters = snapshotCharacters;
         Stream = stream;
         Sequence = sequence;
         ProtocolVersion = protocolVersion;
@@ -60,17 +82,45 @@ public sealed class ReadOnlyProjection
     private static ReadOnlyProjection FromSnapshotCore(string stream, long sequence, IEnumerable<ReadOnlyProjectionRow> rows,
         int? protocolVersion)
     {
+        if (stream is { Length: > MaximumIdentifierCharacters }) throw new SnapshotLimitException(nameof(stream));
         ArgumentException.ThrowIfNullOrWhiteSpace(stream);
         ArgumentOutOfRangeException.ThrowIfNegative(sequence);
         ArgumentNullException.ThrowIfNull(rows);
+        if (rows.TryGetNonEnumeratedCount(out var count) && count > MaximumRows)
+            throw new SnapshotLimitException(nameof(rows));
+
         var snapshot = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        var characters = 0;
         foreach (var row in rows)
         {
+            if (snapshot.Count == MaximumRows || row?.Key is { Length: > MaximumIdentifierCharacters } ||
+                row?.Text is { Length: > MaximumRowTextCharacters })
+                throw new SnapshotLimitException(nameof(rows));
             if (row is null || string.IsNullOrWhiteSpace(row.Key) || row.Text is null || snapshot.ContainsKey(row.Key))
                 throw new ArgumentException("Each snapshot row must have a unique non-empty key and display text.", nameof(rows));
+            characters += row.Key.Length + row.Text.Length;
+            if (characters > MaximumSnapshotCharacters) throw new SnapshotLimitException(nameof(rows));
             snapshot.Add(row.Key, row.Text);
         }
-        return new(stream, sequence, snapshot.ToImmutable(), lastApplied: null, protocolVersion: protocolVersion);
+        return new(stream, sequence, snapshot.ToImmutable(), null, protocolVersion, characters);
+    }
+
+    /// <summary>
+    /// Validates a replacement in the same stream epoch and protocol. Failure
+    /// retains this exact verified projection, including its watermark and receipt.
+    /// Limits count UTF-16 code units in the already decoded display model, not wire bytes.
+    /// </summary>
+    public ProjectionSnapshotResult ReplaceSnapshot(string stream, long sequence, IEnumerable<ReadOnlyProjectionRow> rows,
+        int? protocolVersion = null)
+    {
+        if (!string.Equals(Stream, stream, StringComparison.Ordinal) || ProtocolVersion != protocolVersion || sequence < Sequence)
+            return new(ProjectionSnapshotDisposition.InvalidSnapshot, this);
+        try
+        {
+            return new(ProjectionSnapshotDisposition.Replaced, FromSnapshotCore(Stream, sequence, rows, ProtocolVersion));
+        }
+        catch (SnapshotLimitException) { return new(ProjectionSnapshotDisposition.LimitExceeded, this); }
+        catch (ArgumentException) { return new(ProjectionSnapshotDisposition.InvalidSnapshot, this); }
     }
 
     /// <summary>
@@ -109,11 +159,11 @@ public sealed class ReadOnlyProjection
         // request. Never reapply the last increment to force the rows to match.
         if (!string.Equals(replay.Stream, snapshot.Stream, StringComparison.Ordinal) ||
             replay.ProtocolVersion != expectedVersion || replay.Sequence <= 0 || replay.Sequence != snapshot.Sequence ||
-            string.IsNullOrWhiteSpace(replay.Key) ||
+            replay.Key is { Length: > MaximumIdentifierCharacters } || string.IsNullOrWhiteSpace(replay.Key) ||
             !string.Equals(snapshot.Rows.GetValueOrDefault(replay.Key), replay.Text, StringComparison.Ordinal))
             throw new ArgumentException("The checkpoint's replay receipt does not match its display state.", nameof(checkpoint));
 
-        return new(snapshot.Stream, snapshot.Sequence, snapshot.Rows, replay, expectedVersion);
+        return new(snapshot.Stream, snapshot.Sequence, snapshot.Rows, replay, expectedVersion, snapshot._snapshotCharacters);
     }
 
     /// <summary>
@@ -128,6 +178,8 @@ public sealed class ReadOnlyProjection
             return Reject(ProjectionIncrementDisposition.WrongStream);
         if (ProtocolVersion != increment.ProtocolVersion)
             return Reject(ProjectionIncrementDisposition.WrongProtocolVersion);
+        if (increment.Key is { Length: > MaximumIdentifierCharacters } || increment.Text is { Length: > MaximumRowTextCharacters })
+            return Reject(ProjectionIncrementDisposition.LimitExceeded);
         if (increment.Sequence <= 0 || string.IsNullOrWhiteSpace(increment.Key))
             return Reject(ProjectionIncrementDisposition.InvalidIncrement);
         // Only the latest applied increment is kept, so older deliveries and
@@ -139,8 +191,50 @@ public sealed class ReadOnlyProjection
         if (increment.Sequence - Sequence != 1)
             return Reject(ProjectionIncrementDisposition.Gap);
 
+        var hasRow = Rows.TryGetValue(increment.Key, out var oldText);
+        var characters = _snapshotCharacters - (hasRow ? increment.Key.Length + oldText!.Length : 0);
+        if (increment.Text is { } text)
+        {
+            characters += increment.Key.Length + text.Length;
+            if ((!hasRow && Rows.Count >= MaximumRows) || characters > MaximumSnapshotCharacters)
+                return Reject(ProjectionIncrementDisposition.LimitExceeded);
+        }
         var rows = increment.Text is null ? Rows.Remove(increment.Key) : Rows.SetItem(increment.Key, increment.Text);
-        return new(ProjectionIncrementDisposition.Applied, new(Stream, increment.Sequence, rows, increment, ProtocolVersion));
+        return new(ProjectionIncrementDisposition.Applied, new(Stream, increment.Sequence, rows, increment, ProtocolVersion, characters));
+    }
+
+    /// <summary>
+    /// Reduces one ordered offline batch atomically. A sequence gap requires a
+    /// fresh snapshot; neither the gap nor an accepted prefix advances the caller's checkpoint.
+    /// </summary>
+    public ProjectionReplayResult ReplayBatch(IReadOnlyList<ReadOnlyProjectionIncrement> increments)
+    {
+        ArgumentNullException.ThrowIfNull(increments);
+        if (increments.Count > MaximumReplayBatch) return new(ProjectionReplayDisposition.LimitExceeded, null);
+
+        var candidate = this;
+        for (var i = 0; i < increments.Count; i++)
+        {
+            // Do not infer duplicates from stale deliveries; only the existing
+            // single-step receipt can recognize an exact repeat.
+            if (increments[i] is not { } increment)
+                return new(ProjectionReplayDisposition.InvalidBatch, null, i, ProjectionIncrementDisposition.InvalidIncrement);
+            var result = candidate.Apply(increment);
+            switch (result.Disposition)
+            {
+                case ProjectionIncrementDisposition.Applied:
+                case ProjectionIncrementDisposition.Duplicate:
+                    candidate = result.Projection;
+                    break;
+                case ProjectionIncrementDisposition.Gap:
+                    return new(ProjectionReplayDisposition.SnapshotRequired, null, i, result.Disposition);
+                case ProjectionIncrementDisposition.LimitExceeded:
+                    return new(ProjectionReplayDisposition.LimitExceeded, null, i, result.Disposition);
+                default:
+                    return new(ProjectionReplayDisposition.InvalidBatch, null, i, result.Disposition);
+            }
+        }
+        return new(ProjectionReplayDisposition.Complete, candidate);
     }
 
     private static int RequireSelectedVersion(ReadOnlySyncVersionResult protocol) =>

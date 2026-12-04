@@ -214,6 +214,36 @@ public sealed class GitDiffDisplayTests : IDisposable
     }
 
     [Fact]
+    public async Task RealGitByteIdenticalRenameWithExecutableBitChangeKeepsBothFactsInOneMetadataRow()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await SetupMetadataFixture();
+        const string previous = "tool before";
+        const string current = "tool after";
+        var oldPath = Path.Combine(_checkout.FullName, previous);
+        var newPath = Path.Combine(_checkout.FullName, current);
+        await Git("config", "core.filemode", "true");
+        await File.WriteAllTextAsync(oldPath, "unchanged bytes\n");
+        File.SetUnixFileMode(oldPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await Git("add", "--", previous);
+        await Git("commit", "-m", "add tool");
+        await Git("mv", "--", previous, current);
+        File.SetUnixFileMode(newPath, File.GetUnixFileMode(newPath) | UnixFileMode.UserExecute);
+
+        var workspace = new GitWorkspaceService();
+        var raw = await workspace.GetUnifiedDiffAsync(_checkout.FullName);
+        Assert.Contains("old mode 100644", raw);
+        Assert.Contains("new mode 100755", raw);
+        Assert.Contains("similarity index 100%", raw);
+        Assert.DoesNotContain("@@ ", raw);
+        var row = Assert.Single(UnifiedDiffParser.Parse(raw, maxLines: 1));
+        Assert.Equal(new ParsedDiffLine("", "", current, ParsedDiffLineKind.Rename, previous,
+            PreviousMode: "100644", CurrentMode: "100755"), row);
+        var summary = await workspace.GetDiffSummaryAsync(_checkout.FullName);
+        Assert.Equal((0, 0), (summary.AddedLines, summary.RemovedLines));
+    }
+
+    [Fact]
     public void MetadataOnlyPathKeepsGitEscapingWithoutInterpretingControlCharacters()
     {
         const string patch = """

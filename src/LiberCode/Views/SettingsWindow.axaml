@@ -91,7 +91,8 @@
             </StackPanel>
             <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           IsVisible="{Binding HasMatches}">
-                <ContentControl x:Name="SettingsDetail" Focusable="True" IsTabStop="False" Content="{Binding SelectedPage}" HorizontalContentAlignment="Stretch">
+                <ContentControl x:Name="SettingsDetail" Focusable="True" IsTabStop="False" Content="{Binding SelectedPage}" HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="{Binding SelectedPage.Heading}">
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="vm:SettingsPage">
                             <StackPanel Margin="22,19,22,24" MaxWidth="830">
@@ -418,9 +419,7 @@
                                 </Border>
                                 <Button Classes="soft" HorizontalAlignment="Right" Margin="0,8,0,0"
                                         IsVisible="{Binding IsModified}"
-                                        Content="{local:UiString '恢复设备默认设置'}"
-                                        Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RequestResetCommand}"
-                                        CommandParameter="{Binding}" />
+                                        Content="{local:UiString '恢复设备默认设置'}" Click="RequestResetFromButton" />
                             </StackPanel>
                         </DataTemplate>
                     </ContentControl.ContentTemplate>
@@ -725,7 +724,8 @@
 
         <Grid x:Name="ResetOverlay" Grid.ColumnSpan="2" Grid.RowSpan="2" Background="{DynamicResource ScrimBrush}" IsVisible="{Binding IsResetConfirmOpen}"
               PointerPressed="DismissOverlay">
-            <Border Classes="settingsSheet" KeyboardNavigation.TabNavigation="Cycle" Width="420" VerticalAlignment="Center" Padding="22,20">
+            <Border Classes="settingsSheet" KeyboardNavigation.TabNavigation="Cycle" Width="420" VerticalAlignment="Center" Padding="22,20"
+                    AutomationProperties.Name="{Binding ResetConfirmTitle}">
                 <StackPanel>
                     <TextBlock Text="{Binding ResetConfirmTitle}" FontSize="18" FontWeight="SemiBold"
                                Margin="0,0,0,8" />
@@ -735,9 +735,9 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
                                 Margin="0,18,0,0">
                         <Button x:Name="ResetCancelButton" Classes="dialogSecondary" Width="80" Height="33" Content="{local:UiString '取消'}"
-                                Command="{Binding CancelResetCommand}" />
+                                Command="{Binding CancelResetCommand}" AutomationProperties.HelpText="{Binding ResetConfirmHint}" />
                         <Button Classes="destructive" Width="88" Height="33" Content="{local:UiString '恢复'}"
-                                Command="{Binding ConfirmResetCommand}" />
+                                Command="{Binding ConfirmResetCommand}" AutomationProperties.HelpText="{Binding ResetConfirmHint}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

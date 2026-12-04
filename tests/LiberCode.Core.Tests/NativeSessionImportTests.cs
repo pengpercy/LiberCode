@@ -146,6 +146,16 @@ public sealed class NativeSessionImportTests
             candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
             Assert.Equal("newer-copy.jsonl", candidate.File);
             Assert.Equal("The current prompt", Assert.Single((await setup.ReadNativeSessionAsync(candidate, CancellationToken.None)).Messages).Content);
+            Assert.Equal(new DateTimeOffset(2026, 8, 24, 10, 5, 0, TimeSpan.Zero), candidate.UpdatedAt);
+
+            // A fresh copy of much older content wins as a physical copy,
+            // but it still exposes the transcript's actual activity instant.
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "fresh-copy-older-content.jsonl"),
+                [header, Event("Older despite fresh mtime", "2026-08-23T11:00:00Z")]);
+            File.SetLastWriteTimeUtc(Path.Combine(logs.FullName, "fresh-copy-older-content.jsonl"), Written.AddDays(2).UtcDateTime);
+            candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal("fresh-copy-older-content.jsonl", candidate.File);
+            Assert.Equal(new DateTimeOffset(2026, 8, 23, 11, 0, 0, TimeSpan.Zero), candidate.UpdatedAt);
         }
         finally
         {
@@ -317,12 +327,12 @@ public sealed class NativeSessionImportTests
                 var history = await setup.ReadNativeSessionAsync(candidate, CancellationToken.None);
                 var message = Assert.Single(history.Messages);
                 Assert.Equal(candidate.UpdatedAt, message.CreatedAt);
-                Assert.Equal(TimeSpan.Zero, candidate.UpdatedAt.Offset);
-                Assert.Equal(TimeSpan.Zero, message.CreatedAt.Offset);
+                Assert.Equal(TimeSpan.Zero, candidate.UpdatedAt!.Value.Offset);
+                Assert.Equal(TimeSpan.Zero, message.CreatedAt!.Value.Offset);
                 Assert.Equal(candidate.Id, message.Content);
                 // ImportProjectHistory also accepts producers that preserve
                 // their input offset. Its SQL sort key must still be canonical.
-                var sourceTime = candidate.Id == "a-tied" ? candidate.UpdatedAt.ToOffset(TimeSpan.FromHours(2)) : candidate.UpdatedAt;
+                var sourceTime = candidate.Id == "a-tied" ? candidate.UpdatedAt!.Value.ToOffset(TimeSpan.FromHours(2)) : candidate.UpdatedAt;
                 imported.Add(candidate.Id, new ThreadRecord(candidate.Id, "fixture", "Fixture", "F",
                     candidate.Title, "Fixture", ThreadStatus.Completed, "", supportedModel, RuntimeMode.Auto,
                     InteractionMode.Default, false, false, [provider.Driver],
@@ -357,6 +367,79 @@ public sealed class NativeSessionImportTests
             Assert.Equal(sortKeys["a-tied"], sortKeys["z-tied"]);
             Assert.Equal("2026-08-24T10:03:00.0000000+00:00", sortKeys["newest"]);
             Assert.Equal("2026-08-24T09:59:00.0000000+00:00", sortKeys["oldest"]);
+        }
+        finally { home.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task NewFileMtimeAndPartialTimestampsDoNotMakeUndatedImportsRecentlyActive()
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-unknown-activity-");
+        try
+        {
+            var project = home.CreateSubdirectory("repo").FullName;
+            var logs = home.CreateSubdirectory("sessions");
+            var provider = new ProviderInstanceInfo("fixture", ProviderDriverKind.Codex, "Fixture", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            string Header(string id) => JsonSerializer.Serialize(new { type = "session_meta", payload = new { id, cwd = project } });
+            var unknownPath = Path.Combine(logs.FullName, "older-history-recently-copied.jsonl");
+            await File.WriteAllLinesAsync(unknownPath, [Header("undated"), Event("unknown first", "12:30"),
+                Event("unknown second", "2020-08-24"), Event("unknown third", "2020-08-24T12:30:00"),
+                Event("unknown fourth", "bad timestamp")]);
+            File.SetLastWriteTimeUtc(unknownPath, DateTime.UtcNow);
+            var knownPath = Path.Combine(logs.FullName, "known.jsonl");
+            await File.WriteAllLinesAsync(knownPath,
+                [Header("known"), Event("known source excerpt", "2020-08-24T12:00:00.123+02:00"), Assistant("undated answer")]);
+            File.SetLastWriteTimeUtc(knownPath, DateTime.UtcNow);
+            var setup = new ProviderSetup(home.FullName);
+            var choices = await setup.ScanNativeSessionsAsync(provider, CancellationToken.None);
+            Assert.Equal(new[] { "known", "undated" }, choices.Select(item => item.Id).ToArray());
+
+            var confirmed = await setup.ReadNativeSessionAsync(choices[0], CancellationToken.None);
+            var unknown = await setup.ReadNativeSessionAsync(choices[1], CancellationToken.None);
+            var explicitActivity = new DateTimeOffset(2020, 8, 24, 10, 0, 0, TimeSpan.Zero).AddMilliseconds(123);
+            Assert.Equal(explicitActivity, confirmed.Candidate.UpdatedAt);
+            Assert.Null(confirmed.Messages[^1].CreatedAt); // no inheritance from another message or the file
+            Assert.Null(unknown.Candidate.UpdatedAt);
+            Assert.NotNull(unknown.Candidate.SourceModifiedAt);
+            Assert.All(unknown.Messages, message => Assert.Null(message.CreatedAt));
+
+            string database = Path.Combine(home.FullName, "workspace.db");
+            var selection = new ModelSelection(provider.InstanceId, provider.Driver, "fixture-model", "");
+            ThreadRecord ToImported(NativeSessionHistory history) => new(history.Candidate.Id,
+                "fixture", "Fixture", "F", "fixture " + history.Candidate.Title, "Fixture",
+                ThreadStatus.Completed, "", selection, RuntimeMode.Auto, InteractionMode.Default,
+                false, false, [selection.Driver], [new("turn", history.Messages[0].Content, "", "Codex", "", "", "", [], [])])
+            {
+                LastActivityAt = history.Candidate.UpdatedAt,
+                ImportedConversation = new(provider.InstanceId, history.Candidate.Id, project, "", home.FullName, "turn")
+            };
+
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                Assert.Equal(2, store.ImportProjectHistory("fixture", project, new(), [ToImported(confirmed), ToImported(unknown)]));
+                Assert.Equal(new[] { "known", "undated" }, store.ListThreads().Select(thread => thread.ThreadId).ToArray());
+                Assert.Null(store.GetThread("undated")!.LastActivityAt);
+                store.RenameThread("undated", "fixture renamed");
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            Assert.Equal(new[] { "known", "undated" }, reopened.ListThreads().Select(thread => thread.ThreadId).ToArray());
+            Assert.Null(reopened.GetThread("undated")!.LastActivityAt);
+            Assert.Null(Assert.Single(reopened.SearchThreads("renamed")).LastActivityAt);
+            Assert.Equal(explicitActivity, reopened.GetThread("known")!.LastActivityAt);
+            using (var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString()))
+            {
+                raw.Open();
+                using var query = raw.CreateCommand();
+                query.CommandText = "SELECT updated_at FROM threads WHERE thread_id = 'undated';";
+                Assert.Equal("", Assert.IsType<string>(query.ExecuteScalar()));
+            }
+
+            var started = DateTimeOffset.UtcNow;
+            reopened.AppendTurn("undated", "ordinary new local activity", "local reply", selection);
+            Assert.True(reopened.GetThread("undated")!.LastActivityAt is { } newActivity && newActivity >= started);
+            Assert.Equal("undated", reopened.ListThreads()[0].ThreadId);
         }
         finally { home.Delete(recursive: true); }
     }

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
+using LiberCode.Core.Composer;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -19,6 +20,7 @@ public partial class Composer
         fence.Name = "InsertCodeFence";
         var share = Add(ReviewPromptShare);
         share.Name = "ReviewPromptShare";
+        AddRecommendedPrompts(menu);
         menu.Opening += (_, _) =>
         {
             cut.Header = UiText.T("剪切");
@@ -53,52 +55,17 @@ public partial class Composer
     {
         if (!CanInsertCodeFence()) return;
 
-        var text = MessageInput.Text ?? "";
-        var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-        var end = Math.Max(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-        // TextBox indexes are UTF-16 offsets, and an externally set selection
-        // can bisect a Windows newline. Treat CRLF as one line boundary.
-        if (start == end && SplitsCrLf(text, start))
-            start = ++end;
-        else
-        {
-            if (SplitsCrLf(text, start)) start--;
-            if (SplitsCrLf(text, end)) end++;
-        }
-        var selected = text[start..end];
-        // Keep the existing draft's line endings even if the editor's
-        // default differs (for example, an LF draft opened on Windows).
-        var eol = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" :
-            text.Contains('\n') ? "\n" : text.Contains('\r') ? "\r" : MessageInput.NewLine;
-        var fence = GetCodeFence(selected);
-        var leading = start > 0 && text[start - 1] is not ('\r' or '\n') ? eol : "";
-        var trailing = end < text.Length && text[end] is not ('\r' or '\n') ? eol : "";
-        var beforeClosing = selected.EndsWith('\n') || selected.EndsWith('\r') ? "" : eol;
-        var contentStart = start + leading.Length + fence.Length + eol.Length;
+        var edit = MarkdownCodeFenceEdit.Create(
+            MessageInput.Text ?? "", MessageInput.SelectionStart, MessageInput.SelectionEnd, MessageInput.NewLine);
 
         // Use the TextBox input path used by native paste/replacement so
         // the insertion is recorded as one undoable edit.
         MessageInput.Focus();
-        MessageInput.SelectionStart = start;
-        MessageInput.SelectionEnd = end;
-        MessageInput.SelectedText = leading + fence + eol + selected + beforeClosing + fence + trailing;
-        MessageInput.CaretIndex = contentStart + selected.Length;
-        MessageInput.SelectionStart = contentStart;
-        MessageInput.SelectionEnd = contentStart + selected.Length;
-    }
-
-    private static bool SplitsCrLf(string text, int offset) =>
-        offset > 0 && offset < text.Length && text[offset - 1] == '\r' && text[offset] == '\n';
-
-    private static string GetCodeFence(string selected)
-    {
-        var longest = 0;
-        var run = 0;
-        foreach (var character in selected)
-        {
-            run = character == '`' ? run + 1 : 0;
-            longest = Math.Max(run, longest);
-        }
-        return new string('`', Math.Max(3, longest + 1));
+        MessageInput.SelectionStart = edit.Start;
+        MessageInput.SelectionEnd = edit.End;
+        MessageInput.SelectedText = edit.Replacement;
+        MessageInput.CaretIndex = edit.ContentEnd;
+        MessageInput.SelectionStart = edit.ContentStart;
+        MessageInput.SelectionEnd = edit.ContentEnd;
     }
 }

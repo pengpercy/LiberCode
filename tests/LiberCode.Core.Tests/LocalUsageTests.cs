@@ -33,6 +33,66 @@ public sealed class LocalUsageTests : IDisposable
     }
 
     [Fact]
+    public void ZeroAndMillisecondMeasurementsRemainDistinctFromMissingDuration()
+    {
+        using var engine = new SqliteOrchestrationEngine(Database);
+        var thread = engine.CreateThread("p", "Project", "Conversation", _model);
+        Assert.Equal(new(0, 0, 0), engine.ReadLocalUsage());
+
+        engine.AppendTurn(thread.ThreadId, "missing", "reply", _model, execution: new(_model, null, null));
+        Assert.Equal(new(1, 0, 0), engine.ReadLocalUsage());
+        engine.AppendTurn(thread.ThreadId, "zero", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 0, [], "reply"));
+        Assert.Equal(new(2, 1, 0), engine.ReadLocalUsage());
+        engine.AppendTurn(thread.ThreadId, "one millisecond", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 1, [], "reply"));
+        Assert.Equal(new(3, 2, 1), engine.ReadLocalUsage());
+    }
+
+    [Fact]
+    public void LegacyJsonWithoutTimingFieldsStaysUnknownWhileExplicitZeroRemainsMeasuredAfterReopen()
+    {
+        string id;
+        var confirmed = DateTimeOffset.UnixEpoch.AddMinutes(1);
+        using (var store = new SqliteOrchestrationEngine(Database))
+        {
+            id = store.CreateThread("fixture", "Fixture", "Legacy timing", _model).ThreadId;
+            var legacy = store.AppendTurn(id, "legacy", "reply", _model, execution: new(_model, null, null));
+            store.AppendTurn(id, "measured zero", "reply", _model,
+                execution: new(_model, null, null, ProviderCompletedAt: confirmed, LocalSettlementStartedAt: confirmed),
+                workLog: new("", 0, [], "reply"));
+
+            using var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString());
+            raw.Open();
+            using var rewrite = raw.CreateCommand();
+            rewrite.CommandText = """
+                UPDATE threads SET payload_json = json_set(json_remove(payload_json,
+                    '$.turns[0].workLog', '$.turns[0].execution.providerCompletedAt', '$.turns[0].execution.localSettlementStartedAt'),
+                    '$.turns[0].workedDurationLabel', '0 s') WHERE thread_id = $thread;
+                UPDATE events SET payload_json = json_set(json_remove(payload_json,
+                    '$.workLog', '$.execution.providerCompletedAt', '$.execution.localSettlementStartedAt'),
+                    '$.workedDurationLabel', '0 s')
+                    WHERE thread_id = $thread AND event_type = 'turn.completed' AND json_extract(payload_json, '$.turnId') = $turn;
+                """;
+            rewrite.Parameters.AddWithValue("$thread", id);
+            rewrite.Parameters.AddWithValue("$turn", legacy.TurnId);
+            Assert.Equal(2, rewrite.ExecuteNonQuery());
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(Database);
+        var turns = reopened.GetThread(id)!.Turns;
+        Assert.Equal(2, turns.Count);
+        Assert.Equal("0 s", turns[0].WorkedDurationLabel);
+        Assert.Null(turns[0].WorkLog);
+        Assert.Null(turns[0].Execution!.ProviderCompletedAt);
+        Assert.Null(turns[0].Execution!.LocalSettlementStartedAt);
+        Assert.Equal(0L, turns[1].WorkLog!.DurationMilliseconds);
+        Assert.Equal(confirmed, turns[1].Execution!.ProviderCompletedAt);
+        Assert.Equal(confirmed, turns[1].Execution!.LocalSettlementStartedAt);
+        Assert.Equal(new LocalUsageSummary(2, 1, 0), reopened.ReadLocalUsage());
+    }
+
+    [Fact]
     public void OnlyAggregatesFromTheLastSevenDaysAndRemovingAThreadRemovesItsActivity()
     {
         using var engine = new SqliteOrchestrationEngine(Database);

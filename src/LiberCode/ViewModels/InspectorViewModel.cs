@@ -17,11 +17,12 @@ public sealed record InspectorFolder(string Path, IReadOnlyList<InlineFileRefere
 public sealed partial class TerminalTab : ObservableObject, IDisposable
 {
     private readonly Task<TerminalSession>? _session;
-    private bool _disposed;
+    private readonly bool _isLocalLinuxPty;
+    private volatile bool _disposed;
 
     [ObservableProperty]
     private bool _isSelected;
-    private readonly List<string> _lines = [];
+    private readonly TerminalOutputBuffer _transcript = new();
 
     public string Id { get; }
     public string Title { get; }
@@ -30,6 +31,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public string? TransportDescription => string.IsNullOrWhiteSpace(WorkingDirectory)
         ? UiText.T("静态终端预览")
+        : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。不支持完整屏幕渲染或调整终端尺寸。")
         : TerminalSession.Transport switch
         {
             TerminalTransport.RedirectedStandardStreams when RemoteHost is not null =>
@@ -43,22 +45,31 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     private string _output;
 
     public TerminalTab(string id, string title, string initialOutput, string? workingDirectory = null, string? remoteHost = null)
+        : this(id, title, initialOutput, workingDirectory, remoteHost, localPty: null) { }
+
+    internal TerminalTab(string id, string title, string initialOutput, LocalLinuxPtyLaunchPlan localPty)
+        : this(id, title, initialOutput, localPty.WorkingDirectory, remoteHost: null, localPty) { }
+
+    private TerminalTab(string id, string title, string initialOutput, string? workingDirectory, string? remoteHost,
+        LocalLinuxPtyLaunchPlan? localPty)
     {
         Id = id;
         Title = title;
         WorkingDirectory = workingDirectory;
         RemoteHost = remoteHost;
-        _output = initialOutput;
+        _isLocalLinuxPty = localPty is not null;
         if (!string.IsNullOrWhiteSpace(initialOutput))
-            _lines.Add(initialOutput);
+            _transcript.Append(initialOutput);
+        _output = _transcript.ReadForPublication();
 
         if (!string.IsNullOrWhiteSpace(workingDirectory))
         {
             _session = Task.Run(() =>
             {
+                if (localPty is not null) return TerminalSession.StartLocalLinuxPty(id, localPty, AppendLine);
                 return new TerminalSession(id, workingDirectory, remoteHost is null ? null :
                     ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory),
-                    line => Dispatcher.UIThread.Post(() => AppendLine(line)));
+                    AppendLine);
             });
             _ = ReportLifecycleAsync(_session);
         }
@@ -70,19 +81,19 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         try { session = await startup; }
         catch (Exception)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。")));
+            AppendLine(UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。"));
             return;
         }
 
         try
         {
             if (await session.Completion is { } exitCode)
-                Dispatcher.UIThread.Post(() => AppendLine(string.Format(
-                    System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode)));
+                AppendLine(string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode));
         }
         catch (Exception)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(UiText.T("无法确认终端的退出状态。")));
+            AppendLine(UiText.T("无法确认终端的退出状态。"));
         }
     }
 
@@ -105,17 +116,18 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         try { await Task.Run(() => session.WriteCommandAsync(command)); }
         catch (Exception error)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(error.Message));
+            AppendLine(error.Message);
         }
     }
 
     private void AppendLine(string line)
     {
         if (_disposed) return;
-        _lines.Add(line);
-        if (_lines.Count > 300)
-            _lines.RemoveRange(0, _lines.Count - 300);
-        Output = string.Join('\n', _lines);
+        if (_transcript.Append(line))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_disposed) Output = _transcript.ReadForPublication();
+            });
     }
 
     public void Dispose()
@@ -184,16 +196,16 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private string _displayedPreviewAddress = "";
-    private (string Id, string Location, string Host)? _previewProject;
+    private (string Id, string Location, string Host, string Checkout)? _previewProject;
     private bool _previewScopeInitialized;
     private bool _resettingPreviewScope;
-    private string? _acceptedPreviewInput;
-    private bool _previewAddressDirty;
-    private PreviewAddressError _previewAddressError;
+    private readonly PreviewAddressSession _previewAddressSession = new();
 
-    public string PreviewAddressStatus => UiText.T(_previewAddressDirty
+    public PreviewAddressSession.RestoreRequest? PreviewAddressRecovery => _previewAddressSession.Recovery;
+    public bool CanRestorePreviewAddress => PreviewAddressRecovery is not null;
+    public string PreviewAddressStatus => UiText.T(_previewAddressSession.IsDirty
         ? "地址已修改，点击刷新进行校验。"
-        : _previewAddressError switch
+        : _previewAddressSession.Error switch
         {
             PreviewAddressError.Empty => "请输入预览地址。",
             PreviewAddressError.Malformed => "预览地址格式无效。",
@@ -201,7 +213,16 @@ public sealed partial class MainWindowViewModel
             PreviewAddressError.Credentials => "预览地址不能包含账号或密码。",
             PreviewAddressError.NetworkFile => "不支持网络文件预览地址。",
             _ => "仅显示地址；当前视图不会加载网页。"
-        }) + (DisplayedPreviewAddress.Length > 0 ? "\n" + DisplayedPreviewAddress : "");
+        }) + RetainedPreviewAddressStatus();
+
+    private string RetainedPreviewAddressStatus()
+    {
+        if (DisplayedPreviewAddress.Length == 0) return "";
+        if (_previewAddressSession.IsDirty || _previewAddressSession.Error == PreviewAddressError.None)
+            return "\n" + DisplayedPreviewAddress;
+        return "\n" + string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            UiText.T("保留上次有效地址：{0}"), DisplayedPreviewAddress);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
@@ -287,7 +308,9 @@ public sealed partial class MainWindowViewModel
                     diffs.AddRange(change.Take(400 - diffs.Count)
                         .Select(line => new DiffLine(line.LineNumber, line.Prefix, line.Kind switch
                         {
-                            ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content,
+                            ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content +
+                                (line.PreviousMode is not null && line.CurrentMode is not null
+                                    ? " · " + UiText.T("文件模式已更改") + $" ({line.PreviousMode} → {line.CurrentMode})" : ""),
                             ParsedDiffLineKind.Binary => UiText.T("二进制文件（无文本差异）") +
                                 (line.PreviousPath is { } priorPath ? " · " + priorPath + " → " + line.Content :
                                     line.Content.Length == 0 ? "" : " · " + line.Content),
@@ -333,35 +356,39 @@ public sealed partial class MainWindowViewModel
     {
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
+        ResetInspectorPdf();
         _liveFileText = "";
         var previous = InspectorImage;
         InspectorImage = null;
         previous?.Dispose();
         if (value is not null)
         {
+            if (LocalPdfPreviewSource.IsPdfCandidate(value.FullPath))
+            {
+                var scope = CaptureInspectorPdfScope(value);
+                _ = Task.Run(() => LoadInspectorPdfAsync(scope, request));
+                return;
+            }
+
             var root = InspectorWorkingDirectory;
-            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request));
+            string[] imageRoots = CurrentProject is { IsRemote: false } ? [root,
+                .. (LocalCheckoutSettings(root)?.Folders ?? []).Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()] : [];
+            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, imageRoots));
         }
     }
 
-    private async Task LoadInspectorFileAsync(string root, string path, int request)
+    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] imageRoots)
     {
         Bitmap? image = null;
         string text = "";
         try
         {
-            using var stream = File.OpenRead(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
-            var extension = Path.GetExtension(path).ToLowerInvariant();
-            if (extension is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" or ".ico")
-            {
-                if (stream.Length <= 10 * 1024 * 1024)
-                    image = Bitmap.DecodeToWidth(stream, 1024);
-                else
-                    text = "图像超过 10 MB，无法预览。";
-            }
+            var full = Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, root);
+            if (LocalMediaPreviewSource.IsRasterCandidate(path))
+                (image, text) = await LoadInspectorRasterAsync(full, imageRoots);
             else
             {
-                using var reader = new StreamReader(stream);
+                using var reader = new StreamReader(full);
                 var buffer = new char[64 * 1024 + 1];
                 var length = await reader.ReadBlockAsync(buffer.AsMemory());
                 var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
@@ -373,7 +400,7 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception error)
         {
-            text = error.Message;
+            text = LocalMediaPreviewSource.IsRasterCandidate(path) ? UiText.T("无法读取图像预览。") : error.Message;
         }
 
         Dispatcher.UIThread.Post(() =>
@@ -566,33 +593,51 @@ public sealed partial class MainWindowViewModel
     partial void OnPreviewAddressChanged(string value)
     {
         if (_resettingPreviewScope) return;
-        var restoreAccepted = value.Length > 0 && (value == _acceptedPreviewInput || value == DisplayedPreviewAddress);
-        _previewAddressDirty = value.Length > 0 && !restoreAccepted;
-        _previewAddressError = value.Length == 0 ? PreviewAddressError.Empty : PreviewAddressError.None;
-        OnPropertyChanged(nameof(PreviewAddressStatus));
+        _previewAddressSession.Edit(value);
+        NotifyPreviewAddress();
     }
 
     [RelayCommand]
     private void RefreshPreview()
     {
-        var result = PreviewAddressPolicy.Normalize(PreviewAddress);
-        _previewAddressDirty = false;
-        _previewAddressError = result.Error;
-        if (result.IsAccepted)
-        {
-            _acceptedPreviewInput = PreviewAddress;
-            DisplayedPreviewAddress = result.Address!;
-        }
-        OnPropertyChanged(nameof(PreviewAddressStatus));
+        SyncPreviewProject();
+        _previewAddressSession.Validate();
+        DisplayedPreviewAddress = _previewAddressSession.DisplayedAddress;
+        NotifyPreviewAddress();
     }
 
-    private static (string Id, string Location, string Host)? PreviewProjectScope(ProjectOption? project) =>
-        project is { IsArchived: false } ? (project.Id, project.Location, project.Configuration.RemoteHost ?? "") : null;
+    [RelayCommand]
+    private void RestorePreviewAddress(PreviewAddressSession.RestoreRequest? request)
+    {
+        SyncPreviewProject();
+        if (!_previewAddressSession.TryRestore(request)) return;
+        PreviewAddress = _previewAddressSession.Input;
+    }
+
+    private void NotifyPreviewAddress()
+    {
+        OnPropertyChanged(nameof(PreviewAddressStatus));
+        OnPropertyChanged(nameof(PreviewAddressRecovery));
+        OnPropertyChanged(nameof(CanRestorePreviewAddress));
+    }
+
+    private static (string Id, string Location, string Host, string Checkout)? PreviewProjectScope(
+        ProjectOption? project, string checkout) =>
+        project is { IsArchived: false } ? (project.Id, project.Location, project.Configuration.RemoteHost ?? "", checkout) : null;
+
+    private static bool SamePreviewScope((string Id, string Location, string Host, string Checkout)? left,
+        (string Id, string Location, string Host, string Checkout)? right)
+    {
+        if (left is not { } a || right is not { } b) return left is null && right is null;
+        if (a.Id != b.Id || a.Host != b.Host) return false;
+        var paths = a.Host.Length == 0 ? ProjectWorkspace.PathComparer : StringComparer.Ordinal;
+        return paths.Equals(a.Location, b.Location) && paths.Equals(a.Checkout, b.Checkout);
+    }
 
     private void SyncPreviewProject()
     {
-        var next = PreviewProjectScope(CurrentProject);
-        if (_previewScopeInitialized && _previewProject == next) return;
+        var next = PreviewProjectScope(CurrentProject, ComposerDirectory(ActiveThread));
+        if (_previewScopeInitialized && SamePreviewScope(_previewProject, next)) return;
         _previewScopeInitialized = true;
         _previewProject = next;
 
@@ -603,14 +648,13 @@ public sealed partial class MainWindowViewModel
         try
         {
             var initial = IsStaticPreview ? "http://localhost:5173/history" : "";
-            _acceptedPreviewInput = initial.Length > 0 ? initial : null;
-            _previewAddressDirty = false;
-            _previewAddressError = PreviewAddressError.None;
-            DisplayedPreviewAddress = initial;
-            PreviewAddress = initial;
+            _previewAddressSession.BeginScope(initial,
+                allowRestore: IsStaticPreview || next is { Host.Length: 0 });
+            DisplayedPreviewAddress = _previewAddressSession.DisplayedAddress;
+            PreviewAddress = _previewAddressSession.Input;
         }
         finally { _resettingPreviewScope = false; }
-        OnPropertyChanged(nameof(PreviewAddressStatus));
+        NotifyPreviewAddress();
     }
 
     private void RefreshInspector(bool switchedThread)

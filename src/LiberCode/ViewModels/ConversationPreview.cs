@@ -97,7 +97,8 @@ public sealed partial class MainWindowViewModel
             SetLiveThreadStatus(thread.ThreadId, tokenSource.IsCancellationRequested ? ThreadStatus.Interrupted : ThreadStatus.Failed);
             tokenSource.Dispose();
             if (ActiveThread?.ThreadId == thread.ThreadId && ex is not OperationCanceledException)
-                AttachmentFeedback = UiText.T("无法读取附件或图片。");
+                AttachmentFeedback = ex is ComposerAttachmentPreparationException attachmentError
+                    ? AttachmentSnapshotFeedback(attachmentError.Status, forSend: true)! : UiText.T("无法读取附件或图片。");
             return;
         }
         var turn = new ChatTurnRecord($"preview:{Guid.NewGuid():N}", submission.Text, "", selection.Driver.ToString(),
@@ -248,11 +249,9 @@ public sealed partial class MainWindowViewModel
             thread = BoundSubmittedPermissions(thread, delegatedTask.RuntimeCeiling ?? RuntimeMode.ApprovalRequired,
                 delegatedTask.InteractionCeiling ?? _engine.GetThread(delegatedTask.ParentThreadId)?.InteractionMode);
         var prompt = submission.IsAgentWake ? "收到子智能体结果" : submission.Text;
-        var history = _engine.GetThread(id)?.Turns ?? thread.Turns;
-        var previousFresh = history.LastOrDefault(turn => turn.Execution is { Started: true, FreshContext: true });
-        var contextHistory = previousFresh is null ? history : history.SkipWhile(turn => turn.TurnId != previousFresh.TurnId).ToArray();
-        // Picker changes take effect on send. Measure the divider from the last run that started.
-        var previous = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
+        // Preparation failures can still describe the last known provider.
+        var previous = (_engine.GetThread(id)?.Turns ?? thread.Turns)
+            .LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
         var workStartedAt = DateTimeOffset.Now;
         var providerClock = new ProviderTurnClock();
         var turn = new ChatTurnRecord(Guid.NewGuid().ToString("N"), prompt, "", selection.Driver.ToString(),
@@ -302,16 +301,16 @@ public sealed partial class MainWindowViewModel
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
-            // Resolving a remote executable can await SSH. Recheck that a
-            // removed/re-registered alias did not replace the admitted device.
-            if (currentRoute.Route.Registration is not null)
-                RequireExecutionRoute(thread, selection, currentRoute.Route);
+            // Launch preparation can yield. Recheck the exact local or
+            // remote registration before any further provider-specific work.
+            RequireExecutionRoute(thread, selection, currentRoute.Route);
             // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
             var (input, command, arguments, trailingCommandText) = inbound is null
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
-            if (currentRoute.Route.Registration is not null)
-                RequireExecutionRoute(thread, selection, currentRoute.Route);
+            if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+            token.ThrowIfCancellationRequested();
+            var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
@@ -323,13 +322,22 @@ public sealed partial class MainWindowViewModel
             var orchestrator = CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out var runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-            var canResume = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var canResume = supportsNative && ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
             var fresh = inbound?.FreshContext == true;
+            // Queue entries store input and the picker choice, not authority
+            // to resume a native ID. Preparation can await disk/device work;
+            // take a current committed transcript at request admission.
+            var committed = _engine.GetThread(id) ?? throw new InvalidOperationException("会话已不可用，未发送消息。");
+            var history = committed.Turns;
+            previous = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
+            var previousFresh = history.LastOrDefault(item => item.Execution is { Started: true, FreshContext: true });
+            var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
             var checkpoint = canResume && !fresh
                 ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
-                    ImportedCheckpoint(thread, contextHistory, provider, launch, directory, scope)
+                    ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope)
                 : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
             if (inbound is not null)
@@ -360,7 +368,9 @@ public sealed partial class MainWindowViewModel
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
                 AdditionalWorkingDirectories: additionalDirectories);
-            sessionScope = canResume ? scope : null;
+            // A started portable attempt is still a barrier in the exact
+            // instance's history; unverified readiness grants no shared group.
+            sessionScope = supportsNative ? scope : null;
             sessionId = handoff.NativeSessionId;
             handoffStrategy = handoff.Strategy;
             started = true;
@@ -444,6 +454,11 @@ public sealed partial class MainWindowViewModel
             status = _delegations.FindByChild(id)?.State == DelegatedTaskState.Cancelled
                 ? ThreadStatus.Cancelled : ThreadStatus.Interrupted;
             model.StreamingText += "\n\n" + UiText.T("本轮已停止。");
+        }
+        catch (ComposerAttachmentPreparationException error)
+        {
+            status = ThreadStatus.Failed;
+            model.StreamingText += "\n\n" + AttachmentSnapshotFeedback(error.Status, forSend: true);
         }
         catch (Exception ex)
         {
@@ -627,12 +642,12 @@ public sealed partial class MainWindowViewModel
 
     private void TryRunNextQueuedPrompt(string threadId, bool manualStart = false)
     {
-        if (_archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
+        if (IsOrchestrationClosing || _archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
             !_queues.TryGetValue(threadId, out var queue) ||
             Threads.FirstOrDefault(thread => thread.ThreadId == threadId) is not { } nextThread)
             return;
 
-        while (queue.FirstOrDefault() is { } prompt)
+        while (!IsOrchestrationClosing && queue.FirstOrDefault() is { } prompt)
         {
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
@@ -656,6 +671,10 @@ public sealed partial class MainWindowViewModel
                 ReplaceSidebarThread(nextThread);
             }
 
+            // A synchronous UI notification can start shutdown after an
+            // earlier claim. Keep the durable receipt for review, never begin
+            // a provider run once the owner has entered shutdown.
+            if (IsOrchestrationClosing) return;
             if (IsStaticPreview)
                 _ = PlayPreviewTurnAsync(nextThread, prompt.Submission, prompt.Selection);
             else

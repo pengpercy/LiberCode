@@ -129,10 +129,12 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
                 setup.CancelAfter(TimeSpan.FromSeconds(60));
                 await SendAsync(writer, BuildInitializeRequest(1), setup.Token);
                 var initialized = await ReadResponseAsync(output, writer, 1, setup.Token);
-                if (request.Attachments?.Any(item => item.IsImage) == true &&
-                    initialized.Field("agentCapabilities").Field("promptCapabilities").Field("image").ValueKind != JsonValueKind.True)
+                var imageCapability = ReadImageCapability(initialized);
+                if (request.Attachments?.Any(item => item.IsImage) == true && imageCapability != true)
                 {
-                    yield return new(ProviderStreamEventKind.Error, "此 ACP 智能体不接受图像附件。");
+                    yield return new(ProviderStreamEventKind.Error, imageCapability == false
+                        ? "此 ACP 智能体不接受图像附件。"
+                        : "无法确认此 ACP 智能体是否支持图像附件，未发送消息。");
                     yield break;
                 }
                 await SendAsync(writer, BuildSessionNewRequest(2, request.WorkingDirectory, request.Orchestrator), setup.Token);
@@ -328,6 +330,14 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
     private static string ConfigRequest(string session, string config, string value, int id) =>
         "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(session) +
         ",\"configId\":" + Quote(config) + ",\"value\":" + Quote(value) + "}}";
+
+    internal static bool? ReadImageCapability(JsonElement initializeResult) =>
+        initializeResult.Field("agentCapabilities").Field("promptCapabilities").Field("image").ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
 
     internal static JsonElement FindSessionConfig(JsonElement session, string category) =>
         session.Field("configOptions") is { ValueKind: JsonValueKind.Array } configs

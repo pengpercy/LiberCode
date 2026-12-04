@@ -354,6 +354,103 @@ public sealed class ComposerStashTests
         };
     }
 
+    [Fact]
+    public async Task RichStashSurvivesReopenAndRetainsSnapshotOwnershipWithoutCrossThreadLeakage()
+    {
+        using var fixture = new StashDatabase();
+        var bytes = "attachment bytes"u8.ToArray();
+        var attachment = new ComposerQueueAttachment(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+            "fixture.txt", "text/plain", bytes.Length);
+        string source, destination, turnId;
+        using (var store = new SqliteOrchestrationEngine(fixture.Path))
+        {
+            source = store.CreateThread("p", "Project", "Source", Selection).ThreadId;
+            destination = store.CreateThread("p", "Project", "Destination", Selection).ThreadId;
+            turnId = store.AppendTurn(source, "original", "assistant reply", Selection).TurnId;
+            using var input = new MemoryStream(bytes);
+            await store.QueuedFiles.SaveAsync(attachment, input, CancellationToken.None);
+            store.WriteComposerDraft(source, "  rich\n", turnId, [attachment]);
+            Assert.True(store.TryStashComposerDraft(source, "  rich\n", turnId, [attachment]));
+            Assert.Null(store.ReadFullComposerDraftState(source));
+            Assert.Contains(attachment.Hash, store.ReadReferencedComposerFiles());
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(fixture.Path);
+        var choice = Assert.Single(reopened.ListThreadComposerStash(source));
+        Assert.True(choice.HasReply);
+        Assert.True(choice.HasAttachments);
+        Assert.Empty(reopened.ListProjectComposerStash(destination));
+        Assert.Null(reopened.TryRestoreProjectComposerStashEntry(destination, choice.Id, choice.Token));
+        Assert.Null(reopened.TryRestoreFullThreadComposerStashEntry(destination, choice.Id, choice.Token));
+        Assert.Null(reopened.TryRestoreThreadComposerStashEntry(source, choice.Id, choice.Token));
+        var restored = Assert.IsType<StashedComposerDraft>(reopened.TryRestoreFullThreadComposerStashEntry(source, choice.Id, choice.Token));
+        Assert.Equal("  rich\n", restored.Body);
+        Assert.Equal(turnId, restored.ReplyTurnId);
+        Assert.Equal(attachment, Assert.Single(restored.Attachments));
+        Assert.True(await reopened.QueuedFiles.VerifyAsync(attachment, CancellationToken.None));
+        Assert.Contains(attachment.Hash, reopened.ReadReferencedComposerFiles());
+        Assert.Null(reopened.TryRestoreFullThreadComposerStashEntry(source, choice.Id, choice.Token));
+        Assert.Single(reopened.GetThread(source)!.Turns);
+        Assert.Empty(reopened.ReadComposerQueue());
+        reopened.WriteComposerDraft(source, "");
+        Assert.DoesNotContain(attachment.Hash, reopened.ReadReferencedComposerFiles());
+    }
+
+    [Fact]
+    public void RichOnlyStashRetainsBothLiveDraftAndStashWhenAnotherInstanceEdits()
+    {
+        using var fixture = new StashDatabase();
+        using var first = new SqliteOrchestrationEngine(fixture.Path);
+        using var second = new SqliteOrchestrationEngine(fixture.Path);
+        var thread = first.CreateThread("p", "Project", "Source", Selection).ThreadId;
+        var firstFile = new ComposerQueueAttachment(new string('A', 64), "same.txt", "text/plain", 5);
+        var secondFile = firstFile with { Hash = new string('B', 64) };
+        first.WriteComposerDraft(thread, "", attachments: [firstFile]);
+        var pendingGuard = first.ReadComposerDraftWriteGuard(thread);
+
+        second.WriteComposerDraft(thread, "", attachments: [secondFile]);
+        Assert.False(first.TryStashComposerDraft(thread, "", null, [firstFile]));
+        Assert.False(first.TryStashComposerDraft(thread, "pending new text", null, [firstFile], pendingGuard));
+        Assert.Equal(secondFile, Assert.Single(first.ReadFullComposerDraftState(thread)!.Value.Attachments));
+        Assert.Empty(first.ListThreadComposerStash(thread));
+
+        Assert.True(second.TryStashComposerDraft(thread, "", null, [secondFile]));
+        var choice = Assert.Single(first.ListThreadComposerStash(thread));
+        first.WriteComposerDraft(thread, "", attachments: [firstFile]);
+        Assert.Null(second.TryRestoreFullThreadComposerStashEntry(thread, choice.Id, choice.Token));
+        Assert.Equal(firstFile, Assert.Single(second.ReadFullComposerDraftState(thread)!.Value.Attachments));
+        Assert.Equal(choice, Assert.Single(second.ListThreadComposerStash(thread)));
+        first.WriteComposerDraft(thread, "");
+        Assert.Equal(secondFile, Assert.Single(first.TryRestoreFullStashedComposerDraft(thread)!.Attachments));
+    }
+
+    [Fact]
+    public void BufferedEditAndStashAreAtomicEvenWhenCapacityIsReached()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var thread = store.CreateThread("p", "Project", "Source", Selection).ThreadId;
+        Assert.True(store.TryStashComposerDraft(thread, "buffered", null, [], store.ReadComposerDraftWriteGuard(thread)));
+        for (var i = 1; i < SqliteOrchestrationEngine.ComposerStashLimit; i++)
+            Stash(store, thread, $"entry {i}");
+        store.WriteComposerDraft(thread, "old draft");
+        Assert.False(store.TryStashComposerDraft(thread, "new draft", null, [], store.ReadComposerDraftWriteGuard(thread)));
+        Assert.Equal("old draft", store.ReadComposerDraft(thread));
+    }
+
+    [Fact]
+    public void StaleReplyCannotBeRestoredWithAnotherTurnsIdentity()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var thread = store.CreateThread("p", "Project", "Source", Selection).ThreadId;
+        store.WriteComposerDraft(thread, "keep text", "missing-turn");
+        Assert.True(store.TryStashComposerDraft(thread, "keep text", "missing-turn", []));
+        var restored = Assert.IsType<StashedComposerDraft>(store.TryRestoreFullStashedComposerDraft(thread));
+        Assert.Null(restored.ReplyTurnId);
+        Assert.Equal(("keep text", (string?)null), store.ReadComposerDraftState(thread));
+    }
+
     private static void Stash(SqliteOrchestrationEngine store, string threadId, string body)
     {
         store.WriteComposerDraft(threadId, body);

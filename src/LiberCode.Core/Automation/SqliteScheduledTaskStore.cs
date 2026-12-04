@@ -9,15 +9,17 @@ public sealed partial class ScheduledTaskService
     {
         private const string Fields = """
             task_id, title, prompt, trigger_kind, enabled, interval_ms, time_of_day,
-            run_at, last_run_at, next_at, processed_due_at, zone_id
+            run_at, last_run_at, next_at, processed_due_at, zone_id, definition_revision
             """;
 
         private readonly string _connectionString;
         private readonly string _zoneId;
+        public string Identity { get; }
 
         public LocalStore(string databasePath, string zoneId)
         {
             var file = Path.GetFullPath(databasePath);
+            Identity = file;
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             _connectionString = new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString();
             _zoneId = zoneId;
@@ -36,10 +38,25 @@ public sealed partial class ScheduledTaskService
                     last_run_at TEXT,
                     next_at TEXT,
                     processed_due_at TEXT,
-                    zone_id TEXT NOT NULL
+                    zone_id TEXT NOT NULL,
+                    definition_revision TEXT NOT NULL DEFAULT ''
                 );
                 """;
             command.ExecuteNonQuery();
+
+            // Backfill old rows exactly once under a SQLite write reservation.
+            // Restart and concurrent constructors preserve the same revision.
+            using var migration = connection.BeginTransaction(deferred: false);
+            command.Transaction = migration;
+            command.CommandText = "SELECT count(*) FROM pragma_table_info('local_scheduled_tasks') WHERE name = 'definition_revision';";
+            if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+            {
+                command.CommandText = "ALTER TABLE local_scheduled_tasks ADD COLUMN definition_revision TEXT NOT NULL DEFAULT '';";
+                command.ExecuteNonQuery();
+            }
+            command.CommandText = "UPDATE local_scheduled_tasks SET definition_revision = lower(hex(randomblob(16))) WHERE definition_revision = '';";
+            command.ExecuteNonQuery();
+            migration.Commit();
         }
 
         public ScheduleState? Read(string taskId)
@@ -111,7 +128,9 @@ public sealed partial class ScheduledTaskService
                 (record.TriggerKind == ScheduleTriggerKind.Once &&
                  ((nextAt is not null && nextAt != record.RunAt) || (processedDueAt is not null && processedDueAt != record.RunAt))))
                 throw new InvalidDataException("Invalid stored schedule due state.");
-            return new(record, nextAt, processedDueAt);
+            if (!Guid.TryParseExact(reader.GetString(12), "N", out var revision) || revision == Guid.Empty)
+                throw new InvalidDataException("Invalid stored schedule definition revision.");
+            return new(record, nextAt, processedDueAt, DefinitionRevision: revision);
         }
 
         private void Write(SqliteConnection connection, SqliteTransaction tx, ScheduleState state)
@@ -120,11 +139,12 @@ public sealed partial class ScheduledTaskService
             command.Transaction = tx;
             command.CommandText = $"""
                 INSERT INTO local_scheduled_tasks ({Fields})
-                VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone)
+                VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone, $revision)
                 ON CONFLICT(task_id) DO UPDATE SET title = excluded.title, prompt = excluded.prompt, trigger_kind = excluded.trigger_kind,
                     enabled = excluded.enabled, interval_ms = excluded.interval_ms, time_of_day = excluded.time_of_day,
                     run_at = excluded.run_at, last_run_at = excluded.last_run_at, next_at = excluded.next_at,
-                    processed_due_at = excluded.processed_due_at, zone_id = excluded.zone_id;
+                    processed_due_at = excluded.processed_due_at, zone_id = excluded.zone_id,
+                    definition_revision = excluded.definition_revision;
                 """;
             var record = state.Record;
             command.Parameters.AddWithValue("$id", record.TaskId);
@@ -139,6 +159,9 @@ public sealed partial class ScheduledTaskService
             command.Parameters.AddWithValue("$next", StoreDate(state.NextAt));
             command.Parameters.AddWithValue("$processed", StoreDate(state.ProcessedDueAt));
             command.Parameters.AddWithValue("$zone", _zoneId);
+            if (state.DefinitionRevision == Guid.Empty)
+                throw new InvalidDataException("A stored schedule requires a definition revision.");
+            command.Parameters.AddWithValue("$revision", state.DefinitionRevision.ToString("N"));
             command.ExecuteNonQuery();
         }
 

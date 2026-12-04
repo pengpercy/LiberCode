@@ -14,6 +14,8 @@ public sealed partial class MainWindowViewModel
     private sealed record ComposerTextDraftRetry(string Text, string? ReplyTurnId,
         ComposerQueueAttachment[] Files, ComposerDraftWriteGuard Guard);
     private (string Id, bool IsProject, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
+    private ComposerDraftWriteGuard? _pendingComposerStashGuard;
+    private bool _pendingComposerStashWriteGuarded;
     private readonly Dictionary<string, string> _projectComposerDraftRevisions = new(StringComparer.Ordinal);
     private sealed record ProjectComposerDraftSnapshot(string ProjectId, string Context, string Text, string? Revision);
     private bool _restoringComposerTextDraft;
@@ -40,6 +42,16 @@ public sealed partial class MainWindowViewModel
         // Capture the owner at edit time, not when the callback runs.
         if (ActiveThread is { } thread)
         {
+            if (!persistImmediately && (_pendingComposerTextDraft is not { IsProject: false } pending ||
+                pending.Id != thread.ThreadId))
+            {
+                // If the stash shortcut flushes this debounce, it may update only
+                // the committed draft that existed when this local edit started.
+                _pendingComposerStashGuard = null;
+                _pendingComposerStashWriteGuarded = false;
+                try { _pendingComposerStashGuard = PersistentEngine.ReadComposerDraftWriteGuard(thread.ThreadId); }
+                catch (DbException) { }
+            }
             var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? reply.TurnId : null;
             _composerTextDraftRetries.Remove(thread.ThreadId);
             _pendingComposerTextDraft = (thread.ThreadId, false, ComposerText, replyTurnId, CachedDraftAttachments());
@@ -71,6 +83,10 @@ public sealed partial class MainWindowViewModel
             return;
 
         _pendingComposerTextDraft = null;
+        var stashGuarded = _pendingComposerStashWriteGuarded;
+        var stashBaseline = _pendingComposerStashGuard;
+        _pendingComposerStashGuard = null;
+        _pendingComposerStashWriteGuarded = false;
         ComposerDraftWriteGuard? guard = null;
         try
         {
@@ -79,6 +95,14 @@ public sealed partial class MainWindowViewModel
                 var revision = store.WriteProjectComposerDraft(draft.Id, draft.Text,
                     _projectComposerDraftRevisions.GetValueOrDefault(draft.Id), draft.Files);
                 RememberProjectComposerRevision(draft.Id, revision);
+            }
+            else if (stashGuarded)
+            {
+                // A failed stash still leaves an ordinary draft save pending,
+                // including at shutdown, but never replaces a competing edit.
+                guard = stashBaseline;
+                if (guard is not null)
+                    store.TryRetryComposerDraftWrite(draft.Id, guard, draft.Text, draft.ReplyTurnId, draft.Files);
             }
             else
             {
@@ -96,6 +120,27 @@ public sealed partial class MainWindowViewModel
                     : ActiveThread?.ThreadId == draft.Id))
                 AttachmentFeedback = UiText.T("附件未能写入本机草稿；当前输入仍保留。");
         }
+    }
+
+    private bool TryGetPendingStashGuard(string threadId, out ComposerDraftWriteGuard? expected)
+    {
+        expected = null;
+        if (_pendingComposerTextDraft is not { IsProject: false } draft || draft.Id != threadId)
+            return true;
+
+        _pendingComposerStashWriteGuarded = true;
+        expected = _pendingComposerStashGuard;
+        return expected is not null;
+    }
+
+    private void ClearPendingStashEdit(string threadId)
+    {
+        if (_pendingComposerTextDraft is not { IsProject: false } draft || draft.Id != threadId)
+            return;
+        _composerTextDraftTimer?.Stop();
+        _pendingComposerTextDraft = null;
+        _pendingComposerStashGuard = null;
+        _pendingComposerStashWriteGuarded = false;
     }
 
     private void QueueComposerTextDraftRetry(string owner, ComposerTextDraftRetry retry)

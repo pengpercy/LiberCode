@@ -77,8 +77,8 @@ public sealed partial class SettingsViewModel
             if (summary.TimedRuns == 0)
                 time.SetInformationalHelp("没有可用的耗时测量；不把缺失值当作零。");
             else
-                time.SetInformationalHelp("{0:N0}/{1:N0} 次有测量，总计 {2:N1} 秒。不含准备、排队和本地保存耗时。",
-                    summary.TimedRuns, summary.StartedRuns, summary.ProviderMilliseconds / 1000.0);
+                time.SetInformationalHelp("{0:N0}/{1:N0} 次有测量，总计 {2:N3} 秒。不含准备、排队和本地保存耗时。",
+                    summary.TimedRuns, summary.StartedRuns, summary.ProviderMilliseconds / 1000m);
         }
         catch (Exception exception) when (exception is DbException or IOException or UnauthorizedAccessException)
         {

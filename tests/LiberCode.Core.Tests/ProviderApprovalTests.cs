@@ -119,6 +119,44 @@ public sealed class ProviderApprovalTests : IDisposable
     }
 
     [Fact]
+    public async Task CodexIgnoresForeignAndUnscopedResolutionsButHonorsMatchingThread()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var launch = await FakeProviderAsync("""
+            #!/bin/sh
+            IFS= read -r init || exit 2
+            printf '%s\n' '{"id":1,"result":{}}'
+            IFS= read -r initialized || exit 3
+            IFS= read -r thread || exit 4
+            printf '%s\n' '{"id":2,"result":{"thread":{"id":"active-thread"}}}'
+            IFS= read -r turn || exit 5
+            # Queue the requests and resolution frames before acknowledging turn/start.
+            # This makes the notification observer process all resolutions before the UI can reply.
+            printf '%s\n' '{"id":8,"method":"item/commandExecution/requestApproval","params":{"threadId":"active-thread","turnId":"active-turn","itemId":"already-resolved","command":"printf resolved"}}'
+            printf '%s\n' '{"method":"serverRequest/resolved","params":{"threadId":"active-thread","requestId":8}}'
+            printf '%s\n' '{"id":"active","method":"item/commandExecution/requestApproval","params":{"threadId":"active-thread","turnId":"active-turn","itemId":"pending","command":"printf pending"}}'
+            printf '%s\n' '{"method":"serverRequest/resolved","params":{"threadId":"other-thread","requestId":"active"}}'
+            printf '%s\n' '{"method":"serverRequest/resolved","params":{"requestId":"active"}}'
+            printf '%s\n' '{"id":3,"result":{"turn":{"id":"active-turn"}}}'
+            IFS= read -r answer || exit 6
+            printf '%s\n' "$answer" > reply
+            printf '%s\n' '{"method":"turn/completed","params":{"threadId":"active-thread","turn":{"id":"active-turn","status":"completed"}}}'
+            if IFS= read -r extra; then printf '%s\n' "$extra" > extra-reply; fi
+            """);
+        var request = Request(ProviderDriverKind.Codex, launch, RuntimeMode.ApprovalRequired);
+        var events = await CollectAsync(new CodexCliDriver(), request, ProviderApprovalDecision.Deny);
+
+        var shown = Assert.Single(events, item => item.Kind == ProviderStreamEventKind.ApprovalRequired);
+        Assert.Contains("printf pending", shown.Approval!.Action);
+        Assert.Same(shown.Approval, Assert.Single(events, item => item.Kind == ProviderStreamEventKind.ApprovalResolved).Approval);
+        using var response = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply")));
+        Assert.Equal("active", response.RootElement.GetProperty("id").GetString());
+        Assert.Equal("decline", response.RootElement.GetProperty("result").GetProperty("decision").GetString());
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "extra-reply")));
+        Assert.Contains(events, item => item.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Fact]
     public async Task ApprovalExpiresWithoutAChoiceAndCannotBeReused()
     {
         var requests = new ProviderApprovals(CancellationToken.None, TimeSpan.Zero);

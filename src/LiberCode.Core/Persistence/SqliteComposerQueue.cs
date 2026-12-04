@@ -76,7 +76,9 @@ public sealed partial class SqliteOrchestrationEngine
             UNION ALL
             SELECT attachments_json, NULL, NULL, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL
             UNION ALL
-            SELECT attachments_json, NULL, NULL, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL;
+            SELECT attachments_json, NULL, NULL, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL
+            UNION ALL
+            SELECT attachments_json, NULL, NULL, 0 FROM composer_stash WHERE attachments_json IS NOT NULL;
             """;
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -216,19 +218,34 @@ public sealed partial class SqliteOrchestrationEngine
         return true;
     }
 
-    public bool MoveComposerPromptToDraft(StoredComposerPrompt focused, StoredComposerPrompt? replacement)
+    public bool MoveComposerPromptToDraft(StoredComposerPrompt focused, StoredComposerPrompt? replacement) =>
+        MoveComposerPromptToDraft(focused, replacement, out _);
+
+    public bool MoveComposerPromptToDraft(StoredComposerPrompt focused, StoredComposerPrompt? replacement,
+        out StoredComposerPrompt? restored)
     {
+        restored = null;
         if (replacement is not null && replacement.ThreadId != focused.ThreadId)
             throw new ArgumentException("Replacement must belong to the same conversation.", nameof(replacement));
         using var conn = OpenConnection();
         using var tx = conn.BeginTransaction(deferred: false);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT queue_order FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id AND claimed = $claimed;";
+        cmd.CommandText = "SELECT queue_order, payload_json FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id AND claimed = $claimed;";
         cmd.Parameters.AddWithValue("$thread", focused.ThreadId);
         cmd.Parameters.AddWithValue("$id", focused.Id.ToString("N"));
         cmd.Parameters.AddWithValue("$claimed", focused.Claimed);
-        if (cmd.ExecuteScalar() is not long order) return false;
+        long order;
+        StoredComposerPrompt captured;
+        using (var rows = cmd.ExecuteReader())
+        {
+            // Treat the view as an identity/claim snapshot only. Recovery
+            // moves the transaction's durable text, reply and file descriptors.
+            if (!rows.Read() || DecodeComposerPrompt(rows.GetString(1), focused.ThreadId, focused.Id) is not { } durable)
+                return false;
+            order = rows.GetInt64(0);
+            captured = durable;
+        }
         cmd.CommandText = "DELETE FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id;";
         cmd.ExecuteNonQuery();
         if (replacement is not null && !InsertComposerPrompt(conn, tx, replacement with { QueueOrder = order }, promote: false))
@@ -238,11 +255,12 @@ public sealed partial class SqliteOrchestrationEngine
             INSERT INTO composer_drafts(thread_id, body, reply_turn_id, attachments_json) VALUES ($thread, $body, $reply, $files)
             ON CONFLICT(thread_id) DO UPDATE SET body = excluded.body, reply_turn_id = excluded.reply_turn_id, attachments_json = excluded.attachments_json;
             """;
-        cmd.Parameters.AddWithValue("$body", focused.Text);
-        cmd.Parameters.AddWithValue("$reply", (object?)focused.ReplyTurnId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(focused.Attachments));
+        cmd.Parameters.AddWithValue("$body", captured.Text);
+        cmd.Parameters.AddWithValue("$reply", (object?)captured.ReplyTurnId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(captured.Attachments));
         cmd.ExecuteNonQuery();
         tx.Commit();
+        restored = captured with { QueueOrder = order, Claimed = focused.Claimed };
         return true;
     }
 

@@ -30,7 +30,7 @@ public sealed class ProjectSetupActionTests
     }
 
     [Fact]
-    public async Task UncancelledFailureKeepsOutputWithItsOwnAction()
+    public async Task UncancelledFailuresCarryOnlyTheirExactExitCodes()
     {
         var machine = new ProjectMachine("offline-fixture", (directory, _, _, input, _, _) =>
             Task.FromResult(directory switch
@@ -41,13 +41,25 @@ public sealed class ProjectSetupActionTests
             }));
         var a = new ProjectAction("a", "Fixture A", "fixture-a");
         var b = new ProjectAction("b", "Fixture B", "fixture-b");
-        var failureA = await Assert.ThrowsAsync<IOException>(() => ProjectSetupAction.RunAsync(machine, "/fixture/a", a, default));
-        var failureB = await Assert.ThrowsAsync<IOException>(() => ProjectSetupAction.RunAsync(machine, "/fixture/b", b, default));
-        Assert.Contains("Fixture A (9)", failureA.Message);
-        Assert.Contains("output-a", failureA.Message);
-        Assert.DoesNotContain("output-b", failureA.Message);
-        Assert.Contains("Fixture B (7)", failureB.Message);
-        Assert.Contains("output-b", failureB.Message);
-        Assert.DoesNotContain("output-a", failureB.Message);
+        var failureA = await Assert.ThrowsAsync<ProjectSetupActionException>(() =>
+            ProjectSetupAction.RunAsync(machine, "/fixture/a", a, default));
+        var failureB = await Assert.ThrowsAsync<ProjectSetupActionException>(() =>
+            ProjectSetupAction.RunAsync(machine, "/fixture/b", b, default));
+        Assert.Equal(9, failureA.ExitCode);
+        Assert.Equal(7, failureB.ExitCode);
+        Assert.Equal("Project setup action failed (exit code 9).", failureA.Message);
+        Assert.Equal("Project setup action failed (exit code 7).", failureB.Message);
+    }
+
+    [Fact]
+    public async Task LaunchFailureDropsPrivateTransportOutput()
+    {
+        var machine = new ProjectMachine("offline-fixture", (_, _, _, _, _, _) =>
+            Task.FromException<(int, string, string)>(new IOException("private credentials and path")));
+        var failure = await Assert.ThrowsAsync<ProjectSetupActionException>(() =>
+            ProjectSetupAction.RunAsync(machine, "/fixture", new("a", "Fixture", "inert"), default));
+        Assert.Null(failure.ExitCode);
+        Assert.Equal("The project setup action could not run.", failure.Message);
+        Assert.Null(failure.InnerException);
     }
 }

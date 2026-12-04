@@ -161,6 +161,10 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
 
         using var migration = conn.BeginTransaction();
         cmd.Transaction = migration;
+        cmd.CommandText = ThreadTagsSchema;
+        cmd.ExecuteNonQuery();
+        cmd.CommandText = ThreadGoalSchema;
+        cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'settled_at';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
@@ -195,6 +199,18 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
             cmd.CommandText = "ALTER TABLE composer_stash ADD COLUMN entry_token TEXT NOT NULL DEFAULT '';";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_stash') WHERE name = 'reply_turn_id';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE composer_stash ADD COLUMN reply_turn_id TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_stash') WHERE name = 'attachments_json';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE composer_stash ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
         cmd.CommandText = """
@@ -511,6 +527,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         return record;
     }
 
+    // Tests can exercise sustained writer contention without waiting on the normal SQLite timeout.
+    internal int? SettlementCommandTimeoutSeconds { get; init; }
+
     public ChatTurnRecord AppendTurn(
         string threadId,
         string userPrompt,
@@ -524,6 +543,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         lock (_sync)
         {
             using var conn = OpenConnection();
+            if (SettlementCommandTimeoutSeconds is { } timeout &&
+                execution is { Status: ThreadStatus.Completed, ProviderCompletedAt: not null })
+                conn.DefaultTimeout = timeout;
             // Serialize settlement and replay checks across engine instances,
             // not just callers sharing this engine's in-process lock.
             using var tx = conn.BeginTransaction(deferred: false);
@@ -698,14 +720,14 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     {
         var thread = JsonSerializer.Deserialize(reader.GetString(0), LiberCodeJsonContext.Default.ThreadRecord);
         // Older records stored the absolute timestamp in the SQLite row only.
-        return thread is { LastActivityAt: null } &&
+        return thread is { LastActivityAt: null, ImportedConversation: null } &&
             DateTimeOffset.TryParse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.None, out var updatedAt)
             ? thread with { LastActivityAt = updatedAt }
             : thread;
     }
 
     private static void UpsertThreadInternal(SqliteConnection conn, SqliteTransaction tx, ThreadRecord record, string json,
-        DateTimeOffset? sourceActivityAt = null)
+        bool importingHistory = false)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
@@ -722,8 +744,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.Parameters.AddWithValue("$id", record.ThreadId);
         cmd.Parameters.AddWithValue("$pid", record.ProjectId);
         cmd.Parameters.AddWithValue("$title", record.Title);
-        cmd.Parameters.AddWithValue("$updated", (sourceActivityAt?.ToUniversalTime() ?? DateTimeOffset.UtcNow)
-            .ToString("O", CultureInfo.InvariantCulture));
+        DateTimeOffset? activityAt = importingHistory || record.ImportedConversation is not null
+            ? record.LastActivityAt : DateTimeOffset.UtcNow;
+        // Empty sorts after known ISO instants in the NOT NULL column. It
+        // deliberately does not parse as an activity date on legacy reads.
+        cmd.Parameters.AddWithValue("$updated", activityAt?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? "");
         cmd.Parameters.AddWithValue("$pinned", record.IsPinned ? 1 : 0);
         cmd.Parameters.AddWithValue("$settled", record.IsSettled ? 1 : 0);
         cmd.Parameters.AddWithValue("$json", json);

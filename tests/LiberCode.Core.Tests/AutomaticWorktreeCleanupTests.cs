@@ -51,6 +51,18 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
         await Git(workspace.ProjectPath, "sparse-checkout", "set", "--no-cone", "/.gitignore");
         Assert.False(File.Exists(Path.Combine(workspace.ProjectPath, "tracked.txt")));
         Assert.Contains("S tracked.txt", await Git(workspace.ProjectPath, "ls-files", "-v"));
+        var rules = await ProjectMachine.Local.RunAsync(workspace.ProjectPath, "git",
+            ["sparse-checkout", "check-rules", "-z"], CancellationToken.None, "tracked.txt\0");
+        if (rules.ExitCode != 0)
+        {
+            var blocked = await Assert.ThrowsAsync<IOException>(() =>
+                manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+            Assert.Contains("Could not verify sparse checkout rules", blocked.Message);
+            Assert.True(Directory.Exists(workspace.Root));
+            Assert.False(File.Exists(Path.Combine(workspace.ProjectPath, "tracked.txt")));
+            return;
+        }
+
         await manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true);
         Assert.False(Directory.Exists(workspace.Root));
         Assert.True(File.Exists(Path.Combine(workspace.Checkouts[0].Source, "tracked.txt")));
@@ -177,6 +189,91 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
             File.WriteAllText(Path.Combine(source, "tracked.txt"), marker);
             await Git(source, "add", "--", "tracked.txt");
             await Git(source, "commit", "-m", "base");
+        }
+    }
+
+    [Fact]
+    public async Task NonForcedCleanupAndOwnershipKeepBothDirtyCheckoutsAndTheirMetadata()
+    {
+        var (_, record) = await CreateAsync();
+        var checkout = Assert.Single(record.Checkouts);
+        var head = await Git(checkout.Path, "rev-parse", "HEAD");
+        var registration = await Git(checkout.Source, "worktree", "list", "--porcelain");
+        var originalBytes = new byte[] { 0, 42, 127, 128, 255 };
+        var replacementBytes = new byte[] { 255, 128, 1, 0 };
+        var attempts = 0;
+
+        var audit = new ProjectMachine(command: async (directory, executable, arguments, input, environment, token) =>
+        {
+            Assert.Equal("git", executable);
+            Assert.True(ProjectMachine.Local.Contains(_temp.FullName, directory));
+            if (arguments.Take(2).SequenceEqual(["worktree", "remove"]))
+            {
+                Assert.Equal(1, ++attempts);
+                Assert.Equal(checkout.Source, directory);
+                Assert.Equal(new[] { "worktree", "remove", "--", checkout.Path }, arguments);
+                // Inject all three kinds together after the app's final check.
+                // Git still has to refuse the exact command it receives.
+                await WriteDirty(checkout.Path, "original", originalBytes);
+            }
+            else
+            {
+                Assert.True(arguments.Take(2).SequenceEqual(["worktree", "list"]) ||
+                    arguments[0] is "rev-parse" or "symbolic-ref" or "status" or "ls-files" or "merge-base",
+                    "Safety guards must not try another write command.");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, environment);
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"), audit);
+
+        var dirty = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(record, new(), allowCustomCommand: false, default, automatic: true));
+        Assert.Contains("Git kept the worktree", dirty.Message);
+        Assert.Equal(1, attempts);
+        Assert.Equal(registration, await Git(checkout.Source, "worktree", "list", "--porcelain"));
+        await AssertDirty(checkout.Path, "original", originalBytes, head);
+
+        // The test owns all paths. Move the genuine dirty checkout, then put an
+        // unrelated clone (same branch spelling and commit) at its former path.
+        var renamed = Path.Combine(_temp.FullName, "moved fixture");
+        await Git(checkout.Source, "worktree", "move", "--", checkout.Path, renamed);
+        await Git(_temp.FullName, "clone", "--no-hardlinks", "--branch", record.Branch, "--", checkout.Source, checkout.Path);
+        await WriteDirty(checkout.Path, "replacement", replacementBytes);
+        var movedRegistration = await Git(checkout.Source, "worktree", "list", "--porcelain");
+        Assert.Contains("branch refs/heads/" + record.Branch, movedRegistration);
+        Assert.Contains((await new GitWorkspaceService().ListWorktreesAsync(checkout.Source)), item =>
+            ProjectMachine.Local.SamePath(item.Path, renamed) && item.Branch == record.Branch && item.HeadSha == head);
+
+        await Assert.ThrowsAsync<IOException>(() => manager.IsPresentAsync(record, default));
+        await Assert.ThrowsAsync<IOException>(() => manager.RestoreAsync(record, new(), default));
+        var foreign = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(record, new(), allowCustomCommand: false, default, automatic: true));
+        Assert.Contains("Git does not own the expected checkout", foreign.Message);
+        Assert.Equal(1, attempts); // The replacement never gets as far as worktree remove.
+        Assert.Equal(movedRegistration, await Git(checkout.Source, "worktree", "list", "--porcelain"));
+        await AssertDirty(renamed, "original", originalBytes, head);
+        await AssertDirty(checkout.Path, "replacement", replacementBytes, head);
+        Assert.Equal("original text", (await File.ReadAllTextAsync(Path.Combine(checkout.Source, "tracked.txt"))).Trim());
+
+        static async Task WriteDirty(string path, string identity, byte[] bytes)
+        {
+            var tracked = Path.Combine(path, "tracked.txt");
+            await File.WriteAllTextAsync(tracked, identity + " staged");
+            await Git(path, "add", "--", "tracked.txt");
+            await File.WriteAllTextAsync(tracked, identity + " unstaged");
+            await File.WriteAllBytesAsync(Path.Combine(path, "untracked.bin"), bytes);
+        }
+
+        async Task AssertDirty(string path, string identity, byte[] bytes, string expectedHead)
+        {
+            Assert.Equal(identity + " staged", await Git(path, "show", ":tracked.txt"));
+            Assert.Equal(identity + " unstaged", await File.ReadAllTextAsync(Path.Combine(path, "tracked.txt")));
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(path, "untracked.bin")));
+            var status = await Git(path, "status", "--porcelain", "--untracked-files=all");
+            Assert.Contains("MM tracked.txt", status);
+            Assert.Contains("?? untracked.bin", status);
+            Assert.Equal(expectedHead, await Git(path, "rev-parse", "HEAD"));
+            Assert.Equal(record.Branch, await Git(path, "branch", "--show-current"));
         }
     }
 

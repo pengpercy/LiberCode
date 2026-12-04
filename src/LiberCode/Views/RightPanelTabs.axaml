@@ -254,15 +254,24 @@
                     </Grid>
                     <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="0"
                             IsVisible="{Binding !HasMediaPreview}" ClipToBounds="True">
-                        <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                <Grid ColumnDefinitions="37,*" MinHeight="20">
-                                    <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
-                                    <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
-                                    <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
-                                </Grid>
-                            </DataTemplate></ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <Panel>
+                            <StackPanel IsVisible="{Binding IsInspectorPdfSelected}" Margin="10,8" Spacing="7">
+                                <TextBlock Text="{Binding InspectorPdfFeedback}" TextWrapping="Wrap" Classes="muted" />
+                                <Button Classes="soft" x:Name="OpenInspectorPdfButton"
+                                        Content="{local:UiString '用系统阅读器打开 PDF'}" Click="OpenInspectorPdf"
+                                        IsVisible="{Binding CanOpenInspectorPdf}" />
+                            </StackPanel>
+                            <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
+                                          IsVisible="{Binding !IsInspectorPdfSelected}">
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
+                                    <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                        <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
+                                        <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                        <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                    </Grid>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Panel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
@@ -288,6 +297,10 @@
                             <TextBlock Text="{local:UiString '启动项目服务后，在上方输入它的地址。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" />
+                            <Button x:Name="RestorePreviewAddressButton" Classes="ghost" HorizontalAlignment="Left"
+                                    IsVisible="{Binding CanRestorePreviewAddress}"
+                                    Content="{local:UiString '恢复上次有效地址'}"
+                                    Command="{Binding RestorePreviewAddressCommand}" CommandParameter="{Binding PreviewAddressRecovery}" />
                         </StackPanel>
                     </Border>
                     <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"

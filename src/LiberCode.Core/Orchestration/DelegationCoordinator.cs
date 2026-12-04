@@ -102,6 +102,9 @@ public sealed class DelegationCoordinator : IDisposable
                 _tasks.Values.FirstOrDefault(task => task.ParentThreadId == request.Parent.ThreadId &&
                     task.ParentRunId == request.ParentRunId && task.ClientRequestId == receipt) is { } existing)
                 return existing;
+            if (_tasks.Values.Any(task => !task.IsNative && task.ChildThreadId == request.Parent.ThreadId &&
+                task.State == DelegatedTaskState.Cancelled && _running.ContainsKey(task.TaskId)))
+                throw new InvalidOperationException("This delegated run is stopping and cannot start another child.");
 
             var child = _store is not null
                 ? request.Parent with { ThreadId = $"thread:{Guid.NewGuid():N}", Title = request.Title, Turns = [],
@@ -222,26 +225,100 @@ public sealed class DelegationCoordinator : IDisposable
     public void EnableWake(string id) => Update(id, task => task with { WakeParent = true }, allowTerminal: true);
     public void MarkWakeDelivered(string id) => Update(id, task => task with { WakeDelivered = true }, allowTerminal: true);
 
+    private sealed record CancellationChange(DelegatedTaskRecord Record, bool Settled, CancellationTokenSource? Source);
+
     public DelegatedTaskRecord Cancel(string id, string? reason = null, bool suppressWake = false)
     {
-        var task = GetTask(id) ?? throw new KeyNotFoundException("Delegated task not found.");
-        if (task.IsNative) throw new InvalidOperationException("Stop the provider run that owns this native agent.");
-        if (!task.IsActive) return task;
-        if (task.ChildThreadId is { } childId) CancelChildren(childId);
-        var result = Finish(id, DelegatedTaskState.Cancelled, reason ?? "Cancelled by the parent", suppressWake);
-        lock (_gate)
-            if (_running.TryGetValue(id, out var source)) source.Cancel();
-        return result;
+        var changes = new List<CancellationChange>();
+        try
+        {
+            lock (_gate)
+            {
+                var task = _tasks.GetValueOrDefault(id) ?? throw new KeyNotFoundException("Delegated task not found.");
+                if (task.IsNative) throw new InvalidOperationException("Stop the provider run that owns this native agent.");
+                if (!task.IsActive) return task;
+                CancelSubtrees([task], changes, id, reason ?? "Cancelled by the parent", suppressWake);
+                return _tasks[id];
+            }
+        }
+        finally { SignalAndPublishCancellation(changes); }
     }
 
     public void CancelChildren(string parentId)
     {
-        foreach (var child in ListByParent(parentId))
+        var changes = new List<CancellationChange>();
+        try
         {
-            if (child.IsNative) continue;
-            if (child.IsActive) Cancel(child.TaskId, suppressWake: true);
-            else if (child.WakeParent && !child.WakeDelivered) MarkWakeDelivered(child.TaskId);
+            lock (_gate)
+                CancelSubtrees(_tasks.Values.Where(task => task.ParentThreadId == parentId), changes);
         }
+        finally { SignalAndPublishCancellation(changes); }
+    }
+
+    // Called under _gate. Record every transition before any runner is
+    // notified, so a reentrant cancellation callback cannot extend the tree
+    // while an ancestor still appears active.
+    private void CancelSubtrees(IEnumerable<DelegatedTaskRecord> roots, List<CancellationChange> changes,
+        string? explicitRootId = null, string? reason = null, bool suppressRootWake = true)
+    {
+        var children = _tasks.Values.Where(task => !task.IsNative)
+            .ToLookup(task => task.ParentThreadId, StringComparer.Ordinal);
+        var pending = new Stack<DelegatedTaskRecord>(roots.Where(task => !task.IsNative));
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var order = new Stack<DelegatedTaskRecord>();
+        while (pending.TryPop(out var task))
+        {
+            if (!visited.Add(task.TaskId)) continue;
+            order.Push(task);
+            // A fully settled conversation may have been reopened for
+            // unrelated work. Only cross a terminal node still unwinding
+            // its original generic runner.
+            if ((task.IsActive || _running.ContainsKey(task.TaskId)) && task.ChildThreadId is { } childThread)
+                foreach (var nested in children[childThread])
+                    pending.Push(nested);
+        }
+
+        // Descendants' wake receipts are suppressed before the outer cancelled
+        // outcome can notify its parent.
+        foreach (var previous in order)
+        {
+            if (previous.IsActive)
+            {
+                var explicitRoot = previous.TaskId == explicitRootId;
+                var cancelled = previous with
+                {
+                    State = DelegatedTaskState.Cancelled,
+                    Summary = explicitRoot ? reason : "Cancelled by the parent",
+                    CompletedAt = DateTimeOffset.UtcNow,
+                    PendingApprovalId = null,
+                    WakeParent = explicitRoot && !suppressRootWake && previous.WakeParent
+                };
+                Save(cancelled, writeChildStatus: true);
+                changes.Add(new(cancelled, Settled: true, _running.GetValueOrDefault(previous.TaskId)));
+            }
+            else if (previous.WakeParent && !previous.WakeDelivered)
+            {
+                var acknowledged = previous with { WakeDelivered = true };
+                Save(acknowledged, writeChildStatus: false);
+                changes.Add(new(acknowledged, Settled: false, Source: null));
+            }
+        }
+    }
+
+    private void SignalAndPublishCancellation(List<CancellationChange> changes)
+    {
+        // Signal every affected local runner even if an individual runner
+        // exits first or one of its cancellation callbacks misbehaves.
+        foreach (var change in changes)
+            try { change.Source?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            catch (AggregateException error)
+            {
+                System.Diagnostics.Trace.TraceWarning("A delegated cancellation callback failed: {0}", error.GetType().Name);
+            }
+
+        foreach (var change in changes)
+            Publish(change.Record, change.Settled);
     }
 
     public void ApplyNative(string parentId, string scope, string nativeId, string? title, ModelSelection selection,

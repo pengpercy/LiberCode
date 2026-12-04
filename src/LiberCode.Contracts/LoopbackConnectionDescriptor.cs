@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 
 namespace LiberCode.Contracts;
 
@@ -18,6 +20,24 @@ public sealed class LoopbackConnectionDescriptor
     /// <summary>Canonical numeric address and port, with brackets for IPv6.</summary>
     public string Authority => (AddressLiteral == "::1" ? "[::1]:" : "127.0.0.1:") +
         Port.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Writes the optional description as canonical compact UTF-8 JSON.
+    /// This is metadata only, with no endpoint discovery or authentication state.
+    /// </summary>
+    public static byte[] SerializeUtf8(LoopbackConnectionDescriptor? descriptor)
+    {
+        if (descriptor is null) return "null"u8.ToArray();
+
+        var buffer = new ArrayBufferWriter<byte>(64);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("host", descriptor.Host);
+        writer.WriteNumber("port", descriptor.Port);
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
 
     private LoopbackConnectionDescriptor(string host, string addressLiteral, int port)
     {

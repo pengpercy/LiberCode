@@ -1,5 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
@@ -37,5 +40,41 @@ public partial class TerminalDrawer : UserControl
             SetAndRaise(ContentHeightProperty, ref _contentHeight, DrawerHeight);
     }
 
-    public TerminalDrawer() => InitializeComponent();
+    public TerminalDrawer()
+    {
+        InitializeComponent();
+        if (!OperatingSystem.IsLinux()) return;
+        var item = new MenuItem { Name = "OpenLocalLinuxPtyTerminal" };
+        var menu = new ContextMenu { Items = { item } };
+        menu.Opened += (_, _) => item.Header = UiText.T("新建 Linux PTY 终端…");
+        item.Click += (_, _) => OpenLocalLinuxPtyTerminal();
+        TerminalAddButton.ContextMenu = menu;
+    }
+
+    private async void OpenLocalLinuxPtyTerminal()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner || DataContext is not MainWindowViewModel workspace) return;
+        bool CurrentView() => IsEffectivelyVisible && owner.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+            ReferenceEquals(DataContext, workspace);
+        var status = await workspace.OpenLocalLinuxPtyTerminalAsync(CurrentView);
+        if (status is null || !CurrentView()) return;
+
+        var acknowledge = new Button
+        {
+            Content = UiText.T("确认"), IsDefault = true, IsCancel = true,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var dialog = new Window
+        {
+            Title = UiText.T("Linux PTY 终端"), Width = 360, CanResize = false,
+            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(18), Spacing = 12,
+                Children = { new TextBlock { Text = status, TextWrapping = TextWrapping.Wrap }, acknowledge }
+            }
+        };
+        acknowledge.Click += (_, _) => dialog.Close();
+        await dialog.ShowDialog(owner);
+    }
 }

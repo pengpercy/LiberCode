@@ -56,6 +56,9 @@ public sealed class ComposerQueueCorruptionTests
 
             using var reopened = new SqliteOrchestrationEngine(database);
             Assert.Equal(valid, Assert.Single(reopened.ReadComposerQueue()));
+            reopened.WriteComposerDraft(damaged.ThreadId, "independent current draft");
+            Assert.False(reopened.MoveComposerPromptToDraft(damaged, replacement: null));
+            Assert.Equal("independent current draft", reopened.ReadComposerDraft(damaged.ThreadId));
             Assert.False(reopened.TryClaimComposerPrompt(damaged.ThreadId, damaged.Id));
             Assert.False(reopened.TryClaimComposerPrompt(otherThread, damaged.Id));
             Assert.False(reopened.TryClaimComposerPromptAndApplyStagedModel(damaged.ThreadId, damaged.Id, out var changed));

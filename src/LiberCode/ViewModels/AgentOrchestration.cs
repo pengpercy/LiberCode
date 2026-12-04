@@ -4,8 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Mcp;
+using LiberCode.Core.Lifecycle;
 using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
+using LiberCode.Helpers;
 
 namespace LiberCode.ViewModels;
 
@@ -32,6 +34,8 @@ public sealed partial class MainWindowViewModel
     private readonly HashSet<string> _wakingParents = [];
     private readonly HashSet<string> _restartAfterSteer = [];
     private readonly CancellationTokenSource _hostLifetime = new();
+    private int _closingOrchestration;
+    private bool IsOrchestrationClosing => Volatile.Read(ref _closingOrchestration) != 0;
     private string? _viewedAgentId;
 
     public ObservableCollection<AgentRunRow> ActiveAgentRuns { get; } = [];
@@ -55,17 +59,24 @@ public sealed partial class MainWindowViewModel
 
     internal void CloseOrchestration()
     {
-        if (!Settings.StopProviderBackgroundRefresh()) return;
+        // Close admission before either lifetime invokes synchronous
+        // callbacks, which can reenter this owner or try to resume work.
+        if (Interlocked.Exchange(ref _closingOrchestration, 1) != 0) return;
+        Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
         FlushComposerTextDraft();
         FlushNewThreadDraft();
         _delegations.TaskChanged -= AgentTaskChanged;
         CancelSidebarSearch();
         CloseThreadFind();
-        _hostLifetime.Cancel();
+        var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         WaitForStartedTurnWrites();
+        var providerFailures = Settings.ProviderRefreshCancellationFailureCount;
+        if (providerFailures > 0)
+            AppDiagnostics.Event("desktop.provider-refresh.cancel-callback-faults", value: providerFailures);
+        if (hostFailures > 0)
+            AppDiagnostics.Event("desktop.host.cancel-callback-faults", value: hostFailures);
         _delegations.Dispose();
-
     }
 
     private ProviderOrchestrator? CreateOrchestrator(ThreadRecord thread, string runId, ModelSelection selection,

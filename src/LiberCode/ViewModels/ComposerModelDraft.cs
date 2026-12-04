@@ -76,7 +76,9 @@ public sealed partial class MainWindowViewModel
 
     private bool CommitSelection(bool explicitPick = false)
     {
-        if (ActiveThread is not { } thread || CurrentSelection() is not { } selection) return false;
+        if (ActiveThread is not { } thread || CurrentSelection() is not { } effective) return false;
+        var selection = ComposerModelOptionPolicy.ForPersistence(effective, ResolveComposerPickerSelection(thread),
+            AreSelectedModelOptionsUnknown);
         try
         {
             if (selection != thread.Selection)

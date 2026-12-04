@@ -15,9 +15,15 @@ public readonly record struct ExecutionEnvironmentRoute(ProviderInstanceInfo? Pr
 {
     // A registration is leased by object identity, not display label/SSH alias.
     // Re-registering the same alias creates a new object even with identical fields.
+    // A lease also belongs to the exact provider instance and launch configuration,
+    // not to any other instance on that machine. Health/catalog refreshes may
+    // replace the provider row but do not change the admitted route.
     public bool IsSameRegistration(ExecutionEnvironmentRoute current) =>
         Error == ExecutionEnvironmentError.None && current.Error == ExecutionEnvironmentError.None &&
-        Provider is not null && current.Provider is not null && ReferenceEquals(Registration, current.Registration);
+        Provider is { } before && current.Provider is { } after &&
+        before.InstanceId == after.InstanceId && before.Driver == after.Driver &&
+        (before.Configuration ?? new ProviderConfiguration()) == (after.Configuration ?? new ProviderConfiguration()) &&
+        ReferenceEquals(Registration, current.Registration);
 
     // Resolve against the current inventories; never substitute a different
     // instance, driver, or machine for the requested selection.

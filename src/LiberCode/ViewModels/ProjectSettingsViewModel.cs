@@ -1,7 +1,6 @@
 using LiberCode.Providers;
 using System.Collections.ObjectModel;
 using Avalonia.Data.Converters;
-using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -193,6 +192,8 @@ public sealed partial class SettingsViewModel
     public ObservableCollection<ProjectModelOption> ProjectModelChoices { get; } = [];
     public string ProjectArchiveLabel => UiText.T(SelectedProject?.IsArchived == true ? "取消归档" : "归档项目");
     public IReadOnlyList<ProjectAction> ProjectActions => ActionsFor(SelectedProject);
+    public IReadOnlyList<ScopedProjectAction> ProjectActionRows =>
+        ProjectActions.Select(action => new ScopedProjectAction(SelectedProject, action, SettingsActionRoute(SelectedProject))).ToArray();
     public bool HasProjectActionOverride => SelectedProject?.Configuration is { } config && (config.OverridesActions || config.Actions.Length > 0);
     public bool CanRunProjectActions => SelectedProject is not null;
     public bool HasRemoteSelectedProject => SelectedProject?.IsRemote == true;
@@ -330,6 +331,7 @@ public sealed partial class SettingsViewModel
     {
         OnPropertyChanged(nameof(ProjectArchiveLabel));
         OnPropertyChanged(nameof(ProjectActions));
+        OnPropertyChanged(nameof(ProjectActionRows));
         OnPropertyChanged(nameof(ProjectActionsHeading));
         OnPropertyChanged(nameof(ProjectActionsDescription));
         OnPropertyChanged(nameof(HasProjectActionOverride));
@@ -617,21 +619,21 @@ public sealed partial class SettingsViewModel
         var shortcut = ActionShortcut.Trim();
         if (shortcut.Length > 0)
         {
-            try
-            {
-                var gesture = KeyGesture.Parse(shortcut);
-                if (gesture.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift ||
-                    gesture.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta &&
-                    gesture.Key is Key.F or Key.K or Key.N or Key.OemComma or Key.Enter)
-                    throw new FormatException();
-                shortcut = gesture.ToString();
-            }
-            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+            var gesture = ParseProjectGesture(shortcut);
+            if (gesture is null || !ApplicationShortcutPolicy.IsProjectGesture(ProjectChord(gesture.Key, gesture.KeyModifiers)))
             {
                 ProjectSettingsFeedback = UiText.T("快捷键格式无效，例如 Ctrl+Shift+R。");
                 return;
             }
-            if (ProjectActions.Any(action => action.Id != _actionId && string.Equals(action.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase)))
+            var chord = ProjectChord(gesture.Key, gesture.KeyModifiers);
+            if (IsReservedProjectChord(chord))
+            {
+                ProjectSettingsFeedback = UiText.T("此快捷键已保留给应用或文本编辑。");
+                return;
+            }
+            shortcut = gesture.ToString();
+            if (ProjectActions.Any(action => action.Id != _actionId && action.Shortcut is { } used &&
+                ReadProjectChord(used) == chord))
             {
                 ProjectSettingsFeedback = UiText.T("此快捷键已被另一个项目操作使用。");
                 return;
@@ -672,9 +674,15 @@ public sealed partial class SettingsViewModel
             ProjectSettingsFeedback = UiText.T("已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。");
     }
 
+    private static ProjectActionRoute? SettingsActionRoute(ProjectOption? project) => project is null ? null
+        : new(project.Id, null, project.Location, project.Configuration.RemoteHost);
+
     [RelayCommand]
-    private void RunProjectAction(ProjectAction action)
+    private void RunProjectAction(ScopedProjectAction? request)
     {
-        if (SelectedProject is { } project) ProjectActionRequested?.Invoke(project, action);
+        if (request?.Project is not { IsArchived: false } project || !ReferenceEquals(SelectedProject, project) ||
+            request.Route is not { } expected || SettingsActionRoute(project) is not { } current ||
+            !expected.Matches(current)) return;
+        ProjectActionRequested?.Invoke(project, request.Action);
     }
 }

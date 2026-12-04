@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -176,7 +177,8 @@ public sealed partial class MainWindowViewModel
     private bool _isLoadingPickerModelOptions;
     public string PickerEffortEmptyMessage => UiText.T(_unavailablePickerModel is not null
         ? "当前模型暂不可用，恢复连接后可以调整推理强度。"
-        : IsLoadingPickerModelOptions ? "正在读取模型选项…" : "无推理强度选项");
+        : IsLoadingPickerModelOptions ? "正在读取模型选项…"
+        : AreSelectedModelOptionsUnknown ? "未能确认模型选项，将使用提供方默认设置。" : "无推理强度选项");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPickerProviders))]
@@ -203,8 +205,9 @@ public sealed partial class MainWindowViewModel
     public string ActiveModelTriggerLabel => _unavailablePickerModel is { } unavailable
         ? $"{unavailable.Model.Label} · {UiText.T("不可用")}"
         : SelectedModel is not { } model ? UiText.T("选择模型")
-        : Settings.ShowEffort && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
-    public bool HasEffortLevels => SelectedModel is { EffortLevels.Count: > 0 } or { SupportsThinkingToggle: true };
+        : Settings.ShowEffort && !AreSelectedModelOptionsUnknown && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
+    public bool HasEffortLevels => !AreSelectedModelOptionsUnknown &&
+        SelectedModel is { EffortLevels.Count: > 0 } or { SupportsThinkingToggle: true };
     public bool HasNoPickerEffort => !HasEffortLevels;
     public string PickerEffortModelLabel => SelectedModel?.Label ?? _unavailablePickerModel?.Model.Label ?? "";
     public string PickerEffortHeading => UiText.T(SelectedModel is { EffortLevels.Count: 0, SupportsThinkingToggle: true }
@@ -218,8 +221,10 @@ public sealed partial class MainWindowViewModel
         RuntimeMode.FullAccess => "ShieldOffIcon",
         _ => "ShieldIcon"
     };
-    public string PermissionPreviewLabel => UiText.T(ModeLabel(HoveredRuntimeMode ?? ActiveRuntimeMode));
-    public string PermissionDescription => DescribeRuntimeMode(HoveredRuntimeMode ?? ActiveRuntimeMode);
+    public string PermissionPreviewLabel => IsPlanMode ? UiText.T("计划模式") : UiText.T(ModeLabel(HoveredRuntimeMode ?? ActiveRuntimeMode));
+    public string PermissionDescription => IsPlanMode
+        ? UiText.T("计划模式优先。此处权限用于普通会话；可用工具取决于提供方。")
+        : DescribeRuntimeMode(HoveredRuntimeMode ?? ActiveRuntimeMode);
     public bool IsApprovalMode => ActiveRuntimeMode == RuntimeMode.ApprovalRequired;
     public bool IsAutoAcceptMode => ActiveRuntimeMode == RuntimeMode.AutoAcceptEdits;
     public bool IsAutoMode => ActiveRuntimeMode == RuntimeMode.Auto;
@@ -520,12 +525,14 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanOpenPickerProviderSetup));
         OnPropertyChanged(nameof(ShowPickerSetupWithModels));
         OnPropertyChanged(nameof(PickerEffortEmptyMessage));
+        OnPropertyChanged(nameof(HasEffortLevels));
+        OnPropertyChanged(nameof(HasNoPickerEffort));
         OnPropertyChanged(nameof(PickerEffortModelLabel));
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
 
         RefreshClaudeWorkspaceEffortScope();
         PickerEfforts.Clear();
-        if (SelectedModel is { EffortLevels.Count: > 0 } selectedModel)
+        if (!AreSelectedModelOptionsUnknown && SelectedModel is { EffortLevels.Count: > 0 } selectedModel)
         {
             foreach (var effort in selectedModel.EffortLevels.Where(effort => !string.IsNullOrWhiteSpace(effort)).Distinct(StringComparer.Ordinal))
             {
@@ -536,7 +543,7 @@ public sealed partial class MainWindowViewModel
                     effort == selectedModel.DefaultEffort));
             }
         }
-        else if (SelectedModel?.SupportsThinkingToggle == true)
+        else if (!AreSelectedModelOptionsUnknown && SelectedModel?.SupportsThinkingToggle == true)
         {
             PickerEfforts.Add(new PickerEffort("on", _selectedThinking != false, UiText.T("启用")));
             PickerEfforts.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
@@ -575,7 +582,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshPickerSpeeds()
     {
         PickerSpeeds.Clear();
-        if (SelectedModel?.ServiceTiers is { Count: > 0 } tiers)
+        if (!AreSelectedModelOptionsUnknown && SelectedModel?.ServiceTiers is { Count: > 0 } tiers)
         {
             var defaultId = SelectedModel.DefaultServiceTier ?? "default";
             var choices = SelectedModel.Driver == ProviderDriverKind.Codex && !tiers.Any(tier => tier.Id == defaultId)
@@ -673,7 +680,7 @@ public sealed partial class MainWindowViewModel
 
     private void RequestPickerModelOptions(ProviderInstanceInfo provider, ModelDescriptor model)
     {
-        if (IsStaticPreview || !IsModelPickerOpen || provider.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return;
+        if (IsStaticPreview || !IsModelPickerOpen || !ComposerModelOptionPolicy.RequiresLiveOptions(provider.Driver)) return;
         var directory = ComposerDirectory(ActiveThread);
         if (!_pickerModelOptions.ContainsKey((provider, model.Id, directory)))
             _ = RefreshPickerModelOptionsAsync(provider, model, directory);
@@ -690,9 +697,10 @@ public sealed partial class MainWindowViewModel
             var updated = await Task.Run(() => _providerSetup.ReadAcpModelOptionsAsync(provider, model, directory,
                 _providerSecrets.Read(provider.InstanceId), request.Token), request.Token);
             if (request.IsCancellationRequested || updated is null || CurrentSelection() is not { } selection ||
-                selection.InstanceId != provider.InstanceId || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory) return;
+                SelectedProvider != provider || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory) return;
             _pickerModelOptions[(provider, model.Id, directory)] = updated;
-            if (ActiveThread?.Selection is { } saved && saved.InstanceId == selection.InstanceId && saved.ModelId == selection.ModelId)
+            if (ActiveThread is { } thread && ResolveComposerPickerSelection(thread) is { } saved &&
+                saved.Driver == selection.Driver && saved.InstanceId == selection.InstanceId && saved.ModelId == selection.ModelId)
                 selection = saved;
             SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
         }
@@ -726,13 +734,23 @@ public sealed partial class MainWindowViewModel
     {
         if (ActiveThread is not { } thread || CurrentSelection() is not { } selection) return;
         if (thread.Selection.InstanceId.Length > 0 && thread.Selection.InstanceId != selection.InstanceId)
-            StagePickerSelection(thread, selection);
+            StagePickerSelection(thread, ComposerModelOptionPolicy.ForPersistence(selection,
+                ResolveComposerPickerSelection(thread), AreSelectedModelOptionsUnknown));
         else CommitSelection(explicitPick: true);
     }
 
+    private bool AreModelOptionsUnknown(ProviderInstanceInfo provider, ModelDescriptor model) =>
+        !IsStaticPreview && ComposerModelOptionPolicy.OptionsUnknown(provider.Driver,
+            _pickerModelOptions.ContainsKey((provider, model.Id, ComposerDirectory(ActiveThread))));
+
+    private bool AreSelectedModelOptionsUnknown => SelectedProvider is { } provider && SelectedModel is { } model &&
+        AreModelOptionsUnknown(provider, model);
+
     private ModelSelection? CurrentSelection() => SelectedProvider is null || SelectedModel is null || !IsPickerProviderAllowed(SelectedProvider) || !HasUsablePickerModels(SelectedProvider)
-        ? null : new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort,
-            _selectedServiceTier, _selectedThinking, SelectedUltracode, ContextWindow: _selectedContextWindow);
+        ? null : ComposerModelOptionPolicy.ForDispatch(
+            new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort,
+                _selectedServiceTier, _selectedThinking, SelectedUltracode, ContextWindow: _selectedContextWindow),
+            AreSelectedModelOptionsUnknown);
 
     [RelayCommand]
     private void SelectRuntimeMode(string modeName)
@@ -836,7 +854,9 @@ public sealed partial class MainWindowViewModel
 
     private IReadOnlyList<ModelSelection> ComposerSelections(ModelSelection selection) => IsMultiModel && _parallelModels.Count > 0
         ? _parallelModels.Select(item => item.Provider.InstanceId == selection.InstanceId && item.Model.Id == selection.ModelId
-            ? selection : new ModelSelection(item.Provider.InstanceId, item.Provider.Driver, item.Model.Id, item.Model.DefaultEffort)).ToArray()
+            ? selection : ComposerModelOptionPolicy.ForDispatch(
+                new ModelSelection(item.Provider.InstanceId, item.Provider.Driver, item.Model.Id, item.Model.DefaultEffort),
+                AreModelOptionsUnknown(item.Provider, item.Model))).ToArray()
         : [selection];
 
     [RelayCommand]
@@ -851,6 +871,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (prompt.Length == 0 && Attachments.Count == 0) return;
+        // Keep the originating run's token even if teardown removes it from
+        // the live map while we are awaiting local attachment preparation.
+        var originatingThread = ActiveThread?.ThreadId;
+        var originatingRun = originatingThread is null ? null :
+            _liveRuns.GetValueOrDefault(originatingThread) ?? _simulatedRuns.GetValueOrDefault(originatingThread);
+        var followUpStop = originatingRun?.Token ?? CancellationToken.None;
+        if (StoppedFollowUp()) return;
         if (_unavailablePickerModel is not null)
         {
             AttachmentFeedback = UiText.T(UnavailablePickerDraftFeedback);
@@ -878,7 +905,7 @@ public sealed partial class MainWindowViewModel
 
         if (submission.Attachments.Any(file => file.QueueSnapshot is not null))
         {
-            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || ComposerImportInProgress()) return;
+            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || StoppedFollowUp() || ComposerImportInProgress()) return;
             if (CurrentSelection() != selection ||
                 !(IsActiveThreadRunning ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
             {
@@ -908,13 +935,14 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        if (StoppedFollowUp()) return;
         if (CanSteer && ActiveThread?.Selection.InstanceId == selection.InstanceId && TryDispatchSteer(submission, selection))
             return;
 
         if (ActiveThread is { } running && IsRunning(running))
         {
             var threadId = running.ThreadId;
-            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved) return;
+            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved || StoppedFollowUp()) return;
             if (CurrentSelection() != selection)
             {
                 AttachmentFeedback = UiText.T("准备排队消息时模型有改动，请再发送一次。");
@@ -932,6 +960,14 @@ public sealed partial class MainWindowViewModel
         }
         ClearComposer();
         ConsumeProjectComposerDraft(starterDraft, submission);
+
+        bool StoppedFollowUp()
+        {
+            if (!followUpStop.IsCancellationRequested) return false;
+            if (ActiveThread?.ThreadId == originatingThread)
+                AttachmentFeedback = UiText.T("本轮已停止；后续草稿已保留，没有发送。");
+            return true;
+        }
     }
 
     private bool TryDispatchSteer(ComposerSubmission submission, ModelSelection selection)
@@ -993,16 +1029,34 @@ public sealed partial class MainWindowViewModel
         // apply no UI change if the selected item was dispatched or removed.
         index = QueuedPrompts.IndexOf(prompt);
         if (index < 0 || ActiveThread?.ThreadId != thread.ThreadId || ComposerImportInProgress()) return;
-        if (prompt.Submission.ComposerQueueId is not null && PersistentEngine is { } store)
+        StoredComposerPrompt? restored = null;
+        var store = PersistentEngine;
+        if (prompt.Submission.ComposerQueueId is not null && store is not null)
         {
             var focused = ToStoredPrompt(thread.ThreadId, prompt);
             var savedReplacement = replacement is null ? null : ToStoredPrompt(thread.ThreadId, replacement);
-            if (!SaveComposerQueueChange(() => store.MoveComposerPromptToDraft(focused, savedReplacement))) return;
+            if (!SaveComposerQueueChange(() => store.MoveComposerPromptToDraft(focused, savedReplacement, out restored))) return;
             if (replacement is not null) replacement = MarkPersisted(replacement);
         }
         if (replacement is not null) QueuedPrompts[index] = replacement;
         else QueuedPrompts.RemoveAt(index);
-        SetComposerDraftFields(prompt.Text, prompt.Submission.ReplyTo, files: prompt.Submission.Attachments);
+        if (restored is { } captured && store is not null)
+        {
+            // The transaction already parked the current input (if any) and
+            // saved the recovered draft. Do not overwrite it from a stale view.
+            if (_pendingComposerTextDraft is { IsProject: false } pending && pending.Id == thread.ThreadId)
+            {
+                _pendingComposerTextDraft = null;
+                _composerTextDraftTimer?.Stop();
+            }
+            _composerTextDraftRetries.Remove(thread.ThreadId);
+            var reply = captured.ReplyTurnId is { } turnId &&
+                ActiveThread?.Turns.FirstOrDefault(item => item.TurnId == turnId) is { } prior
+                ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(prior)) : null;
+            var files = (captured.Attachments ?? []).Select(file => ComposerAttachment.FromQueue(store.QueuedFiles, file)).ToArray();
+            SetComposerDraftFields(captured.Text, reply, persist: false, files: files);
+        }
+        else SetComposerDraftFields(prompt.Text, prompt.Submission.ReplyTo, files: prompt.Submission.Attachments);
         if (CurrentSelection()?.InstanceId == prompt.Submission.ProviderId)
             _activeComposerCapabilities = _activeComposerCapabilities with { Actions = prompt.Submission.Actions };
         AttachmentFeedback = "";

@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -534,7 +535,7 @@ public partial class MainWindow : Window
                 case Key.OemComma: workspace.IsSettingsOpen = true; break;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
-                    args.Handled = workspace.TryRunProjectShortcut(args);
+                    TryProjectActionShortcut();
                     return;
             }
             args.Handled = true;
@@ -551,6 +552,17 @@ public partial class MainWindow : Window
             args.Handled = true;
         }
         else
-            args.Handled = workspace.TryRunProjectShortcut(args);
+            TryProjectActionShortcut();
+
+        void TryProjectActionShortcut()
+        {
+            var origin = args.Source as Visual;
+            var terminalFocused = origin is TerminalDrawer ||
+                                  origin?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true;
+            var input = origin as TextBox ?? origin?.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+            var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
+                input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;
+            args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
+        }
     }
 }

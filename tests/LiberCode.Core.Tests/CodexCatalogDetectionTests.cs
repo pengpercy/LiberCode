@@ -79,6 +79,67 @@ public sealed class CodexCatalogDetectionTests
         Assert.Empty(empty.Instance.Models);
     }
 
+    [Theory]
+    [InlineData("same-model", "high", "", "priority", null)]
+    [InlineData("same-model", "medium", "medium", "fast", "fast")]
+    [InlineData("same-model", "MEDIUM", "", "FAST", null)]
+    [InlineData("gpt-6-astra", "low", "medium", "fast", "fast")]
+    [InlineData("openai.gpt-6-astra", "low", "medium", "priority", null)]
+    public async Task CatalogDefaultsOnlySelectOptionsAdvertisedForThisExactModel(
+        string id, string advertisedDefaultEffort, string expectedEffort, string advertisedDefaultTier, string? expectedTier)
+    {
+        // All unknown IDs are advertised as supported by the neighboring model,
+        // not this model. Defaults must not borrow another model's inventory.
+        var page = Json($$$"""
+            {"result":{"data":[
+                {"model":"{{{id}}}","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"medium"}],
+                 "defaultReasoningEffort":"{{{advertisedDefaultEffort}}}","serviceTiers":[{"id":"fast","name":"Fast"}],
+                 "defaultServiceTier":"{{{advertisedDefaultTier}}}"},
+                {"model":"neighbor","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high",
+                 "serviceTiers":[{"id":"priority","name":"Priority"}],"defaultServiceTier":"priority"}
+            ]}}
+            """);
+        var result = await ProviderSetup.ReadCodexCatalogAsync(Json("""{"account":{}}"""),
+            (_, _) => Task.FromResult(page), CancellationToken.None);
+
+        Assert.Equal(ProviderHealth.Ready, result.Health);
+        var selected = Assert.Single(result.Models, item => item.Id == id);
+        Assert.Equal(["low", "medium"], selected.EffortLevels);
+        Assert.Equal("fast", Assert.Single(selected.ServiceTiers!).Id);
+        Assert.Equal(expectedEffort, selected.DefaultEffort);
+        Assert.Equal(expectedTier, selected.DefaultServiceTier);
+        var neighbor = Assert.Single(result.Models, item => item.Id == "neighbor");
+        Assert.Equal("high", neighbor.DefaultEffort);
+        Assert.Equal("priority", neighbor.DefaultServiceTier);
+    }
+
+    [Fact]
+    public void AstraCannotUseUnlistedMediumAndLegacyTierCanStillSupplyAnExplicitDefault()
+    {
+        var model = Assert.IsType<ModelDescriptor>(ProviderSetup.ReadCodexCatalogModel(Json("""
+            {"model":"gpt-6-astra","supportedReasoningEfforts":[{"reasoningEffort":"low"}],"defaultReasoningEffort":"low",
+             "serviceTiers":[],"additionalSpeedTiers":["fast"],"defaultServiceTier":"fast"}
+            """)));
+        Assert.Empty(model.DefaultEffort);
+        Assert.Equal(["low"], model.EffortLevels);
+        Assert.Equal("fast", model.DefaultServiceTier);
+        Assert.True(model.SupportsFastMode);
+        Assert.Equal("fast", Assert.Single(model.ServiceTiers!).Id);
+    }
+
+    [Fact]
+    public void DefaultClaimsAloneNeverSupplyOptions()
+    {
+        var model = Assert.IsType<ModelDescriptor>(ProviderSetup.ReadCodexCatalogModel(Json("""
+            {"model":"same-model","defaultReasoningEffort":"medium","defaultServiceTier":"priority"}
+            """)));
+        Assert.Empty(model.EffortLevels);
+        Assert.Empty(model.DefaultEffort);
+        Assert.Empty(model.ServiceTiers!);
+        Assert.Null(model.DefaultServiceTier);
+        Assert.False(model.SupportsFastMode);
+    }
+
     private static JsonElement Json(string value)
     {
         using var document = JsonDocument.Parse(value);

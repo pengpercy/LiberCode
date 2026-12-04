@@ -122,7 +122,7 @@ public sealed partial class MainWindowViewModel
             if (request != _workspaceRequest) return;
             InspectorPullRequests = pullRequests;
             InspectorLinkedIssues = issues;
-            InspectorGitHubStatus = status ?? "";
+            InspectorGitHubStatus = status is null ? "" : UiText.T(status);
         });
     }
 

@@ -1,0 +1,93 @@
+using LiberCode.Contracts;
+
+namespace LiberCode.Core.Orchestration;
+
+public enum NativeSteerOutcome
+{
+    Unavailable,
+    CancelledBeforeDispatch,
+    Rejected,
+    OutcomeUnknown,
+    Acknowledged
+}
+
+/// <summary>A receipt for a single correlated native request, not a new turn or local commit.</summary>
+public sealed record NativeSteerReceipt(string? AcknowledgedTurnId, bool Rejected = false);
+
+public sealed record NativeSteerRequest(string ThreadId, string ExpectedTurnId, string Text);
+
+public sealed record NativeSteerTurnIdentity(Guid RunId, string ThreadId, string NativeTurnId);
+
+public sealed record NativeSteerAdmission(
+    NativeSteerTurnIdentity Turn,
+    ComposerRunningTurn RunningTurn,
+    bool IsLocal,
+    bool HasPendingApproval,
+    bool IsMultiModel,
+    bool HasActiveChildren);
+
+/// <summary>
+/// A single-use-at-a-time seam for an explicitly capable local transport. The owner must retire
+/// this lease when the active turn changes and serialize admission with its own routing state.
+/// It never stops a provider, retries a send, enqueues a fallback or edits the composer.
+/// </summary>
+public sealed class NativeSteerLease(
+    NativeSteerTurnIdentity turn,
+    ComposerRunningTurn expected,
+    bool advertised,
+    Func<NativeSteerRequest, CancellationToken, ValueTask<NativeSteerReceipt>> send)
+{
+    private const int Ready = 0, Sending = 1, Retired = 2;
+    private int _state;
+
+    /// <summary>Keep the draft on every outcome except a matching acknowledged receipt.</summary>
+    public async ValueTask<NativeSteerOutcome> TrySendAsync(
+        string text,
+        bool plainText,
+        Func<NativeSteerAdmission?> current,
+        CancellationToken ct = default)
+    {
+        if (ct.IsCancellationRequested) return NativeSteerOutcome.CancelledBeforeDispatch;
+        if (!advertised || !plainText || string.IsNullOrWhiteSpace(text) ||
+            turn.RunId == Guid.Empty || string.IsNullOrWhiteSpace(turn.ThreadId) || string.IsNullOrWhiteSpace(turn.NativeTurnId) ||
+            Interlocked.CompareExchange(ref _state, Sending, Ready) != Ready)
+            return NativeSteerOutcome.Unavailable;
+
+        try
+        {
+            var admission = current();
+            if (admission is null || admission.Turn != turn || !admission.IsLocal ||
+                admission.RunningTurn != expected || admission.HasPendingApproval ||
+                admission.IsMultiModel || admission.HasActiveChildren)
+                return NativeSteerOutcome.Unavailable;
+            if (ct.IsCancellationRequested) return NativeSteerOutcome.CancelledBeforeDispatch;
+
+            NativeSteerReceipt receipt;
+            try
+            {
+                receipt = await send(new NativeSteerRequest(turn.ThreadId, turn.NativeTurnId, text), ct);
+            }
+            catch (OperationCanceledException) { return RetireUncertain(); }
+            catch (TimeoutException) { return RetireUncertain(); }
+            catch (IOException) { return RetireUncertain(); }
+
+            // A changed route, cancellation, stale/malformed result, or uncertain transport must
+            // not be converted into a second send. The caller still owns the original draft.
+            if (ct.IsCancellationRequested || current() != admission)
+                return RetireUncertain();
+            if (receipt.Rejected && receipt.AcknowledgedTurnId is null)
+                return NativeSteerOutcome.Rejected;
+            return !receipt.Rejected && string.Equals(receipt.AcknowledgedTurnId, turn.NativeTurnId, StringComparison.Ordinal)
+                ? NativeSteerOutcome.Acknowledged
+                : RetireUncertain();
+        }
+        finally { Interlocked.CompareExchange(ref _state, Ready, Sending); }
+    }
+
+    private NativeSteerOutcome RetireUncertain()
+    {
+        // Rebinding after an ambiguous write needs a fresh, provider-confirmed route.
+        Interlocked.Exchange(ref _state, Retired);
+        return NativeSteerOutcome.OutcomeUnknown;
+    }
+}

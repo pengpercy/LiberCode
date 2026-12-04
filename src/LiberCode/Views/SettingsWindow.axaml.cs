@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
     private SettingsViewModel? _settings;
     private Flyout? _scopeMenu;
     private Control? _returnFocus;
+    private Button? _resetInvoker;
     private Grid? _activeSheet;
 
     public SettingsWindow()
@@ -31,6 +32,7 @@ public partial class SettingsWindow : Window
         DataContextChanged += (_, _) =>
         {
             CloseProjectIconOverlay();
+            _resetInvoker = null;
             UnsubscribeSettings();
             _settings = DataContext as SettingsViewModel;
             if (_settings is not null)
@@ -173,12 +175,16 @@ public partial class SettingsWindow : Window
             return;
 
         if (previous is null)
-            _returnFocus = FocusManager?.GetFocusedElement() as Control;
+        {
+            _returnFocus = _activeSheet == ResetOverlay && _resetInvoker is not null
+                ? _resetInvoker : FocusManager?.GetFocusedElement() as Control;
+            _resetInvoker = null;
+        }
         SettingsToolbar.IsEnabled = SettingsSidebar.IsEnabled = SettingsBody.IsEnabled = _activeSheet is null;
         if (_activeSheet is null)
         {
-            if (_returnFocus?.Focus() != true)
-                SettingsDetail.Focus();
+            if (!TryFocusReturnTarget(_returnFocus) && !TryFocusReturnTarget(SettingsDetail))
+                TryFocusReturnTarget(SettingsSearch);
             _returnFocus = null;
             return;
         }
@@ -194,6 +200,22 @@ public partial class SettingsWindow : Window
                 .FirstOrDefault(button => button.Classes.Contains("providerChoice") && button.IsEffectivelyVisible);
         if (initial?.Focus() != true)
             _activeSheet.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible)?.Focus();
+    }
+
+    private bool TryFocusReturnTarget(Control? target) =>
+        target is { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true } &&
+        ReferenceEquals(TopLevel.GetTopLevel(target), this) && target.Focus();
+
+    private void RequestResetFromButton(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SettingsPage page } button ||
+            _settings is not { } settings || !ReferenceEquals(settings.SelectedPage, page) || HasSettingsOverlay)
+            return;
+
+        _resetInvoker = button;
+        settings.RequestResetCommand.Execute(page);
+        if (!settings.IsResetConfirmOpen)
+            _resetInvoker = null;
     }
 
     private void DismissProjectIconOverlay(object? sender, PointerPressedEventArgs args)

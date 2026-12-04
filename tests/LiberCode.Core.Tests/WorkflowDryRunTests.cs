@@ -111,4 +111,49 @@ public sealed class WorkflowDryRunTests
         Assert.Equal(Enumerable.Range(0, WorkflowDryRun.MaximumSteps).Select(i => $"step-{i}"),
             result.Steps.Select(step => step.Id));
     }
+
+    [Fact]
+    public void CandidatePlanningPreservesStableRanksAndOrdinalTiesUnderReordering()
+    {
+        WorkflowCandidateStep[] candidates =
+        [
+            new(new("later", WorkflowStepKind.Sleep), int.MaxValue),
+            new(new("a", WorkflowStepKind.Agent), 3),
+            new(new("result", WorkflowStepKind.Step, ["B", "a"]), int.MinValue),
+            new(new("B", WorkflowStepKind.Wait), 3),
+            new(new("earliest-ready", WorkflowStepKind.Step), 2)
+        ];
+
+        var expected = new[] { "earliest-ready", "B", "a", "result", "later" };
+        foreach (var collection in new[] { candidates, candidates.Reverse().ToArray(),
+            new[] { candidates[1], candidates[4], candidates[3], candidates[0], candidates[2] } })
+        {
+            var plan = WorkflowDryRun.ValidateCandidates(collection);
+            Assert.True(plan.IsValid);
+            Assert.Equal(expected, plan.Steps.Select(step => step.Id));
+            Assert.Equal(["B", "a"], plan.Steps[3].DependsOn);
+        }
+        // The original ordered plan still follows the user's declaration order.
+        Assert.Equal("later", WorkflowDryRun.Validate(candidates.Select(candidate => candidate.Definition).ToArray()).Steps[0].Id);
+    }
+
+    [Fact]
+    public void CandidateTiesCannotHideDuplicateIdsOrReturnPartialPlan()
+    {
+        var sameRank = new[]
+        {
+            new WorkflowCandidateStep(new("same", WorkflowStepKind.Agent), 4),
+            new WorkflowCandidateStep(new("same", WorkflowStepKind.Wait), 4)
+        };
+        foreach (var collection in new[] { sameRank, sameRank.Reverse().ToArray() })
+        {
+            var plan = WorkflowDryRun.ValidateCandidates(collection);
+            Assert.False(plan.IsValid);
+            Assert.Empty(plan.Steps);
+            Assert.Equal(WorkflowPlanProblemCode.DuplicateStepId, Assert.Single(plan.Problems).Code);
+        }
+        var tooMany = WorkflowDryRun.ValidateCandidates(Enumerable.Repeat(sameRank[0], WorkflowDryRun.MaximumSteps + 1).ToArray());
+        Assert.Equal(WorkflowPlanProblemCode.StepLimit, Assert.Single(tooMany.Problems).Code);
+        Assert.Empty(tooMany.Steps);
+    }
 }

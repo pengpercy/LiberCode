@@ -8,7 +8,7 @@ namespace LiberCode.Providers;
 
 public enum ProviderHealth
 {
-    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable
+    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible
 }
 
 public static class ProviderCatalogAvailability

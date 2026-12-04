@@ -286,6 +286,84 @@ public sealed class ComposerQueueRecoveryTests : IDisposable
         Assert.False(reopened.QueuedFiles.Exists(soleOwned));
     }
 
+    [Fact]
+    public async Task IndependentQueuesKeepFifoAndCapturedMetadataAcrossClaimSettlementAndRecovery()
+    {
+        StoredComposerPrompt a1, a2, b1, b2;
+        ComposerQueueAttachment firstAFile, firstBFile;
+        TurnReplyReference firstAReply;
+        using (var writer = Open())
+        {
+            var first = writer.CreateThread("project", "Fixture", "A", Model);
+            var second = writer.CreateThread("project", "Fixture", "B", Model);
+            var turnA = writer.AppendTurn(first.ThreadId, "Earlier A question", "Earlier A answer", Model);
+            var turnB = writer.AppendTurn(second.ThreadId, "Earlier B question", "Earlier B answer", Model);
+            firstAReply = new(first.ThreadId, turnA.TurnId, "Earlier A answer");
+            firstAFile = await SaveFixtureFile(writer, "A.txt", "captured bytes A"u8.ToArray());
+            firstBFile = await SaveFixtureFile(writer, "B.txt", "captured bytes B"u8.ToArray());
+            a1 = Prompt(first, "Captured A1", 10) with { ReplyTurnId = turnA.TurnId, Attachments = [firstAFile] };
+            a2 = Prompt(first, "Captured A2", 30);
+            b1 = Prompt(second, "Captured B1", 20) with { ReplyTurnId = turnB.TurnId, Attachments = [firstBFile] };
+            b2 = Prompt(second, "Captured B2", 40);
+            foreach (var prompt in new[] { b2, a2, b1, a1 })
+                Assert.True(writer.TryQueueComposerPrompt(prompt, promote: false));
+        }
+
+        using (var claims = Open())
+        {
+            var reopenedQueue = claims.ReadComposerQueue();
+            Assert.Equal(new[] { a1.Id, b1.Id, a2.Id, b2.Id }, reopenedQueue.Select(row => row.Id).ToArray());
+            var nextA = reopenedQueue.First(row => row.ThreadId == a1.ThreadId);
+            var nextB = reopenedQueue.First(row => row.ThreadId == b1.ThreadId);
+            Assert.Equal(a1.ReplyTurnId, nextA.ReplyTurnId);
+            Assert.Equal(b1.ReplyTurnId, nextB.ReplyTurnId);
+            Assert.Equal(firstAFile, Assert.Single(nextA.Attachments!));
+            Assert.Equal(firstBFile, Assert.Single(nextB.Attachments!));
+            Assert.Equal(a1.RuntimeCeiling, nextA.RuntimeCeiling);
+            Assert.Equal(b1.InteractionCeiling, nextB.InteractionCeiling);
+            Assert.False(claims.TryClaimComposerPrompt(nextA.ThreadId, nextB.Id));
+            Assert.False(claims.MoveComposerPromptToDraft(nextB with { ThreadId = nextA.ThreadId }, null));
+            Assert.True(claims.TryClaimComposerPrompt(nextA.ThreadId, nextA.Id));
+            Assert.True(claims.TryClaimComposerPrompt(nextB.ThreadId, nextB.Id));
+            Assert.False(claims.TryClaimComposerPrompt(nextA.ThreadId, nextA.Id));
+
+            var deliveredFile = new MessageAttachment(firstAFile.Name, firstAFile.MimeType,
+                Path.Combine(_folder.FullName, "separate-persisted-transcript-copy"));
+            var saved = claims.AppendTurn(nextA.ThreadId, nextA.Text, "Offline settled response A1", nextA.Selection,
+                attachments: [deliveredFile], execution: new(nextA.Selection, null, null, ComposerQueueId: nextA.Id),
+                replyTo: firstAReply);
+            Assert.Equal(firstAReply, saved.ReplyTo);
+            Assert.Equal(deliveredFile, Assert.Single(saved.Attachments!));
+            Assert.Equal(new[] { b1.Id, a2.Id, b2.Id }, claims.ReadComposerQueue().Select(row => row.Id).ToArray());
+        }
+
+        using var reopened = Open();
+        var uncertainB = Assert.Single(reopened.ReadComposerQueue(), row => row.Id == b1.Id);
+        Assert.Equal(b1.Text, uncertainB.Text);
+        Assert.True(uncertainB.Claimed);
+        Assert.False(reopened.TryClaimComposerPrompt(uncertainB.ThreadId, uncertainB.Id));
+        Assert.True(reopened.MoveComposerPromptToDraft(uncertainB with
+        {
+            Text = "obsolete display text", ReplyTurnId = null, Attachments = []
+        }, null, out var restored));
+        Assert.NotNull(restored);
+        Assert.Equal(b1.Text, restored.Text);
+        Assert.Equal(b1.ReplyTurnId, restored.ReplyTurnId);
+        Assert.Equal(firstBFile, Assert.Single(restored.Attachments!));
+        Assert.True(restored.Claimed);
+
+        var draftB = reopened.ReadFullComposerDraftState(b1.ThreadId)!.Value;
+        Assert.Equal(b1.Text, draftB.Body);
+        Assert.Equal(b1.ReplyTurnId, draftB.ReplyTurnId);
+        Assert.Equal(firstBFile, Assert.Single(draftB.Attachments));
+        Assert.Null(reopened.ReadFullComposerDraftState(a1.ThreadId));
+        Assert.Equal(new[] { a2.Id, b2.Id }, reopened.ReadComposerQueue().Select(row => row.Id).ToArray());
+        Assert.Equal("Captured A1", reopened.GetThread(a1.ThreadId)!.Turns[^1].UserMessage);
+        Assert.Single(reopened.GetThread(b1.ThreadId)!.Turns);
+        Assert.True(reopened.ReadReferencedComposerFiles().SetEquals([firstBFile.Hash]));
+        Assert.True(await reopened.QueuedFiles.VerifyAsync(firstBFile, CancellationToken.None));
+    }
+
     private static async Task<ComposerQueueAttachment> SaveFixtureFile(
         SqliteOrchestrationEngine store, string name, byte[] bytes)
     {

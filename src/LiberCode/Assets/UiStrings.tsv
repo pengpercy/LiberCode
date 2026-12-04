@@ -480,6 +480,7 @@ agent-device 路径	agent-device path
 推理强度	Thinking level
 思考开关	Thinking
 无推理强度选项	No effort levels
+未能确认模型选项，将使用提供方默认设置。	Could not verify model options. Provider defaults will be used.
 正在读取模型选项…	Loading model options…
 低	Low
 中	Medium
@@ -608,6 +609,9 @@ ACP 登录方式 ID	ACP sign-in method ID
 安装 Cursor SDK	Install Cursor SDK
 打开 Cursor 登录页	Open Cursor sign-in page
 取消登录	Cancel sign-in
+未找到 Node.js。Cursor SDK 需要 Node.js 22.13 或更高版本。	Node.js was not found. Cursor SDK requires Node.js 22.13 or later.
+当前 Node.js 版本过低。请升级到 22.13 或更高版本后再试。	This Node.js version is too old. Upgrade to 22.13 or later and retry.
+无法确认 Node.js 版本。请检查 Node.js 安装后重试。	Could not verify the Node.js version. Check your Node.js installation and retry.
 正在安装 Cursor SDK…	Installing Cursor SDK…
 无法安装 Cursor SDK。请检查 Node.js、npm 和网络。	Could not install Cursor SDK. Check Node.js, npm, and your connection.
 正在获取 Cursor 登录链接…	Preparing Cursor sign-in…
@@ -742,6 +746,11 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 当前智能体不支持图像附件。请移除图片或切换智能体。	This agent does not support image attachments. Remove the images or switch agents.
 图片大小不能超过 10 MB。	Images must be 10 MB or less.
 文件扩展名与可读取的图片格式不符。请检查文件后重试。	The file extension does not match a readable image format. Check the file and try again.
+图像文件不存在，无法预览。	The image file is missing and cannot be previewed.
+不允许预览此图像文件。	This image file is not allowed in preview.
+不支持此图像格式，或图像内容与文件名不符。	The image format is unsupported or does not match the filename.
+无法读取图像预览。	Could not read the image preview.
+图像超过 10 MB，无法预览。	Images larger than 10 MB cannot be previewed.
 无法读取附件或图片。	Could not read the attachment or image.
 粘贴的图片.png	Pasted image.png
 文件附件大小不能超过 50 MB。	Files must be 50 MB or less.
@@ -961,7 +970,7 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 无法读取本机记录。重新打开本页可重试。	Could not read local records. Reopen this page to retry.
 本机现存会话中有 {0:N0} 次已开始并落盘的提供方执行，不含导入记录或复制的历史。	This workspace has {0:N0} recorded provider runs that started, excluding imported and copied history.
 没有可用的耗时测量；不把缺失值当作零。	No duration measurements are available. Missing values do not count as zero.
-{0:N0}/{1:N0} 次有测量，总计 {2:N1} 秒。不含准备、排队和本地保存耗时。	{0:N0} of {1:N0} runs were timed, totaling {2:N1} seconds. Excludes preparation, queueing, and local saving.
+{0:N0}/{1:N0} 次有测量，总计 {2:N3} 秒。不含准备、排队和本地保存耗时。	{0:N0} of {1:N0} runs were timed, totaling {2:N3} seconds. Excludes preparation, queueing, and local saving.
 上次发送结果未知，点此检查	Previous send outcome unknown. Click to review
 上次发送结果未知，请先检查内容再发送。	Review the previous message before sending again because its outcome is unknown.
 原提供方或模型暂不可用，排队消息仍已保留。	The original provider or model is unavailable. The queued message was kept.
@@ -1059,6 +1068,7 @@ Git 检出	Git checkout
 删除二进制文件（无文本差异）	Binary file deleted (no text diff)
 地址已修改，点击刷新进行校验。	Address changed. Refresh to validate it.
 请输入预览地址。	Enter a preview address.
+保留上次有效地址：{0}	Kept the last valid address: {0}
 预览地址格式无效。	The preview address is invalid.
 请输入完整的 HTTP/HTTPS 地址或本机地址（如 localhost:5173）。	Enter a complete HTTP/HTTPS URL or a local address such as localhost:5173.
 预览地址不能包含账号或密码。	The preview address cannot contain a username or password.
@@ -1090,6 +1100,8 @@ Git 检出	Git checkout
 SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY 或 ConPTY。	The local SSH process uses redirected input and output. This panel does not provide a local PTY or ConPTY.
 此终端使用重定向输入和输出，不提供 PTY 或 ConPTY。需要完整终端界面的程序可能无法正常运行。	This terminal redirects input and output without a PTY or ConPTY. Programs that require a full terminal may not work correctly.
 终端未能启动。请检查 shell、工作目录或 SSH 配置。	The terminal could not start. Check the shell, working directory, or SSH configuration.
+项目初始化操作失败（退出码 {0}）。	Project setup action failed (exit code {0}).
+无法运行项目初始化操作。	Could not run the project setup action.
 无法确认终端的退出状态。	Could not determine how the terminal exited.
 本机附件副本不可用，请重新添加；没有发送。	The local attachment copy is unavailable. Remove and attach it again. Nothing was sent.
 本机附件副本未通过完整性校验，请重新添加；没有发送。	The local attachment copy failed its integrity check. Remove and attach it again. Nothing was sent.
@@ -1134,3 +1146,65 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 当前草稿有内容，未覆盖。	The current draft has content and was not overwritten.
 原会话已不可用或已切换，未导入。	The original conversation is unavailable or has changed. Nothing was imported.
 未能保存到空白草稿；现有草稿未改动。	Could not save to an empty draft. The existing draft was not changed.
+本轮已停止；后续草稿已保留，没有发送。	The current turn stopped. Your follow-up draft was kept and was not sent.
+计划模式优先。此处权限用于普通会话；可用工具取决于提供方。	Plan mode takes precedence. These permissions apply outside Plan mode; available tools depend on the provider.
+分享提示正文预览	Shared prompt body preview
+正在运行的桌面版本	Running desktop version
+版本 {0} · 此版本来自当前进程，不是下载包。	Version {0} · This is the running app, not a downloaded package.
+如何解读退出记录	How to interpret exit records
+没有关闭记录不等于崩溃。请按时间和进程 ID 对照系统报告。	A missing shutdown record does not mean the app crashed. Compare the time and process ID with the system report.
+管理会话标签…	Manage conversation tags…
+当前会话标签	Current conversation tags
+新标签	New tag
+添加标签	Add tag
+移除所选标签	Remove selected tag
+无法读取会话标签	Could not load conversation tags
+无法保存会话标签	Could not save conversation tags
+标签必须是 1–64 个字符的单行文字	Tags must be a single line of 1–64 characters
+此会话已不可用	This conversation is no longer available
+附件或回复还不能暂存；当前草稿没有改动。	Attachments or reply are not ready to stash. Your draft is unchanged.
+未能暂存。请检查草稿或先取回旧暂存；当前草稿没有改动。	Could not stash this prompt. Check the draft or restore an older stash first. Your draft is unchanged.
+含附件的暂存	Stash with attachments
+含回复的暂存	Stash with a reply
+会话目标…	Conversation goal…
+会话目标	Conversation goal
+写下这个会话的目标	Write a goal for this conversation
+目标仅保存在本机，不会发送或自动执行。	The goal stays on this device. It is not sent or run automatically.
+清除已保存的目标	Clear saved goal
+目标必须包含文字且不超过 4096 个字符。	The goal must contain text and be at most 4,096 characters long.
+目标已在另一个窗口更新。请重新打开后再编辑。	The goal changed in another window. Reopen it to edit again.
+无法保存会话目标，请重试。	Could not save the conversation goal. Try again.
+无法读取会话目标	Could not load the conversation goal
+推荐提示词	Suggested prompts
+总结当前工作	Summarize current work
+请总结当前进展、已做的决定和仍待处理的问题。	Summarize the current progress, decisions made, and open issues.
+审查当前改动	Review current changes
+请审查当前改动，优先指出可能的错误、回归风险和缺失的测试。不要修改文件。	Review the current changes. Prioritize possible bugs, regression risks, and missing tests. Do not modify files.
+规划下一步	Plan next steps
+请列出接下来最值得做的三步，说明每一步的原因和验收标准。先不要执行。	List the three most useful next steps. Explain why each matters and how to verify it. Do not take action yet.
+已保存的仓库不再可用，请重新选择仓库。	A saved repository is unavailable. Review the repository selection.
+筛选项目…	Filter projects…
+不选项目时显示全部；只影响侧栏。	Select no projects to show all. This only affects the sidebar.
+GitHub CLI 请求已取消。	The GitHub CLI request was cancelled.
+GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。	GitHub CLI is signed out or its credentials have expired. Check the sign-in status on the device running gh.
+无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。	Couldn't read the GitHub repository. Check repository access and your network connection.
+应用筛选	Apply filter
+恢复上次有效地址	Restore last valid address
+新建 Linux PTY 终端…	New Linux PTY Terminal…
+Linux PTY 终端	Linux PTY Terminal
+此终端使用本机 Linux PTY。不支持完整屏幕渲染或调整终端尺寸。	This terminal uses a local Linux PTY. Full-screen rendering and terminal resizing are not supported.
+Linux PTY 仅支持当前本机项目，未开启终端。	Linux PTY requires the current local project. No terminal was opened.
+工作区已切换或不可用，未开启 Linux PTY 终端。	The workspace changed or is unavailable. No Linux PTY terminal was opened.
+本机 Linux PTY 不可用，未开启终端。	The local Linux PTY is unavailable. No terminal was opened.
+图像文件为空，无法预览。	The image file is empty and cannot be previewed.
+没有读取此图像的权限。	You don't have permission to read this image.
+图像内容损坏或无法解码。	The image is damaged or cannot be decoded.
+用系统阅读器打开 PDF	Open PDF in System Viewer
+已识别 PDF。LiberCode 不解析或内嵌渲染此文件。	PDF recognized. LiberCode does not parse or render this file in the app.
+仅可打开当前本机工作区中的普通 PDF 文件。	Only regular PDF files in the current local workspace can be opened.
+找不到此 PDF 文件。	This PDF file could not be found.
+PDF 文件超过 16 MiB，无法预览或打开。	This PDF exceeds 16 MiB and cannot be previewed or opened.
+文件没有有效的 PDF 标记，未打开。	The file does not have recognizable PDF markers and was not opened.
+无法读取此 PDF 文件。	This PDF could not be read.
+PDF 或工作区已更改，请重新选择文件。	The PDF or workspace changed. Select the file again.
+无法使用系统阅读器打开 PDF。	The PDF could not be opened in the system viewer.

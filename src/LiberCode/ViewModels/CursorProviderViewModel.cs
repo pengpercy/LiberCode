@@ -3,6 +3,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
@@ -28,6 +29,10 @@ public sealed partial class SettingsViewModel
                 await DetectProviderAsync();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (CursorSdkRuntimeException error)
+        {
+            ProviderFeedback = CursorSdkRuntimeFeedback(error);
+        }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException or Win32Exception
             or InvalidOperationException or System.Text.Json.JsonException)
         {
@@ -55,6 +60,10 @@ public sealed partial class SettingsViewModel
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (CursorSdkRuntimeException error)
+        {
+            if (IsProviderInstanceOpen) ProviderFeedback = CursorSdkRuntimeFeedback(error);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or OperationCanceledException
             or HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
         {
@@ -62,6 +71,13 @@ public sealed partial class SettingsViewModel
         }
         finally { ProviderAuthorizationUrl = null; }
     }
+
+    private static string CursorSdkRuntimeFeedback(CursorSdkRuntimeException error) => UiText.T(error.Problem switch
+    {
+        CursorSdkRuntimeProblem.Missing => "未找到 Node.js。Cursor SDK 需要 Node.js 22.13 或更高版本。",
+        CursorSdkRuntimeProblem.BelowMinimum => "当前 Node.js 版本过低。请升级到 22.13 或更高版本后再试。",
+        _ => "无法确认 Node.js 版本。请检查 Node.js 安装后重试。"
+    });
 
     [RelayCommand]
     private void OpenProviderSignInPage()

@@ -7,6 +7,16 @@ namespace LiberCode.Core.Orchestration;
 
 public static class ProviderContinuationScope
 {
+    /// <summary>
+    /// Native continuation can only use the exact, currently available
+    /// provider and its own model roster. Another instance is not a fallback,
+    /// even if it has the same model or a previously verified shared scope.
+    /// </summary>
+    public static bool IsSelectedEndpointReady(ModelSelection selection, ProviderInstanceInfo? admittedProvider) =>
+        admittedProvider is { IsAvailable: true } && admittedProvider.InstanceId == selection.InstanceId &&
+        admittedProvider.Driver == selection.Driver &&
+        admittedProvider.Models.Any(model => model.Id == selection.ModelId && model.Driver == selection.Driver);
+
     // T3 continuation groups for Codex/Claude identify the provider home. Scope
     // reuse more narrowly here: the actual home, machine, workspace and launch
     // footprint must all match. Never derive an identity from a display label.
