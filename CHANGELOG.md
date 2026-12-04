@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.11
+
+### 中文
+
+- 真正的终端：Linux 下可通过右键菜单为当前会话创建 PTY，stdin/stdout/stderr 都是真实终端，Ctrl+C 只中断前台程序而不关闭会话。仍不宣称支持窗口 resize 和全屏终端。
+- 提示暂存与推荐：输入框快捷键可原子暂存或取回同会话的文字、有效回复和附件，不发送也不抢写其他实例；离线推荐只填入匹配会话的空草稿，不会覆盖已落盘内容或自动入队。
+- Git 工作流：提交准备只读既有暂存并绑定分支、父提交和索引，不重新暂存；只读回滚预检拒绝被替换的 worktree 管理目录和指向变化的 Git 文件。显式推送只允许单次非强推，PR 结果不明时保留已验证的推送，不会因为查不到 PR 就重复开。
+- 多仓库与选择性暂存：多仓选择失效或共享同一底层仓库时在创建分支前拒绝；选择性暂存只写入确认的那一个本地文本文件，保留其他文件的暂存版本，非文本或外部锁拒绝。
+- 侧栏与项目：同名项目按路径多选、搜索保持范围、禁止跨项目拖动、不覆盖其他项目排序，重开后可恢复；项目快捷键只在适用焦点响应。
+- 计划、委派与审批：计划模式面板显示实际约束和提供方说明；深层扇出取消先标记再回调，不接受停止中迟到的子任务，终结通知只发一次；ACP 图片能力区分未知与明确否定。
+- 媒体与无障碍：文件检查器在解码前验证本地范围、可读性、格式和大小；有界 PDF 经重新核验后仅在显式操作时交给系统阅读器；PNG 解码区分空文件、权限、损坏与越界。真实控件的可访问名称与 150% 缩放布局有回归覆盖（非 VoiceOver 实测）。
+- 定时任务与工作流：SQLite 迁移保留已处理的排程水位，精确认领绑定定义版本、时区规则和 UTC 轮次，夏令时重复小时只认领一次；手动工作流验证依赖、失败隔离、取消和超时，迟到结果不再继续派发。
+- 关停与更新：关闭时即使取消处理抛异常或递归请求关停，仍保存原草稿、保留未认领队列、等待已开始的写入，且不会开始新轮次。更新卡片支持进度、取消、校验失败、重试和下载就绪；同版本已签名缓存被改动时撤销就绪状态但不删除文件。
+
+### English
+
+- Real terminal: on Linux a session can now be opened as a PTY from the context menu, with stdin/stdout/stderr all attached to a terminal and Ctrl+C interrupting only the foreground program without closing the session. Window resize and full-screen terminal are still not claimed.
+- Prompt stash and suggestions: composer shortcuts atomically stash and restore text, valid replies, and attachments for the same conversation without sending or seizing another instance; offline suggestions only fill an empty draft in a matching conversation and never overwrite stored content or auto-enqueue.
+- Git workflows: commit preparation reads existing staging only and binds branch, parent commit, and index without re-staging; the read-only rollback precheck rejects replaced worktree admin directories and changed Git files. Explicit pushes allow a single non-force push, and an ambiguous PR result keeps the verified push instead of opening a duplicate.
+- Multi-repository and selective staging: a failed multi-repo selection or two repositories sharing one underlying repo is rejected before branch creation; selective staging writes only the one confirmed local text file, keeps other files' staged versions, and refuses non-text files or external locks.
+- Sidebar and projects: same-named projects are multi-selected by path, search keeps its scope, cross-project dragging is blocked, other projects' ordering is never overwritten, and the state survives a restart; project shortcuts respond only under applicable focus.
+- Plan, delegation, and approvals: the plan-mode panel shows actual constraints and provider notes; deep fan-out cancellation marks before calling back, rejects subtasks arriving while stopping, and notifies exactly once; ACP image capability distinguishes unknown from an explicit no.
+- Media and accessibility: the file inspector validates local scope, readability, format, and size before decoding; bounded PDFs are re-verified and only handed to the system reader on explicit action; PNG decoding separates empty files, permissions, corruption, and out-of-range input. Real controls have regression coverage for accessible names and 150% scaling layout (not a VoiceOver test).
+- Scheduled tasks and workflows: SQLite migration preserves processed schedule watermarks, and claims bind precisely to definition version, timezone rule, and UTC round, with daylight-saving repeated hours claimed once; manual workflows verify dependencies, failure isolation, cancellation, and timeouts, and late results are no longer dispatched.
+- Shutdown and updates: closing saves the existing draft, keeps unclaimed queue entries, and waits for started writes even when a cancellation handler throws or shutdown is requested recursively, and never begins a new turn. The update card supports progress, cancel, verification failure, retry, and download-ready; a modified signed cache for the same version revokes readiness without deleting the file.
+
 ## 0.1.10
 
 ### 中文
