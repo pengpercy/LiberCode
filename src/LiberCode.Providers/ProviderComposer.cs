@@ -31,7 +31,7 @@ public sealed partial class ProviderSetup
             switch (instance.Driver)
             {
                 case ProviderDriverKind.Codex:
-                    using (var rpc = new RpcProcess(launch, ["app-server"], ct, directory))
+                    using (var rpc = new RpcProcess(CodexAppServerStartup.ForStartupProbe(launch, launch.Arguments), ["app-server"], ct, directory))
                     {
                         if (!await InitializeCodexAsync(rpc, ct)) break;
                         var result = Field(await rpc.RequestAsync("\"method\":\"skills/list\",\"params\":{\"cwds\":[" + Quote(directory) + "]}", false, ct), "result");

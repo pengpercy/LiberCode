@@ -129,6 +129,11 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
                 setup.CancelAfter(TimeSpan.FromSeconds(60));
                 await SendAsync(writer, BuildInitializeRequest(1), setup.Token);
                 var initialized = await ReadResponseAsync(output, writer, 1, setup.Token);
+                if (!SupportsInitializeResponse(initialized))
+                {
+                    yield return new(ProviderStreamEventKind.Error, "ACP 智能体返回了不受支持的协议版本，未发送消息。");
+                    yield break;
+                }
                 var imageCapability = ReadImageCapability(initialized);
                 if (request.Attachments?.Any(item => item.IsImage) == true && imageCapability != true)
                 {
@@ -330,6 +335,15 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
     private static string ConfigRequest(string session, string config, string value, int id) =>
         "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(session) +
         ",\"configId\":" + Quote(config) + ",\"value\":" + Quote(value) + "}}";
+
+    internal static bool SupportsInitializeResponse(JsonElement initialized)
+    {
+        if (initialized.ValueKind != JsonValueKind.Object) return false;
+        // Some older providers omit protocolVersion. An explicit version must match
+        // the v1 initialize request, since subsequent calls use v1 session semantics.
+        if (!initialized.TryGetProperty("protocolVersion", out var version)) return true;
+        return version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var negotiated) && negotiated == 1;
+    }
 
     internal static bool? ReadImageCapability(JsonElement initializeResult) =>
         initializeResult.Field("agentCapabilities").Field("promptCapabilities").Field("image").ValueKind switch

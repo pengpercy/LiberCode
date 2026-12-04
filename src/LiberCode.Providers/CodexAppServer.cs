@@ -61,7 +61,7 @@ public sealed partial class CodexCliDriver
             {
                 setup.CancelAfter(TimeSpan.FromSeconds(60));
                 var setupToken = setup.Token;
-                await SendAsync(writer, Request(1, "initialize", "{\"clientInfo\":{\"name\":\"libercode\",\"version\":\"0.1\"},\"capabilities\":{\"experimentalApi\":true}}"), setupToken);
+                await SendAsync(writer, Request(1, "initialize", CodexAppServerStartup.InitializeParams), setupToken);
                 await ReadReplyAsync(output, writer, 1, setupToken);
                 await SendAsync(writer, "{\"method\":\"initialized\"}", setupToken);
                 var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);

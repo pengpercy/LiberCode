@@ -57,7 +57,7 @@ public sealed partial class ProviderSetup
 
     private static async Task<bool> InitializeCodexAsync(RpcProcess rpc, CancellationToken ct)
     {
-        var initialized = await rpc.RequestAsync("\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"libercode\",\"version\":\"0.1\"},\"capabilities\":{\"experimentalApi\":true}}", false, ct);
+        var initialized = await rpc.RequestAsync("\"method\":\"initialize\",\"params\":" + CodexAppServerStartup.InitializeParams, false, ct);
         if (Field(initialized, "result").ValueKind != JsonValueKind.Object) return false;
         await rpc.SendAsync("{\"method\":\"initialized\"}", ct);
         return true;

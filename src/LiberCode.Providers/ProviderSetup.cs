@@ -37,6 +37,7 @@ public sealed record ProviderLaunch(string Executable, IReadOnlyList<string> Arg
 
     public void Apply(ProcessStartInfo start)
     {
+        AppImageChildEnvironment.StripInherited(start.Environment, OperatingSystem.IsLinux());
         foreach (var key in RemovedEnvironment)
             start.Environment.Remove(key);
         foreach (var argument in Arguments)
@@ -79,7 +80,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     }
 
     private static string SearchPath => string.Join(Path.PathSeparator,
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+        (AppImageChildEnvironment.GetInheritedSearchPath() ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
         .Concat(SearchDirectories).Distinct());
 
     private static string? FindCommand(string command)
@@ -250,7 +251,10 @@ public sealed partial class ProviderSetup(string dataDirectory)
             environment["OPENCODE_SERVER_PASSWORD"] = secret;
         if (forTurn || instance.Driver == ProviderDriverKind.AcpRegistry)
             args.AddRange(ParseArguments(config.LaunchArguments));
-        return DecorateLocalLaunch(new ProviderLaunch(executable, args, environment), instance.Driver, config);
+        var launch = new ProviderLaunch(executable, args, environment);
+        if (instance.Driver == ProviderDriverKind.Muse)
+            launch = PrepareMuseLaunch(launch);
+        return DecorateLocalLaunch(launch, instance.Driver, config);
     }
 
     public ProviderLaunch? CreateLogin(ProviderInstanceInfo instance, bool deviceCode = false)
@@ -309,12 +313,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     private static async Task<CommandResult> RunAsync(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
     {
-        using var process = Process.Start(StartInfo(launch, args, workingDirectory: workingDirectory)) ?? throw new InvalidOperationException("Could not launch provider.");
-        using var stop = ct.Register(() => ProviderProcess.Stop(process));
-        var stdout = process.StandardOutput.ReadToEndAsync(ct);
-        var stderr = process.StandardError.ReadToEndAsync(ct);
-        await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(ct));
-        return new(process.ExitCode, await stdout, await stderr);
+        var result = await ProviderProbeProcess.RunAsync(StartInfo(launch, args, workingDirectory: workingDirectory), ct);
+        return new(result.ExitCode, result.Output, result.Error);
     }
 
     private sealed class RpcProcess : IDisposable

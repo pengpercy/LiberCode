@@ -415,7 +415,10 @@ public sealed partial class SettingsViewModel
             : Task.FromResult(false);
         try
         {
-            await ProbeAsync(_allProviders.ToArray(), enabled);
+            // Opening the picker should not repeatedly unpack the Antigravity runtime.
+            // Startup and explicit Settings refreshes still discover its auth and models.
+            await ProbeAsync(_allProviders.Where(row => !interactive ||
+                row.Instance.Driver != ProviderDriverKind.Antigravity).ToArray(), enabled);
             await manifest.WaitAsync(refresh.Token);
             if (_providerSetup.ModelManifestRevision != catalogRevision && !refresh.IsCancellationRequested && _providerRefresh == refresh)
                 await ProbeAsync(_allProviders.Where(row => row.Instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex).ToArray(),
