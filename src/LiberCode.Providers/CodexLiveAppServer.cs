@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using LiberCode.Contracts;
 using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
@@ -13,7 +17,10 @@ public sealed partial class CodexCliDriver : IDisposable
     private static readonly TimeSpan LiveAgeLimit = TimeSpan.FromMinutes(2);
     private readonly Lock _liveSync = new();
     private readonly HashSet<CodexLiveConnection> _liveActive = [];
+    private const int MaxNativeOwnerBindings = 1024;
     private readonly HashSet<string> _liveOwners = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NativeOwner> _nativeOwners = new(StringComparer.Ordinal);
+    private readonly Queue<string> _nativeOwnerOrder = [];
     private IdleCodexLiveConnection? _liveIdle;
     private bool _liveClosed;
 
@@ -27,6 +34,8 @@ public sealed partial class CodexCliDriver : IDisposable
             _liveClosed = true;
             active = _liveActive.ToArray();
             idle = TakeIdleLocked();
+            _nativeOwners.Clear();
+            _nativeOwnerOrder.Clear();
         }
         foreach (var connection in active) connection.Stop();
         if (idle is not null)
@@ -51,8 +60,67 @@ public sealed partial class CodexCliDriver : IDisposable
         lock (_liveSync) _liveOwners.Remove(owner);
     }
 
+    private bool ClaimNativeOwner(ProviderTurnRequest request, string nativeId, bool requireUnbound = false)
+    {
+        // Admission from desktop already checks the stored authorized checkpoint.
+        // This additional bounded connection-owner record catches known local
+        // native IDs even if their process was retired or an app owner switched.
+        if (request.Launch?.Remote is not null ||
+            request.ConversationOwnerId is not { Length: > 0 } owner ||
+            request.CodexThreadReuseScope is not { Length: > 0 })
+            return true;
+
+        var account = NativeAccountBoundary(request);
+        if (account is null) return false;
+        lock (_liveSync)
+        {
+            ObjectDisposedException.ThrowIf(_liveClosed, this);
+            if (_nativeOwners.TryGetValue(nativeId, out var binding))
+                return !requireUnbound && binding.Owner == owner && binding.Account == account;
+            if (_nativeOwners.Count >= MaxNativeOwnerBindings)
+                _nativeOwners.Remove(_nativeOwnerOrder.Dequeue());
+            _nativeOwners.Add(nativeId, new(owner, account));
+            _nativeOwnerOrder.Enqueue(nativeId);
+            return true;
+        }
+    }
+
+    private static string? NativeAccountBoundary(ProviderTurnRequest request)
+    {
+        // Include the same effective auth overrides a child inherits, not the raw
+        // credential file. A deliberate alternate instance may continue a native
+        // thread only when it resolves to the same account boundary.
+        var launch = request.Launch;
+        if (launch is null) return request.CodexThreadReuseScope;
+        try
+        {
+            string? Value(string key) => launch.Environment.TryGetValue(key, out var configured)
+                ? configured : Environment.GetEnvironmentVariable(key);
+            var configuredHome = Value("CODEX_HOME");
+            var userHome = Value(OperatingSystem.IsWindows() ? "USERPROFILE" : "HOME");
+            if (string.IsNullOrWhiteSpace(userHome))
+                userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var directory = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredHome) ? Path.Combine(userHome, ".codex") :
+                configuredHome, request.WorkingDirectory);
+            var managed = request.Configuration?.LoginMethod == "managed";
+            var epoch = ProviderSetup.CodexManagedAuthEpoch(managed ? directory : null);
+            if (epoch is null) return null;
+            var home = new DirectoryInfo(directory);
+            var canonical = home.Exists ? home.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? home.FullName : home.FullName;
+            var raw = string.Join('\0', canonical, request.Configuration?.LoginMethod ?? "",
+                managed ? request.Configuration?.CredentialProfileId ?? "" : "", epoch.Value.ToString(CultureInfo.InvariantCulture),
+                Value("OPENAI_API_KEY"), Value("OPENAI_BASE_URL"), Value("CODEX_API_KEY"), Value("CODEX_API_BASE_URL"),
+                request.Configuration?.ServerUrl ?? "");
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return request.CodexThreadReuseScope;
+        }
+    }
+
     private async ValueTask<CodexLiveConnection> RentLiveAsync(ProcessStartInfo start, string? scope,
-        string? nativeId, bool local, CancellationToken ct)
+        string? owner, string? nativeId, bool local, CancellationToken ct)
     {
         IdleCodexLiveConnection? old = null;
         try
@@ -62,7 +130,9 @@ public sealed partial class CodexCliDriver : IDisposable
                 ObjectDisposedException.ThrowIf(_liveClosed, this);
                 ct.ThrowIfCancellationRequested();
                 if (scope is not null) old = TakeIdleLocked();
-                if (old is not null && old.Scope == scope && old.NativeId == nativeId && old.Connection.CanReuse)
+                if (old is not null && old.Scope == scope && old.Connection.CanReuse &&
+                    (old.Owner == owner ? old.NativeId == nativeId :
+                        owner is not null && old.Proof == NativeUnloadProof.Closed && old.NativeId != nativeId))
                 {
                     _liveActive.Add(old.Connection);
                     var warm = old.Connection;
@@ -91,13 +161,15 @@ public sealed partial class CodexCliDriver : IDisposable
         }
     }
 
-    private async ValueTask ReleaseLiveAsync(CodexLiveConnection connection, string? scope, string? unloadedNativeId)
+    private async ValueTask ReleaseLiveAsync(CodexLiveConnection connection, string? scope, string? owner,
+        string? unloadedNativeId, NativeUnloadProof proof)
     {
         IdleCodexLiveConnection? evicted = null;
         lock (_liveSync)
         {
             _liveActive.Remove(connection);
-            if (!_liveClosed && scope is not null && unloadedNativeId is not null && connection.CanReuse)
+            if (!_liveClosed && scope is not null && owner is not null && unloadedNativeId is not null &&
+                proof != NativeUnloadProof.None && connection.CanReuse)
             {
                 var remaining = LiveAgeLimit - Stopwatch.GetElapsedTime(connection.Opened);
                 if (remaining > TimeSpan.Zero)
@@ -105,7 +177,7 @@ public sealed partial class CodexCliDriver : IDisposable
                     var timeout = remaining < LiveIdleLimit ? remaining : LiveIdleLimit;
                     evicted = TakeIdleLocked();
                     evicted?.Connection.Stop();
-                    var idle = new IdleCodexLiveConnection(scope, unloadedNativeId, connection);
+                    var idle = new IdleCodexLiveConnection(scope, owner, unloadedNativeId, proof, connection);
                     idle.Timer = new Timer(_ => ExpireLive(idle), null, timeout, Timeout.InfiniteTimeSpan);
                     _liveIdle = idle;
                     connection = null!; // Ownership transferred to the idle slot.
@@ -135,7 +207,7 @@ public sealed partial class CodexCliDriver : IDisposable
         _ = idle.Connection.DisposeAsync().AsTask();
     }
 
-    private static async Task<bool> TryUnloadCodexThreadAsync(CodexLiveConnection connection, string threadId,
+    private static async Task<NativeUnloadProof> TryUnloadCodexThreadAsync(CodexLiveConnection connection, string threadId,
         CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -153,23 +225,23 @@ public sealed partial class CodexCliDriver : IDisposable
                 var frame = Parse(line);
                 if (frame.IsResponse(requestId))
                 {
-                    if (frame.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)) return false;
+                    if (frame.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)) return NativeUnloadProof.None;
                     var status = frame.Field("result").Text("status");
-                    if (status == "notLoaded") return true;
-                    if (status != "unsubscribed") return false;
+                    if (status == "notLoaded") return NativeUnloadProof.AlreadyAbsent;
+                    if (status != "unsubscribed") return NativeUnloadProof.None;
                     acknowledged = true;
                 }
                 else if (frame.Text("method") == "thread/closed" && frame.Field("params").Text("threadId") == threadId)
                     closed = true;
                 else if (frame.RpcId() is not null && frame.Text("method") is not null)
-                    return false; // Unexpected authorization request after terminal completion.
+                    return NativeUnloadProof.None; // Unexpected authorization request after terminal completion.
 
-                if (acknowledged && closed) return true;
+                if (acknowledged && closed) return NativeUnloadProof.Closed;
             }
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidOperationException or JsonException) { }
-        return false;
+        return NativeUnloadProof.None;
     }
 
     internal static bool SupportsScopedCodexTurns(JsonElement initialized)
@@ -186,10 +258,16 @@ public sealed partial class CodexCliDriver : IDisposable
 
     private sealed class CodexScopedAppServerUnavailableException : Exception;
 
-    private sealed class IdleCodexLiveConnection(string scope, string nativeId, CodexLiveConnection connection)
+    private readonly record struct NativeOwner(string Owner, string Account);
+    private enum NativeUnloadProof { None, AlreadyAbsent, Closed }
+
+    private sealed class IdleCodexLiveConnection(string scope, string owner, string nativeId,
+        NativeUnloadProof proof, CodexLiveConnection connection)
     {
         public string Scope { get; } = scope;
+        public string Owner { get; } = owner;
         public string NativeId { get; } = nativeId;
+        public NativeUnloadProof Proof { get; } = proof;
         public CodexLiveConnection Connection { get; } = connection;
         public Timer? Timer { get; set; }
     }

@@ -35,6 +35,7 @@ public class AcpPreviewPictureTests
                 IFS= read -r prompt || exit 4
                 printf '%s\n' "$prompt" > prompt.json
                 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"messageId":"input"}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"user_message","messageId":"input","content":[]}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"state_update","state":"running"}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"state_update","state":"idle"}}}'
                 """.Replace("__CAPABILITY__", capability, StringComparison.Ordinal) + "\n");

@@ -350,6 +350,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
         public Task WaitForExitAsync(CancellationToken ct) => _process.WaitForExitAsync(ct);
         public void Stop() => ProviderProcess.Stop(_process);
         public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _stdout.ReadUnboundedLineAsync(ct);
+        public ValueTask<string?> ReadBoundedLineAsync(CancellationToken ct) => _stdout.ReadStartupLineAsync(ct);
 
         public ProviderLineReader ReadTurnOutput(CancellationToken ct, Action<string, ProviderApprovals>? observe = null) =>
             new(_stdout.ReadUnboundedLineAsync, ct, observe);

@@ -433,7 +433,10 @@ public sealed partial class MainWindowViewModel
                             child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
                         break;
                     case ProviderStreamEventKind.TextDelta:
-                        model.AppendReply(evt.Text, evt.StartsMessage);
+                        if (evt.MessageId is { } messageId)
+                            model.ApplyKeyedReply(messageId, evt.Text, evt.ReplacesMessage);
+                        else
+                            model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
                         _activeProviderExecutions.Remove(id);

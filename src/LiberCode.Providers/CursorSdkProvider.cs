@@ -328,8 +328,12 @@ public sealed partial class ProviderSetup
         }
     }
 
+    private static readonly TimeSpan CursorWorkerStartDeadline = TimeSpan.FromSeconds(45);
+
+    private enum CursorWorkerFault { None, Timeout, Transport, Protocol, OutputLimit }
+
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteCursorSdkTurnAsync(ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken ct, CursorSdkWorkerPool? pool = null)
+        [EnumeratorCancellation] CancellationToken ct, CursorSdkWorkerPool? pool = null, TimeSpan? startupDeadline = null)
     {
         using var lifetime = pool is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct, pool.Lifetime);
         if (lifetime is not null) ct = lifetime.Token;
@@ -365,16 +369,35 @@ public sealed partial class ProviderSetup
         var rpc = rental.Process;
         ProviderStreamEvent? terminal = null;
         var idleAcknowledged = false;
+        var started = !workerProtocol;
+        var fault = CursorWorkerFault.None;
+        using var startup = workerProtocol ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
         try
         {
             var body = JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput);
-            await rpc.SendAsync(turnId is null ? body : "{\"type\":\"turn\",\"id\":\"" + turnId + "\",\"request\":" + body + "}", ct);
-            while (await rpc.ReadLineAsync(ct) is { } line)
+            startup?.CancelAfter(startupDeadline ?? CursorWorkerStartDeadline);
+            fault = await SendCursorTurnAsync(rpc, turnId is null ? body :
+                "{\"type\":\"turn\",\"id\":\"" + turnId + "\",\"request\":" + body + "}", startup?.Token ?? ct, ct);
+            while (fault == CursorWorkerFault.None)
             {
+                var (line, readFault) = await ReadCursorTurnAsync(rpc, workerProtocol, started ? ct : startup!.Token, ct);
+                if (readFault != CursorWorkerFault.None) { fault = readFault; break; }
+                if (line is null) break;
                 var frame = Json(line);
-                if (turnId is not null && Text(frame, "turnId") != turnId) break;
-                switch (Text(frame, "type"))
+                var type = Text(frame, "type");
+                if (turnId is not null && (Text(frame, "turnId") != turnId ||
+                    (!started && type is not ("agent" or "started" or "error")) ||
+                    (started && type is ("agent" or "started"))))
                 {
+                    fault = CursorWorkerFault.Protocol;
+                    break;
+                }
+                switch (type)
+                {
+                    case "started":
+                        started = true;
+                        startup?.CancelAfter(Timeout.InfiniteTimeSpan);
+                        break;
                     case "agent":
                         var id = Text(frame, "id");
                         if (ProviderOrchestrationEvents.IsSessionId(id))
@@ -386,6 +409,7 @@ public sealed partial class ProviderSetup
                     case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
                     case "completed":
                         idleAcknowledged = Field(frame, "idle").ValueKind == JsonValueKind.True;
+                        if (workerProtocol && !idleAcknowledged) { fault = CursorWorkerFault.Protocol; break; }
                         terminal = new(ProviderStreamEventKind.Completed, "");
                         break;
                     case "error":
@@ -395,6 +419,9 @@ public sealed partial class ProviderSetup
                             "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
                             _ => "Cursor SDK 未能完成本轮会话。"
                         });
+                        break;
+                    default:
+                        if (workerProtocol) fault = CursorWorkerFault.Protocol;
                         break;
                 }
                 if (terminal is not null) break;
@@ -418,7 +445,40 @@ public sealed partial class ProviderSetup
             }
         }
         ct.ThrowIfCancellationRequested();
-        yield return terminal ?? new(ProviderStreamEventKind.Error, "Cursor SDK 在返回结果前退出。");
+        yield return terminal ?? new(ProviderStreamEventKind.Error, fault switch
+        {
+            CursorWorkerFault.Timeout => "Cursor SDK 启动本轮超时。为避免重复执行，没有自动重发。",
+            CursorWorkerFault.OutputLimit => "Cursor SDK 返回的数据过大，已结束本轮。没有自动重发。",
+            CursorWorkerFault.Protocol => "Cursor SDK 返回了无效的会话数据，已结束本轮。没有自动重发。",
+            CursorWorkerFault.Transport => "Cursor SDK 连接已断开。为避免重复执行，没有自动重发。",
+            _ => "Cursor SDK 在返回结果前退出。"
+        });
+    }
+
+    private static async Task<CursorWorkerFault> SendCursorTurnAsync(RpcProcess rpc, string frame,
+        CancellationToken phase, CancellationToken caller)
+    {
+        try { await rpc.SendAsync(frame, phase); return CursorWorkerFault.None; }
+        catch (OperationCanceledException) when (!caller.IsCancellationRequested && phase.IsCancellationRequested)
+        { return CursorWorkerFault.Timeout; }
+        catch (Exception error) when (error is IOException or InvalidOperationException)
+        { caller.ThrowIfCancellationRequested(); return CursorWorkerFault.Transport; }
+    }
+
+    private static async ValueTask<(string? Line, CursorWorkerFault Fault)> ReadCursorTurnAsync(RpcProcess rpc, bool bounded,
+        CancellationToken phase, CancellationToken caller)
+    {
+        try
+        {
+            var line = bounded ? await rpc.ReadBoundedLineAsync(phase) : await rpc.ReadLineAsync(phase);
+            return (line, CursorWorkerFault.None);
+        }
+        catch (OperationCanceledException) when (!caller.IsCancellationRequested && phase.IsCancellationRequested)
+        { return (null, CursorWorkerFault.Timeout); }
+        catch (ProviderStartupOutputLimitException)
+        { return (null, CursorWorkerFault.OutputLimit); }
+        catch (Exception error) when (error is IOException or InvalidOperationException)
+        { caller.ThrowIfCancellationRequested(); return (null, CursorWorkerFault.Transport); }
     }
 
     private static async Task FinishCursorSdkWorkerAsync(RpcProcess rpc, bool abort, bool shutdown = false)

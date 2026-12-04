@@ -1,0 +1,138 @@
+using System.Diagnostics;
+using System.Text.Json;
+using LiberCode.Contracts;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ClaudeLiveQueryTests : IDisposable
+{
+    private const string NativeId = "70cd36ea-804c-4d12-aaa1-cee2312067e8";
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("libercode-claude-live-");
+
+    [Theory]
+    [InlineData("warm", true)]
+    [InlineData("old-cli", false)]
+    [InlineData("background", false)]
+    [InlineData("late", false)]
+    [InlineData("owner", false)]
+    [InlineData("credential", false)]
+    [InlineData("policy", false)]
+    public async Task SecondTurnReusesOnlyAProvenIdleMatchingProcess(string scenario, bool shouldReuse)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var executable = await ExecutableFixture.WriteAsync(Path.Combine(_root.FullName, "claude"), """
+            #!/bin/sh
+            [ "$CLAUDE_CODE_SDK_READS_SESSION_STATE" = 1 ] || exit 15
+            case " $* " in *" --libercode-live-query "*) exit 16;; esac
+            printf '%s\n' "$$" >> launches
+            IFS= read -r init || exit 2
+            printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+            first=yes
+            while IFS= read -r attach; do
+                printf '%s\n' "$attach" >> attaches
+                attach_id=$(printf '%s' "$attach" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+                printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"added":["libercode"],"removed":[],"errors":{}}}}\n' "$attach_id"
+                IFS= read -r prompt || exit 3
+                printf '%s\n' "$prompt" >> prompts
+                printf '%s\n' "$$" >> prompt-pids
+                if [ "$FIXTURE_SCENARIO" != old-cli ]; then
+                    printf '%s\n' '{"type":"system","subtype":"session_state_changed","state":"running"}'
+                fi
+                if [ "$first" = yes ]; then
+                    printf '%s\n' '{"type":"system","subtype":"init","session_id":"70cd36ea-804c-4d12-aaa1-cee2312067e8"}'
+                    first=no
+                fi
+                if [ "$FIXTURE_SCENARIO" = background ]; then
+                    printf '%s\n' '{"type":"system","subtype":"task_started","task_id":"worker-1"}'
+                fi
+                printf '%s\n' '{"type":"result","is_error":false,"result":"done"}'
+                if [ "$FIXTURE_SCENARIO" != old-cli ]; then
+                    printf '%s\n' '{"type":"system","subtype":"session_state_changed","state":"idle"}'
+                fi
+                IFS= read -r detach || exit 4
+                printf '%s\n' "$detach" >> detaches
+                detach_id=$(printf '%s' "$detach" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+                printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"added":[],"removed":["libercode"],"errors":{}}}}\n' "$detach_id"
+                if [ "$FIXTURE_SCENARIO" = late ] && [ ! -f wake ]; then
+                    (while [ ! -f wake ]; do sleep 0.02; done
+                     printf '%s\n' '{"type":"control_request","request_id":"stale","request":{"subtype":"can_use_tool","tool_name":"Write","input":{}}}' ) &
+                fi
+            done
+            """);
+        var launch = new ProviderLaunch(executable, [ClaudeCliDriver.LiveQueryArgument], new Dictionary<string, string>
+        {
+            ["ANTHROPIC_API_KEY"] = "fixture-key",
+            ["ANTHROPIC_AUTH_TOKEN"] = "",
+            ["FIXTURE_SCENARIO"] = scenario
+        });
+        var request = new ProviderTurnRequest(_root.FullName, "unique first message", new("fixture", ProviderDriverKind.Claude, "test", "default"),
+            RuntimeMode.ApprovalRequired, InteractionMode.Default, launch, ConversationOwnerId: "thread-1",
+            Orchestrator: new("/fixture/bridge", ["turn-one-only"]));
+        using var driver = new ClaudeCliDriver(TimeSpan.FromSeconds(3));
+        await ExecutableFixture.RunAsync(async () =>
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            await AssertTurnAsync(driver, request, deadline.Token);
+            if (scenario == "late")
+            {
+                var previous = int.Parse(Assert.Single(await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "launches"), deadline.Token)));
+                await File.WriteAllTextAsync(Path.Combine(_root.FullName, "wake"), "", deadline.Token);
+                while (IsRunning(previous)) await Task.Delay(20, deadline.Token);
+            }
+            var next = request with
+            {
+                ResumeSessionId = NativeId,
+                Prompt = "unique second message",
+                ConversationOwnerId = scenario == "owner" ? "thread-2" : request.ConversationOwnerId,
+                RuntimeMode = scenario == "policy" ? RuntimeMode.AutoAcceptEdits : request.RuntimeMode,
+                Launch = scenario == "credential" ? launch with
+                {
+                    Environment = new Dictionary<string, string>(launch.Environment)
+                    {
+                        ["ANTHROPIC_API_KEY"] = "changed-key"
+                    }
+                } : launch,
+                Orchestrator = new("/fixture/bridge", ["turn-two-only"])
+            };
+            await AssertTurnAsync(driver, next, deadline.Token);
+        });
+        var launches = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "launches"));
+        var pids = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "prompt-pids"));
+        var prompts = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "prompts"));
+        var attaches = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "attaches"));
+        var detaches = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "detaches"));
+        Assert.Equal(shouldReuse ? 1 : 2, launches.Length);
+        Assert.Equal(2, pids.Length);
+        Assert.Equal(shouldReuse, pids[0] == pids[1]);
+        Assert.Equal(2, prompts.Length);
+        Assert.Contains("unique first message", prompts[0]);
+        Assert.Contains("unique second message", prompts[1]);
+        Assert.DoesNotContain("unique first message", prompts[1]);
+        Assert.Equal(2, attaches.Length);
+        Assert.Contains("turn-one-only", attaches[0]);
+        Assert.DoesNotContain("turn-one-only", attaches[1]);
+        Assert.Contains("turn-two-only", attaches[1]);
+        Assert.Equal(2, detaches.Length);
+        using var detach = JsonDocument.Parse(detaches[0]);
+        Assert.Empty(detach.RootElement.GetProperty("request").GetProperty("servers").EnumerateObject());
+    }
+
+    private static async Task AssertTurnAsync(ClaudeCliDriver driver, ProviderTurnRequest request, CancellationToken ct)
+    {
+        var events = new List<ProviderStreamEvent>();
+        await foreach (var evt in driver.ExecuteTurnAsync(request, ct)) events.Add(evt);
+        Assert.DoesNotContain(events, evt => evt.Kind is ProviderStreamEventKind.Error or ProviderStreamEventKind.ApprovalRequired);
+        Assert.Equal(NativeId, Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity).Text);
+        Assert.Equal("done", Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.Completed).Text);
+    }
+
+    private static bool IsRunning(int pid)
+    {
+        try { using var process = Process.GetProcessById(pid); return !process.HasExited; }
+        catch (ArgumentException) { return false; }
+    }
+
+    public void Dispose() => _root.Delete(recursive: true);
+}

@@ -8,12 +8,13 @@ namespace LiberCode.Core.Tests;
 public class AcpPreviewTurnTests
 {
     [Theory]
-    [InlineData("new", true, true)]
-    [InlineData("idle", true, true)]
-    [InlineData("running", true, false)]
-    [InlineData("idle", false, true)]
-    [InlineData("v1", true, false)]
-    public async Task PreviewUsesVersionedTurnsAndNeverReplaysOrSilentlyFallsBack(string setupMode, bool ackFirst, bool completes)
+    [InlineData("new", true, true, true)]
+    [InlineData("idle", true, true, true)]
+    [InlineData("running", true, false, true)]
+    [InlineData("idle", false, true, true)]
+    [InlineData("v1", true, false, true)]
+    [InlineData("idle", true, true, false)]
+    public async Task PreviewUsesVersionedTurnsAndNeverReplaysOrSilentlyFallsBack(string setupMode, bool ackFirst, bool startsTurn, bool hasEcho)
     {
         if (OperatingSystem.IsWindows()) return;
         var folder = Directory.CreateTempSubdirectory("libercode-acp-preview-turn-");
@@ -48,13 +49,29 @@ public class AcpPreviewTurnTests
                 IFS= read -r response || exit 5
                 printf '%s\n' "$response" > approval.json
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"state_update","state":"running"}}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"user_message","messageId":"old-user","content":[{"type":"text","text":"history"}]}}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"agent_message","messageId":"old","content":[{"type":"text","text":"stale before current work"}]}}}'
+                if [ __ECHO__ = yes ]; then
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"user_message","messageId":"user-message","content":[{"type":"text","text":"latest input"}]}}}'
+                fi
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"state_update","state":"running"}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"stray","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn"}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"agent_message_chunk","messageId":"item","content":{"type":"text","text":"draft"}}}}'
+                if [ __ACK__ = first ] && [ __ECHO__ = yes ]; then
+                  while [ ! -f draft-observed ]; do sleep 0.02; done
+                else
+                  sleep 0.05
+                  if [ -f draft-observed ]; then exit 6; fi
+                fi
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"agent_message","messageId":"item"}}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"agent_message","messageId":"temporary","content":[{"type":"text","text":"remove me"}]}}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"agent_message","messageId":"temporary","content":null}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"agent_message","messageId":"item","content":[{"type":"text","text":"final"}]}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn"}}}'
                 if [ __ACK__ = last ]; then ack; fi
                 """.Replace("__SETUP__", setupMode, StringComparison.Ordinal)
-                .Replace("__ACK__", ackFirst ? "first" : "last", StringComparison.Ordinal) + "\n");
+                .Replace("__ACK__", ackFirst ? "first" : "last", StringComparison.Ordinal)
+                .Replace("__ECHO__", hasEcho ? "yes" : "no", StringComparison.Ordinal) + "\n");
             File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var request = new ProviderTurnRequest(folder.FullName, "latest input",
                 new("fixture", ProviderDriverKind.AcpRegistry, "default", ""), RuntimeMode.FullAccess, InteractionMode.Default,
@@ -63,12 +80,16 @@ public class AcpPreviewTurnTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var events = new List<ProviderStreamEvent>();
             await foreach (var item in new AcpClientDriver(ProviderDriverKind.AcpRegistry).ExecuteTurnAsync(request, timeout.Token))
+            {
                 events.Add(item);
+                if (item.Kind == ProviderStreamEventKind.TextDelta && item.Text == "draft")
+                    await File.WriteAllTextAsync(Path.Combine(folder.FullName, "draft-observed"), "", timeout.Token);
+            }
 
             using var init = Read("init");
             Assert.Equal(2, init.RootElement.GetProperty("params").GetProperty("protocolVersion").GetInt32());
             Assert.False(File.Exists(Path.Combine(folder.FullName, "fallback.json")));
-            if (!completes)
+            if (!startsTurn)
             {
                 Assert.DoesNotContain(events, item => item.Kind == ProviderStreamEventKind.Completed);
                 Assert.Contains(events, item => item.Kind == ProviderStreamEventKind.Error);
@@ -86,7 +107,18 @@ public class AcpPreviewTurnTests
             using var approval = Read("approval");
             Assert.Equal("cancelled", approval.RootElement.GetProperty("result").GetProperty("outcome").GetProperty("outcome").GetString());
             Assert.DoesNotContain(events, item => item.Kind == ProviderStreamEventKind.ApprovalRequired);
-            Assert.Equal("final", Assert.Single(events, item => item.Kind == ProviderStreamEventKind.TextDelta).Text);
+            if (!hasEcho)
+            {
+                Assert.DoesNotContain(events, item => item.Kind == ProviderStreamEventKind.TextDelta);
+                Assert.Equal(ProviderStreamEventKind.Error, events[^1].Kind);
+                Assert.Contains("未按 ACP v2", events[^1].Text);
+                return;
+            }
+            Assert.Collection(events.Where(item => item.Kind == ProviderStreamEventKind.TextDelta),
+                draft => { Assert.Equal("draft", draft.Text); Assert.Equal("item", draft.MessageId); Assert.False(draft.ReplacesMessage); },
+                temp => { Assert.Equal("remove me", temp.Text); Assert.Equal("temporary", temp.MessageId); Assert.True(temp.ReplacesMessage); },
+                clear => { Assert.Empty(clear.Text); Assert.Equal("temporary", clear.MessageId); Assert.True(clear.ReplacesMessage); },
+                final => { Assert.Equal("final", final.Text); Assert.Equal("item", final.MessageId); Assert.True(final.ReplacesMessage); });
             Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind);
 
             JsonDocument Read(string name) => JsonDocument.Parse(File.ReadAllText(Path.Combine(folder.FullName, name + ".json")));

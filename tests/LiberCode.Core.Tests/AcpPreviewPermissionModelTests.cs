@@ -43,6 +43,7 @@ public class AcpPreviewPermissionModelTests
                 printf '%s%s%s\n' '{"jsonrpc":"2.0","id":4,"result":{"configOptions":[' "$(config target)" ']}}'
                 read_line prompt
                 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"messageId":"user"}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"user_message","messageId":"user","content":[]}}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture-session","update":{"sessionUpdate":"state_update","state":"running"}}}'
                 printf '%s%s%s\n' '{"jsonrpc":"2.0","id":99,"method":"session/request_permission","params":{"sessionId":"' "$focused" '","title":"Print directory","subject":{"type":"command","command":"pwd","cwd":"/tmp"},"options":[{"optionId":"always","kind":"allow_always"},{"optionId":"once","kind":"allow_once"},{"optionId":"reject","kind":"reject_once"}]}}'
                 if [ "$scenario" = cancel ]; then

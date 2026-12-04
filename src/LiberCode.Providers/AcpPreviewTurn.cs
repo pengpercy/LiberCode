@@ -157,10 +157,15 @@ public sealed partial class AcpClientDriver
             submitted = true; // On an interrupted write, receipt is still ambiguous; never resend.
             await SendAsync(writer, prompt, ct);
 
-            bool accepted = false, active = false;
-            string? stopReason = null;
+            bool active = false;
+            string? acceptedMessage = null, echoedMessage = null, stopReason = null;
+            bool IsAcceptedEcho() => acceptedMessage is not null && acceptedMessage == echoedMessage;
             var messages = new PreviewMessages();
-            while (await output.ReadAsync(ct) is { } line)
+            var pendingText = new List<ProviderStreamEvent>();
+            var pendingCharacters = 0;
+            using var echoDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var echoDeadlineArmed = false;
+            while (await ReadPreviewConfirmationAwareAsync(output, IsAcceptedEcho() ? ct : echoDeadline.Token, ct) is { } line)
             {
                 var frame = Parse(line);
                 if (frame.RpcId() is { } wireId && frame.Text("method") == "session/request_permission")
@@ -176,7 +181,7 @@ public sealed partial class AcpClientDriver
                     }
                     else
                     {
-                        var displayed = permissionState.CanAsk(wireId, permission);
+                        var displayed = IsAcceptedEcho() && permissionState.CanAsk(wireId, permission);
                         if (!displayed) approval.Cancel();
                         else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                         var decision = await approval.WaitAsync();
@@ -189,17 +194,45 @@ public sealed partial class AcpClientDriver
                 if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
                 if (frame.IsResponse(3))
                 {
-                    if (HasRpcError(frame) || string.IsNullOrWhiteSpace(frame.Field("result").Text("messageId")))
+                    if (HasRpcError(frame) || frame.Field("result").Text("messageId") is not { Length: > 0 and <= 512 } acknowledged ||
+                        acceptedMessage is not null && acceptedMessage != acknowledged)
                     {
                         yield return PreviewError("ACP v2 未确认接收消息，不会自动重发。");
                         yield break;
                     }
-                    accepted = true;
+                    acceptedMessage = acknowledged;
+                    if (echoedMessage is not null && !IsAcceptedEcho())
+                    {
+                        echoedMessage = null;
+                        messages = new();
+                        pendingText.Clear();
+                        pendingCharacters = 0;
+                    }
                 }
                 else if (frame.Text("method") == "session/update" && frame.Field("params").Text("sessionId") == sessionId)
                 {
                     var update = frame.Field("params").Field("update");
-                    if (update.Text("sessionUpdate") == "state_update")
+                    var updateKind = update.Text("sessionUpdate");
+                    if (updateKind is "user_message" or "user_message_chunk")
+                    {
+                        if (update.Text("messageId") is { Length: > 0 and <= 512 } echo && echo != echoedMessage &&
+                            (acceptedMessage is null || acceptedMessage == echo))
+                        {
+                            // An ACK can arrive after output. Until the exact input echo is
+                            // acknowledged, staged updates do not belong to this visible turn.
+                            echoedMessage = echo;
+                            pendingText.Clear();
+                            pendingCharacters = 0;
+                            messages = new();
+                            // A previously idle transition belongs to work before this echo.
+                            if (stopReason is not null)
+                            {
+                                active = false;
+                                stopReason = null;
+                            }
+                        }
+                    }
+                    else if (updateKind == "state_update")
                     {
                         var state = update.Text("state");
                         if (state is "running" or "requires_action")
@@ -211,16 +244,46 @@ public sealed partial class AcpClientDriver
                             // After observed work, idle is definitive; stopReason is optional.
                             stopReason = update.Text("stopReason") ?? "end_turn";
                     }
-                    else if (!messages.Apply(update))
+                    // Dropping uncorrelated snapshots is safer than leaking old turns. In
+                    // particular a resumed session may announce its prior running state.
+                    else if (echoedMessage is not null && active && stopReason is null)
                     {
-                        yield return PreviewError("ACP v2 返回的消息过大，预览未继续读取。");
-                        yield break;
+                        if (!messages.Apply(update, out var textEvent))
+                        {
+                            yield return PreviewError("ACP v2 返回的消息过大，预览未继续读取。");
+                            yield break;
+                        }
+                        if (textEvent is not null)
+                        {
+                            if (IsAcceptedEcho()) yield return textEvent;
+                            else
+                            {
+                                if (pendingText.Count >= 4096 || textEvent.Text.Length > 2_000_000 - pendingCharacters)
+                                {
+                                    yield return PreviewError("ACP v2 在确认消息前返回了过多内容，未显示无法确认的回复。");
+                                    yield break;
+                                }
+                                pendingCharacters += textEvent.Text.Length;
+                                pendingText.Add(textEvent);
+                            }
+                        }
                     }
                 }
-                if (accepted && stopReason is not null)
+                if (!echoDeadlineArmed && !IsAcceptedEcho() && (acceptedMessage is not null || stopReason is not null))
+                {
+                    echoDeadlineArmed = true;
+                    echoDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                }
+                if (IsAcceptedEcho() && pendingText.Count > 0)
+                {
+                    foreach (var item in pendingText) yield return item;
+                    pendingText.Clear();
+                    pendingCharacters = 0;
+                }
+                if (IsAcceptedEcho() && stopReason is not null)
                 {
                     completed = true;
-                    foreach (var message in messages.Events()) yield return message;
+                    foreach (var message in messages.ReasoningEvents()) yield return message;
                     yield return stopReason is "end_turn" or "max_tokens" or "max_turn_requests" or "refusal"
                         ? new(ProviderStreamEventKind.Completed, "")
                         : PreviewError(stopReason == "cancelled" ? "ACP v2 已取消本轮。" : "ACP v2 未正常完成本轮。");
@@ -228,7 +291,9 @@ public sealed partial class AcpClientDriver
                 }
             }
             ct.ThrowIfCancellationRequested();
-            yield return PreviewError("ACP v2 连接中断，消息可能已送达；不会自动重发。");
+            yield return !IsAcceptedEcho() && echoDeadlineArmed
+                ? PreviewError("此智能体未按 ACP v2 预览协议确认本轮消息。已隐藏无法确认归属的回复，不会自动重发。")
+                : PreviewError("ACP v2 连接中断，消息可能已送达；不会自动重发。");
         }
         finally
         {
@@ -346,6 +411,16 @@ public sealed partial class AcpClientDriver
     {
         try { return Process.Start(info); }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static async ValueTask<string?> ReadPreviewConfirmationAwareAsync(ProviderLineReader output,
+        CancellationToken readToken, CancellationToken requestToken)
+    {
+        try { return await output.ReadAsync(readToken); }
+        catch (OperationCanceledException) when (!requestToken.IsCancellationRequested && readToken.IsCancellationRequested)
         {
             return null;
         }
@@ -514,15 +589,16 @@ public sealed partial class AcpClientDriver
         (session.Field("configOptions").ValueKind is JsonValueKind.Undefined or JsonValueKind.Array) &&
         (session.Field("availableCommands").ValueKind is JsonValueKind.Undefined or JsonValueKind.Array);
 
-    // The desktop stream only appends text. Buffer v2 replacements by message ID instead
-    // of duplicating snapshot text or applying a replacement as if it were a delta.
+    // The provider stream carries keyed text updates. Replacement and clearing must not
+    // be mistaken for append; reasoning remains buffered for the activity timeline.
     private sealed class PreviewMessages
     {
         private readonly Dictionary<(ProviderStreamEventKind Kind, string Id), StringBuilder> _messages = [];
         private int _characters;
 
-        internal bool Apply(JsonElement update)
+        internal bool Apply(JsonElement update, out ProviderStreamEvent? textEvent)
         {
+            textEvent = null;
             var type = update.Text("sessionUpdate");
             var kind = type switch
             {
@@ -530,40 +606,48 @@ public sealed partial class AcpClientDriver
                 "agent_thought_chunk" or "agent_thought" => ProviderStreamEventKind.ReasoningDelta,
                 _ => (ProviderStreamEventKind?)null
             };
-            if (kind is null || update.Text("messageId") is not { Length: > 0 } id) return true;
+            if (kind is null || update.Text("messageId") is not { Length: > 0 and <= 512 } id) return true;
             var content = update.Field("content");
-            if (content.ValueKind == JsonValueKind.Undefined) return true;
+            var replace = type is "agent_message" or "agent_thought";
+            if (replace ? content.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array) :
+                content.ValueKind != JsonValueKind.Object) return true;
             var key = (kind.Value, id);
             if (!_messages.TryGetValue(key, out var message))
             {
                 if (_messages.Count >= 1024) return false;
                 _messages[key] = message = new();
             }
-            if (type is "agent_message" or "agent_thought")
+            if (replace)
             {
                 _characters -= message.Length;
                 message.Clear();
-                if (content.ValueKind != JsonValueKind.Array) return true;
-                foreach (var block in content.EnumerateArray())
-                    if (!Append(block)) return false;
+                if (content.ValueKind == JsonValueKind.Array)
+                    foreach (var block in content.EnumerateArray())
+                        if (!Append(ReadText(block))) return false;
+                if (kind == ProviderStreamEventKind.TextDelta)
+                    textEvent = new(kind.Value, message.ToString(), MessageId: id, ReplacesMessage: true);
                 return true;
             }
-            return Append(content);
+            var text = ReadText(content);
+            if (!Append(text)) return false;
+            if (kind == ProviderStreamEventKind.TextDelta && text.Length > 0)
+                textEvent = new(kind.Value, text, MessageId: id);
+            return true;
 
-            bool Append(JsonElement block)
+            bool Append(string text)
             {
-                if (block.Text("type") != "text" || block.Text("text") is not { } text) return true;
                 if (text.Length > 2_000_000 - _characters) return false;
                 _characters += text.Length;
                 message.Append(text);
                 return true;
             }
+
+            static string ReadText(JsonElement block) => block.Text("type") == "text" ? block.Text("text") ?? "" : "";
         }
 
-        internal IEnumerable<ProviderStreamEvent> Events() => _messages
-            .Where(pair => pair.Value.Length > 0)
-            .Select(pair => new ProviderStreamEvent(pair.Key.Kind, pair.Value.ToString(),
-                StartsMessage: pair.Key.Kind == ProviderStreamEventKind.TextDelta));
+        internal IEnumerable<ProviderStreamEvent> ReasoningEvents() => _messages
+            .Where(pair => pair.Key.Kind == ProviderStreamEventKind.ReasoningDelta && pair.Value.Length > 0)
+            .Select(pair => new ProviderStreamEvent(pair.Key.Kind, pair.Value.ToString()));
     }
 
     private static ProviderStreamEvent PreviewError(string message) => new(ProviderStreamEventKind.Error, message);

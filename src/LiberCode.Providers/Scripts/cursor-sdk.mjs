@@ -76,7 +76,7 @@ async function consumeRun(run, isAborted, emit) {
     return { type: 'completed' };
 }
 
-async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = emit) {
+async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = emit, acknowledgeStart = false) {
     let agent, run;
     let aborted = false;
     let finished = false;
@@ -108,6 +108,7 @@ async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = em
         const message = request.images?.length ? { text: request.prompt, images: request.images } : request.prompt;
         run = await agent.send(message, { mode: request.mode, model });
         if (aborted) return { type: 'error', code: 'cancelled' };
+        if (acknowledgeStart) emitTurn({ type: 'started' });
         terminal = await Promise.race([
             consumeRun(run, () => aborted, emitTurn).then((result) => { finished = true; return result; }),
             cancelled,
@@ -154,7 +155,7 @@ async function worker(Agent, JsonlLocalAgentStore) {
             try {
                 terminal = await turn(Agent, JsonlLocalAgentStore, {
                     received: Promise.resolve(frame.request), aborted, close() {},
-                }, emitTurn);
+                }, emitTurn, true);
             } catch (error) {
                 terminal = { type: 'error', code: error?.name === 'AuthenticationError' ? 'authentication' : 'sdk' };
             }

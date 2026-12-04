@@ -40,10 +40,9 @@ public sealed class CodexLiveAppServerTests
     }
 
     [Theory]
-    [InlineData("owner-b", "native-fixture", RuntimeMode.ApprovalRequired)]
     [InlineData("owner-a", "another-native", RuntimeMode.ApprovalRequired)]
     [InlineData("owner-a", "native-fixture", RuntimeMode.FullAccess)]
-    public async Task DifferentOwnerNativeIdentityOrPolicyNeverRentsPreviousProcess(string owner, string nativeId, RuntimeMode policy)
+    public async Task DifferentNativeIdentityOrPolicyNeverRentsOtherwiseMatchingProcess(string owner, string nativeId, RuntimeMode policy)
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = await Fixture.CreateAsync();
@@ -58,6 +57,75 @@ public sealed class CodexLiveAppServerTests
         Assert.Equal(2, fixture.Pids().Distinct().Count());
         await AssertReapedAsync(int.Parse(fixture.Pids()[0]));
         Assert.Equal(2, fixture.Frames().Count(frame => Method(frame) == "initialize"));
+    }
+
+    [Fact]
+    public async Task MatchingOwnerBoundariesReuseOneProcessAcrossExplicitlyUnloadedConversations()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var first = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-a"));
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-b");
+        var second = await fixture.RunAsync(driver, fixture.Request("owner-b", "pipe-b"));
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-fixture");
+        var returned = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-a-new", "native-fixture"));
+
+        Assert.All(new[] { first, second, returned }, events => Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind));
+        Assert.Single(fixture.Pids());
+        Assert.Equal(["app-server"], fixture.Arguments());
+        var loads = fixture.Frames().Where(frame => Method(frame) is "thread/start" or "thread/resume").ToArray();
+        Assert.Equal(["thread/start", "thread/start", "thread/resume"], loads.Select(Method));
+        Assert.Equal(["pipe-a", "pipe-b", "pipe-a-new"], loads.Select(frame => Assert.Single(BridgeArgs(frame))));
+        var order = fixture.Frames().Select(frame => Method(frame) ?? "").ToArray();
+        Assert.Equal(["initialize", "initialized", "thread/start", "turn/start", "thread/unsubscribe",
+            "thread/start", "turn/start", "thread/unsubscribe", "thread/resume", "turn/start", "thread/unsubscribe"], order);
+    }
+
+    [Fact]
+    public async Task KnownNativeIdCannotCrossAppOwnerOrAccountEvenAfterItsProcessExits()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "reject-unload"), "fixture");
+        using var driver = new CodexCliDriver();
+        Assert.Contains(await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-a")),
+            item => item.Kind == ProviderStreamEventKind.Completed);
+        await AssertReapedAsync(int.Parse(Assert.Single(fixture.Pids())));
+
+        var otherOwner = fixture.Request("owner-b", "pipe-b", "native-fixture");
+        var sameOwner = fixture.Request("owner-a", "pipe-a-new", "native-fixture");
+        var alternateHome = Directory.CreateDirectory(Path.Combine(fixture.Root, "another account")).FullName;
+        var env = new Dictionary<string, string> { ["CODEX_HOME"] = alternateHome };
+        var otherAccount = sameOwner with
+        {
+            Launch = sameOwner.Launch! with { Environment = env },
+            Configuration = sameOwner.Configuration! with { HomePath = alternateHome },
+            CodexThreadReuseScope = "different-account-scope"
+        };
+
+        Assert.Equal(ProviderStreamEventKind.Error, Assert.Single(await fixture.RunAsync(driver, otherOwner)).Kind);
+        Assert.Equal(ProviderStreamEventKind.Error, Assert.Single(await fixture.RunAsync(driver, otherAccount)).Kind);
+        Assert.Single(fixture.Pids());
+        Assert.Single(fixture.Frames(), frame => Method(frame) == "turn/start");
+        Assert.DoesNotContain(fixture.Frames(), frame => Method(frame) == "thread/resume");
+    }
+
+    [Fact]
+    public async Task AlreadyAbsentStatusDoesNotPermitCrossConversationLease()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "absent-unload"), "fixture");
+        using var driver = new CodexCliDriver();
+        Assert.Contains(await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-a")),
+            item => item.Kind == ProviderStreamEventKind.Completed);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-b");
+
+        Assert.Contains(await fixture.RunAsync(driver, fixture.Request("owner-b", "pipe-b")),
+            item => item.Kind == ProviderStreamEventKind.Completed);
+        Assert.Equal(2, fixture.Pids().Length);
+        await AssertReapedAsync(int.Parse(fixture.Pids()[0]));
     }
 
     [Theory]
@@ -95,6 +163,23 @@ public sealed class CodexLiveAppServerTests
             item => item.Kind == ProviderStreamEventKind.Completed);
         Assert.Equal(2, fixture.Pids().Length);
         Assert.Equal(2, fixture.Frames().Count(frame => Method(frame) == "turn/start"));
+    }
+
+    [Fact]
+    public async Task FreshScopedThreadCannotSilentlyReviveKnownHistoryEvenForSameOwner()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        Assert.Contains(await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-original")),
+            item => item.Kind == ProviderStreamEventKind.Completed);
+
+        // The misbehaving test server returns the first native ID again to a new
+        // thread/start. The second prompt must not be sent to that old history.
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-fresh")));
+        Assert.Equal(2, fixture.Pids().Length);
+        Assert.Single(fixture.Frames(), frame => Method(frame) == "turn/start");
     }
 
     [Fact]
@@ -187,6 +272,8 @@ public sealed class CodexLiveAppServerTests
                         *'"method":"thread/unsubscribe"'*)
                           if [ -f "$CODEX_HOME/reject-unload" ]; then
                             printf '{"id":%s,"result":{"status":"notSubscribed"}}\n' "$id"
+                          elif [ -f "$CODEX_HOME/absent-unload" ]; then
+                            printf '{"id":%s,"result":{"status":"notLoaded"}}\n' "$id"
                           elif [ "$turn" = 1 ]; then
                             printf '{"id":%s,"result":{"status":"unsubscribed"}}\n' "$id"
                             printf '{"method":"thread/closed","params":{"threadId":"%s"}}\n' "$native"

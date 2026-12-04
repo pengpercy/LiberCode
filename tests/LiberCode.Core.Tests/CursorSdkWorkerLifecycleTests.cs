@@ -163,11 +163,53 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         await process.WaitForExitAsync(deadline.Token);
     }
 
-    private static async Task<List<ProviderStreamEvent>> ReadTurn(ProviderTurnRequest request, ProviderSetup.CursorSdkWorkerPool pool)
+    [Fact]
+    public async Task CursorTimesOutBeforeSendAcknowledgementWithoutRetryingAnAmbiguousSend()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "send-hang", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        var frames = await ReadTurn(fixture.Request, pool, startupDeadline: TimeSpan.FromSeconds(2));
+
+        Assert.Contains(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity);
+        var error = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.Error);
+        Assert.Contains("启动本轮超时", error.Text);
+        var trace = await File.ReadAllLinesAsync(fixture.Trace);
+        Assert.Single(trace, entry => entry == "send");
+        Assert.DoesNotContain(frames, frame => frame.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Fact]
+    public async Task CursorStreamCanContinuePastTheStartupDeadlineAfterAcknowledgement()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "slow-stream", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        var frames = await ReadTurn(fixture.Request, pool, startupDeadline: TimeSpan.FromSeconds(1));
+
+        Assert.Contains(frames, frame => frame.Kind == ProviderStreamEventKind.TextDelta);
+        Assert.Contains(frames, frame => frame.Kind == ProviderStreamEventKind.Completed);
+    }
+
+    [Fact]
+    public async Task OversizedWorkerOutputIsNeverDeliveredOrReplayed()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "oversize", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        var frames = await ReadTurn(fixture.Request, pool);
+
+        Assert.Contains("数据过大", Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.Error).Text);
+        Assert.DoesNotContain(frames, frame => frame.Kind is ProviderStreamEventKind.TextDelta or ProviderStreamEventKind.Completed);
+        Assert.Single(await File.ReadAllLinesAsync(fixture.Trace), entry => entry == "send");
+    }
+
+    private static async Task<List<ProviderStreamEvent>> ReadTurn(ProviderTurnRequest request,
+        ProviderSetup.CursorSdkWorkerPool pool, TimeSpan? startupDeadline = null)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var frames = new List<ProviderStreamEvent>();
-        await foreach (var frame in ProviderSetup.ExecuteCursorSdkTurnAsync(request, deadline.Token, pool))
+        await foreach (var frame in ProviderSetup.ExecuteCursorSdkTurnAsync(request, deadline.Token, pool, startupDeadline))
             frames.Add(frame);
         return frames;
     }
@@ -216,11 +258,14 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
                 agentId = 'fixture-agent';
                 async send(message) {
                     mark('send');
+                    if (scenario === 'send-hang') await new Promise(() => { setInterval(() => {}, 500); });
                     let finish;
                     const done = new Promise((resolve) => { finish = resolve; });
                     return {
                         async *stream() {
-                            yield { type: 'assistant', message: { content: [{ type: 'text', text: scenario === 'reuse' ? message : 'synthetic' }] } };
+                            if (scenario === 'slow-stream') await new Promise((resolve) => setTimeout(resolve, 1500));
+                            const text = scenario === 'reuse' ? message : scenario === 'oversize' ? 'X'.repeat(5 * 1024 * 1024) : 'synthetic';
+                            yield { type: 'assistant', message: { content: [{ type: 'text', text }] } };
                             if (scenario === 'wait-for-cancel') await done;
                         },
                         async wait() { return { status: 'finished' }; },
