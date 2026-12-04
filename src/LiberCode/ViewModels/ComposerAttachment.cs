@@ -42,9 +42,10 @@ public sealed class ComposerAttachment
     public Bitmap? Preview => _preview.Value;
     internal ComposerQueueAttachment? QueueSnapshot => _queueFiles is null ? null : Descriptor;
     private ComposerQueueAttachment Descriptor => new(_fingerprint, Name, MimeType, SizeBytes);
-    internal bool SnapshotIsAvailable => _queueFiles?.Exists(Descriptor) ?? true;
-    internal Task<bool> VerifySnapshotAsync(CancellationToken ct) =>
-        _queueFiles?.VerifyAsync(Descriptor, ct) ?? Task.FromResult(true);
+    internal AttachmentSnapshotStatus SnapshotStatus => _queueFiles?.Inspect(Descriptor) ?? AttachmentSnapshotStatus.Available;
+    internal bool SnapshotIsAvailable => SnapshotStatus == AttachmentSnapshotStatus.Available;
+    internal Task<AttachmentSnapshotStatus> VerifySnapshotAsync(CancellationToken ct) =>
+        _queueFiles?.VerifyIntegrityAsync(Descriptor, ct) ?? Task.FromResult(AttachmentSnapshotStatus.Available);
 
     internal static ComposerAttachment FromQueue(ComposerQueueFiles files, ComposerQueueAttachment item)
     {

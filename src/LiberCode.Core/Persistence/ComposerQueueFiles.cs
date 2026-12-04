@@ -4,6 +4,8 @@ namespace LiberCode.Core.Persistence;
 
 public sealed record ComposerQueueAttachment(string Hash, string Name, string MimeType, long SizeBytes);
 
+public enum AttachmentSnapshotStatus { Available, Unavailable, Corrupt }
+
 /// <summary>Private, content-addressed snapshots. Manifests never store filesystem paths.</summary>
 public sealed class ComposerQueueFiles(string directory)
 {
@@ -16,29 +18,41 @@ public sealed class ComposerQueueFiles(string directory)
         return Path.Combine(directory, item.Hash);
     }
 
-    public bool Exists(ComposerQueueAttachment item)
+    public bool Exists(ComposerQueueAttachment item) => Inspect(item) == AttachmentSnapshotStatus.Available;
+
+    // Cheap metadata check: Available here does not imply a verified checksum.
+    public AttachmentSnapshotStatus Inspect(ComposerQueueAttachment item)
     {
         try
         {
-            var file = new FileInfo(PathFor(item));
-            return file.Exists && (file.Attributes & FileAttributes.ReparsePoint) == 0 && file.Length == item.SizeBytes;
+            var path = PathFor(item);
+            var attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                return AttachmentSnapshotStatus.Unavailable;
+            return new FileInfo(path).Length == item.SizeBytes
+                ? AttachmentSnapshotStatus.Available : AttachmentSnapshotStatus.Corrupt;
         }
-        catch (InvalidDataException) { return false; }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidDataException) { return AttachmentSnapshotStatus.Corrupt; }
+        catch (IOException) { return AttachmentSnapshotStatus.Unavailable; }
+        catch (UnauthorizedAccessException) { return AttachmentSnapshotStatus.Unavailable; }
     }
 
-    public async Task<bool> VerifyAsync(ComposerQueueAttachment item, CancellationToken ct)
+    public async Task<bool> VerifyAsync(ComposerQueueAttachment item, CancellationToken ct) =>
+        await VerifyIntegrityAsync(item, ct) == AttachmentSnapshotStatus.Available;
+
+    public async Task<AttachmentSnapshotStatus> VerifyIntegrityAsync(ComposerQueueAttachment item, CancellationToken ct)
     {
-        if (!Exists(item)) return false;
+        var status = Inspect(item);
+        if (status != AttachmentSnapshotStatus.Available) return status;
         try
         {
             await using var source = File.OpenRead(PathFor(item));
             var hash = await SHA256.HashDataAsync(source, ct);
-            return string.Equals(Convert.ToHexString(hash), item.Hash, StringComparison.Ordinal);
+            return string.Equals(Convert.ToHexString(hash), item.Hash, StringComparison.Ordinal)
+                ? AttachmentSnapshotStatus.Available : AttachmentSnapshotStatus.Corrupt;
         }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return AttachmentSnapshotStatus.Unavailable; }
+        catch (UnauthorizedAccessException) { return AttachmentSnapshotStatus.Unavailable; }
     }
 
     public async Task SaveAsync(ComposerQueueAttachment item, Stream source, CancellationToken ct)

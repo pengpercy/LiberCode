@@ -811,8 +811,8 @@ public sealed partial class MainWindowViewModel
 
     private string? ValidateAttachments(IReadOnlyList<ComposerAttachment> files, ModelSelection selection, bool prepared = false)
     {
-        if (!prepared && files.Any(file => !file.SnapshotIsAvailable))
-            return UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
+        if (!prepared && InspectAttachmentFeedback(files, forSend: true) is { } snapshotFeedback)
+            return snapshotFeedback;
         if (files.Count == 0 || IsStaticPreview) return null;
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
@@ -1062,10 +1062,10 @@ public sealed partial class MainWindowViewModel
             try
             {
                 foreach (var file in prompt.Submission.Attachments)
-                    if (!await file.VerifySnapshotAsync(_hostLifetime.Token))
+                    if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } snapshotFeedback)
                     {
                         if (ActiveThread?.ThreadId == thread.ThreadId)
-                            AttachmentFeedback = UiText.T("排队附件缺失或已损坏，请打开消息检查；没有发送。");
+                            AttachmentFeedback = snapshotFeedback;
                         return;
                     }
             }

@@ -110,10 +110,10 @@ public sealed partial class MainWindowViewModel
         try
         {
             foreach (var file in submission.Attachments)
-                if (!await file.VerifySnapshotAsync(_hostLifetime.Token))
+                if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } feedback)
                 {
                     if (ComposerContextId == context)
-                        AttachmentFeedback = UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
+                        AttachmentFeedback = feedback;
                     return false;
                 }
             if (_hostLifetime.IsCancellationRequested || ComposerContextId != context) return false;
@@ -178,9 +178,23 @@ public sealed partial class MainWindowViewModel
 
     private void ShowMissingComposerAttachments()
     {
-        if (Attachments.Any(file => !file.SnapshotIsAvailable))
-            AttachmentFeedback = UiText.T("草稿附件缺失，请移除后重新添加。");
+        if (InspectAttachmentFeedback(Attachments, forSend: false) is { } feedback)
+            AttachmentFeedback = feedback;
     }
+
+    private static string? InspectAttachmentFeedback(IEnumerable<ComposerAttachment> files, bool forSend) =>
+        AttachmentSnapshotFeedback(files.Select(file => file.SnapshotStatus)
+            .FirstOrDefault(status => status != AttachmentSnapshotStatus.Available), forSend);
+
+    private static string? AttachmentSnapshotFeedback(AttachmentSnapshotStatus status, bool forSend) =>
+        (status, forSend) switch
+        {
+            (AttachmentSnapshotStatus.Unavailable, true) => UiText.T("本机附件副本不可用，请重新添加；没有发送。"),
+            (AttachmentSnapshotStatus.Corrupt, true) => UiText.T("本机附件副本未通过完整性校验，请重新添加；没有发送。"),
+            (AttachmentSnapshotStatus.Unavailable, false) => UiText.T("草稿附件的本机副本不可用，请重新添加。"),
+            (AttachmentSnapshotStatus.Corrupt, false) => UiText.T("草稿附件的本机副本已损坏，请重新添加。"),
+            _ => null
+        };
 
     private (string Body, string Revision, IReadOnlyList<ComposerQueueAttachment> Attachments)? ReadProjectComposerDraft(string projectId)
     {

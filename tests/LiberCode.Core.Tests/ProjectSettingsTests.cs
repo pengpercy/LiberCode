@@ -114,6 +114,49 @@ public sealed class ProjectSettingsTests : IDisposable
     }
 
     [Fact]
+    public void SameNameProjectsAndCheckoutRootsKeepIndependentLocalAndSshDefaultsAcrossReopen()
+    {
+        const string alice = "alice@scope-fixture.invalid";
+        const string bob = "bob@scope-fixture.invalid";
+        const string sameTitle = "Same project";
+        var checkout = Path.Combine(_root, "same-checkout");
+        var local = ProjectConfiguration.LocalCheckoutWorkspaceKey(checkout);
+        var first = ProjectConfiguration.SshCheckoutWorkspaceKey(alice, checkout);
+        var second = ProjectConfiguration.SshCheckoutWorkspaceKey(bob, checkout);
+        var aliceEnvironment = ProjectConfiguration.SshThreadWorkspaceKey(alice);
+        var bobEnvironment = ProjectConfiguration.SshThreadWorkspaceKey(bob);
+        Assert.Equal(5, new[] { local, first, second, aliceEnvironment, bobEnvironment }.Distinct(StringComparer.Ordinal).Count());
+        var path = Path.Combine(_root, "same-scope.db");
+        using (var store = new SqliteOrchestrationEngine(path))
+        {
+            store.WriteSettings([
+                (ProjectConfiguration.SettingKey("local-project"), new ProjectConfiguration { Title = sameTitle, Workspace = "local" }.Serialize()),
+                (ProjectConfiguration.SettingKey("ssh-alice-project"), new ProjectConfiguration { Title = sameTitle, RemoteHost = alice, Workspace = "local" }.Serialize()),
+                (ProjectConfiguration.SettingKey("ssh-bob-project"), new ProjectConfiguration { Title = sameTitle, RemoteHost = bob, Workspace = "worktree" }.Serialize()),
+                (local, "worktree"), (first, "worktree"), (second, "local"), (aliceEnvironment, "local"), (bobEnvironment, "worktree")
+            ]);
+            store.WriteSetting(first, "");
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(path);
+        Assert.Equal("worktree", reopened.ReadSetting(local));
+        Assert.Equal("", reopened.ReadSetting(first));
+        Assert.Equal("local", reopened.ReadSetting(second));
+        Assert.Equal("local", reopened.ReadSetting(aliceEnvironment));
+        Assert.Equal("worktree", reopened.ReadSetting(bobEnvironment));
+
+        var localProject = ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey("local-project")));
+        var aliceProject = ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey("ssh-alice-project")));
+        var bobProject = ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey("ssh-bob-project")));
+        Assert.All(new[] { localProject, aliceProject, bobProject }, config => Assert.Equal(sameTitle, config.Title));
+        Assert.Equal("worktree", ProjectConfiguration.ResolveThreadWorkspace(localProject.Workspace, null, null, checkoutOverride: reopened.ReadSetting(local)));
+        Assert.Equal("local", ProjectConfiguration.ResolveThreadWorkspace(aliceProject.Workspace, null, null,
+            reopened.ReadSetting(aliceEnvironment), reopened.ReadSetting(first)));
+        Assert.Equal("local", ProjectConfiguration.ResolveThreadWorkspace(bobProject.Workspace, null, null,
+            reopened.ReadSetting(bobEnvironment), reopened.ReadSetting(second)));
+    }
+
+    [Fact]
     public void LayoutApprovalAppliesOnlyToTheApprovedKindAndExactCommand()
     {
         File.WriteAllText(Path.Combine(_root, "t3.json"), """

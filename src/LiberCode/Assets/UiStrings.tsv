@@ -1086,3 +1086,7 @@ Git 检出	Git checkout
 终端已退出（退出码 {0}）。	Shell exited with code {0}.
 终端未能启动。请检查 shell、工作目录或 SSH 配置。	The terminal could not start. Check the shell, working directory, or SSH configuration.
 无法确认终端的退出状态。	Could not determine how the terminal exited.
+本机附件副本不可用，请重新添加；没有发送。	The local attachment copy is unavailable. Remove and attach it again. Nothing was sent.
+本机附件副本未通过完整性校验，请重新添加；没有发送。	The local attachment copy failed its integrity check. Remove and attach it again. Nothing was sent.
+草稿附件的本机副本不可用，请重新添加。	The local copy of a draft attachment is unavailable. Remove and attach it again.
+草稿附件的本机副本已损坏，请重新添加。	The local copy of a draft attachment is damaged. Remove and attach it again.
