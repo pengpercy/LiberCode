@@ -8,7 +8,7 @@
     <Thickness x:Key="DropdownShadowMargin">18,18,18,21</Thickness>
     <Thickness x:Key="CompactPadding">8,4</Thickness>
     <Thickness x:Key="CardPadding">12,9</Thickness>
-    <GridLength x:Key="MainWindowToolbarHeight">40</GridLength>
+    <GridLength x:Key="MainWindowToolbarHeight">44</GridLength>
     <FontFamily x:Key="InterfaceFont">.AppleSystemUIFont, PingFang SC, Segoe UI, Inter, Noto Sans CJK SC</FontFamily>
     <FontFamily x:Key="CodeFont">SF Mono, Menlo, Cascadia Mono, DejaVu Sans Mono, monospace</FontFamily>
     <ResourceDictionary.ThemeDictionaries>

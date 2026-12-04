@@ -76,7 +76,7 @@
             </StackPanel>
         </Border>
         <Border x:Name="InputCard" Classes="card" Background="{DynamicResource SurfaceCardBrush}"
-                BorderThickness="1" CornerRadius="13">
+                BorderThickness="1" CornerRadius="12">
             <StackPanel>
                 <Panel IsVisible="{Binding HasPendingPreviewAction}">
                     <StackPanel DataContext="{Binding PendingAction}" x:DataType="vm:PendingPreviewAction">
@@ -115,7 +115,7 @@
                         </Button>
                     </Grid>
                 </Border>
-                <StackPanel Margin="14,8,14,10" Spacing="3">
+                <StackPanel Margin="14,10,14,10" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4"
                                 IsVisible="{Binding IsProjectDraftOpen}" ToolTip.Tip="{Binding DraftProject?.Location}">
                         <local:ProjectBadge Appearance="{Binding DraftProject?.Icon}" Width="14" Height="14" />
@@ -152,7 +152,7 @@
                     </ScrollViewer>
                     <TextBlock Text="{Binding AttachmentFeedback}" IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" />
-                    <TextBox x:Name="MessageInput" Classes="flat" MinHeight="59" MaxHeight="140" AcceptsReturn="True"
+                    <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
                              TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
                              Foreground="{DynamicResource ComposerTextBrush}" Padding="0,3,0,0"
                              VerticalContentAlignment="Top"

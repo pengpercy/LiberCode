@@ -60,7 +60,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ApplyDesktopChrome(this);
+        ApplyDesktopChrome(this, titleBarHeight: 44);
         DesktopWindowChrome.AttachRightCaptionSpace(this, RightCaptionSpace);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);

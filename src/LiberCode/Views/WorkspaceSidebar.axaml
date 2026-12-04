@@ -142,9 +142,9 @@
             <Grid>
             <Button Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
                     Classes.pinned="{Binding Thread.IsPinned}" Classes.running="{Binding IsRunning}"
-                    Height="78" Margin="0,0,0,4" Click="OpenThread" Loaded="InitializeRow">
+                    Height="74" Margin="0,0,0,4" Click="OpenThread" Loaded="InitializeRow">
                 <Grid>
-                    <Grid Height="20" Margin="10,9,10,0" VerticalAlignment="Top"
+                    <Grid Height="20" Margin="10,8,10,0" VerticalAlignment="Top"
                           ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="5">
                         <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="14.5" Height="14.5"
                                             VerticalAlignment="Center" />
@@ -187,8 +187,8 @@
                     </Grid>
                     <TextBlock Classes="threadTitle" Text="{Binding Title}" FontSize="14" LineHeight="21" Height="21"
                                FontWeight="Medium" TextTrimming="CharacterEllipsis"
-                               Margin="10,31,10,0" VerticalAlignment="Top" />
-                    <Grid Height="18" Margin="0,54,10,0" VerticalAlignment="Top">
+                               Margin="10,29,10,0" VerticalAlignment="Top" />
+                    <Grid Height="18" Margin="0,51,10,0" VerticalAlignment="Top">
                         <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="13.667" Height="11.5"
                               StrokeThickness="1.05" HorizontalAlignment="Left" VerticalAlignment="Center"
                               Margin="10.167,0,0,0" Stroke="{DynamicResource TertiaryTextBrush}" />
@@ -240,13 +240,13 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="{StaticResource MainWindowToolbarHeight}" />
+                <RowDefinition Height="40" />
             </Grid.RowDefinitions>
             <Canvas x:Name="SelectionLayer" Grid.RowSpan="4" IsHitTestVisible="False" IsVisible="False">
                 <Border x:Name="SelectionHighlight" Background="{DynamicResource ActiveSessionRowBrush}" CornerRadius="6" />
             </Canvas>
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="10,10,10,8">
-                <Border Classes="searchField" Height="32" CornerRadius="6" Padding="7,0"
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="11,10,11,8">
+                <Border Classes="searchField" Height="30" CornerRadius="7" Padding="8,0"
                         ToolTip.Tip="{Binding SearchShortcut}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                         <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="14" Height="14"
@@ -394,30 +394,30 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
 
-            <Border Grid.Row="3" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="12,0,11,0">
+            <Border Grid.Row="3" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="8,0,7,0">
                 <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Button Classes="ghost tool" Width="31" Height="30"
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '设置'}" AutomationProperties.Name="{local:UiString '设置'}"
                                 Command="{Binding ToggleSettingsCommand}">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="WorkspaceSettingsIcon" />
                         </Button>
-                        <Button Classes="ghost tool" Width="31" Height="30"
+                        <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Pull requests">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="BranchIcon" />
                         </Button>
-                        <Button Classes="ghost tool" Width="31" Height="30"
+                        <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '议题'}" AutomationProperties.Name="{local:UiString '议题'}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Issues">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="IssueIcon" />
                         </Button>
-                        <Button Classes="ghost tool" Width="31" Height="30"
+                        <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '定时任务'}" AutomationProperties.Name="{local:UiString '定时任务'}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="定时任务">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="CalendarClockIcon" />
                         </Button>
-                        <Button Classes="ghost tool" Width="31" Height="30"
+                        <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '用量'}" AutomationProperties.Name="{local:UiString '用量'}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="用量">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="ChartIcon" />
