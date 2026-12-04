@@ -12,12 +12,16 @@ public sealed partial class ProviderSetup
 {
     private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
-    public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default)
+    public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
+        bool checkModelUpdateChannel = false)
     {
         var config = instance.Configuration ?? new();
         ProviderLaunch? launch = null;
         IReadOnlyList<ProviderAuthMethod>? authMethods = null;
         Version? modelVersion = null;
+        ProviderModelUpdateChannel? updateChannel = null;
+        var live = instance.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude
+            ? _modelManifest.Current.Catalog(instance.Driver) : null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(18));
         var ct = timeout.Token;
@@ -61,6 +65,9 @@ public sealed partial class ProviderSetup
                 ProviderDriverKind.Pi => await DetectPiAsync(launch with { Arguments = ParseArguments(config.LaunchArguments) }, ct),
                 _ => await DetectCliAsync(instance.Driver, launch, modelVersion, ct)
             };
+            if (checkModelUpdateChannel && modelVersion is not null &&
+                GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory, live).Count > 0)
+                updateChannel = await ReadModelUpdateChannelAsync(instance.Driver, launch, ct);
             return Result(health, inventory);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Result(ProviderHealth.Unverified); }
@@ -74,12 +81,15 @@ public sealed partial class ProviderSetup
         {
             var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut || launch is not null;
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
-                ? (inventory ?? []).Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
-            var requirements = GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory ?? []);
+                ? ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live)
+                    .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
+            var requirements = GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory ?? [], live);
+            var newModelIds = NewProviderModelIds(instance.Driver, models, live, DateTimeOffset.UtcNow);
             var updated = instance with
             {
                 IsAvailable = available, IsAuthenticated = status == ProviderHealth.Ready, Models = models,
-                ModelUpdateRequirements = requirements.Count > 0 ? requirements : null
+                ModelUpdateRequirements = requirements.Count > 0 ? requirements : null,
+                ModelUpdateChannel = updateChannel, NewModelIds = newModelIds.Count > 0 ? newModelIds : null
             };
             return new(updated, status, launch?.Executable ?? "", authMethods);
         }

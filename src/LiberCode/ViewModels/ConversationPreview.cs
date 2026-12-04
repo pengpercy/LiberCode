@@ -236,11 +236,14 @@ public sealed partial class MainWindowViewModel
         var pendingTools = new Dictionary<string, int>(StringComparer.Ordinal);
         IReadOnlyList<MessageAttachment> attachments = [];
         string? sessionScope = null;
+        string? continuationScope = null;
         string? sessionId = null;
         string? handoffStrategy = null;
         var started = false;
         try
         {
+            _preparingProviderExecutions[id] = selection;
+            RefreshProviderRuntimePicker(id);
             await RestoreWorktreeBeforeTurnAsync(thread, token);
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             model.SetMessageAttachments(attachments);
@@ -275,9 +278,10 @@ public sealed partial class MainWindowViewModel
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
             var canResume = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
+            continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
             var fresh = inbound?.FreshContext == true;
             var checkpoint = canResume && !fresh
-                ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope) ??
+                ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
                     ImportedCheckpoint(thread, contextHistory, provider, launch, directory, scope)
                 : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
@@ -318,6 +322,8 @@ public sealed partial class MainWindowViewModel
             _delegations.ReportRunState(id, DelegatedTaskState.Running);
             _activeProviderExecutions[id] = new(selection, thread.RuntimeMode, thread.InteractionMode,
                 launch.Remote is null, inbound is null && delegatedTask is null && !submission.IsAgentWake);
+            _preparingProviderExecutions.Remove(id);
+            RefreshProviderRuntimePicker(id);
             providerClock.Start();
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
@@ -366,6 +372,7 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.Completed:
                         providerClock.MarkProviderCompleted();
                         _activeProviderExecutions.Remove(id);
+                        RefreshProviderRuntimePicker(id);
                         SetSettlementLabel(id, "提供方已完成，正在收尾。停止只会取消后续工作。");
                         model.SetExecution(model.Record.Execution! with { ProviderCompletedAt = providerClock.ProviderCompletedAt });
                         if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
@@ -398,7 +405,9 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            _preparingProviderExecutions.Remove(id);
             _activeProviderExecutions.Remove(id);
+            RefreshProviderRuntimePicker(id);
             providerClock.BeginLocalSettlement();
             model.SetExecution(model.Record.Execution! with { LocalSettlementStartedAt = providerClock.LocalSettlementStartedAt });
             if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
@@ -410,7 +419,8 @@ public sealed partial class MainWindowViewModel
             status == ThreadStatus.Completed ? sessionId : null, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
             inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, inbound?.FreshContext == true,
-            providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId);
+            providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
+            ContinuationScope: continuationScope);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
@@ -523,6 +533,34 @@ public sealed partial class MainWindowViewModel
             launch.Environment.GetValueOrDefault("LIBERCODE_CURSOR_KEY", "") }
             .Concat(launch.Arguments));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)));
+    }
+
+    private static string? SharedProviderContinuationScope(ProviderInstanceInfo provider, ProviderLaunch launch,
+        string directory, string credentials)
+    {
+        if (launch.Remote is not null || provider.Driver is not (ProviderDriverKind.Codex or ProviderDriverKind.Claude) ||
+            provider.Configuration is not { HomePath.Length: > 0 } config ||
+            config.LoginMethod is "managed" or "api-key" || credentials.Length > 0 ||
+            config.ServerUrl.Length > 0 || config.CloudProject.Length > 0 || config.CloudRegion.Length > 0 ||
+            config.CredentialProfileId.Length > 0 || launch.Arguments.Count > 0 ||
+            !Path.IsPathFullyQualified(launch.Executable) || !File.Exists(launch.Executable))
+            return null;
+        var homeVariable = provider.Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
+        var home = launch.Environment.GetValueOrDefault(homeVariable);
+        // Do not treat environment- or API-routed credentials as evidence of a
+        // shared native account, and never place raw secrets in the group key.
+        string[] authVariables = provider.Driver == ProviderDriverKind.Codex
+            ? ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY"]
+            : ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_ACCESS_KEY_ID",
+                "AWS_PROFILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "GOOGLE_APPLICATION_CREDENTIALS"];
+        if (authVariables.Any(key => !string.IsNullOrEmpty(launch.Environment.GetValueOrDefault(key) ??
+            Environment.GetEnvironmentVariable(key))))
+            return null;
+
+        var configuration = JsonSerializer.Serialize(config with { HomePath = "" }, LiberCodeJsonContext.Default.ProviderConfiguration);
+        return ProviderContinuationScope.LocalHome(provider.Driver, remote: false, home,
+            Environment.MachineName + "/" + Environment.UserName, directory, [launch.Executable, configuration]);
     }
 
     private void SetLiveThreadStatus(string id, ThreadStatus status)

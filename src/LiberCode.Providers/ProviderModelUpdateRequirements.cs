@@ -16,15 +16,22 @@ public sealed partial class ProviderSetup
     ];
 
     internal static IReadOnlyList<ProviderModelUpdateRequirement> GetProviderModelUpdateRequirements(
-        ProviderDriverKind driver, Version? installed, IReadOnlyList<ModelDescriptor> reported)
+        ProviderDriverKind driver, Version? installed, IReadOnlyList<ModelDescriptor> reported,
+        IReadOnlyList<ProviderManifestModel>? live = null)
     {
         if (installed is null) return [];
+        if (live is not null)
+        {
+            var reportedIds = reported.Select(model => ModelFamily(driver, model.Id)).ToHashSet(StringComparer.Ordinal);
+            return live.Where(entry => !entry.Legacy && entry.Minimum is { } min && installed < min &&
+                    (driver != ProviderDriverKind.Codex || !reportedIds.Contains(entry.Id)))
+                .Select(entry => new ProviderModelUpdateRequirement(entry.Id, entry.Label, entry.Minimum!.ToString())).ToArray();
+        }
         if (driver == ProviderDriverKind.Claude)
             return ClaudeCatalog.Where(entry => !entry.IsLegacy && entry.MinimumVersion.Length > 0 && !SupportedBy(entry, installed))
                 .Select(entry => new ProviderModelUpdateRequirement(entry.Id, entry.Label, entry.MinimumVersion)).ToArray();
         if (driver != ProviderDriverKind.Codex) return [];
-        var discovered = reported.Select(model =>
-            model.Id.StartsWith("openai.gpt-", StringComparison.Ordinal) ? model.Id["openai.".Length..] : model.Id)
+        var discovered = reported.Select(model => ModelFamily(driver, model.Id))
             .ToHashSet(StringComparer.Ordinal);
         return CodexModelUpdateRequirements
             .Where(entry => !discovered.Contains(entry.Slug) && installed < Version.Parse(entry.MinimumVersion)).ToArray();

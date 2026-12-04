@@ -474,7 +474,10 @@ public sealed partial class MainWindowViewModel
             RefreshInspector(switchedThread: true);
         }
         if (previous != ComposerContextId)
+        {
             ApplyProjectDefaultModel(project.Configuration.DefaultModel);
+            if (IsModelPickerOpen) RefreshPicker();
+        }
         CloseOverlay();
     }
 

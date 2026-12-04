@@ -68,28 +68,37 @@ public sealed partial class ProviderSetup
 
     private static ModelDescriptor ApplyClaudeEffortCaps(ModelDescriptor model, JsonElement settings)
     {
-        if (model.EffortLevels.Count == 0 || FindClaudeCatalogEntry(model.Id) is not { } known)
+        if (settings.ValueKind != JsonValueKind.Object || model.EffortLevels.Count == 0 ||
+            FindClaudeCatalogEntry(model.Id) is not { } known)
             return model;
         var sources = Field(settings, "sources");
         var documents = sources.ValueKind == JsonValueKind.Array
             ? sources.EnumerateArray().Select(source => Field(source, "settings"))
             : new[] { Field(settings, "effective") }.AsEnumerable();
-        var cap = ClaudeEffortRanks.Length - 1;
-        foreach (var document in documents)
-        {
-            var perModel = Field(document, "modelSettings");
-            var sourceCap = -1;
-            if (perModel.ValueKind == JsonValueKind.Object)
-                foreach (var pair in perModel.EnumerateObject())
-                {
-                    if (ResolveClaudeEffortCapKey(pair.Name) != known.Id) continue;
-                    var rank = Array.IndexOf(ClaudeEffortRanks, Text(pair.Value, "maxEffortLevel"));
-                    if (rank >= 0) sourceCap = sourceCap < 0 ? rank : Math.Min(sourceCap, rank);
-                }
-            if (sourceCap < 0) sourceCap = Array.IndexOf(ClaudeEffortRanks, Text(document, "maxEffortLevel"));
-            if (sourceCap >= 0) cap = Math.Min(cap, sourceCap);
-        }
+        var cap = LowestClaudeEffortCap(known.Id, documents);
+        return LabelClaudeEffortCap(model with { ClaudeMachineEffortCap = ClaudeEffortRanks[cap] }, cap);
+    }
 
+    private static int LowestClaudeEffortCap(string model, IEnumerable<JsonElement> documents, int baseline = 4) =>
+        documents.Select(document => ClaudeEffortCapForSource(model, document))
+            .Where(rank => rank >= 0).Append(baseline).Min();
+
+    private static int ClaudeEffortCapForSource(string model, JsonElement document)
+    {
+        var perModel = Field(document, "modelSettings");
+        var sourceCap = -1;
+        if (perModel.ValueKind == JsonValueKind.Object)
+            foreach (var pair in perModel.EnumerateObject())
+            {
+                if (ResolveClaudeEffortCapKey(pair.Name) != model) continue;
+                var rank = Array.IndexOf(ClaudeEffortRanks, Text(pair.Value, "maxEffortLevel"));
+                if (rank >= 0) sourceCap = sourceCap < 0 ? rank : Math.Min(sourceCap, rank);
+            }
+        return sourceCap >= 0 ? sourceCap : Array.IndexOf(ClaudeEffortRanks, Text(document, "maxEffortLevel"));
+    }
+
+    private static ModelDescriptor LabelClaudeEffortCap(ModelDescriptor model, int cap)
+    {
         if (cap == ClaudeEffortRanks.Length - 1) return model;
         var availableCap = model.EffortLevels.Select(level => Array.IndexOf(ClaudeEffortRanks, level))
             .Where(rank => rank >= 0 && rank <= cap).DefaultIfEmpty(-1).Max();

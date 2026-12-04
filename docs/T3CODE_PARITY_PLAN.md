@@ -41,9 +41,9 @@
 | B06 | P1 | 导入旧版、原生 CLI 历史：`AgentSessionScanner.ts`、`thread-migration.md` | 有 `NativeSessionImport/ProjectSessionImport/SqliteProjectImport`；各来源覆盖和可否续聊待对照。 | 以脱敏 fixture 覆盖重复导入、损坏记录、路径映射、只读历史与可恢复会话。 |
 | B07 | P2 | 子线程、委派的状态/停止/答复：`DelegatedTaskQuestionReactor.ts`、`subagents.md` | 有协调器、mailbox、MCP 和测试；云电脑命名管道端到端被环境拒绝。 | 保持有限并发、取消传播、失败可查、可审批；只验通用开发流程，不扩大自动化授权。 |
 | C01 | P1 | 11+ Provider 统一适配：`packages/provider-*`、`provider/AdapterRegistry` | 已有注册和多种驱动；不能仅按名称认定模型、能力、认证、恢复都一致。 | 逐品牌记录探测、模型列表、初始轮、继续轮、流式、取消、审批、失败，缺失能力明确隐藏。 |
-| C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；Claude 档位、上下文、Thinking、Ultracode 和 Fast 按可核验能力提供。已探测的本机推理强度上限用于提示，不改写选择。真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
+| C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；Claude 档位、上下文、Thinking、Ultracode 和 Fast 按可核验能力提供。已探测的本机与所选工作区推理强度上限用于提示，不改写选择。真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
 | C03 | P2 | Cursor SDK / ACP Registry / 自定义 ACP：`provider-cursor`、`provider-acp-registry` | 本机下载、固定版本、摘要校验和认证入口已有；平台分发与远程运行不齐。 | 验收三类分发、坏摘要拒绝、断线恢复、远程主机选择，先不引入运行时全局依赖。 |
-| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；选择器搜索移植 T3 的分词与排序，支持收藏分组、旧版折叠、键盘导航和按实例自定义排序；Codex、Claude 支持按已知最低 CLI 版本提示。用量页保留本机执行次数和耗时。 | 跨设备共享顺序、实时更新频道与提供方 Token、金额和限额仍待接入。 |
+| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；选择器搜索移植 T3 的分词与排序，支持收藏分组、旧版折叠、键盘导航和按实例自定义排序；Codex、Claude 支持实时目录、已知最低 CLI 版本和经核实的 Homebrew 渠道提示。用量页保留本机执行次数和耗时。 | 跨设备共享顺序、其他安装渠道识别与提供方 Token、金额和限额仍待接入。 |
 | C05 | P3 | 远程 SDK 和托管 OAuth：`environment/auth`、`docs/internals/04_environment-auth.md` | 部分。本机实例与 SSH 已有；自建 OAuth 与受管远端需要部署和账号。 | 明确所有者、刷新和撤销流程；不将本机凭据复制给远程，不要求用户发明文密钥。 |
 | D01 | P1 | 项目、图标、默认项和关闭/恢复：`ProjectService.ts`、`project-settings.md` | 主路径已有项目配置、图标、导入、覆盖项及测试；筛选和手工顺序仍需对照。 | 使用本机与远端同名项目验证隔离、关闭恢复、配置继承及导入幂等。 |
 | D02 | P1 | 多仓库和工作树：`ThreadWorkspaceService.ts`、`worktreeContainer.ts` | 已有 `ManagedProjectWorktrees/WorktreeManager` 及 `ProjectParityTests`，非完全缺失。 | 多仓、submodule、sparse、清理失败、保护未提交更改，分别跑本地 Git fixture。 |
@@ -199,8 +199,8 @@
 | 区域 | T3 源码 | 本轮对齐与剩余差异 |
 | --- | --- | --- |
 | Claude 档位 | `providers-claude.md`、`ComposerModelEffort.tsx` | 旧通用模型解析为所有 Claude 项返回空档位和空默认值。已知型号使用清单与 CLI 版本约束；未知路由只展示 CLI 明确声明的档位；不支持的模型明确提示。覆盖默认值、别名、Ultrathink 和实际参数映射。同步 main 后保留其 Thinking、Ultracode、Fast 入口；上下文窗口与探测到的实际档位上限已按 §24 增补，真实账号资格与生效情况待核验。 |
-| 搜索、收藏、列表 | `packages/client-runtime/src/modelSearch.ts`、`packages/shared/src/searchRanking.ts`、`ModelPickerContent.tsx`、`modelOrdering.ts` | 搜索跨当前项目允许的提供方，按 T3 分词、全词、前缀、边界、包含与模糊分，并保留精确名称优先、收藏加权和原顺序。使用已有显示名、短名、模型 ID、提供方类型/名称及后端字段；未探测到后端元数据时不虚构。可用收藏默认打开；提供方内收藏置顶，支持折叠旧模型和已知后端。可自定义同实例内顺序，支持已知 CLI 版本门槛提示；实时发布渠道仍待对齐。 |
-| 交互与提交 | `ProviderModelPicker.tsx`、`ModelPickerContent.tsx`、`useApplyThreadModelPick.ts` | 保留弹层，支持键盘模型/强度导航、数字跳转、切换提供方和 Shift 多选。对搜索框的原生输入法预编辑做保护；跨实例单选本机持久化，仍等显式发送或对应队列认领才应用；同实例立即保存选择。选择器键位可配置；完整全局键位表达式和服务端会话锁定规则未对齐。 |
+| 搜索、收藏、列表 | `packages/client-runtime/src/modelSearch.ts`、`packages/shared/src/searchRanking.ts`、`ModelPickerContent.tsx`、`modelOrdering.ts` | 搜索跨当前项目允许的提供方，按 T3 分词、全词、前缀、边界、包含与模糊分，并保留精确名称优先、收藏加权和原顺序。使用已有显示名、短名、模型 ID、提供方类型/名称及后端字段；未探测到后端元数据时不虚构。可用收藏默认打开；提供方内收藏置顶，支持折叠旧模型和已知后端。可自定义同实例内顺序，支持实时目录和已核验的 Homebrew 版本上限，其他安装渠道见 §25。 |
+| 交互与提交 | `ProviderModelPicker.tsx`、`ModelPickerContent.tsx`、`useApplyThreadModelPick.ts` | 保留弹层，支持键盘模型/强度导航、数字跳转、切换提供方和 Shift 多选。对搜索框的原生输入法预编辑做保护；跨实例单选本机持久化，仍等显式发送或对应队列认领才应用；同实例立即保存选择。选择器键位可配置；准备期、活动提供方锁定和同本机配置目录会话延续见 §25。完整全局键位表达式未接入。 |
 | 速度和权限 | `ComposerModelEffort.tsx`、`CodexProvider.ts`、`CodexAdapterV2.ts` | Codex 速度只显示目录声明的受支持选项，选择写入 `turn/start.serviceTier`，不再按模型名造按钮；保留原权限入口和策略。main 补充了服务档位元数据、ACP 模型选项读取和权限兼容提示；订阅/环境级速度差异及所有权限组合仍待实机验收。 |
 
 验证范围为 pinned 源码、云端模拟 CLI/协议参数与本机界面，不等同于真实 Claude 登录、macOS 输入法或所有提供方能力的完整验收。
@@ -223,7 +223,15 @@
 ## 24. A10/C01/C02/C04 模型选择器四线对齐
 
 - Claude：在主线的 Thinking、Ultracode 和 Fast 入口上加运行时能力门槛；探测到支持时才展示。Thinking 选项适用于支持开关的型号，Fast 标注费用更高且不主动开启。仅当 CLI 列出同一路由的两种变体时，提供 200K/1M 选择；默认沿用 CLI 路由。能读到的本机档位上限用于标注有效档位，不改写选项 ID，不替代提供方限制。
-- 模型列表：设置 → 提供方 → 对应实例 → 高级，可调整顺序或重置；收藏优先规则和搜索评分不变，同分使用已保存顺序。Claude、Codex 用配置中的 CLI 实际版本与固定 T3 基线的最低版本表提醒用户，不自动升级，也不把未安装模型加入可选列表。没有接入实时发布渠道/预发布比较。
+- 模型列表：设置 → 提供方 → 对应实例 → 高级，可调整顺序或重置；收藏优先规则和搜索评分不变，同分使用已保存顺序。Claude、Codex 用配置中的 CLI 实际版本与固定 T3 基线的最低版本表提醒用户，不自动升级，也不把未安装模型加入可选列表。实时发布目录和安装渠道细分见 §25。
 - 键位：13 个动作支持本机重绑、停用、重置和冲突提示，保留默认键位、现有权限快捷键和上下文边界。未引入任意条件表达式、多绑定或设置导入。
 - 会话：跨提供方实例的待选模型连同选项重启可恢复，不发送、不改权限，显式发送或对应队列认领后应用。检测到运行中的提供方不支持交接时，限原实例；不推断不在运行中的会话或远端服务的延续组。
 - 仍需真实 Claude 账号/不同订阅、用户与项目级配置叠加、实际 SSH、本机 macOS 输入法和辅助功能验收。本轮不改 GitHub Actions，不等远端 CI。
+
+
+## 25. C01/C02/C04 模型选择器三项补齐
+
+- **模型更新**：对照 T3 的 `ModelManifest.ts`，从固定 HTTPS 地址读取模型目录，有更新开关、限时刷新和最后一次有效缓存；离线、关闭检查、错误/过旧响应不会清除已知数据。目录用于显示发布标记、兼容版本和提示，不凭更新通知新增可发送的模型。对于确认由系统 Homebrew 安装的 Claude Code 或 Codex，读取该安装渠道的可用版本；满足条件时提示 Claude 的 `@latest` 渠道，不主动安装。npm 的最小发布时长和自定义 registry、mise 和 Chocolatey 安装来源本轮未识别，仍显示通用最低版本提示；不冒充其可更新版本。
+- **会话延续**：对照 T3 的准备期锁定、运行期交接能力及延续分组。准备中只允许原提供方实例；运行期按已知驱动能力决定能否切换，结束后解除。Claude/Codex 只有本机、同用户和机器、同显式配置目录及实际路径、同工作区和可证实的同一启动环境才可跨配置实例复用原生检查点。未知、旧记录、受管账号、SSH、多凭据或含认证路由覆盖时不推断跨实例等价，按既有方式交接对话或继续同实例会话。不会自动发送或改权限。
+- **Claude 工作区档位上限**：T3 固定基线的机器探测会读 SDK 设置，工作区探测本身不会重新读上限。LiberCode 额外只读已登记项目/工作树中的获支持设置，合并机器、项目和本地范围，保留稳定档位 ID，只标注上限。切换会话/工作树时取消旧探测，不运行项目钩子或启动 Claude 来读取配置；有自定义设置入口或路径无法证明时保留机器探测结果，由实际 CLI 决定最终档位。
+- 真实 macOS Homebrew、Claude 账号和 SSH 仍需实机验收；测试只在云电脑运行，未修改 GitHub Actions。

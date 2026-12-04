@@ -249,7 +249,7 @@ public sealed partial class SettingsViewModel
         ProviderFeedback = UiText.T("正在检测安装和登录状态…");
         try
         {
-            var detected = await Task.Run(() => _providerSetup.DetectAsync(instance, secret, check.Token));
+            var detected = await Task.Run(() => _providerSetup.DetectAsync(instance, secret, check.Token, ProviderUpdateChecksEnabled));
             if (_providerCheck != check) return;
             _draftDetection = detected;
             RefreshProviderModelOrder();
@@ -292,7 +292,7 @@ public sealed partial class SettingsViewModel
             return;
         }
         var detection = _draftDetection;
-        var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null })
+        var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null })
             : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable);
         try
         {
@@ -361,39 +361,55 @@ public sealed partial class SettingsViewModel
     }
 
     [RelayCommand]
-    public async Task RefreshProviderStatusesAsync()
+    public Task RefreshProviderStatusesAsync() => RefreshProviderStatusesCoreAsync(interactive: false);
+
+    internal Task RefreshProviderStatusesForPickerAsync() => RefreshProviderStatusesCoreAsync(interactive: true);
+
+    private async Task RefreshProviderStatusesCoreAsync(bool interactive)
     {
         _providerRefresh?.Cancel();
         using var refresh = new CancellationTokenSource();
         _providerRefresh = refresh;
         OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
-        var snapshot = _allProviders.ToArray();
+        var enabled = ProviderUpdateChecksEnabled;
+        var catalogRevision = _providerSetup.ModelManifestRevision;
+        var permitsFeed = _allProviders.Any(provider => provider.Instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex);
+        // Keep the catalog fetch shared and independent from a particular picker/window.
+        var manifest = enabled && permitsFeed ? Task.Run(() => _providerSetup.RefreshModelManifestAsync(true, interactive)) : Task.FromResult(false);
         try
         {
-            await Task.WhenAll(snapshot.Select(async provider =>
+            await ProbeAsync(_allProviders.ToArray(), enabled);
+            await manifest.WaitAsync(refresh.Token);
+            if (_providerSetup.ModelManifestRevision != catalogRevision && !refresh.IsCancellationRequested && _providerRefresh == refresh)
+                await ProbeAsync(_allProviders.Where(row => row.Instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex).ToArray(),
+                    ProviderUpdateChecksEnabled);
+        }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested) { }
+        finally
+        {
+            if (_providerRefresh == refresh) _providerRefresh = null;
+            OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
+        }
+
+        Task ProbeAsync(SettingsProvider[] snapshot, bool checkChannels) =>
+            Task.WhenAll(snapshot.Select(async provider =>
             {
                 ProviderDetection result;
                 try
                 {
                     result = await Task.Run(() => _providerSetup.DetectAsync(provider.Instance,
-                        _providerSecrets.Read(provider.Instance.InstanceId), refresh.Token));
+                        _providerSecrets.Read(provider.Instance.InstanceId), refresh.Token, checkChannels));
                 }
                 catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    result = new(provider.Instance with { IsAuthenticated = false, Models = [], ModelUpdateRequirements = null }, ProviderHealth.Unverified);
+                    result = new(provider.Instance with { IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null }, ProviderHealth.Unverified);
                 }
                 result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
                 // A concurrent edit or removal owns the newer row.
                 if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
                     ReplaceProvider(new(result.Instance, result.Health, result.Executable), persist: false);
             }));
-        }
-        finally
-        {
-            if (_providerRefresh == refresh) _providerRefresh = null;
-            OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
-        }
     }
 
     [RelayCommand]

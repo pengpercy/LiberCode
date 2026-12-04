@@ -88,7 +88,7 @@
                                         <Button Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}"
                                                 IsEnabled="{Binding IsSelectable}" Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover"
                                                 ToolTip.Tip="{Binding Tooltip}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
                                                 <Panel Width="17" Height="16">
                                                     <local:ProviderLogo Driver="{Binding Provider.Driver}" Width="14" Height="14" HorizontalAlignment="Left" />
                                                     <Border IsVisible="{Binding ShowProviderBadge}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
@@ -97,10 +97,12 @@
                                                     </Border>
                                                 </Panel>
                                                 <TextBlock Grid.Column="1" Text="{Binding Model.Label}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                                <local:SymbolIcon Grid.Column="2" Classes="icon accent" IconKey="CheckIcon" Width="10"
+                                                <TextBlock Grid.Column="2" Text="{local:UiString '新模型'}" Classes="muted" FontSize="9"
+                                                           IsVisible="{Binding ShowNewBadge}" />
+                                                <local:SymbolIcon Grid.Column="3" Classes="icon accent" IconKey="CheckIcon" Width="10"
                                                       IsVisible="{Binding IsSelected}" />
-                                                <TextBlock Grid.Column="3" Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" IsVisible="{Binding IsSelectable}" />
-                                                <TextBlock Grid.Column="3" Text="{local:UiString '不可用'}" Classes="muted" FontSize="10" IsVisible="{Binding IsUnavailable}" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" IsVisible="{Binding IsSelectable}" />
+                                                <TextBlock Grid.Column="4" Text="{local:UiString '不可用'}" Classes="muted" FontSize="10" IsVisible="{Binding IsUnavailable}" />
                                             </Grid>
                                         </Button>
                                         <Button Grid.Column="1" Classes="ghost tool" Width="23" Height="23" Padding="0"
@@ -134,7 +136,7 @@
                                         <TextBlock Text="{Binding Message}" Classes="muted" FontSize="11"
                                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                         <Button Classes="ghost" Padding="6,2" HorizontalAlignment="Left"
-                                                Content="{local:UiString '提供方设置'}" Click="OpenUpdateProvider" />
+                                                Content="{local:UiString '提供方设置'}" Click="OpenUpdateProvider" IsVisible="{Binding CanOpenSettings}" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate></ItemsControl.ItemTemplate>

@@ -794,6 +794,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 ]),
                 new("Maintenance", "维护",
                 [
+                    new("更新",
+                    [
+                        new("检查提供方更新", "联网刷新模型目录，并检查已验证的 CLI 安装渠道。关闭后仍可使用本地目录和缓存。", true)
+                    ]),
                     new("存储与日志",
                     [
                         new("日志级别", "控制诊断日志详细程度。", "Info", "Info", "Debug", "Error"),

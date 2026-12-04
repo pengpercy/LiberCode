@@ -1,0 +1,141 @@
+using System.Net;
+using System.Text;
+using LiberCode.Contracts;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ProviderModelManifestTests
+{
+    private static byte[] Feed(string label, string updatedAt = "2026-12-03T09:00:00Z", string profile = "") =>
+        Encoding.UTF8.GetBytes("""
+            {"version":1,"updatedAt":"__DATE__","currentModels":{},"providers":{
+              "claudeAgent":{"profiles":{},"models":[{"slug":"claude-sonnet-upcoming","name":"__LABEL__",
+                  "status":"current","releasedAt":"2026-12-03","adapter":{"claudeCode":{"minVersion":"2.1.300","maxVersionExclusive":"2.2.0"}}__PROFILE__}]},
+              "codex":{"profiles":{},"models":[{"slug":"gpt-preview","name":"GPT Preview","status":"current",
+                  "adapter":{"codex":{"minVersion":"0.160.0"}}}]}}}
+            """.Replace("__DATE__", updatedAt).Replace("__LABEL__", label).Replace("__PROFILE__", profile));
+
+    [Fact]
+    public async Task RefreshIsThrottledSingleFlightOfflineAndNeverReplacesNewerLastGoodData()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-manifest-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "model-manifest.json");
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            var handler = new FeedHandler { Body = Feed("Original") };
+            using var client = new HttpClient(handler);
+            var store = new ProviderModelManifestStore(file, client, clock);
+            Assert.False(await store.RefreshAsync(false, true));
+            Assert.Equal(0, handler.Calls);
+            Assert.Same(ProviderManifestSnapshot.Bundled, store.Current);
+            var calls = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => store.RefreshAsync(true, true)));
+            Assert.Equal(1, calls.Count(changed => changed));
+            Assert.Equal(1, handler.Calls);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = Feed("Corrected label"); // same upstream timestamp, different content
+            Assert.False(await store.RefreshAsync(true, false));
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.Equal(2, store.Revision);
+            var reopened = new ProviderModelManifestStore(file, client, clock);
+            Assert.Equal("Corrected label", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = Feed("Stale", "2026-12-03T00:00:00Z");
+            Assert.False(await store.RefreshAsync(true, true));
+            Assert.False(await store.RefreshAsync(true, true)); // retry backoff
+            Assert.Equal(3, handler.Calls);
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = "{bad-json"u8.ToArray();
+            Assert.False(await store.RefreshAsync(true, true));
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = new byte[ProviderModelManifestStore.MaxBytes + 1];
+            Assert.False(await store.RefreshAsync(true, true));
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Fail = true;
+            Assert.False(await store.RefreshAsync(true, true));
+            Assert.Equal(2, store.Revision);
+            Assert.Equal("Corrected label", Assert.Single(new ProviderModelManifestStore(file, client, clock)
+                .Current.Catalog(ProviderDriverKind.Claude)!).Label);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void OverlayAppliesOnlyCompatibleClaudeModelsAndDoesNotInventCodexModelsOrCapabilities()
+    {
+        var snapshot = ProviderManifestSnapshot.Parse(Feed("Upcoming Sonnet"))!;
+        Assert.Null(ProviderManifestSnapshot.Parse(Feed("Invalid profile", profile: ",\"profile\":\"missing\"")));
+        var claude = new ProviderInstanceInfo("claude", ProviderDriverKind.Claude, "Claude", "", true, true, []);
+        var catalog = snapshot.Catalog(ProviderDriverKind.Claude);
+        Assert.Empty(ProviderSetup.ApplyProviderModelManifest(claude, new(2, 1, 299), [], catalog));
+        Assert.Empty(ProviderSetup.ApplyProviderModelManifest(claude, new(2, 2, 0), [], catalog));
+        Assert.Empty(ProviderSetup.ApplyProviderModelManifest(claude, new(2, 1, 300), [], catalog)); // raw-feed-only
+        var reportedClaude = new ModelDescriptor("claude-sonnet-upcoming", "CLI name", ProviderDriverKind.Claude, [], "");
+        Assert.Empty(ProviderSetup.ApplyProviderModelManifest(claude, new(2, 1, 299), [reportedClaude], catalog));
+        var released = Assert.Single(ProviderSetup.ApplyProviderModelManifest(claude, new(2, 1, 300), [reportedClaude], catalog));
+        Assert.Equal("Upcoming Sonnet", released.Label);
+        Assert.Empty(released.EffortLevels);
+        Assert.False(released.SupportsFastMode);
+        Assert.Empty(ProviderSetup.ApplyProviderModelManifest(claude with
+        {
+            Configuration = new(ServerUrl: "https://gateway.example")
+        }, new(2, 1, 300), [], catalog));
+        Assert.Equal("2.1.300", Assert.Single(ProviderSetup.GetProviderModelUpdateRequirements(ProviderDriverKind.Claude,
+            new(2, 1, 299), [], catalog)).MinimumVersion);
+        Assert.Single(ProviderSetup.NewProviderModelIds(ProviderDriverKind.Claude, [released], catalog,
+            new(2026, 12, 9, 23, 59, 0, TimeSpan.Zero)));
+        Assert.Empty(ProviderSetup.NewProviderModelIds(ProviderDriverKind.Claude, [released], catalog,
+            new(2026, 12, 10, 0, 0, 0, TimeSpan.Zero)));
+
+        var codex = claude with { Driver = ProviderDriverKind.Codex };
+        var codexCatalog = snapshot.Catalog(ProviderDriverKind.Codex);
+        Assert.Empty(ProviderSetup.ApplyProviderModelManifest(codex, new(0, 160, 0), [], codexCatalog));
+        var model = new ModelDescriptor("openai.gpt-preview", "Live CLI model", ProviderDriverKind.Codex, ["high"], "high");
+        Assert.Single(ProviderSetup.ApplyProviderModelManifest(codex, new(0, 159, 0), [model], codexCatalog));
+        Assert.Empty(ProviderSetup.GetProviderModelUpdateRequirements(ProviderDriverKind.Codex, new(0, 159, 0), [model], codexCatalog));
+    }
+
+    [Fact]
+    public void HomebrewVersionMustBelongToTheResolvedPackageNotToAnotherReleaseChannel()
+    {
+        Assert.Equal(("/opt/homebrew", "claude-code"), ProviderSetup.ResolveHomebrewModelChannel(ProviderDriverKind.Claude,
+            "/opt/homebrew/Caskroom/claude-code/2.1.300/claude")!.Value);
+        Assert.Equal(("/opt/homebrew", "claude-code@latest"), ProviderSetup.ResolveHomebrewModelChannel(ProviderDriverKind.Claude,
+            "/opt/homebrew/Caskroom/claude-code@latest/2.1.321/claude")!.Value);
+        Assert.Null(ProviderSetup.ResolveHomebrewModelChannel(ProviderDriverKind.Claude, "/usr/local/bin/claude"));
+        Assert.Null(ProviderSetup.ResolveHomebrewModelChannel(ProviderDriverKind.Claude, "/opt/homebrew/Cellar/other/1.0.0/bin/claude"));
+        Assert.Null(ProviderSetup.ResolveHomebrewModelChannel(ProviderDriverKind.Claude, "/tmp/wrapper/Caskroom/claude-code/2.1.321/claude"));
+        var json = """{"casks":[{"token":"claude-code@latest","version":"2.1.321"},{"token":"claude-code","version":"2.1.300,build"}]}""";
+        Assert.Equal(new Version(2, 1, 300), ProviderSetup.ParseHomebrewChannelVersion(json, "claude-code", true));
+        Assert.Null(ProviderSetup.ParseHomebrewChannelVersion(
+            """{"casks":[{"token":"claude-code","version":"latest"}]}""", "claude-code", true));
+        Assert.Equal(new Version(0, 162, 0), ProviderSetup.ParseHomebrewChannelVersion(
+            """{"formulae":[{"name":"codex","versions":{"stable":"0.162.0"}}]}""", "codex", false));
+    }
+
+    private sealed class Clock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan duration) => now += duration;
+    }
+
+    private sealed class FeedHandler : HttpMessageHandler
+    {
+        public int Calls;
+        public byte[] Body = [];
+        public bool Fail;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            Assert.Equal(ProviderModelManifestStore.Feed, request.RequestUri);
+            Assert.Equal(HttpMethod.Get, request.Method);
+            await Task.Yield();
+            if (Fail) throw new HttpRequestException("offline");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Body) };
+        }
+    }
+}

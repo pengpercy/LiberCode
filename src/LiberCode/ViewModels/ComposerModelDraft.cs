@@ -11,19 +11,36 @@ public sealed partial class MainWindowViewModel
 
     private bool IsPickerProviderAllowed(ProviderInstanceInfo provider) => IsPickerProviderAllowed(provider.InstanceId, provider.Driver);
 
+    private const string ProviderLockFeedback = "当前会话正在准备运行，或使用无法交接的提供方。请等本轮结束，或另建会话切换。";
+
     private bool IsPickerProviderAllowed(string instanceId, ProviderDriverKind driver) =>
-        ActiveThread is not { } thread ||
-        ComposerProviderLock.Allows(_activeProviderExecutions.GetValueOrDefault(thread.ThreadId)?.Selection, instanceId, driver);
+        ActiveThread is not { } thread || IsPickerProviderAllowed(thread.ThreadId, instanceId, driver);
+
+    private bool IsPickerProviderAllowed(string threadId, string instanceId, ProviderDriverKind driver)
+    {
+        var preparing = _preparingProviderExecutions.GetValueOrDefault(threadId);
+        var attached = _activeProviderExecutions.GetValueOrDefault(threadId)?.Selection;
+        return ComposerProviderLock.Allows(attached ?? preparing, instanceId, driver, preparing: attached is null && preparing is not null);
+    }
 
     private ModelSelection ResolveComposerPickerSelection(ThreadRecord thread)
     {
-        var running = _activeProviderExecutions.GetValueOrDefault(thread.ThreadId)?.Selection;
         var candidate = PendingPickerSelection(thread) ?? thread.Selection;
-        return ComposerProviderLock.Allows(running, candidate.InstanceId, candidate.Driver) ? candidate : running!;
+        if (IsPickerProviderAllowed(thread.ThreadId, candidate.InstanceId, candidate.Driver)) return candidate;
+        return _activeProviderExecutions.GetValueOrDefault(thread.ThreadId)?.Selection ??
+            _preparingProviderExecutions.GetValueOrDefault(thread.ThreadId) ?? candidate;
     }
 
-    private void ShowProviderLockFeedback() =>
-        AttachmentFeedback = UiText.T("当前会话正在使用无法交接的提供方。请等本轮结束，或另建会话切换。");
+    private void RefreshProviderRuntimePicker(string threadId)
+    {
+        if (ActiveThread?.ThreadId != threadId) return;
+        if (AttachmentFeedback == UiText.T(ProviderLockFeedback) && SelectedProvider is { } selected &&
+            IsPickerProviderAllowed(selected))
+            AttachmentFeedback = "";
+        if (IsModelPickerOpen) RefreshPicker();
+    }
+
+    private void ShowProviderLockFeedback() => AttachmentFeedback = UiText.T(ProviderLockFeedback);
 
     private void StagePickerSelection(ThreadRecord thread, ModelSelection pick)
     {

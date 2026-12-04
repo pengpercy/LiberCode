@@ -34,6 +34,7 @@ public sealed record PickerModel(ProviderInstanceInfo Provider, ModelDescriptor 
     public bool IsUnavailable => !IsSelectable;
     public string Tooltip => $"{Model.Label}\n{Provider.DisplayName} · {Model.Id}";
     public bool ShowProviderBadge { get; init; }
+    public bool ShowNewBadge => IsSelectable && Provider.NewModelIds?.Contains(Model.Id, StringComparer.Ordinal) == true;
     public string ProviderBadge => string.Concat(Provider.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Take(2).Select(word => char.ToUpperInvariant(word[0])));
 }
@@ -391,12 +392,13 @@ public sealed partial class MainWindowViewModel
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (IsModelPickerOpen && !Settings.IsRefreshingProviderStatuses)
-                        _ = Settings.RefreshProviderStatusesAsync();
+                        _ = Settings.RefreshProviderStatusesForPickerAsync();
                 }, DispatcherPriority.Background);
             }
         }
         else
         {
+            ClearClaudeWorkspaceEffortScope();
             _modelOptionsRequest?.Cancel();
             IsLoadingPickerModelOptions = false;
             IsPermissionsPopoverOpen = false;
@@ -522,6 +524,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(PickerEffortModelLabel));
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
 
+        RefreshClaudeWorkspaceEffortScope();
         PickerEfforts.Clear();
         if (SelectedModel is { EffortLevels.Count: > 0 } selectedModel)
         {

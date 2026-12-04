@@ -113,7 +113,7 @@ public sealed partial class ProviderSetup
             if (includeBundledFallback && SupportedBy(entry, version) && !knownModels.ContainsKey(entry.Id))
                 knownModels.Add(entry.Id, DescribeClaudeModel(entry, entry.Id));
         return ClaudeCatalog.Select(entry => knownModels.GetValueOrDefault(entry.Id)).OfType<ModelDescriptor>()
-            .Select(model => ApplyClaudeEffortCaps(model, settings)).Concat(dynamicModels).ToArray();
+            .Select(model => ApplyClaudeEffortCaps(model, version >= new Version(2, 1, 267) ? settings : default)).Concat(dynamicModels).ToArray();
     }
 
     internal static string ClaudeWireEffort(string effort, string model)

@@ -1028,3 +1028,8 @@ Git 检出	Git checkout
 要使用 {0}，请将 {1} 更新至 v{2} 或更高版本。	Update {1} to v{2} or newer to use {0}.
 
 上下文窗口	Context window
+检查提供方更新	Check for provider updates
+联网刷新模型目录，并检查已验证的 CLI 安装渠道。关闭后仍可使用本地目录和缓存。	Fetch the model catalog and check verified CLI update channels. Turning this off keeps the bundled catalog and cache available.
+使用 {0} 需要 {1} v{2}。当前 Homebrew 稳定 cask 最高只有 v{3}，可改用 claude-code@latest 或等候更新。	{0} requires {1} v{2}. The stable Homebrew cask only offers v{3}; switch to claude-code@latest or wait for a newer release.
+使用 {0} 需要 {1} v{2}。当前 Homebrew 安装渠道最高只有 v{3}，请换用其他安装渠道或等候更新。	{0} requires {1} v{2}. This Homebrew channel only offers v{3}; install another way or wait for a newer release.
+新模型	New model

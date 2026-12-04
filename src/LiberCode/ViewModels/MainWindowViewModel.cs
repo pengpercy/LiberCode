@@ -232,6 +232,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindProviderUpdateChecks(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadWorkspaceDefaults(sqlite.ReadSetting,
                 (key, mode) => sqlite.WriteSetting(key, mode ?? ""));
             Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
@@ -281,6 +282,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ResetTimelineHistory(newValue);
 
             SyncThreadSelection(newValue);
+            if (newValue is null && IsModelPickerOpen) RefreshPicker();
             UpdateThreadRows();
             NotifyQueue();
             ResetAgentPages();
@@ -365,7 +367,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     private static ProviderInstanceInfo WithoutProviderStatus(ProviderInstanceInfo item) =>
-        item with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null };
+        item with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null };
 
     private static void SaveConfiguredProviders(SqliteOrchestrationEngine sqlite, IReadOnlyList<ProviderInstanceInfo> providers) =>
         sqlite.WriteSetting("providers.configured", JsonSerializer.Serialize(
