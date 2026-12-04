@@ -214,7 +214,7 @@ public partial class Composer : UserControl
         using var buffer = new MemoryStream();
         bitmap.Save(buffer, PngBitmapEncoderOptions.Default);
         buffer.Position = 0;
-        workspace.AddComposerAttachment(threadId, await ComposerAttachment.ReadAsync(UiText.T(name), buffer));
+        await workspace.AddComposerAttachmentAsync(threadId, await ComposerAttachment.ReadAsync(UiText.T(name), buffer));
     }
 
     private static bool HasDropAttachment(IDataTransfer data) => data.Formats.Contains(DataFormat.File) || data.Formats.Contains(DataFormat.Bitmap);
@@ -274,7 +274,7 @@ public partial class Composer : UserControl
                 try
                 {
                     await using var stream = await file.OpenReadAsync();
-                    workspace.AddComposerAttachment(threadId, await ComposerAttachment.ReadAsync(file.Name, stream));
+                    await workspace.AddComposerAttachmentAsync(threadId, await ComposerAttachment.ReadAsync(file.Name, stream));
                 }
                 catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
             }

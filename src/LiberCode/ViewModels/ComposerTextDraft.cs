@@ -79,7 +79,43 @@ public sealed partial class MainWindowViewModel
         {
             // The live input remains available even if the local store is busy.
             Trace.TraceWarning("Could not save the local composer draft: {0}", exception.ErrorCode);
+            if (!draft.IsProject && draft.Files.Length > 0 && ActiveThread?.ThreadId == draft.Id)
+                AttachmentFeedback = UiText.T("附件未能写入本机草稿；当前输入仍保留。");
         }
+    }
+
+    private void SaveBackgroundDraftAttachment(string threadId, ComposerAttachment file)
+    {
+        if (file.QueueSnapshot is not { } descriptor || PersistentEngine is not { } store) return;
+        try { store.TryAppendComposerDraftAttachment(threadId, descriptor); }
+        catch (DbException exception)
+        {
+            Trace.TraceWarning("Could not save a background composer attachment: {0}", exception.ErrorCode);
+        }
+    }
+
+    private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission)
+    {
+        var context = ComposerContextId;
+        var text = ComposerText;
+        _savingComposerQueue = true;
+        try
+        {
+            foreach (var file in submission.Attachments)
+                if (!await file.VerifySnapshotAsync(_hostLifetime.Token))
+                {
+                    if (ComposerContextId == context)
+                        AttachmentFeedback = UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
+                    return false;
+                }
+            if (_hostLifetime.IsCancellationRequested || ComposerContextId != context) return false;
+            if (ComposerText == text && ReplyDraft == submission.ReplyTo && Attachments.SequenceEqual(submission.Attachments))
+                return true;
+            AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
+            return false;
+        }
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return false; }
+        finally { _savingComposerQueue = false; }
     }
 
     private void RestoreComposerDraftFields(string? context)
@@ -95,6 +131,7 @@ public sealed partial class MainWindowViewModel
             SetComposerDraftFields(text, _replyDrafts.GetValueOrDefault(context), persist: false,
                 files: _draftAttachments.GetValueOrDefault(context) ?? []);
             _draftAttachments.Remove(context);
+            ShowMissingComposerAttachments();
             return;
         }
 
@@ -126,6 +163,13 @@ public sealed partial class MainWindowViewModel
             text = saved?.Body;
         }
         SetComposerDraftFields(text ?? "", reply, persist: false, files: files);
+        ShowMissingComposerAttachments();
+    }
+
+    private void ShowMissingComposerAttachments()
+    {
+        if (Attachments.Any(file => !file.SnapshotIsAvailable))
+            AttachmentFeedback = UiText.T("草稿附件缺失，请移除后重新添加。");
     }
 
     private (string Body, string Revision)? ReadProjectComposerDraft(string projectId)

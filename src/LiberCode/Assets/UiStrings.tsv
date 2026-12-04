@@ -981,3 +981,8 @@ Git 检出	Git checkout
 无法确认 SSH 检出，未保存设置。	Couldn't verify the SSH checkout. No settings were saved.
 此 Git 检出已不可用，未保存设置。	This Git checkout is no longer available. No settings were saved.
 新会话草稿未能落盘，原草稿已保留。	The new conversation draft could not be saved. The original draft was kept.
+附件仅保留在当前运行期间，未能保存到本机草稿。	The attachment could not be saved to the draft and will only stay available while the app is open.
+附件未能写入本机草稿；当前输入仍保留。	The attachment could not be saved to the draft. Your current input was kept.
+附件缺失或已损坏，请移除后重新添加；没有发送。	The attachment is missing or damaged. Remove it and attach it again. Nothing was sent.
+验证附件时输入有改动，请再发送一次。	The input changed while checking attachments. Send it again when ready.
+草稿附件缺失，请移除后重新添加。	A draft attachment is missing. Remove it and attach it again.

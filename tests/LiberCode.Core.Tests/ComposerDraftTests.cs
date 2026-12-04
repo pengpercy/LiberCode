@@ -11,6 +11,57 @@ public sealed class ComposerDraftTests : IDisposable
     private SqliteOrchestrationEngine Open() => new(Path.Combine(_directory.FullName, "workspace.db"));
 
     [Fact]
+    public async Task BackgroundAttachmentAppendsToTheOriginalConversationWithoutReplacingItsDraft()
+    {
+        using var engine = Open();
+        var original = AddConversation(engine, "first");
+        var other = AddConversation(engine, "second");
+        var turn = engine.AppendTurn(original, "prior question", "prior answer", engine.GetThread(original)!.Selection);
+        engine.WriteComposerDraft(original, "Edited while file was copying", turn.TurnId);
+        engine.WriteComposerDraft(other, "Leave untouched");
+
+        byte[] bytes = [4, 7, 9];
+        var file = new ComposerQueueAttachment(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+            "original.txt", "application/octet-stream", bytes.Length);
+        using var buffer = new MemoryStream(bytes, writable: false);
+        await engine.QueuedFiles.SaveAsync(file, buffer, CancellationToken.None);
+        Assert.True(engine.TryAppendComposerDraftAttachment(original, file));
+        Assert.False(engine.TryAppendComposerDraftAttachment(original, file));
+        var separateName = file with { Name = "same-bytes-different-name.txt" };
+        Assert.True(engine.TryAppendComposerDraftAttachment(original, separateName));
+        Assert.False(engine.TryAppendComposerDraftAttachment("discarded-conversation", file));
+
+        using var reopened = Open();
+        var draft = reopened.ReadFullComposerDraftState(original)!.Value;
+        Assert.Equal("Edited while file was copying", draft.Body);
+        Assert.Equal(turn.TurnId, draft.ReplyTurnId);
+        Assert.Equal([file, separateName], draft.Attachments);
+        Assert.Equal("Leave untouched", reopened.ReadComposerDraft(other));
+        Assert.Empty(reopened.ReadFullComposerDraftState(other)!.Value.Attachments);
+        Assert.Empty(reopened.ReadComposerQueue());
+        Assert.Contains(file.Hash, reopened.ReadReferencedComposerFiles());
+        reopened.DeleteThread(original);
+        Assert.DoesNotContain(file.Hash, reopened.ReadReferencedComposerFiles());
+        Assert.False(reopened.TryAppendComposerDraftAttachment(original, file));
+    }
+
+    [Fact]
+    public void BackgroundAttachmentCanStartAnAttachmentOnlyDraft()
+    {
+        using var engine = Open();
+        var original = AddConversation(engine, "first");
+        var attachment = new ComposerQueueAttachment(new string('A', 64), "photo.png", "image/png", 12);
+        Assert.True(engine.TryAppendComposerDraftAttachment(original, attachment));
+        using var reopened = Open();
+        var draft = reopened.ReadFullComposerDraftState(original)!.Value;
+        Assert.Equal("", draft.Body);
+        Assert.Null(draft.ReplyTurnId);
+        Assert.Equal(attachment, Assert.Single(draft.Attachments));
+        Assert.Empty(reopened.GetThread(original)!.Turns);
+        Assert.Empty(reopened.ReadComposerQueue());
+    }
+
+    [Fact]
     public void ProjectComposerDraftsAreIsolatedFromTheNewThreadFlyoutAndConversationDrafts()
     {
         const string body = "  主输入框 📝\nSecond line  ";

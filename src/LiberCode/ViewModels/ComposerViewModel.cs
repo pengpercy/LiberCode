@@ -445,8 +445,24 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;
 
-    internal void AddComposerAttachment(string? threadId, ComposerAttachment attachment)
+    internal async Task AddComposerAttachmentAsync(string? threadId, ComposerAttachment attachment)
     {
+        var snapshotFailed = false;
+        if (threadId is not null && PersistentEngine is { } store && Threads.Any(thread => thread.ThreadId == threadId))
+        {
+            try
+            {
+                attachment = await attachment.SnapshotForQueueAsync(store.QueuedFiles, _hostLifetime.Token);
+            }
+            catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Keep a usable temporary attachment if durable storage is unavailable.
+                snapshotFailed = true;
+            }
+        }
+        if (_hostLifetime.IsCancellationRequested) return;
+
         if (threadId != ComposerContextId)
         {
             if (threadId is not null && (Threads.Any(thread => thread.ThreadId == threadId) ||
@@ -454,7 +470,10 @@ public sealed partial class MainWindowViewModel
             {
                 var draft = _draftAttachments.GetValueOrDefault(threadId) ?? [];
                 if (draft.Length < ComposerAttachment.MaxCount && !draft.Any(attachment.Matches) && !ExceedsImageBudget(draft, attachment))
+                {
                     _draftAttachments[threadId] = [.. draft, attachment];
+                    SaveBackgroundDraftAttachment(threadId, attachment);
+                }
             }
             return;
         }
@@ -470,6 +489,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         Attachments.Add(attachment);
+        if (snapshotFailed) AttachmentFeedback = UiText.T("附件仅保留在当前运行期间，未能保存到本机草稿。");
     }
 
     private static bool ExceedsImageBudget(IEnumerable<ComposerAttachment> current, ComposerAttachment added) =>
@@ -485,7 +505,7 @@ public sealed partial class MainWindowViewModel
     private string? ValidateAttachments(IReadOnlyList<ComposerAttachment> files, ModelSelection selection)
     {
         if (files.Any(file => !file.SnapshotIsAvailable))
-            return UiText.T("排队附件缺失或已损坏，请打开消息检查；没有发送。");
+            return UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
         if (files.Count == 0 || IsStaticPreview) return null;
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
@@ -531,6 +551,17 @@ public sealed partial class MainWindowViewModel
                 AttachmentFeedback = feedback;
                 return;
             }
+
+        if (submission.Attachments.Any(file => file.QueueSnapshot is not null))
+        {
+            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || ComposerImportInProgress()) return;
+            if (CurrentSelection() != selection ||
+                !(IsActiveThreadRunning ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
+            {
+                AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
+                return;
+            }
+        }
 
         ProjectComposerDraftSnapshot? starterDraft = null;
         if (ActiveThread is null)
