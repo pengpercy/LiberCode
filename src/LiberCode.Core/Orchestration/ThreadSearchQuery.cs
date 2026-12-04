@@ -8,7 +8,7 @@ public enum ThreadSearchField { Title, Branch, PullRequest, Project, Device, Ref
 
 public sealed record ThreadSearchEntry(ThreadRecord Thread, string Title, string Project, string? Branch, string? PullRequest);
 public sealed record ThreadMetadataHit(ThreadSearchEntry Entry, ThreadSearchField Field, string Text, double Score, bool Strong);
-public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality);
+public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality, int? AttachmentIndex = null);
 public readonly record struct SearchSpan(int Start, int Length);
 
 /// <summary>Ranks sidebar metadata separately from the best message in each conversation.</summary>
@@ -34,9 +34,12 @@ public sealed class ThreadSearchQuery
         }
         _exact = query.Length > 1 && ((query[0] == '"' && query[^1] == '"') || (query[0] == '“' && query[^1] == '”'));
         if (_exact) query = query[1..^1];
+        LiteralQuery = query.Trim();
         _phrase = Normalize(query);
         _words = _phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
+
+    public string LiteralQuery { get; }
 
     public bool CanSearchMessages => _words.Any(word => word.EnumerateRunes().Count() >= 3 ||
         word.EnumerateRunes().Count() == 2 && word.Any(IsCjk));
@@ -103,8 +106,19 @@ public sealed class ThreadSearchQuery
         {
             ct.ThrowIfCancellationRequested();
             // Signals like a delegated-agent wake are not user messages in the searchable transcript.
-            if (turn.Execution?.IsAgentWake != true && MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
-                yield return user;
+            if (turn.Execution?.IsAgentWake != true)
+            {
+                if (MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
+                    yield return user;
+                if (turn.Attachments is { Count: > 0 } attachments)
+                {
+                    // Sent attachment metadata is already in the loaded transcript.
+                    // Search only what the card shows; no file lookup or path indexing.
+                    foreach (var hit in ThreadFind.AttachmentHits(turn.TurnId, attachments, LiteralQuery))
+                        if (hit.AttachmentIndex is { } index)
+                            yield return new(turn.TurnId, true, attachments[index].Name, Quality: 3, AttachmentIndex: index);
+                }
+            }
             if (MatchMessage(turn.TurnId, turn.AssistantMarkdown, false) is { } assistant)
                 yield return assistant;
         }

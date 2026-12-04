@@ -1,25 +1,71 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LiberCode.Contracts;
+
 namespace LiberCode.Core.Persistence;
+
+public sealed record NewThreadDraftPreferences(string Location, string? ProjectHost, ModelSelection? Selection,
+    string? ProviderHost, bool? WorkspaceOverride, string? BaseBranch, bool SidebarBranch, string[]? SelectedRepositories = null)
+{
+    public bool MatchesProject(string location, string? host) =>
+        string.Equals(Location, location, StringComparison.Ordinal) &&
+        string.Equals(ProjectHost ?? "", host ?? "", StringComparison.Ordinal);
+
+    public bool MatchesProviderIdentity(ProviderInstanceInfo candidate) =>
+        Selection is { } selection && selection.InstanceId == candidate.InstanceId && selection.Driver == candidate.Driver &&
+        string.Equals(ProviderHost ?? "", candidate.Configuration?.RemoteHost ?? "", StringComparison.Ordinal);
+
+    public bool MatchesProvider(ProviderInstanceInfo candidate) =>
+        MatchesProviderIdentity(candidate) && candidate.Models.Any(model => model.Id == Selection!.ModelId);
+
+    public bool HasChoice => Selection is not null || WorkspaceOverride.HasValue || !string.IsNullOrWhiteSpace(BaseBranch) || SelectedRepositories is not null;
+
+    public static bool IsSafeBaseBranch(string branch) =>
+        branch.Length is > 0 and <= 255 && branch != "@" && branch[0] != '-' &&
+        !branch.Contains("..", StringComparison.Ordinal) && !branch.Contains("@{", StringComparison.Ordinal) &&
+        !branch.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch) || "~^:?*[\\".Contains(ch)) &&
+        branch.Split('/').All(part => part.Length > 0 && part[0] != '.' && part[^1] != '.' &&
+            !part.EndsWith(".lock", StringComparison.Ordinal));
+}
+
+public sealed record NewThreadDraftState(string Body, string Revision, NewThreadDraftPreferences? Preferences);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(NewThreadDraftPreferences))]
+internal sealed partial class NewThreadDraftJsonContext : JsonSerializerContext;
 
 public sealed partial class SqliteOrchestrationEngine
 {
-    public (string Body, string Revision)? ReadNewThreadDraft(string projectId)
+    public NewThreadDraftState? ReadNewThreadDraft(string projectId)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 1;
-        cmd.CommandText = "SELECT body, revision FROM new_thread_drafts WHERE project_id = $project;";
+        cmd.CommandText = "SELECT body, revision, preferences_json FROM new_thread_drafts WHERE project_id = $project;";
         cmd.Parameters.AddWithValue("$project", projectId);
         using var rows = cmd.ExecuteReader();
-        return rows.Read() ? (rows.GetString(0), rows.GetString(1)) : null;
+        if (!rows.Read()) return null;
+        NewThreadDraftPreferences? preferences = null;
+        try
+        {
+            if (!rows.IsDBNull(2))
+                preferences = JsonSerializer.Deserialize(rows.GetString(2), NewThreadDraftJsonContext.Default.NewThreadDraftPreferences);
+        }
+        catch (JsonException)
+        {
+            // Invalid metadata must not hide recoverable draft text.
+        }
+        return new(rows.GetString(0), rows.GetString(1), preferences);
     }
 
-    public string? WriteNewThreadDraft(string projectId, string body, string? previousRevision)
+    public string? WriteNewThreadDraft(string projectId, string body, string? previousRevision,
+        NewThreadDraftPreferences? preferences = null)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 1;
         cmd.Parameters.AddWithValue("$project", projectId);
-        if (body.Length == 0)
+        if (body.Length == 0 && preferences?.HasChoice != true)
         {
             cmd.CommandText = "DELETE FROM new_thread_drafts WHERE project_id = $project AND revision = $previous;";
             cmd.Parameters.AddWithValue("$previous", (object?)previousRevision ?? DBNull.Value);
@@ -29,35 +75,39 @@ public sealed partial class SqliteOrchestrationEngine
 
         var revision = Guid.NewGuid().ToString("N");
         cmd.CommandText = """
-            INSERT INTO new_thread_drafts (project_id, body, revision)
-            SELECT $project, $body, $revision
+            INSERT INTO new_thread_drafts (project_id, body, revision, preferences_json)
+            SELECT $project, $body, $revision, $preferences
             WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
                 OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project)
-            ON CONFLICT(project_id) DO UPDATE SET body = excluded.body, revision = excluded.revision;
+            ON CONFLICT(project_id) DO UPDATE SET body = excluded.body, revision = excluded.revision,
+                preferences_json = excluded.preferences_json WHERE new_thread_drafts.revision = $previous;
             """;
         cmd.Parameters.AddWithValue("$body", body);
         cmd.Parameters.AddWithValue("$revision", revision);
+        cmd.Parameters.AddWithValue("$previous", (object?)previousRevision ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$preferences", preferences?.HasChoice == true
+            ? JsonSerializer.Serialize(preferences, NewThreadDraftJsonContext.Default.NewThreadDraftPreferences) : (object)DBNull.Value);
         return cmd.ExecuteNonQuery() == 1 ? revision : null;
     }
 
     public bool TransferNewThreadDraft(string projectId, string threadId, string body, string? revision)
     {
-        if (body.Length == 0) return true;
-
         using var conn = OpenConnection();
         using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandTimeout = 1;
-        cmd.CommandText = """
-            INSERT INTO composer_drafts (thread_id, body)
-            SELECT thread_id, $body FROM threads WHERE thread_id = $thread AND project_id = $project
-            ON CONFLICT(thread_id) DO NOTHING;
-            """;
+        cmd.CommandText = body.Length == 0
+            ? "SELECT 1 FROM threads WHERE thread_id = $thread AND project_id = $project;"
+            : """
+                INSERT INTO composer_drafts (thread_id, body)
+                SELECT thread_id, $body FROM threads WHERE thread_id = $thread AND project_id = $project
+                ON CONFLICT(thread_id) DO NOTHING;
+                """;
         cmd.Parameters.AddWithValue("$project", projectId);
         cmd.Parameters.AddWithValue("$thread", threadId);
         cmd.Parameters.AddWithValue("$body", body);
-        if (cmd.ExecuteNonQuery() != 1) return false;
+        if (body.Length == 0 ? cmd.ExecuteScalar() is null : cmd.ExecuteNonQuery() != 1) return false;
 
         // A different writer or later edit can have saved a new revision while
         // worktree setup was underway. Keep that draft for the next conversation.

@@ -22,6 +22,12 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     private readonly Func<string?> _deviceWorkspace;
     private readonly Func<string?> _environmentWorkspace;
     private bool _repositoriesEdited;
+    private IReadOnlySet<string>? _pendingRepositorySelection;
+    internal bool RestoringRepositorySelection => _pendingRepositorySelection is not null;
+    internal string[]? RepositoryOverride => _pendingRepositorySelection?.ToArray() ?? (_repositoriesEdited
+        ? Repositories.Where(repository => repository.Included).Select(repository => repository.Path).ToArray() : null);
+    internal void SetRestoredRepositories(IEnumerable<string> paths) =>
+        _pendingRepositorySelection = paths.ToHashSet(_project.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer);
     private int _loadRevision;
 
     public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace, Func<string?> environmentWorkspace,
@@ -85,13 +91,23 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
                 ManagedProjectWorktrees.DefaultRepositoryLimit && file.File?.WorktreeLayout is null;
             var previous = _repositoriesEdited
                 ? Repositories.ToDictionary(choice => choice.Path, choice => choice.Included, machine.PathComparer) : null;
+            var restored = _pendingRepositorySelection;
+            if (restored is not null && file.Error is null)
+            {
+                _pendingRepositorySelection = null;
+                _repositoriesEdited = true;
+            }
             var choices = eligible.Select(folder => new DraftRepositoryChoice(folder.Path, folder.Name,
+                restored is not null ? restored.Contains(folder.Path) :
                 previous is not null && previous.TryGetValue(folder.Path, out var included)
                     ? included : !exceedsDefault && !configured.Contains(folder.Path, machine.PathComparer))).ToArray();
             foreach (var choice in choices)
                 choice.PropertyChanged += (_, _) =>
                 {
+                    if (!Repositories.Contains(choice)) return;
+                    _pendingRepositorySelection = null;
                     _repositoriesEdited = true;
+                    OnPropertyChanged(nameof(RepositoryOverride));
                     if (exceedsDefault && file.Error is null) Status = "";
                 };
             Repositories = choices;
@@ -113,12 +129,13 @@ public sealed partial class MainWindowViewModel
 
     partial void OnDraftProjectChanged(ProjectOption? value) => ShowComposerWorktreeOptions(value);
 
-    private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project)
+    private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project, string[]? restoredRepositories = null)
     {
         if (project?.Location is not { Length: > 0 }) return null;
         var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace,
             () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
             root => Settings.CheckoutThreadWorkspace(root, project.Configuration.RemoteHost));
+        if (restoredRepositories is not null) options.SetRestoredRepositories(restoredRepositories);
         _ = options.LoadAsync(_hostLifetime.Token);
         return options;
     }

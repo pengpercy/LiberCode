@@ -299,30 +299,39 @@ public sealed partial class MainWindowViewModel
 
     partial void OnNewThreadProjectChanged(ProjectOption? value)
     {
-        OnPropertyChanged(nameof(NewThreadProviders));
-        if (IsNewThreadOpen)
+        var previous = _restoringNewThreadDraft;
+        _restoringNewThreadDraft = true;
+        try
         {
-            RestoreNewThreadDraft(value);
-            NewThreadWorktreeOptions = CreateWorktreeOptions(value);
+            OnPropertyChanged(nameof(NewThreadProviders));
+            if (IsNewThreadOpen) RestoreNewThreadDraft(value);
         }
-        SelectNewThreadProvider();
+        finally { _restoringNewThreadDraft = previous; }
     }
 
     private IEnumerable<ProviderInstanceInfo> ProvidersForProject(ProjectOption? project) => Providers.Where(provider =>
         project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost);
 
-    public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject).Where(provider => provider.Models.Count > 0);
+    public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject).Where(HasUsablePickerModels);
 
     private void SelectNewThreadProvider()
     {
         var candidates = NewThreadProviders.ToArray();
         var preferred = NewThreadProject?.Configuration.DefaultModel;
-        NewThreadProvider = candidates.FirstOrDefault(provider => provider.InstanceId == preferred?.InstanceId &&
-            provider.Models.Any(model => model.Id == preferred.ModelId))
-            ?? (SelectedProvider is { } selected && candidates.Contains(selected) ? selected : candidates.FirstOrDefault());
+        var preferences = NewThreadProject is { } project ? CurrentNewThreadPreferences(project) : null;
+        var previous = _restoringNewThreadDraft;
+        _restoringNewThreadDraft = true;
+        try
+        {
+            NewThreadProvider = (preferences is null ? null : candidates.FirstOrDefault(preferences.MatchesProviderIdentity))
+                ?? candidates.FirstOrDefault(provider => provider.InstanceId == preferred?.InstanceId && provider.Driver == preferred.Driver &&
+                    provider.Models.Any(model => model.Id == preferred.ModelId))
+                ?? (SelectedProvider is { } selected && candidates.Contains(selected) ? selected : candidates.FirstOrDefault());
+        }
+        finally { _restoringNewThreadDraft = previous; }
     }
 
-    public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider?.Models.Count > 0;
+    public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider is { } provider && HasUsablePickerModels(provider);
     public IEnumerable<ProviderInstanceInfo> SessionProviders => ProvidersForProject(CurrentProject).Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;
@@ -343,10 +352,7 @@ public sealed partial class MainWindowViewModel
     private void OpenNewThread()
     {
         NewThreadProject = CurrentProject is { IsArchived: false } current ? current : AvailableProjects.FirstOrDefault();
-        SelectNewThreadProvider();
-        NewThreadWorktreeOptions = CreateWorktreeOptions(NewThreadProject);
-        RestoreNewThreadDraft(NewThreadProject);
-        NewThreadBranch = null;
+        if (!IsNewThreadOpen) RestoreNewThreadDraft(NewThreadProject);
         Overlay = WorkspaceOverlay.NewThread;
     }
 
@@ -512,32 +518,59 @@ public sealed partial class MainWindowViewModel
         if (_creatingThread)
             return;
         var project = NewThreadProject;
-        var provider = NewThreadProvider ?? SelectedProvider;
-        var defaultModel = project?.Configuration.DefaultModel;
-        var model = provider?.Models.FirstOrDefault(item => provider.InstanceId == defaultModel?.InstanceId && item.Id == defaultModel.ModelId)
-            ?? (provider == SelectedProvider ? SelectedModel : null) ?? provider?.Models.FirstOrDefault();
-        if (project is null || provider is null || model is null ||
-            project.IsRemote && provider.Configuration?.RemoteHost != project.Configuration.RemoteHost)
+        var chosen = NewThreadProvider;
+        var provider = chosen is null ? null : NewThreadProviders.FirstOrDefault(candidate =>
+            candidate.InstanceId == chosen.InstanceId && candidate.Driver == chosen.Driver &&
+            string.Equals(candidate.Configuration?.RemoteHost ?? "", chosen.Configuration?.RemoteHost ?? "", StringComparison.Ordinal));
+        if (project is not { IsArchived: false } || provider is null || ChooseNewThreadModel(project, provider) is not { } selection)
             return;
-
-        var effort = provider.InstanceId == defaultModel?.InstanceId && model.Id == defaultModel.ModelId &&
-            model.EffortLevels.Contains(defaultModel.Effort)
-            ? defaultModel.Effort : model == SelectedModel ? SelectedEffort : model.DefaultEffort;
-        var current = CurrentSelection();
-        var selection = current?.InstanceId == provider.InstanceId && current.ModelId == model.Id
-            ? current with { Effort = effort } : new ModelSelection(provider.InstanceId, provider.Driver, model.Id, effort);
+        var projectConfiguration = project.Configuration;
+        var projectSnapshot = new ProjectOption(project.Id, project.Name, project.Device, project.Location,
+            project.CustomIcon, projectConfiguration);
         FlushNewThreadDraft();
         var draftText = NewThreadPrompt;
         var draftRevision = _shownNewThreadDraftRevision;
         var title = TitleFromPrompt(draftText.Trim());
+        var context = _newThreadDraftContext;
+        var editVersion = _newThreadDraftEditVersion;
+        bool IsOriginalContext() => IsNewThreadOpen && context == _newThreadDraftContext && ReferenceEquals(NewThreadProject, project);
 
         _creatingThread = true;
         OnPropertyChanged(nameof(CanCreateThread));
         try
         {
             var options = NewThreadWorktreeOptions;
-            var worktree = await PrepareProjectWorktreeAsync(project, NewThreadBranch ?? options?.BaseBranchOverride,
-                options?.SelectedRepositories, NewThreadBranch is null ? options?.WorkspaceOverride : true);
+            var requestedBranch = NewThreadBranch ?? options?.BaseBranchOverride;
+            var workspaceOverride = NewThreadBranch is null ? options?.WorkspaceOverride : true;
+            var repositories = options?.SelectedRepositories;
+            if (workspaceOverride != false && (workspaceOverride == true || options?.UsesWorktree == true) &&
+                options?.RestoringRepositorySelection == true)
+                throw new InvalidOperationException(UiText.IsEnglish
+                    ? "The saved repositories could not be verified yet. Reopen the dialog to load them before creating a worktree."
+                    : "暂未能验证已保存的仓库，请重新打开窗口并等仓库加载完成再创建工作树。");
+            if (CurrentNewThreadPreferences(project) is { } saved && saved.MatchesProviderIdentity(provider) &&
+                !saved.MatchesProvider(provider))
+            {
+                _shownNewThreadPreferences = saved with { Selection = null, ProviderHost = null };
+                QueueNewThreadDraft();
+                FlushNewThreadDraft();
+                throw new InvalidOperationException(UiText.IsEnglish
+                    ? "The saved model is no longer available. The draft was kept; reopen to review the available provider."
+                    : "已保存的模型不再可用。草稿已保留，请重新打开窗口确认可用的提供方。");
+            }
+            if (!NewThreadScopeIsCurrent(project))
+                throw new InvalidOperationException(UiText.IsEnglish
+                    ? "The project's execution environment changed. Reopen the new conversation dialog to continue."
+                    : "项目执行环境已变更，请重新打开新建会话窗口。");
+            if (requestedBranch is not null)
+            {
+                if (!NewThreadDraftPreferences.IsSafeBaseBranch(requestedBranch))
+                    throw new InvalidOperationException(UiText.IsEnglish ? "The selected worktree base branch is not valid." : "选定的工作树基准分支无效。");
+                var worktreeCandidates = options?.Repositories.Where(repository => repository.Included)
+                    .Select(repository => repository.Path).ToArray() ?? [];
+                await VerifyNewThreadBaseBranchAsync(projectSnapshot, requestedBranch, worktreeCandidates);
+            }
+            var worktree = await PrepareProjectWorktreeAsync(projectSnapshot, requestedBranch, repositories, workspaceOverride);
             string? branch = null;
             if (worktree is not null)
                 branch = worktree.Branch;
@@ -545,11 +578,12 @@ public sealed partial class MainWindowViewModel
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(12));
-                branch = await new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
+                branch = await new GitWorkspaceService(ProviderSetup.ProjectMachineFor(projectConfiguration.RemoteHost))
                     .GetCurrentBranchAsync(project.Location, timeout.Token);
             }
 
-            if (!Projects.Contains(project) || project.IsArchived) return;
+            if (!Projects.Contains(project) || project.IsArchived ||
+                !string.Equals(project.Configuration.RemoteHost, projectConfiguration.RemoteHost, StringComparison.Ordinal)) return;
             var created = _engine.CreateThread(project.Id, project.Name, title, selection, DefaultRuntimeMode);
             if (PersistentEngine is not null)
                 _threadUiStates[created.ThreadId] = new ThreadUiState(false, false, false, null, true, null, branch, worktree?.ProjectPath);
@@ -557,21 +591,26 @@ public sealed partial class MainWindowViewModel
             PersistThreadOrder();
             FlushNewThreadDraft();
             var transferError = MoveNewThreadDraft(project.Id, created.ThreadId, draftText, draftRevision);
-            ActiveThread = created;
-            // The persistent path restores the new draft from SQLite. On a write
-            // failure, still show the submitted text, but retain the original draft.
-            if (PersistentEngine is null || transferError && ComposerText.Length == 0 && ReplyDraft is null && Attachments.Count == 0)
-                ComposerText = draftText;
-            if (transferError) AttachmentFeedback = UiText.T("新会话草稿未能落盘，原草稿已保留。");
-            if (IsNewThreadOpen) CloseOverlay();
+            if (IsOriginalContext() && editVersion == _newThreadDraftEditVersion)
+            {
+                ActiveThread = created;
+                // Keep the original draft if the new thread draft could not be saved.
+                if (PersistentEngine is null || transferError && ComposerText.Length == 0 && ReplyDraft is null && Attachments.Count == 0)
+                    ComposerText = draftText;
+                if (transferError) AttachmentFeedback = UiText.T("新会话草稿未能落盘，原草稿已保留。");
+                CloseOverlay();
+            }
             if (worktree is not null)
-                await RunProjectSetupActionsAsync(project, created.ThreadId, worktree.ProjectPath);
+                await RunProjectSetupActionsAsync(projectSnapshot, created.ThreadId, worktree.ProjectPath);
         }
         catch (Exception ex)
         {
-            ToolName = UiText.T("新建会话");
-            ToolDescription = ex.Message;
-            Overlay = WorkspaceOverlay.Tool;
+            if (IsOriginalContext())
+            {
+                ToolName = UiText.T("新建会话");
+                ToolDescription = ex.Message;
+                Overlay = WorkspaceOverlay.Tool;
+            }
         }
         finally
         {

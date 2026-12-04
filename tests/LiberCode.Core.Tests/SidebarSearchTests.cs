@@ -1,11 +1,50 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
 
 public sealed class SidebarSearchTests
 {
+    [Fact]
+    public void SidebarSearchFindsPersistedAttachmentNamesWithoutReadingFilesOrDrafts()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-attachment-search-");
+        try
+        {
+            var model = new ModelSelection("test", ProviderDriverKind.Codex, "test", "");
+            var database = Path.Combine(directory.FullName, "workspace.db");
+            string conversation, turn;
+            using (var engine = new SqliteOrchestrationEngine(database))
+            {
+                conversation = engine.CreateThread("p", "Project", "Thread", model).ThreadId;
+                var path = Path.Combine(directory.FullName, "private-storage-name.bin");
+                File.WriteAllText(path, "Private unindexed contents");
+                turn = engine.AppendTurn(conversation, "", "Generic response", model, attachments:
+                [
+                    new("public [Report]+v2.md", "application/hidden-mime", path),
+                    new("unrelated.md", "text/plain", "/private/cache/report+v2.md")
+                ]).TurnId;
+                engine.WriteComposerDraft(conversation, "unsent note not searchable");
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            var transcript = reopened.GetThread(conversation)!;
+            var hit = Assert.Single(new ThreadSearchQuery("“[report]+V2.md”").FindMessages(transcript));
+            Assert.Equal(turn, hit.TurnId);
+            Assert.True(hit.IsUser);
+            Assert.Equal(0, hit.AttachmentIndex);
+            Assert.Equal("public [Report]+v2.md", hit.Snippet);
+            Assert.Empty(new ThreadSearchQuery("public v2").FindMessages(transcript));
+            Assert.Empty(new ThreadSearchQuery("private-storage-name").FindMessages(transcript));
+            Assert.Empty(new ThreadSearchQuery("hidden-mime").FindMessages(transcript));
+            Assert.Empty(new ThreadSearchQuery("unindexed contents").FindMessages(transcript));
+            Assert.Empty(new ThreadSearchQuery("unsent note").FindMessages(transcript));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public void SentAttachmentSearchMatchesOneResultPerCardUsingOnlyItsName()
     {
