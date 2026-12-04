@@ -19,6 +19,9 @@
         <Style Selector="Button.selectionSlideTarget /template/ ContentPresenter, Button.selectionSlideTarget:pointerover /template/ ContentPresenter, Button.selectionSlideTarget.keyboardHighlight /template/ ContentPresenter, RadioButton.permission.selectionSlideTarget /template/ ContentPresenter, RadioButton.permission.selectionSlideTarget:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
+        <Style Selector="Grid.modelRowText:disabled, Panel.modelRowText:disabled">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
         <Style Selector="Button.pickerRow">
             <Setter Property="Height" Value="33" />
             <Setter Property="Padding" Value="8,0" />
@@ -76,39 +79,52 @@
                     <ScrollViewer x:Name="ModelScroll" Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasPickerModels}">
                       <StackPanel Spacing="2">
                         <local:SelectionSlide x:Name="ModelSelectionSlide" DurationMilliseconds="120" HighlightBrush="{DynamicResource AccentSelectionBrush}">
-                            <ItemsControl x:Name="ModelRows" ItemsSource="{Binding PickerRows}">
+                            <ItemsControl x:Name="ModelRows" ItemsSource="{Binding PickerRows}" Grid.IsSharedSizeScope="True">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerListEntry">
                                     <Panel>
                                     <Button Classes="ghost pickerRow" IsVisible="{Binding IsSection}"
                                             Content="{Binding SectionLabel}" Click="PickerSectionPicked" PointerEntered="HighlightSectionOnHover" />
                                     <Panel IsVisible="{Binding !IsSection}">
-                                    <Grid DataContext="{Binding Model}" x:DataType="vm:PickerModel" ColumnDefinitions="*,Auto" Margin="0,0,0,1">
-                                        <Button Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}"
+                                    <Grid DataContext="{Binding Model}" x:DataType="vm:PickerModel"
+                                          ColumnSpacing="6" Margin="0,0,8,1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="ModelShortcut" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.ColumnSpan="3" Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}"
                                                 IsEnabled="{Binding IsSelectable}" Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover"
-                                                AutomationProperties.Name="{Binding Model.Label}" AutomationProperties.HelpText="{Binding Tooltip}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-                                                <Panel Width="17" Height="16">
-                                                    <local:ProviderLogo Driver="{Binding Provider.Driver}" Width="14" Height="14" HorizontalAlignment="Left" />
-                                                    <Border IsVisible="{Binding ShowProviderBadge}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                            Padding="1,0" CornerRadius="2" Background="{DynamicResource ComposerControlBrush}">
-                                                        <TextBlock Text="{Binding ProviderBadge}" FontSize="6" />
-                                                    </Border>
-                                                </Panel>
-                                                <TextBlock Grid.Column="1" Text="{Binding Model.Label}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="2" Text="{local:UiString '新模型'}" Classes="muted" FontSize="9"
-                                                           IsVisible="{Binding ShowNewBadge}" />
-                                                <local:SymbolIcon Grid.Column="3" Classes="icon accent" IconKey="CheckIcon" Width="10"
-                                                      IsVisible="{Binding IsSelected}" />
-                                                <TextBlock Grid.Column="4" Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" IsVisible="{Binding IsSelectable}" />
-                                                <TextBlock Grid.Column="4" Text="{local:UiString '不可用'}" Classes="muted" FontSize="10" IsVisible="{Binding IsUnavailable}" />
-                                            </Grid>
-                                        </Button>
-                                        <Button Grid.Column="1" Classes="ghost tool" Width="23" Height="23" Padding="0"
+                                                AutomationProperties.Name="{Binding Model.Label}" AutomationProperties.HelpText="{Binding Tooltip}" />
+                                        <!-- Keep the labels click-through while the star stays an independent action. -->
+                                        <Grid Classes="modelRowText" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8"
+                                              Margin="8,0,0,0" VerticalAlignment="Center"
+                                              IsHitTestVisible="False" IsEnabled="{Binding IsSelectable}">
+                                            <Panel Width="17" Height="16">
+                                                <local:ProviderLogo Driver="{Binding Provider.Driver}" Width="14" Height="14" HorizontalAlignment="Left" />
+                                                <Border IsVisible="{Binding ShowProviderBadge}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                        Padding="1,0" CornerRadius="2" Background="{DynamicResource ComposerControlBrush}">
+                                                    <TextBlock Text="{Binding ProviderBadge}" FontSize="6" />
+                                                </Border>
+                                            </Panel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Model.Label}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource PrimaryTextBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{local:UiString '新模型'}" Classes="muted" FontSize="9"
+                                                       IsVisible="{Binding ShowNewBadge}" />
+                                            <local:SymbolIcon Grid.Column="3" Classes="icon accent" IconKey="CheckIcon" Width="10"
+                                                              IsVisible="{Binding IsSelected}" />
+                                        </Grid>
+                                        <Button Grid.Column="1" Classes="ghost tool" Width="23" Height="23" Padding="0" VerticalAlignment="Center"
                                                 IsEnabled="{Binding IsSelectable}"
                                                 AutomationProperties.Name="{local:UiString '切换收藏'}"
                                                 Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleFavoriteCommand}" CommandParameter="{Binding}">
                                             <local:SymbolIcon Classes="icon xs" IconKey="{Binding FavoriteIcon}" />
                                         </Button>
+                                        <Panel Grid.Column="2" Classes="modelRowText" Margin="0,0,8,0"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               IsHitTestVisible="False" IsEnabled="{Binding IsSelectable}">
+                                            <TextBlock Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" IsVisible="{Binding IsSelectable}" />
+                                            <TextBlock Text="{local:UiString '不可用'}" Classes="muted" FontSize="10" IsVisible="{Binding IsUnavailable}" />
+                                        </Panel>
                                     </Grid>
                                     </Panel>
                                     </Panel>
