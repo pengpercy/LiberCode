@@ -359,7 +359,8 @@ public sealed partial class MainWindowViewModel
                         model.SetLiveActivities(activities);
                         break;
                     case ProviderStreamEventKind.SessionIdentity:
-                        if (canResume) sessionId = evt.Text;
+                        if (canResume)
+                            sessionId = ProviderSessionCheckpoint.IsNativeSessionId(evt.Text) ? evt.Text : null;
                         break;
                     case ProviderStreamEventKind.Subagent when evt.Subagent is { } child:
                         _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,

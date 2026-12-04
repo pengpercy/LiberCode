@@ -952,6 +952,10 @@ Token、费用与账户限额	Tokens, cost, and account limits
 LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推算剩余额度。	LiberCode does not read these data yet. Local run counts and durations do not indicate your remaining allowance.
 此模式不读取本机工作区记录。	This mode does not read local workspace records.
 正在读取本机记录…	Reading local records…
+本机记录状态	Local record status
+正在刷新；当前显示 {0:g} 读取的记录。	Refreshing. Showing records last read at {0:g}.
+本次读取失败。以下是 {0:g} 的上次读取结果，不代表当前用量。重新打开本页可重试。	Refresh failed. The last successful read was at {0:g}; these figures are not current. Reopen this page to retry.
+已读取本机记录 · {0:g}	Local records read at {0:g}
 无法读取本机记录。重新打开本页可重试。	Could not read local records. Reopen this page to retry.
 本机现存会话中有 {0:N0} 次已开始并落盘的提供方执行，不含导入记录或复制的历史。	This workspace has {0:N0} recorded provider runs that started, excluding imported and copied history.
 没有可用的耗时测量；不把缺失值当作零。	No duration measurements are available. Missing values do not count as zero.

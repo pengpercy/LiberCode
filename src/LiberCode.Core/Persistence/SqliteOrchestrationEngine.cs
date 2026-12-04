@@ -522,9 +522,22 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         lock (_sync)
         {
             using var conn = OpenConnection();
-            using var tx = conn.BeginTransaction();
+            // Serialize settlement and replay checks across engine instances,
+            // not just callers sharing this engine's in-process lock.
+            using var tx = conn.BeginTransaction(deferred: false);
             var existing = LoadThreadInternal(conn, tx, threadId)
                 ?? throw new KeyNotFoundException($"Thread not found: {threadId}");
+
+            if (execution is { DeliveryRunId: { Length: > 0 } runId } &&
+                ThreadMailbox.IsTerminal(execution.Status) &&
+                ReadThreadDelivery(conn, tx, runId)?.ThreadId == threadId &&
+                existing.Turns.LastOrDefault(turn => turn.Execution is { } saved &&
+                    saved.DeliveryRunId == runId && ThreadMailbox.IsTerminal(saved.Status)) is { } settled)
+            {
+                // The saved turn won settlement already. A loss of the caller's
+                // acknowledgement is not permission to append a second reply.
+                return settled;
+            }
 
             var turn = new ChatTurnRecord(
                 TurnId: $"turn:{Guid.NewGuid():N}",

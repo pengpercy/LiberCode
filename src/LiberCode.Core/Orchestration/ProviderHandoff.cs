@@ -3,7 +3,14 @@ using LiberCode.Contracts;
 
 namespace LiberCode.Core.Orchestration;
 
-public sealed record ProviderSessionCheckpoint(string Scope, string SessionId, string LastTurnId);
+public sealed record ProviderSessionCheckpoint(string Scope, string SessionId, string LastTurnId, bool ImportedAnchor = false)
+{
+    // This is the same contract as transport resume. In particular, an
+    // option-like identifier must not be passed as a CLI resume argument.
+    public static bool IsNativeSessionId(string? value) => value is { Length: > 0 and <= 160 } &&
+        char.IsAsciiLetterOrDigit(value[0]) &&
+        value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
+}
 public sealed record ProviderHandoff(string? NativeSessionId, string? Context, string? Strategy);
 
 public static class ProviderHandoffPlanner
@@ -22,9 +29,8 @@ public static class ProviderHandoffPlanner
             var exact = execution.SessionScope == scope;
             var sameGroup = continuationScope is not null && execution.ContinuationScope == continuationScope;
             if (!exact && !sameGroup) continue;
-            if (execution.SessionId is not { } sessionId) return null;
-            if (!exact && (sessionId.Length is 0 or > 160 ||
-                sessionId.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))))
+            if (execution.Status != ThreadStatus.Completed || string.IsNullOrEmpty(turn.TurnId) ||
+                execution.SessionId is not { } sessionId || !ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
                 return null;
             return new(scope, sessionId, turn.TurnId);
         }
@@ -35,14 +41,25 @@ public static class ProviderHandoffPlanner
     {
         var contextStart = 0;
         string? session = null;
-        if (checkpoint?.Scope == scope)
+        if (checkpoint is { } stored && stored.Scope == scope && !string.IsNullOrEmpty(stored.LastTurnId) &&
+            ProviderSessionCheckpoint.IsNativeSessionId(stored.SessionId))
         {
-            for (var i = history.Count - 1; i >= 0; i--)
+            var anchor = -1;
+            for (var i = 0; i < history.Count; i++)
             {
-                if (history[i].TurnId != checkpoint.LastTurnId) continue;
-                session = checkpoint.SessionId;
-                contextStart = i + 1;
-                break;
+                if (history[i].TurnId != stored.LastTurnId) continue;
+                if (anchor >= 0)
+                {
+                    // No trustworthy way to tell which duplicate the checkpoint covered.
+                    anchor = -1;
+                    break;
+                }
+                anchor = i;
+            }
+            if (anchor >= 0 && IsNativeAnchor(history[anchor], stored))
+            {
+                session = stored.SessionId;
+                contextStart = anchor + 1;
             }
         }
         if (contextStart == history.Count) return new(session, null, null);
@@ -67,6 +84,14 @@ public static class ProviderHandoffPlanner
         var context = $"{prefix}. Use this transcript as context for the latest request.\n\n" + string.Join("\n\n", entries);
         return new(session, context, strategy);
     }
+
+    private static bool IsNativeAnchor(ChatTurnRecord turn, ProviderSessionCheckpoint checkpoint) =>
+        checkpoint.ImportedAnchor
+            // The importer has already matched the external account/host/cwd.
+            // Its visible synthetic row has no application-started session.
+            ? turn.Execution is null or { Started: false, Status: ThreadStatus.Completed, SessionScope: null, SessionId: null }
+            : turn.Execution is { Started: true, Status: ThreadStatus.Completed } execution &&
+              execution.SessionId == checkpoint.SessionId;
 
     private static string Tail(string value, int limit) => value.Length <= limit ? value : "…" + value[^(limit - 1)..];
 }

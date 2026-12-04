@@ -33,17 +33,17 @@
 | A09 | P1 | Plan、权限、审批与提问附件：`contracts/orchestrationV2.ts`、`pendingUserInput.ts` | 审批、计划和用户输入已有部分处理；不同 Provider 和提问附件尚未全验。 | 用能力矩阵展示交集且不放宽默认权限；测试拒绝、取消、重复回应、缺少 Provider 能力。 |
 | A10 | P2 | 键位、屏幕阅读器、全局 Command Palette：`web/keybindings.ts`、`server/keybindings.ts` | 常用快捷键已实现；模型选择器的 13 个动作可按设备重绑、停用和重置；冲突时显示具体被占用的动作及仍然生效的键位；弹框内识别的模型序号键即使没有对应结果也不会串到下层控件。全局规则与读屏仍待核对。 | 保留当前默认键位；可导入键位、冲突提示、覆盖焦点与辅助技术实测。 |
 | A11 | P2 | 提示链接、目标、推荐提示和线程标签：`composer.md`、`contracts/threadTags.ts` | 部分。LiberCode 已有新会话和回复，未确认等价高级入口。 | 先定义安全的本地导入与预览；无确认不发送或执行分享链接里的内容。 |
-| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 本机队列里程碑已验收：正文、附件快照和有效的同会话引用可恢复，编辑可把原草稿交换入队，普通与跨会话消息的重排和取消落盘。重启后须手动继续普通消息，已启动但结果不明、命令或失效引用须先检查。损坏附件不会发送。 | 此里程碑不含跨进程共用工作区、远程队列或对外部 API 的严格恰好一次保证；macOS 实机仍待验。 |
-| B02 | P1 | Provider 结束与后台收尾区分：`ProjectionSettlement.test.ts`、架构文档 | 部分。记录提供方确认完成和开始本地收尾两个独立时间点；现有停止按钮区分收尾/本机保存，回复与发送凭据保持同一事务；确认完成后的停止保留回复，并取消后续工作；完成事件已经交给应用时优先于同时到达的本地取消。 | 完整 checkpoint 生命周期与跨平台真实提供方收尾仍待验证。 |
-| B03 | P1 | Provider checkpoint 与 portable handoff：`ContextHandoffService.ts` | 有 `ProviderHandoff` 与会话 checkpoint；跨驱动上下文预算、裁剪、恢复未证明等价。 | 实测 Codex 与 Claude 往返、旧 run id 失效及附件限制；保持用户当前审批边界。 |
+| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 本机队列里程碑已验收：正文、附件快照和有效的同会话引用可恢复，编辑可把原草稿交换入队，普通与跨会话消息的重排和取消落盘。重启后须手动继续普通消息，已启动但结果不明、命令或失效引用须先检查。损坏附件不会发送。损坏或身份不一致的队列条目不呈现、不认领，其余队列可独立恢复。 | 此里程碑不含跨进程共用工作区、远程队列或对外部 API 的严格恰好一次保证；macOS 实机仍待验。 |
+| B02 | P1 | Provider 结束与后台收尾区分：`ProjectionSettlement.test.ts`、架构文档 | 部分。记录提供方确认完成和开始本地收尾两个独立时间点；现有停止按钮区分收尾/本机保存，回复与发送凭据保持同一事务；本机已提交的同一持久回执在重试结算时返回既有回复，不产生第二条记录；确认完成后的停止保留回复，并取消后续工作；完成事件已经交给应用时优先于同时到达的本地取消。 | 完整 checkpoint 生命周期与跨平台真实提供方收尾仍待验证。 |
+| B03 | P1 | Provider checkpoint 与 portable handoff：`ContextHandoffService.ts` | 有 `ProviderHandoff` 与会话 checkpoint；无效、过期或中断的原生检查点不会继续旧会话，按既有可见上下文交接。跨驱动上下文预算、裁剪和恢复未证明等价。 | 实测 Codex 与 Claude 往返、旧 run id 失效及附件限制；保持用户当前审批边界。 |
 | B04 | P1 | Git 工作区 checkpoint / 回滚：`CheckpointCaptureService.ts`、`CheckpointRollbackService.ts` | 部分。已有 Provider checkpoint 和 Git 工作区，但不是同一个恢复机制。 | 增加隐藏 refs 与回滚前置校验；不支持上游会话回退时不能动用户文件；脏文件回归。 |
 | B05 | P1 | 结束、归档、稍后、持久标题/排序：`server/persistence/Migrations`、`thread-sidebar.md` | 置顶、稍后、归档与部分排序落盘；稍后到期在运行时及重启时清除，不影响新期限或其他状态；归档或删除确认按稳定 ID 操作当前记录。 | 准确区分完成/归档/隐藏；迁移保留老数据，重复通知与重复清理应幂等。 |
 | B06 | P1 | 导入旧版、原生 CLI 历史：`AgentSessionScanner.ts`、`thread-migration.md` | 有 `NativeSessionImport/ProjectSessionImport/SqliteProjectImport`。Codex 历史优先使用真正的用户事件，按同轮已证实的 ID 排除重复响应和附带上下文。Claude/Pi 历史缺 ID 时仅从有效、包含用户消息的本机文件名补足；Codex 保持严格。同一提供方实例内，较新的损坏历史副本不会遮蔽可读取的旧副本。 | 以脱敏 fixture 覆盖重复导入、损坏记录、路径映射、只读历史与可恢复会话。 |
 | B07 | P2 | 子线程、委派的状态/停止/答复：`DelegatedTaskQuestionReactor.ts`、`subagents.md` | 有协调器、mailbox、MCP 和测试；云电脑命名管道端到端被环境拒绝。 | 保持有限并发、取消传播、失败可查、可审批；只验通用开发流程，不扩大自动化授权。 |
 | C01 | P1 | 11+ Provider 统一适配：`packages/provider-*`、`provider/AdapterRegistry` | 已有注册和多种驱动；不能仅按名称认定模型、能力、认证、恢复都一致。 | 逐品牌记录探测、模型列表、初始轮、继续轮、流式、取消、审批、失败，缺失能力明确隐藏。 |
-| C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；Claude 档位、上下文、Thinking、Ultracode 和 Fast 按可核验能力提供。已探测的本机与所选工作区推理强度上限用于提示，不改写选择。真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
+| C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；Claude 档位、上下文、Thinking、Ultracode 和 Fast 按可核验能力提供。已探测的本机与所选工作区推理强度上限用于提示，不改写选择。探测仅接受关联的成功响应，无关事件或拒绝不会作为模型能力证据。真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
 | C03 | P2 | Cursor SDK / ACP Registry / 自定义 ACP：`provider-cursor`、`provider-acp-registry` | 本机下载、固定版本、摘要校验和认证入口已有；平台分发与远程运行不齐。 | 验收三类分发、坏摘要拒绝、断线恢复、远程主机选择，先不引入运行时全局依赖。 |
-| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；选择器搜索移植 T3 的分词与排序，支持收藏分组、旧版折叠、键盘导航和按实例自定义排序；Codex、Claude 支持实时目录、已知最低 CLI 版本和经核实的 Homebrew 渠道提示。用量页保留本机执行次数和耗时；模型更新设置区分当前缓存、过期缓存和刷新失败。 | 跨设备共享顺序、其他安装渠道识别与提供方 Token、金额和限额仍待接入。 |
+| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；选择器搜索移植 T3 的分词与排序，支持收藏分组、旧版折叠、键盘导航和按实例自定义排序；Codex、Claude 支持实时目录、已知最低 CLI 版本和经核实的 Homebrew 渠道提示。用量页保留本机执行次数和耗时，读取异常可标记并保留本次工作区最后有效结果，不与已测为零混淆；模型更新设置区分当前缓存、过期缓存和刷新失败。 | 跨设备共享顺序、其他安装渠道识别与提供方 Token、金额和限额仍待接入。 |
 | C05 | P3 | 远程 SDK 和托管 OAuth：`environment/auth`、`docs/internals/04_environment-auth.md` | 部分。本机实例与 SSH 已有；自建 OAuth 与受管远端需要部署和账号。 | 明确所有者、刷新和撤销流程；不将本机凭据复制给远程，不要求用户发明文密钥。 |
 | D01 | P1 | 项目、图标、默认项和关闭/恢复：`ProjectService.ts`、`project-settings.md` | 主路径已有项目配置、图标、导入、覆盖项及测试；现有侧栏单项目筛选可重启恢复，归档时暂用全部项目，恢复项目后重新应用。 | 设置页项目选择器可手工排序并清除自定义顺序，Cmd+N 项目下拉沿用此顺序；保留置顶分层与现有默认项目。主侧栏排序、多选筛选及真实 SSH 同名项目隔离仍待验。 |
 | D02 | P1 | 多仓库和工作树：`ThreadWorkspaceService.ts`、`worktreeContainer.ts` | 已有 `ManagedProjectWorktrees/WorktreeManager`；自动清理再次检查被 Git 忽略或经索引隐藏的本机文件，避免误删。 | 多仓、submodule、sparse、清理失败、保护未提交更改，分别跑本地 Git fixture。 |
@@ -327,11 +327,11 @@
 | B34 | B05 会话生命周期 | 补齐归档/稍后和排序的一项状态持久化、筛选或幂等边界。 | 本机验收通过 |
 | B34 | D01 项目排序 | 处理已保存项目顺序与重建、切换或清除之间的一项稳定 ID 边界。 | 本机验收通过 |
 | B34 | E05 搜索性能 | 用相同离线基准验证广泛命中查询的一项优化，保留精确结果和排序。 | 本机验收通过 |
-| B35 | B01 回复队列 | 以 SQLite 故障或重开 fixture 检查不确定状态不会自动重发或丢失。 | 计划 |
-| B35 | B03 提供方交接 | 补一个检查点不兼容时的安全回退边界，模拟提供方，不放宽权限。 | 计划 |
-| B35 | C02 Claude 能力 | 优化一项未知/异步能力状态与原生模型选项的同步。 | 计划 |
-| B35 | C04 模型与用量 | 让一项缓存、离线或用量错误状态可读且不会覆盖有效数据。 | 计划 |
-| B35 | B02 运行收尾 | 补完成后的持久化重试或局部保存失败回归，不制造新的提供方轮次。 | 计划 |
+| B35 | B01 回复队列 | 以 SQLite 故障或重开 fixture 检查不确定状态不会自动重发或丢失。 | 本机验收通过 |
+| B35 | B03 提供方交接 | 补一个检查点不兼容时的安全回退边界，模拟提供方，不放宽权限。 | 本机验收通过 |
+| B35 | C02 Claude 能力 | 优化一项未知/异步能力状态与原生模型选项的同步。 | 本机验收通过 |
+| B35 | C04 模型与用量 | 让一项缓存、离线或用量错误状态可读且不会覆盖有效数据。 | 本机验收通过 |
+| B35 | B02 运行收尾 | 补完成后的持久化重试或局部保存失败回归，不制造新的提供方轮次。 | 本机验收通过 |
 | B36 | D02 Git 工作树 | 在临时仓库验收自动清理的路径/分支边界，完整保护用户内容。 | 计划 |
 | B36 | D03 Git 发布流程 | 通过不连外网的临时仓库或模拟传输补一项失败续接验证；不做真实发布。 | 计划 |
 | B36 | D05 终端会话 | 增强现有进程退出/取消或平台 shell 选择的一项本机行为，不声称已实现 PTY。 | 计划 |
@@ -346,3 +346,5 @@
 - **B33 验收**：空文件和权限模式差异、本机历史副本、查询引号与空白、项目相对路径、上次退出证据均已验证；Release 构建和无头回归通过。最终串行单测 334 通过、宿主命名管道权限失败 1、性能基线默认跳过 1。
 
 - **B34 验收**：Release 和无头回归通过；串行单测 337 通过、宿主命名管道权限失败 1、性能基线默认跳过 1。SQLite 全文广泛命中查询前后等价，先排序/限制再读取正文。同一云环境离线样本 p50/p95：1 千会话 8.622/29.628 → 6.771/11.197 ms，1 万会话 87.048/186.369 → 36.101/63.594 ms。负载不同，仅记录观测，非性能保证。
+
+- **B35 验收**：Release 构建与无头回归通过。串行 355 通过、宿主命名管道权限失败 1、性能基线默认跳过 1。验证损坏队列不认领、检查点安全交接、Claude 模拟探测、用量过期读数和既有回执幂等落盘；不声明自动界面重试或跨进程恰好一次。

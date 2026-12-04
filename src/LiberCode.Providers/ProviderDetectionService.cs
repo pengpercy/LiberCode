@@ -360,9 +360,8 @@ public sealed partial class ProviderSetup
             await rpc.SendAsync("{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}", token);
             while (await rpc.ReadLineAsync(token) is { } line)
             {
-                var response = Field(Json(line), "response");
-                if (Text(response, "request_id") != "models") continue;
-                var initialization = Field(response, "response");
+                if (!TryReadClaudeProbeReply(line, "models", out var initialization, allowLegacyUntypedSuccess: true)) continue;
+                if (initialization.ValueKind != JsonValueKind.Object) break;
                 var settings = version >= new Version(2, 1, 261)
                     ? await ReadClaudeEffortSettingsAsync(rpc, token) : default;
                 ct.ThrowIfCancellationRequested();
@@ -383,14 +382,40 @@ public sealed partial class ProviderSetup
             await rpc.SendAsync("{\"type\":\"control_request\",\"request_id\":\"effort-settings\",\"request\":{\"subtype\":\"get_settings\"}}", token);
             while (await rpc.ReadLineAsync(token) is { } line)
             {
-                var response = Field(Json(line), "response");
-                if (Text(response, "request_id") == "effort-settings")
-                    return Text(response, "subtype") == "success" ? Field(response, "response") : default;
+                if (TryReadClaudeProbeReply(line, "effort-settings", out var settings))
+                    return settings;
             }
         }
         catch (OperationCanceledException) { /* Optional request must not discard initialized models. */ }
         catch (IOException) { /* Older CLIs may close the pipe instead of replying. */ }
         return default;
+    }
+
+    // Stream JSON also contains notifications and other replies. Neither may
+    // contribute capability evidence, even if their nested fields look similar.
+    private static bool TryReadClaudeProbeReply(string line, string requestId, out JsonElement payload,
+        bool allowLegacyUntypedSuccess = false)
+    {
+        payload = default;
+        var envelope = Json(line);
+        if (Text(envelope, "type") != "control_response") return false;
+        var response = Field(envelope, "response");
+        if (Text(response, "request_id") != requestId) return false;
+
+        switch (Text(response, "subtype"))
+        {
+            case "" when allowLegacyUntypedSuccess && Field(response, "subtype").ValueKind == JsonValueKind.Undefined:
+                // Older initialize fixtures/clients omit the subtype on success.
+                if (Field(response, "error").ValueKind != JsonValueKind.Undefined) return false;
+                goto case "success";
+            case "success":
+                payload = Field(response, "response");
+                return true;
+            case "error":
+                return true; // A terminal rejection, not evidence or a retry.
+            default:
+                return false;
+        }
     }
 
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password, CancellationToken ct)
