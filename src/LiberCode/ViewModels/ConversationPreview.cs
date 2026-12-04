@@ -70,6 +70,12 @@ public sealed partial class MainWindowViewModel
     }
 
 
+    // Provider wire IDs can repeat in another session. Resolve only the
+    // immutable local approval instance currently projected for this thread.
+    private bool TryResolveProviderPendingAction(string threadId, ProviderApproval approval) =>
+        _pendingActions.GetValueOrDefault(threadId)?.Approval?.Id == approval.Id &&
+        _pendingActions.Remove(threadId);
+
     private async Task PlayPreviewTurnAsync(ThreadRecord thread, ComposerSubmission submission, ModelSelection selection)
     {
         var tokenSource = new CancellationTokenSource();
@@ -363,8 +369,7 @@ public sealed partial class MainWindowViewModel
                         RefreshPendingAction();
                         break;
                     case ProviderStreamEventKind.ApprovalResolved when evt.Approval is { } resolved &&
-                        _pendingActions.GetValueOrDefault(id)?.Approval?.Id == resolved.Id:
-                        _pendingActions.Remove(id);
+                        TryResolveProviderPendingAction(id, resolved):
                         SetLiveThreadStatus(id, ThreadStatus.Running);
                         _delegations.ReportRunState(id, DelegatedTaskState.Running);
                         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);

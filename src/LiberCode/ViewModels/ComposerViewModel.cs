@@ -814,13 +814,13 @@ public sealed partial class MainWindowViewModel
         if (!prepared && InspectAttachmentFeedback(files, forSend: true) is { } snapshotFeedback)
             return snapshotFeedback;
         if (files.Count == 0 || IsStaticPreview) return null;
-        var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+        var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId && item.Driver == selection.Driver);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
         var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode;
         if (remote && (!streamsImages || files.Any(file => !file.IsImage)))
             return UiText.T("此 SSH 提供方无法接收这些本地附件。");
         if (!files.Any(file => file.IsImage)) return null;
-        if (provider?.Models.FirstOrDefault(model => model.Id == selection.ModelId)?.SupportsImageInput == false)
+        if (FindPickerModel(provider, selection.ModelId)?.SupportsImageInput == false)
             return UiText.T("当前模型不支持图像附件。请移除图片或切换模型。");
         var supportsImages = selection.Driver switch
         {

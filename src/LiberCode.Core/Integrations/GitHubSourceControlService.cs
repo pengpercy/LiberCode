@@ -104,11 +104,8 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 else if (candidates.Count == 1 && candidates[0].Host != "github.com") return (null, null);
                 else return (null, candidates.Count == 1 ? NoFetchRepository : AmbiguousFetchRepository);
             }
-            // A single unrecognized host may be an Enterprise installation or SSH
-            // alias. Let the existing gh resolver handle it without inventing a host.
-            if (candidates.Count == 1 && candidates[0].Host != "github.com" && !explicitHost)
-                return (null, null);
-
+            // An explicit gh marker can identify even a sole Enterprise fetch
+            // candidate. Only defer to gh after checking for that marker.
             var config = await _machine.RunAsync(workingDirectory, "git",
                 ["config", "--get-regexp", GhResolvedPattern], timeout.Token);
             if (config.ExitCode is not (0 or 1)) return (null, UnknownFetchRepository);
