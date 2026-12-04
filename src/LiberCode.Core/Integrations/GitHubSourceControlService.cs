@@ -13,8 +13,15 @@ public sealed record IssueSummary(int Number, string Title, string State, string
 public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
 {
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
-    private static readonly Regex FetchRemoteLine = new(@"^\S+\s+(.+?)\s+\(fetch\)(?:\s+\[[^\]]+\])?$",
+    private static readonly Regex FetchRemoteLine = new(@"^(\S+)\s+(.+?)\s+\(fetch\)(?:\s+\[[^\]]+\])?$",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private const string GhResolvedPattern = @"^remote\..*\.gh-resolved$";
+    private static readonly Regex GhResolvedLine = new(@"^remote\.(.+)\.gh-resolved\s+(\S+)$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private const string NoFetchRepository = "未配置可用于读取 GitHub 数据的拉取仓库。";
+    private const string AmbiguousFetchRepository = "无法唯一确认 GitHub 拉取仓库。请配置默认仓库后重试。";
+    private const string UnknownFetchRepository = "无法读取 Git 拉取仓库配置。";
+    private sealed record FetchRepository(string Remote, string Host, string Name);
 
     public async Task<IReadOnlyList<PullRequestSummary>> ListOpenPullRequestsAsync(string workingDirectory, CancellationToken ct = default)
         => (await GetOpenPullRequestsAsync(workingDirectory, ct)).Items;
@@ -25,51 +32,131 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     public async Task<(IReadOnlyList<PullRequestSummary> Items, string? Error)> GetOpenPullRequestsAsync(
         string workingDirectory, CancellationToken ct = default)
     {
-        if (await UnsupportedFetchHostAsync(workingDirectory, ct) is { } unsupported)
-            return ([], unsupported);
-        var (stdout, error) = await RunGhAsync(workingDirectory,
-            ["pr", "list", "--state", "open", "--json", "number,title,state,url,headRefName", "--limit", "20"], ct);
+        var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
+        if (targetError is not null) return ([], targetError);
+        string[] args = ["pr", "list", "--state", "open", "--json", "number,title,state,url,headRefName", "--limit", "20"];
+        var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
         return (error is null ? ParsePullRequestsJson(stdout) : [], error);
     }
 
     public async Task<(IReadOnlyList<IssueSummary> Items, string? Error)> GetOpenIssuesAsync(
         string workingDirectory, CancellationToken ct = default)
     {
-        if (await UnsupportedFetchHostAsync(workingDirectory, ct) is { } unsupported)
-            return ([], unsupported);
-        var (stdout, error) = await RunGhAsync(workingDirectory,
-            ["issue", "list", "--state", "open", "--json", "number,title,state,url", "--limit", "20"], ct);
+        var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
+        if (targetError is not null) return ([], targetError);
+        string[] args = ["issue", "list", "--state", "open", "--json", "number,title,state,url", "--limit", "20"];
+        var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
         return (error is null ? ParseIssuesJson(stdout) : [], error);
     }
 
-    private async Task<string?> UnsupportedFetchHostAsync(string workingDirectory, CancellationToken ct)
+    private async Task<(string? Repository, string? Error)> ResolveReadOnlyRepositoryAsync(string workingDirectory,
+        CancellationToken ct)
     {
-        // Keep gh's own resolution when the user explicitly overrides a local repo,
-        // or when the configured Git host might be GitHub Enterprise or an SSH alias.
+        // An explicit gh repository overrides discovery in the local Git checkout.
         if (!_machine.IsRemote && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GH_REPO")))
-            return null;
+            return (null, null);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(4));
         try
         {
             var result = await _machine.RunAsync(workingDirectory, "git", ["remote", "-v"], timeout.Token);
-            if (result.ExitCode != 0) return null;
+            if (result.ExitCode != 0) return (null, UnknownFetchRepository);
             var unsupported = new SortedSet<string>(StringComparer.Ordinal);
+            var unsupportedCount = 0;
+            var fetchCount = 0;
+            var candidates = new List<FetchRepository>();
             foreach (var line in result.StdOut.Split('\n'))
             {
                 var match = FetchRemoteLine.Match(line.Trim());
                 if (!match.Success) continue;
-                if (KnownNonGitHubProvider(match.Groups[1].Value) is not { } provider) return null;
-                unsupported.Add(provider);
+                fetchCount++;
+                if (ParseFetchUri(match.Groups[2].Value) is not { } uri) continue;
+                var host = uri.Host.ToLowerInvariant().TrimEnd('.');
+                if (KnownNonGitHubProvider(host) is { } other)
+                {
+                    unsupported.Add(other);
+                    unsupportedCount++;
+                    continue;
+                }
+
+                var name = uri.AbsolutePath.Trim('/');
+                if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+                if (!IsRepositoryName(name)) continue;
+                if (host == "ssh.github.com" && uri.Scheme == "ssh") host = "github.com";
+                candidates.Add(new(match.Groups[1].Value, host, name));
             }
-            return unsupported.Count == 0 ? null
-                : $"当前仓库的托管平台暂不支持读取拉取请求或 Issue（{string.Join("、", unsupported)}）。";
+            if (candidates.Count == 0)
+                return (null, unsupportedCount > 0 && unsupportedCount == fetchCount
+                    ? $"当前仓库的托管平台暂不支持读取拉取请求或 Issue（{string.Join("、", unsupported)}）。"
+                    : NoFetchRepository);
+
+            // Do not pin a guessed public host over a user-configured Enterprise host.
+            var hostHint = _machine.IsRemote ? null : Environment.GetEnvironmentVariable("GH_HOST")?.Trim().TrimEnd('.');
+            var explicitHost = false;
+            if (!string.IsNullOrEmpty(hostHint))
+            {
+                var matching = candidates.Where(remote => remote.Host.Equals(hostHint, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (matching.Count != 0)
+                {
+                    candidates = matching;
+                    explicitHost = true;
+                }
+                else if (candidates.Count == 1 && candidates[0].Host != "github.com") return (null, null);
+                else return (null, candidates.Count == 1 ? NoFetchRepository : AmbiguousFetchRepository);
+            }
+            // A single unrecognized host may be an Enterprise installation or SSH
+            // alias. Let the existing gh resolver handle it without inventing a host.
+            if (candidates.Count == 1 && candidates[0].Host != "github.com" && !explicitHost)
+                return (null, null);
+
+            var config = await _machine.RunAsync(workingDirectory, "git",
+                ["config", "--get-regexp", GhResolvedPattern], timeout.Token);
+            if (config.ExitCode is not (0 or 1)) return (null, UnknownFetchRepository);
+            var defaults = config.StdOut.Split('\n').Select(line => GhResolvedLine.Match(line.Trim()))
+                .Where(match => match.Success && candidates.Any(remote => remote.Remote == match.Groups[1].Value)).ToArray();
+            if (defaults.Length > 1) return (null, AmbiguousFetchRepository);
+            if (defaults is [var mark])
+            {
+                var selected = candidates.Where(remote => remote.Remote == mark.Groups[1].Value).ToArray();
+                if (!SameFetchRepository(selected)) return (null, AmbiguousFetchRepository);
+                var target = mark.Groups[2].Value;
+                if (target == "base") target = selected[0].Name;
+                if (!IsRepositoryName(target)) return (null, AmbiguousFetchRepository);
+                if (IsQualifiedHostingName(selected[0].Host)) return ($"{selected[0].Host}/{target}", null);
+                return SameFetchRepository(candidates) ? (null, null) : (null, AmbiguousFetchRepository);
+            }
+
+            var score = candidates.Max(remote => RemotePriority(remote.Remote));
+            var preferred = candidates.Where(remote => RemotePriority(remote.Remote) == score).ToArray();
+            if (!SameFetchRepository(preferred)) return (null, AmbiguousFetchRepository);
+            var selectedRemote = preferred[0];
+            if (selectedRemote.Host == "github.com" || explicitHost && IsQualifiedHostingName(selectedRemote.Host))
+                return ($"{selectedRemote.Host}/{selectedRemote.Name}", null);
+            // Enterprise/SSH alias resolution remains gh's responsibility only
+            // when all eligible remotes identify the same repository. Do not
+            // send an inferred custom hostname to gh based on remote priority.
+            return SameFetchRepository(candidates) ? (null, null) : (null, AmbiguousFetchRepository);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
-        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, UnknownFetchRepository); }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { return (null, UnknownFetchRepository); }
     }
 
-    private static string? KnownNonGitHubProvider(string remote)
+    private static int RemotePriority(string name) => name.ToLowerInvariant() switch
+    {
+        "upstream" => 3,
+        "github" => 2,
+        "origin" => 1,
+        _ => 0
+    };
+
+    private static bool IsQualifiedHostingName(string host) =>
+        host.Contains('.') && Uri.CheckHostName(host) == UriHostNameType.Dns;
+
+    private static bool SameFetchRepository(IReadOnlyList<FetchRepository> remotes) =>
+        remotes.Count > 0 && remotes.All(remote => remote.Host == remotes[0].Host &&
+            remote.Name.Equals(remotes[0].Name, StringComparison.OrdinalIgnoreCase));
+
+    private static Uri? ParseFetchUri(string remote)
     {
         if (remote.Any(char.IsWhiteSpace) || remote.Contains('\\')) return null;
         var colon = remote.IndexOf(':');
@@ -78,20 +165,20 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (colon > 1 && !remote.Contains("://", StringComparison.Ordinal) &&
             !remote.AsSpan(0, colon).Contains('/'))
             remote = $"ssh://{remote[..colon]}/{remote[(colon + 1)..]}";
-        if (!Uri.TryCreate(remote, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "ssh" or "git"))
-            return null;
-
-        return uri.Host.ToLowerInvariant().TrimEnd('.') switch
-        {
-            "gitlab.com" or "altssh.gitlab.com" => "GitLab",
-            "bitbucket.org" or "altssh.bitbucket.org" => "Bitbucket",
-            "dev.azure.com" or "ssh.dev.azure.com" or "vs-ssh.visualstudio.com" => "Azure DevOps",
-            "codeberg.org" => "Codeberg",
-            "gitee.com" => "Gitee",
-            var host when host.EndsWith(".visualstudio.com", StringComparison.Ordinal) => "Azure DevOps",
-            _ => null
-        };
+        return Uri.TryCreate(remote, UriKind.Absolute, out var uri) && uri.Host.Length > 0 &&
+            (uri.Scheme is "http" or "https" or "ssh" or "git") ? uri : null;
     }
+
+    private static string? KnownNonGitHubProvider(string host) => host switch
+    {
+        "gitlab.com" or "altssh.gitlab.com" => "GitLab",
+        "bitbucket.org" or "altssh.bitbucket.org" => "Bitbucket",
+        "dev.azure.com" or "ssh.dev.azure.com" or "vs-ssh.visualstudio.com" => "Azure DevOps",
+        "codeberg.org" => "Codeberg",
+        "gitee.com" => "Gitee",
+        _ when host.EndsWith(".visualstudio.com", StringComparison.Ordinal) => "Azure DevOps",
+        _ => null
+    };
 
     public static IReadOnlyList<PullRequestSummary> ParsePullRequestsJson(string json)
     {

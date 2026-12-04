@@ -19,6 +19,11 @@ namespace LiberCode.Core.Tests;
 public sealed class LocalPerformanceBaselineTests(ITestOutputHelper output)
 {
     private const string FixtureVersion = "sqlite-history-v1";
+    private const string LongFixtureVersion = "sqlite-long-transcripts-v1";
+    private const string CommonTail = "shared review sentinel";
+    private const int LongThreadCount = 600;
+    private static readonly string LongReplyBody = string.Join("\n\n", Enumerable.Range(1, 12).Select(section =>
+        FormattableString.Invariant($"### Review section {section:D2}\n- Traced the request through the service boundary and compared the observed state to the expected checkpoint.\n- Reviewed the deterministic fixture, isolated inputs and documented the remaining verification steps.")));
     private const int WarmupCount = 32;
     private const int SampleCount = 200;
     private const int TurnsPerThread = 5;
@@ -77,6 +82,85 @@ public sealed class LocalPerformanceBaselineTests(ITestOutputHelper output)
         }
         finally { directory.Delete(recursive: true); }
     }
+
+    [LocalBaselineTheory]
+    [InlineData(LongThreadCount)]
+    public void WarmSqliteSearchInLongTranscripts(int threadCount)
+    {
+        WithLongCorpus(threadCount, (store, threads) =>
+        {
+            var assembly = typeof(SqliteOrchestrationEngine).Assembly;
+            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            var configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
+            var replyChars = threads.Sum(thread => thread.Turns.Sum(turn => turn.AssistantMarkdown.Length));
+            output.WriteLine(FormattableString.Invariant(
+                $"fixture={LongFixtureVersion} core={version} configuration={configuration} runtime={RuntimeInformation.FrameworkDescription} os={RuntimeInformation.OSDescription} arch={RuntimeInformation.ProcessArchitecture} available_processors={Environment.ProcessorCount}"));
+            output.WriteLine(FormattableString.Invariant(
+                $"threads={threadCount} long_replies={threadCount * TurnsPerThread} reply_body_chars={LongReplyBody.Length} input_reply_chars={replyChars} warmup_per_path={WarmupCount} samples_per_path={SampleCount} unit=ms"));
+
+            var indexes = Enumerable.Range(0, SampleCount + WarmupCount).Select(index => Pick(index, threadCount)).ToArray();
+            var queries = indexes.Select(LongTailQuery).ToArray();
+            var expectedTop = LongExpectedTop(threadCount);
+            Measure("sqlite-fts-long-body-selective-tail-phrase", index => store.SearchThreads(queries[index]), (index, result) =>
+                Assert.Equal(ThreadId(indexes[index]), Assert.Single(result).ThreadId));
+            Measure("sqlite-fts-long-body-common-tail-capped-at-50", _ => store.SearchThreads(CommonTail), (_, result) =>
+                Assert.Equal(expectedTop, result.Select(thread => thread.ThreadId).ToArray()));
+        });
+    }
+
+    [Fact]
+    public void LongTranscriptFixtureHasStableSelectiveAndCappedPhraseMatches()
+    {
+        const int threadCount = 64;
+        WithLongCorpus(threadCount, (store, threads) =>
+        {
+            foreach (var index in new[] { 0, 17, threadCount - 1 })
+            {
+                var prompt = LongTailQuery(index);
+                var source = threads[index].Turns[^1].AssistantMarkdown;
+                Assert.True(source.IndexOf(prompt, StringComparison.Ordinal) > 2_500);
+                var decoy = threads[(index + threadCount - 1) % threadCount].Turns[^1].AssistantMarkdown;
+                Assert.Contains(LongMarker(index), decoy);
+                Assert.DoesNotContain(prompt, decoy);
+                Assert.Equal(ThreadId(index), Assert.Single(store.SearchThreads(prompt)).ThreadId);
+            }
+
+            Assert.Equal(LongExpectedTop(threadCount), store.SearchThreads(CommonTail).Select(thread => thread.ThreadId).ToArray());
+            Assert.Empty(store.SearchThreads("longsentinel99999 replytail"));
+        });
+    }
+
+    private static void WithLongCorpus(int threadCount, Action<SqliteOrchestrationEngine, ThreadRecord[]> exercise)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-perf-long-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(directory.FullName, "long-baseline.db"));
+            var threads = Enumerable.Range(0, threadCount).Select(index =>
+            {
+                var thread = CreateThread(index);
+                var next = (index + 1) % threadCount;
+                return thread with
+                {
+                    Turns = thread.Turns.Select((turn, turnIndex) => turn with
+                    {
+                        AssistantMarkdown = turnIndex == TurnsPerThread - 1
+                            ? $"{LongReplyBody}\n\nVerified {LongTailQuery(index)} and {CommonTail}. Noted {LongMarker(next)} for a later replytail check."
+                            : LongReplyBody
+                    }).ToArray()
+                };
+            }).ToArray();
+            Assert.Equal(threadCount, store.ImportProjectHistory(ProjectId, directory.FullName, new(), threads));
+            exercise(store, threads);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static string[] LongExpectedTop(int threadCount) =>
+        Enumerable.Range(threadCount - 50, 50).Reverse().Select(ThreadId).ToArray();
+
+    private static string LongMarker(int index) => "longsentinel" + index.ToString("D5", CultureInfo.InvariantCulture);
+    private static string LongTailQuery(int index) => $"{LongMarker(index)} replytail";
 
     private void Measure<T>(string path, Func<int, T> execute, Action<int, T> verify)
     {

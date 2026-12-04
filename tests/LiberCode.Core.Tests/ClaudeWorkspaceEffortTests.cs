@@ -131,6 +131,40 @@ public sealed class ClaudeWorkspaceEffortTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LateNoncooperativeReadStopsBeforeAdditionalWorkspaceWork(bool transportFails)
+    {
+        using var cancelled = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var returnOldResult = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int commands = 0;
+        var remote = new ProjectMachine("fixture", async (_, _, arguments, _, _, _) =>
+        {
+            Interlocked.Increment(ref commands);
+            if (arguments.Count < 7 || arguments[5] != "/old/.claude/settings.json") return (0, "", "");
+            started.TrySetResult();
+            // Intentionally ignore the token: already-completed remote replies
+            // and teardown failures can arrive after a picker scope is closed.
+            await returnOldResult.Task;
+            if (transportFails) throw new IOException("fixture late failure");
+            return (0, "f\0{\"maxEffortLevel\":\"low\"}", "");
+        });
+        var old = Provider with { InstanceId = "old", Configuration = new(RemoteHost: "fixture") };
+        var pending = ProviderSetup.ReadClaudeWorkspaceEffortAsync(old, Model, remote, "/old", "/old", cancelled.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var active = Assert.IsType<ModelDescriptor>(await ProviderSetup.ReadClaudeWorkspaceEffortAsync(
+            Provider with { InstanceId = "new" }, Model, remote, "/new", "/new", CancellationToken.None));
+        Assert.Same(Model, active);
+        var commandsBeforeRelease = Volatile.Read(ref commands);
+        cancelled.Cancel();
+        returnOldResult.TrySetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        Assert.Equal(commandsBeforeRelease, Volatile.Read(ref commands));
+    }
+
     private Task<ModelDescriptor> ReadAsync(string project, string working, ModelDescriptor? model = null) =>
         ProviderSetup.ReadClaudeWorkspaceEffortAsync(Provider, model ?? Model, ProjectMachine.Local, project, working, CancellationToken.None);
 

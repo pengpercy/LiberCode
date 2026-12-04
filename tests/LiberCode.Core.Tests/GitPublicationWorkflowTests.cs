@@ -131,6 +131,85 @@ public sealed class GitPublicationWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task StaleReceiptStopsBeforeOpeningPrWhenLocalBranchChangesDuringFinalRemoteProbe()
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { FailPullRequest = true };
+        var service = new GitPublicationWorkflow(fake);
+        var stale = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        Assert.True((await service.ContinueAsync(stale)).PushVerified);
+
+        fake.FailPullRequest = false;
+        var finalProbe = fake.ReadCalls + 2;
+        fake.AfterRead = count => count == finalProbe
+            ? Git("switch", "-c", "other-branch-during-final-probe")
+            : Task.CompletedTask;
+        var retry = await service.ContinueAsync(stale);
+
+        Assert.Equal(GitPublicationStage.PullRequest, retry.Stage);
+        Assert.Equal(GitPublicationStop.TargetChanged, retry.Stop);
+        Assert.True(retry.PushVerified);
+        Assert.Null(retry.PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+        Assert.Equal("other-branch-during-final-probe", await Git("branch", "--show-current"));
+        Assert.Equal(stale.Target.Commit, await Git("rev-parse", "HEAD"));
+    }
+
+    [Fact]
+    public async Task StaleReceiptDoesNotClaimAnExistingPrWhenLocalBranchChangesDuringLookup()
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { FailPullRequest = true };
+        var service = new GitPublicationWorkflow(fake);
+        var stale = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        Assert.True((await service.ContinueAsync(stale)).PushVerified);
+
+        fake.Existing = PullRequest;
+        fake.DuringFind = () => Git("switch", "-c", "other-branch-during-pr-lookup");
+        var retry = await service.ContinueAsync(stale);
+
+        Assert.Equal(GitPublicationStage.PullRequest, retry.Stage);
+        Assert.Equal(GitPublicationStop.TargetChanged, retry.Stop);
+        Assert.True(retry.PushVerified);
+        Assert.Null(retry.PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Fact]
+    public async Task ReplacedLinkedCheckoutAtSamePathBranchAndCommitCannotContinueStaleVerifiedPush()
+    {
+        await InitializeAsync();
+        await Git("switch", "-c", "fixture-main");
+        var linked = Path.Combine(_checkout.FullName, "linked");
+        var moved = Path.Combine(_checkout.FullName, "moved");
+        await Git("worktree", "add", "--", linked, Intent.LocalBranch);
+        var oldMetadata = await GitAt(linked, "rev-parse", "--absolute-git-dir");
+
+        var fake = new FakePublisher { FailPullRequest = true };
+        var service = new GitPublicationWorkflow(fake);
+        var stale = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(linked, Intent));
+        Assert.True((await service.ContinueAsync(stale)).PushVerified);
+        var readCalls = fake.ReadCalls;
+
+        await Git("worktree", "move", "--", linked, moved);
+        await GitAt(moved, "switch", "-c", "different-linked-branch");
+        await Git("worktree", "add", "--", linked, Intent.LocalBranch);
+        Assert.Equal(stale.Target.Commit, await GitAt(linked, "rev-parse", "HEAD"));
+        Assert.Equal(Intent.LocalBranch, await GitAt(linked, "branch", "--show-current"));
+        Assert.NotEqual(oldMetadata, await GitAt(linked, "rev-parse", "--absolute-git-dir"));
+
+        var retry = await service.ContinueAsync(stale);
+        Assert.Equal(GitPublicationStage.PullRequest, retry.Stage);
+        Assert.Equal(GitPublicationStop.TargetChanged, retry.Stop);
+        Assert.True(retry.PushVerified);
+        Assert.Equal(readCalls, fake.ReadCalls);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Fact]
     public async Task ChangedCheckoutHeadOrEffectiveDestinationStopsBeforeAnyExternalAction()
     {
         await InitializeAsync();
@@ -202,9 +281,11 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         await Git("remote", "add", "origin", Remote);
     }
 
-    private async Task<string> Git(params string[] arguments)
+    private Task<string> Git(params string[] arguments) => GitAt(_checkout.FullName, arguments);
+
+    private static async Task<string> GitAt(string directory, params string[] arguments)
     {
-        var response = await ProjectMachine.Local.RunAsync(_checkout.FullName, "git", arguments, CancellationToken.None);
+        var response = await ProjectMachine.Local.RunAsync(directory, "git", arguments, CancellationToken.None);
         Assert.True(response.ExitCode == 0, response.StdErr);
         return response.StdOut.Trim();
     }
@@ -216,12 +297,16 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         public int ReadCalls, PushCalls, FindPullRequestCalls, PullRequestCalls;
         public bool FailPush, FailPullRequest, LosePushReply, LosePullRequestReply, ThrowOnRead, ThrowOnLookup;
         public Func<CancellationToken, Task>? BeforeOpenPullRequest;
+        public Func<int, Task>? AfterRead;
+        public Func<Task>? DuringFind;
 
-        public Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token)
+        public async Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token)
         {
             ReadCalls++;
             if (ThrowOnRead) throw new IOException("private transport error");
-            return Task.FromResult(new GitPublishedHead(true, Published));
+            var snapshot = new GitPublishedHead(true, Published);
+            if (AfterRead is { } after) await after(ReadCalls);
+            return snapshot;
         }
 
         public Task PushAsync(GitPublicationTarget target, string? previouslyObservedHead, CancellationToken token)
@@ -236,12 +321,13 @@ public sealed class GitPublicationWorkflowTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task<GitPublishedPullRequest> FindOpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
+        public async Task<GitPublishedPullRequest> FindOpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
         {
             FindPullRequestCalls++;
             Assert.Equal(Intent, target.Intent);
             if (ThrowOnLookup) throw new IOException("private transport error");
-            return Task.FromResult(new GitPublishedPullRequest(true, Existing));
+            if (DuringFind is { } during) await during();
+            return new GitPublishedPullRequest(true, Existing);
         }
 
         public async Task<GitPublishedPullRequest> OpenPullRequestAsync(GitPublicationTarget target, CancellationToken token)
