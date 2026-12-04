@@ -565,8 +565,7 @@ public sealed partial class MainWindowViewModel
         ?? provider?.Models.FirstOrDefault(model => model.Aliases?.Contains(id, StringComparer.Ordinal) == true);
 
     private bool IsFavorite(ProviderInstanceInfo provider, ModelDescriptor model) =>
-        _favorites.Contains(new(provider.InstanceId, model.Id)) || model.Aliases?.Any(alias =>
-            _favorites.Contains(new(provider.InstanceId, alias)) && ReferenceEquals(FindPickerModel(provider, alias), model)) == true;
+        ModelFavoriteCatalog.IsFavorite(_favorites, provider, model);
 
     private bool HasUsablePickerModels(ProviderInstanceInfo provider) => provider.Models.Count > 0 &&
         (IsStaticPreview || provider.IsAvailable && (provider.IsAuthenticated || Settings.PickerCatalogHasUnverifiedLogin(provider.InstanceId)));
@@ -620,14 +619,10 @@ public sealed partial class MainWindowViewModel
     private void ToggleFavorite(PickerModel item)
     {
         if (!item.IsSelectable) return;
-        var key = new ModelFavorite(item.Provider.InstanceId, item.Model.Id);
-        if (IsFavorite(item.Provider, item.Model))
-        {
-            _favorites.Remove(key);
-            foreach (var alias in item.Model.Aliases ?? [])
-                if (ReferenceEquals(FindPickerModel(item.Provider, alias), item.Model)) _favorites.Remove(new(item.Provider.InstanceId, alias));
-        }
-        else _favorites.Add(key);
+        var current = ProvidersForProject(CurrentProject).FirstOrDefault(provider =>
+            provider.InstanceId == item.Provider.InstanceId && provider.Driver == item.Provider.Driver);
+        if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) ||
+            !ModelFavoriteCatalog.TryToggle(_favorites, current, item.Model.Id)) return;
         try { PersistentEngine?.WriteModelFavorites(_favorites); }
         catch (DbException exception)
         {

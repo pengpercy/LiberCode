@@ -66,6 +66,75 @@ public sealed class ProjectActionImportTests
     }
 
     [Fact]
+    public void RepositoryIdsAreIgnoredAndEquivalentCandidatesResolveToTheFirstRow()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-project-action-identity-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "t3.json");
+            const string json = """
+                {
+                    "scripts": [
+                        { "id": "already-installed", "name": " Build ", "command": "  first inert fixture  " },
+                        { "id": "already-installed", "name": "Test", "command": "second inert fixture" },
+                        { "name": "build", "command": "conflicting inert fixture" },
+                        { "name": "Test alias", "command": " second inert fixture " },
+                        { "name": "Check", "command": "third inert fixture" },
+                        { "name": "Check", "command": "third inert fixture" }
+                    ]
+                }
+                """;
+            File.WriteAllText(path, json);
+            var first = Assert.IsType<ProjectFile>(ProjectFileResult.Read(directory.FullName).File).Scripts!;
+            Assert.Equal([" Build ", "Test", "Check"], first.Select(script => script.Name));
+            Assert.Equal(first.Length, first.Select(script => script.Id).Distinct(StringComparer.Ordinal).Count());
+            Assert.All(first, script => Assert.StartsWith("project-file:", script.Id));
+            Assert.Equal("  first inert fixture  ", first[0].Command);
+
+            File.WriteAllText(path, json.Replace("already-installed", "changed-untrusted-id", StringComparison.Ordinal));
+            var reopened = Assert.IsType<ProjectFile>(ProjectFileResult.Read(directory.FullName).File).Scripts!;
+            Assert.Equal(first.Select(script => script.Id), reopened.Select(script => script.Id));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void ExplicitReimportCreatesANewManualActionWithoutReplacingASavedId()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-project-action-reimport-");
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.FullName, "t3.json"), """
+                { "scripts": [
+                    { "id": "local-installed", "name": "Fixture import", "command": " inert distinct command ",
+                      "runOnWorktreeCreate": true, "runOnSettle": true, "autoOpenPreview": true }
+                ] }
+                """);
+            var candidate = Assert.Single(Assert.IsType<ProjectFile>(ProjectFileResult.Read(directory.FullName).File).Scripts!);
+            var installed = new ProjectAction("local-installed", "Other local action", "other inert command", RunOnSettle: true);
+            Assert.False(installed.HasSameImportIdentity(candidate));
+
+            var firstImport = candidate.AsManualImport("first-explicit-import");
+            var saved = ProjectConfiguration.Read(new ProjectConfiguration { Actions = [installed, firstImport] }.Serialize());
+            Assert.Equal(installed, saved.Actions[0]);
+            Assert.True(saved.Actions[1].HasSameImportIdentity(candidate));
+            Assert.True((saved.Actions[1] with { Name = "Other label", Command = "inert distinct command" }).HasSameImportIdentity(candidate));
+            Assert.True((saved.Actions[1] with { Name = " FIXTURE IMPORT ", Command = "other content" }).HasSameImportIdentity(candidate));
+
+            var afterExplicitDeletion = saved with { Actions = [installed] };
+            Assert.DoesNotContain(afterExplicitDeletion.Actions, action => action.HasSameImportIdentity(candidate));
+            var reimported = candidate.AsManualImport("second-explicit-import");
+            Assert.NotEqual(firstImport.Id, reimported.Id);
+            Assert.NotEqual(installed.Id, reimported.Id);
+            Assert.False(reimported.RunOnWorktreeCreate);
+            Assert.False(reimported.RunOnSettle);
+            Assert.False(reimported.AutoOpenPreview);
+            Assert.Equal(" inert distinct command ", reimported.Command);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void AlreadyConfiguredLocalActionsKeepTheirExistingLifecycleBehavior()
     {
         var installed = new ProjectAction("existing", "Configured Action", "inert installed command",

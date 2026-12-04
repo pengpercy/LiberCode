@@ -126,18 +126,25 @@ public sealed class ThreadSearchQuery
 
     public IReadOnlyList<SearchSpan> HighlightSpans(string text)
     {
+        // Curly apostrophes fold one-for-one, so offsets still address the
+        // original displayed text. Match length comes from that source, not
+        // the query, because a decomposed accent takes more UTF-16 units.
+        var source = text.Replace('’', '\'').Replace('‘', '\'');
         var spans = new List<SearchSpan>();
-        foreach (var word in _words)
-            for (var start = 0; start < text.Length;)
+        if (_words.Length == 0) return spans;
+        foreach (var word in _exact ? [_phrase] : _words)
+            for (var start = 0; start < source.Length;)
             {
-                var index = Comparison.IndexOf(text, word, start, Fold);
-                if (index < 0) break;
-                var length = Math.Min(word.Length, text.Length - index);
-                if (length == 0) break;
-                spans.Add(new(index, length));
-                start = index + length;
+                if (FindSpan(source, word, start) is not { } span) break;
+                if (!_exact || WordQuality(source, word, span) == 3)
+                {
+                    spans.Add(span);
+                    start = span.Start + span.Length;
+                }
+                else start = NextScalar(source, span.Start);
             }
 
+        if (_exact) return spans;
         var merged = new List<SearchSpan>();
         foreach (var span in spans.OrderBy(span => span.Start))
         {
@@ -187,19 +194,48 @@ public sealed class ThreadSearchQuery
         var best = (Quality: 0, Offset: 0);
         for (var index = 0; index < text.Length;)
         {
-            var at = Comparison.IndexOf(text, word, index, Fold);
-            if (at < 0) break;
-            var end = at + word.Length;
-            var cjk = word.Any(IsCjk);
-            var startOfWord = at == 0 || !char.IsLetterOrDigit(text[at - 1]) || cjk;
-            var endOfWord = end >= text.Length || !char.IsLetterOrDigit(text[end]) || cjk;
-            var quality = startOfWord ? endOfWord ? 3 : 2 : 1;
-            if (quality > best.Quality) best = (quality, at);
+            if (FindSpan(text, word, index) is not { } span) break;
+            var quality = WordQuality(text, word, span);
+            if (quality > best.Quality) best = (quality, span.Start);
             if (quality == 3) break;
-            index = at + 1;
+            index = NextScalar(text, span.Start);
         }
         return best;
     }
+
+    private static SearchSpan? FindSpan(string source, string word, int start)
+    {
+        var index = Comparison.IndexOf(source.AsSpan(start), word.AsSpan(), Fold, out var matchLength);
+        if (index < 0 || matchLength == 0) return null;
+        var at = start + index;
+        var end = at + matchLength;
+        while (end < source.Length && IsCombiningMark(source, end))
+            end = NextScalar(source, end);
+        return new(at, end - at);
+    }
+
+    private static int WordQuality(string source, string word, SearchSpan span)
+    {
+        if (word.Any(IsCjk)) return 3;
+        var before = span.Start;
+        while (before > 0)
+        {
+            before--;
+            if (before > 0 && char.IsLowSurrogate(source[before]) && char.IsHighSurrogate(source[before - 1]))
+                before--;
+            if (!IsCombiningMark(source, before)) break;
+        }
+        var startOfWord = span.Start == 0 || !char.IsLetterOrDigit(source, before);
+        var end = span.Start + span.Length;
+        var endOfWord = end == source.Length || !char.IsLetterOrDigit(source, end);
+        return startOfWord ? endOfWord ? 3 : 2 : 1;
+    }
+
+    private static bool IsCombiningMark(string source, int index) =>
+        CharUnicodeInfo.GetUnicodeCategory(source, index) is UnicodeCategory.NonSpacingMark or
+            UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
+    private static int NextScalar(string source, int index) => index + (char.IsSurrogatePair(source, index) ? 2 : 1);
 
     private static bool WithinOneEdit(string left, string right)
     {
