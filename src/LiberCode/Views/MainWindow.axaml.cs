@@ -509,7 +509,7 @@ public partial class MainWindow : Window
         if (workspace.IsAddProjectOpen)
             return;
 
-        if (!workspace.IsOverlayOpen && (args.Source is not Visual source || !Terminal.IsVisualAncestorOf(source)) &&
+        if (!workspace.IsOverlayOpen && (args.Source is not Visual source || source != Terminal && !Terminal.IsVisualAncestorOf(source)) &&
             ChatComposer.TryHandleModelPickerShortcut(args))
         {
             args.Handled = true;

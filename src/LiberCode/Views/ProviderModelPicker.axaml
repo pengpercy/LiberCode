@@ -67,7 +67,7 @@
                         </Grid>
                     </Border>
                 </local:AnimatedDisclosure>
-                <Grid Grid.Column="1" RowDefinitions="28,1,*,Auto" Margin="9,6,11,8">
+                <Grid Grid.Column="1" RowDefinitions="28,1,*,Auto,Auto" Margin="9,6,11,8">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
                         <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="12" Height="12" VerticalAlignment="Center" />
                         <TextBox Grid.Column="1" x:Name="ModelSearchField" Classes="flat" FontSize="13" Height="22" MinHeight="0"
@@ -124,6 +124,22 @@
                     </StackPanel>
                     <Button Grid.Row="3" Classes="ghost" HorizontalAlignment="Left" Padding="6,3" IsVisible="{Binding ShowPickerSetupWithModels}"
                             Content="{local:UiString '打开提供方设置'}" Click="OpenSelectedProvider" />
+                    <ScrollViewer Grid.Row="4" MaxHeight="104" IsVisible="{Binding HasPickerUpdateNotices}"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding PickerUpdateNotices}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerUpdateNoticeRow">
+                                <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0"
+                                        Padding="2,5,2,0">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Message}" Classes="muted" FontSize="11"
+                                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                        <Button Classes="ghost" Padding="6,2" HorizontalAlignment="Left"
+                                                Content="{local:UiString '提供方设置'}" Click="OpenUpdateProvider" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </Grid>
                 <Border Grid.Column="2" Background="{DynamicResource BorderHairlineBrush}" />
                 <Border Grid.Column="3" Padding="11,6,11,8">
@@ -135,7 +151,8 @@
                                        TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
                         </Grid>
                         <Border Grid.Row="1" Background="{DynamicResource BorderHairlineBrush}" />
-                        <ScrollViewer Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasEffortLevels}">
+                        <ScrollViewer Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding ShowPickerOptions}">
+                         <StackPanel>
                           <local:SelectionSlide x:Name="EffortSelectionSlide" HighlightBrush="{DynamicResource AccentSelectionBrush}">
                             <ItemsControl x:Name="EffortRows" ItemsSource="{Binding PickerEfforts}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerEffort">
@@ -153,9 +170,26 @@
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                           </local:SelectionSlide>
+                          <StackPanel IsVisible="{Binding HasPickerContextWindows}" Margin="0,6,0,0" Spacing="3">
+                            <Border Height="1" Background="{DynamicResource BorderHairlineBrush}" />
+                            <TextBlock Text="{local:UiString '上下文窗口'}" Classes="muted" FontSize="11" Margin="6,3,0,0" />
+                            <ItemsControl x:Name="ContextWindowRows" ItemsSource="{Binding PickerContextWindows}">
+                              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerContextWindow">
+                                <Button Classes="ghost pickerRow" Classes.selected="{Binding IsSelected}" Margin="0,0,0,1"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectContextWindowCommand}"
+                                        CommandParameter="{Binding}">
+                                  <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding Label}" FontSize="12" />
+                                    <local:SymbolIcon Grid.Column="1" Classes="icon accent" IconKey="CheckIcon" Width="10" IsVisible="{Binding IsSelected}" />
+                                  </Grid>
+                                </Button>
+                              </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                         </StackPanel>
                         </ScrollViewer>
                         <TextBlock Grid.Row="2" Classes="muted" FontSize="12" Margin="8,10,0,0"
-                                   IsVisible="{Binding !HasEffortLevels}" Text="{Binding PickerEffortEmptyMessage}" TextWrapping="Wrap" />
+                                   IsVisible="{Binding !ShowPickerOptions}" Text="{Binding PickerEffortEmptyMessage}" TextWrapping="Wrap" />
                     </Grid>
                 </Border>
             </Grid>

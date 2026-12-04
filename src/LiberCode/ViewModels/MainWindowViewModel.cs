@@ -184,6 +184,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _providerSecrets = new ProviderSecrets(Path.Combine(providerData, "provider-credentials"));
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
+        Settings.ProviderModelOrderReader = ReadProviderModelOrder;
+        Settings.ProviderModelOrderWriter = WriteProviderModelOrder;
+        Settings.ProviderModelOrderIsFavorite = IsFavorite;
         Settings.InitializeGlobalProjectActions(ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.GlobalActionsKey)));
         Settings.GlobalProjectActionsChanged += configuration =>
             PersistentEngine?.WriteSetting(ProjectConfiguration.GlobalActionsKey, configuration.Serialize());
@@ -231,6 +234,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
             Settings.BindThreadWorkspaceDefaults(sqlite.ReadSetting,
                 (key, mode) => sqlite.WriteSetting(key, mode ?? ""));
+            Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.PickerShortcutsChanged += RefreshPicker;
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages
@@ -360,7 +365,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     private static ProviderInstanceInfo WithoutProviderStatus(ProviderInstanceInfo item) =>
-        item with { IsAvailable = false, IsAuthenticated = false, Models = [] };
+        item with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null };
 
     private static void SaveConfiguredProviders(SqliteOrchestrationEngine sqlite, IReadOnlyList<ProviderInstanceInfo> providers) =>
         sqlite.WriteSetting("providers.configured", JsonSerializer.Serialize(
@@ -386,11 +391,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _syncingThread = true;
         try
         {
-            var selection = _pendingPickerSelections.GetValueOrDefault(thread.ThreadId) ?? thread.Selection;
-            var provider = ProvidersForProject(CurrentProject).FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+            var selection = ResolveComposerPickerSelection(thread);
+            var provider = ProvidersForProject(CurrentProject).FirstOrDefault(item => item.InstanceId == selection.InstanceId &&
+                IsPickerProviderAllowed(item));
             var model = FindPickerModel(provider, selection.ModelId);
             if (provider is not null && HasUsablePickerModels(provider) && model is not null)
-                SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true);
+                SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
             else if (selection.InstanceId.Length > 0 && selection.ModelId.Length > 0)
                 PreserveUnavailablePickerSelection(selection, provider, model);
             else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)

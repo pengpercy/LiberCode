@@ -543,7 +543,7 @@ public sealed partial class MainWindowViewModel
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
             if (prompt.NeedsReview || prompt.NeedsContentReview || prompt.RequiresManualStart && !manualStart) return;
-            var canDispatch = TryClaimComposerQueueItem(threadId, prompt, out var deferred);
+            var canDispatch = TryClaimComposerQueueItem(threadId, prompt, out var deferred, out var modelChanged);
             if (deferred) return;
             if (canDispatch && prompt.Submission.ThreadDelivery is { } delivery)
                 canDispatch = _threadMailbox.TryStart(delivery.RunId);
@@ -553,6 +553,13 @@ public sealed partial class MainWindowViewModel
             {
                 manualStart = false;
                 continue;
+            }
+
+            if (modelChanged is not null)
+            {
+                _pendingPickerSelections.Remove(threadId);
+                nextThread = nextThread with { Selection = modelChanged.Selection };
+                ReplaceSidebarThread(nextThread);
             }
 
             if (IsStaticPreview)

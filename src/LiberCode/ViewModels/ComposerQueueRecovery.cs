@@ -127,9 +127,10 @@ public sealed partial class MainWindowViewModel
         return false;
     }
 
-    private bool TryClaimComposerQueueItem(string threadId, QueuedPrompt prompt, out bool deferred)
+    private bool TryClaimComposerQueueItem(string threadId, QueuedPrompt prompt, out bool deferred, out ThreadRecord? modelChanged)
     {
         deferred = false;
+        modelChanged = null;
         if (prompt.Submission.ComposerQueueId is not { } id || PersistentEngine is not { } store)
             return true;
         if (prompt.Submission.Attachments.Any(file => !file.SnapshotIsAvailable))
@@ -139,7 +140,7 @@ public sealed partial class MainWindowViewModel
             deferred = true;
             return false;
         }
-        try { return store.TryClaimComposerPrompt(threadId, id); }
+        try { return store.TryClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged); }
         catch (DbException)
         {
             AttachmentFeedback = UiText.T("无法确认排队消息的保存状态，暂未发送。");

@@ -9,8 +9,8 @@ public sealed partial class ProviderSetup
     private sealed record ClaudeCatalogEntry(string Id, string Label, string[] Aliases, string[] Efforts,
         string DefaultEffort, string MinimumVersion, bool IsLegacy);
 
-    // Reasoning metadata from T3's bundled Claude manifest (82eacef9). Runtime-only
-    // settings that LiberCode does not implement are not offered as working toggles.
+    // Reasoning metadata from T3's bundled Claude manifest (82eacef9). Optional
+    // controls additionally require evidence from the live CLI probe.
     private static readonly ClaudeCatalogEntry[] ClaudeCatalog =
     [
         new("claude-opus-5-5", "Claude Opus 5.5", ["opus", "opus-5.5", "claude-opus-5.5"], ["low", "medium", "high", "xhigh", "max", "ultrathink"], "medium", "2.1.280", false),
@@ -49,31 +49,20 @@ public sealed partial class ProviderSetup
     private static bool SupportedBy(ClaudeCatalogEntry entry, Version? version) =>
         entry.MinimumVersion.Length == 0 || version is not null && version >= Version.Parse(entry.MinimumVersion);
 
-    private static bool SupportsClaudeFast(string id) => id is "claude-fable-5-2" or "claude-opus-5-5" or "claude-opus-5" or
-        "claude-opus-4-8" or "claude-opus-4-7" or "claude-opus-4-6" or "claude-opus-4-5";
-
     private static bool SupportsClaudeUltracode(string id) => id is "claude-fable-5-2" or "claude-fable-5-1" or "claude-fable-5" or
         "claude-opus-5-5" or "claude-opus-5" or "claude-opus-4-8" or "claude-sonnet-5-5" or "claude-haiku-5-5";
 
-    private static ModelDescriptor DescribeClaudeModel(ClaudeCatalogEntry entry, string id, string? additionalAlias = null, JsonElement item = default)
-    {
-        var fast = SupportsClaudeFast(entry.Id);
-        return new(id, entry.Label, ProviderDriverKind.Claude, entry.Efforts, entry.DefaultEffort,
-            SupportsFastMode: fast,
+    private static ModelDescriptor DescribeClaudeModel(ClaudeCatalogEntry entry, string id, string? additionalAlias = null, JsonElement item = default) =>
+        new(id, entry.Label, ProviderDriverKind.Claude, entry.Efforts, entry.DefaultEffort,
             ShortName: item.ValueKind == JsonValueKind.Object ? Text(item, "shortName") : null,
             IsLegacy: entry.IsLegacy,
             Aliases: entry.Aliases.Append(entry.Id).Append(additionalAlias ?? "")
                 .Where(alias => alias.Length > 0 && !string.Equals(alias, id, StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            ServiceTiers: fast ? [new("standard", "Standard"), new("fast", "Fast")] : null,
-            DefaultServiceTier: fast ? "standard" : null,
-            SupportsThinkingToggle: item.ValueKind == JsonValueKind.Object && Field(item, "supportsThinkingOff").ValueKind == JsonValueKind.True,
-            SupportsUltracode: (item.ValueKind == JsonValueKind.Object && Field(item, "supportsUltracode").ValueKind == JsonValueKind.True) ||
-                (entry.Efforts.Contains("xhigh") && SupportsClaudeUltracode(entry.Id)));
-    }
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
-    private static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement reported, Version? version)
+    private static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement initialization, Version? version, JsonElement settings = default)
     {
+        var reported = Field(initialization, "models");
         var dynamicModels = new List<ModelDescriptor>();
         var knownModels = new Dictionary<string, ModelDescriptor>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -96,7 +85,8 @@ public sealed partial class ProviderSetup
                     // reports a first-party specific ID, use it instead of a loose alias.
                     var wireId = resolved.Length > 0 && resolved.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)
                         && string.Equals(resolved, StripClaudeRouteDecoration(resolved), StringComparison.Ordinal) ? resolved : id;
-                    knownModels.Add(known.Id, DescribeClaudeModel(known, wireId, id, item));
+                    knownModels.Add(known.Id, ApplyClaudeCapabilities(
+                        DescribeClaudeModel(known, wireId, id, item), known, initialization, reported, item, version));
                     continue;
                 }
                 var efforts = Field(item, "supportsEffort").ValueKind == JsonValueKind.True
@@ -107,16 +97,14 @@ public sealed partial class ProviderSetup
                 // Unresolved bare aliases are not extra picker rows without capabilities.
                 if (resolved.Length == 0 && efforts.Length == 0 && id is "opus" or "sonnet" or "haiku" or "fable")
                     continue;
-                dynamicModels.Add(Model(ProviderDriverKind.Claude, id, Text(item, "displayName")) with
+                dynamicModels.Add(ApplyClaudeCapabilities(Model(ProviderDriverKind.Claude, id, Text(item, "displayName")) with
                 {
                     ShortName = Text(item, "shortName") is { Length: > 0 } shortName ? shortName : null,
                     IsLegacy = Field(item, "isLegacy").ValueKind == JsonValueKind.True,
                     EffortLevels = efforts.Length > 0 ? ["default", .. efforts] : [],
                     DefaultEffort = efforts.Length > 0 ? "default" : "",
-                    Aliases = resolved.Length > 0 && resolved != id ? [resolved] : null,
-                    SupportsThinkingToggle = Field(item, "supportsThinkingOff").ValueKind == JsonValueKind.True,
-                    SupportsUltracode = Field(item, "supportsUltracode").ValueKind == JsonValueKind.True
-                });
+                    Aliases = resolved.Length > 0 && resolved != id ? [resolved] : null
+                }, null, initialization, reported, item, version));
             }
         // Match T3's stable catalog order; detected-only entries follow in
         // the order returned by the CLI. Keep any discovered wire route.
@@ -125,7 +113,7 @@ public sealed partial class ProviderSetup
             if (includeBundledFallback && SupportedBy(entry, version) && !knownModels.ContainsKey(entry.Id))
                 knownModels.Add(entry.Id, DescribeClaudeModel(entry, entry.Id));
         return ClaudeCatalog.Select(entry => knownModels.GetValueOrDefault(entry.Id)).OfType<ModelDescriptor>()
-            .Concat(dynamicModels).ToArray();
+            .Select(model => ApplyClaudeEffortCaps(model, settings)).Concat(dynamicModels).ToArray();
     }
 
     internal static string ClaudeWireEffort(string effort, string model)

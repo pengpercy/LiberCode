@@ -595,6 +595,39 @@
                                     <TextBlock Classes="fieldLabel" Text="{local:UiString '自定义模型 ID'}" />
                                     <TextBox Classes="compact" Text="{Binding ProviderCustomModels}" PlaceholderText="{local:UiString '多个 ID 用逗号分隔'}"
                                              AutomationProperties.Name="{local:UiString '自定义模型 ID'}" />
+                                    <StackPanel Spacing="5" IsVisible="{Binding CanEditProviderModelOrder}" Margin="0,7,0,0">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Classes="fieldLabel" Text="{local:UiString '模型顺序'}" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Classes="ghost" Content="{local:UiString '恢复默认顺序'}"
+                                                    Command="{Binding ResetProviderModelOrderCommand}" />
+                                        </Grid>
+                                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                                   Text="{local:UiString '顺序即时保存，收藏与其他模型分别排序。'}" />
+                                        <ScrollViewer MaxHeight="190" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding ProviderModelOrderRows}">
+                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ModelOrderSettingRow">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="0,2">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                                                            <local:SymbolIcon Classes="icon xs accent" IconKey="FavoriteIcon" IsVisible="{Binding IsFavorite}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" AutomationProperties.Name="{Binding ModelId}"
+                                                                       ToolTip.Tip="{Binding ModelId}" TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                        <Button Grid.Column="1" Classes="ghost" Content="↑"
+                                                                AutomationProperties.Name="{local:UiString '向上移动模型'}"
+                                                                IsEnabled="{Binding CanMoveUp}"
+                                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).MoveProviderModelUpCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Grid.Column="2" Classes="ghost" Content="↓"
+                                                                AutomationProperties.Name="{local:UiString '向下移动模型'}"
+                                                                IsEnabled="{Binding CanMoveDown}"
+                                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).MoveProviderModelDownCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                    </Grid>
+                                                </DataTemplate></ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
                                 </StackPanel>
                             </Expander>
                             <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding ProviderSetupHint}" />

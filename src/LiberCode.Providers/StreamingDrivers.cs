@@ -92,6 +92,12 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             yield return new(ProviderStreamEventKind.Error, "Claude 自定义参数与会话权限或审批通道冲突。");
             yield break;
         }
+        var thinking = request.Selection.Thinking;
+        if (thinking is not null && request.Launch?.Arguments.Any(arg => arg.Split('=', 2)[0] == "--settings") == true)
+        {
+            yield return new(ProviderStreamEventKind.Error, "Claude 自定义 --settings 与模型选择器的 Thinking 设置冲突。请在其中一处配置此选项。");
+            yield break;
+        }
         var psi = new ProcessStartInfo(request.Launch?.Executable ?? "claude")
         {
             WorkingDirectory = request.WorkingDirectory,
@@ -140,10 +146,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             psi.ArgumentList.Add("--effort");
             psi.ArgumentList.Add(effort);
         }
-        if (!string.IsNullOrWhiteSpace(request.Selection.ModelId))
+        // Thinking is an initialization setting; the SDK only guarantees
+        // applying selected other settings to a running session.
+        if (thinking is { } enabled)
+        {
+            psi.ArgumentList.Add("--settings");
+            psi.ArgumentList.Add(enabled ? "{\"alwaysThinkingEnabled\":true}" : "{\"alwaysThinkingEnabled\":false}");
+        }
+        var wireModel = ProviderSetup.ClaudeWireModel(request.Selection);
+        if (!string.IsNullOrWhiteSpace(wireModel))
         {
             psi.ArgumentList.Add("--model");
-            psi.ArgumentList.Add(request.Selection.ModelId);
+            psi.ArgumentList.Add(wireModel);
         }
         using var proc = Process.Start(ProviderSetup.WrapRemote(psi, request.Launch));
         if (proc is null)
@@ -157,6 +171,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, ObserveCancellation);
         try
         {
+            var fastNoticeShown = false;
+            var requestedFast = request.Selection.ServiceTier == "fast";
             const string init = "libercode-initialize";
             await ProviderWire.SendAsync(proc.StandardInput, "{\"type\":\"control_request\",\"request_id\":\"" + init +
                 "\",\"request\":{\"subtype\":\"initialize\"}}", cancellationToken);
@@ -169,6 +185,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                     var response = ProviderWire.Parse(line).Field("response");
                     if (response.Text("request_id") != init) continue;
                     ready = response.Text("subtype") == "success";
+                    if (ready && requestedFast && ProviderSetup.HasClaudeBlockedFastMode(response.Field("response")))
+                    {
+                        fastNoticeShown = true;
+                        yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告快速模式当前不可用，此轮可能以标准速度运行。");
+                    }
                     break;
                 }
                 if (!ready)
@@ -207,6 +228,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 var frame = ProviderWire.Parse(line);
+                if (!fastNoticeShown && requestedFast && frame.Text("type") == "result" && ProviderSetup.HasClaudeBlockedFastMode(frame))
+                {
+                    fastNoticeShown = true;
+                    yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告快速模式当前不可用，此轮可能以标准速度运行。");
+                }
                 if (frame.Text("type") == "control_request" && frame.Text("request_id") is { Length: > 0 } id)
                 {
                     var body = frame.Field("request");
@@ -264,7 +290,6 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
     {
         var values = new List<string>();
         if (selection.ServiceTier is "fast" or "standard") values.Add(selection.ServiceTier == "fast" ? "\"fastMode\":true" : "\"fastMode\":false");
-        if (selection.Thinking is { } thinking) values.Add(thinking ? "\"alwaysThinkingEnabled\":true" : "\"alwaysThinkingEnabled\":false");
         if (selection.Ultracode is { } ultracode) values.Add(ultracode ? "\"ultracode\":true" : "\"ultracode\":false");
         return values.Count == 0 ? null : "{" + string.Join(',', values) + "}";
     }

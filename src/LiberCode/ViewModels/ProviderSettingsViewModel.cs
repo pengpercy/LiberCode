@@ -160,6 +160,8 @@ public sealed partial class SettingsViewModel
         _loadingProvider = false;
         NotifyProviderFields();
         IsProviderInstanceOpen = true;
+        _providerOrderInitialConfiguration = ReadProviderDraft(instance).Configuration;
+        RefreshProviderModelOrder();
         if (ShowRegistryBrowser && _registryAgents.Count == 0) RefreshAcpRegistryCommand.Execute(null);
         if (!ShowRegistryBrowser || _registryVersion.Length > 0) _ = DetectProviderAsync();
     }
@@ -250,6 +252,7 @@ public sealed partial class SettingsViewModel
             var detected = await Task.Run(() => _providerSetup.DetectAsync(instance, secret, check.Token));
             if (_providerCheck != check) return;
             _draftDetection = detected;
+            RefreshProviderModelOrder();
             var status = new SettingsProvider(detected.Instance, detected.Health).StatusText;
             ProviderFeedback = string.IsNullOrEmpty(detected.Executable) ? status : $"{status}\n{detected.Executable}";
             if (Driver == ProviderDriverKind.AcpRegistry && AcpAuth is { } method)
@@ -289,7 +292,7 @@ public sealed partial class SettingsViewModel
             return;
         }
         var detection = _draftDetection;
-        var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [] })
+        var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null })
             : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable);
         try
         {
@@ -378,7 +381,7 @@ public sealed partial class SettingsViewModel
                 catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    result = new(provider.Instance with { IsAuthenticated = false, Models = [] }, ProviderHealth.Unverified);
+                    result = new(provider.Instance with { IsAuthenticated = false, Models = [], ModelUpdateRequirements = null }, ProviderHealth.Unverified);
                 }
                 result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
                 // A concurrent edit or removal owns the newer row.

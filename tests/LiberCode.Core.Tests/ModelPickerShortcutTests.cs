@@ -1,0 +1,76 @@
+using LiberCode.Core.Orchestration;
+using Xunit;
+using static LiberCode.Core.Orchestration.PickerShortcutModifiers;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ModelPickerShortcutTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DefaultsUsePlatformModAndOnlyJumpOrCycleInThePicker(bool isMac)
+    {
+        var shortcuts = new ModelPickerShortcuts(isMac);
+        var mod = isMac ? Meta : Control;
+        Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "M", mod | Shift));
+        Assert.Equal(ModelPickerShortcuts.Effort, Resolve(shortcuts, "E", mod | Shift));
+        Assert.Null(Resolve(shortcuts, "M", (isMac ? Control : Meta) | Shift));
+        Assert.Null(Resolve(shortcuts, "Up", mod | Shift));
+        Assert.Null(Resolve(shortcuts, "D1", mod));
+        Assert.Equal(ModelPickerShortcuts.PreviousProvider, Resolve(shortcuts, "Up", mod | Shift, open: true));
+        Assert.Equal(ModelPickerShortcuts.NextProvider, Resolve(shortcuts, "Down", mod | Shift, open: true));
+        for (var i = 0; i < 9; i++)
+        {
+            var action = Resolve(shortcuts, $"D{i + 1}", mod, open: true);
+            Assert.Equal(ModelPickerShortcuts.Jump(i), action);
+            Assert.Equal(i, ModelPickerShortcuts.JumpIndex(action!));
+        }
+    }
+
+    [Fact]
+    public void RestoredOverridesAreIndependentOfRowOrderAndHonorTerminalAndIme()
+    {
+        var shortcuts = new ModelPickerShortcuts(isMac: false);
+        shortcuts.Restore(new Dictionary<string, string>
+        {
+            [ModelPickerShortcuts.Toggle] = "mod+shift+e",
+            [ModelPickerShortcuts.Effort] = " F7 ",
+            [ModelPickerShortcuts.NextProvider] = "ctrl+alt+j",
+            [ModelPickerShortcuts.Jump(0)] = "off",
+            [ModelPickerShortcuts.Jump(1)] = "ctrl+alt+2",
+        });
+        Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "E", Control | Shift));
+        Assert.Null(Resolve(shortcuts, "M", Control | Shift));
+        Assert.Equal(ModelPickerShortcuts.Effort, Resolve(shortcuts, "F7", None));
+        Assert.Null(Resolve(shortcuts, "J", Control | Alt));
+        Assert.Equal(ModelPickerShortcuts.NextProvider, Resolve(shortcuts, "J", Control | Alt, open: true));
+        Assert.Null(Resolve(shortcuts, "D1", Control, open: true));
+        Assert.Equal(ModelPickerShortcuts.Jump(1), Resolve(shortcuts, "D2", Control | Alt, open: true));
+        Assert.Equal("Ctrl+Alt+2", shortcuts.Display(ModelPickerShortcuts.Jump(1)));
+        Assert.Empty(shortcuts.Display(ModelPickerShortcuts.Jump(0)));
+        var chord = PickerShortcut.FromKey("E", Control | Shift);
+        Assert.Null(shortcuts.Resolve(chord, pickerOpen: false, terminalFocus: true, composing: false));
+        Assert.Null(shortcuts.Resolve(chord, pickerOpen: true, terminalFocus: false, composing: true));
+    }
+
+    [Theory]
+    [InlineData("cmd+shift+e", "conflict")]
+    [InlineData("cmd+f", "reserved")]
+    [InlineData("cmd+enter", "reserved")]
+    [InlineData("cmd+shift+a", "reserved")]
+    [InlineData("mod+shift+mod+m", "invalid")]
+    [InlineData("left", "invalid")]
+    [InlineData("option+c", "invalid")]
+    [InlineData("invalid+shift+m", "invalid")]
+    public void RejectsConflictsAndInvalidKeysWithoutReplacingActiveShortcut(string chord, string reason)
+    {
+        var shortcuts = new ModelPickerShortcuts(isMac: true);
+        Assert.False(shortcuts.TrySet(ModelPickerShortcuts.Toggle, chord, out var error));
+        Assert.Equal(reason, error);
+        Assert.Equal(ModelPickerShortcuts.Toggle, Resolve(shortcuts, "M", Meta | Shift));
+    }
+
+    private static string? Resolve(ModelPickerShortcuts bindings, string key, PickerShortcutModifiers modifiers, bool open = false)
+        => bindings.Resolve(PickerShortcut.FromKey(key, modifiers), open, terminalFocus: false, composing: false);
+}

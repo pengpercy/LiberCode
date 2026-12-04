@@ -71,7 +71,9 @@ public sealed record ModelDescriptor(
     IReadOnlyList<ModelEffortOption>? EffortOptions = null,
     string? DefaultServiceTier = null,
     bool SupportsThinkingToggle = false,
-    bool SupportsUltracode = false);
+    bool SupportsUltracode = false,
+    IReadOnlyList<string>? ContextWindows = null,
+    string? DefaultContextWindow = null);
 
 public sealed record ModelServiceTier(string Id, string Label, string Description = "");
 public sealed record ModelEffortOption(string Id, string Label, string Description = "");
@@ -84,7 +86,10 @@ public sealed record ProviderInstanceInfo(
     bool IsAvailable,
     bool IsAuthenticated,
     IReadOnlyList<ModelDescriptor> Models,
-    ProviderConfiguration? Configuration = null);
+    ProviderConfiguration? Configuration = null,
+    IReadOnlyList<ProviderModelUpdateRequirement>? ModelUpdateRequirements = null);
+
+public sealed record ProviderModelUpdateRequirement(string Slug, string Label, string MinimumVersion);
 
 public sealed record ProviderConfiguration(
     string BinaryPath = "",
@@ -111,7 +116,8 @@ public sealed record ModelSelection(
     string Effort,
     string? ServiceTier = null,
     bool? Thinking = null,
-    bool? Ultracode = null);
+    bool? Ultracode = null,
+    string? ContextWindow = null);
 
 public sealed record InlineFileReference(
     string FileName,

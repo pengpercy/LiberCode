@@ -1000,3 +1000,31 @@ Git 检出	Git checkout
 旧版模型	Legacy models
 当前模型暂不可用，恢复连接后可以调整推理强度。	The selected model is currently unavailable. Reconnect to change reasoning effort.
 当前模型暂不可用，草稿未发送。	The selected model is currently unavailable. Your draft wasn't sent.
+打开或关闭模型选择器	Toggle model picker
+聚焦推理强度	Focus reasoning effort
+上一个模型提供方	Previous model provider
+下一个模型提供方	Next model provider
+选中第 1 个模型	Select model 1
+选中第 2 个模型	Select model 2
+选中第 3 个模型	Select model 3
+选中第 4 个模型	Select model 4
+选中第 5 个模型	Select model 5
+选中第 6 个模型	Select model 6
+选中第 7 个模型	Select model 7
+选中第 8 个模型	Select model 8
+选中第 9 个模型	Select model 9
+例如 mod+shift+m；留空恢复默认，输入 off 停用。macOS 上 mod 表示 Command，其他平台表示 Ctrl。	For example mod+shift+m. Leave empty to restore the default, or enter off to unassign. Mod is Command on macOS and Ctrl elsewhere.
+此快捷键已保留给应用或文本编辑。	This shortcut is reserved for the app or text editing.
+此快捷键已绑定到另一个模型选择器动作。	This shortcut is already assigned to another model picker action.
+快捷键格式无效；上次有效绑定仍然生效。	Invalid shortcut. Your last valid binding is still active.
+无法保存快捷键；上次有效绑定仍然生效。	Could not save the shortcut. Your last valid binding is still active.
+模型选择器	Model picker
+模型顺序	Model order
+恢复默认顺序	Restore default order
+顺序即时保存，收藏与其他模型分别排序。	Changes are saved immediately. Favorites and other models are ordered separately.
+向上移动模型	Move model up
+向下移动模型	Move model down
+无法保存模型顺序。	Could not save model order.
+要使用 {0}，请将 {1} 更新至 v{2} 或更高版本。	Update {1} to v{2} or newer to use {0}.
+
+上下文窗口	Context window

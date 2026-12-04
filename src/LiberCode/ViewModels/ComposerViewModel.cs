@@ -93,7 +93,6 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<PickerListEntry> PickerRows { get; } = [];
     private readonly HashSet<string> _expandedPickerSections = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedPickerSections = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ModelSelection> _pendingPickerSelections = new(StringComparer.Ordinal);
     private PickerModel? _unavailablePickerModel;
     private const string UnavailablePickerDraftFeedback = "当前模型暂不可用，草稿未发送。";
     public ObservableCollection<PickerSpeed> PickerSpeeds { get; } = [];
@@ -305,7 +304,7 @@ public sealed partial class MainWindowViewModel
             SyncThreadSelection(thread);
         else if (CurrentSelection() is { } selection && SessionProviders.FirstOrDefault(provider => provider.InstanceId == selection.InstanceId && HasUsablePickerModels(provider)) is { } provider &&
                  FindPickerModel(provider, selection.ModelId) is { } updated)
-            SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode);
+            SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, contextWindow: selection.ContextWindow);
         else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
             SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
         else
@@ -320,7 +319,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null,
-        bool? thinking = null, bool? ultracode = null, bool restoreTier = false)
+        bool? thinking = null, bool? ultracode = null, bool restoreTier = false, string? contextWindow = null)
     {
         if (_unavailablePickerModel is not null && AttachmentFeedback == UiText.T(UnavailablePickerDraftFeedback))
             AttachmentFeedback = "";
@@ -336,6 +335,8 @@ public sealed partial class MainWindowViewModel
         ResponseSpeed = model.ServiceTiers?.FirstOrDefault(tier => tier.Id == (_selectedServiceTier ?? model.DefaultServiceTier))?.Label ?? "Standard";
         _selectedThinking = model.SupportsThinkingToggle ? thinking : null;
         SelectedUltracode = model.SupportsUltracode ? ultracode : null;
+        _selectedContextWindow = model.Driver == ProviderDriverKind.Claude &&
+            contextWindow is not null && model.ContextWindows?.Contains(contextWindow) == true ? contextWindow : null;
         SelectedEffort = model.EffortLevels.FirstOrDefault(level => level.Equals(effort, StringComparison.OrdinalIgnoreCase)) ?? model.DefaultEffort;
         RefreshPicker();
     }
@@ -363,6 +364,7 @@ public sealed partial class MainWindowViewModel
         _selectedServiceTier = null;
         _selectedThinking = null;
         SelectedUltracode = null;
+        _selectedContextWindow = null;
         RefreshPicker();
         OnPropertyChanged(nameof(ActiveModelTriggerLabel));
         OnPropertyChanged(nameof(PickerEffortModelLabel));
@@ -374,7 +376,7 @@ public sealed partial class MainWindowViewModel
         {
             _expandedPickerSections.Clear();
             _collapsedPickerSections.Clear();
-            var providers = ProvidersForProject(CurrentProject).ToArray();
+            var providers = ProvidersForProject(CurrentProject).Where(IsPickerProviderAllowed).ToArray();
             var active = providers.FirstOrDefault(provider => provider.InstanceId == SelectedProvider?.InstanceId);
             _pickerProviderId = _unavailablePickerModel?.Provider.InstanceId ??
                 ((active is null || HasUsablePickerModels(active)) &&
@@ -426,16 +428,17 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPicker()
     {
-        var availableProviders = ProvidersForProject(CurrentProject).ToArray();
+        var availableProviders = ProvidersForProject(CurrentProject).Where(IsPickerProviderAllowed).ToArray();
         var providerList = availableProviders.AsEnumerable();
-        var currentUnavailable = _unavailablePickerModel;
+        var currentUnavailable = _unavailablePickerModel is { } unavailable && IsPickerProviderAllowed(unavailable.Provider)
+            ? unavailable : null;
         if (currentUnavailable is not null && !availableProviders.Any(provider => provider.InstanceId == currentUnavailable.Provider.InstanceId))
             providerList = providerList.Append(currentUnavailable.Provider);
         var browsingId = _pickerProviderId ?? currentUnavailable?.Provider.InstanceId;
         var browsing = browsingId == "" ? null
             : providerList.FirstOrDefault(item => item.InstanceId == browsingId)
                 ?? providerList.FirstOrDefault(item => item.InstanceId == SelectedProvider?.InstanceId)
-                ?? SessionProviders.FirstOrDefault() ?? availableProviders.FirstOrDefault();
+                ?? availableProviders.FirstOrDefault();
 
         PickerProviders.Clear();
         PickerProviders.Add(new PickerProvider(null, UiText.T("收藏"), browsing is null));
@@ -448,7 +451,7 @@ public sealed partial class MainWindowViewModel
 
         var term = ModelSearch.Trim();
         var allModels = availableProviders.Where(HasUsablePickerModels)
-            .SelectMany(provider => provider.Models.Select(model => (Provider: provider, Model: model, Selectable: true)))
+            .SelectMany(provider => OrderedPickerModels(provider).Select(model => (Provider: provider, Model: model, Selectable: true)))
             .DistinctBy(item => (item.Provider.InstanceId, item.Model.Id));
         if (currentUnavailable is not null)
             allModels = allModels.Where(item => item.Provider.InstanceId != currentUnavailable.Provider.InstanceId ||
@@ -492,7 +495,7 @@ public sealed partial class MainWindowViewModel
             }
             var selected = IsMultiModel ? _parallelModels.Any(item => item.Provider.InstanceId == provider.InstanceId && item.Model.Id == model.Id)
                 : SelectedProvider?.InstanceId == provider.InstanceId && SelectedModel?.Id == model.Id;
-            var row = new PickerModel(provider, model, PickerModels.Count < 9 ? $"{ShortcutModifier}{PickerModels.Count + 1}" : "",
+            var row = new PickerModel(provider, model, Settings.PickerJumpShortcutHint(PickerModels.Count),
                 selected, IsFavorite(provider, model))
             {
                 ShowProviderBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1
@@ -536,7 +539,9 @@ public sealed partial class MainWindowViewModel
             PickerEfforts.Add(new PickerEffort("on", _selectedThinking != false, UiText.T("启用")));
             PickerEfforts.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
         }
+        RefreshPickerContext();
         RefreshPickerSpeeds();
+        RefreshPickerUpdateNotices(availableProviders, browsing, term);
     }
 
     internal void TogglePickerSection(PickerListEntry item)
@@ -584,7 +589,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectSpeed(PickerSpeed speed)
     {
-        if (!PickerSpeeds.Contains(speed)) return;
+        if (!PickerSpeeds.Contains(speed) || SelectedProvider is null || !IsPickerProviderAllowed(SelectedProvider)) return;
         _speedBySelection[SpeedKey] = _selectedServiceTier = speed.Tier.Id == "default" ? null : speed.Tier.Id;
         ResponseSpeed = speed.Label;
         RefreshPickerSpeeds();
@@ -594,7 +599,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleUltracode()
     {
-        if (SelectedModel?.SupportsUltracode != true) return;
+        if (SelectedModel?.SupportsUltracode != true || SelectedProvider is null || !IsPickerProviderAllowed(SelectedProvider)) return;
         SelectedUltracode = SelectedUltracode != true;
         ApplyPickerSelection();
     }
@@ -605,6 +610,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectProvider(PickerProvider provider)
     {
+        if (provider.Provider is { } instance && !IsPickerProviderAllowed(instance)) return;
         _pickerProviderId = provider.Provider?.InstanceId ?? "";
         if (ModelSearch.Length > 0) ModelSearch = "";
         else RefreshPicker();
@@ -638,7 +644,7 @@ public sealed partial class MainWindowViewModel
         if (!item.IsSelectable) return;
         var current = ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == item.Provider.InstanceId);
         var model = current?.Models.FirstOrDefault(model => model.Id == item.Model.Id);
-        if (current is null || !HasUsablePickerModels(current) || model is null) return;
+        if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) || model is null) return;
 
         if (additive)
         {
@@ -661,7 +667,8 @@ public sealed partial class MainWindowViewModel
         var directory = ComposerDirectory(ActiveThread);
         var catalogModel = _pickerModelOptions.GetValueOrDefault((current, model.Id, directory)) ?? model;
         SetModel(current, catalogModel, sameModel ? SelectedEffort : catalogModel.DefaultEffort,
-            sameModel ? _selectedServiceTier : null, sameModel ? _selectedThinking : null, sameModel ? SelectedUltracode : null);
+            sameModel ? _selectedServiceTier : null, sameModel ? _selectedThinking : null, sameModel ? SelectedUltracode : null,
+            contextWindow: sameModel ? _selectedContextWindow : null);
         ApplyPickerSelection();
         RequestPickerModelOptions(current, model);
         PickerModelCommitted?.Invoke(HasEffortLevels);
@@ -690,7 +697,7 @@ public sealed partial class MainWindowViewModel
             _pickerModelOptions[(provider, model.Id, directory)] = updated;
             if (ActiveThread?.Selection is { } saved && saved.InstanceId == selection.InstanceId && saved.ModelId == selection.ModelId)
                 selection = saved;
-            SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true);
+            SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -710,6 +717,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectEffort(PickerEffort effort)
     {
+        if (SelectedProvider is null || !IsPickerProviderAllowed(SelectedProvider) || !PickerEfforts.Contains(effort)) return;
         if (SelectedModel is { EffortLevels.Count: 0, SupportsThinkingToggle: true }) _selectedThinking = effort.Value == "on";
         else if (SelectedModel?.EffortLevels.Contains(effort.Value) == true) SelectedEffort = effort.Value;
         else return;
@@ -721,21 +729,13 @@ public sealed partial class MainWindowViewModel
     {
         if (ActiveThread is not { } thread || CurrentSelection() is not { } selection) return;
         if (thread.Selection.InstanceId.Length > 0 && thread.Selection.InstanceId != selection.InstanceId)
-            _pendingPickerSelections[thread.ThreadId] = selection;
-        else CommitSelection();
+            StagePickerSelection(thread, selection);
+        else CommitSelection(explicitPick: true);
     }
 
-    private void CommitSelection()
-    {
-        if (ActiveThread is not { } thread || CurrentSelection() is not { } selection) return;
-        if (selection != thread.Selection)
-            UpdateThread(_engine.SwitchModel(thread.ThreadId, selection), preserveTimeline: true);
-        _pendingPickerSelections.Remove(thread.ThreadId);
-    }
-
-    private ModelSelection? CurrentSelection() => SelectedProvider is null || SelectedModel is null || !HasUsablePickerModels(SelectedProvider)
+    private ModelSelection? CurrentSelection() => SelectedProvider is null || SelectedModel is null || !IsPickerProviderAllowed(SelectedProvider) || !HasUsablePickerModels(SelectedProvider)
         ? null : new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort,
-            _selectedServiceTier, _selectedThinking, SelectedUltracode);
+            _selectedServiceTier, _selectedThinking, SelectedUltracode, ContextWindow: _selectedContextWindow);
 
     [RelayCommand]
     private void SelectRuntimeMode(string modeName)
@@ -859,9 +859,19 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T(UnavailablePickerDraftFeedback);
             return;
         }
+        if (SelectedProvider is { } chosen && !IsPickerProviderAllowed(chosen))
+        {
+            ShowProviderLockFeedback();
+            return;
+        }
         if (CurrentSelection() is not { } selection) return;
         var submission = SnapshotComposer(prompt, selection);
         var selections = IsActiveThreadRunning ? [selection] : ComposerSelections(selection);
+        if (selections.Any(target => !IsPickerProviderAllowed(target.InstanceId, target.Driver)))
+        {
+            ShowProviderLockFeedback();
+            return;
+        }
         foreach (var target in selections)
             if (ValidateAttachments(submission.Attachments, target) is { } feedback)
             {
@@ -901,22 +911,26 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        CommitSelection();
-        if (CanSteer && TryDispatchSteer(submission, selection))
+        if (CanSteer && ActiveThread?.Selection.InstanceId == selection.InstanceId && TryDispatchSteer(submission, selection))
             return;
 
-        if (IsActiveThreadRunning)
+        if (ActiveThread is { } running && IsRunning(running))
         {
-            var threadId = ActiveThread.ThreadId;
-            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved ||
-                !TryEnqueueComposerPrompt(threadId, new QueuedPrompt(Guid.NewGuid(), selection, saved), promote: false))
+            var threadId = running.ThreadId;
+            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved) return;
+            if (CurrentSelection() != selection)
+            {
+                AttachmentFeedback = UiText.T("准备排队消息时模型有改动，请再发送一次。");
                 return;
+            }
+            if (!TryEnqueueComposerPrompt(threadId, new QueuedPrompt(Guid.NewGuid(), selection, saved), promote: false)) return;
             // The original turn can finish while a large attachment is copied.
             if (ActiveThread is { } current && current.ThreadId == threadId && !IsRunning(current))
                 TryRunNextQueuedPrompt(threadId);
         }
         else
         {
+            if (!CommitSelection()) return;
             SendPreviewTurn(submission, selections);
         }
         ClearComposer();

@@ -80,6 +80,43 @@ public sealed partial class SqliteOrchestrationEngine
     public bool TryClaimComposerPrompt(string threadId, Guid id) =>
         UpdateComposerQueue("UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;", threadId, id);
 
+    public bool TryClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged)
+    {
+        modelChanged = null;
+        lock (_sync)
+        {
+            using var conn = OpenConnection();
+            conn.DefaultTimeout = 1;
+            using var tx = conn.BeginTransaction(deferred: false);
+            if (LoadThreadInternal(conn, tx, threadId) is not { } thread) return false;
+            using var read = conn.CreateCommand();
+            read.Transaction = tx;
+            read.CommandText = """
+                SELECT q.payload_json, d.base_json, d.pick_json
+                FROM composer_queue q LEFT JOIN composer_model_drafts d ON d.thread_id = q.thread_id
+                WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0;
+                """;
+            read.Parameters.AddWithValue("$thread", threadId);
+            read.Parameters.AddWithValue("$id", id.ToString("N"));
+            ModelSelection? staged = null;
+            using (var rows = read.ExecuteReader())
+            {
+                if (!rows.Read()) return false;
+                // Claiming an older queue entry must not overwrite a newer interactive pick.
+                if (!rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
+                    !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick &&
+                    JsonSerializer.Deserialize(rows.GetString(0), ComposerQueueJson.Default.StoredComposerPrompt)?.Selection == pick)
+                    staged = pick;
+            }
+            read.CommandText = "UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;";
+            if (read.ExecuteNonQuery() != 1) return false;
+            var updated = staged is null ? null : SetComposerModelInTransaction(conn, tx, thread, staged);
+            tx.Commit();
+            modelChanged = updated;
+            return true;
+        }
+    }
+
     public bool RemoveComposerPrompt(string threadId, Guid id) =>
         UpdateComposerQueue("DELETE FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id;", threadId, id);
 
