@@ -161,16 +161,27 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         return allUnchanged || allIntegrated && someCommitChanged;
     }
 
+    /// <summary>Verifies live Git ownership before reusing a workspace. An occupied but
+    /// unverified path is not a missing workspace and must not trigger restoration.</summary>
     public async Task<bool> IsPresentAsync(ManagedProjectWorktree record, CancellationToken token)
     {
         await ValidateAsync(record, token);
-        if (!await _machine.DirectoryExistsAsync(record.ProjectPath, token)) return false;
+        var projectEntry = await _machine.EntryAsync(record.ProjectPath, token);
+        if (projectEntry.Exists && !projectEntry.IsDirectory)
+            throw new IOException($"The project folder path is occupied: {record.ProjectPath}");
+        var present = projectEntry.IsDirectory;
         foreach (var checkout in record.Checkouts)
         {
             await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
-            if (!await _machine.DirectoryExistsAsync(checkout.Path, token)) return false;
+            var entry = await _machine.EntryAsync(checkout.Path, token);
+            if (entry.IsDirectory)
+                await VerifyRegisteredCheckoutAsync(record, checkout, token);
+            else if (entry.Exists)
+                throw new IOException($"The checkout path is occupied: {checkout.Path}");
+            else
+                present = false;
         }
-        return true;
+        return present;
     }
 
     public async Task<bool> IsOnDiskAsync(ManagedProjectWorktree record, CancellationToken token)
@@ -357,6 +368,11 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
     private async Task VerifyCheckoutAsync(ManagedProjectWorktree record, ManagedCheckout checkout, CancellationToken token)
     {
         await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
+        await VerifyRegisteredCheckoutAsync(record, checkout, token);
+    }
+
+    private async Task VerifyRegisteredCheckoutAsync(ManagedProjectWorktree record, ManagedCheckout checkout, CancellationToken token)
+    {
         var entries = await _workspace.ListWorktreesAsync(checkout.Source, token);
         if (!entries.Any(entry => _machine.SamePath(entry.Path, checkout.Path) && entry.Branch == record.Branch))
             throw new IOException($"Git does not own the expected checkout at {checkout.Path}.");

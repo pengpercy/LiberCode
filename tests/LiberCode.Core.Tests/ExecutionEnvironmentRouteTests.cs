@@ -83,6 +83,60 @@ public sealed class ExecutionEnvironmentRouteTests
     }
 
     [Fact]
+    public void ProviderRouteEditRevokesOnlyThatInstanceEvenIfItSharesADevice()
+    {
+        var device = new ProviderDevice("shared-host", "Shared");
+        var chosen = Provider("chosen", ProviderDriverKind.Claude, device.Host);
+        var peer = chosen with { InstanceId = "peer" };
+        var local = Provider("local", ProviderDriverKind.Claude);
+        ModelSelection peerSelection = Selected with { InstanceId = peer.InstanceId };
+        ModelSelection localSelection = Selected with { InstanceId = local.InstanceId };
+        ProviderInstanceInfo[] inventory = [chosen, peer, local];
+        var prepared = Resolve(Selected, inventory);
+        var peerPrepared = Resolve(peerSelection, inventory);
+        var localPrepared = Resolve(localSelection, inventory);
+
+        Assert.False(prepared.IsSameRegistration(peerPrepared));
+        var changed = chosen with { Configuration = chosen.Configuration! with { RemoteWorkingDirectory = "/other-checkout" } };
+        var peerRefreshed = peer with { IsAuthenticated = false, DisplayName = "Updated label" };
+        ProviderInstanceInfo[] refreshed = [peerRefreshed, changed, local with { Subtitle = "Renamed" }];
+        var changedRoute = Resolve(Selected, refreshed);
+        Assert.Same(device, changedRoute.Registration);
+        Assert.False(prepared.IsSameRegistration(changedRoute));
+        Assert.True(peerPrepared.IsSameRegistration(Resolve(peerSelection, refreshed)));
+        Assert.True(localPrepared.IsSameRegistration(Resolve(localSelection, refreshed)));
+
+        ExecutionEnvironmentRoute Resolve(ModelSelection selection, ProviderInstanceInfo[] providers) =>
+            ExecutionEnvironmentRoute.Resolve(selection, null, providers, [Local, device]);
+    }
+
+    [Fact]
+    public void ReregisteringOneDeviceDoesNotRevokeAnotherDeviceOrLocal()
+    {
+        var first = new ProviderDevice("remote-a", "First");
+        var second = new ProviderDevice("remote-b", "Second");
+        var replaced = new ProviderDevice(first.Host, first.Label);
+        ProviderInstanceInfo[] inventory =
+        [
+            Provider("chosen", ProviderDriverKind.Claude, first.Host),
+            Provider("other", ProviderDriverKind.Claude, second.Host),
+            Provider("local", ProviderDriverKind.Claude)
+        ];
+        var originalDevices = new[] { Local, first, second };
+        var refreshedDevices = new[] { second, Local, replaced };
+
+        foreach (var (instance, remainsValid) in new[] { ("chosen", false), ("other", true), ("local", true) })
+        {
+            var selection = Selected with { InstanceId = instance };
+            var before = ExecutionEnvironmentRoute.Resolve(selection, null, inventory, originalDevices);
+            var after = ExecutionEnvironmentRoute.Resolve(selection, null, inventory, refreshedDevices);
+            Assert.Equal(ExecutionEnvironmentError.None, before.Error);
+            Assert.Equal(ExecutionEnvironmentError.None, after.Error);
+            Assert.Equal(remainsValid, before.IsSameRegistration(after));
+        }
+    }
+
+    [Fact]
     public void UnrelatedInventoryChangesPreserveExistingRegistrationButCannotRetargetToLocal()
     {
         var provider = Provider("chosen", ProviderDriverKind.Claude, "workspace-a");

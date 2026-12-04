@@ -17,14 +17,24 @@ public sealed partial class MainWindowViewModel
         CurrentProject is { IsRemote: false } project && ProjectWorkspace.PathComparer.Equals(project.Location, directory)
             ? project.Configuration : null;
 
+    internal Func<string?, string, CancellationToken, Task<GitCheckoutIdentity?>> ProjectCheckoutIdentityReader { get; set; } =
+        static (host, directory, token) => new GitWorkspaceService(ProviderSetup.ProjectMachineFor(host))
+            .ReadCheckoutIdentityAsync(directory, token);
+
     private async Task ReadProjectIdentityAsync(ProjectOption project)
     {
+        if (_hostLifetime.IsCancellationRequested) return;
+        var host = project.Configuration.RemoteHost;
+        var directory = project.Location;
+        var read = ProjectCheckoutIdentityReader;
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            project.CheckoutIdentity = await Task.Run(() => new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
-                .ReadCheckoutIdentityAsync(project.Location, timeout.Token));
-            if (!Projects.Contains(project)) return;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(12));
+            var identity = await Task.Run(() => read(host, directory, timeout.Token), timeout.Token);
+            if (timeout.IsCancellationRequested || !Projects.Contains(project) || project.Configuration.RemoteHost != host)
+                return;
+            project.CheckoutIdentity = identity;
             OnPropertyChanged(nameof(AvailableProjects));
             UpdateThreadRows();
             Settings.RefreshProjectCheckouts();

@@ -309,15 +309,42 @@ public sealed partial class MainWindowViewModel
         if (current is null || destination is null || !CanMoveThread(current, destination))
             return false;
 
-        Threads.Remove(current);
+        var before = Threads.ToArray();
         var moved = current with { IsPinned = destination.IsPinned };
-        Threads.Insert(Threads.IndexOf(destination) + (insertAfter ? 1 : 0), moved);
-        PersistThreadOrder();
+        var group = OrderingGroup(current);
+        if (group == OrderingGroup(destination) && IsOrderableInCurrentShelf(current) && IsOrderableInCurrentShelf(destination))
+        {
+            // Preserve the occupied slots of other groups. They keep their
+            // ranks and visual interleaving; only this group's occupants move.
+            var slots = Enumerable.Range(0, before.Length)
+                .Where(index => OrderingGroup(before[index]) == group && IsOrderableInCurrentShelf(before[index])).ToArray();
+            var occupants = slots.Select(index => before[index]).ToList();
+            occupants.Remove(current);
+            occupants.Insert(occupants.IndexOf(destination) + (insertAfter ? 1 : 0), moved);
+            for (var i = 0; i < slots.Length; i++)
+                if (Threads[slots[i]] != occupants[i])
+                    Threads[slots[i]] = occupants[i];
+        }
+        else
+        {
+            // Deliberate cross-group drops retain the previous placement and
+            // ordinary-to-pinned promotion behavior.
+            Threads.Remove(current);
+            Threads.Insert(Threads.IndexOf(destination) + (insertAfter ? 1 : 0), moved);
+        }
+        PersistThreadOrder(before, promotedThreadId: !current.IsPinned && moved.IsPinned ? moved.ThreadId : null);
         if (ActiveThread?.ThreadId == moved.ThreadId)
             ActiveThread = moved;
         UpdateThreadRows();
         return true;
     }
+
+    private int OrderingGroup(ThreadRecord thread) => thread.IsPinned ? 0 : IsSnoozed(thread) ? 1 : 2;
+
+    private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
+        !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null &&
+        Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
+        (_projectFilter is null || thread.ProjectId == _projectFilter);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateThread))]
@@ -694,15 +721,44 @@ public sealed partial class MainWindowViewModel
         _threadUiStates[current.ThreadId] = state;
     }
 
-    private void PersistThreadOrder()
+    private void PersistThreadOrder(IReadOnlyList<ThreadRecord>? previous = null, string? promotedThreadId = null)
     {
         if (PersistentEngine is not { } sqlite)
             return;
+        var ranks = previous is null ? Enumerable.Range(0, Threads.Count).ToArray() : GetThreadOrderSlots(previous);
         var states = Threads.Select((thread, index) => KeyValuePair.Create(thread.ThreadId,
-            CaptureThreadUiState(thread) with { SortIndex = index })).ToArray();
-        sqlite.WriteThreadUiStates(states);
+                CaptureThreadUiState(thread) with { SortIndex = ranks[index] }))
+            .Where(item => item.Key == promotedThreadId ||
+                _threadUiStates.GetValueOrDefault(item.Key)?.SortIndex != item.Value.SortIndex).ToArray();
+        sqlite.WriteThreadOrder(states, promotedThreadId);
         foreach (var (id, state) in states)
-            _threadUiStates[id] = state;
+            _threadUiStates[id] = _threadUiStates.TryGetValue(id, out var previousState)
+                ? previousState with { SortIndex = state.SortIndex, IsPinned = id == promotedThreadId || previousState.IsPinned }
+                : state;
+    }
+
+    private int[] GetThreadOrderSlots(IReadOnlyList<ThreadRecord> previous)
+    {
+        var ranks = new int[previous.Count];
+        var last = (long)int.MinValue - 1;
+        var unrankedStart = 0;
+        for (var index = 0; index <= previous.Count; index++)
+        {
+            long? rank = index == previous.Count ? (long)int.MaxValue + 1 :
+                _threadUiStates.GetValueOrDefault(previous[index].ThreadId)?.SortIndex;
+            if (rank is not { } next) continue;
+            if (next - last <= index - unrankedStart)
+                // Duplicate/stale or exhausted rank slots need a one-time
+                // baseline rebuild; still never rewrite other preferences.
+                return Enumerable.Range(0, previous.Count).ToArray();
+            var first = index == previous.Count ? (last < int.MinValue ? 0 : last + 1) : next - (index - unrankedStart);
+            for (var slot = unrankedStart; slot < index; slot++)
+                ranks[slot] = (int)(first + slot - unrankedStart);
+            if (index < previous.Count) ranks[index] = (int)next;
+            last = next;
+            unrankedStart = index + 1;
+        }
+        return ranks;
     }
 
     private ThreadRow ToThreadRow(ThreadRecord thread)

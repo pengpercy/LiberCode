@@ -869,6 +869,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (prompt.Length == 0 && Attachments.Count == 0) return;
+        // Keep the originating run's token even if teardown removes it from
+        // the live map while we are awaiting local attachment preparation.
+        var originatingThread = ActiveThread?.ThreadId;
+        var originatingRun = originatingThread is null ? null :
+            _liveRuns.GetValueOrDefault(originatingThread) ?? _simulatedRuns.GetValueOrDefault(originatingThread);
+        var followUpStop = originatingRun?.Token ?? CancellationToken.None;
+        if (StoppedFollowUp()) return;
         if (_unavailablePickerModel is not null)
         {
             AttachmentFeedback = UiText.T(UnavailablePickerDraftFeedback);
@@ -896,7 +903,7 @@ public sealed partial class MainWindowViewModel
 
         if (submission.Attachments.Any(file => file.QueueSnapshot is not null))
         {
-            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || ComposerImportInProgress()) return;
+            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || StoppedFollowUp() || ComposerImportInProgress()) return;
             if (CurrentSelection() != selection ||
                 !(IsActiveThreadRunning ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
             {
@@ -926,13 +933,14 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        if (StoppedFollowUp()) return;
         if (CanSteer && ActiveThread?.Selection.InstanceId == selection.InstanceId && TryDispatchSteer(submission, selection))
             return;
 
         if (ActiveThread is { } running && IsRunning(running))
         {
             var threadId = running.ThreadId;
-            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved) return;
+            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved || StoppedFollowUp()) return;
             if (CurrentSelection() != selection)
             {
                 AttachmentFeedback = UiText.T("准备排队消息时模型有改动，请再发送一次。");
@@ -950,6 +958,14 @@ public sealed partial class MainWindowViewModel
         }
         ClearComposer();
         ConsumeProjectComposerDraft(starterDraft, submission);
+
+        bool StoppedFollowUp()
+        {
+            if (!followUpStop.IsCancellationRequested) return false;
+            if (ActiveThread?.ThreadId == originatingThread)
+                AttachmentFeedback = UiText.T("本轮已停止；后续草稿已保留，没有发送。");
+            return true;
+        }
     }
 
     private bool TryDispatchSteer(ComposerSubmission submission, ModelSelection selection)
