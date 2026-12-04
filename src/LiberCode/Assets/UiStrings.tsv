@@ -962,7 +962,7 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 无法读取本机记录。重新打开本页可重试。	Could not read local records. Reopen this page to retry.
 本机现存会话中有 {0:N0} 次已开始并落盘的提供方执行，不含导入记录或复制的历史。	This workspace has {0:N0} recorded provider runs that started, excluding imported and copied history.
 没有可用的耗时测量；不把缺失值当作零。	No duration measurements are available. Missing values do not count as zero.
-{0:N0}/{1:N0} 次有测量，总计 {2:N1} 秒。不含准备、排队和本地保存耗时。	{0:N0} of {1:N0} runs were timed, totaling {2:N1} seconds. Excludes preparation, queueing, and local saving.
+{0:N0}/{1:N0} 次有测量，总计 {2:N3} 秒。不含准备、排队和本地保存耗时。	{0:N0} of {1:N0} runs were timed, totaling {2:N3} seconds. Excludes preparation, queueing, and local saving.
 上次发送结果未知，点此检查	Previous send outcome unknown. Click to review
 上次发送结果未知，请先检查内容再发送。	Review the previous message before sending again because its outcome is unknown.
 原提供方或模型暂不可用，排队消息仍已保留。	The original provider or model is unavailable. The queued message was kept.
@@ -1060,6 +1060,7 @@ Git 检出	Git checkout
 删除二进制文件（无文本差异）	Binary file deleted (no text diff)
 地址已修改，点击刷新进行校验。	Address changed. Refresh to validate it.
 请输入预览地址。	Enter a preview address.
+保留上次有效地址：{0}	Kept the last valid address: {0}
 预览地址格式无效。	The preview address is invalid.
 请输入完整的 HTTP/HTTPS 地址或本机地址（如 localhost:5173）。	Enter a complete HTTP/HTTPS URL or a local address such as localhost:5173.
 预览地址不能包含账号或密码。	The preview address cannot contain a username or password.

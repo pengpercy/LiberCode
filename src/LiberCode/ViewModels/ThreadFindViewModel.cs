@@ -78,6 +78,7 @@ public sealed partial class MainWindowViewModel
         int? startAttachmentIndex = null)
     {
         if (!IsThreadFindOpen) return;
+        var owner = ActiveThread?.ThreadId;
         _threadFindSearch?.Cancel();
         _threadFindSearch = null;
         var query = ThreadFindQuery.Trim();
@@ -144,7 +145,7 @@ public sealed partial class MainWindowViewModel
                             }
                         }
                     }, token);
-                    if (_threadFindSearch != source) return;
+                    if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
                     if (hits.Length == 0)
                     {
                         ClearThreadFindHits();
@@ -231,6 +232,7 @@ public sealed partial class MainWindowViewModel
         UnmarkFindTurn();
         _threadFindHits = [];
         _threadFindIndex = 0;
+        FindRevealedWorkTurn = null;
         ActiveThreadFindHit = null;
         IsThreadFindPending = false;
         NotifyFindCount();

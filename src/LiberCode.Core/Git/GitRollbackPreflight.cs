@@ -7,6 +7,7 @@ public sealed record GitRollbackExpectation(
     string CheckoutRoot, string CommonGitDirectory, string BranchReference, string Tip, string Checkpoint)
 {
     internal (string Checkout, string CommonDirectory)? DirectoryIdentity { get; init; }
+    internal (string Tip, string Checkpoint)? CapturedCommitPair { get; init; }
 }
 
 public enum GitRollbackPreflightStatus
@@ -45,7 +46,9 @@ public sealed class GitRollbackPreflight
         {
             var first = await ReadIdentityAsync(root, cancellationToken);
             if (first is null || first.Tip.Length != checkpoint.Length) return null;
-            return first == await ReadIdentityAsync(root, cancellationToken) ? first with { Checkpoint = checkpoint } : null;
+            return first == await ReadIdentityAsync(root, cancellationToken)
+                ? first with { Checkpoint = checkpoint, CapturedCommitPair = (first.Tip, checkpoint) }
+                : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
@@ -57,7 +60,12 @@ public sealed class GitRollbackPreflight
         string directory, GitRollbackExpectation expected, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (expected.DirectoryIdentity is not { } directoryIdentity || !IsCommitId(expected.Tip) || !IsCommitId(expected.Checkpoint) ||
+        // A record copy must not carry an old directory confirmation into a
+        // different commit pair. Only capture can bind newly observed HEAD.
+        if (expected.DirectoryIdentity is not { } directoryIdentity ||
+            expected.CapturedCommitPair is not { } commits ||
+            commits.Tip != expected.Tip || commits.Checkpoint != expected.Checkpoint ||
+            !IsCommitId(expected.Tip) || !IsCommitId(expected.Checkpoint) ||
             expected.Tip.Length != expected.Checkpoint.Length ||
             expected.BranchReference?.StartsWith("refs/heads/", StringComparison.Ordinal) != true ||
             NormalizePath(directory) is not { } checkout ||

@@ -36,6 +36,8 @@ public partial class MessagesTimeline : UserControl
     private bool _rebuildMinimapQueued;
     private bool _syncQueued;
     private int _jumpRevision;
+    private int _findNavigationRevision;
+    private IDisposable? _findNavigationTimer;
     private int? _jumpIndex;
     private int _scrollRevision;
     private bool _scrollAnimating;
@@ -102,6 +104,7 @@ public partial class MessagesTimeline : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        CancelFindNavigation();
         CancelScroll();
         base.OnDetachedFromVisualTree(e);
     }
@@ -119,6 +122,7 @@ public partial class MessagesTimeline : UserControl
         _workspace = workspace;
         if (workspace is null)
         {
+            CancelFindNavigation();
             CancelScroll();
             RebuildMinimap();
         }
@@ -135,15 +139,24 @@ public partial class MessagesTimeline : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (sender is not MainWindowViewModel workspace) return;
+        if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
         if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) && _threadId != workspace.ActiveThread?.ThreadId)
             ResetThreadScroll(workspace);
-        else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThreadFindHit) && workspace.ActiveThreadFindHit is { } hit)
+        else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThreadFindHit))
         {
+            CancelFindNavigation();
+            if (workspace.ActiveThreadFindHit is not { } hit) return;
             var index = FindDisplayedTurn(hit.TurnId);
             if (index >= 0)
                 NavigateToFindHit(workspace, index, hit);
         }
+    }
+
+    private void CancelFindNavigation()
+    {
+        _findNavigationRevision++;
+        _findNavigationTimer?.Dispose();
+        _findNavigationTimer = null;
     }
 
     private void NavigateToFindHit(MainWindowViewModel workspace, int index, ThreadFindHit hit)
@@ -151,9 +164,14 @@ public partial class MessagesTimeline : UserControl
         if (workspace.FindRevealedWorkTurn == hit.TurnId && hit.ProgressIndex is not null)
         {
             // Let the disclosed rows contribute to the scroll extent before aligning the match.
-            DispatcherTimer.RunOnce(() =>
+            var revision = _findNavigationRevision;
+            var owner = workspace.ActiveThread?.ThreadId;
+            _findNavigationTimer = DispatcherTimer.RunOnce(() =>
             {
-                if (workspace == _workspace && workspace.ActiveThreadFindHit == hit && FindDisplayedTurn(hit.TurnId) is var current && current >= 0)
+                if (revision != _findNavigationRevision) return;
+                _findNavigationTimer = null;
+                if (ReferenceEquals(workspace, _workspace) && workspace.ActiveThread?.ThreadId == owner &&
+                    workspace.ActiveThreadFindHit == hit && FindDisplayedTurn(hit.TurnId) is var current && current >= 0)
                     Navigate(current);
             }, TimeSpan.FromMilliseconds(220));
             return;
@@ -192,6 +210,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetThreadScroll(MainWindowViewModel workspace)
     {
+        CancelFindNavigation();
         CancelScroll();
         _threadId = workspace.ActiveThread?.ThreadId;
         _followTail = true;

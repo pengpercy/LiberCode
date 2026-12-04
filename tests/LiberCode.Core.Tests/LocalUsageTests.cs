@@ -33,6 +33,23 @@ public sealed class LocalUsageTests : IDisposable
     }
 
     [Fact]
+    public void ZeroAndMillisecondMeasurementsRemainDistinctFromMissingDuration()
+    {
+        using var engine = new SqliteOrchestrationEngine(Database);
+        var thread = engine.CreateThread("p", "Project", "Conversation", _model);
+        Assert.Equal(new(0, 0, 0), engine.ReadLocalUsage());
+
+        engine.AppendTurn(thread.ThreadId, "missing", "reply", _model, execution: new(_model, null, null));
+        Assert.Equal(new(1, 0, 0), engine.ReadLocalUsage());
+        engine.AppendTurn(thread.ThreadId, "zero", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 0, [], "reply"));
+        Assert.Equal(new(2, 1, 0), engine.ReadLocalUsage());
+        engine.AppendTurn(thread.ThreadId, "one millisecond", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 1, [], "reply"));
+        Assert.Equal(new(3, 2, 1), engine.ReadLocalUsage());
+    }
+
+    [Fact]
     public void OnlyAggregatesFromTheLastSevenDaysAndRemovingAThreadRemovesItsActivity()
     {
         using var engine = new SqliteOrchestrationEngine(Database);

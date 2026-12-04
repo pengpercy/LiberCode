@@ -244,12 +244,13 @@ public sealed partial class MainWindowViewModel
         if (!IsInspectorTerminal) IsTerminalOpen = true;
         if (threadId is not null) _projectActionTerminals[(threadId, action.Id)] = (terminal, action.StopOnSettle);
         _ = terminal.RunCommandAsync(action.Command);
-        OpenActionPreview(project, action);
+        OpenActionPreview(project, action, directory);
     }
 
-    private void OpenActionPreview(ProjectOption project, ProjectAction action)
+    private void OpenActionPreview(ProjectOption project, ProjectAction action, string checkout)
     {
-        if (PreviewProjectScope(project) is not { } source || source != PreviewProjectScope(CurrentProject))
+        if (PreviewProjectScope(project, checkout) is not { } source ||
+            !SamePreviewScope(source, PreviewProjectScope(CurrentProject, ComposerDirectory(ActiveThread))))
             return;
         SyncPreviewProject();
         if (action.AutoOpenPreview && Uri.TryCreate(action.PreviewUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
@@ -296,7 +297,7 @@ public sealed partial class MainWindowViewModel
             await ProjectSetupAction.RunAsync(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost),
                 path, action, timeout.Token);
             timeout.Token.ThrowIfCancellationRequested();
-            OpenActionPreview(project, action);
+            OpenActionPreview(project, action, path);
         }
     }
 

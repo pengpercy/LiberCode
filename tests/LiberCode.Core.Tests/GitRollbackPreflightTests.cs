@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using LiberCode.Core.Git;
 using LiberCode.Core.Projects;
 using Xunit;
@@ -22,15 +23,20 @@ public sealed class GitRollbackPreflightTests : IDisposable
         var file = Path.Combine(path, "tracked.txt");
         var before = new[] { index, branch, head, file }.Select(File.ReadAllBytes).ToArray();
         var lastIndexWrite = File.GetLastWriteTimeUtc(index);
+        var objectsBefore = ObjectInventory(expected);
+        Assert.NotEmpty(objectsBefore);
 
         Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(path, expected));
         Assert.Equal(GitRollbackPreflightStatus.InvalidExpectation,
             await _preflight.InspectAsync(path, new(expected.CheckoutRoot, expected.CommonGitDirectory,
                 expected.BranchReference, expected.Tip, expected.Checkpoint)));
-        Assert.Equal(GitRollbackPreflightStatus.AlreadyAtCheckpoint,
+        Assert.Equal(GitRollbackPreflightStatus.InvalidExpectation,
             await _preflight.InspectAsync(path, expected with { Checkpoint = expected.Tip }));
+        var sameTip = Assert.IsType<GitRollbackExpectation>(await _preflight.CaptureExpectationAsync(path, expected.Tip));
+        Assert.Equal(GitRollbackPreflightStatus.AlreadyAtCheckpoint, await _preflight.InspectAsync(path, sameTip));
 
         Assert.Equal(lastIndexWrite, File.GetLastWriteTimeUtc(index));
+        Assert.Equal(objectsBefore, ObjectInventory(expected));
         var after = new[] { index, branch, head, file }.Select(File.ReadAllBytes).ToArray();
         for (var i = 0; i < before.Length; i++) Assert.Equal(before[i], after[i]);
         Assert.Equal(expected.Tip, await Git("rev-parse", "HEAD"));
@@ -46,19 +52,45 @@ public sealed class GitRollbackPreflightTests : IDisposable
         Assert.Equal(GitRollbackPreflightStatus.InvalidExpectation,
             await _preflight.InspectAsync(path, expected with { Checkpoint = "HEAD~1" }));
         Assert.Equal(GitRollbackPreflightStatus.CheckpointMissing,
-            await _preflight.InspectAsync(path, expected with { Checkpoint = new string('0', expected.Tip.Length) }));
+            await InspectCheckpoint(new string('0', expected.Tip.Length)));
         Assert.Equal(GitRollbackPreflightStatus.CheckpointMissing,
-            await _preflight.InspectAsync(path, expected with { Checkpoint = await Git("rev-parse", "HEAD:tracked.txt") }));
+            await InspectCheckpoint(await Git("rev-parse", "HEAD:tracked.txt")));
         Assert.Equal(GitRollbackPreflightStatus.CheckpointIsNotAncestor,
-            await _preflight.InspectAsync(path, expected with { Checkpoint = rootCommit }));
+            await InspectCheckpoint(rootCommit));
         Assert.Equal(GitRollbackPreflightStatus.CheckoutChanged,
             await _preflight.InspectAsync(path, expected with { CommonGitDirectory = path }));
         Assert.Equal(GitRollbackPreflightStatus.CheckoutChanged,
             await _preflight.InspectAsync(path, expected with { BranchReference = "refs/heads/other" }));
         var child = Directory.CreateDirectory(Path.Combine(path, "nested")).FullName;
         Assert.Equal(GitRollbackPreflightStatus.CheckoutChanged, await _preflight.InspectAsync(child, expected));
+        async Task<GitRollbackPreflightStatus> InspectCheckpoint(string checkpoint)
+        {
+            var captured = Assert.IsType<GitRollbackExpectation>(await _preflight.CaptureExpectationAsync(path, checkpoint));
+            return await _preflight.InspectAsync(path, captured);
+        }
+    }
+
+    [PosixFact]
+    public async Task ChangedHeadCannotInheritAnEarlierConfirmationOrWriteAnyGitObjects()
+    {
+        var confirmed = await CreateCheckoutAsync();
+        var path = confirmed.CheckoutRoot;
+        // Only this disposable fixture advances HEAD. The preflight receives
+        // the original frozen confirmation and must not recreate it implicitly.
         await Git("commit", "--allow-empty", "-m", "tip moved locally");
-        Assert.Equal(GitRollbackPreflightStatus.TipChanged, await _preflight.InspectAsync(path, expected));
+        var newTip = await Git("rev-parse", "HEAD");
+        Assert.NotEqual(confirmed.Tip, newTip);
+        var objectsBefore = ObjectInventory(confirmed);
+        var newIndex = await File.ReadAllBytesAsync(Path.Combine(confirmed.CommonGitDirectory, "index"));
+        var currentFile = await File.ReadAllBytesAsync(Path.Combine(path, "tracked.txt"));
+
+        Assert.Equal(GitRollbackPreflightStatus.TipChanged, await _preflight.InspectAsync(path, confirmed));
+        Assert.Equal(GitRollbackPreflightStatus.InvalidExpectation,
+            await _preflight.InspectAsync(path, confirmed with { Tip = newTip }));
+        Assert.Equal(newTip, await Git("rev-parse", "HEAD"));
+        Assert.Equal(objectsBefore, ObjectInventory(confirmed));
+        Assert.Equal(newIndex, await File.ReadAllBytesAsync(Path.Combine(confirmed.CommonGitDirectory, "index")));
+        Assert.Equal(currentFile, await File.ReadAllBytesAsync(Path.Combine(path, "tracked.txt")));
     }
 
     [PosixTheory]
@@ -154,6 +186,14 @@ public sealed class GitRollbackPreflightTests : IDisposable
         if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) return;
         Directory.CreateDirectory(Checkout);
         Assert.Null(await _preflight.CaptureExpectationAsync(Checkout, new string('a', 40)));
+    }
+
+    private static string[] ObjectInventory(GitRollbackExpectation expected)
+    {
+        var objects = Path.Combine(expected.CommonGitDirectory, "objects");
+        return Directory.EnumerateFiles(objects, "*", SearchOption.AllDirectories)
+            .Select(file => $"{Path.GetRelativePath(objects, file)}:{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)))}")
+            .Order(StringComparer.Ordinal).ToArray();
     }
 
     private async Task<GitRollbackExpectation> CreateCheckoutAsync()

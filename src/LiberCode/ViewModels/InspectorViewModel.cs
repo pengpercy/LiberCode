@@ -184,7 +184,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private string _displayedPreviewAddress = "";
-    private (string Id, string Location, string Host)? _previewProject;
+    private (string Id, string Location, string Host, string Checkout)? _previewProject;
     private bool _previewScopeInitialized;
     private bool _resettingPreviewScope;
     private string? _acceptedPreviewInput;
@@ -201,7 +201,16 @@ public sealed partial class MainWindowViewModel
             PreviewAddressError.Credentials => "预览地址不能包含账号或密码。",
             PreviewAddressError.NetworkFile => "不支持网络文件预览地址。",
             _ => "仅显示地址；当前视图不会加载网页。"
-        }) + (DisplayedPreviewAddress.Length > 0 ? "\n" + DisplayedPreviewAddress : "");
+        }) + RetainedPreviewAddressStatus();
+
+    private string RetainedPreviewAddressStatus()
+    {
+        if (DisplayedPreviewAddress.Length == 0) return "";
+        if (_previewAddressDirty || _previewAddressError == PreviewAddressError.None)
+            return "\n" + DisplayedPreviewAddress;
+        return "\n" + string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            UiText.T("保留上次有效地址：{0}"), DisplayedPreviewAddress);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
@@ -575,6 +584,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshPreview()
     {
+        SyncPreviewProject();
         var result = PreviewAddressPolicy.Normalize(PreviewAddress);
         _previewAddressDirty = false;
         _previewAddressError = result.Error;
@@ -586,13 +596,23 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(PreviewAddressStatus));
     }
 
-    private static (string Id, string Location, string Host)? PreviewProjectScope(ProjectOption? project) =>
-        project is { IsArchived: false } ? (project.Id, project.Location, project.Configuration.RemoteHost ?? "") : null;
+    private static (string Id, string Location, string Host, string Checkout)? PreviewProjectScope(
+        ProjectOption? project, string checkout) =>
+        project is { IsArchived: false } ? (project.Id, project.Location, project.Configuration.RemoteHost ?? "", checkout) : null;
+
+    private static bool SamePreviewScope((string Id, string Location, string Host, string Checkout)? left,
+        (string Id, string Location, string Host, string Checkout)? right)
+    {
+        if (left is not { } a || right is not { } b) return left is null && right is null;
+        if (a.Id != b.Id || a.Host != b.Host) return false;
+        var paths = a.Host.Length == 0 ? ProjectWorkspace.PathComparer : StringComparer.Ordinal;
+        return paths.Equals(a.Location, b.Location) && paths.Equals(a.Checkout, b.Checkout);
+    }
 
     private void SyncPreviewProject()
     {
-        var next = PreviewProjectScope(CurrentProject);
-        if (_previewScopeInitialized && _previewProject == next) return;
+        var next = PreviewProjectScope(CurrentProject, ComposerDirectory(ActiveThread));
+        if (_previewScopeInitialized && SamePreviewScope(_previewProject, next)) return;
         _previewScopeInitialized = true;
         _previewProject = next;
 
