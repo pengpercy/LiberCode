@@ -49,15 +49,12 @@ public sealed record PickerListEntry(PickerModel? Model, string Key, string Labe
 public sealed record PickerEffort(string Value, bool IsSelected, string? ProviderLabel = null, string? Description = null, bool IsDefault = false)
 {
     public bool ShowDefault => IsDefault && Value != "default" && Value.Length > 0;
-    public string DisplayLabel => ProviderLabel ?? UiText.T(Value switch
+    public string DisplayLabel => ProviderLabel ?? (Value switch
     {
-        "" or "default" => "默认",
-        "xhigh" => "极高",
-        "max" => "最高",
-        "high" => "高",
-        "medium" => "中",
-        "low" => "低",
-        _ => Value.Length == 0 ? "" : char.ToUpperInvariant(Value[0]) + Value[1..]
+        "" or "default" => "Default",
+        "xhigh" => "Extra High",
+        "max" => "Max",
+        _ => char.ToUpperInvariant(Value[0]) + Value[1..]
     });
 }
 public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSubmission Submission)
