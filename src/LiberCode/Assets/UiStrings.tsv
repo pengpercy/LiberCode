@@ -60,6 +60,7 @@
 没有匹配的模型	No matching models
 暂无收藏模型	No favorite models yet
 提供方未返回可用模型	The provider returned no available models
+无法读取提供方模型目录	Could not read the provider model catalog
 打开提供方设置	Open provider settings
 自动接受编辑	Auto-accept edits
 需审批	Ask for approval
@@ -1053,6 +1054,8 @@ Git 检出	Git checkout
 选中的暂存已不可用，或当前会话已有已保存草稿。	That stash is unavailable or this conversation already has a saved draft.
 插入 Markdown 代码块	Insert Markdown Code Block
 二进制文件（无文本差异）	Binary file (no text diff)
+新增二进制文件（无文本差异）	Binary file added (no text diff)
+删除二进制文件（无文本差异）	Binary file deleted (no text diff)
 地址已修改，点击刷新进行校验。	Address changed. Refresh to validate it.
 请输入预览地址。	Enter a preview address.
 预览地址格式无效。	The preview address is invalid.
@@ -1066,6 +1069,7 @@ Git 检出	Git checkout
 此会话没有可用的暂存	No stashes are available in this conversation
 会话暂存暂不可用	Conversation stashes are temporarily unavailable
 请先清空当前输入框，再取回选中的暂存。	Empty this composer before restoring the selected stash.
+未导入：已有同名或使用相同命令的操作。现有操作未更改。	Not imported: An action with the same name or command already exists. Existing actions were not changed.
 已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。	Imported as a manual action. Review the command in Edit before enabling automatic triggers.
 本机诊断日志	Local diagnostic logs
 这些日志只保存在运行此桌面应用的设备上。	These logs stay on the device running this desktop app.
@@ -1082,3 +1086,13 @@ Git 检出	Git checkout
 删除空文件	Empty file deleted
 文件模式已更改	File mode changed
 终端已退出（退出码 {0}）。	Shell exited with code {0}.
+SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY 或 ConPTY。	The local SSH process uses redirected input and output. This panel does not provide a local PTY or ConPTY.
+此终端使用重定向输入和输出，不提供 PTY 或 ConPTY。需要完整终端界面的程序可能无法正常运行。	This terminal redirects input and output without a PTY or ConPTY. Programs that require a full terminal may not work correctly.
+终端未能启动。请检查 shell、工作目录或 SSH 配置。	The terminal could not start. Check the shell, working directory, or SSH configuration.
+无法确认终端的退出状态。	Could not determine how the terminal exited.
+本机附件副本不可用，请重新添加；没有发送。	The local attachment copy is unavailable. Remove and attach it again. Nothing was sent.
+本机附件副本未通过完整性校验，请重新添加；没有发送。	The local attachment copy failed its integrity check. Remove and attach it again. Nothing was sent.
+草稿附件的本机副本不可用，请重新添加。	The local copy of a draft attachment is unavailable. Remove and attach it again.
+草稿附件的本机副本已损坏，请重新添加。	The local copy of a draft attachment is damaged. Remove and attach it again.
+模型选择器不支持此按键，仍使用 {0}。	The model picker does not support this key. Still using {0}.
+模型选择器不支持此按键，此动作仍停用。	The model picker does not support this key. This action is still disabled.

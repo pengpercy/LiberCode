@@ -1,4 +1,5 @@
 using LiberCode.Contracts;
+using LiberCode.Core.Projects;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -11,6 +12,9 @@ public sealed partial class MainWindowViewModel
     private ClaudeEffortScope? _claudeEffortScope;
     private CancellationTokenSource? _claudeEffortRequest;
     private ModelDescriptor? _claudeScopedModel;
+
+    internal Func<ProviderInstanceInfo, ModelDescriptor, ProjectMachine, string, string, CancellationToken, Task<ModelDescriptor>>
+        ClaudeWorkspaceEffortReader { get; set; } = ProviderSetup.ReadClaudeWorkspaceEffortAsync;
 
     private ClaudeEffortScope? CurrentClaudeEffortScope()
     {
@@ -67,7 +71,8 @@ public sealed partial class MainWindowViewModel
         try
         {
             var machine = ProviderSetup.ProjectMachineFor(scope.Host);
-            var decorated = await Task.Run(() => ProviderSetup.ReadClaudeWorkspaceEffortAsync(scope.Provider,
+            var read = ClaudeWorkspaceEffortReader;
+            var decorated = await Task.Run(() => read(scope.Provider,
                 scope.Baseline, machine, scope.ProjectDirectory, scope.WorkingDirectory, request.Token), request.Token);
             if (request.IsCancellationRequested || request != _claudeEffortRequest ||
                 _claudeEffortScope != scope || CurrentClaudeEffortScope() != scope) return;

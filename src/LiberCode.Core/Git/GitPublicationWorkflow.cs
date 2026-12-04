@@ -160,12 +160,16 @@ public sealed class GitPublicationWorkflow(IGitPublicationBackend backend, Proje
         var existing = await ObserveAsync(() => backend.FindOpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
         if (!existing.Succeeded || existing.Link is { } invalid && !MatchesPullRequestRepository(target, invalid))
             return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PullRequestLookupFailed);
+        // A checkout can change while transport is resolving a matching PR.
+        if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
         if (existing.Link is { } known) return Complete(known);
 
-        if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
         published = await ReadPublishedHeadAsync(target, token);
         if (!ValidHead(published)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.RemoteReadFailed);
         if (!EqualCommit(published.Commit, target.Commit)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.PublishedHeadChanged);
+        // The final remote probe was awaited; recheck local identity at the
+        // write boundary without changing the already-verified push milestone.
+        if (!await MatchesAsync(target, token)) return Fail(GitPublicationStage.PullRequest, GitPublicationStop.TargetChanged);
         var result = await ObserveAsync(() => backend.OpenPullRequestAsync(target, token), new GitPublishedPullRequest(false));
         return result is { Succeeded: true, Link: { } link } && MatchesPullRequestRepository(target, link)
             ? Complete(link)

@@ -1,6 +1,6 @@
 namespace LiberCode.Core.Git;
 
-public enum ParsedDiffLineKind { Source, Rename, Binary, EmptyAddition, EmptyRemoval, ModeChange }
+public enum ParsedDiffLineKind { Source, Rename, Binary, EmptyAddition, EmptyRemoval, ModeChange, BinaryAddition, BinaryRemoval }
 
 public sealed record ParsedDiffLine(string LineNumber, string Prefix, string Content,
     ParsedDiffLineKind Kind = ParsedDiffLineKind.Source, string? PreviousPath = null,
@@ -20,7 +20,7 @@ public static class UnifiedDiffParser
         string? renameFrom = null;
         string? filePaths = null;
         var fileStart = 0;
-        ParsedDiffLineKind? emptyFileChange = null;
+        ParsedDiffLineKind? filePresenceChange = null;
         string? previousMode = null;
         string? currentMode = null;
 
@@ -35,7 +35,7 @@ public static class UnifiedDiffParser
                 AppendMetadataOnlyChange();
                 inHunk = false;
                 renameFrom = null;
-                emptyFileChange = null;
+                filePresenceChange = null;
                 previousMode = currentMode = null;
                 filePaths = line["diff --git ".Length..];
                 fileStart = result.Count;
@@ -52,28 +52,28 @@ public static class UnifiedDiffParser
             if (!inHunk)
             {
                 if (ReadMode(line, "new file mode ") is not null)
-                    emptyFileChange = ParsedDiffLineKind.EmptyAddition;
+                    filePresenceChange = ParsedDiffLineKind.EmptyAddition;
                 else if (ReadMode(line, "deleted file mode ") is not null)
-                    emptyFileChange = ParsedDiffLineKind.EmptyRemoval;
+                    filePresenceChange = ParsedDiffLineKind.EmptyRemoval;
                 else if (ReadMode(line, "old mode ") is { } oldMode)
                     previousMode = oldMode;
                 else if (ReadMode(line, "new mode ") is { } newMode)
                     currentMode = newMode;
                 else if (line.StartsWith("rename from ", StringComparison.Ordinal))
-                    renameFrom = line["rename from ".Length..];
+                    renameFrom = DisplayRenamePath(line["rename from ".Length..]);
                 else if (renameFrom is not null && line.StartsWith("rename to ", StringComparison.Ordinal))
                 {
-                    result.Add(new("", "", line["rename to ".Length..], ParsedDiffLineKind.Rename, renameFrom));
+                    result.Add(new("", "", DisplayRenamePath(line["rename to ".Length..]), ParsedDiffLineKind.Rename, renameFrom));
                     renameFrom = null;
                 }
                 else if (line.StartsWith("Binary files ", StringComparison.Ordinal) && line.EndsWith(" differ", StringComparison.Ordinal))
                 {
-                    result.Add(new("", "", line["Binary files ".Length..^" differ".Length], ParsedDiffLineKind.Binary));
+                    AppendBinaryChange(line["Binary files ".Length..^" differ".Length]);
                 }
                 else if (line == "GIT binary patch")
                 {
                     // The encoded binary patch is not source text. Show only its file context.
-                    result.Add(new("", "", filePaths ?? "", ParsedDiffLineKind.Binary));
+                    AppendBinaryChange(filePaths ?? "");
                 }
                 continue;
             }
@@ -101,10 +101,24 @@ public static class UnifiedDiffParser
         AppendMetadataOnlyChange();
         return result;
 
+        void AppendBinaryChange(string context)
+        {
+            // Git uses file mode headers for actual creation/deletion, but not
+            // when a tracked binary is merely truncated to a zero-byte file.
+            var kind = filePresenceChange switch
+            {
+                ParsedDiffLineKind.EmptyAddition => ParsedDiffLineKind.BinaryAddition,
+                ParsedDiffLineKind.EmptyRemoval => ParsedDiffLineKind.BinaryRemoval,
+                _ => ParsedDiffLineKind.Binary
+            };
+            var path = kind != ParsedDiffLineKind.Binary && filePaths is not null ? SingleFilePath(filePaths) : context;
+            result.Add(new("", "", path, kind));
+        }
+
         void AppendMetadataOnlyChange()
         {
             if (filePaths is null || inHunk || result.Count != fileStart || result.Count >= maxLines) return;
-            if (emptyFileChange is { } kind)
+            if (filePresenceChange is { } kind)
                 result.Add(new("", "", SingleFilePath(filePaths), kind));
             else if (previousMode is not null && currentMode is not null && previousMode != currentMode)
                 result.Add(new("", "", SingleFilePath(filePaths), ParsedDiffLineKind.ModeChange,
@@ -115,6 +129,27 @@ public static class UnifiedDiffParser
     private static string? ReadMode(string line, string prefix) =>
         line.Length == prefix.Length + 6 && line.StartsWith(prefix, StringComparison.Ordinal) &&
         line[prefix.Length..].All(ch => ch is >= '0' and <= '7') ? line[prefix.Length..] : null;
+
+    private static string DisplayRenamePath(string path)
+    {
+        // The diff command disables octal escaping for Unicode, but Git still
+        // C-quotes paths with a quote or backslash. Unwrap those printable paths
+        // only; leave control-character escapes and unfamiliar input intact.
+        if (path.Length < 2 || path[0] != '"' || path[^1] != '"') return path;
+        var decoded = new System.Text.StringBuilder(path.Length - 2);
+        for (int i = 1; i < path.Length - 1; i++)
+        {
+            var ch = path[i];
+            if (ch == '\\')
+            {
+                if (++i == path.Length - 1 || path[i] is not ('"' or '\\')) return path;
+                ch = path[i];
+            }
+            else if (ch == '"' || char.IsControl(ch)) return path;
+            decoded.Append(ch);
+        }
+        return decoded.ToString();
+    }
 
     private static string SingleFilePath(string pair)
     {

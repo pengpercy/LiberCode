@@ -65,7 +65,9 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.Missing => "未检测到 CLI",
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
         ProviderHealth.SignedOut => "未登录",
+        ProviderHealth.Ready when Instance.Models.Count == 0 => "提供方未返回可用模型",
         ProviderHealth.Ready => "已连接",
+        ProviderHealth.ModelCatalogUnavailable => "无法读取提供方模型目录",
         ProviderHealth.Unverified or ProviderHealth.ReadyWithUnknownLogin => "无法确认状态",
         ProviderHealth.Misconfigured => "需要配置",
         _ => IsConnected ? "已连接" : "未检测"

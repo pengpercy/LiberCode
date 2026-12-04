@@ -123,9 +123,41 @@ public sealed class ProviderApprovalTests : IDisposable
     {
         var requests = new ProviderApprovals(CancellationToken.None, TimeSpan.Zero);
         var approval = requests.Begin("shared-id", "Shell", "list files")!;
+        // A delayed UI click fails even if the transport has not awaited the request yet.
+        Assert.False(approval.TryDecide(ProviderApprovalDecision.AllowOnce));
         Assert.Equal(ProviderApprovalDecision.Cancelled, await approval.WaitAsync());
         Assert.False(approval.TryDecide(ProviderApprovalDecision.AllowOnce));
         Assert.Null(requests.Begin("shared-id", "Shell", "a second invocation"));
+    }
+
+    [Fact]
+    public async Task TransportReplayCannotReopenDenialAndEofCancelsAChosenButUnsentGrant()
+    {
+        using var raw = new FixtureStream();
+        using var reader = new StreamReader(raw);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var output = new ProviderLineReader(reader, deadline.Token);
+
+        raw.Write("same-request\nsame-request\nunsent-grant\n");
+        Assert.Equal("same-request", await output.ReadAsync(deadline.Token));
+        var denial = Assert.IsType<ProviderApproval>(output.Approvals.Begin("same-request", "Fixture", "First frame"));
+        Assert.True(denial.TryDecide(ProviderApprovalDecision.Deny));
+        Assert.False(denial.TryDecide(ProviderApprovalDecision.AllowOnce));
+
+        Assert.Equal("same-request", await output.ReadAsync(deadline.Token));
+        Assert.Null(output.Approvals.Begin("same-request", "Fixture", "Replayed frame"));
+        Assert.Equal(ProviderApprovalDecision.Deny, await denial.WaitAsync());
+        Assert.False(denial.TryDecide(ProviderApprovalDecision.AllowOnce));
+
+        Assert.Equal("unsent-grant", await output.ReadAsync(deadline.Token));
+        var grant = Assert.IsType<ProviderApproval>(output.Approvals.Begin("unsent-grant", "Fixture", "Second request"));
+        Assert.True(grant.TryDecide(ProviderApprovalDecision.AllowOnce));
+        raw.End();
+        Assert.Null(await output.ReadAsync(deadline.Token)); // Ensures the EOF path has invalidated the transport.
+        Assert.Equal(ProviderApprovalDecision.Cancelled, await grant.WaitAsync());
+        Assert.False(output.Approvals.CanReply("unsent-grant"));
+        Assert.False(grant.TryDecide(ProviderApprovalDecision.AllowOnce));
+        Assert.Null(output.Approvals.Begin("same-request", "Fixture", "Frames after disconnect"));
     }
 
     [Fact]

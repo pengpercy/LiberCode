@@ -1,10 +1,21 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
 namespace LiberCode.Core.Terminal;
 
+/// <summary>The shell process was never created; no exit code is available.</summary>
+public sealed class TerminalLaunchException(Exception? innerException = null)
+    : InvalidOperationException("The terminal process could not be started.", innerException);
+
+public enum TerminalTransport
+{
+    /// <summary>Redirected standard input, output, and error, without a pseudoterminal.</summary>
+    RedirectedStandardStreams
+}
+
 /// <summary>
-/// Cross-platform persistent interactive shell session for the bottom TerminalDrawer.
+/// Cross-platform persistent line-oriented shell session for the bottom TerminalDrawer.
 /// Zero reflection, 100% NativeAOT compatible.
 /// </summary>
 public sealed class TerminalSession : IDisposable
@@ -13,6 +24,9 @@ public sealed class TerminalSession : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private int _disposed;
     private readonly SemaphoreSlim _writeGate = new(1);
+
+    /// <summary>The local process transport, regardless of shell or SSH launch arguments. Querying it does not start a process.</summary>
+    public static TerminalTransport Transport => TerminalTransport.RedirectedStandardStreams;
 
     public string Id { get; }
     public string WorkingDirectory { get; }
@@ -41,7 +55,18 @@ public sealed class TerminalSession : IDisposable
         // Attach the first listener before starting the pumps: an SSH failure
         // or a fast-exiting shell can write and terminate during construction.
         OutputReceived = initialOutputReceiver;
-        _process = Process.Start(psi) ?? throw new InvalidOperationException($"Unable to start shell: {shell}");
+        try
+        {
+            _process = Process.Start(psi) ?? throw new TerminalLaunchException();
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException or
+            NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            _cts.Dispose();
+            _writeGate.Dispose();
+            if (error is TerminalLaunchException) throw;
+            throw new TerminalLaunchException(error);
+        }
         var output = PumpStreamAsync(_process.StandardOutput, _cts.Token);
         var errors = PumpStreamAsync(_process.StandardError, _cts.Token);
         Completion = ObserveExitAsync(output, errors, _cts.Token);

@@ -5,9 +5,13 @@ public enum PickerShortcutModifiers { None = 0, Control = 1, Meta = 2, Shift = 4
 
 public readonly record struct PickerShortcut(string Key, PickerShortcutModifiers Modifiers)
 {
-    public static bool TryParse(string text, bool isMac, out PickerShortcut? shortcut)
+    public static bool TryParse(string text, bool isMac, out PickerShortcut? shortcut) =>
+        TryParse(text, isMac, out shortcut, out _);
+
+    internal static bool TryParse(string text, bool isMac, out PickerShortcut? shortcut, out string? error)
     {
         shortcut = null;
+        error = null;
         if (text.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)) return true;
         var tokens = text.Split('+', StringSplitOptions.TrimEntries);
         var flags = PickerShortcutModifiers.None;
@@ -22,7 +26,11 @@ public readonly record struct PickerShortcut(string Key, PickerShortcutModifiers
                 "alt" or "option" => PickerShortcutModifiers.Alt,
                 _ => PickerShortcutModifiers.None
             };
-            if (flag == PickerShortcutModifiers.None || (flags & flag) != 0) return false;
+            if (flag == PickerShortcutModifiers.None || (flags & flag) != 0)
+            {
+                error = "invalid";
+                return false;
+            }
             flags |= flag;
         }
 
@@ -31,9 +39,17 @@ public readonly record struct PickerShortcut(string Key, PickerShortcutModifiers
         var isFunction = key is "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" or "f9" or "f10" or "f11" or "f12";
         var known = isFunction || key is "up" or "down" or "left" or "right" or "enter" or "oemcomma"
             || (key.Length == 1 && (char.IsAsciiLetter(key[0]) || char.IsAsciiDigit(key[0])));
-        // Do not swallow ordinary typing or native search navigation.
-        if (!known || !isFunction && (flags & (PickerShortcutModifiers.Control | PickerShortcutModifiers.Meta)) == 0)
+        if (!known)
+        {
+            error = key.Length == 0 ? "invalid" : "unsupported";
             return false;
+        }
+        // Do not swallow ordinary typing or native search navigation.
+        if (!isFunction && (flags & (PickerShortcutModifiers.Control | PickerShortcutModifiers.Meta)) == 0)
+        {
+            error = "invalid";
+            return false;
+        }
         shortcut = new(key, flags);
         return true;
     }
@@ -44,6 +60,8 @@ public readonly record struct PickerShortcut(string Key, PickerShortcutModifiers
         return new PickerShortcut(key.ToLowerInvariant(), flags);
     }
 }
+
+public sealed record PickerShortcutIssue(string Reason, string? ConflictingCommand = null);
 
 public sealed class ModelPickerShortcuts(bool isMac)
 {
@@ -68,24 +86,11 @@ public sealed class ModelPickerShortcuts(bool isMac)
 
     public bool TrySet(string command, string value, out string? error, out string? conflictingCommand)
     {
-        error = null;
         conflictingCommand = null;
-        if (!_bindings.ContainsKey(command) || !PickerShortcut.TryParse(value, isMac, out var chord))
-        {
-            error = "invalid";
-            return false;
-        }
-        var localMod = isMac ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
-        if (chord is { } active && (active.Modifiers == localMod &&
-            active.Key is "a" or "c" or "f" or "k" or "n" or "oemcomma" or "s" or "v" or "x" or "z" or "y" or "enter"
-            || active.Modifiers == (localMod | PickerShortcutModifiers.Shift) && active.Key is "a" or "z"))
-        {
-            error = "reserved";
-            return false;
-        }
+        if (!TryReadBinding(command, value, out var chord, out error)) return false;
         if (chord is not null)
         {
-            conflictingCommand = _bindings.FirstOrDefault(binding => binding.Key != command && binding.Value == chord).Key;
+            conflictingCommand = FindOwner(command, chord);
             if (conflictingCommand is not null)
             {
                 error = "conflict";
@@ -96,14 +101,63 @@ public sealed class ModelPickerShortcuts(bool isMac)
         return true;
     }
 
-    public void Restore(IReadOnlyDictionary<string, string> saved)
+    private string? FindOwner(string command, PickerShortcut? chord) =>
+        _bindings.FirstOrDefault(binding => binding.Key != command && binding.Value == chord).Key;
+
+    private bool TryReadBinding(string command, string value, out PickerShortcut? chord, out string? error)
     {
-        // Temporarily clear saved entries so a chord whose previous owner was
-        // moved or disabled restores independent of the settings-row order.
-        foreach (var command in saved.Keys.Where(_bindings.ContainsKey)) _bindings[command] = null;
-        foreach (var (command, fallback) in Defaults)
-            if (saved.TryGetValue(command, out var value) && !TrySet(command, value, out _))
-                TrySet(command, fallback, out _);
+        if (!_bindings.ContainsKey(command))
+        {
+            chord = null;
+            error = "invalid";
+            return false;
+        }
+        if (!PickerShortcut.TryParse(value, isMac, out chord, out error)) return false;
+
+        var localMod = isMac ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
+        if (chord is { } active && (active.Modifiers == localMod &&
+            active.Key is "a" or "c" or "f" or "k" or "n" or "oemcomma" or "s" or "v" or "x" or "z" or "y" or "enter"
+            || active.Modifiers == (localMod | PickerShortcutModifiers.Shift) && active.Key is "a" or "z"))
+        {
+            error = "reserved";
+            return false;
+        }
+        return true;
+    }
+
+    public IReadOnlyDictionary<string, PickerShortcutIssue> Restore(IReadOnlyDictionary<string, string> saved)
+    {
+        var fallback = new Dictionary<string, PickerShortcut?>(StringComparer.Ordinal);
+        var issues = new Dictionary<string, PickerShortcutIssue>(StringComparer.Ordinal);
+        var rejected = new Dictionary<string, PickerShortcut>(StringComparer.Ordinal);
+        foreach (var (command, defaultValue) in Defaults)
+        {
+            PickerShortcut.TryParse(defaultValue, isMac, out var defaultChord);
+            _bindings[command] = fallback[command] = defaultChord;
+            if (!saved.TryGetValue(command, out var value)) continue;
+            if (TryReadBinding(command, value, out var chord, out var error))
+                _bindings[command] = chord;
+            else
+                issues[command] = new(error ?? "invalid");
+        }
+
+        // Review proposed bindings together to allow moving two chords in one
+        // persisted map. Defaults of rejected entries always keep their keys.
+        while (Defaults.Select(row => (row.Command, Chord: _bindings[row.Command]))
+                   .Where(row => row.Chord.HasValue).GroupBy(row => row.Chord!.Value)
+                   .FirstOrDefault(group => group.Count() > 1) is { } conflict)
+        {
+            var owner = conflict.FirstOrDefault(row => fallback[row.Command] == row.Chord).Command
+                ?? conflict.First().Command;
+            foreach (var loser in conflict.Where(row => row.Command != owner))
+            {
+                rejected[loser.Command] = conflict.Key;
+                _bindings[loser.Command] = fallback[loser.Command];
+            }
+        }
+        foreach (var (command, chord) in rejected)
+            issues[command] = new("conflict", FindOwner(command, chord));
+        return issues;
     }
 
     public string? Resolve(PickerShortcut chord, bool pickerOpen, bool terminalFocus, bool composing)

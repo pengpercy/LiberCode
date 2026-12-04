@@ -3,6 +3,7 @@ using System.Text;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -114,6 +115,185 @@ public sealed class ComposerQueueRecoveryTests : IDisposable
         Assert.DoesNotContain(file.Hash, reopened.ReadReferencedComposerFiles());
         reopened.QueuedFiles.Sweep(reopened.ReadReferencedComposerFiles(), DateTimeOffset.UtcNow.AddSeconds(2));
         Assert.False(reopened.QueuedFiles.Exists(file));
+    }
+
+    [Theory]
+    [InlineData("recover-first")]
+    [InlineData("cancel-first")]
+    [InlineData("contend")]
+    public async Task ReopenedRecoveryAndCancellationDoNotSplitAttachmentOwnership(string order)
+    {
+        StoredComposerPrompt uncertain;
+        StoredComposerPrompt independent;
+        ComposerQueueAttachment shared;
+        ComposerQueueAttachment unique;
+        using (var writer = Open())
+        {
+            var first = writer.CreateThread("sample", "Sample", "Uncertain", Model);
+            var second = writer.CreateThread("sample", "Sample", "Independent", Model);
+            var reply = writer.AppendTurn(first.ThreadId, "original question", "original response", Model);
+            shared = await SaveFixtureFile(writer, "shared", "owned by two prompts"u8.ToArray());
+            unique = await SaveFixtureFile(writer, "unique", "only on the uncertain prompt"u8.ToArray());
+            uncertain = Prompt(first, "awaiting manual review", 1) with
+            {
+                ReplyTurnId = reply.TurnId, Attachments = [shared, unique]
+            };
+            independent = Prompt(second, "not being changed", 2) with { Attachments = [shared] };
+            Assert.True(writer.TryQueueComposerPrompt(uncertain, promote: false));
+            Assert.True(writer.TryQueueComposerPrompt(independent, promote: false));
+            Assert.True(writer.TryClaimComposerPrompt(uncertain.ThreadId, uncertain.Id));
+        }
+
+        using var recovery = Open();
+        using var cancellation = Open();
+        var focused = Assert.Single(recovery.ReadComposerQueue(), row => row.Id == uncertain.Id);
+        var cancelSnapshot = Assert.Single(cancellation.ReadComposerQueue(), row => row.Id == uncertain.Id);
+        Assert.True(focused.Claimed);
+        Assert.True(cancelSnapshot.Claimed);
+        Assert.False(recovery.TryClaimComposerPrompt(focused.ThreadId, focused.Id));
+        bool Recover() => recovery.MoveComposerPromptToDraft(focused, replacement: null);
+        bool Cancel() => cancellation.RemoveComposerPrompt(cancelSnapshot.ThreadId, cancelSnapshot.Id);
+        bool recovered;
+        bool cancelled;
+        if (order == "recover-first")
+        {
+            recovered = Recover();
+            cancelled = Cancel();
+            Assert.True(recovered);
+        }
+        else if (order == "cancel-first")
+        {
+            cancelled = Cancel();
+            recovered = Recover();
+            Assert.True(cancelled);
+        }
+        else
+        {
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var recoverTask = Task.Run(async () => { await start.Task; return Recover(); });
+            var cancelTask = Task.Run(async () => { await start.Task; return Cancel(); });
+            start.SetResult();
+            await Task.WhenAll(recoverTask, cancelTask);
+            recovered = await recoverTask;
+            cancelled = await cancelTask;
+        }
+        Assert.NotEqual(recovered, cancelled);
+
+        using var observer = Open();
+        var remaining = Assert.Single(observer.ReadComposerQueue());
+        Assert.Equal(independent.Id, remaining.Id);
+        Assert.Equal(shared, Assert.Single(remaining.Attachments!));
+        var draft = observer.ReadFullComposerDraftState(uncertain.ThreadId);
+        if (recovered)
+        {
+            Assert.NotNull(draft);
+            Assert.Equal(uncertain.Text, draft.Value.Body);
+            Assert.Equal(uncertain.ReplyTurnId, draft.Value.ReplyTurnId);
+            Assert.Equal(new[] { shared, unique }, draft.Value.Attachments.ToArray());
+        }
+        else Assert.Null(draft);
+        Assert.Single(observer.GetThread(uncertain.ThreadId)!.Turns); // only the original reply, nothing dispatched
+        Assert.Empty(observer.GetThread(independent.ThreadId)!.Turns);
+        Assert.False(Recover());
+        Assert.False(Cancel());
+
+        var references = observer.ReadReferencedComposerFiles();
+        Assert.True(references.SetEquals(recovered ? [shared.Hash, unique.Hash] : [shared.Hash]));
+        observer.QueuedFiles.Sweep(references, DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.True(await observer.QueuedFiles.VerifyAsync(shared, CancellationToken.None));
+        Assert.Equal(recovered, observer.QueuedFiles.Exists(unique));
+        if (recovered)
+            Assert.True(await observer.QueuedFiles.VerifyAsync(unique, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoReopenedCancellersDeleteOneQueueRowAndPreserveEveryOtherAttachmentOwner(bool claimed)
+    {
+        var databasePath = Path.Combine(_folder.FullName, "queue.db");
+        const string projectId = "fixture";
+        StoredComposerPrompt target, sibling;
+        ComposerQueueAttachment queueOwned, conversationOwned, projectOwned, soleOwned;
+        string projectDraftRevision;
+        using (var store = Open())
+        {
+            var first = store.CreateThread(projectId, "Fixture", "Cancel this queue row", Model);
+            var second = store.CreateThread(projectId, "Fixture", "Independent queue", Model);
+            queueOwned = await SaveFixtureFile(store, "queue", "also owned by another queue"u8.ToArray());
+            conversationOwned = await SaveFixtureFile(store, "conversation", "also owned by conversation draft"u8.ToArray());
+            projectOwned = await SaveFixtureFile(store, "project", "also owned by project draft"u8.ToArray());
+            soleOwned = await SaveFixtureFile(store, "sole", "no other owner"u8.ToArray());
+            target = Prompt(first, "cancel requested", 1) with { Attachments = [queueOwned, conversationOwned, projectOwned, soleOwned] };
+            sibling = Prompt(second, "do not cancel", 2) with { Attachments = [queueOwned] };
+            Assert.True(store.TryQueueComposerPrompt(target, promote: false));
+            Assert.True(store.TryQueueComposerPrompt(sibling, promote: false));
+            if (claimed) Assert.True(store.TryClaimComposerPrompt(target.ThreadId, target.Id));
+            store.WriteComposerDraft(first.ThreadId, "newer same-thread draft", attachments: [conversationOwned]);
+            projectDraftRevision = Assert.IsType<string>(store.WriteProjectComposerDraft(projectId, "independent project draft",
+                previousRevision: null, attachments: [projectOwned]));
+        }
+
+        using var audit = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString());
+        audit.Open();
+        using var command = audit.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE fixture_cancel_deletes (prompt_id TEXT NOT NULL);
+            CREATE TRIGGER audit_queue_delete AFTER DELETE ON composer_queue BEGIN
+                INSERT INTO fixture_cancel_deletes (prompt_id) VALUES (OLD.prompt_id);
+            END;
+            """;
+        command.ExecuteNonQuery();
+
+        using var firstCanceller = Open();
+        using var secondCanceller = Open();
+        var firstView = Assert.Single(firstCanceller.ReadComposerQueue(), row => row.Id == target.Id);
+        var secondView = Assert.Single(secondCanceller.ReadComposerQueue(), row => row.Id == target.Id);
+        Assert.Equal(claimed, firstView.Claimed);
+        Assert.Equal(claimed, secondView.Claimed);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelA = Task.Run(async () => { await start.Task; return firstCanceller.RemoveComposerPrompt(firstView.ThreadId, firstView.Id); });
+        var cancelB = Task.Run(async () => { await start.Task; return secondCanceller.RemoveComposerPrompt(secondView.ThreadId, secondView.Id); });
+        start.SetResult();
+        var outcomes = await Task.WhenAll(cancelA, cancelB);
+        Assert.Single(outcomes, removed => removed);
+
+        using var reopened = Open();
+        Assert.False(reopened.RemoveComposerPrompt(target.ThreadId, target.Id));
+        command.CommandText = "SELECT prompt_id FROM fixture_cancel_deletes;";
+        using (var rows = command.ExecuteReader())
+        {
+            Assert.True(rows.Read());
+            Assert.Equal(target.Id.ToString("N"), rows.GetString(0));
+            Assert.False(rows.Read());
+        }
+        Assert.Equal(sibling.Id, Assert.Single(reopened.ReadComposerQueue()).Id);
+        var conversationDraft = reopened.ReadFullComposerDraftState(target.ThreadId)!.Value;
+        Assert.Equal("newer same-thread draft", conversationDraft.Body);
+        Assert.Equal(conversationOwned, Assert.Single(conversationDraft.Attachments));
+        var projectDraft = reopened.ReadProjectComposerDraft(projectId)!.Value;
+        Assert.Equal("independent project draft", projectDraft.Body);
+        Assert.Equal(projectDraftRevision, projectDraft.Revision);
+        Assert.Equal(projectOwned, Assert.Single(projectDraft.Attachments));
+        Assert.Empty(reopened.GetThread(target.ThreadId)!.Turns);
+        Assert.Empty(reopened.GetThread(sibling.ThreadId)!.Turns);
+
+        var remaining = reopened.ReadReferencedComposerFiles();
+        Assert.True(remaining.SetEquals([queueOwned.Hash, conversationOwned.Hash, projectOwned.Hash]));
+        reopened.QueuedFiles.Sweep(remaining, DateTimeOffset.UtcNow.AddMinutes(1));
+        foreach (var preserved in new[] { queueOwned, conversationOwned, projectOwned })
+            Assert.True(await reopened.QueuedFiles.VerifyAsync(preserved, CancellationToken.None));
+        Assert.False(reopened.QueuedFiles.Exists(soleOwned));
+    }
+
+    private static async Task<ComposerQueueAttachment> SaveFixtureFile(
+        SqliteOrchestrationEngine store, string name, byte[] bytes)
+    {
+        var attachment = new ComposerQueueAttachment(Convert.ToHexString(SHA256.HashData(bytes)),
+            name, "application/octet-stream", bytes.Length);
+        using var source = new MemoryStream(bytes);
+        await store.QueuedFiles.SaveAsync(attachment, source, CancellationToken.None);
+        return attachment;
     }
 
     [Fact]

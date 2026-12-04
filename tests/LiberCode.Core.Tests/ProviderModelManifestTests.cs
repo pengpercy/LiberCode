@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using Xunit;
 
@@ -110,6 +113,59 @@ public sealed class ProviderModelManifestTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("null")]
+    [InlineData("malformed")]
+    [InlineData("empty")]
+    public async Task NewerIncompleteProviderCatalogDoesNotReplaceLastGoodSnapshotOrCache(string shape)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-partial-manifest-");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "model-manifest.json");
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            var handler = new FeedHandler { Body = Feed("Last good") };
+            using var client = new HttpClient(handler);
+            var store = new ProviderModelManifestStore(file, client, clock);
+            Assert.True(await store.RefreshAsync(true, true));
+            var lastGood = store.Current;
+            var savedAt = clock.GetUtcNow();
+            var savedBytes = await File.ReadAllBytesAsync(file);
+
+            clock.Advance(TimeSpan.FromHours(1));
+            var response = JsonNode.Parse(Feed("Incomplete response", "2026-12-03T10:00:00Z"))!.AsObject();
+            var providers = response["providers"]!.AsObject();
+            switch (shape)
+            {
+                case "missing": providers.Remove("codex"); break;
+                case "null": providers["codex"] = null; break;
+                case "malformed": providers["codex"] = new JsonArray(); break;
+                case "empty": providers["codex"]!.AsObject()["models"] = new JsonArray(); break;
+                default: throw new ArgumentOutOfRangeException(nameof(shape));
+            }
+            handler.Body = Encoding.UTF8.GetBytes(response.ToJsonString());
+
+            Assert.False(await store.RefreshAsync(true, true));
+            Assert.Same(lastGood, store.Current);
+            Assert.Equal(1, store.Revision);
+            Assert.Equal(new ProviderModelManifestStatus(savedAt, true, true), store.Status);
+            Assert.Equal(savedBytes, await File.ReadAllBytesAsync(file));
+            var reopened = new ProviderModelManifestStore(file, client, clock);
+            Assert.Equal("Last good", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+            Assert.Equal("GPT Preview", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Codex)!).Label);
+            Assert.Equal(new ProviderModelManifestStatus(savedAt, true, false), reopened.Status);
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = Feed("Complete retry", "2026-12-03T10:00:00Z");
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.Equal(2, store.Revision);
+            Assert.Equal(new ProviderModelManifestStatus(clock.GetUtcNow(), false, false), store.Status);
+            Assert.Equal("Complete retry", Assert.Single(store.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public void OverlayAppliesOnlyCompatibleClaudeModelsAndDoesNotInventCodexModelsOrCapabilities()
     {
@@ -143,6 +199,55 @@ public sealed class ProviderModelManifestTests
         var model = new ModelDescriptor("openai.gpt-preview", "Live CLI model", ProviderDriverKind.Codex, ["high"], "high");
         Assert.Single(ProviderSetup.ApplyProviderModelManifest(codex, new(0, 159, 0), [model], codexCatalog));
         Assert.Empty(ProviderSetup.GetProviderModelUpdateRequirements(ProviderDriverKind.Codex, new(0, 159, 0), [model], codexCatalog));
+    }
+
+    [Fact]
+    public void ClaudeVersionGateShowsUpgradeHintAndKeepsSavedPreferencesThroughVisibleReorder()
+    {
+        var provider = new ProviderInstanceInfo("work", ProviderDriverKind.Claude, "Claude", "", true, true, []);
+        var driver = provider.Driver;
+        var gated = new ModelDescriptor("claude-sonnet-upcoming", "CLI name", driver, ["low", "high"], "low");
+        var first = gated with { Id = "other-first" };
+        var second = gated with { Id = "other-second" };
+        ModelDescriptor[] reported = [first, gated, second];
+        var catalog = ProviderManifestSnapshot.Parse(Feed("Upcoming Sonnet"))!.Catalog(driver);
+        var below = new Version(2, 1, 299);
+        var supported = new Version(2, 1, 300);
+        var favorite = new ModelFavorite(provider.InstanceId, gated.Id);
+        var selection = new ModelSelection(provider.InstanceId, driver, gated.Id, "high");
+        var directory = Directory.CreateTempSubdirectory("libercode-version-gated-prefs-");
+        try
+        {
+            var database = Path.Combine(directory.FullName, "orchestration.db");
+            string threadId;
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                threadId = store.CreateThread("project", "Project", "Example", selection).ThreadId;
+                store.WriteModelFavorites([favorite]);
+                store.WriteModelOrder(provider.InstanceId, [first.Id, gated.Id, second.Id]);
+
+                var filtered = ProviderSetup.ApplyProviderModelManifest(provider, below, reported, catalog);
+                Assert.Equal([first.Id, second.Id], filtered.Select(model => model.Id));
+                var requirements = ProviderSetup.GetProviderModelUpdateRequirements(driver, below, reported, catalog);
+                var hint = ProviderModelUpdateNotice.Match(requirements, "sonnet");
+                Assert.Equal("Upcoming Sonnet", Assert.Single(hint!.ModelNames));
+                Assert.Equal("2.1.300", hint.MinimumVersion);
+
+                var saved = store.ReadModelOrder(provider.InstanceId);
+                store.WriteModelOrder(provider.InstanceId,
+                    ProviderModelOrdering.PreserveHiddenSlots(saved, filtered.Reverse().Select(model => model.Id).ToArray()));
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            Assert.Equal(favorite, Assert.Single(reopened.ReadModelFavorites()!));
+            Assert.Equal(selection, reopened.GetThread(threadId)!.Selection);
+            var restored = ProviderSetup.ApplyProviderModelManifest(provider, supported, reported, catalog);
+            var ordered = ProviderModelOrdering.Sort(restored, model => model.Id, reopened.ReadModelOrder(provider.InstanceId));
+            Assert.Equal([second.Id, gated.Id, first.Id], ordered.Select(model => model.Id));
+            Assert.Contains(selection.Effort, ordered[1].EffortLevels);
+            Assert.Empty(ProviderSetup.GetProviderModelUpdateRequirements(driver, supported, reported, catalog));
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     [Fact]

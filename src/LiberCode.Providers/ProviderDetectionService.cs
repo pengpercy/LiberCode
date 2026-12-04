@@ -79,7 +79,8 @@ public sealed partial class ProviderSetup
 
         ProviderDetection Result(ProviderHealth status, IReadOnlyList<ModelDescriptor>? inventory = null)
         {
-            var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut || launch is not null;
+            var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut
+                or ProviderHealth.ModelCatalogUnavailable || launch is not null;
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
                 ? ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live)
                     .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
@@ -100,44 +101,90 @@ public sealed partial class ProviderSetup
         using var rpc = new RpcProcess(launch, ["app-server"], ct);
         if (!await InitializeCodexAsync(rpc, ct)) return (ProviderHealth.Unverified, []);
         var account = Field(await rpc.RequestAsync("\"method\":\"account/read\",\"params\":{}", false, ct), "result");
+        return await ReadCodexCatalogAsync(account, (cursor, token) =>
+        {
+            var args = cursor.Length == 0 ? "{\"limit\":100}" : "{\"limit\":100,\"cursor\":" + Quote(cursor) + "}";
+            return rpc.RequestAsync("\"method\":\"model/list\",\"params\":" + args, false, token);
+        }, ct);
+    }
+
+    internal static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> ReadCodexCatalogAsync(
+        JsonElement account, Func<string, CancellationToken, Task<JsonElement>> fetchPage, CancellationToken ct)
+    {
         if (Field(account, "account").ValueKind == JsonValueKind.Null && Field(account, "requiresOpenaiAuth").ValueKind == JsonValueKind.True)
             return (ProviderHealth.SignedOut, []);
         if (account.ValueKind != JsonValueKind.Object)
             return (ProviderHealth.Unverified, []);
+
         var inventory = new List<ModelDescriptor>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         string cursor = "";
         for (var page = 0; page < 10; page++)
         {
-            var args = cursor.Length == 0 ? "{\"limit\":100}" : "{\"limit\":100,\"cursor\":" + Quote(cursor) + "}";
-            var result = Field(await rpc.RequestAsync("\"method\":\"model/list\",\"params\":" + args, false, ct), "result");
+            var response = await fetchPage(cursor, ct);
+            var result = Field(response, "result");
             var data = Field(result, "data");
-            if (data.ValueKind != JsonValueKind.Array) break;
+            var nextCursor = Field(result, "nextCursor");
+            if (Field(response, "error").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                data.ValueKind != JsonValueKind.Array ||
+                nextCursor.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String))
+                break;
+
             foreach (var item in data.EnumerateArray())
             {
-                var id = Text(item, "model", "id");
-                if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) continue;
-                var effortOptions = Field(item, "supportedReasoningEfforts") is { ValueKind: JsonValueKind.Array } reportedEfforts
-                    ? reportedEfforts.EnumerateArray().Select(value => new ModelEffortOption(
-                        Text(value, "reasoningEffort"), "", Text(value, "description")))
-                        .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
-                var tiers = ReadCodexServiceTiers(item);
-                var modalities = StringArray(Field(item, "inputModalities"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
-                inventory.Add(Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
-                {
-                    EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
-                    DefaultEffort = Text(item, "defaultReasoningEffort"),
-                    SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
-                    DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
-                    IsLegacy = Text(item, "upgrade").Length > 0,
-                    SupportsImageInput = modalities.Length > 0 ? modalities.Contains("image", StringComparer.OrdinalIgnoreCase) : null
-                });
+                if (string.IsNullOrWhiteSpace(Text(item, "model", "id")))
+                    return (ProviderHealth.ModelCatalogUnavailable, []);
+                if (ReadCodexCatalogModel(item) is { } model)
+                    inventory.Add(model);
             }
+
             var next = Text(result, "nextCursor");
-            if (next.Length == 0 || next == cursor) break;
+            if (next.Length == 0)
+                return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
+                    ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+            if (string.IsNullOrWhiteSpace(next) || !seen.Add(next)) break;
             cursor = next;
         }
-        return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
-            ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+        // An authenticated account is not evidence that model/list succeeded.
+        // Never replace the last good catalog with an incomplete page sequence.
+        return (ProviderHealth.ModelCatalogUnavailable, []);
+    }
+
+    internal static ModelDescriptor? ReadCodexCatalogModel(JsonElement item)
+    {
+        var id = Text(item, "model", "id");
+        if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) return null;
+        var effortOptions = Field(item, "supportedReasoningEfforts") is { ValueKind: JsonValueKind.Array } reportedEfforts
+            ? reportedEfforts.EnumerateArray().Select(value => new ModelEffortOption(
+                Text(value, "reasoningEffort"), "", Text(value, "description")))
+                .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
+        var tiers = ReadCodexServiceTiers(item);
+        return Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
+        {
+            EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
+            DefaultEffort = Text(item, "defaultReasoningEffort"),
+            SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
+            DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
+            IsLegacy = Text(item, "upgrade").Length > 0,
+            SupportsImageInput = ReadCodexImageInput(Field(item, "inputModalities"))
+        };
+    }
+
+    private static bool? ReadCodexImageInput(JsonElement modalities)
+    {
+        // The Codex model/list field is optional, while a valid empty array
+        // explicitly advertises no modalities. Do not manufacture a positive
+        // capability from a missing field or a malformed/unknown enum value.
+        if (modalities.ValueKind != JsonValueKind.Array) return null;
+        var supportsImage = false;
+        foreach (var item in modalities.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) return null;
+            var modality = item.GetString();
+            if (modality is not ("text" or "image" or "audio")) return null;
+            supportsImage |= modality == "image";
+        }
+        return supportsImage;
     }
 
     private static ModelServiceTier[] ReadCodexServiceTiers(JsonElement item)

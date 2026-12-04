@@ -55,6 +55,7 @@ public sealed partial class MainWindowViewModel
 
     internal void CloseOrchestration()
     {
+        if (!Settings.StopProviderBackgroundRefresh()) return;
         _threadSnoozeTimer?.Stop();
         FlushComposerTextDraft();
         FlushNewThreadDraft();

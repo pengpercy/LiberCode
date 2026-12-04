@@ -90,13 +90,19 @@ public sealed partial class LocalDiagnosticLog
     private void Append(byte[] bytes)
     {
         var path = Path.Combine(_directory, _name + ".log");
-        if (!_started)
+        if (!_started || !Directory.Exists(_directory))
         {
+            // A temporary file blocker or missing volume must never disable
+            // diagnostics permanently. The next write can recreate the usual
+            // private path once it is available again, without replacing it.
             if (OperatingSystem.IsWindows()) Directory.CreateDirectory(_directory);
             else Directory.CreateDirectory(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            _started = true;
-            try { Prune(); }
-            catch (Exception) { /* writing the current log matters more than cleanup */ }
+            if (!_started)
+            {
+                _started = true;
+                try { Prune(); }
+                catch (Exception) { /* writing the current log matters more than cleanup */ }
+            }
         }
         if (File.Exists(path) && new FileInfo(path).Length + bytes.Length > _maxBytes)
             File.Move(path, Path.Combine(_directory, _name + ".older.log"), overwrite: true);

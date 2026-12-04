@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using LiberCode.Contracts;
 
@@ -5,6 +6,10 @@ namespace LiberCode.Core.Orchestration;
 
 public sealed record ProviderSessionCheckpoint(string Scope, string SessionId, string LastTurnId, bool ImportedAnchor = false)
 {
+    // Only lookup of the caller's configured continuation group can authorize
+    // a checkpoint anchored to an execution in another instance's scope.
+    internal (string TargetScope, string Group)? SharedContinuation { get; init; }
+
     // This is the same contract as transport resume. In particular, an
     // option-like identifier must not be passed as a CLI resume argument.
     public static bool IsNativeSessionId(string? value) => value is { Length: > 0 and <= 160 } &&
@@ -15,24 +20,32 @@ public sealed record ProviderHandoff(string? NativeSessionId, string? Context, s
 
 public static class ProviderHandoffPlanner
 {
-    private const int HistoryBudget = 16000;
+    private const int ContextBudgetBytes = 16_000;
+    private const int AttachmentLabelBudgetBytes = 500;
+    private const string OmittedEarlier = "[Earlier visible turns omitted to fit the portable context budget.]\n\n";
 
     public static ProviderSessionCheckpoint? FindCheckpoint(IReadOnlyList<ChatTurnRecord> history, string scope,
         string? continuationScope = null)
     {
+        if (string.IsNullOrWhiteSpace(scope)) return null;
         // Checkpoints travel with the committed turn, including when history
         // is rolled back. A newer failed resume in the same group is a barrier
         // even when the next request uses another instance.
-        foreach (var turn in history.Reverse())
+        for (var i = history.Count - 1; i >= 0; i--)
         {
+            var turn = history[i];
             if (turn.Execution is not { Started: true } execution) continue;
             var exact = execution.SessionScope == scope;
-            var sameGroup = continuationScope is not null && execution.ContinuationScope == continuationScope;
+            var sameGroup = !string.IsNullOrWhiteSpace(continuationScope) && execution.ContinuationScope == continuationScope;
             if (!exact && !sameGroup) continue;
-            if (execution.Status != ThreadStatus.Completed || string.IsNullOrEmpty(turn.TurnId) ||
+            if (execution.Status != ThreadStatus.Completed || string.IsNullOrWhiteSpace(turn.TurnId) ||
+                string.IsNullOrWhiteSpace(execution.SessionScope) ||
                 execution.SessionId is not { } sessionId || !ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
                 return null;
-            return new(scope, sessionId, turn.TurnId);
+            return new(scope, sessionId, turn.TurnId)
+            {
+                SharedContinuation = exact ? null : (scope, continuationScope!)
+            };
         }
         return null;
     }
@@ -41,7 +54,8 @@ public static class ProviderHandoffPlanner
     {
         var contextStart = 0;
         string? session = null;
-        if (checkpoint is { } stored && stored.Scope == scope && !string.IsNullOrEmpty(stored.LastTurnId) &&
+        if (!string.IsNullOrWhiteSpace(scope) && checkpoint is { } stored &&
+            stored.Scope == scope && !string.IsNullOrWhiteSpace(stored.LastTurnId) &&
             ProviderSessionCheckpoint.IsNativeSessionId(stored.SessionId))
         {
             var anchor = -1;
@@ -64,25 +78,35 @@ public static class ProviderHandoffPlanner
         }
         if (contextStart == history.Count) return new(session, null, null);
 
-        // Preserve the tail of the visible transcript. Provider-internal instructions and tool payloads are not replayed.
+        // Prefer the newest contiguous suffix of the visible conversation.
+        // Budget the complete UTF-8 context, including framing and separators.
+        // Clip field text, never the role header of an individual entry.
+        var strategy = session is null ? "full_thread_summary" : "delta_since_target_last_seen";
+        var prefix = session is null ? "Earlier conversation in this thread" : "Conversation since your last turn in this thread";
+        var framing = $"{prefix}. Use this transcript as context for the latest request.\n\n";
+        var remaining = ContextBudgetBytes - Encoding.UTF8.GetByteCount(framing) - Encoding.UTF8.GetByteCount(OmittedEarlier);
         var entries = new Stack<string>();
-        var remaining = HistoryBudget;
-        for (var i = history.Count - 1; i >= contextStart && remaining > 32; i--)
+        var omitted = false;
+        for (var i = history.Count - 1; i >= contextStart; i--)
         {
             var turn = history[i];
             var entry = new StringBuilder(turn.Execution?.SenderThreadId is { } sender
-                ? $"Message from conversation {sender}:\n" : "User:\n").Append(Tail(turn.UserMessage, 2500));
+                ? $"Message from conversation {DisplayLabel(sender)}:\n" : "User:\n").Append(Tail(turn.UserMessage, 2500));
             if (turn.Attachments is { Count: > 0 })
-                entry.Append("\nAttachments: ").Append(Tail(string.Join(", ", turn.Attachments.Select(item => item.Name)), 500));
-            entry.Append("\nAssistant (").Append(turn.ProviderLabel).Append("):\n").Append(Tail(turn.AssistantMarkdown, 4000));
-            var excerpt = Tail(entry.ToString(), remaining);
-            entries.Push(excerpt);
-            remaining -= excerpt.Length + 2;
+                entry.Append("\nAttachments: ").Append(AttachmentLabels(turn.Attachments));
+            entry.Append("\nAssistant (").Append(DisplayLabel(turn.ProviderLabel)).Append("):\n").Append(Tail(turn.AssistantMarkdown, 4000));
+            var rendered = entry.ToString();
+            var cost = Encoding.UTF8.GetByteCount(rendered) + (entries.Count == 0 ? 0 : 2);
+            if (cost > remaining)
+            {
+                omitted = true;
+                break;
+            }
+            entries.Push(rendered);
+            remaining -= cost;
         }
-        var strategy = session is null ? "full_thread_summary" : "delta_since_target_last_seen";
-        var prefix = session is null ? "Earlier conversation in this thread" : "Conversation since your last turn in this thread";
-        var context = $"{prefix}. Use this transcript as context for the latest request.\n\n" + string.Join("\n\n", entries);
-        return new(session, context, strategy);
+
+        return new(session, framing + (omitted ? OmittedEarlier : "") + string.Join("\n\n", entries), strategy);
     }
 
     private static bool IsNativeAnchor(ChatTurnRecord turn, ProviderSessionCheckpoint checkpoint) =>
@@ -91,7 +115,65 @@ public static class ProviderHandoffPlanner
             // Its visible synthetic row has no application-started session.
             ? turn.Execution is null or { Started: false, Status: ThreadStatus.Completed, SessionScope: null, SessionId: null }
             : turn.Execution is { Started: true, Status: ThreadStatus.Completed } execution &&
-              execution.SessionId == checkpoint.SessionId;
+              execution.SessionId == checkpoint.SessionId && !string.IsNullOrWhiteSpace(execution.SessionScope) &&
+              (execution.SessionScope == checkpoint.Scope ||
+               checkpoint.SharedContinuation is { } shared && shared.TargetScope == checkpoint.Scope &&
+               shared.Group == execution.ContinuationScope);
 
-    private static string Tail(string value, int limit) => value.Length <= limit ? value : "…" + value[^(limit - 1)..];
+    private static string AttachmentLabels(IReadOnlyList<MessageAttachment> attachments)
+    {
+        const string ellipsis = "…"; // three UTF-8 bytes
+        var output = new StringBuilder();
+        var used = 0;
+        var ellipsisStart = 0;
+        for (var index = 0; index < attachments.Count; index++)
+        {
+            if ((index > 0 && !Append(", ")) || !Append(attachments[index]?.Name ?? ""))
+            {
+                output.Length = ellipsisStart;
+                output.Append(ellipsis);
+                break;
+            }
+        }
+
+        return output.ToString();
+
+        bool Append(string label)
+        {
+            foreach (var rune in label.EnumerateRunes())
+            {
+                // A display label is metadata, not another transcript line.
+                // Neutralize CR/LF, Unicode line breaks and invisible format
+                // controls without touching the user's actual message text.
+                var visible = Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? new Rune(' ') : rune;
+                used += visible.Utf8SequenceLength;
+                if (used > AttachmentLabelBudgetBytes) return false;
+                output.Append(visible.ToString());
+                if (used <= AttachmentLabelBudgetBytes - 3) ellipsisStart = output.Length;
+            }
+            return true;
+        }
+    }
+
+    private static string DisplayLabel(string value) => Tail(value.Replace('\r', ' ').Replace('\n', ' '), 256);
+
+    private static string Tail(string value, int byteLimit)
+    {
+        if (Encoding.UTF8.GetByteCount(value) <= byteLimit) return value;
+        const string ellipsis = "…";
+        var remaining = byteLimit - Encoding.UTF8.GetByteCount(ellipsis);
+        var start = value.Length;
+        while (start > 0)
+        {
+            Rune.DecodeLastFromUtf16(value.AsSpan(0, start), out var rune, out var consumed);
+            if (consumed == 0 || rune.Utf8SequenceLength > remaining) break;
+            start -= consumed;
+            remaining -= rune.Utf8SequenceLength;
+        }
+        // If the cut falls between CR and LF, omit that entire separator.
+        if (start > 0 && start < value.Length && value[start - 1] == '\r' && value[start] == '\n')
+            start++;
+        return ellipsis + value[start..];
+    }
 }

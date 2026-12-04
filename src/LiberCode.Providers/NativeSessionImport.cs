@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Providers;
 
@@ -81,6 +82,10 @@ public sealed partial class ProviderSetup
         var distinct = new List<NativeSessionCandidate>();
         foreach (var group in candidates.GroupBy(item => item.Id, StringComparer.Ordinal))
         {
+            // The provider's native resume key is the ID, not the transcript
+            // path. Copies from distinct local repos are not interchangeable.
+            if (host.Length == 0 && HasConflictingLocalFolder(group)) continue;
+
             var copies = group.OrderByDescending(item => item.UpdatedAt)
                 .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
             if (copies.Length == 1)
@@ -107,6 +112,22 @@ public sealed partial class ProviderSetup
         }
 
         return distinct.OrderByDescending(item => item.UpdatedAt).ToArray();
+    }
+
+    private static bool HasConflictingLocalFolder(IEnumerable<NativeSessionCandidate> candidates)
+    {
+        string? expectedFolder = null;
+        foreach (var candidate in candidates)
+        {
+            // Textual aliases such as directory/. and a trailing separator are
+            // still the same folder. Do not follow symlinks or read project data.
+            string folder;
+            try { folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate.Folder)); }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return true; }
+            if (expectedFolder is not null && !ProjectWorkspace.PathComparer.Equals(expectedFolder, folder)) return true;
+            expectedFolder = folder;
+        }
+        return false;
     }
 
     public async Task<NativeSessionHistory> ReadNativeSessionAsync(NativeSessionCandidate candidate, CancellationToken token)

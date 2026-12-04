@@ -53,6 +53,45 @@ public sealed class LocalDiagnosticLogTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnavailableDiagnosticDirectoryDoesNotBlockStartupOrLaterPrivateWrites(bool alreadyStarted)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(root.FullName, "logs");
+            var log = new LocalDiagnosticLog(path);
+            if (alreadyStarted)
+            {
+                log.Write("process.start");
+                Assert.Single(Directory.GetFiles(path, "*.log"));
+                Directory.Delete(path, recursive: true);
+            }
+
+            File.WriteAllText(path, "leave blocker untouched");
+            log.Write("startup.phase", new IOException("private-exception-fixture"), phase: "database-open");
+            Assert.Equal(PreviousDesktopRun.None, log.ReadPreviousDesktopRun());
+            Assert.Equal("leave blocker untouched", File.ReadAllText(path));
+
+            File.Delete(path);
+            log.Write("startup.phase", new IOException("private-recovered-fixture"), phase: "window-opened");
+            var file = Assert.Single(Directory.GetFiles(path, "*.log"));
+            var text = File.ReadAllText(file);
+            Assert.Contains("startup.phase phase=window-opened exception=System.IO.IOException", text);
+            Assert.DoesNotContain("phase=database-open", text);
+            Assert.DoesNotContain("private-exception-fixture", text);
+            Assert.DoesNotContain("private-recovered-fixture", text);
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(path));
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+            }
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Fact]
     public void RetentionKeepsWholeNewestRunsAndReservesBothCurrentSegments()
     {

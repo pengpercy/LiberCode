@@ -60,7 +60,7 @@ public sealed partial class ProviderSetup
                 .Where(alias => alias.Length > 0 && !string.Equals(alias, id, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
-    private static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement initialization, Version? version, JsonElement settings = default)
+    internal static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement initialization, Version? version, JsonElement settings = default)
     {
         var reported = Field(initialization, "models");
         var dynamicModels = new List<ModelDescriptor>();
@@ -85,8 +85,9 @@ public sealed partial class ProviderSetup
                     // reports a first-party specific ID, use it instead of a loose alias.
                     var wireId = resolved.Length > 0 && resolved.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)
                         && string.Equals(resolved, StripClaudeRouteDecoration(resolved), StringComparison.Ordinal) ? resolved : id;
+                    var described = DescribeClaudeModel(known, wireId, id, item);
                     knownModels.Add(known.Id, ApplyClaudeCapabilities(
-                        DescribeClaudeModel(known, wireId, id, item), known, initialization, reported, item, version));
+                        ApplyReportedClaudeEffortLevels(described, item), known, initialization, reported, item, version));
                     continue;
                 }
                 var efforts = Field(item, "supportsEffort").ValueKind == JsonValueKind.True
@@ -114,6 +115,31 @@ public sealed partial class ProviderSetup
                 knownModels.Add(entry.Id, DescribeClaudeModel(entry, entry.Id));
         return ClaudeCatalog.Select(entry => knownModels.GetValueOrDefault(entry.Id)).OfType<ModelDescriptor>()
             .Select(model => ApplyClaudeEffortCaps(model, version >= new Version(2, 1, 267) ? settings : default)).Concat(dynamicModels).ToArray();
+    }
+
+    private static ModelDescriptor ApplyReportedClaudeEffortLevels(ModelDescriptor model, JsonElement reportedModel)
+    {
+        var disabled = Field(reportedModel, "supportsEffort").ValueKind == JsonValueKind.False;
+        var reported = Field(reportedModel, "supportedEffortLevels");
+        // Keep the bundled choices for old CLIs that supply no contrary
+        // evidence. A reported false or explicit list applies to this route.
+        if (!disabled && reported.ValueKind == JsonValueKind.Undefined) return model;
+
+        var supported = !disabled && reported.ValueKind == JsonValueKind.Array
+            ? reported.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.String)
+                .Select(entry => entry.GetString()!).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        // An available label must be advertised, and the effort sent for it
+        // must be available too (some known labels map to another wire tier).
+        var available = model.EffortLevels.Where(level => supported.Contains(level) &&
+            supported.Contains(ClaudeWireEffort(level, model.Id))).ToArray();
+        return model with
+        {
+            EffortLevels = available,
+            EffortOptions = model.EffortOptions?.Where(option => available.Contains(option.Id, StringComparer.Ordinal)).ToArray(),
+            DefaultEffort = available.Contains(model.DefaultEffort, StringComparer.Ordinal)
+                ? model.DefaultEffort : available.FirstOrDefault() ?? ""
+        };
     }
 
     internal static string ClaudeWireEffort(string effort, string model)

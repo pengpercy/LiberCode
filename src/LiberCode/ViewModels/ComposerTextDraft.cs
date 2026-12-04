@@ -9,6 +9,10 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private DispatcherTimer? _composerTextDraftTimer;
+    private DispatcherTimer? _composerTextDraftRetryTimer;
+    private readonly Dictionary<string, ComposerTextDraftRetry> _composerTextDraftRetries = new(StringComparer.Ordinal);
+    private sealed record ComposerTextDraftRetry(string Text, string? ReplyTurnId,
+        ComposerQueueAttachment[] Files, ComposerDraftWriteGuard Guard);
     private (string Id, bool IsProject, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
     private readonly Dictionary<string, string> _projectComposerDraftRevisions = new(StringComparer.Ordinal);
     private sealed record ProjectComposerDraftSnapshot(string ProjectId, string Context, string Text, string? Revision);
@@ -37,6 +41,7 @@ public sealed partial class MainWindowViewModel
         if (ActiveThread is { } thread)
         {
             var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? reply.TurnId : null;
+            _composerTextDraftRetries.Remove(thread.ThreadId);
             _pendingComposerTextDraft = (thread.ThreadId, false, ComposerText, replyTurnId, CachedDraftAttachments());
         }
         else if (DraftProject is { IsArchived: false } project)
@@ -66,6 +71,7 @@ public sealed partial class MainWindowViewModel
             return;
 
         _pendingComposerTextDraft = null;
+        ComposerDraftWriteGuard? guard = null;
         try
         {
             if (draft.IsProject)
@@ -74,16 +80,48 @@ public sealed partial class MainWindowViewModel
                     _projectComposerDraftRevisions.GetValueOrDefault(draft.Id), draft.Files);
                 RememberProjectComposerRevision(draft.Id, revision);
             }
-            else store.WriteComposerDraft(draft.Id, draft.Text, draft.ReplyTurnId, draft.Files);
+            else
+            {
+                guard = store.ReadComposerDraftWriteGuard(draft.Id);
+                store.WriteComposerDraft(draft.Id, draft.Text, draft.ReplyTurnId, draft.Files);
+            }
         }
         catch (DbException exception)
         {
             // The live input remains available even if the local store is busy.
             Trace.TraceWarning("Could not save the local composer draft: {0}", exception.ErrorCode);
+            if (guard is not null) QueueComposerTextDraftRetry(draft.Id, new(draft.Text, draft.ReplyTurnId, draft.Files, guard));
             if (draft.Files.Length > 0 && (draft.IsProject
                     ? ActiveThread is null && DraftProject?.Id == draft.Id
                     : ActiveThread?.ThreadId == draft.Id))
                 AttachmentFeedback = UiText.T("附件未能写入本机草稿；当前输入仍保留。");
+        }
+    }
+
+    private void QueueComposerTextDraftRetry(string owner, ComposerTextDraftRetry retry)
+    {
+        _composerTextDraftRetries[owner] = retry;
+        if (_composerTextDraftRetryTimer is null)
+        {
+            _composerTextDraftRetryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _composerTextDraftRetryTimer.Tick += (_, _) => RetryComposerTextDrafts();
+        }
+        if (!_composerTextDraftRetryTimer.IsEnabled) _composerTextDraftRetryTimer.Start();
+    }
+
+    private void RetryComposerTextDrafts()
+    {
+        _composerTextDraftRetryTimer?.Stop();
+        var retries = _composerTextDraftRetries.ToArray();
+        _composerTextDraftRetries.Clear();
+        if (_hostLifetime.IsCancellationRequested || PersistentEngine is not { } store) return;
+        foreach (var (owner, draft) in retries)
+        {
+            try { store.TryRetryComposerDraftWrite(owner, draft.Guard, draft.Text, draft.ReplyTurnId, draft.Files); }
+            catch (DbException exception)
+            {
+                Trace.TraceWarning("Could not retry the local composer draft: {0}", exception.ErrorCode);
+            }
         }
     }
 
@@ -110,10 +148,10 @@ public sealed partial class MainWindowViewModel
         try
         {
             foreach (var file in submission.Attachments)
-                if (!await file.VerifySnapshotAsync(_hostLifetime.Token))
+                if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } feedback)
                 {
                     if (ComposerContextId == context)
-                        AttachmentFeedback = UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
+                        AttachmentFeedback = feedback;
                     return false;
                 }
             if (_hostLifetime.IsCancellationRequested || ComposerContextId != context) return false;
@@ -178,9 +216,23 @@ public sealed partial class MainWindowViewModel
 
     private void ShowMissingComposerAttachments()
     {
-        if (Attachments.Any(file => !file.SnapshotIsAvailable))
-            AttachmentFeedback = UiText.T("草稿附件缺失，请移除后重新添加。");
+        if (InspectAttachmentFeedback(Attachments, forSend: false) is { } feedback)
+            AttachmentFeedback = feedback;
     }
+
+    private static string? InspectAttachmentFeedback(IEnumerable<ComposerAttachment> files, bool forSend) =>
+        AttachmentSnapshotFeedback(files.Select(file => file.SnapshotStatus)
+            .FirstOrDefault(status => status != AttachmentSnapshotStatus.Available), forSend);
+
+    private static string? AttachmentSnapshotFeedback(AttachmentSnapshotStatus status, bool forSend) =>
+        (status, forSend) switch
+        {
+            (AttachmentSnapshotStatus.Unavailable, true) => UiText.T("本机附件副本不可用，请重新添加；没有发送。"),
+            (AttachmentSnapshotStatus.Corrupt, true) => UiText.T("本机附件副本未通过完整性校验，请重新添加；没有发送。"),
+            (AttachmentSnapshotStatus.Unavailable, false) => UiText.T("草稿附件的本机副本不可用，请重新添加。"),
+            (AttachmentSnapshotStatus.Corrupt, false) => UiText.T("草稿附件的本机副本已损坏，请重新添加。"),
+            _ => null
+        };
 
     private (string Body, string Revision, IReadOnlyList<ComposerQueueAttachment> Attachments)? ReadProjectComposerDraft(string projectId)
     {

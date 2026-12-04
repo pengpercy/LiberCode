@@ -85,6 +85,27 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     }
 
     /// <summary>
+    /// Returns occurrences eligible at one sampled instant, oldest first and
+    /// then by ordinal task ID. No occurrence is reserved or processed, even
+    /// when a daily slot is too late. A later claim can see different state.
+    /// </summary>
+    public IReadOnlyList<ScheduledOccurrence> PreviewDue()
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            var dueOccurrences = new List<ScheduledOccurrence>();
+            IEnumerable<ScheduleState> states = _store is null ? _tasks.Values : _store.ReadAll();
+            foreach (var state in states)
+                if (DueAt(state, now) is { } due && !MissedSlot(state, now, due))
+                    dueOccurrences.Add(new(state.Record.TaskId, due));
+            return dueOccurrences.OrderBy(occurrence => occurrence.DueAt)
+                .ThenBy(occurrence => occurrence.TaskId, StringComparer.Ordinal)
+                .ToArray();
+        }
+    }
+
+    /// <summary>
     /// Claims a due occurrence at most once for this store (or this in-memory
     /// service). This does not dispatch a task or update LastRunAt. A registered
     /// one-off stays eligible after its due time; daily slots polled more than
@@ -93,13 +114,18 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     public ScheduledOccurrence? TryClaimDue(string taskId) =>
         Mutate<ScheduledOccurrence?>(taskId, state =>
         {
-            if (state?.NextAt is not { } due) return (state, null);
+            if (state is null) return (null, null);
             var now = _clock.GetUtcNow();
-            if (now < due) return (state, null);
+            if (DueAt(state, now) is not { } due) return (state, null);
             var updated = state with { NextAt = NextOccurrence(state.Record, now), ProcessedDueAt = due };
-            var missed = state.Record.TriggerKind == ScheduleTriggerKind.FixedTime && now - due > FixedTimeGrace;
-            return (updated, missed ? null : new(taskId, due));
+            return (updated, MissedSlot(state, now, due) ? null : new(taskId, due));
         });
+
+    private static DateTimeOffset? DueAt(ScheduleState state, DateTimeOffset now) =>
+        state.Record.Enabled && state.NextAt is { } due && now >= due ? due : null;
+
+    private static bool MissedSlot(ScheduleState state, DateTimeOffset now, DateTimeOffset due) =>
+        state.Record.TriggerKind == ScheduleTriggerKind.FixedTime && now - due > FixedTimeGrace;
 
     private T Mutate<T>(string taskId, Func<ScheduleState?, (ScheduleState? State, T Result)> apply)
     {

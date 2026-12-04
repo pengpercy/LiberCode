@@ -83,6 +83,71 @@ public sealed class SqliteTurnSettlementTests
         finally { root.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void ExactPostCommitReceiptReplayAfterReopenDoesNotReemitOrRecountCompletedEvent()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-turn-receipt-replay-");
+        try
+        {
+            var database = Path.Combine(root.FullName, "workspace.db");
+            var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "fixture", "");
+            const string runId = "delivery:durable-fixture";
+            const string prompt = "Original request";
+            const string reply = "Original confirmed reply";
+            const int duration = 321;
+            var execution = new TurnExecutionInfo(model, null, null, DeliveryRunId: runId,
+                ProviderCompletedAt: DateTimeOffset.UnixEpoch.AddSeconds(2),
+                LocalSettlementStartedAt: DateTimeOffset.UnixEpoch.AddSeconds(3));
+            var workLog = new TurnWorkLog("1970-01-01T00:00:00Z", duration, [], reply);
+            ChatTurnRecord Deliver(SqliteOrchestrationEngine store, string threadId) =>
+                store.AppendTurn(threadId, prompt, reply, model, execution: execution, workLog: workLog);
+
+            string targetId;
+            OrchestrationEvent[] before;
+            ChatTurnRecord committed;
+            using (var engine = new SqliteOrchestrationEngine(database))
+            {
+                var source = engine.CreateThread("p", "Fixture", "Source", model);
+                var target = engine.CreateThread("p", "Fixture", "Target", model);
+                targetId = target.ThreadId;
+                var mailbox = new ThreadMailbox(engine);
+                mailbox.Accept(new(runId, "message:durable", source.ThreadId, source.Title, targetId, prompt,
+                    model, target.RuntimeMode, target.InteractionMode, false, "queued", ThreadStatus.Queued, 1));
+                Assert.True(mailbox.TryStart(runId));
+                mailbox.SetStatus(runId, ThreadStatus.Running);
+
+                committed = Deliver(engine, targetId);
+                before = engine.GetEvents(targetId).ToArray();
+                var completed = Assert.Single(before, item => item.EventType == "turn.completed");
+                using var payload = System.Text.Json.JsonDocument.Parse(completed.PayloadJson);
+                Assert.Equal(committed.TurnId, payload.RootElement.GetProperty("turnId").GetString());
+                Assert.Equal(reply, payload.RootElement.GetProperty("assistantMarkdown").GetString());
+                Assert.Equal(new LocalUsageSummary(1, 1, duration), engine.ReadLocalUsage());
+            }
+
+            // This tripwire also detects an attempted re-emit that a later
+            // rollback or upsert could otherwise hide from event-count checks.
+            Execute(database, """
+                CREATE TRIGGER detect_reemitted_completion BEFORE INSERT ON events
+                WHEN NEW.event_type = 'turn.completed' BEGIN
+                    SELECT RAISE(FAIL, 'a committed receipt cannot re-emit its completion');
+                END;
+                """);
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            var returned = Deliver(reopened, targetId);
+            Assert.Equal(committed.TurnId, returned.TurnId);
+            Assert.Equal(reply, returned.AssistantMarkdown);
+            Assert.Equal(execution.ProviderCompletedAt, returned.Execution!.ProviderCompletedAt);
+            Assert.Equal((long?)duration, returned.WorkLog!.DurationMilliseconds);
+            Assert.Equal(committed.TurnId, Assert.Single(reopened.GetThread(targetId)!.Turns).TurnId);
+            Assert.Equal(ThreadStatus.Completed, new ThreadMailbox(reopened).Get(runId)!.Status);
+            Assert.Equal(before, reopened.GetEvents(targetId).ToArray());
+            Assert.Equal(new LocalUsageSummary(1, 1, duration), reopened.ReadLocalUsage());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     private static void Execute(string database, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database }.ToString());

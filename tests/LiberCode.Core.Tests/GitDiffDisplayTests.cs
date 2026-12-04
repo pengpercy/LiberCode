@@ -48,6 +48,40 @@ public sealed class GitDiffDisplayTests : IDisposable
     }
 
     [Fact]
+    public async Task RealGitDecodesQuotedPrintablePathsInARenameWithoutSourceRows()
+    {
+        if (OperatingSystem.IsWindows()) return; // Quotes and backslashes are not legal filename characters here.
+        const string previous = """旧 "quoted" file.cs""";
+        const string current = """新 folder\name file.cs""";
+        await SetupMetadataFixture();
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, previous), "unchanged\n");
+        await Git("add", "--", previous);
+        await Git("commit", "-m", "add source");
+        await Git("mv", "--", previous, current);
+
+        var patch = await new GitWorkspaceService().GetUnifiedDiffAsync(_checkout.FullName);
+        Assert.Contains("""rename from "旧 \"quoted\" file.cs" """.TrimEnd(), patch);
+        Assert.Contains("""rename to "新 folder\\name file.cs" """.TrimEnd(), patch);
+        var rename = Assert.Single(UnifiedDiffParser.Parse(patch));
+        Assert.Equal(new ParsedDiffLine("", "", current, ParsedDiffLineKind.Rename, previous), rename);
+    }
+
+    [Fact]
+    public void RenamePathsKeepControlEscapesVisibleRatherThanInsertingControlCharacters()
+    {
+        const string patch = """
+            diff --git "a/old\tpath" "b/new\rpath"
+            similarity index 100%
+            rename from "old\tpath"
+            rename to "new\rpath"
+            """;
+        var rename = Assert.Single(UnifiedDiffParser.Parse(patch));
+        Assert.Equal(ParsedDiffLineKind.Rename, rename.Kind);
+        Assert.Equal("\"old\\tpath\"", rename.PreviousPath);
+        Assert.Equal("\"new\\rpath\"", rename.Content);
+    }
+
+    [Fact]
     public void EncodedBinaryPayloadIsNeverRenderedAsSource()
     {
         const string patch = """
@@ -95,6 +129,36 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.Equal(ParsedDiffLineKind.EmptyRemoval, removal.Kind);
         Assert.Equal("nested b/新 empty.txt", removal.Content);
         Assert.Equal(("", ""), (removal.LineNumber, removal.Prefix));
+    }
+
+    [Fact]
+    public async Task RealGitDistinguishesBinaryDeletionAndAdditionFromTruncationAndEmptyRemoval()
+    {
+        await SetupMetadataFixture();
+        var truncated = Path.Combine(_checkout.FullName, "truncated image.dat");
+        var removed = Path.Combine(_checkout.FullName, "旧 image.dat");
+        var removedEmpty = Path.Combine(_checkout.FullName, "empty.dat");
+        var created = Path.Combine(_checkout.FullName, "新 image.dat");
+        await File.WriteAllBytesAsync(truncated, [0, 1, 0, 2]);
+        await File.WriteAllBytesAsync(removed, [0, 3, 0, 4]);
+        await File.WriteAllBytesAsync(removedEmpty, []);
+        await Git("add", "--", ".");
+        await Git("commit", "-m", "add fixtures");
+        await File.WriteAllBytesAsync(truncated, []);
+        File.Delete(removed);
+        File.Delete(removedEmpty);
+        await File.WriteAllBytesAsync(created, new byte[129]);
+        await Git("add", "--", "新 image.dat");
+
+        var git = new GitWorkspaceService();
+        var rows = UnifiedDiffParser.Parse(await git.GetUnifiedDiffAsync(_checkout.FullName));
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.Equal(("", ""), (row.LineNumber, row.Prefix)));
+        Assert.Equal("新 image.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.BinaryAddition).Content);
+        Assert.Equal("旧 image.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.BinaryRemoval).Content);
+        Assert.Contains("truncated image.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.Binary).Content);
+        Assert.Equal("empty.dat", Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.EmptyRemoval).Content);
+        Assert.DoesNotContain(rows, row => row.Kind is ParsedDiffLineKind.Source or ParsedDiffLineKind.EmptyAddition);
     }
 
     [Fact]

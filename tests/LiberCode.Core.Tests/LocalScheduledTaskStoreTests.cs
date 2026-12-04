@@ -1,3 +1,4 @@
+using System.Globalization;
 using LiberCode.Core.Automation;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -21,6 +22,9 @@ public sealed class LocalScheduledTaskStoreTests
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
         Assert.Equal(definition, Assert.Single(reopened.List()));
         Assert.Equal(due, reopened.GetNextDueAt(definition.TaskId));
+        Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(original.PreviewDue()));
+        Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(reopened.PreviewDue()));
+        Assert.Null(Assert.Single(reopened.List()).LastRunAt);
         var contenders = await Task.WhenAll(new[] { original, reopened }.Select(service => Task.Run(() =>
             service.TryClaimDue(definition.TaskId))));
         Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(contenders.OfType<ScheduledOccurrence>()));
@@ -33,6 +37,7 @@ public sealed class LocalScheduledTaskStoreTests
         clock.Now = due.AddMinutes(1);
         Assert.Null(recovered.GetNextDueAt(definition.TaskId));
         Assert.Null(recovered.TryClaimDue(definition.TaskId));
+        Assert.Empty(recovered.PreviewDue());
         Assert.True(recovered.Delete(definition.TaskId));
         Assert.Empty(ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock).List());
     }
@@ -50,7 +55,12 @@ public sealed class LocalScheduledTaskStoreTests
 
         clock.Now = due.AddMinutes(11);
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, zone, clock);
-        Assert.Equal(due, reopened.GetNextDueAt("daily"));
+        Assert.Empty(reopened.PreviewDue());
+        var afterPreview = ScheduledTaskService.OpenLocal(folder.Database, zone, clock);
+        Assert.Equal(due, afterPreview.GetNextDueAt("daily"));
+        clock.Now = due.AddMinutes(10);
+        Assert.Equal(new ScheduledOccurrence("daily", due), Assert.Single(afterPreview.PreviewDue()));
+        clock.Now = due.AddMinutes(11);
         Assert.Null(reopened.TryClaimDue("daily"));
         Assert.Equal(due.AddDays(1), ScheduledTaskService.OpenLocal(folder.Database, zone, clock).GetNextDueAt("daily"));
         var wrongZone = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
@@ -83,7 +93,61 @@ public sealed class LocalScheduledTaskStoreTests
 
         clock.Now = clock.Now.AddMinutes(2);
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Throws<InvalidDataException>(() => reopened.PreviewDue());
         Assert.Throws<InvalidDataException>(() => reopened.TryClaimDue("interval"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DisabledLegacySlotDoesNotBlockHealthyScanOrAdvanceWatermark(bool malformed)
+    {
+        using var folder = new FixtureDirectory();
+        var clock = new FixtureClock(DateTimeOffset.UnixEpoch);
+        var store = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        store.Upsert(new("legacy", "Disabled", "", ScheduleTriggerKind.Interval, false, IntervalMs: 60_000));
+        store.Upsert(new("healthy", "Enabled", "", ScheduleTriggerKind.Interval, true, IntervalMs: 60_000));
+        var due = clock.Now.AddMinutes(1);
+        var storedSlot = malformed ? "legacy-bad-date" : due.ToString("O", CultureInfo.InvariantCulture);
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = folder.Database, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE local_scheduled_tasks SET next_at = $slot WHERE task_id = 'legacy';";
+        command.Parameters.AddWithValue("$slot", storedSlot);
+        Assert.Equal(1, command.ExecuteNonQuery());
+
+        clock.Now = due;
+        var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Null(reopened.GetNextDueAt("legacy"));
+        Assert.Equal(new ScheduledOccurrence("healthy", due), Assert.Single(reopened.PreviewDue()));
+        Assert.Null(reopened.TryClaimDue("legacy"));
+        Assert.Equal(new ScheduledOccurrence("healthy", due), reopened.TryClaimDue("healthy"));
+
+        command.CommandText = "SELECT next_at, processed_due_at FROM local_scheduled_tasks WHERE task_id = 'legacy';";
+        using var row = command.ExecuteReader();
+        Assert.True(row.Read());
+        Assert.Equal(storedSlot, row.GetString(0));
+        Assert.True(row.IsDBNull(1));
+    }
+
+    [Fact]
+    public void ClaimRereadsEnabledStateAfterPeerDisablesPreviewedOccurrence()
+    {
+        using var folder = new FixtureDirectory();
+        var clock = new FixtureClock(DateTimeOffset.UnixEpoch);
+        var poller = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        var editor = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        poller.Upsert(new("interval", "Task", "", ScheduleTriggerKind.Interval, true, IntervalMs: 60_000));
+        clock.Now = clock.Now.AddMinutes(1);
+        var stale = Assert.Single(poller.PreviewDue());
+        Assert.False(editor.SetEnabled(stale.TaskId, false)!.Enabled);
+        Assert.Null(poller.TryClaimDue(stale.TaskId));
+        Assert.Null(editor.GetNextDueAt(stale.TaskId));
+        Assert.True(editor.SetEnabled(stale.TaskId, true)!.Enabled);
+        Assert.Null(poller.TryClaimDue(stale.TaskId)); // Re-enable schedules a fresh slot, not the old preview.
+        clock.Now = clock.Now.AddMinutes(1);
+        Assert.Equal(new ScheduledOccurrence(stale.TaskId, clock.Now), poller.TryClaimDue(stale.TaskId));
+        Assert.Null(editor.TryClaimDue(stale.TaskId));
     }
 
     private sealed class FixtureClock(DateTimeOffset now) : TimeProvider

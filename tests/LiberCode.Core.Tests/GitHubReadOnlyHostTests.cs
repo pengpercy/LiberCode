@@ -38,27 +38,153 @@ public sealed class GitHubReadOnlyHostTests
     }
 
     [Theory]
-    [InlineData("upstream ssh://git@ssh.github.com:443/team/repo.git (fetch)")]
-    [InlineData("upstream git@enterprise.example:team/repo.git (fetch)")]
-    [InlineData("upstream https://gitlab.com.example/team/repo.git (fetch)")]
-    [InlineData("upstream /home/example/repository with space (fetch)")]
-    public async Task MixedOrUnverifiedHostsKeepGhResolutionAndLegitimateEmptyLists(string fetch)
+    [InlineData("upstream ssh://git@ssh.github.com:443/team/repo.git (fetch)", "github.com/team/repo")]
+    [InlineData("upstream git@enterprise.example:team/repo.git (fetch)", null)]
+    [InlineData("upstream https://gitlab.com.example/team/repo.git (fetch)", null)]
+    public async Task SingleUsableFetchKeepsValidEmptyListsAndEnterpriseHandling(string fetch, string? expectedRepo)
     {
         var calls = new List<string>();
         var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, environment, _) =>
         {
-            calls.Add(executable);
+            calls.Add(executable == "git" ? args[0] : executable);
             if (executable == "git")
-                return Task.FromResult((0, "origin git@gitlab.com:team/repo.git (fetch)\n" + fetch, ""));
+                return args[0] == "remote"
+                    ? Task.FromResult((0, "origin git@gitlab.com:team/repo.git (fetch)\n" + fetch, ""))
+                    : Task.FromResult((1, "", ""));
             Assert.Equal("gh", executable);
             Assert.Equal(new[] { "pr", "list" }, args.Take(2));
             Assert.Equal("1", environment!["GH_PROMPT_DISABLED"]);
+            if (expectedRepo is null) Assert.DoesNotContain("--repo", args);
+            else Assert.Equal(new[] { "--repo", expectedRepo }, args.TakeLast(2));
             return Task.FromResult((0, "[]", ""));
         }));
 
         var (pullRequests, error) = await service.GetOpenPullRequestsAsync("fixture");
         Assert.Empty(pullRequests);
         Assert.Null(error);
-        Assert.Equal(new[] { "git", "gh" }, calls);
+        Assert.Equal(expectedRepo is null ? new[] { "remote", "gh" } : new[] { "remote", "config", "gh" }, calls);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("origin https://github.com/team/repo (push)")]
+    [InlineData("origin /home/example/repository with space (fetch)")]
+    public async Task MissingHostedFetchHasItsOwnStatusWithoutCallingGh(string remotes)
+    {
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, _, _) =>
+        {
+            Assert.Equal("git", executable);
+            Assert.Equal(new[] { "remote", "-v" }, args);
+            return Task.FromResult((0, remotes, ""));
+        }));
+
+        var (issues, error) = await service.GetOpenIssuesAsync("fixture");
+        Assert.Empty(issues);
+        Assert.Contains("未配置", error);
+    }
+
+    [Theory]
+    [InlineData("mirror", null)]
+    [InlineData("origin", "remote.origin.gh-resolved base\nremote.backup.gh-resolved base")]
+    public async Task AmbiguousFetchRepositoriesOrConflictingDefaultsNeverCallGh(string remote, string? config)
+    {
+        var calls = new List<string>();
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, _, _) =>
+        {
+            Assert.Equal("git", executable);
+            calls.Add(args[0]);
+            return args[0] == "remote"
+                ? Task.FromResult((0, $"{remote} https://github.com/team/one.git (fetch)\n" +
+                    "backup git@github.com:team/two.git (fetch)\nupstream git@github.com:team/three.git (push)", ""))
+                : Task.FromResult((config is null ? 1 : 0, config ?? "", ""));
+        }));
+
+        var (pullRequests, pullRequestError) = await service.GetOpenPullRequestsAsync("fixture");
+        var (issues, issueError) = await service.GetOpenIssuesAsync("fixture");
+        Assert.Empty(pullRequests);
+        Assert.Empty(issues);
+        Assert.Contains("无法唯一确认", pullRequestError);
+        Assert.Equal(pullRequestError, issueError);
+        Assert.Equal(new[] { "remote", "config", "remote", "config" }, calls);
+    }
+
+    [Theory]
+    [InlineData("", "github.com/team/original")]
+    [InlineData("remote.mirror.gh-resolved base", "github.com/team/fork")]
+    [InlineData("remote.mirror.gh-resolved other/selected", "github.com/other/selected")]
+    public async Task UniqueOriginOrExplicitDefaultPinsBothReadOnlyCommands(string config, string expectedRepository)
+    {
+        var calls = new List<string>();
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, _, _) =>
+        {
+            if (executable == "git")
+            {
+                calls.Add(args[0]);
+                if (args[0] == "remote")
+                    return Task.FromResult((0, "origin https://github.com/team/original.git (fetch)\n" +
+                        "mirror git@github.com:team/fork.git (fetch)", ""));
+                Assert.Equal(new[] { "config", "--get-regexp", @"^remote\..*\.gh-resolved$" }, args);
+                return Task.FromResult((config.Length == 0 ? 1 : 0, config, ""));
+            }
+
+            Assert.Equal("gh", executable);
+            calls.Add(args[0]);
+            Assert.Equal("list", args[1]);
+            Assert.Equal(new[] { "--repo", expectedRepository }, args.TakeLast(2));
+            return Task.FromResult((0, "[]", ""));
+        }));
+
+        Assert.Null((await service.GetOpenPullRequestsAsync("fixture")).Error);
+        Assert.Null((await service.GetOpenIssuesAsync("fixture")).Error);
+        Assert.Equal(new[] { "remote", "config", "pr", "remote", "config", "issue" }, calls);
+    }
+
+    [Theory]
+    [InlineData("enterprise.example", "", null)]
+    [InlineData("enterprise.example", "remote.origin.gh-resolved base", "enterprise.example/team/original")]
+    [InlineData("enterprise-alias", "remote.origin.gh-resolved base", null)]
+    public async Task DistinctEnterpriseRepositoriesRequireAnExplicitQualifiedDefault(
+        string host, string config, string? expectedRepository)
+    {
+        var calledGh = false;
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, _, _) =>
+        {
+            if (executable == "git")
+                return args[0] == "remote"
+                    ? Task.FromResult((0, $"origin git@{host}:team/original.git (fetch)\n" +
+                        $"mirror git@{host}:team/fork.git (fetch)", ""))
+                    : Task.FromResult((config.Length == 0 ? 1 : 0, config, ""));
+
+            calledGh = true;
+            Assert.Equal("gh", executable);
+            Assert.NotNull(expectedRepository);
+            Assert.Equal(new[] { "--repo", expectedRepository }, args.TakeLast(2));
+            return Task.FromResult((0, "[]", ""));
+        }));
+
+        var (issues, error) = await service.GetOpenIssuesAsync("fixture");
+        Assert.Empty(issues);
+        Assert.Equal(expectedRepository is not null, calledGh);
+        if (expectedRepository is null) Assert.Contains("无法唯一确认", error);
+        else Assert.Null(error);
+    }
+
+    [Fact]
+    public async Task EquivalentPublicFetchUrlsDoNotManufactureAmbiguity()
+    {
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, _, _) =>
+        {
+            if (executable == "git")
+                return args[0] == "remote"
+                    ? Task.FromResult((0, "mirror https://github.com/team/name.git (fetch)\n" +
+                        "copy ssh://git@ssh.github.com:443/TEAM/NAME.git (fetch)", ""))
+                    : Task.FromResult((1, "", ""));
+
+            Assert.Equal("gh", executable);
+            Assert.Equal(new[] { "--repo", "github.com/team/name" }, args.TakeLast(2));
+            return Task.FromResult((0, "[]", ""));
+        }));
+
+        Assert.Null((await service.GetOpenIssuesAsync("fixture")).Error);
     }
 }

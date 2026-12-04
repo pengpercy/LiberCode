@@ -15,3 +15,14 @@
 - 正常生命周期通常会记录 `desktop.exit.requested`、`desktop.cleanup.complete` 和 `desktop.returned`。最后记录只是已走到的阶段，不证明它导致退出。系统强杀、原生库崩溃或沙箱限制时，托管清理和异常记录可能无法运行，应将最后一条记录的时间和 macOS 系统报告对照。
 
 下次获取到主实例锁时，应用会在新日志记下上一次运行的证据：`normal-exit`（桌面主循环正常返回）、`failure-recorded`（已有异常或非零退出状态）、`closure-not-recorded`（有启动记录而未见关闭证据）或 `unclassified`（无法可靠判断）。缺少关闭证据不等同于崩溃；也可能只是日志未写完或进程被系统结束。
+
+## 按 PID 对照 Git 进程与系统退出记录
+
+桌面日志记录应用直接启动的本机 Git 子进程。例如：
+`git.child.worktree-list.started … value=12345` 与
+`git.child.worktree-list.exit-0 … value=12345` 中的 `value` 是同一子进程的 PID，
+`exit-0` 是退出码。启动失败没有子进程 PID；取消与其他失败会单独记录。
+操作只显示固定分类，不写入命令全文、目录、仓库 URL、环境变量、凭据或进程输出。
+SSH 远端、Git 自己派生的辅助进程以及其他程序启动的 Git 不属于此记录范围。
+系统日志中的 PID 和时间应一起核对；同一 PID 在不同时间可能被复用。
+本功能只增加证据，不改变 signal 处理、退出或 Git 行为。

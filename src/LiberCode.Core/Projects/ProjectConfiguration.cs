@@ -10,6 +10,10 @@ public sealed record ProjectAction(string Id, string Name, string Command, strin
     string? Shortcut = null, bool RunOnWorktreeCreate = false, bool RunOnSettle = false,
     bool StopOnSettle = false, bool Async = true, string? PreviewUrl = null, bool AutoOpenPreview = false)
 {
+    public bool HasSameImportIdentity(ProjectAction other) =>
+        string.Equals(Name?.Trim(), other.Name?.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Command?.Trim(), other.Command?.Trim(), StringComparison.Ordinal);
+
     // A repository file describes available commands, not approval to run one
     // automatically. The user can opt in from the existing local action editor.
     public ProjectAction AsManualImport(string id) => this with
@@ -173,13 +177,36 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
             {
                 IconPath = icon,
                 WorktreeSparsePatternsPath = sparse,
-                IgnoreRepositories = ignored
+                IgnoreRepositories = ignored,
+                Scripts = project.Scripts is null ? null : ImportCandidates(project.Scripts)
             });
         }
         catch (JsonException error)
         {
             return new(Error: error.Message);
         }
+    }
+
+    private static ProjectAction[] ImportCandidates(ProjectAction[] scripts)
+    {
+        var candidates = new List<ProjectAction>(scripts.Length);
+        foreach (var script in scripts)
+        {
+            // A duplicate label or command is ambiguous in the import UI.
+            // The first equivalent row wins, without affecting saved actions.
+            if (candidates.Any(candidate => candidate.HasSameImportIdentity(script))) continue;
+
+            // t3.json has no trusted script identifier. Derive a display-only
+            // ID independent of the supplied id; explicit import assigns a new
+            // local ID instead. Compare trimmed identities, but keep the actual
+            // command untouched for review and deliberate manual use.
+            var name = script.Name.Trim();
+            var key = name.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" +
+                name + script.Command.Trim();
+            var id = "project-file:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+            candidates.Add(script with { Id = id });
+        }
+        return candidates.ToArray();
     }
 
     private static ProjectFileResult InvalidPath(string field) =>

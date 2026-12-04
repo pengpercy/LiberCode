@@ -34,13 +34,15 @@ public sealed partial class SettingsViewModel
             var (command, _) = ModelPickerShortcuts.Defaults[i];
             if (read("keybindings:" + command) is { Length: > 0 } value) saved[command] = value;
         }
-        PickerShortcuts.Restore(saved);
+        var issues = PickerShortcuts.Restore(saved);
         for (var i = 0; i < PickerShortcutRows.Length; i++)
         {
             var (command, fallback) = ModelPickerShortcuts.Defaults[i];
             var row = FindDeviceRow("Keybindings", PickerShortcutRows[i]);
             if (saved.TryGetValue(command, out var savedValue)) row.Value = savedValue;
-            var last = row.Value;
+            issues.TryGetValue(command, out var restoredIssue);
+            if (restoredIssue is not null) ShowPickerShortcutIssue(row, command, restoredIssue.Reason, restoredIssue.ConflictingCommand);
+            var last = restoredIssue is null ? row.Value : fallback;
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName != nameof(SettingRowViewModel.Value)) return;
@@ -49,21 +51,7 @@ public sealed partial class SettingsViewModel
                 var proposed = value.Length == 0 ? fallback : value;
                 if (!PickerShortcuts.TrySet(command, proposed, out var error, out var conflictingCommand))
                 {
-                    if (conflictingCommand is not null && PickerShortcutLabels.TryGetValue(conflictingCommand, out var label))
-                    {
-                        var conflictingKey = PickerShortcuts.Display(conflictingCommand);
-                        var currentKey = PickerShortcuts.Display(command);
-                        if (currentKey.Length > 0)
-                            row.SetInformationalHelp("与“{0}”的 {1} 冲突，仍使用 {2}。", UiText.T(label), conflictingKey, currentKey);
-                        else
-                            row.SetInformationalHelp("与“{0}”的 {1} 冲突，此动作仍停用。", UiText.T(label), conflictingKey);
-                    }
-                    else
-                    {
-                        row.SetInformationalHelp(error == "reserved"
-                            ? "此快捷键已保留给应用或文本编辑。"
-                            : "快捷键格式无效；上次有效绑定仍然生效。");
-                    }
+                    ShowPickerShortcutIssue(row, command, error, conflictingCommand);
                     return;
                 }
                 try
@@ -80,6 +68,31 @@ public sealed partial class SettingsViewModel
                 }
             };
         }
+    }
+
+    private void ShowPickerShortcutIssue(SettingRowViewModel row, string command, string? reason, string? conflictingCommand)
+    {
+        var currentKey = PickerShortcuts.Display(command);
+        if (conflictingCommand is not null && PickerShortcutLabels.TryGetValue(conflictingCommand, out var label))
+        {
+            var conflictingKey = PickerShortcuts.Display(conflictingCommand);
+            if (currentKey.Length > 0)
+                row.SetInformationalHelp("与“{0}”的 {1} 冲突，仍使用 {2}。", UiText.T(label), conflictingKey, currentKey);
+            else
+                row.SetInformationalHelp("与“{0}”的 {1} 冲突，此动作仍停用。", UiText.T(label), conflictingKey);
+            return;
+        }
+        if (reason == "unsupported")
+        {
+            if (currentKey.Length > 0)
+                row.SetInformationalHelp("模型选择器不支持此按键，仍使用 {0}。", currentKey);
+            else
+                row.SetInformationalHelp("模型选择器不支持此按键，此动作仍停用。");
+            return;
+        }
+        row.SetInformationalHelp(reason == "reserved"
+            ? "此快捷键已保留给应用或文本编辑。"
+            : "快捷键格式无效；上次有效绑定仍然生效。");
     }
 
     internal string? ResolvePickerShortcut(KeyEventArgs args, bool pickerOpen, bool terminalFocus = false, bool composing = false)

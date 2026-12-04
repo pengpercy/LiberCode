@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using LiberCode.Core.Diagnostics;
 
 namespace LiberCode.Core.Projects;
 
@@ -200,22 +201,50 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         start.RedirectStandardInput = input is not null;
         start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
         if (input is not null) start.StandardInputEncoding = new UTF8Encoding(false);
-        using var process = Process.Start(start) ?? throw new IOException($"Could not launch {start.FileName}.");
-        using var stop = token.Register(() =>
+        var operation = GitChildDiagnostics.Track(start);
+        using var process = Start();
+        var pid = operation is null ? (int?)null : process.Id;
+        GitChildDiagnostics.Publish(operation, GitChildStage.Started, pid);
+        try
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-        });
-        var output = process.StandardOutput.ReadToEndAsync(token);
-        var errors = process.StandardError.ReadToEndAsync(token);
-        if (input is not null)
-        {
-            await process.StandardInput.WriteAsync(input.AsMemory(), token);
-            process.StandardInput.Close();
+            using var stop = token.Register(() =>
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
+            });
+            var output = process.StandardOutput.ReadToEndAsync(token);
+            var errors = process.StandardError.ReadToEndAsync(token);
+            if (input is not null)
+            {
+                await process.StandardInput.WriteAsync(input.AsMemory(), token);
+                process.StandardInput.Close();
+            }
+            await process.WaitForExitAsync(token);
+            var result = (process.ExitCode, await output, await errors);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Exited, pid, result.ExitCode);
+            return result;
         }
-        await process.WaitForExitAsync(token);
-        return (process.ExitCode, await output, await errors);
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            GitChildDiagnostics.Publish(operation, GitChildStage.Cancelled, pid);
+            throw;
+        }
+        catch
+        {
+            GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid);
+            throw;
+        }
+
+        Process Start()
+        {
+            try { return Process.Start(start) ?? throw new IOException($"Could not launch {start.FileName}."); }
+            catch
+            {
+                GitChildDiagnostics.Publish(operation, GitChildStage.StartFailed);
+                throw;
+            }
+        }
     }
 
     private static Task<(int ExitCode, string StdOut, string StdErr)> RunLocalAsync(

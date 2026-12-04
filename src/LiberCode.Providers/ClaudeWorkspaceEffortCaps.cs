@@ -16,6 +16,7 @@ public sealed partial class ProviderSetup
     public static async Task<ModelDescriptor> ReadClaudeWorkspaceEffortAsync(ProviderInstanceInfo provider,
         ModelDescriptor model, ProjectMachine machine, string projectDirectory, string workingDirectory, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var baseline = Array.IndexOf(ClaudeEffortRanks, model.ClaudeMachineEffortCap);
         if (provider.Driver != ProviderDriverKind.Claude || model.EffortLevels.Count == 0 || baseline < 0 ||
             FindClaudeCatalogEntry(model.Id) is not { } known ||
@@ -49,6 +50,9 @@ public sealed partial class ProviderSetup
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             System.ComponentModel.Win32Exception or ArgumentException or InvalidOperationException or JsonException)
         {
+            // A late transport failure after the user changed scope is
+            // cancellation, not a successful projection of an absent setting.
+            cancellationToken.ThrowIfCancellationRequested();
             // Never print settings or path details; normal launch handles diagnostics.
             return model;
         }
@@ -71,6 +75,7 @@ public sealed partial class ProviderSetup
         var path = machine.Resolve(fileName, folder);
         if (!machine.Contains(root, path)) return default;
         await machine.EnsureWorkspacePathAsync(root, path, ct);
+        ct.ThrowIfCancellationRequested();
         string? contents;
         if (!machine.IsRemote && OperatingSystem.IsWindows())
         {
@@ -81,6 +86,7 @@ public sealed partial class ProviderSetup
             if (stream.Length > ClaudeSettingsMaxBytes) return default;
             var data = new byte[ClaudeSettingsMaxBytes + 1];
             var count = await stream.ReadAtLeastAsync(data, data.Length, false, ct);
+            ct.ThrowIfCancellationRequested();
             contents = count > ClaudeSettingsMaxBytes ? null : Encoding.UTF8.GetString(data, 0, count);
         }
         else
@@ -92,6 +98,7 @@ public sealed partial class ProviderSetup
                 printf 'f\000'
                 exec /usr/bin/head -c "$4" "$3"
                 """, "libercode", root, folder, path, (ClaudeSettingsMaxBytes + 1).ToString(CultureInfo.InvariantCulture)], ct);
+            ct.ThrowIfCancellationRequested();
             if (result.ExitCode != 0) throw new IOException("Claude project settings could not be read.");
             contents = result.StdOut.StartsWith("f\0", StringComparison.Ordinal) &&
                 Encoding.UTF8.GetByteCount(result.StdOut.AsSpan(2)) <= ClaudeSettingsMaxBytes ? result.StdOut[2..] : null;
@@ -147,6 +154,7 @@ public sealed partial class ProviderSetup
             !machine.SamePath(registered.CommonDirectory, work.CommonDirectory))
             return null;
         var home = await machine.HomeAsync(ct);
+        ct.ThrowIfCancellationRequested();
         if (machine.SamePath(home, mainRoot)) return null;
         return mainRoot;
     }
@@ -167,6 +175,7 @@ public sealed partial class ProviderSetup
     {
         var result = await machine.RunAsync(directory, "git", ["--no-optional-locks", "rev-parse", "--path-format=absolute",
             "--show-toplevel", "--git-common-dir"], ct);
+        ct.ThrowIfCancellationRequested();
         var paths = result.StdOut.TrimEnd('\n', '\r').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
         return result.ExitCode == 0 && paths.Length == 2 && paths.All(machine.IsAbsolute)
             ? (machine.Resolve(paths[0], directory), machine.Resolve(paths[1], directory)) : null;

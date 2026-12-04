@@ -98,6 +98,60 @@ public sealed class UpdateServiceTests
         finally { directory.Delete(recursive: true); }
     }
 
+    public enum DownloadBoundary { EndOfStream, StreamDisposal, ResponseDisposal }
+
+    [Theory]
+    [InlineData(DownloadBoundary.EndOfStream, false)]
+    [InlineData(DownloadBoundary.EndOfStream, true)]
+    [InlineData(DownloadBoundary.StreamDisposal, false)]
+    [InlineData(DownloadBoundary.StreamDisposal, true)]
+    [InlineData(DownloadBoundary.ResponseDisposal, false)]
+    [InlineData(DownloadBoundary.ResponseDisposal, true)]
+    public async Task CancellationAtTheFinalDownloadBoundaryNeverPublishesTheInstaller(DownloadBoundary boundary, bool previousExists)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-boundary-");
+        try
+        {
+            const string filename = "LiberCode-test.zip";
+            byte[] previous = [4, 3, 2, 1];
+            byte[] payload = [12, 23, 34, 45, 56];
+            var target = Path.Combine(directory.FullName, filename);
+            if (previousExists) await File.WriteAllBytesAsync(target, previous);
+            using var cancellation = new CancellationTokenSource();
+            int boundaryCalls = 0;
+            int pendingFilesAtBoundary = -1;
+            byte[]? targetAtBoundary = null;
+            using var updater = new UpdateService(new BoundaryHandler(payload, boundary, () =>
+            {
+                if (++boundaryCalls != 1) return;
+                pendingFilesAtBoundary = directory.EnumerateFiles("*.partial").Count();
+                if (File.Exists(target)) targetAtBoundary = File.ReadAllBytes(target);
+                cancellation.Cancel();
+            }));
+            var asset = new GitHubReleaseAssetDto(filename, "https://fixture.invalid/update", payload.Length);
+            var progress = new List<double>();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updater.DownloadAssetAsync(asset, directory.FullName,
+                new InlineProgress(progress.Add), cancellation.Token));
+
+            Assert.True(boundaryCalls > 0);
+            Assert.Equal(1, pendingFilesAtBoundary);
+            if (previousExists)
+            {
+                Assert.Equal(previous, targetAtBoundary);
+                Assert.Equal(previous, await File.ReadAllBytesAsync(target));
+            }
+            else
+            {
+                Assert.Null(targetAtBoundary);
+                Assert.False(File.Exists(target));
+            }
+            Assert.Empty(directory.EnumerateFiles("*.partial"));
+            Assert.Equal(99d, Assert.Single(progress));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task CompletedAssetReplacesPreviousCopyBeforeReportingFinished()
     {
@@ -192,6 +246,51 @@ public sealed class UpdateServiceTests
             var content = new ByteArrayContent(payload);
             if (headerLength is not null) content.Headers.ContentLength = headerLength;
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    private sealed class BoundaryHandler(byte[] payload, DownloadBoundary boundary, Action stop) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var content = new BoundaryContent(new BoundaryStream(payload, boundary, stop), boundary, stop);
+            content.Headers.ContentLength = payload.Length;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    private sealed class BoundaryContent(Stream stream, DownloadBoundary boundary, Action stop) : StreamContent(stream)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && boundary == DownloadBoundary.ResponseDisposal) stop();
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class BoundaryStream(byte[] payload, DownloadBoundary boundary, Action stop) : MemoryStream(payload, writable: false)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => AtEof(base.Read(buffer, offset, count));
+        public override int Read(Span<byte> buffer) => AtEof(base.Read(buffer));
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(Read(buffer.Span));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && boundary == DownloadBoundary.StreamDisposal) stop();
+            base.Dispose(disposing);
+        }
+
+        private int AtEof(int read)
+        {
+            if (read == 0 && boundary == DownloadBoundary.EndOfStream) stop();
+            return read;
         }
     }
 

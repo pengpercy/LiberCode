@@ -1,6 +1,7 @@
 using System.Globalization;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -9,7 +10,7 @@ namespace LiberCode.Core.Tests;
 public sealed class SqliteThreadSearchTests
 {
     [Fact]
-    public void TopMatchesPreserveLegacyOrderingAndShortCircuitBeforeLoadingTranscripts()
+    public void TopMatchesDeduplicateBeforeCapAndKeepActivityAndFtsTieOrderingAcrossReopen()
     {
         var root = Directory.CreateTempSubdirectory("libercode-fts-equivalence-");
         try
@@ -29,8 +30,8 @@ public sealed class SqliteThreadSearchTests
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
             connection.Open();
             using var fixture = connection.CreateCommand();
-            // Both duplicate FTS occurrences and tied times straddling the cap must
-            // preserve the prior result order and count. Orphan hits must not take slots.
+            // Duplicate index matches and orphan rows must not take slots.
+            // Timestamps tie on both sides of the result cap.
             fixture.CommandText = """
                 UPDATE threads SET updated_at = CASE WHEN thread_id = 'thread-58'
                     THEN '2026-08-24T10:05:00.0000000+00:00' ELSE '2026-08-24T10:00:00.0000000+00:00' END;
@@ -41,7 +42,7 @@ public sealed class SqliteThreadSearchTests
 
             foreach (var query in new[] { "commonbaseline", "  uniqu  ", "release not", "release \"not", "NOT commonbaseline", "no-match" })
             {
-                var expected = ReadLegacyIds(connection, query);
+                var expected = ReadUniqueLegacyOrder(connection, query);
                 var actual = store.SearchThreads(query);
                 Assert.Equal(expected, actual.Select(thread => thread.ThreadId));
             }
@@ -49,7 +50,14 @@ public sealed class SqliteThreadSearchTests
             var broad = store.SearchThreads("commonbaseline");
             Assert.Equal(50, broad.Count);
             Assert.Equal("thread-58", broad[0].ThreadId);
-            Assert.Equal(2, broad.Count(thread => thread.ThreadId == "thread-00"));
+            Assert.Single(broad, thread => thread.ThreadId == "thread-00");
+            Assert.Equal(50, broad.Select(thread => thread.ThreadId).Distinct(StringComparer.Ordinal).Count());
+            Assert.Equal("thread-48", broad[^1].ThreadId);
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var ordered = broad.Select(thread => thread.ThreadId).ToArray();
+            Assert.Equal(ordered, reopened.SearchThreads("commonbaseline").Select(thread => thread.ThreadId));
+            Assert.Equal(ordered, reopened.SearchThreads("commonbaseline").Select(thread => thread.ThreadId));
             Assert.Equal("A saved transcript payload", Assert.Single(broad[0].Turns).AssistantMarkdown);
             Assert.Equal(DateTimeOffset.Parse("2026-08-24T10:05:00Z", CultureInfo.InvariantCulture), broad[0].LastActivityAt);
             Assert.Equal(store.ListThreads().Select(thread => thread.ThreadId),
@@ -58,7 +66,56 @@ public sealed class SqliteThreadSearchTests
         finally { root.Delete(recursive: true); }
     }
 
-    private static IReadOnlyList<string> ReadLegacyIds(SqliteConnection connection, string query)
+    [Theory]
+    [InlineData("“cafe menu”")]
+    [InlineData("\"café menu\"")]
+    [InlineData("\"cafe\u0301 menu\"")]
+    public void QuotedSearchAndHighlightsUseWholeSourcePhrasesInPersistedThreads(string input)
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-unicode-search-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "workspace.db"));
+            var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "fixture", "");
+            const string phrase = "cafe\u0301 menu";
+            var exact = store.CreateThread("project", "Fixture", $"CAFÉ menus | {phrase} | café after menu", model);
+            var other = store.CreateThread("project", "Fixture", "Cafe menus", model);
+            var match = store.AppendTurn(exact.ThreadId, "Unrelated prompt", $"Open {phrase} now.", model);
+            store.AppendTurn(other.ThreadId, "Try cafe\u0301 menus", "The cafe is after the menu.", model);
+            store.AppendTurn(other.ThreadId, "Nothing else", "That menu belongs to the cafe.", model);
+            var query = new ThreadSearchQuery(input);
+            var records = store.ListThreads();
+            var rows = records.Select(thread => new ThreadSearchEntry(thread, thread.Title, "Fixture", null, null)).ToArray();
+
+            var ranked = Assert.Single(query.RankMetadata(rows));
+            Assert.Equal(exact.ThreadId, ranked.Entry.Thread.ThreadId);
+            var shown = ranked.Text;
+            var span = Assert.Single(query.HighlightSpans(shown));
+            Assert.Equal(phrase, shown.Substring(span.Start, span.Length));
+            Assert.Equal(shown.IndexOf(phrase, StringComparison.Ordinal), span.Start);
+
+            var result = Assert.Single(records.SelectMany(thread => query.FindMessages(thread)));
+            Assert.Equal(match.TurnId, result.TurnId);
+            Assert.False(result.IsUser);
+            var snippetSpan = Assert.Single(query.HighlightSpans(result.Snippet));
+            Assert.Equal(phrase, result.Snippet.Substring(snippetSpan.Start, snippetSpan.Length));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void HighlightPreservesDecomposedAccentAndDoesNotTreatItAsAWordBoundary()
+    {
+        const string source = "cafe\u0301teria then cafe\u0301";
+        var exact = Assert.Single(new ThreadSearchQuery("\"café\"").HighlightSpans(source));
+        Assert.Equal(16, exact.Start);
+        Assert.Equal("cafe\u0301", source.Substring(exact.Start, exact.Length));
+
+        var loose = new ThreadSearchQuery("cafe").HighlightSpans(source);
+        Assert.Equal(new[] { new SearchSpan(0, 5), new SearchSpan(16, 5) }, loose);
+    }
+
+    private static IReadOnlyList<string> ReadUniqueLegacyOrder(SqliteConnection connection, string query)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -66,8 +123,7 @@ public sealed class SqliteThreadSearchTests
             FROM threads_fts f
             JOIN threads t ON t.thread_id = f.thread_id
             WHERE threads_fts MATCH $q
-            ORDER BY t.updated_at DESC
-            LIMIT 50;
+            ORDER BY t.updated_at DESC, f.rowid;
             """;
         var token = query.Replace("\"", "\"\"").Trim();
         command.Parameters.AddWithValue("$q", $"\"{token}\"*");
@@ -78,6 +134,6 @@ public sealed class SqliteThreadSearchTests
             using var payload = System.Text.Json.JsonDocument.Parse(reader.GetString(0));
             ids.Add(payload.RootElement.GetProperty("threadId").GetString()!);
         }
-        return ids;
+        return ids.Distinct(StringComparer.Ordinal).Take(50).ToArray();
     }
 }

@@ -565,8 +565,7 @@ public sealed partial class MainWindowViewModel
         ?? provider?.Models.FirstOrDefault(model => model.Aliases?.Contains(id, StringComparer.Ordinal) == true);
 
     private bool IsFavorite(ProviderInstanceInfo provider, ModelDescriptor model) =>
-        _favorites.Contains(new(provider.InstanceId, model.Id)) || model.Aliases?.Any(alias =>
-            _favorites.Contains(new(provider.InstanceId, alias)) && ReferenceEquals(FindPickerModel(provider, alias), model)) == true;
+        ModelFavoriteCatalog.IsFavorite(_favorites, provider, model);
 
     private bool HasUsablePickerModels(ProviderInstanceInfo provider) => provider.Models.Count > 0 &&
         (IsStaticPreview || provider.IsAvailable && (provider.IsAuthenticated || Settings.PickerCatalogHasUnverifiedLogin(provider.InstanceId)));
@@ -620,14 +619,10 @@ public sealed partial class MainWindowViewModel
     private void ToggleFavorite(PickerModel item)
     {
         if (!item.IsSelectable) return;
-        var key = new ModelFavorite(item.Provider.InstanceId, item.Model.Id);
-        if (IsFavorite(item.Provider, item.Model))
-        {
-            _favorites.Remove(key);
-            foreach (var alias in item.Model.Aliases ?? [])
-                if (ReferenceEquals(FindPickerModel(item.Provider, alias), item.Model)) _favorites.Remove(new(item.Provider.InstanceId, alias));
-        }
-        else _favorites.Add(key);
+        var current = ProvidersForProject(CurrentProject).FirstOrDefault(provider =>
+            provider.InstanceId == item.Provider.InstanceId && provider.Driver == item.Provider.Driver);
+        if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) ||
+            !ModelFavoriteCatalog.TryToggle(_favorites, current, item.Model.Id)) return;
         try { PersistentEngine?.WriteModelFavorites(_favorites); }
         catch (DbException exception)
         {
@@ -816,8 +811,8 @@ public sealed partial class MainWindowViewModel
 
     private string? ValidateAttachments(IReadOnlyList<ComposerAttachment> files, ModelSelection selection, bool prepared = false)
     {
-        if (!prepared && files.Any(file => !file.SnapshotIsAvailable))
-            return UiText.T("附件缺失或已损坏，请移除后重新添加；没有发送。");
+        if (!prepared && InspectAttachmentFeedback(files, forSend: true) is { } snapshotFeedback)
+            return snapshotFeedback;
         if (files.Count == 0 || IsStaticPreview) return null;
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
@@ -1067,10 +1062,10 @@ public sealed partial class MainWindowViewModel
             try
             {
                 foreach (var file in prompt.Submission.Attachments)
-                    if (!await file.VerifySnapshotAsync(_hostLifetime.Token))
+                    if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } snapshotFeedback)
                     {
                         if (ActiveThread?.ThreadId == thread.ThreadId)
-                            AttachmentFeedback = UiText.T("排队附件缺失或已损坏，请打开消息检查；没有发送。");
+                            AttachmentFeedback = snapshotFeedback;
                         return;
                     }
             }

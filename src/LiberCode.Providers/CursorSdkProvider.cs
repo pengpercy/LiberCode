@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LiberCode.Contracts;
@@ -23,6 +24,8 @@ internal partial class CursorSdkJson : JsonSerializerContext;
 public sealed partial class ProviderSetup
 {
     public const string CursorSdkVersion = "1.5.2";
+    internal const int CursorSdkMaxManifestBytes = 256 * 1024;
+    private static readonly byte[] CursorSdkReadyBytes = Encoding.UTF8.GetBytes(CursorSdkVersion);
     private static readonly HttpClient CursorHttp = new(new HttpClientHandler { AllowAutoRedirect = false });
     private static readonly SemaphoreSlim CursorSdkInstallGate = new(1);
     private string CursorSdkRoot => Path.Combine(dataDirectory, "cursor-sdk", CursorSdkVersion);
@@ -30,7 +33,43 @@ public sealed partial class ProviderSetup
     private string CursorSdkScript => Path.Combine(CursorSdkRoot, "cursor-sdk.mjs");
     private string CursorSdkReceipt => Path.Combine(CursorSdkRoot, "ready");
     private string CursorSdkPackage => Path.Combine(CursorSdkRoot, "node_modules", "@cursor", "sdk", "package.json");
-    public bool HasCursorSdk => FindCommand("node") is not null && File.Exists(CursorSdkReceipt) && File.Exists(CursorSdkScript) && File.Exists(CursorSdkPackage);
+    public bool HasCursorSdk => HasPinnedCursorSdkFiles() && FindCommand("node") is not null;
+
+    internal bool HasPinnedCursorSdkFiles()
+    {
+        try
+        {
+            return File.Exists(CursorSdkScript) &&
+                ReadBoundedCursorSdkMetadata(CursorSdkReceipt, CursorSdkReadyBytes.Length) is { } receipt &&
+                receipt.AsSpan().SequenceEqual(CursorSdkReadyBytes) &&
+                HasPinnedCursorSdkManifest();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // A damaged or missing cache is an uninstalled SDK, not a probe failure.
+            return false;
+        }
+    }
+
+    private bool HasPinnedCursorSdkManifest()
+    {
+        if (ReadBoundedCursorSdkMetadata(CursorSdkPackage, CursorSdkMaxManifestBytes) is not { } metadata) return false;
+        using var manifest = JsonDocument.Parse(metadata);
+        return Text(manifest.RootElement, "name") == "@cursor/sdk" &&
+            Text(manifest.RootElement, "version") == CursorSdkVersion;
+    }
+
+    private static byte[]? ReadBoundedCursorSdkMetadata(string path, int maximumBytes)
+    {
+        using var file = File.OpenRead(path);
+        var length = file.Length;
+        if (length <= 0 || length > maximumBytes) return null;
+        var bytes = new byte[(int)length];
+        if (file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length) return null;
+        // Read from the same handle and reject trailing bytes added after the
+        // length check; the metadata parser never sees an unbounded stream.
+        return file.ReadByte() < 0 ? bytes : null;
+    }
 
     public async Task InstallCursorSdkAsync(CancellationToken cancellationToken)
     {
@@ -47,16 +86,25 @@ public sealed partial class ProviderSetup
             if (!Version.TryParse(version.Output.Trim().TrimStart('v'), out var parsed) || parsed < new Version(22, 13))
                 throw new InvalidOperationException("Node.js 22.13 or newer is required.");
             Directory.CreateDirectory(CursorSdkRoot);
+            // A stale marker must not make a partially repaired package launchable.
+            File.Delete(CursorSdkReceipt);
             var npm = FindNpm(environment);
             var installed = await RunAsync(npm, ["install", "--prefix", CursorSdkRoot, "--no-audit", "--no-fund", "--no-save", "--", $"@cursor/sdk@{CursorSdkVersion}"], ct);
             if (installed.ExitCode != 0 || !File.Exists(CursorSdkPackage)) throw new InvalidOperationException("Could not install the Cursor SDK.");
-            using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(CursorSdkPackage, ct));
-            if (Text(manifest.RootElement, "version") != CursorSdkVersion) throw new InvalidDataException("Unexpected Cursor SDK version.");
+            ct.ThrowIfCancellationRequested();
+            if (!HasPinnedCursorSdkManifest()) throw new InvalidDataException("Unexpected Cursor SDK package identity.");
             RefreshCursorSdkBridge();
             var checkedModule = await RunAsync(new(node, [], environment), [CursorSdkScript, "check"], ct);
             if (checkedModule.ExitCode != 0 || Text(Json(checkedModule.Output.Trim()), "type") != "ready")
                 throw new InvalidOperationException("Node.js could not load the Cursor SDK.");
-            await File.WriteAllTextAsync(CursorSdkReceipt, CursorSdkVersion, ct);
+            var staging = CursorSdkReceipt + $".{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await File.WriteAllTextAsync(staging, CursorSdkVersion, ct);
+                ct.ThrowIfCancellationRequested();
+                File.Move(staging, CursorSdkReceipt, overwrite: true);
+            }
+            finally { File.Delete(staging); }
         }
         finally { CursorSdkInstallGate.Release(); }
     }

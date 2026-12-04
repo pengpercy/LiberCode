@@ -12,6 +12,8 @@ internal static class AppDiagnostics
     {
         try { _log = new(LocalDiagnosticLog.DefaultDirectory()); }
         catch (Exception) { return; }
+        GitChildDiagnostics.Observed -= RecordGitChild;
+        GitChildDiagnostics.Observed += RecordGitChild;
         Event("process.start");
         if (typeof(App).Assembly.GetName().Version is { } version)
             Event("app.version-" + version);
@@ -20,6 +22,19 @@ internal static class AppDiagnostics
             Event("process.unhandled", args.ExceptionObject as Exception, args.IsTerminating ? 1 : 0);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Event("process.exit", value: Environment.ExitCode);
         TaskScheduler.UnobservedTaskException += (_, args) => Event("task.unobserved", args.Exception);
+    }
+
+    private static void RecordGitChild(GitChildObservation observation)
+    {
+        var suffix = observation.Stage switch
+        {
+            GitChildStage.Started => "started",
+            GitChildStage.StartFailed => "start-failed",
+            GitChildStage.Cancelled => "cancelled",
+            GitChildStage.Failed => "failed",
+            _ => "exit-" + observation.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        Event($"git.child.{observation.Operation}.{suffix}", value: observation.Pid);
     }
 
     public static void RecordPreviousDesktopRun()

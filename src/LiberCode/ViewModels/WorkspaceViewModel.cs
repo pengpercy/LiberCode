@@ -216,8 +216,14 @@ public sealed partial class MainWindowViewModel
         ReplaceSidebarThread(thread with { Title = title.Trim() });
     }
 
-    public void SetPinned(ThreadRecord thread, bool pinned) =>
-        ReplaceSidebarThread(thread with { IsPinned = pinned, IsSettled = pinned ? false : thread.IsSettled });
+    public void SetPinned(ThreadRecord thread, bool pinned)
+    {
+        // The menu may hold an older row. A repeated pin must neither rewrite
+        // the saved position nor restore the old title, transcript, or state.
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null || current.IsPinned == pinned) return;
+        ReplaceSidebarThread(current with { IsPinned = pinned, IsSettled = pinned ? false : current.IsSettled });
+    }
 
     public void SetSettled(ThreadRecord thread, bool settled)
     {
@@ -660,7 +666,9 @@ public sealed partial class MainWindowViewModel
         var existing = _threadUiStates.GetValueOrDefault(thread.ThreadId);
         return new ThreadUiState(thread.IsPinned, thread.IsSettled,
             _archivedThreads.Contains(thread.ThreadId),
-            _snoozes.TryGetValue(thread.ThreadId, out var until) ? until : null,
+            // The dispatcher may not have pruned an elapsed deadline yet.
+            // Capture the same effective awake state that the UI presents.
+            _snoozes.TryGetValue(thread.ThreadId, out var until) && until > DateTimeOffset.UtcNow ? until : null,
             AutoSettleEnabled(thread), existing?.SortIndex, existing?.Branch, existing?.WorktreePath)
         {
             SettledAt = thread.IsSettled || _archivedThreads.Contains(thread.ThreadId)
@@ -856,9 +864,13 @@ public sealed partial class MainWindowViewModel
         }
         if (Projects.Count == 0 && !IsStaticPreview)
             Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
+        var startupThreads = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+            Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
+        var startupScope = SidebarProjectScope.Resolve(_preferredProjectFilter, IsProjectFilterAvailable);
         ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _previewThreadId)
-            ?? Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
-                Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
+            ?? (startupScope is null ? null : startupThreads.FirstOrDefault(thread =>
+                thread.ProjectId == startupScope && _delegations.FindByChild(thread.ThreadId) is null))
+            ?? startupThreads.FirstOrDefault();
         Settings.SelectedProject = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
         Settings.LanguageChanged += RefreshLanguage;
         UpdateThreadRows();
