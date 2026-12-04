@@ -173,6 +173,9 @@ public sealed partial class ProviderSetup
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
+        if (configuration is { } configured &&
+            (configured.RemoteHost.Length != 0 || ValidateProxySettings(configured.Proxy) is not null))
+            throw new InvalidOperationException("Cursor SDK requires a valid local configuration.");
         var launch = CursorSdkLaunch("login", configuration) ?? throw new InvalidOperationException("Cursor SDK is not installed.");
         await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct);
         using var rpc = new RpcProcess(launch, [], ct);
@@ -192,7 +195,7 @@ public sealed partial class ProviderSetup
                     var key = Text(frame, "key");
                     var expiresAt = Field(frame, "expiresAt");
                     if (key.Length == 0 || expiresAt.ValueKind != JsonValueKind.Number || !expiresAt.TryGetInt64(out var expiry)) return false;
-                    var (state, _) = await ReadCursorSdkStatusAsync(key, ct);
+                    var (state, _) = await ReadCursorSdkStatusAsync(key, configuration, ct);
                     if (state != ProviderHealth.Ready) return false;
                     ct.ThrowIfCancellationRequested();
                     CursorSdkCredentials.Write(CursorSdkSecretId(instanceId), JsonSerializer.Serialize(new CursorSdkCredential(key, expiry), CursorSdkJson.Default.CursorSdkCredential));
@@ -259,8 +262,14 @@ public sealed partial class ProviderSetup
 
     private static readonly TimeSpan CursorSdkStatusRequestTimeout = TimeSpan.FromSeconds(15);
 
-    private static Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(string key, CancellationToken ct) =>
-        ReadCursorSdkStatusAsync(CursorHttp, key, CursorSdkStatusRequestTimeout, ct);
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
+        string key, ProviderConfiguration? configuration, CancellationToken ct)
+    {
+        using var handler = CreateCursorSdkScopedHttpHandler(configuration,
+            Environment.GetEnvironmentVariable("no_proxy") ?? Environment.GetEnvironmentVariable("NO_PROXY"));
+        using var scopedClient = handler is null ? null : new HttpClient(handler, disposeHandler: false);
+        return await ReadCursorSdkStatusAsync(scopedClient ?? CursorHttp, key, CursorSdkStatusRequestTimeout, ct);
+    }
 
     internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
         HttpClient client, string key, TimeSpan requestTimeout, CancellationToken ct)
@@ -306,7 +315,7 @@ public sealed partial class ProviderSetup
             deadline.CancelAfter(requestTimeout);
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.cursor.com" + path);
+                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(CursorSdkApi, path));
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
                 return await read(response, deadline.Token);

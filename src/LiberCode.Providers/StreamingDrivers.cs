@@ -174,13 +174,14 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             yield break;
         }
 
-        using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
+        using var input = new ClaudeTurnInput(proc, cancellationToken);
+        using var stop = cancellationToken.Register(input.RequestCancellation);
         var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
         await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, ObserveCancellation);
         try
         {
             var requestedFast = request.Selection.ServiceTier == "fast";
-            var startup = await InitializeClaudeTurnAsync(proc.StandardInput, output, request.Selection, cancellationToken);
+            var startup = await InitializeClaudeTurnAsync(input, output, request.Selection, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (startup.Error is not null)
                 ProviderProcess.Stop(proc);
@@ -194,14 +195,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             }
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。");
-            await ProviderWire.SendAsync(proc.StandardInput,
-                await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken), cancellationToken);
+            await input.SendAsync(await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken),
+                cancellationToken, beginsTurn: true);
             var streamedText = false;
             while (await output.ReadAsync(cancellationToken) is { } line)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 var frame = ProviderWire.Parse(line);
-                if (!fastNoticeShown && requestedFast && frame.Text("type") == "result" && ProviderSetup.HasClaudeBlockedFastMode(frame))
+                var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
+                var completed = !isChildFrame && frame.Text("type") == "result";
+                if (completed) input.MarkCompleted();
+                if (!fastNoticeShown && requestedFast && completed && ProviderSetup.HasClaudeBlockedFastMode(frame))
                 {
                     fastNoticeShown = true;
                     yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告快速模式当前不可用，此轮可能以标准速度运行。");
@@ -210,24 +215,25 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 {
                     var body = frame.Field("request");
                     var tool = body.Text("tool_name");
-                    var input = body.Field("input");
-                    if (body.Text("subtype") != "can_use_tool" || string.IsNullOrWhiteSpace(tool) || input.ValueKind != JsonValueKind.Object)
+                    var toolInput = body.Field("input");
+                    if (body.Text("subtype") != "can_use_tool" || string.IsNullOrWhiteSpace(tool) || toolInput.ValueKind != JsonValueKind.Object)
                     {
-                        await ProviderWire.SendAsync(proc.StandardInput, ControlReply(id, "error", "\"error\":\"Unsupported control request\""), cancellationToken);
+                        await input.SendAsync(ControlReply(id, "error", "\"error\":\"Unsupported control request\""), cancellationToken);
                         continue;
                     }
-                    var approval = output.Approvals.Begin(id, tool, DescribeAction(body, input));
+                    var approval = output.Approvals.Begin(id, tool, DescribeAction(body, toolInput));
                     if (approval is null) continue;
                     if (request.InteractionMode == InteractionMode.Plan) approval.Cancel();
                     else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                     var decision = await approval.WaitAsync();
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (output.Approvals.CanReply(id))
-                        await ProviderWire.SendAsync(proc.StandardInput, BuildApprovalReply(id, input, decision), output.Disconnected);
+                        await input.SendAsync(BuildApprovalReply(id, toolInput, decision), output.Disconnected);
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
                 foreach (var orchestration in ProviderOrchestrationEvents.ParseClaude(line)) yield return orchestration;
-                if (ProviderOrchestrationEvents.IsClaudeChildFrame(line)) continue;
+                if (isChildFrame) continue;
                 var evt = ParseClaudeNdjsonLine(line, streamedText, out var partialText);
                 streamedText |= partialText;
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
@@ -238,9 +244,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 }
                 if (evt is not null)
                     yield return evt;
-                if (frame.Text("type") == "result")
+                if (completed)
                 {
-                    proc.StandardInput.Close();
+                    await input.CloseAsync(cancellationToken);
                     using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     drain.CancelAfter(TimeSpan.FromSeconds(2));
                     try { await proc.WaitForExitAsync(drain.Token); }
@@ -255,12 +261,14 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         }
         finally
         {
-            ProviderProcess.Stop(proc);
+            // Unregister before disposing the writer gate; cancellation may race cleanup.
+            await stop.DisposeAsync();
+            await input.FinishAsync();
         }
     }
 
     private async Task<(bool FastBlocked, string? Error)> InitializeClaudeTurnAsync(
-        StreamWriter input, ProviderLineReader output, ModelSelection selection, CancellationToken ct)
+        ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(_startupTimeout);
@@ -270,7 +278,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         try
         {
             const string init = "libercode-initialize";
-            await ProviderWire.SendAsync(input, "{\"type\":\"control_request\",\"request_id\":\"" + init +
+            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":\"" + init +
                 "\",\"request\":{\"subtype\":\"initialize\"}}", token);
             var initialized = await ReadClaudeStartupResponseAsync(output, init, token);
             if (initialized.ValueKind == JsonValueKind.Undefined)
@@ -284,7 +292,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
             {
                 stage = "应用模型选项";
                 const string requestId = "libercode-model-settings";
-                await ProviderWire.SendAsync(input,
+                await input.SendAsync(
                     "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
                     "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", token);
                 var applied = await ReadClaudeStartupResponseAsync(output, requestId, token);

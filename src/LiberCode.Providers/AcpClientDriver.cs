@@ -8,6 +8,8 @@ using ActivityKind = LiberCode.Contracts.ActivityKind;
 
 namespace LiberCode.Providers;
 
+internal enum AcpInitializeContract { Malformed, LegacyV1, V1, UnsupportedVersion }
+
 /// <summary>
 /// Standard Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio driver.
 /// Supports Antigravity (agy) and any custom ACP-compliant agent in the ACP Registry.
@@ -144,12 +146,26 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
                 }
                 await SendAsync(writer, BuildSessionNewRequest(2, request.WorkingDirectory, request.Orchestrator), setup.Token);
                 var session = await ReadResponseAsync(output, writer, 2, setup.Token);
-                var sessionId = session.Text("sessionId") ?? throw new InvalidOperationException("ACP 未返回会话 ID。");
-                var model = BuildModelRequest(session, sessionId, request.Selection.ModelId);
+                var sessionId = session.Text("sessionId");
+                if (string.IsNullOrWhiteSpace(sessionId))
+                {
+                    yield return new(ProviderStreamEventKind.Error, "ACP 未返回有效的会话 ID，未发送消息。");
+                    yield break;
+                }
+                if (!TryBuildModelRequestBody(session, sessionId, request.Selection.ModelId, out var model))
+                {
+                    yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供所选模型，未发送消息。");
+                    yield break;
+                }
                 if (model is not null)
                 {
-                    await SendAsync(writer, model, setup.Token);
+                    await SendAsync(writer, WrapModelRequest(4, model), setup.Token);
                     var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token);
+                    if (!HasNoReportedModelConflict(selectedModel, request.Selection.ModelId))
+                    {
+                        yield return new(ProviderStreamEventKind.Error, "ACP 智能体没有切换到所选模型，未发送消息。");
+                        yield break;
+                    }
                     if (selectedModel.Field("configOptions").ValueKind == JsonValueKind.Array) session = selectedModel;
                 }
                 if (Kind == ProviderDriverKind.Kiro)
@@ -266,29 +282,66 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         }
     }
 
-    private static string? BuildModelRequest(JsonElement session, string sessionId, string modelId) =>
-        BuildModelRequestBody(session, sessionId, modelId) is { } body ? "{\"id\":4," + body + "}" : null;
+    internal static string WrapModelRequest(int id, string body) => "{\"id\":" +
+        id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + body + "}";
 
-    internal static string? BuildModelRequestBody(JsonElement session, string sessionId, string modelId)
+    internal static bool TryBuildModelRequestBody(JsonElement session, string sessionId, string modelId,
+        out string? request, bool requireEvidence = false)
     {
-        if (string.IsNullOrWhiteSpace(modelId) || modelId == "default") return null;
-        var identity = "\"sessionId\":" + JsonSerializer.Serialize(sessionId, LiberCodeJsonContext.Default.String);
-        var model = JsonSerializer.Serialize(modelId, LiberCodeJsonContext.Default.String);
-        if (session.TryGetProperty("configOptions", out var options) && options.ValueKind == JsonValueKind.Array)
+        request = null;
+        if (modelId == "default") return true;
+        if (string.IsNullOrWhiteSpace(modelId)) return !requireEvidence;
+        var identity = "\"sessionId\":" + Quote(sessionId);
+        var model = Quote(modelId);
+        if (session.ValueKind != JsonValueKind.Object) return false;
+
+        if (session.Field("configOptions") is { ValueKind: JsonValueKind.Array } options)
         {
-            foreach (var option in options.EnumerateArray())
+            foreach (var option in options.EnumerateArray().Where(item => item.Text("category") == "model"))
             {
-                if (!option.TryGetProperty("category", out var category) || category.GetString() != "model"
-                    || !option.TryGetProperty("id", out var id)) continue;
-                if (option.TryGetProperty("currentValue", out var value) && value.GetString() == modelId) return null;
-                return "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{" + identity
-                    + ",\"configId\":" + id.GetRawText() + ",\"value\":" + model + "}";
+                var current = option.Field("currentValue");
+                if (current.ValueKind == JsonValueKind.String && current.GetString() == modelId) return true;
+                if (current.ValueKind is not (JsonValueKind.String or JsonValueKind.Undefined or JsonValueKind.Null) ||
+                    option.Text("type") is not (null or "select") ||
+                    option.Field("id").ValueKind != JsonValueKind.String ||
+                    option.Text("id") is not { Length: > 0 } id ||
+                    option.Field("options").ValueKind != JsonValueKind.Array ||
+                    !EnumerateConfigChoices(option).Any(choice => choice.Text("value") == modelId))
+                    return false;
+                request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{" + identity
+                    + ",\"configId\":" + Quote(id) + ",\"value\":" + model + "}";
+                return true;
             }
         }
-        if (session.TryGetProperty("models", out var catalog) && catalog.ValueKind == JsonValueKind.Object
-            && (!catalog.TryGetProperty("currentModelId", out var current) || current.GetString() != modelId))
-            return "\"jsonrpc\":\"2.0\",\"method\":\"session/set_model\",\"params\":{" + identity + ",\"modelId\":" + model + "}";
-        return null;
+
+        var catalog = session.Field("models");
+        if (catalog.ValueKind == JsonValueKind.Object)
+        {
+            if (catalog.Text("currentModelId") == modelId) return true;
+            if (catalog.Field("availableModels") is not { ValueKind: JsonValueKind.Array } available ||
+                !available.EnumerateArray().Any(choice => choice.Text("modelId") == modelId))
+                return false;
+            request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_model\",\"params\":{" + identity + ",\"modelId\":" + model + "}";
+            return true;
+        }
+
+        // Compatibility for v1 agents that do not publish a model catalog at all:
+        // do not invent a switching method, and never attribute discovered options
+        // to a named model when its identity cannot be verified.
+        return (catalog.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) && !requireEvidence;
+    }
+
+    internal static bool HasNoReportedModelConflict(JsonElement result, string model)
+    {
+        if (result.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (result.ValueKind != JsonValueKind.Object) return false;
+        var configs = result.Field("configOptions");
+        if (configs.ValueKind == JsonValueKind.Array && configs.EnumerateArray().Any(item =>
+            item.Text("category") == "model" && !Matches(item.Field("currentValue")))) return false;
+        return Matches(result.Field("models").Field("currentModelId"));
+
+        bool Matches(JsonElement value) => value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ||
+            value.ValueKind == JsonValueKind.String && value.GetString() == model;
     }
 
     private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct)
@@ -336,14 +389,19 @@ public sealed class AcpClientDriver : IStreamingProviderDriver
         "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(session) +
         ",\"configId\":" + Quote(config) + ",\"value\":" + Quote(value) + "}}";
 
-    internal static bool SupportsInitializeResponse(JsonElement initialized)
+    internal static AcpInitializeContract ReadInitializeContract(JsonElement initialized)
     {
-        if (initialized.ValueKind != JsonValueKind.Object) return false;
+        if (initialized.ValueKind != JsonValueKind.Object) return AcpInitializeContract.Malformed;
         // Some older providers omit protocolVersion. An explicit version must match
         // the v1 initialize request, since subsequent calls use v1 session semantics.
-        if (!initialized.TryGetProperty("protocolVersion", out var version)) return true;
-        return version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var negotiated) && negotiated == 1;
+        if (!initialized.TryGetProperty("protocolVersion", out var version)) return AcpInitializeContract.LegacyV1;
+        if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var negotiated) || negotiated <= 0)
+            return AcpInitializeContract.Malformed;
+        return negotiated == 1 ? AcpInitializeContract.V1 : AcpInitializeContract.UnsupportedVersion;
     }
+
+    internal static bool SupportsInitializeResponse(JsonElement initialized) =>
+        ReadInitializeContract(initialized) is AcpInitializeContract.V1 or AcpInitializeContract.LegacyV1;
 
     internal static bool? ReadImageCapability(JsonElement initializeResult) =>
         initializeResult.Field("agentCapabilities").Field("promptCapabilities").Field("image").ValueKind switch

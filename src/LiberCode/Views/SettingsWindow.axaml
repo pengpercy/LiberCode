@@ -598,7 +598,7 @@
                                     <StackPanel Spacing="5" IsVisible="{Binding ShowProviderProxy}">
                                         <TextBlock Classes="fieldLabel" Text="{local:UiString '本机智能体代理'}" />
                                         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                                                   Text="{local:UiString '留空则继承环境。仅用于此实例的本机子进程，不保存代理账号或密码。'}" />
+                                                   Text="{local:UiString '留空则继承环境。仅用于此本机实例，不保存代理账号或密码。'}" />
                                         <Grid ColumnDefinitions="136,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="5">
                                             <TextBlock Grid.Row="0" Classes="fieldLabel" Text="HTTP_PROXY" />
                                             <TextBox Grid.Row="0" Grid.Column="1" Classes="compact"

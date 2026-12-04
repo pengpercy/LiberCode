@@ -21,7 +21,7 @@ public sealed class ProviderProbeProcessTests
     {
         if (OperatingSystem.IsWindows()) return;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var error = await Assert.ThrowsAsync<IOException>(() => ProviderProbeProcess.RunAsync(
+        var error = await Assert.ThrowsAsync<ProviderStartupOutputLimitException>(() => ProviderProbeProcess.RunAsync(
             Shell("while :; do printf 'SYNTHETIC-PRIVATE-OUTPUT'" + redirect + "; done"), deadline.Token, 1024));
         Assert.Contains("output limit", error.Message);
         Assert.DoesNotContain("SYNTHETIC-PRIVATE-OUTPUT", error.Message);

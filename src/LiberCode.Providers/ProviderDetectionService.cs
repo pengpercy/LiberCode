@@ -10,6 +10,8 @@ namespace LiberCode.Providers;
 
 public sealed partial class ProviderSetup
 {
+    public Action<string>? OnProviderProbeDiagnostic { get; init; }
+
     private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
     public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
@@ -46,7 +48,7 @@ public sealed partial class ProviderSetup
                     return Result(failure.Problem == CursorSdkRuntimeProblem.BelowMinimum
                         ? ProviderHealth.RuntimeIncompatible : ProviderHealth.Unverified);
                 }
-                var (state, models) = await ReadCursorSdkStatusAsync(CursorSdkKey(OwnedCredentialId(instance), secret), ct);
+                var (state, models) = await ReadCursorSdkStatusAsync(CursorSdkKey(OwnedCredentialId(instance), secret), config, ct);
                 return Result(state, models);
             }
             launch = CreateLaunch(instance, secret, forTurn: false);
@@ -71,7 +73,7 @@ public sealed partial class ProviderSetup
             var (health, inventory) = instance.Driver switch
             {
                 ProviderDriverKind.Codex => await DetectCodexAsync(
-                    CodexAppServerStartup.ForStartupProbe(launch, ParseArguments(config.LaunchArguments)), ct),
+                    CodexAppServerStartup.ForStartupProbe(launch, ParseArguments(config.LaunchArguments)), ct, cancellationToken),
                 ProviderDriverKind.Muse => await DetectMuseAsync(launch, ct),
                 ProviderDriverKind.Pi => await DetectPiAsync(launch with { Arguments = ParseArguments(config.LaunchArguments) }, ct),
                 ProviderDriverKind.Claude when localClaudeGateway => await DetectLocalClaudeGatewayAsync(launch, modelVersion, ct),
@@ -82,17 +84,26 @@ public sealed partial class ProviderSetup
                 updateChannel = await ReadModelUpdateChannelAsync(instance.Driver, launch, ct);
             return Result(health, inventory);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Result(ProviderHealth.Unverified); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            if (timeout.IsCancellationRequested) ProviderProbeDiagnostics.Report(OnProviderProbeDiagnostic, ProviderProbeDiagnostics.Timeout);
+            return Result(ProviderHealth.Unverified);
+        }
         catch (Exception ex) when (ex is Win32Exception or IOException or JsonException or HttpRequestException
                                    or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
+            if (ex is ProviderStartupOutputLimitException)
+                ProviderProbeDiagnostics.Report(OnProviderProbeDiagnostic, ProviderProbeDiagnostics.OutputLimit);
             return Result(ProviderHealth.Unverified);
         }
 
         ProviderDetection Result(ProviderHealth status, IReadOnlyList<ModelDescriptor>? inventory = null)
         {
-            var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut
-                or ProviderHealth.ModelCatalogUnavailable || launch is not null;
+            if (status == ProviderHealth.Missing && config.RemoteHost.Length == 0)
+                ProviderProbeDiagnostics.Report(OnProviderProbeDiagnostic, ProviderProbeDiagnostics.ExecutableMissing);
+            var available = status != ProviderHealth.AcpProtocolIncompatible &&
+                (status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut
+                or ProviderHealth.ModelCatalogUnavailable || launch is not null);
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
                 ? (localClaudeGateway ? inventory ?? [] : ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live))
                     .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
@@ -117,16 +128,21 @@ public sealed partial class ProviderSetup
         return launch with { Environment = environment };
     }
 
-    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCodexAsync(ProviderLaunch launch, CancellationToken ct)
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCodexAsync(
+        ProviderLaunch launch, CancellationToken ct, CancellationToken callerCancellation)
     {
         using var rpc = new RpcProcess(launch, ["app-server"], ct);
         if (!await InitializeCodexAsync(rpc, ct)) return (ProviderHealth.Unverified, []);
         var account = Field(await rpc.RequestAsync("\"method\":\"account/read\",\"params\":{}", false, ct), "result");
-        return await ReadCodexCatalogAsync(account, (cursor, token) =>
+        var catalog = await ReadCodexCatalogAsync(account, (cursor, token) =>
         {
             var args = cursor.Length == 0 ? "{\"limit\":100}" : "{\"limit\":100,\"cursor\":" + Quote(cursor) + "}";
             return rpc.RequestAsync("\"method\":\"model/list\",\"params\":" + args, false, token);
         }, ct);
+        if (catalog.Health is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut)
+            await rpc.CompleteSuccessfulLocalCodexProbeAsync(ct);
+        callerCancellation.ThrowIfCancellationRequested();
+        return catalog;
     }
 
     internal static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> ReadCodexCatalogAsync(
@@ -276,8 +292,11 @@ public sealed partial class ProviderSetup
             launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
         using var rpc = new RpcProcess(launch, [], ct);
         var initialized = await InitializeAcpAsync(rpc, ct);
-        if (initialized.ValueKind != JsonValueKind.Object)
-            return (ProviderHealth.Unverified, [], []);
+        switch (AcpClientDriver.ReadInitializeContract(initialized))
+        {
+            case AcpInitializeContract.UnsupportedVersion: return (ProviderHealth.AcpProtocolIncompatible, [], []);
+            case AcpInitializeContract.Malformed: return (ProviderHealth.Unverified, [], []);
+        }
         var methods = ReadAcpAuthMethods(initialized);
         var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" + Quote(launch.Remote?.Directory ?? UserHome) + ",\"mcpServers\":[]}", false, ct);
         var error = Field(response, "error");
@@ -311,16 +330,18 @@ public sealed partial class ProviderSetup
                 launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
             directory = launch.Remote?.Directory ?? (Directory.Exists(directory) ? directory : UserHome);
             using var rpc = new RpcProcess(launch, [], token, directory);
-            if ((await InitializeAcpAsync(rpc, token)).ValueKind != JsonValueKind.Object) return null;
+            if (!AcpClientDriver.SupportsInitializeResponse(await InitializeAcpAsync(rpc, token))) return null;
             var session = Field(await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":" +
                 Quote(directory) + ",\"mcpServers\":[]}", false, token), "result");
             var sessionId = Text(session, "sessionId");
             if (sessionId.Length == 0) return null;
-            if (AcpClientDriver.BuildModelRequestBody(session, sessionId, model.Id) is { } request)
+            if (!AcpClientDriver.TryBuildModelRequestBody(session, sessionId, model.Id, out var request, requireEvidence: true)) return null;
+            if (request is not null)
             {
                 // The model switch returns the full set of config options for the chosen model.
                 var result = Field(await rpc.RequestAsync(request, false, token), "result");
-                if (Field(result, "configOptions").ValueKind != JsonValueKind.Array) return null;
+                if (Field(result, "configOptions").ValueKind != JsonValueKind.Array ||
+                    !AcpClientDriver.HasNoReportedModelConflict(result, model.Id)) return null;
                 session = result;
             }
             return ReadReportedAcpModelOptions(model, session);
@@ -358,8 +379,8 @@ public sealed partial class ProviderSetup
 
     private static async Task<JsonElement> InitializeAcpAsync(RpcProcess rpc, CancellationToken ct)
     {
-        var initialized = Field(await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"auth\":{\"terminal\":true}}}", false, ct), "result");
-        return AcpClientDriver.SupportsInitializeResponse(initialized) ? initialized : default;
+        var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"auth\":{\"terminal\":true}}}", false, ct);
+        return Field(response, "error").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(response, "result") : default;
     }
 
     private static IReadOnlyList<ProviderAuthMethod> ReadAcpAuthMethods(JsonElement initialized)
@@ -379,7 +400,7 @@ public sealed partial class ProviderSetup
         timeout.CancelAfter(TimeSpan.FromMinutes(4));
         var ct = timeout.Token;
         using var rpc = new RpcProcess(launch, [], ct);
-        if ((await InitializeAcpAsync(rpc, ct)).ValueKind != JsonValueKind.Object) return false;
+        if (!AcpClientDriver.SupportsInitializeResponse(await InitializeAcpAsync(rpc, ct))) return false;
         var response = await rpc.RequestAsync("\"jsonrpc\":\"2.0\",\"method\":\"authenticate\",\"params\":{\"methodId\":" + Quote(method.Id) + "}", false, ct);
         return Field(response, "result").ValueKind == JsonValueKind.Object;
     }

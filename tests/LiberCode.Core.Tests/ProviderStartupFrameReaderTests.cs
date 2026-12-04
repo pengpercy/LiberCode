@@ -49,9 +49,9 @@ public sealed class ProviderStartupFrameReaderTests
         var marker = "private-startup-fixture";
         using var reader = new StringReader(new string('a', 4096) + marker);
         var startup = new ProviderStartupFrameReader(reader, 4100);
-        var problem = await Assert.ThrowsAsync<IOException>(() => startup.ReadStartupLineAsync(default).AsTask());
+        var problem = await Assert.ThrowsAsync<ProviderStartupOutputLimitException>(() => startup.ReadStartupLineAsync(default).AsTask());
         Assert.DoesNotContain(marker, problem.Message);
-        await Assert.ThrowsAsync<IOException>(() => startup.ReadUnboundedLineAsync(default).AsTask());
+        await Assert.ThrowsAsync<ProviderStartupOutputLimitException>(() => startup.ReadUnboundedLineAsync(default).AsTask());
     }
 
     [Fact]

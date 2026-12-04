@@ -36,8 +36,11 @@ public sealed partial class ProviderSetup
                         if (!await InitializeCodexAsync(rpc, ct)) break;
                         var result = Field(await rpc.RequestAsync("\"method\":\"skills/list\",\"params\":{\"cwds\":[" + Quote(directory) + "]}", false, ct), "result");
                         if (Field(result, "data") is { ValueKind: JsonValueKind.Array } roots)
+                        {
                             foreach (var root in roots.EnumerateArray())
                                 ReadActionArray(Field(root, "skills"), actions, skill: true, pathKey: "path");
+                            await rpc.CompleteSuccessfulLocalCodexProbeAsync(ct);
+                        }
                     }
                     break;
                 case ProviderDriverKind.Claude:

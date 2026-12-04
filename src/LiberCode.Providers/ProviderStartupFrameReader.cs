@@ -62,6 +62,6 @@ internal sealed class ProviderStartupFrameReader(TextReader reader, int maximumC
         }
     }
 
-    private static IOException OutputLimitExceeded() =>
+    private static ProviderStartupOutputLimitException OutputLimitExceeded() =>
         new("Provider startup response exceeded the permitted frame size.");
 }

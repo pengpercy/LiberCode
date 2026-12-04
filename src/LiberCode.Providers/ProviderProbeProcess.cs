@@ -38,7 +38,7 @@ internal static class ProviderProbeProcess
                 while (await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false) is > 0 and var count)
                 {
                     if (count > maxCharacters - builder.Length)
-                        throw new IOException("Provider startup command exceeded its output limit.");
+                        throw new ProviderStartupOutputLimitException("Provider startup command exceeded its output limit.");
                     builder.Append(buffer, 0, count);
                 }
                 return builder.ToString();

@@ -8,7 +8,7 @@ namespace LiberCode.Providers;
 
 public enum ProviderHealth
 {
-    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible
+    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible, AcpProtocolIncompatible
 }
 
 public static class ProviderCatalogAvailability
@@ -322,13 +322,16 @@ public sealed partial class ProviderSetup(string dataDirectory)
         private readonly Process _process;
         private readonly Task<string> _stderr;
         private readonly ProviderStartupFrameReader _stdout;
+        private readonly bool _isLocalCodexAppServer;
         private int _id;
 
         public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
         {
             var start = StartInfo(launch, args, rpc: true, workingDirectory);
-            if (args is ["app-server"])
-                (_process, _stderr) = CodexProcessSession.Start(start, launch.Remote is null, ct);
+            var isCodexAppServer = args is ["app-server"];
+            _isLocalCodexAppServer = isCodexAppServer && launch.Remote is null;
+            if (isCodexAppServer)
+                (_process, _stderr) = CodexProcessSession.Start(start, _isLocalCodexAppServer, ct);
             else
             {
                 _process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
@@ -362,6 +365,9 @@ public sealed partial class ProviderSetup(string dataDirectory)
             }
             return default;
         }
+
+        public Task CompleteSuccessfulLocalCodexProbeAsync(CancellationToken ct) =>
+            _isLocalCodexAppServer ? CodexProbeCompletion.FinishAsync(_process, ct) : Task.CompletedTask;
 
         public void Dispose()
         {

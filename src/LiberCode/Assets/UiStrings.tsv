@@ -1229,7 +1229,8 @@ PDF 或工作区已更改，请重新选择文件。	The PDF or workspace change
 暂时无法打开下载文件，可重试或前往发布页。	Could not open the download. Try again or visit the release page.
 当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。	An older version is still running. Retry installation or use the retained installer manually.
 本机智能体代理	Local agent proxy
-留空则继承环境。仅用于此实例的本机子进程，不保存代理账号或密码。	Leave blank to inherit the environment. Applies only to this instance’s local child processes; proxy credentials are not saved.
+留空则继承环境。仅用于此本机实例，不保存代理账号或密码。	Leave blank to inherit the environment. Applies only to this local instance; proxy credentials are not saved.
 代理地址必须是有效的 HTTP、HTTPS 或 SOCKS 地址，且不含凭据、路径或查询参数。	Use an HTTP, HTTPS, or SOCKS proxy URL without credentials, a path, or a query.
 NO_PROXY 只接受用逗号分隔的主机名、IP 地址或网段。	Use a comma-separated list of hostnames, IP addresses, or IP ranges for NO_PROXY.
 Claude 配置目录无效。	The Claude configuration directory is invalid.
+此智能体的 ACP 协议版本不兼容；目前仅支持 ACP v1。	This agent uses an incompatible ACP version; only ACP v1 is currently supported.
