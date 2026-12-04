@@ -163,6 +163,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.Transaction = migration;
         cmd.CommandText = ThreadTagsSchema;
         cmd.ExecuteNonQuery();
+        cmd.CommandText = ThreadGoalSchema;
+        cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'settled_at';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {

@@ -20,6 +20,7 @@ public partial class Composer
         fence.Name = "InsertCodeFence";
         var share = Add(ReviewPromptShare);
         share.Name = "ReviewPromptShare";
+        AddRecommendedPrompts(menu);
         menu.Opening += (_, _) =>
         {
             cut.Header = UiText.T("剪切");

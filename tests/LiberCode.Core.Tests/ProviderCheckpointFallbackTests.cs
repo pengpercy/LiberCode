@@ -311,6 +311,98 @@ public sealed class ProviderCheckpointFallbackTests
         Assert.EndsWith("\nAssistant (Claude):\nvisible answer", text);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PortableHandoffCarriesVisibleMessagesRatherThanHiddenWakeOrUndeliveredQueueInput(bool resume)
+    {
+        var native = Turn("native", "native anchor request", "verified-native");
+        var hiddenQueue = Turn("held", "not-delivered-user-input", null) with
+        {
+            AssistantMarkdown = "local-cancellation-diagnostic",
+            Attachments = [new("not-delivered-attachment", "", "/private/queue")],
+            Execution = new(Model, null, null, SessionScope: "scope", Status: ThreadStatus.Cancelled,
+                Started: false, ComposerQueueId: Guid.NewGuid())
+        };
+        var wake = Turn("wake", "hidden-wake-placeholder", null) with
+        {
+            AssistantMarkdown = "unrendered-fallback",
+            WorkLog = new("", null, [new(0, "visible narration", "")], "visible wake reply"),
+            Attachments = [new("hidden-wake-attachment", "", "/private/wake")],
+            Execution = new(Model, null, null, IsAgentWake: true)
+        };
+        var delivery = Turn("delivery", "visible inbound message", null) with
+        {
+            ProviderLabel = "Claude\u2029Model",
+            Execution = new(Model, null, null, SenderThreadId: "internal-sender-id",
+                SenderTitle: "Visible title\r\nNext\u2028Line")
+        };
+        var interrupted = Turn("interrupted", "visible already-delivered queued input", null) with
+        {
+            AssistantMarkdown = "visible partial response",
+            Execution = new(Model, null, null, SessionScope: "different-scope", Status: ThreadStatus.Interrupted,
+                Started: true, ComposerQueueId: Guid.NewGuid())
+        };
+        ChatTurnRecord[] history = [native, hiddenQueue, wake, delivery, interrupted];
+
+        var checkpoint = resume ? ProviderHandoffPlanner.FindCheckpoint(history, "scope") : null;
+        var plan = ProviderHandoffPlanner.Plan(history, "scope", checkpoint);
+        var context = Assert.IsType<string>(plan.Context);
+        Assert.Equal(resume ? "verified-native" : null, plan.NativeSessionId);
+        Assert.Equal(resume ? "delta_since_target_last_seen" : "full_thread_summary", plan.Strategy);
+        Assert.Equal(!resume, context.Contains("native anchor request", StringComparison.Ordinal));
+        Assert.Contains("Assistant (Claude):\nvisible narration\n\nvisible wake reply", context);
+        Assert.Contains("Message from conversation Visible title  Next Line:\nvisible inbound message\nAssistant (Claude Model):", context);
+        Assert.Contains("User:\nvisible already-delivered queued input\nAssistant (Claude):\nvisible partial response", context);
+        foreach (var hidden in new[] { "not-delivered-user-input", "local-cancellation-diagnostic", "not-delivered-attachment",
+                     "hidden-wake-placeholder", "hidden-wake-attachment", "unrendered-fallback", "internal-sender-id", "/private/" })
+            Assert.DoesNotContain(hidden, context);
+    }
+
+    [Fact]
+    public void HiddenOnlySuffixPreservesNativeSessionWithoutAddingEmptyPortableContext()
+    {
+        var anchor = Turn("anchor", "visible anchored question", "native-id");
+        var undelivered = Turn("undelivered", "not sent", null) with
+        {
+            AssistantMarkdown = "local-only stop",
+            Execution = new(Model, null, null, SessionScope: "scope", Status: ThreadStatus.Interrupted,
+                Started: false, ComposerQueueId: Guid.NewGuid())
+        };
+        var wake = Turn("silent-wake", "hidden-wake", null) with
+        {
+            WorkLog = new("", null, [], ""),
+            Execution = new(Model, null, null, IsAgentWake: true)
+        };
+        ChatTurnRecord[] history = [anchor, undelivered, wake];
+        var result = ProviderHandoffPlanner.Plan(history, "scope", ProviderHandoffPlanner.FindCheckpoint(history, "scope"));
+        Assert.Equal(new ProviderHandoff("native-id", null, null), result);
+        Assert.Equal(new ProviderHandoff(null, null, null), ProviderHandoffPlanner.Plan([undelivered, wake], "unrelated", null));
+    }
+
+    [Fact]
+    public void StructuredAssistantTailStaysWithinByteBudgetAndKeepsLatestRealReply()
+    {
+        var huge = string.Concat(Enumerable.Repeat("🧪", 10_000));
+        var newest = Turn("turn", "", null) with
+        {
+            AssistantMarkdown = "legacy payload must not be replayed",
+            WorkLog = new("", null, [new(0, "old note", ""), new(0, "older prefix " + huge, "")], "final answer"),
+            Attachments = [new("visible-attachment.txt", "", "/private/visible")]
+        };
+
+        var text = Assert.IsType<string>(ProviderHandoffPlanner.Plan([newest], "scope", null).Context);
+        var assistant = text.Split("Assistant (Claude):\n", StringSplitOptions.None)[1];
+        Assert.Contains("Attachments: visible-attachment.txt", text);
+        Assert.StartsWith("…🧪", assistant);
+        Assert.EndsWith("\n\nfinal answer", assistant);
+        Assert.InRange(new UTF8Encoding(false, true).GetByteCount(assistant), 3996, 4000);
+        Assert.DoesNotContain("old note", text);
+        Assert.DoesNotContain("older prefix", text);
+        Assert.DoesNotContain("legacy payload", text);
+        Assert.DoesNotContain("/private", text);
+    }
+
     private static ChatTurnRecord Turn(string id, string message, string? sessionId, string? continuation = null) =>
         new(id, message, "visible answer", "Claude", "Sonnet", "", "", [], [],
             Execution: new(Model, null, null, "scope", sessionId, ContinuationScope: continuation));

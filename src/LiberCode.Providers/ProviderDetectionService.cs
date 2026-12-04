@@ -165,12 +165,17 @@ public sealed partial class ProviderSetup
                 Text(value, "reasoningEffort"), "", Text(value, "description")))
                 .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
         var tiers = ReadCodexServiceTiers(item);
+        // Match the pinned T3 Codex capability projection: a claimed default
+        // is not itself a supported option, including the Astra family override.
+        var defaultEffort = ModelFamily(ProviderDriverKind.Codex, id) == "gpt-6-astra"
+            ? "medium" : Text(item, "defaultReasoningEffort");
+        var defaultTier = Text(item, "defaultServiceTier");
         return Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
         {
             EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
-            DefaultEffort = Text(item, "defaultReasoningEffort"),
+            DefaultEffort = effortOptions.Any(option => option.Id == defaultEffort) ? defaultEffort : "",
             SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
-            DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
+            DefaultServiceTier = tiers.Any(tier => tier.Id == defaultTier) ? defaultTier : null,
             IsLegacy = Text(item, "upgrade").Length > 0,
             SupportsImageInput = ReadCodexImageInput(Field(item, "inputModalities"))
         };

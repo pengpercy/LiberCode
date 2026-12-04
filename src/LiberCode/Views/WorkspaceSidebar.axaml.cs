@@ -548,6 +548,7 @@ public partial class WorkspaceSidebar : UserControl
             menu.Items.Add(new Separator());
             Add(menu, "重命名", () => BeginRename(button, row), button.DataContext is ThreadRow);
             AddThreadTagMenu(menu, workspace, thread);
+            AddThreadGoalMenu(menu, workspace, thread);
             Add(menu, "重新生成标题", () => workspace.RenameThread(thread,
                 thread.Turns.FirstOrDefault()?.UserMessage.Split('\n')[0] ?? thread.Title), thread.Turns.Count > 0);
             if (!row.IsRunning && thread.Status == ThreadStatus.Completed)

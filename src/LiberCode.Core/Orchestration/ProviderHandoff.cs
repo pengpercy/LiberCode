@@ -89,13 +89,7 @@ public static class ProviderHandoffPlanner
         var omitted = false;
         for (var i = history.Count - 1; i >= contextStart; i--)
         {
-            var turn = history[i];
-            var entry = new StringBuilder(turn.Execution?.SenderThreadId is { } sender
-                ? $"Message from conversation {DisplayLabel(sender)}:\n" : "User:\n").Append(Tail(turn.UserMessage, 2500));
-            if (turn.Attachments is { Count: > 0 })
-                entry.Append("\nAttachments: ").Append(AttachmentLabels(turn.Attachments));
-            entry.Append("\nAssistant (").Append(DisplayLabel(turn.ProviderLabel)).Append("):\n").Append(Tail(turn.AssistantMarkdown, 4000));
-            var rendered = entry.ToString();
+            if (RenderVisibleTurn(history[i]) is not { } rendered) continue;
             var cost = Encoding.UTF8.GetByteCount(rendered) + (entries.Count == 0 ? 0 : 2);
             if (cost > remaining)
             {
@@ -106,7 +100,71 @@ public static class ProviderHandoffPlanner
             remaining -= cost;
         }
 
-        return new(session, framing + (omitted ? OmittedEarlier : "") + string.Join("\n\n", entries), strategy);
+        return entries.Count == 0
+            ? new(session, null, null)
+            : new(session, framing + (omitted ? OmittedEarlier : "") + string.Join("\n\n", entries), strategy);
+    }
+
+    private static string? RenderVisibleTurn(ChatTurnRecord turn)
+    {
+        // Local cancellation before provider launch can leave a timeline status
+        // row, but its held input never became a conversational message.
+        if (turn.Execution is { ComposerQueueId: not null, Started: false,
+            Status: ThreadStatus.Queued or ThreadStatus.Cancelled or ThreadStatus.Interrupted })
+            return null;
+
+        var entry = new StringBuilder();
+        // Agent-wake prompts are internally generated, not user bubbles. Any
+        // actual assistant messages they produced are still visible history.
+        if (turn.Execution?.IsAgentWake != true &&
+            (!string.IsNullOrWhiteSpace(turn.UserMessage) || turn.Attachments is { Count: > 0 }))
+        {
+            if (turn.Execution is { SenderThreadId: not null } inbound)
+            {
+                var sender = DisplayLabel(inbound.SenderTitle ?? "");
+                entry.Append(string.IsNullOrWhiteSpace(sender) ? "Message from another conversation:\n"
+                    : $"Message from conversation {sender}:\n");
+            }
+            else entry.Append("User:\n");
+            entry.Append(Tail(turn.UserMessage, 2500));
+            if (turn.Attachments is { Count: > 0 } attachments)
+                entry.Append("\nAttachments: ").Append(AttachmentLabels(attachments));
+        }
+
+        var answer = VisibleAssistantText(turn);
+        if (!string.IsNullOrWhiteSpace(answer))
+        {
+            if (entry.Length > 0) entry.Append('\n');
+            entry.Append("Assistant (").Append(DisplayLabel(turn.ProviderLabel)).Append("):\n").Append(answer);
+        }
+        return entry.Length == 0 ? null : entry.ToString();
+    }
+
+    private static string VisibleAssistantText(ChatTurnRecord turn)
+    {
+        const int assistantBudget = 4000;
+        if (turn.WorkLog is not { } work) return Tail(turn.AssistantMarkdown, assistantBudget);
+
+        // The timeline uses the structured assistant messages when present.
+        // Reconstruct only their bounded visible tail, never activities, tool
+        // output or a stale concatenated fallback that the timeline doesn't show.
+        var fragments = new Stack<string>();
+        var remaining = assistantBudget;
+        if (Add(work.FinalMarkdown))
+            for (var i = work.ProgressMessages.Count - 1; i >= 0; i--)
+                if (!Add(work.ProgressMessages[i].Markdown)) break;
+        return string.Join("\n\n", fragments);
+
+        bool Add(string markdown)
+        {
+            if (string.IsNullOrWhiteSpace(markdown)) return true;
+            var available = remaining - (fragments.Count == 0 ? 0 : 2);
+            if (available < 3) return false;
+            var fragment = Tail(markdown, available);
+            fragments.Push(fragment);
+            remaining = available - Encoding.UTF8.GetByteCount(fragment);
+            return ReferenceEquals(fragment, markdown);
+        }
     }
 
     private static bool HasNewerMatchingAttempt(IReadOnlyList<ChatTurnRecord> history, int anchor,
@@ -159,8 +217,7 @@ public static class ProviderHandoffPlanner
                 // A display label is metadata, not another transcript line.
                 // Neutralize CR/LF, Unicode line breaks and invisible format
                 // controls without touching the user's actual message text.
-                var visible = Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
-                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? new Rune(' ') : rune;
+                var visible = VisibleLabelRune(rune);
                 used += visible.Utf8SequenceLength;
                 if (used > AttachmentLabelBudgetBytes) return false;
                 output.Append(visible.ToString());
@@ -170,7 +227,17 @@ public static class ProviderHandoffPlanner
         }
     }
 
-    private static string DisplayLabel(string value) => Tail(value.Replace('\r', ' ').Replace('\n', ' '), 256);
+    private static Rune VisibleLabelRune(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+            UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? new Rune(' ') : rune;
+
+    private static string DisplayLabel(string value)
+    {
+        var output = new StringBuilder();
+        foreach (var rune in Tail(value, 256).EnumerateRunes())
+            output.Append(VisibleLabelRune(rune).ToString());
+        return output.ToString();
+    }
 
     private static string Tail(string value, int byteLimit)
     {
