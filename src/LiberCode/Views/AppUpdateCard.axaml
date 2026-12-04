@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls"
+             xmlns:converters="using:Avalonia.Data.Converters"
              xmlns:vm="using:LiberCode.ViewModels"
              x:Class="LiberCode.Views.AppUpdateCard"
              x:DataType="vm:MainWindowViewModel">
@@ -24,66 +25,108 @@
                 </Transitions>
             </Setter>
         </Style>
+        <Style Selector="Button.updateAction">
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.updateAction.primary, Button.updateAction.soft">
+            <Setter Property="MinWidth" Value="88" />
+        </Style>
     </UserControl.Styles>
-    <Border Classes="updateEntrance" Classes.motion="{Binding UpdateMotionEnabled}" Padding="3">
-        <StackPanel Width="306" Spacing="10">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
-                <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource AccentSurfaceBrush}">
-                    <TextBlock Text="↑" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"
-                               VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+
+    <Border x:Name="UpdateCardSurface" Width="348" Classes="updateEntrance"
+            Classes.motion="{Binding UpdateMotionEnabled}" Padding="16">
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AccentSurfaceBrush}"
+                        VerticalAlignment="Center">
+                    <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="16" Height="16"
+                                      Stroke="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel Grid.Column="1" Spacing="1">
-                    <TextBlock Text="{local:UiString '软件更新'}" FontWeight="SemiBold" FontSize="14" />
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{local:UiString '软件更新'}" FontWeight="SemiBold" FontSize="15" />
                     <TextBlock Text="{Binding CurrentUpdateVersion, StringFormat='v{0}'}" Classes="muted" FontSize="11" />
                 </StackPanel>
-                <Border Grid.Column="2" IsVisible="{Binding UpdateHasVersion}" Padding="6,3" CornerRadius="5"
-                        Background="{DynamicResource AccentSurfaceBrush}" VerticalAlignment="Center">
+                <Border Grid.Column="2" IsVisible="{Binding UpdateHasVersion}" Padding="8,4" CornerRadius="6"
+                        MaxWidth="122" Background="{DynamicResource AccentSurfaceBrush}" VerticalAlignment="Center">
                     <TextBlock Text="{Binding AvailableUpdateVersion}" Foreground="{DynamicResource AccentBrush}"
-                               FontSize="11" FontWeight="SemiBold" />
+                               FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 </Border>
             </Grid>
 
-            <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="7" Padding="10,8" MinHeight="41">
-                <StackPanel Spacing="5">
-                    <TextBlock Text="{Binding UpdateStatusText}" FontSize="12" TextWrapping="Wrap"
-                               AutomationProperties.LiveSetting="Polite" />
-                    <ProgressBar Height="4" IsIndeterminate="True" IsVisible="{Binding ShowUpdatePulse}" />
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ShowUpdateProgress}">
+            <Border x:Name="UpdateStatusSurface" Background="{DynamicResource SubtleSurfaceBrush}"
+                    CornerRadius="8" Padding="12,8" MinHeight="48">
+                <StackPanel VerticalAlignment="Center" Spacing="8">
+                    <TextBlock x:Name="UpdateStatusLabel" Text="{Binding UpdateStatusText}" FontSize="12"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar Height="5" MinHeight="5" IsIndeterminate="True" IsVisible="{Binding ShowUpdatePulse}" />
+                    <ProgressBar x:Name="UpdateInstallPulse" Height="5" MinHeight="5" IsIndeterminate="True"
+                                 AutomationProperties.Name="{Binding UpdateStatusText}">
+                        <ProgressBar.IsVisible>
+                            <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                <Binding Path="IsInstallingAppUpdate" />
+                                <Binding Path="UpdateMotionEnabled" />
+                            </MultiBinding>
+                        </ProgressBar.IsVisible>
+                    </ProgressBar>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding ShowUpdateProgress}">
                         <ProgressBar Classes="updateTrack" Classes.motion="{Binding UpdateMotionEnabled}"
-                                     Height="5" Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress}"
+                                     Height="5" MinHeight="5" Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress}"
                                      IsIndeterminate="{Binding IsPreparingUpdate}" VerticalAlignment="Center"
                                      AutomationProperties.Name="{local:UiString '更新下载进度'}" />
-                        <TextBlock Grid.Column="1" Text="{Binding UpdateProgressLabel}" FontSize="11" Classes="muted" />
+                        <TextBlock Grid.Column="1" Text="{Binding UpdateProgressLabel}" FontSize="11" Classes="muted"
+                                   VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <ScrollViewer MaxHeight="110" IsVisible="{Binding UpdateHasNotes}">
-                <TextBlock Text="{Binding UpdateReleaseNotes}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
-            </ScrollViewer>
+            <StackPanel Spacing="6" IsVisible="{Binding UpdateHasNotes}">
+                <TextBlock Text="{local:UiString '更新内容'}" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="12,8">
+                    <ScrollViewer MaxHeight="104" HorizontalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock Text="{Binding UpdateReleaseNotes}" FontSize="11.5" LineHeight="17"
+                                             TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button Classes="ghost" FontSize="11" Content="{local:UiString '稍后'}"
+            <Border Classes="rule" />
+            <CheckBox IsChecked="{Binding AutomaticallyDownloadAppUpdates, Mode=TwoWay}"
+                      Content="{local:UiString '后台下载更新（安装前需确认）'}" FontSize="11"
+                      VerticalContentAlignment="Center" />
+
+            <Grid x:Name="UpdateActionRow" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
+                    <Button Classes="ghost updateAction" Content="{local:UiString '稍后'}"
                             IsVisible="{Binding CanPostponeUpdate}" Click="Postpone" />
-                    <Button Classes="ghost" FontSize="11" Content="{local:UiString '发布页'}"
+                    <Button Classes="ghost updateAction" Content="{local:UiString '发布页'}"
                             IsVisible="{Binding UpdateCanOpenRelease}" Command="{Binding OpenUpdateReleaseCommand}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
-                    <Button Classes="soft" FontSize="11" Content="{local:UiString '检查更新'}"
-                            IsVisible="{Binding !UpdateHasVersion}" Command="{Binding CheckForUpdateCommand}" />
-                    <Button Classes="soft" FontSize="11" Content="{local:UiString '重试检查'}"
+                    <Button Classes="ghost updateAction" Content="{local:UiString '重试检查'}"
                             IsVisible="{Binding ShowUpdateRetryCheck}" Command="{Binding CheckForUpdateCommand}" />
-                    <Button Classes="soft" FontSize="11" Content="{local:UiString '取消下载'}"
-                            IsVisible="{Binding IsDownloadingUpdate}" Command="{Binding CancelUpdateDownloadCommand}" />
-                    <Button Classes="primary" FontSize="11" Content="{Binding UpdateDownloadLabel}"
+                    <Button x:Name="UpdateManualInstallAction" Classes="ghost updateAction" Content="{local:UiString '手动安装'}"
+                            IsVisible="{Binding UpdateCanOpenInstallerManually}" Command="{Binding OpenInstallerManuallyCommand}" />
+                </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <Button Classes="soft updateAction" Content="{local:UiString '检查更新'}"
+                            IsVisible="{Binding !UpdateHasVersion}" Command="{Binding CheckForUpdateCommand}" />
+                    <Button x:Name="UpdateCancelDownloadAction" Classes="soft updateAction" Content="{local:UiString '取消下载'}"
+                            Command="{Binding CancelUpdateDownloadCommand}">
+                        <Button.IsVisible>
+                            <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                <Binding Path="IsDownloadingUpdate" />
+                                <Binding Path="!IsInstallingAppUpdate" />
+                            </MultiBinding>
+                        </Button.IsVisible>
+                    </Button>
+                    <Button Classes="primary updateAction" Content="{Binding UpdateDownloadLabel}"
                             IsVisible="{Binding UpdateCanDownload}" Command="{Binding DownloadUpdateCommand}" />
-                    <Button Classes="primary" FontSize="11" Content="{Binding UpdateOpenLabel}"
+                    <Button x:Name="UpdatePrimaryInstallAction" Classes="primary updateAction" Content="{Binding UpdateOpenLabel}"
                             IsVisible="{Binding UpdateCanOpenDownload}" Command="{Binding OpenDownloadedUpdateCommand}" />
                 </StackPanel>
             </Grid>
-            <CheckBox IsChecked="{Binding AutomaticallyDownloadAppUpdates, Mode=TwoWay}"
-                      Content="{local:UiString '后台下载更新（安装前需确认）'}" FontSize="11" />
         </StackPanel>
     </Border>
 </UserControl>

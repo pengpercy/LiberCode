@@ -104,6 +104,34 @@ public sealed class UpdateService : IDisposable
         return SelectBestUpdate(releases, currentVersion);
     }
 
+    public static async Task<string?> FindVerifiedCachedAssetAsync(AvailableUpdate update, string destinationDirectory,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset ||
+            !TryReadSha256(asset.Digest, out var expected)) return null;
+        var path = Path.Combine(destinationDirectory, asset.Name);
+        try
+        {
+            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return null;
+            await using var file = File.OpenRead(path);
+            if (file.Length != asset.Size) return null;
+            var actual = await SHA256.HashDataAsync(file, ct).ConfigureAwait(false);
+            return CryptographicOperations.FixedTimeEquals(expected, actual) ? path : null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    public async Task<string> GetOrDownloadOfficialAssetAsync(AvailableUpdate update, string destinationDirectory,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset)
+            throw new ArgumentException("The update asset must match the official release.", nameof(update));
+        return await FindVerifiedCachedAssetAsync(update, destinationDirectory, ct).ConfigureAwait(false)
+            ?? await DownloadAssetAsync(asset, destinationDirectory, progress, ct).ConfigureAwait(false);
+    }
+
     public async Task<string> DownloadAssetAsync(
         GitHubReleaseAssetDto asset,
         string destinationDirectory,

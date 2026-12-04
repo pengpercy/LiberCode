@@ -197,9 +197,11 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="FlyoutPresenter.compactUpdate">
+    <Style Selector="FlyoutPresenter.appUpdatePopup">
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
     </Style>
     <Style Selector="Border.card, Border.popup">
         <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
