@@ -200,7 +200,9 @@ public sealed class GitDiffDisplayTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         await SetupMetadataFixture();
         var executable = Path.Combine(_checkout.FullName, "tool with spaces");
-        await ExecutableFixture.WriteAsync(executable, "unchanged bytes\n");
+        // Commit the file without the executable bit so the later chmod is a real mode change.
+        await File.WriteAllTextAsync(executable, "unchanged bytes\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         await Git("config", "core.filemode", "true");
         await Git("add", "--", "tool with spaces");
         await Git("commit", "-m", "add tool");
@@ -222,7 +224,9 @@ public sealed class GitDiffDisplayTests : IDisposable
         var oldPath = Path.Combine(_checkout.FullName, previous);
         var newPath = Path.Combine(_checkout.FullName, current);
         await Git("config", "core.filemode", "true");
-        await ExecutableFixture.WriteAsync(oldPath, "unchanged bytes\n");
+        // Commit without the executable bit so the rename below also records a real mode change.
+        await File.WriteAllTextAsync(oldPath, "unchanged bytes\n");
+        File.SetUnixFileMode(oldPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         await Git("add", "--", previous);
         await Git("commit", "-m", "add tool");
         await Git("mv", "--", previous, current);

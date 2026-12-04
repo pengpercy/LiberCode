@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.14
+
+### 中文
+
+- 修正 Git 差异测试的初始文件权限，重新验证仅权限变化，以及重命名同时变更执行权限的场景。
+
+### English
+
+- Fix the initial file permissions in Git diff tests for mode-only changes and renames with an executable-bit change.
+
 ## 0.1.13
 
 ### 中文
