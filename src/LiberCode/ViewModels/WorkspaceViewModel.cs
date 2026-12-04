@@ -298,7 +298,11 @@ public sealed partial class MainWindowViewModel
     partial void OnNewThreadProjectChanged(ProjectOption? value)
     {
         OnPropertyChanged(nameof(NewThreadProviders));
-        if (IsNewThreadOpen) NewThreadWorktreeOptions = CreateWorktreeOptions(value);
+        if (IsNewThreadOpen)
+        {
+            RestoreNewThreadDraft(value);
+            NewThreadWorktreeOptions = CreateWorktreeOptions(value);
+        }
         SelectNewThreadProvider();
     }
 
@@ -339,13 +343,17 @@ public sealed partial class MainWindowViewModel
         NewThreadProject = CurrentProject is { IsArchived: false } current ? current : AvailableProjects.FirstOrDefault();
         SelectNewThreadProvider();
         NewThreadWorktreeOptions = CreateWorktreeOptions(NewThreadProject);
-        NewThreadPrompt = "";
+        RestoreNewThreadDraft(NewThreadProject);
         NewThreadBranch = null;
         Overlay = WorkspaceOverlay.NewThread;
     }
 
     [RelayCommand]
-    private void CloseOverlay() => Overlay = WorkspaceOverlay.None;
+    private void CloseOverlay()
+    {
+        if (IsNewThreadOpen) FlushNewThreadDraft();
+        Overlay = WorkspaceOverlay.None;
+    }
 
     [RelayCommand]
     private void ShowTool(string tool)
@@ -510,8 +518,10 @@ public sealed partial class MainWindowViewModel
             model.EffortLevels.Contains(defaultModel.Effort)
             ? defaultModel.Effort : model == SelectedModel ? SelectedEffort : model.DefaultEffort;
         var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, effort);
-        var prompt = NewThreadPrompt.Trim();
-        var title = TitleFromPrompt(prompt);
+        FlushNewThreadDraft();
+        var draftText = NewThreadPrompt;
+        var draftRevision = _shownNewThreadDraftRevision;
+        var title = TitleFromPrompt(draftText.Trim());
 
         _creatingThread = true;
         OnPropertyChanged(nameof(CanCreateThread));
@@ -531,14 +541,21 @@ public sealed partial class MainWindowViewModel
                     .GetCurrentBranchAsync(project.Location, timeout.Token);
             }
 
+            if (!Projects.Contains(project) || project.IsArchived) return;
             var created = _engine.CreateThread(project.Id, project.Name, title, selection, DefaultRuntimeMode);
             if (PersistentEngine is not null)
                 _threadUiStates[created.ThreadId] = new ThreadUiState(false, false, false, null, true, null, branch, worktree?.ProjectPath);
             Threads.Insert(0, created);
             PersistThreadOrder();
+            FlushNewThreadDraft();
+            var transferError = MoveNewThreadDraft(project.Id, created.ThreadId, draftText, draftRevision);
             ActiveThread = created;
-            ComposerText = prompt;
-            CloseOverlay();
+            // The persistent path restores the new draft from SQLite. On a write
+            // failure, still show the submitted text, but retain the original draft.
+            if (PersistentEngine is null || transferError && ComposerText.Length == 0 && ReplyDraft is null && Attachments.Count == 0)
+                ComposerText = draftText;
+            if (transferError) AttachmentFeedback = UiText.T("新会话草稿未能落盘，原草稿已保留。");
+            if (IsNewThreadOpen) CloseOverlay();
             if (worktree is not null)
                 await RunProjectSetupActionsAsync(project, created.ThreadId, worktree.ProjectPath);
         }

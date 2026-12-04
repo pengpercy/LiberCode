@@ -980,3 +980,4 @@ Git 检出	Git checkout
 正在确认 SSH 检出…	Verifying the SSH checkout…
 无法确认 SSH 检出，未保存设置。	Couldn't verify the SSH checkout. No settings were saved.
 此 Git 检出已不可用，未保存设置。	This Git checkout is no longer available. No settings were saved.
+新会话草稿未能落盘，原草稿已保留。	The new conversation draft could not be saved. The original draft was kept.

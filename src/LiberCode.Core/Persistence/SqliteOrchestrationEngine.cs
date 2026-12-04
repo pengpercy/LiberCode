@@ -60,6 +60,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 reply_turn_id TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS new_thread_drafts (
+                project_id TEXT PRIMARY KEY,
+                body TEXT NOT NULL,
+                revision TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS composer_stash (
                 stash_id INTEGER PRIMARY KEY,
                 thread_id TEXT NOT NULL,
@@ -333,6 +339,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     OR child_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_queue WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_drafts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM new_thread_drafts WHERE project_id = $id;
                 DELETE FROM composer_stash WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM thread_ui_state WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM threads_fts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
