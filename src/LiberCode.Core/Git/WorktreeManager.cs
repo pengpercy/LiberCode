@@ -144,15 +144,60 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return result.ExitCode == 0;
     }
 
-    public async Task<string?> CleanupBlockerAsync(string checkout, string branch, string baseCommit, string? defaultCommit,
-        IReadOnlyList<string> nestedCheckouts, CancellationToken ct,
-        Func<string, CancellationToken, Task<bool>>? merged = null)
+    internal async Task<string?> LocalCleanupBlockerAsync(string checkout, string branch,
+        IReadOnlyList<string> nestedCheckouts, CancellationToken ct, bool protectHiddenLocalFiles)
     {
         var current = await RunGitAsync(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct);
         if (current.ExitCode != 0 || current.StdOut.Trim() != branch) return $"Unexpected branch in {checkout}.";
+        string[] paths = ["--", ".", .. nestedCheckouts.Select(path => ":(exclude,literal)" + path)];
         var status = await RunGitAsync(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none",
-            "--", ".", ..nestedCheckouts.Select(path => ":(exclude,literal)" + path)], ct);
+            .. paths], ct);
         if (status.ExitCode != 0 || status.StdOut.Length != 0) return $"The worktree contains local changes: {checkout}";
+        if (!protectHiddenLocalFiles) return null;
+
+        // Git status and even non-forced worktree remove can both overlook
+        // ignored paths and tracked paths hidden by index flags.
+        var ignored = await RunGitAsync(checkout, ["ls-files", "--others", "--ignored", "--exclude-standard",
+            "--directory", "--no-empty-directory", "-z", .. paths], ct);
+        if (ignored.ExitCode != 0) return $"Could not inspect ignored worktree files: {checkout}";
+        if (ignored.StdOut.Length > 0) return $"The worktree contains ignored local files: {checkout}";
+
+        var index = await RunGitAsync(checkout, ["ls-files", "-v", "-z", .. paths], ct);
+        if (index.ExitCode != 0) return $"Could not inspect hidden tracked files: {checkout}";
+        int sparsePaths = 0;
+        bool? sparseCheckout = null;
+        foreach (var entry in index.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (entry.Length < 3 || entry[1] != ' ' || char.IsAsciiLetterLower(entry[0]))
+                return $"The worktree contains tracked files hidden from Git status: {checkout}";
+            if (entry[0] != 'S') continue;
+            // Only an actual sparse checkout explains an absent excluded path.
+            // A manual index flag may conceal either a changed or a removed file.
+            if (sparseCheckout is null)
+            {
+                var sparse = await RunGitAsync(checkout, ["config", "--type=bool", "--default=false", "--get",
+                    "core.sparseCheckout"], ct);
+                if (sparse.ExitCode != 0) return $"Could not inspect hidden tracked files: {checkout}";
+                sparseCheckout = sparse.StdOut.Trim() == "true";
+            }
+            if (sparseCheckout is not true) return $"The worktree contains tracked files hidden from Git status: {checkout}";
+
+            var relative = entry[2..];
+            if (++sparsePaths > 1_024 || relative.Contains('\uFFFD') || _machine.IsAbsolute(relative))
+                return $"Could not inspect hidden tracked files: {checkout}";
+            var path = _machine.Resolve(relative, checkout);
+            if (!_machine.Contains(checkout, path) || (await _machine.EntryAsync(path, ct)).Exists)
+                return $"The worktree contains tracked files hidden from Git status: {checkout}";
+        }
+        return null;
+    }
+
+    public async Task<string?> CleanupBlockerAsync(string checkout, string branch, string baseCommit, string? defaultCommit,
+        IReadOnlyList<string> nestedCheckouts, CancellationToken ct,
+        Func<string, CancellationToken, Task<bool>>? merged = null, bool protectHiddenLocalFiles = false)
+    {
+        if (await LocalCleanupBlockerAsync(checkout, branch, nestedCheckouts, ct, protectHiddenLocalFiles) is { } local)
+            return local;
         if (await IsAncestorAsync(checkout, "HEAD", baseCommit, ct) ||
             defaultCommit is not null && defaultCommit != baseCommit && await IsAncestorAsync(checkout, "HEAD", defaultCommit, ct))
             return null;

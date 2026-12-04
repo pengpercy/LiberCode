@@ -86,7 +86,7 @@ public sealed partial class MainWindowViewModel
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             var manager = await WorktreeManagerForAsync(machine, timeout.Token);
-            await manager.RemoveAsync(workspace, project.Configuration, allowCustomCommand: true, timeout.Token);
+            await manager.RemoveAsync(workspace, project.Configuration, allowCustomCommand: true, timeout.Token, automatic);
             if (threads.Length == 0) PersistentEngine?.ForgetManagedWorktree(workspace.ProjectPath);
             _composerFiles = null;
             if (ActiveThread is { } active && threads.Any(thread => thread.ThreadId == active.ThreadId)) RefreshLiveInspector();

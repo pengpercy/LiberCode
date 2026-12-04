@@ -21,6 +21,8 @@ public partial class Composer : UserControl
     public Composer()
     {
         InitializeComponent();
+        ObserveDraftUndoScope();
+        ConfigureCodeFenceMenu();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();

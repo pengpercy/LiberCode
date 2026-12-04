@@ -41,9 +41,17 @@ public sealed partial class MainWindowViewModel
         ThreadFindFocusRequested?.Invoke();
     }
 
-    internal void OpenThreadFindAt(string query, ThreadMessageHit hit)
+    internal void OpenThreadFindAt(string query, ThreadMessageHit hit, string literalQuery)
     {
         IsThreadFindOpen = true;
+        if (hit.AttachmentIndex is { } attachmentIndex)
+        {
+            ThreadFindQuery = literalQuery;
+            QueueThreadFind(hit.TurnId, startUser: true, startAttachmentIndex: attachmentIndex);
+            ThreadFindFocusRequested?.Invoke();
+            return;
+        }
+
         // The sidebar can match several separate words. Find opens on the spelling visible in the excerpt.
         var phrase = query.Trim().Trim('"', '“', '”');
         if (!ThreadFind.Occurrences(hit.Snippet, phrase).Any())
@@ -66,7 +74,8 @@ public sealed partial class MainWindowViewModel
         if (IsThreadFindOpen) QueueThreadFind();
     }
 
-    private void QueueThreadFind(string? startTurn = null, bool? startUser = null, bool preserveSelection = false)
+    private void QueueThreadFind(string? startTurn = null, bool? startUser = null, bool preserveSelection = false,
+        int? startAttachmentIndex = null)
     {
         if (!IsThreadFindOpen) return;
         _threadFindSearch?.Cancel();
@@ -145,7 +154,7 @@ public sealed partial class MainWindowViewModel
                     var index = previous is null ? -1 : Array.IndexOf(hits, previous);
                     if (index < 0)
                         index = Array.FindIndex(hits, hit => hit.TurnId == startTurn &&
-                            (startUser is null || (hit.IsUser == startUser && hit.AttachmentIndex is null)));
+                            (startUser is null || (hit.IsUser == startUser && hit.AttachmentIndex == startAttachmentIndex)));
                     if (index < 0)
                     {
                         // If the visible turn doesn't match, start at the first later turn and then wrap.

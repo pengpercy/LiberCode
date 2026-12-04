@@ -3,6 +3,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Diagnostics;
 using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
@@ -88,6 +89,16 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public bool IsToggle { get; }
     public bool IsText => !IsChoice && !IsToggle && !IsInformational;
     private bool IsInformational { get; init; }
+    public string? LocalDiagnosticLogDirectory { get; private init; }
+    public bool HasLocalDiagnosticLogDirectory => LocalDiagnosticLogDirectory is not null;
+
+    internal static SettingRowViewModel DiagnosticLogLocation() =>
+        new("本机诊断日志", "这些日志只保存在运行此桌面应用的设备上。")
+        {
+            IsInformational = true,
+            LocalDiagnosticLogDirectory = LocalDiagnosticLog.DefaultDirectory()
+        };
+
     public string Heading => UiText.T(Name);
     private (string Format, object[] Arguments)? _informationalHelp;
     public string Help => _informationalHelp is { } info
@@ -408,6 +419,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         RefreshScopeMenu();
         if (newValue?.Name == UsagePage)
             _ = RefreshLocalUsageAsync();
+        if (newValue?.Name == "Maintenance")
+            RefreshProviderManifestHelp();
     }
 
     partial void OnSearchChanged(string? oldValue, string newValue)
@@ -826,7 +839,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ];
         var pages = source.SelectMany(group => group.Pages).ToDictionary(page => page.Name);
         pages.Add("Diagnostics", new SettingsPage("Diagnostics", "诊断",
-            [new("", [new("本地应用", "桌面进程和本地数据目录。", "LiberCode"), new("环境", "连接状态和提供方可用性。", "station")])]));
+            [
+                new("", [new("本地应用", "桌面进程和本地数据目录。", "LiberCode"), new("环境", "连接状态和提供方可用性。", "station")]),
+                new("", [SettingRowViewModel.DiagnosticLogLocation()])
+            ]));
         pages.Add("Open source licenses", new SettingsPage("Open source licenses", "开源许可证",
             [new("", [new("T3 Code", "上游参考源码和供应商图标。", "MIT"), new("Lucide", "界面控件图标。", "ISC / MIT")])]));
         pages.Add("Pull requests", new SettingsPage("Pull requests", "拉取请求",

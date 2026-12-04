@@ -95,10 +95,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 
     public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default)
     {
-        var args = relativePath is null
-            ? new[] { "diff", "HEAD" }
-            : new[] { "diff", "HEAD", "--", relativePath };
-        var (_, stdout, _) = await RunGitAsync(workingDirectory, args, ct);
+        string[] baseArgs = ["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
+            "--src-prefix=a/", "--dst-prefix=b/", "HEAD"];
+        var args = relativePath is null ? baseArgs : [.. baseArgs, "--", relativePath];
+        var (_, stdout, _) = await _machine.RunAsync(workingDirectory, "git", args, ct,
+            environment: new Dictionary<string, string> { ["LC_ALL"] = "C" });
         return stdout;
     }
 

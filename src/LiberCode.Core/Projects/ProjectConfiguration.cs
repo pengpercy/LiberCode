@@ -8,7 +8,20 @@ namespace LiberCode.Core.Projects;
 
 public sealed record ProjectAction(string Id, string Name, string Command, string Icon = "play",
     string? Shortcut = null, bool RunOnWorktreeCreate = false, bool RunOnSettle = false,
-    bool StopOnSettle = false, bool Async = true, string? PreviewUrl = null, bool AutoOpenPreview = false);
+    bool StopOnSettle = false, bool Async = true, string? PreviewUrl = null, bool AutoOpenPreview = false)
+{
+    // A repository file describes available commands, not approval to run one
+    // automatically. The user can opt in from the existing local action editor.
+    public ProjectAction AsManualImport(string id) => this with
+    {
+        Id = id,
+        Shortcut = null,
+        RunOnWorktreeCreate = false,
+        RunOnSettle = false,
+        StopOnSettle = false,
+        AutoOpenPreview = false
+    };
+}
 
 public sealed record TrackedProjectFolder(string Path, string Name);
 
@@ -127,7 +140,6 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
             var project = JsonSerializer.Deserialize(content, ProjectConfigurationJson.Default.ProjectFile);
             if (project is null ||
                 project.DefaultThreadEnvMode is not (null or "local" or "worktree") ||
-                project.WorktreeSparsePatternsPath is { Length: 0 or > 512 } ||
                 project.WorktreeSubmodules is not (null or "recursive" or "top-level" or "none") ||
                 project.WorktreeLayout is { } layout &&
                     (string.IsNullOrWhiteSpace(layout.Create) || layout.Create.Length > 4096 ||
@@ -136,12 +148,55 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
                 project.Scripts?.Any(script => script is null || string.IsNullOrWhiteSpace(script.Name) ||
                     string.IsNullOrWhiteSpace(script.Command)) == true)
                 return new(Error: "t3.json contains an invalid project setting.");
-            return new(project);
+            // All repo-supplied paths are evaluated relative to this checkout,
+            // including on a different OS from the desktop handling the file.
+            var icon = RepositoryRelativePath(project.IconPath);
+            if (project.IconPath is not null && icon is null)
+                return InvalidPath("iconPath");
+            var sparse = RepositoryRelativePath(project.WorktreeSparsePatternsPath);
+            if (project.WorktreeSparsePatternsPath is not null && sparse is null)
+                return InvalidPath("worktreeSparsePatternsPath");
+
+            string[]? ignored = null;
+            if (project.IgnoreRepositories is { } entries)
+            {
+                ignored = new string[entries.Length];
+                for (var index = 0; index < entries.Length; index++)
+                {
+                    if (RepositoryRelativePath(entries[index]) is not { } relative)
+                        return InvalidPath($"ignoreRepositories[{index}]");
+                    ignored[index] = relative;
+                }
+            }
+
+            return new(project with
+            {
+                IconPath = icon,
+                WorktreeSparsePatternsPath = sparse,
+                IgnoreRepositories = ignored
+            });
         }
         catch (JsonException error)
         {
             return new(Error: error.Message);
         }
+    }
+
+    private static ProjectFileResult InvalidPath(string field) =>
+        new(Error: $"t3.json: {field} must be a path relative to the project.");
+
+    private static string? RepositoryRelativePath(string? value)
+    {
+        if (value is null || value.Length > 512 || value.Any(char.IsControl)) return null;
+        // Recognize both separators, so a Windows drive/UNC spelling is
+        // rejected on Linux too and portable paths have the same interpretation.
+        var path = value.Trim().Replace('\\', '/');
+        if (path.Length == 0 || path[0] == '/' || path.Contains(':')) return null;
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(part => part != ".").ToArray();
+        if (parts.Length == 0 || parts[0] == "~" || parts.Any(part =>
+            part is ".." || part.EndsWith('.') || part.EndsWith(' '))) return null;
+        return string.Join('/', parts);
     }
 }
 

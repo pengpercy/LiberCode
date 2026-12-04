@@ -55,6 +55,10 @@ public sealed partial class MainWindowViewModel
         PersistentEngine?.WriteSettings(updates.Select(entry => (ProjectConfiguration.SettingKey(entry.Key.Id), entry.Value.Serialize())));
         foreach (var (member, settings) in updates)
             member.ApplyConfiguration(settings);
+        if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
+            Settings.RefreshOrderedProjectOptions();
+        if (before.Archived != configuration.Archived || before.Pinned != configuration.Pinned)
+            RefreshNewThreadProjectOptions();
         OnPropertyChanged(nameof(AvailableProjects));
         OnPropertyChanged(nameof(CurrentProjectActions));
         UpdateThreadRows();
@@ -64,7 +68,6 @@ public sealed partial class MainWindowViewModel
         if (before.Archived != configuration.Archived) Settings.RefreshCheckoutScopeTargets();
         if (configuration.Archived && CurrentProject is { IsArchived: true })
         {
-            if (_projectFilter == CurrentProject.Id) ClearProjectFilter();
             if (DraftProject?.IsArchived == true) DraftProject = null;
             if (ActiveThread is not null)
                 ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
@@ -138,7 +141,7 @@ public sealed partial class MainWindowViewModel
             Projects.Remove(project);
             _projectDraftWorktrees.Remove(project.Id);
         }
-        if (_projectFilter is not null && ids.Contains(_projectFilter)) ClearProjectFilter();
+        if (_preferredProjectFilter is { } preferred && ids.Contains(preferred)) ClearProjectFilter();
         OnPropertyChanged(nameof(AvailableProjects));
         UpdateThreadRows();
     }

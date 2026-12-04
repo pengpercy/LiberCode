@@ -8,7 +8,7 @@ public enum ThreadSearchField { Title, Branch, PullRequest, Project, Device, Ref
 
 public sealed record ThreadSearchEntry(ThreadRecord Thread, string Title, string Project, string? Branch, string? PullRequest);
 public sealed record ThreadMetadataHit(ThreadSearchEntry Entry, ThreadSearchField Field, string Text, double Score, bool Strong);
-public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality);
+public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality, int? AttachmentIndex = null);
 public readonly record struct SearchSpan(int Start, int Length);
 
 /// <summary>Ranks sidebar metadata separately from the best message in each conversation.</summary>
@@ -18,7 +18,7 @@ public sealed class ThreadSearchQuery
     private const CompareOptions Fold = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
     private static readonly CompareInfo Comparison = CultureInfo.InvariantCulture.CompareInfo;
     private static readonly Regex MarkdownLink = new(@"!?\[([^\]]*)\]\([^\r\n)]*\)", RegexOptions.CultureInvariant);
-    private static readonly Regex WhiteSpace = new(@"\s+", RegexOptions.CultureInvariant);
+    private static readonly Regex WhiteSpace = new(@"[\u0009-\u000D\p{Z}\uFEFF]+", RegexOptions.CultureInvariant);
     private static readonly Regex PullRequestPrefix = new(@"^(?:pr|pull request|pull)\s*(?=#?\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private readonly string[] _words;
     private readonly string _phrase;
@@ -26,17 +26,20 @@ public sealed class ThreadSearchQuery
 
     public ThreadSearchQuery(string text)
     {
-        var query = text.Trim();
-        if (query.Length > MaximumLength)
-        {
-            var end = char.IsHighSurrogate(query[MaximumLength - 1]) ? MaximumLength - 1 : MaximumLength;
-            query = query[..end];
-        }
-        _exact = query.Length > 1 && ((query[0] == '"' && query[^1] == '"') || (query[0] == '“' && query[^1] == '”'));
-        if (_exact) query = query[1..^1];
-        _phrase = Normalize(query);
+        // Attachment cards intentionally use their literal display names, not
+        // the transcript's search grammar (e.g. a filename may start with a backtick).
+        var literal = Limit(text.Trim());
+        if (literal.Length > 1 && ((literal[0] == '"' && literal[^1] == '"') || (literal[0] == '“' && literal[^1] == '”')))
+            literal = literal[1..^1];
+        LiteralQuery = literal.Trim();
+
+        var query = Limit(TrimEdges(text, includeQuotes: false));
+        _exact = query.Length > 2 && IsDoubleQuote(query[0]) && IsDoubleQuote(query[^1]);
+        _phrase = Normalize(TrimEdges(query, includeQuotes: true));
         _words = _phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
+
+    public string LiteralQuery { get; }
 
     public bool CanSearchMessages => _words.Any(word => word.EnumerateRunes().Count() >= 3 ||
         word.EnumerateRunes().Count() == 2 && word.Any(IsCjk));
@@ -103,8 +106,19 @@ public sealed class ThreadSearchQuery
         {
             ct.ThrowIfCancellationRequested();
             // Signals like a delegated-agent wake are not user messages in the searchable transcript.
-            if (turn.Execution?.IsAgentWake != true && MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
-                yield return user;
+            if (turn.Execution?.IsAgentWake != true)
+            {
+                if (MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
+                    yield return user;
+                if (turn.Attachments is { Count: > 0 } attachments)
+                {
+                    // Sent attachment metadata is already in the loaded transcript.
+                    // Search only what the card shows; no file lookup or path indexing.
+                    foreach (var hit in ThreadFind.AttachmentHits(turn.TurnId, attachments, LiteralQuery))
+                        if (hit.AttachmentIndex is { } index)
+                            yield return new(turn.TurnId, true, attachments[index].Name, Quality: 3, AttachmentIndex: index);
+                }
+            }
             if (MatchMessage(turn.TurnId, turn.AssistantMarkdown, false) is { } assistant)
                 yield return assistant;
         }
@@ -206,5 +220,26 @@ public sealed class ThreadSearchQuery
     }
 
     private static bool IsCjk(char ch) => ch is >= '\u3040' and <= '\u30ff' or >= '\u3400' and <= '\u9fff' or >= '\uac00' and <= '\ud7af';
-    private static string Normalize(string value) => WhiteSpace.Replace(value.Trim(), " ").Replace('’', '\'');
+    private static string Limit(string query) => query.Length <= MaximumLength ? query :
+        query[..(char.IsHighSurrogate(query[MaximumLength - 1]) ? MaximumLength - 1 : MaximumLength)];
+
+    private static bool IsDoubleQuote(char value) => value is '"' or '“' or '”';
+
+    private static bool IsSearchWhitespace(char value) =>
+        value == '\uFEFF' || (value != '\u0085' && char.IsWhiteSpace(value));
+
+    private static string TrimEdges(string text, bool includeQuotes)
+    {
+        var start = 0;
+        var end = text.Length;
+        while (start < end && IsWrapper(text[start])) start++;
+        while (end > start && IsWrapper(text[end - 1])) end--;
+        return text[start..end];
+
+        bool IsWrapper(char value) => IsSearchWhitespace(value) ||
+            (includeQuotes && (IsDoubleQuote(value) || value is '\'' or '`' or '‘' or '’'));
+    }
+
+    private static string Normalize(string value) =>
+        WhiteSpace.Replace(TrimEdges(value, includeQuotes: false), " ").Replace('’', '\'').Replace('‘', '\'');
 }

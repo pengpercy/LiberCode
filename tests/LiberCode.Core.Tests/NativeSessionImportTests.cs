@@ -1,0 +1,182 @@
+using System.Text.Json;
+using LiberCode.Contracts;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class NativeSessionImportTests
+{
+    private static readonly DateTimeOffset Written = new(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void CodexKeepsCanonicalUserEventAndOnlyDropsProvenResponseContextFromItsTurn()
+    {
+        var history = Parse(
+            // The reused native turn ID on the far side of the assistant boundary
+            // cannot prove this older prompt was only injected context.
+            UserResponse("Keep the older question", new { turn_id = "shared-turn" }),
+            Assistant("An older reply"),
+            UserResponse("Generated context before the current prompt", new { turn_id = "shared-turn" }),
+            Event("Keep the current question", "2026-08-24T10:05:00Z"),
+            UserResponse("Keep the current question", new { turn_id = "shared-turn" }),
+            UserResponse("Generated context after the current prompt", new { turn_id = "shared-turn" }),
+            UserResponse("Keep a different manual question", new { turn_id = "different" }),
+            Assistant("The current response"));
+
+        Assert.Equal([
+            ("user", "Keep the older question"), ("assistant", "An older reply"),
+            ("user", "Keep the current question"), ("user", "Keep a different manual question"),
+            ("assistant", "The current response")
+        ], history.Messages.Select(message => (message.Role, message.Content)));
+        Assert.Equal(DateTimeOffset.Parse("2026-08-24T10:05:00Z"), history.Messages[2].CreatedAt);
+        Assert.Equal("Keep the older question", history.Candidate.Title);
+    }
+
+    [Fact]
+    public void CodexCorruptMetadataAndNonvisualAssistantBoundaryDoNotDiscardRealPrompts()
+    {
+        var history = Parse(
+            UserResponse("Keep an older prompt", new { turn_id = "shared-turn" }),
+            Assistant(""),
+            "{invalid JSON line",
+            "[]",
+            UserResponse("Keep a legacy prompt", new[] { "bad metadata" }),
+            UserResponse("Keep a blank TURN ID prompt", new { turn_id = "  " }),
+            UserResponse("Keep a non-string TURN ID prompt", new { turn_id = 8 }),
+            UserResponse("Remove the matching text copy even without metadata", null),
+            Event("Remove the matching text copy even without metadata", "2026-08-24T10:05:00Z"),
+            UserResponse("Actual question", new { turn_id = "shared-turn" }),
+            Event("Actual question", "2026-08-24T10:06:00Z"),
+            Assistant("Reply"));
+
+        Assert.Equal([
+            "Keep an older prompt", "Keep a legacy prompt", "Keep a blank TURN ID prompt",
+            "Keep a non-string TURN ID prompt", "Remove the matching text copy even without metadata",
+            "Actual question", "Reply"
+        ], history.Messages.Select(message => message.Content));
+    }
+
+    [Theory]
+    [InlineData(ProviderDriverKind.Claude, "projects")]
+    [InlineData(ProviderDriverKind.Pi, "sessions")]
+    public async Task NativeScanAndReadUseFilenameOnlyWhenTranscriptIdIsMissing(
+        ProviderDriverKind driver, string root)
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-fixture-");
+        try
+        {
+            var logs = home.CreateSubdirectory(root).CreateSubdirectory("project");
+            var provider = new ProviderInstanceInfo("fixture", driver, "Test", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            string Header(string id) => driver == ProviderDriverKind.Claude
+                ? JsonSerializer.Serialize(new
+                {
+                    type = "user", sessionId = id, cwd = home.FullName,
+                    message = new { role = "user", content = "Question" }
+                })
+                : JsonSerializer.Serialize(new { type = "session", id, cwd = home.FullName });
+            var prompt = driver == ProviderDriverKind.Claude ? "{corrupt"
+                : """{"type":"message","id":"question","message":{"role":"user","content":"Question"}}""";
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "filename-id.jsonl"), [Header(" "), prompt]);
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "not-the-native-id.jsonl"), [Header("  native-id  "), prompt]);
+            await File.WriteAllLinesAsync(Path.Combine(logs.FullName, "no-conversation.jsonl"),
+                [JsonSerializer.Serialize(new { type = "session", cwd = home.FullName }), "{corrupt"]);
+
+            var setup = new ProviderSetup(home.FullName);
+            var candidates = await setup.ScanNativeSessionsAsync(provider, CancellationToken.None);
+            Assert.Equal(new[] { "filename-id", "native-id" },
+                candidates.Select(candidate => candidate.Id).OrderBy(id => id, StringComparer.Ordinal));
+            foreach (var candidate in candidates)
+            {
+                var history = await setup.ReadNativeSessionAsync(candidate, CancellationToken.None);
+                Assert.Equal(candidate.Id, history.Candidate.Id);
+                Assert.Equal(home.FullName, history.Candidate.Folder);
+                Assert.Equal("Question", Assert.Single(history.Messages).Content);
+            }
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CodexDoesNotTreatRolloutFilenameAsTheSessionId()
+    {
+        var provider = new ProviderInstanceInfo("codex-fixture", ProviderDriverKind.Codex, "Codex", "", false, false, []);
+        var metadata = JsonSerializer.Serialize(new { type = "session_meta", payload = new { cwd = Path.GetTempPath() } });
+        Assert.Null(ProviderSetup.ParseNativeHistory(provider, "rollout-2026-08-24-id.jsonl",
+            string.Join('\n', metadata, Event("Question", "2026-08-24T10:00:00Z")), Written));
+    }
+
+    [Fact]
+    public async Task CodexDuplicateIdPrefersNewestReadableTranscriptNotJustNewestMetadata()
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-duplicates-");
+        try
+        {
+            var logs = home.CreateSubdirectory("sessions");
+            var provider = new ProviderInstanceInfo("codex-fixture", ProviderDriverKind.Codex, "Codex", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            var header = JsonSerializer.Serialize(new
+            {
+                type = "session_meta",
+                payload = new { id = "duplicate-session", cwd = home.FullName }
+            });
+            var older = Path.Combine(logs.FullName, "older-readable.jsonl");
+            var newer = Path.Combine(logs.FullName, "newer-copy.jsonl");
+            await File.WriteAllLinesAsync(older, [header, Event("The older prompt", "2026-08-24T10:00:00Z")]);
+            await File.WriteAllLinesAsync(newer, [header, "{corrupt"]);
+            File.SetLastWriteTimeUtc(older, Written.UtcDateTime);
+            File.SetLastWriteTimeUtc(newer, Written.AddMinutes(1).UtcDateTime);
+
+            var setup = new ProviderSetup(home.FullName);
+            var candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal("older-readable.jsonl", candidate.File);
+            Assert.Equal("The older prompt", Assert.Single((await setup.ReadNativeSessionAsync(candidate, CancellationToken.None)).Messages).Content);
+
+            // A large, valid early record pushes the conversation outside the scan
+            // preview. Full validation of duplicate copies must still prefer it.
+            var longRecord = JsonSerializer.Serialize(new { type = "other", data = new string('x', 70_000) });
+            await File.WriteAllLinesAsync(newer, [header, longRecord, Event("The current prompt", "2026-08-24T10:05:00Z")]);
+            File.SetLastWriteTimeUtc(newer, Written.AddMinutes(2).UtcDateTime);
+            candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal("newer-copy.jsonl", candidate.File);
+            Assert.Equal("The current prompt", Assert.Single((await setup.ReadNativeSessionAsync(candidate, CancellationToken.None)).Messages).Content);
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
+    private static NativeSessionHistory Parse(params string[] contents)
+    {
+        var localFolder = Path.GetTempPath();
+        var provider = new ProviderInstanceInfo("codex-fixture", ProviderDriverKind.Codex, "Codex", "", false, false, []);
+        var first = JsonSerializer.Serialize(new { type = "session_meta", payload = new { id = "sample-session", cwd = localFolder } });
+        return Assert.IsType<NativeSessionHistory>(ProviderSetup.ParseNativeHistory(provider, "fixture.jsonl",
+            string.Join('\n', [first, .. contents]), Written));
+    }
+
+    private static string Event(string text, string time) => JsonSerializer.Serialize(new
+    {
+        type = "event_msg", timestamp = time, payload = new { type = "user_message", message = text }
+    });
+
+    private static string UserResponse(string text, object? metadata) => JsonSerializer.Serialize(new
+    {
+        type = "response_item", payload = new
+        {
+            type = "message", role = "user", internal_chat_message_metadata_passthrough = metadata,
+            content = new[] { new { type = "input_text", text } }
+        }
+    });
+
+    private static string Assistant(string text) => JsonSerializer.Serialize(new
+    {
+        type = "response_item",
+        payload = new { type = "message", role = "assistant", content = new[] { new { type = "output_text", text } } }
+    });
+}

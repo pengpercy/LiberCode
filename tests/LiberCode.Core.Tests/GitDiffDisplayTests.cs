@@ -1,0 +1,151 @@
+using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class GitDiffDisplayTests : IDisposable
+{
+    private readonly DirectoryInfo _checkout = Directory.CreateTempSubdirectory("libercode-diff-display-");
+
+    [Fact]
+    public async Task RealGitClassifiesPureRenamesAndBinaryChangesAndPreservesSourceMarkers()
+    {
+        const string oldName = "旧 文件.cs";
+        const string newName = "新 文件.cs";
+        await Git("init");
+        await Git("config", "user.name", "Fixture");
+        await Git("config", "user.email", "fixture@example.invalid");
+        await Git("config", "commit.gpgsign", "false");
+        await Git("config", "core.hooksPath", Path.Combine(_checkout.FullName, ".disabled-test-hooks"));
+        await Git("config", "diff.renames", "false");
+        await Git("config", "color.ui", "always");
+        await Git("config", "diff.external", Path.Combine(_checkout.FullName, ".must-not-execute"));
+        await Git("config", "diff.fixture.textconv", Path.Combine(_checkout.FullName, ".must-not-execute-textconv"));
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, ".gitattributes"), "image.dat diff=fixture\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, oldName), "File kept byte-for-byte.\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "source.cs"), "-- original source marker\n");
+        await File.WriteAllBytesAsync(Path.Combine(_checkout.FullName, "image.dat"), [0, 1, 0, 2]);
+        await Git("add", "--", ".");
+        await Git("commit", "-m", "base");
+        await Git("mv", "--", oldName, newName);
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "source.cs"), "++ new source marker\n");
+        await File.WriteAllBytesAsync(Path.Combine(_checkout.FullName, "image.dat"), [0, 1, 0, 3]);
+
+        var raw = await new GitWorkspaceService().GetUnifiedDiffAsync(_checkout.FullName);
+        var rows = UnifiedDiffParser.Parse(raw);
+        var moved = Assert.Single(rows.Where(row => row.Kind == ParsedDiffLineKind.Rename));
+        Assert.Equal(oldName, moved.PreviousPath);
+        Assert.Equal(newName, moved.Content);
+        Assert.Equal("", moved.Prefix);
+        var binary = Assert.Single(rows.Where(row => row.Kind == ParsedDiffLineKind.Binary));
+        Assert.Contains("image.dat", binary.Content);
+        Assert.Equal("", binary.LineNumber);
+        Assert.Contains(rows, row => row is { Kind: ParsedDiffLineKind.Source, Prefix: "-", LineNumber: "1", Content: "-- original source marker" });
+        Assert.Contains(rows, row => row is { Kind: ParsedDiffLineKind.Source, Prefix: "+", LineNumber: "1", Content: "++ new source marker" });
+        Assert.DoesNotContain('\u001b', raw);
+        Assert.Single(UnifiedDiffParser.Parse(raw, 1));
+    }
+
+    [Fact]
+    public void EncodedBinaryPayloadIsNeverRenderedAsSource()
+    {
+        const string patch = """
+            diff --git a/image.dat b/image.dat
+            index 321..123 100644
+            GIT binary patch
+            literal 4
+            +encode-not-source
+            -encode-not-source
+            diff --git a/source b/source
+            --- a/source
+            +++ b/source
+            @@ -1 +1 @@
+            -old text
+            +new text
+            """;
+        var parsed = UnifiedDiffParser.Parse(patch);
+        Assert.Equal(3, parsed.Count);
+        Assert.Equal(ParsedDiffLineKind.Binary, parsed[0].Kind);
+        Assert.Contains("image.dat", parsed[0].Content);
+        Assert.Equal("old text", parsed[1].Content);
+        Assert.Equal("new text", parsed[2].Content);
+    }
+
+    [Fact]
+    public async Task RealGitShowsStagedEmptyCreationAndTrackedEmptyDeletionWithoutFakeHunks()
+    {
+        await SetupMetadataFixture();
+        var folder = _checkout.CreateSubdirectory("nested b").FullName;
+        var created = Path.Combine(folder, "新 empty.txt");
+        await File.WriteAllTextAsync(created, "");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "with text.txt"), "actual text\n");
+        await Git("add", "--", ".");
+        var git = new GitWorkspaceService();
+        var added = UnifiedDiffParser.Parse(await git.GetUnifiedDiffAsync(_checkout.FullName));
+        var empty = Assert.Single(added.Where(row => row.Kind == ParsedDiffLineKind.EmptyAddition));
+        Assert.Equal("nested b/新 empty.txt", empty.Content);
+        Assert.Equal(("", ""), (empty.LineNumber, empty.Prefix));
+        Assert.Contains(added, row => row is { Kind: ParsedDiffLineKind.Source, Prefix: "+", Content: "actual text" });
+        Assert.Single(UnifiedDiffParser.Parse(await git.GetUnifiedDiffAsync(_checkout.FullName), maxLines: 1));
+
+        await Git("commit", "-m", "add files");
+        File.Delete(created);
+        var removal = Assert.Single(UnifiedDiffParser.Parse(await git.GetUnifiedDiffAsync(_checkout.FullName)));
+        Assert.Equal(ParsedDiffLineKind.EmptyRemoval, removal.Kind);
+        Assert.Equal("nested b/新 empty.txt", removal.Content);
+        Assert.Equal(("", ""), (removal.LineNumber, removal.Prefix));
+    }
+
+    [Fact]
+    public async Task RealGitModeOnlyChangeShowsOldAndNewModesWithoutSourceLines()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await SetupMetadataFixture();
+        var executable = Path.Combine(_checkout.FullName, "tool with spaces");
+        await File.WriteAllTextAsync(executable, "unchanged bytes\n");
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await Git("config", "core.filemode", "true");
+        await Git("add", "--", "tool with spaces");
+        await Git("commit", "-m", "add tool");
+        File.SetUnixFileMode(executable, File.GetUnixFileMode(executable) | UnixFileMode.UserExecute);
+        var rows = UnifiedDiffParser.Parse(await new GitWorkspaceService().GetUnifiedDiffAsync(_checkout.FullName));
+        var mode = Assert.Single(rows);
+        Assert.Equal(ParsedDiffLineKind.ModeChange, mode.Kind);
+        Assert.Equal("tool with spaces", mode.Content);
+        Assert.Equal(("100644", "100755"), (mode.PreviousMode, mode.CurrentMode));
+    }
+
+    [Fact]
+    public void MetadataOnlyPathKeepsGitEscapingWithoutInterpretingControlCharacters()
+    {
+        const string patch = """
+            diff --git "a/with\t tab" "b/with\t tab"
+            new file mode 100644
+            index 0000000..e69de29
+            """;
+        var row = Assert.Single(UnifiedDiffParser.Parse(patch));
+        Assert.Equal(ParsedDiffLineKind.EmptyAddition, row.Kind);
+        Assert.Equal("\"with\\t tab\"", row.Content);
+        Assert.DoesNotContain('\t', row.Content);
+    }
+
+    private async Task SetupMetadataFixture()
+    {
+        await Git("init");
+        await Git("config", "user.name", "Fixture");
+        await Git("config", "user.email", "fixture@example.invalid");
+        await Git("config", "commit.gpgsign", "false");
+        await Git("config", "core.hooksPath", Path.Combine(_checkout.FullName, ".disabled-test-hooks"));
+        await Git("config", "diff.noprefix", "true");
+        await Git("commit", "--allow-empty", "-m", "base");
+    }
+
+    private async Task Git(params string[] arguments)
+    {
+        var result = await ProjectMachine.Local.RunAsync(_checkout.FullName, "git", arguments, CancellationToken.None);
+        Assert.True(result.ExitCode == 0, result.StdErr);
+    }
+
+    public void Dispose() => _checkout.Delete(recursive: true);
+}

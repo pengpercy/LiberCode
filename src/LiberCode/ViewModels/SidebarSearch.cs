@@ -110,14 +110,17 @@ public sealed partial class MainWindowViewModel
                 var matches = await Task.Run(() => entries.Select(entry =>
                 {
                     var hits = query.FindMessages(entry.Thread, token).ToArray();
-                    // Prefer a user message when quality ties, then the newest message.
-                    var best = hits.Reverse().OrderByDescending(hit => hit.Quality).ThenByDescending(hit => hit.IsUser).FirstOrDefault();
+                    // Keep transcript matches ahead of attachment names at equal quality.
+                    // Within each group prefer the user, then the newest matching turn.
+                    var best = hits.Reverse().OrderByDescending(hit => hit.Quality)
+                        .ThenBy(hit => hit.AttachmentIndex is not null).ThenByDescending(hit => hit.IsUser).FirstOrDefault();
                     return (Entry: entry, Hit: best, Count: hits.Count(hit => hit.Quality == best?.Quality));
                 }).Where(result => result.Hit is not null).OrderByDescending(result => result.Hit!.Quality)
                     .ThenByDescending(result => result.Count).ToArray(), token);
                 if (_sidebarSearch != source) return;
                 foreach (var (entry, hit, _) in matches)
-                    SearchResults.Add(new(ToThreadRow(entry.Thread), UiText.T(hit!.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
+                    SearchResults.Add(new(ToThreadRow(entry.Thread), UiText.T(hit!.AttachmentIndex is not null ? "文件" :
+                        hit.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
                 KeepSearchHighlight();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -186,6 +189,6 @@ public sealed partial class MainWindowViewModel
         HighlightSearchResult(result);
         SelectThread(result.Row.Thread);
         if (result.Message is { } match)
-            OpenThreadFindAt(SearchQuery, match);
+            OpenThreadFindAt(SearchQuery, match, result.Query.LiteralQuery);
     }
 }

@@ -42,12 +42,14 @@ internal sealed class SingleInstanceGuard : IDisposable
             var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             return new SingleInstanceGuard(true, lockStream: stream);
         }
-        catch (IOException)
+        catch (IOException exception)
         {
+            AppDiagnostics.Event("single-instance.lock-io", exception);
             return new SingleInstanceGuard(false);
         }
-        catch
+        catch (Exception exception)
         {
+            AppDiagnostics.Event("single-instance.lock-unavailable", exception);
             return new SingleInstanceGuard(true);
         }
     }

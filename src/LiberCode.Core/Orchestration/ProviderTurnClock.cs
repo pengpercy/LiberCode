@@ -19,6 +19,14 @@ public sealed class ProviderTurnClock(TimeProvider? timeProvider = null)
         _startedTimestamp = _time.GetTimestamp();
     }
 
+    public void ObserveProviderEvent(bool confirmsCompletion, CancellationToken cancellationToken)
+    {
+        // A terminal success already handed to the consumer is authoritative.
+        // Stop can race dispatch to the UI continuation after the event arrives.
+        if (confirmsCompletion) MarkProviderCompleted();
+        ThrowIfPendingCancellation(cancellationToken);
+    }
+
     public void ThrowIfPendingCancellation(CancellationToken cancellationToken)
     {
         if (!ProviderCompleted) cancellationToken.ThrowIfCancellationRequested();

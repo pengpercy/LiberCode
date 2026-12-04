@@ -3,6 +3,9 @@ using System.Text.Json;
 
 namespace LiberCode.Providers;
 
+/// <summary>Public feed metadata only; it does not report provider authentication or model availability.</summary>
+public sealed record ProviderModelManifestStatus(DateTimeOffset? LastSuccessfulFetch, bool IsStale, bool LastRefreshFailed);
+
 /// <summary>One process-local latest-good snapshot, with an atomically replaceable offline cache.</summary>
 internal sealed class ProviderModelManifestStore(string path, HttpClient client, TimeProvider clock)
 {
@@ -18,6 +21,17 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
     private long _revision;
     public long Revision => Volatile.Read(ref _revision);
     private DateTimeOffset? _fetchedAt, _lastAttempt;
+    private bool _lastRefreshFailed;
+
+    public ProviderModelManifestStatus Status
+    {
+        get
+        {
+            // Never load a disk cache or wait on the HTTP operation from Settings.
+            lock (_gate)
+                return new(_fetchedAt, _fetchedAt.HasValue && !Fresh(_fetchedAt, NormalTtl, clock.GetUtcNow()), _lastRefreshFailed);
+        }
+    }
 
     public ProviderManifestSnapshot Current
     {
@@ -53,6 +67,8 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
     {
         if (!enabled) return false;
         await _refresh.WaitAsync().ConfigureAwait(false);
+        var attempted = false;
+        var succeeded = false;
         try
         {
             var current = Current;
@@ -60,6 +76,7 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
             var ttl = interactive ? InteractiveTtl : NormalTtl;
             if (Fresh(_fetchedAt, ttl, now) || Fresh(_lastAttempt, InteractiveTtl, now)) return false;
             _lastAttempt = now;
+            attempted = true;
             using var timeout = new CancellationTokenSource(FetchTimeout);
             var token = timeout.Token;
             using var response = await client.GetAsync(Feed, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -81,6 +98,8 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
                 _current = parsed;
                 _currentBody = body;
                 _fetchedAt = now;
+                _lastRefreshFailed = false;
+                succeeded = true;
                 if (changed) Interlocked.Increment(ref _revision);
             }
             SaveLastGood(body, now);
@@ -90,7 +109,16 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
         {
             return false;
         }
-        finally { _refresh.Release(); }
+        finally
+        {
+            // Throttled and disabled requests do not erase the outcome of the
+            // last actual fetch. Retain the last valid manifest on every failure.
+            if (attempted && !succeeded)
+            {
+                lock (_gate) _lastRefreshFailed = true;
+            }
+            _refresh.Release();
+        }
     }
 
     private static bool Fresh(DateTimeOffset? past, TimeSpan ttl, DateTimeOffset now) =>

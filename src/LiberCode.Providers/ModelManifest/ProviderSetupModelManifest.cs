@@ -8,6 +8,7 @@ public sealed partial class ProviderSetup
     private readonly ProviderModelManifestStore _modelManifest = new(Path.Combine(dataDirectory, "model-manifest.json"), ManifestClient, TimeProvider.System);
 
     public long ModelManifestRevision => _modelManifest.Revision;
+    public ProviderModelManifestStatus ModelManifestStatus => _modelManifest.Status;
 
     public Task<bool> RefreshModelManifestAsync(bool enabled, bool interactive) =>
         _modelManifest.RefreshAsync(enabled, interactive);

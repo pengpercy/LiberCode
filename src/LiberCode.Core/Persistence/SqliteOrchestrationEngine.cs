@@ -185,6 +185,23 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('new_thread_drafts') WHERE name = 'preferences_json';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE new_thread_drafts ADD COLUMN preferences_json TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_stash') WHERE name = 'entry_token';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE composer_stash ADD COLUMN entry_token TEXT NOT NULL DEFAULT '';";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = """
+            UPDATE composer_stash SET entry_token = lower(hex(randomblob(16))) WHERE entry_token = '';
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_composer_stash_token ON composer_stash(entry_token) WHERE entry_token <> '';
+            """;
+        cmd.ExecuteNonQuery();
         migration.Commit();
     }
 
@@ -424,13 +441,21 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
             var safeToken = query.Replace("\"", "\"\"").Trim();
+            // Limit and sort narrow rows first. A broad FTS match should not pull
+            // the JSON transcript payload into SQLite's sorter for each candidate.
             cmd.CommandText = """
-                SELECT t.payload_json, t.updated_at
-                FROM threads_fts f
-                JOIN threads t ON t.thread_id = f.thread_id
-                WHERE threads_fts MATCH $q
-                ORDER BY t.updated_at DESC
-                LIMIT 50;
+                WITH top_matches AS MATERIALIZED (
+                    SELECT t.rowid AS thread_rowid, t.updated_at, f.rowid AS match_rowid
+                    FROM threads_fts f
+                    JOIN threads t ON t.thread_id = f.thread_id
+                    WHERE threads_fts MATCH $q
+                    ORDER BY t.updated_at DESC, f.rowid
+                    LIMIT 50
+                )
+                SELECT t.payload_json, m.updated_at
+                FROM top_matches m
+                JOIN threads t ON t.rowid = m.thread_rowid
+                ORDER BY m.updated_at DESC, m.match_rowid;
                 """;
             cmd.Parameters.AddWithValue("$q", $"\"{safeToken}\"*");
             using var reader = cmd.ExecuteReader();

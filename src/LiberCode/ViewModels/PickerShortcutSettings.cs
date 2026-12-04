@@ -12,6 +12,10 @@ public sealed partial class SettingsViewModel
          "选中第 1 个模型", "选中第 2 个模型", "选中第 3 个模型", "选中第 4 个模型", "选中第 5 个模型",
          "选中第 6 个模型", "选中第 7 个模型", "选中第 8 个模型", "选中第 9 个模型"];
 
+    private static readonly IReadOnlyDictionary<string, string> PickerShortcutLabels =
+        ModelPickerShortcuts.Defaults.Select((binding, index) => (binding.Command, Label: PickerShortcutRows[index]))
+            .ToDictionary(item => item.Command, item => item.Label, StringComparer.Ordinal);
+
     internal event Action? PickerShortcutsChanged;
     internal string PickerJumpShortcutHint(int index) => index < 9 ? PickerShortcuts.Display(ModelPickerShortcuts.Jump(index)) : "";
 
@@ -43,14 +47,23 @@ public sealed partial class SettingsViewModel
                 // Clearing the field restores the T3 default; "off" explicitly removes the binding.
                 var value = row.Value.Trim();
                 var proposed = value.Length == 0 ? fallback : value;
-                if (!PickerShortcuts.TrySet(command, proposed, out var error))
+                if (!PickerShortcuts.TrySet(command, proposed, out var error, out var conflictingCommand))
                 {
-                    row.SetInformationalHelp(error switch
+                    if (conflictingCommand is not null && PickerShortcutLabels.TryGetValue(conflictingCommand, out var label))
                     {
-                        "reserved" => "此快捷键已保留给应用或文本编辑。",
-                        "conflict" => "此快捷键已绑定到另一个模型选择器动作。",
-                        _ => "快捷键格式无效；上次有效绑定仍然生效。"
-                    });
+                        var conflictingKey = PickerShortcuts.Display(conflictingCommand);
+                        var currentKey = PickerShortcuts.Display(command);
+                        if (currentKey.Length > 0)
+                            row.SetInformationalHelp("与“{0}”的 {1} 冲突，仍使用 {2}。", UiText.T(label), conflictingKey, currentKey);
+                        else
+                            row.SetInformationalHelp("与“{0}”的 {1} 冲突，此动作仍停用。", UiText.T(label), conflictingKey);
+                    }
+                    else
+                    {
+                        row.SetInformationalHelp(error == "reserved"
+                            ? "此快捷键已保留给应用或文本编辑。"
+                            : "快捷键格式无效；上次有效绑定仍然生效。");
+                    }
                     return;
                 }
                 try

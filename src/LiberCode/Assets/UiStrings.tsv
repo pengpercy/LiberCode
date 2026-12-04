@@ -1033,3 +1033,47 @@ Git 检出	Git checkout
 使用 {0} 需要 {1} v{2}。当前 Homebrew 稳定 cask 最高只有 v{3}，可改用 claude-code@latest 或等候更新。	{0} requires {1} v{2}. The stable Homebrew cask only offers v{3}; switch to claude-code@latest or wait for a newer release.
 使用 {0} 需要 {1} v{2}。当前 Homebrew 安装渠道最高只有 v{3}，请换用其他安装渠道或等候更新。	{0} requires {1} v{2}. This Homebrew channel only offers v{3}; install another way or wait for a newer release.
 新模型	New model
+取回此项目其他会话的最新暂存	Restore latest stash from another conversation in this project
+只能在当前本机项目的未归档会话中取回暂存。	Restore only in an unarchived conversation in this local project.
+请先清空当前输入框，再取回其他会话的暂存。	Empty this composer before restoring a stash from another conversation.
+当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。	No stash is available from another conversation in this local project, or this conversation already has a saved draft.
+
+项目选择器顺序	Project picker order
+向上移动项目	Move project up
+向下移动项目	Move project down
+无法保存项目顺序。	Could not save project order.
+选择此项目其他会话的暂存	Choose a stash from another conversation in this project
+没有可用的项目暂存	No project stashes are available
+项目暂存暂不可用	Project stashes are temporarily unavailable
+会话已切换，请重新打开暂存列表。	The conversation changed. Reopen the stash list.
+选中的暂存已不可用，或当前会话已有已保存草稿。	That stash is unavailable or this conversation already has a saved draft.
+插入 Markdown 代码块	Insert Markdown Code Block
+二进制文件（无文本差异）	Binary file (no text diff)
+地址已修改，点击刷新进行校验。	Address changed. Refresh to validate it.
+请输入预览地址。	Enter a preview address.
+预览地址格式无效。	The preview address is invalid.
+请输入完整的 HTTP/HTTPS 地址或本机地址（如 localhost:5173）。	Enter a complete HTTP/HTTPS URL or a local address such as localhost:5173.
+预览地址不能包含账号或密码。	The preview address cannot contain a username or password.
+不支持网络文件预览地址。	Network file addresses are not supported.
+仅显示地址；当前视图不会加载网页。	Address only. This view does not load the page.
+与“{0}”的 {1} 冲突，仍使用 {2}。	Conflicts with {0} ({1}). Still using {2}.
+与“{0}”的 {1} 冲突，此动作仍停用。	Conflicts with {0} ({1}). This action is still disabled.
+选择此会话的暂存	Choose a stash from this conversation
+此会话没有可用的暂存	No stashes are available in this conversation
+会话暂存暂不可用	Conversation stashes are temporarily unavailable
+请先清空当前输入框，再取回选中的暂存。	Empty this composer before restoring the selected stash.
+已导入为手动操作。请在编辑中检查命令并启用需要的自动触发。	Imported as a manual action. Review the command in Edit before enabling automatic triggers.
+本机诊断日志	Local diagnostic logs
+这些日志只保存在运行此桌面应用的设备上。	These logs stay on the device running this desktop app.
+本机诊断日志目录	Local diagnostic logs folder
+复制路径	Copy Path
+已关闭公开模型清单检查，将继续使用本机缓存或内置清单。	Public model manifest checks are off. A local cache or the bundled manifest remains in use.
+公开模型清单适用于已配置的 Codex 或 Claude 提供方。	The public model manifest applies to configured Codex or Claude providers.
+公开模型清单刷新失败，继续使用内置清单。	The public model manifest refresh failed. The bundled manifest is still in use.
+公开模型清单尚未更新，当前使用内置清单。	The public model manifest has not been refreshed. The bundled manifest is in use.
+公开模型清单刷新失败，继续使用上次有效的清单。上次成功：{0:g}。	The public model manifest refresh failed. Using the last valid manifest from {0:g}.
+公开模型清单缓存已过刷新期限。上次成功：{0:g}。	The public model manifest cache is stale. Last successful refresh: {0:g}.
+公开模型清单上次刷新成功：{0:g}。	The public model manifest was last refreshed successfully at {0:g}.
+新增空文件	Empty file added
+删除空文件	Empty file deleted
+文件模式已更改	File mode changed
