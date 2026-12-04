@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.6
+
+### 中文
+
+- 对齐 T3 Code 的模型选择器搜索、收藏和排序，支持自定义快捷键以及 Codex、Claude 的更新提示。在提供方离线时保留当前选择，不自动换模型。
+- 改进 Claude 推理强度、上下文窗口和速度选项，按已探测能力显示；在项目或工作树中标注适用的推理强度上限。
+- 跨提供方的待选模型支持重启恢复；会话准备期间锁定目标实例，只有确认兼容的本机 Codex/Claude 会话才跨实例原生续接。
+- 新建会话前也可恢复项目专属的文件、图片和文本草稿；发送前验证附件，现有会话可按名称查找已发送附件。
+- 支持为不同项目和 Git 检出设置新会话默认工作区，包括已验证的 SSH 检出。
+
+### English
+
+- Align model picker search, favorites, and ordering with T3 Code; add configurable shortcuts and Codex and Claude update notices. Keep the current selection visible when its provider is unavailable.
+- Improve capability-aware Claude effort, context window, and speed options; show the applicable effort cap for the active project or worktree.
+- Restore pending cross-provider model selections after restart, lock the intended provider during run preparation, and limit cross-instance native resume to verified compatible local Codex or Claude sessions.
+- Restore project starter drafts with text, files, and images before a conversation exists. Verify attachments before sending and find sent attachments by name in existing conversations.
+- Set the default workspace for new conversations by project and Git checkout, including verified SSH checkouts.
+
 ## 0.1.5
 
 ### 中文

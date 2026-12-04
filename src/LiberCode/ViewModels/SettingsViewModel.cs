@@ -17,7 +17,7 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public IBrush IconBackground => SettingsNavigationIcons.Backgrounds[Name];
     public IReadOnlyList<SettingsCard> Cards { get; } = cards;
     public string Heading => UiText.T(Label);
-    public bool SupportsScope => Name is "Providers" or "Threads" or "Keybindings" or "Voice" or "Browser" or "Devices" or "Scheduled Tasks" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
+    public bool SupportsScope => Name is "Providers" or "Threads" or "Voice" or "Browser" or "Devices" or "Scheduled Tasks" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
     public bool IsProviderSection => Name == "Providers";
     public bool IsProjectSection => Name == "Projects";
     // The worktree page scopes to checkouts instead of projects and environments.
@@ -639,7 +639,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("搜索会话", "全局查找会话。", "⌘K"),
                         new("新建会话", "打开新建会话面板。", "⌘N"),
                         new("冲突检测", "编辑快捷键时检查重复绑定。", true)
-                    ])
+                    ]),
+                    BuildPickerShortcutCard()
                 ])
             ]),
             new("智能体与对话",
@@ -793,6 +794,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 ]),
                 new("Maintenance", "维护",
                 [
+                    new("更新",
+                    [
+                        new("检查提供方更新", "联网刷新模型目录，并检查已验证的 CLI 安装渠道。关闭后仍可使用本地目录和缓存。", true)
+                    ]),
                     new("存储与日志",
                     [
                         new("日志级别", "控制诊断日志详细程度。", "Info", "Info", "Debug", "Error"),

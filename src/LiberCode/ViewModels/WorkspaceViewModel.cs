@@ -247,6 +247,7 @@ public sealed partial class MainWindowViewModel
             if (!archive)
             {
                 _drafts.Remove(thread.ThreadId);
+                _pendingPickerSelections.Remove(thread.ThreadId);
                 _draftAttachments.Remove(thread.ThreadId);
                 _queues.Remove(thread.ThreadId);
             }
@@ -473,7 +474,10 @@ public sealed partial class MainWindowViewModel
             RefreshInspector(switchedThread: true);
         }
         if (previous != ComposerContextId)
+        {
             ApplyProjectDefaultModel(project.Configuration.DefaultModel);
+            if (IsModelPickerOpen) RefreshPicker();
+        }
         CloseOverlay();
     }
 

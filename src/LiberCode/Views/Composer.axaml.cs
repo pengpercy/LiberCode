@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -47,13 +48,13 @@ public partial class Composer : UserControl
     {
         if (DataContext is not MainWindowViewModel workspace) return false;
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (args.KeyModifiers != (modifier | KeyModifiers.Shift) || args.Key is not (Key.M or Key.E or Key.A)) return false;
         if (IsModelSearchComposing || (MessageInput.IsFocused && MessageInput.GetVisualDescendants().OfType<TextPresenter>()
             .Any(presenter => presenter.PreeditText is { Length: > 0 }))) return false;
 
-        if (args.Key == Key.M) workspace.IsModelPickerOpen = !workspace.IsModelPickerOpen;
-        else if (args.Key == Key.E) FocusModelEffort();
-        else
+        var action = workspace.Settings.ResolvePickerShortcut(args, workspace.IsModelPickerOpen);
+        if (action == ModelPickerShortcuts.Toggle) workspace.ToggleModelPickerCommand.Execute(null);
+        else if (action == ModelPickerShortcuts.Effort) FocusModelEffort();
+        else if (args.Key == Key.A && args.KeyModifiers == (modifier | KeyModifiers.Shift))
         {
             workspace.IsModelPickerOpen = true;
             Dispatcher.UIThread.Post(() =>
@@ -61,6 +62,7 @@ public partial class Composer : UserControl
                 if (workspace.IsModelPickerOpen) ModelPicker.OpenPermissions();
             }, DispatcherPriority.Loaded);
         }
+        else return false;
         return true;
     }
 

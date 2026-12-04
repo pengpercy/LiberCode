@@ -12,11 +12,16 @@ public sealed partial class ProviderSetup
 {
     private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
-    public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default)
+    public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
+        bool checkModelUpdateChannel = false)
     {
         var config = instance.Configuration ?? new();
         ProviderLaunch? launch = null;
         IReadOnlyList<ProviderAuthMethod>? authMethods = null;
+        Version? modelVersion = null;
+        ProviderModelUpdateChannel? updateChannel = null;
+        var live = instance.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude
+            ? _modelManifest.Current.Catalog(instance.Driver) : null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(18));
         var ct = timeout.Token;
@@ -51,13 +56,18 @@ public sealed partial class ProviderSetup
                 authMethods = acp.Methods;
                 return Result(acp.Health, acp.Models);
             }
+            if (instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex)
+                modelVersion = await ReadCliModelCompatibilityVersionAsync(instance.Driver, launch, ct);
             var (health, inventory) = instance.Driver switch
             {
                 ProviderDriverKind.Codex => await DetectCodexAsync(launch, ct),
                 ProviderDriverKind.Muse => await DetectMuseAsync(launch, ct),
                 ProviderDriverKind.Pi => await DetectPiAsync(launch with { Arguments = ParseArguments(config.LaunchArguments) }, ct),
-                _ => await DetectCliAsync(instance.Driver, launch, ct)
+                _ => await DetectCliAsync(instance.Driver, launch, modelVersion, ct)
             };
+            if (checkModelUpdateChannel && modelVersion is not null &&
+                GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory, live).Count > 0)
+                updateChannel = await ReadModelUpdateChannelAsync(instance.Driver, launch, ct);
             return Result(health, inventory);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Result(ProviderHealth.Unverified); }
@@ -71,8 +81,16 @@ public sealed partial class ProviderSetup
         {
             var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut || launch is not null;
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
-                ? (inventory ?? []).Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
-            var updated = instance with { IsAvailable = available, IsAuthenticated = status == ProviderHealth.Ready, Models = models };
+                ? ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live)
+                    .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
+            var requirements = GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory ?? [], live);
+            var newModelIds = NewProviderModelIds(instance.Driver, models, live, DateTimeOffset.UtcNow);
+            var updated = instance with
+            {
+                IsAvailable = available, IsAuthenticated = status == ProviderHealth.Ready, Models = models,
+                ModelUpdateRequirements = requirements.Count > 0 ? requirements : null,
+                ModelUpdateChannel = updateChannel, NewModelIds = newModelIds.Count > 0 ? newModelIds : null
+            };
             return new(updated, status, launch?.Executable ?? "", authMethods);
         }
     }
@@ -270,7 +288,7 @@ public sealed partial class ProviderSetup
         return Field(response, "result").ValueKind == JsonValueKind.Object;
     }
 
-    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCliAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct)
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCliAsync(ProviderDriverKind driver, ProviderLaunch launch, Version? modelVersion, CancellationToken ct)
     {
         var args = driver switch
         {
@@ -293,7 +311,7 @@ public sealed partial class ProviderSetup
                 var loggedIn = Field(json, "loggedIn").ValueKind;
                 if (loggedIn == JsonValueKind.False) return (ProviderHealth.SignedOut, []);
                 if (loggedIn != JsonValueKind.True || result.ExitCode != 0) return (ProviderHealth.Unverified, []);
-                return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, ct));
+                return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, modelVersion, ct));
             case ProviderDriverKind.Kiro:
                 var account = Field(Json(result.Output.TrimStart().Split('\n')[0]), "account");
                 if (account.ValueKind == JsonValueKind.Null) return (ProviderHealth.SignedOut, []);
@@ -327,22 +345,9 @@ public sealed partial class ProviderSetup
         }
     }
 
-    private static async Task<IReadOnlyList<ModelDescriptor>> ReadClaudeModelsAsync(ProviderLaunch launch, CancellationToken ct)
+    private static async Task<IReadOnlyList<ModelDescriptor>> ReadClaudeModelsAsync(
+        ProviderLaunch launch, Version? version, CancellationToken ct)
     {
-        Version? version = null;
-        using (var versionCheck = CancellationTokenSource.CreateLinkedTokenSource(ct))
-        {
-            versionCheck.CancelAfter(TimeSpan.FromSeconds(3));
-            try
-            {
-                var result = await RunAsync(launch, ["--version"], versionCheck.Token);
-                var match = Regex.Match(result.Output, @"^\s*(\d+\.\d+\.\d+)(?:\s|$)");
-                if (result.ExitCode == 0 && match.Success)
-                    Version.TryParse(match.Groups[1].Value, out version);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-        }
-
         // Initialize Claude's control stream, with no prompt and no project MCP servers.
         string[] args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--setting-sources", "user", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}"];
@@ -357,11 +362,35 @@ public sealed partial class ProviderSetup
             {
                 var response = Field(Json(line), "response");
                 if (Text(response, "request_id") != "models") continue;
-                return CreateClaudeCatalog(Field(Field(response, "response"), "models"), version);
+                var initialization = Field(response, "response");
+                var settings = version >= new Version(2, 1, 261)
+                    ? await ReadClaudeEffortSettingsAsync(rpc, token) : default;
+                ct.ThrowIfCancellationRequested();
+                return CreateClaudeCatalog(initialization, version, settings);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
         return CreateClaudeCatalog(default, version);
+    }
+
+    private static async Task<JsonElement> ReadClaudeEffortSettingsAsync(RpcProcess rpc, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(1.5));
+        try
+        {
+            var token = timeout.Token;
+            await rpc.SendAsync("{\"type\":\"control_request\",\"request_id\":\"effort-settings\",\"request\":{\"subtype\":\"get_settings\"}}", token);
+            while (await rpc.ReadLineAsync(token) is { } line)
+            {
+                var response = Field(Json(line), "response");
+                if (Text(response, "request_id") == "effort-settings")
+                    return Text(response, "subtype") == "success" ? Field(response, "response") : default;
+            }
+        }
+        catch (OperationCanceledException) { /* Optional request must not discard initialized models. */ }
+        catch (IOException) { /* Older CLIs may close the pipe instead of replying. */ }
+        return default;
     }
 
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password, CancellationToken ct)

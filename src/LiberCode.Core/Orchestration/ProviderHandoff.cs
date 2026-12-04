@@ -10,13 +10,23 @@ public static class ProviderHandoffPlanner
 {
     private const int HistoryBudget = 16000;
 
-    public static ProviderSessionCheckpoint? FindCheckpoint(IReadOnlyList<ChatTurnRecord> history, string scope)
+    public static ProviderSessionCheckpoint? FindCheckpoint(IReadOnlyList<ChatTurnRecord> history, string scope,
+        string? continuationScope = null)
     {
-        // Checkpoints travel with the turn that committed them, including when history is rolled back.
+        // Checkpoints travel with the committed turn, including when history
+        // is rolled back. A newer failed resume in the same group is a barrier
+        // even when the next request uses another instance.
         foreach (var turn in history.Reverse())
         {
-            if (turn.Execution is not { } execution || execution.SessionScope != scope) continue;
-            return execution.SessionId is { } sessionId ? new(scope, sessionId, turn.TurnId) : null;
+            if (turn.Execution is not { Started: true } execution) continue;
+            var exact = execution.SessionScope == scope;
+            var sameGroup = continuationScope is not null && execution.ContinuationScope == continuationScope;
+            if (!exact && !sameGroup) continue;
+            if (execution.SessionId is not { } sessionId) return null;
+            if (!exact && (sessionId.Length is 0 or > 160 ||
+                sessionId.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))))
+                return null;
+            return new(scope, sessionId, turn.TurnId);
         }
         return null;
     }

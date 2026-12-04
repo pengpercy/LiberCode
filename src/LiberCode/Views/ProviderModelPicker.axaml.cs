@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -161,6 +162,12 @@ public partial class ProviderModelPicker : UserControl
     private void OpenSelectedProvider(object? sender, RoutedEventArgs args)
         => ShowProviderSettings((DataContext as MainWindowViewModel)?.BrowsingProvider?.Provider?.InstanceId);
 
+    private void OpenUpdateProvider(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: PickerUpdateNoticeRow notice })
+            ShowProviderSettings(notice.InstanceId);
+    }
+
     private void ShowProviderSettings(string? instanceId)
     {
         if (DataContext is MainWindowViewModel workspace)
@@ -209,8 +216,8 @@ public partial class ProviderModelPicker : UserControl
     private void ResetHighlight(bool preferCurrent) => Dispatcher.UIThread.Post(() =>
     {
         if (DataContext is not MainWindowViewModel workspace) return;
-        var row = (preferCurrent ? workspace.PickerRows.FirstOrDefault(item => item.Model?.IsSelected == true) : null)
-            ?? workspace.PickerRows.FirstOrDefault();
+        var row = (preferCurrent ? workspace.PickerRows.FirstOrDefault(item => item.Model is { IsSelected: true, IsSelectable: true }) : null)
+            ?? workspace.PickerRows.FirstOrDefault(item => item.Model?.IsSelectable != false);
         if (row is not null) Highlight(row.Key, scroll: true);
         else _highlighted = null;
     }, DispatcherPriority.Loaded);
@@ -252,27 +259,28 @@ public partial class ProviderModelPicker : UserControl
 
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         var modifiers = args.KeyModifiers;
-        var jump = args.Key - Key.D1;
-        if (modifiers == modifier && jump is >= 0 and < 9 && jump < workspace.PickerModels.Count)
+        if (args.Key == Key.A && modifiers == (modifier | KeyModifiers.Shift))
         {
-            workspace.PickModel(workspace.PickerModels[jump], additive: false);
+            OpenPermissions();
             args.Handled = true;
             return;
         }
-        if (modifiers == (modifier | KeyModifiers.Shift))
+        if (workspace.Settings.ResolvePickerShortcut(args, workspace.IsModelPickerOpen) is { } action)
         {
-            if (args.Key == Key.M) workspace.IsModelPickerOpen = false;
-            else if (args.Key == Key.E) FocusEffort();
-            else if (args.Key == Key.A) OpenPermissions();
-            else if (args.Key is Key.Up or Key.Down)
+            if (action == ModelPickerShortcuts.Toggle) workspace.IsModelPickerOpen = false;
+            else if (action == ModelPickerShortcuts.Effort) FocusEffort();
+            else if (action is ModelPickerShortcuts.PreviousProvider or ModelPickerShortcuts.NextProvider)
             {
                 var providers = workspace.PickerProviders;
                 if (providers.Count == 0) return;
                 var index = workspace.BrowsingProvider is { } provider ? providers.IndexOf(provider) : -1;
-                var next = (Math.Max(0, index) + (args.Key == Key.Up ? providers.Count - 1 : 1)) % providers.Count;
+                var step = action == ModelPickerShortcuts.PreviousProvider ? providers.Count - 1 : 1;
+                var next = (Math.Max(0, index) + step) % providers.Count;
                 workspace.SelectProviderCommand.Execute(providers[next]);
                 FocusSearch();
             }
+            else if (ModelPickerShortcuts.JumpIndex(action) is { } jump && jump < workspace.PickerModels.Count)
+                workspace.PickModel(workspace.PickerModels[jump], additive: false);
             else return;
             args.Handled = true;
             return;
@@ -312,7 +320,7 @@ public partial class ProviderModelPicker : UserControl
             return;
         }
 
-        var rows = workspace.PickerRows;
+        var rows = workspace.PickerRows.Where(row => row.Model?.IsSelectable != false).ToList();
         var selected = rows.FirstOrDefault(row => row.Key == _highlighted) ?? rows.FirstOrDefault();
         if (args.Key is Key.Down or Key.Up && modifiers == KeyModifiers.None && rows.Count > 0)
         {

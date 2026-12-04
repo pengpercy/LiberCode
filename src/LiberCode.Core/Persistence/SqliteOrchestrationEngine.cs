@@ -72,6 +72,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 revision TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS composer_model_drafts (
+                thread_id TEXT PRIMARY KEY,
+                base_json TEXT NOT NULL,
+                pick_json TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS composer_stash (
                 stash_id INTEGER PRIMARY KEY,
                 thread_id TEXT NOT NULL,
@@ -171,6 +177,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
             cmd.CommandText = "ALTER TABLE composer_drafts ADD COLUMN attachments_json TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('project_composer_drafts') WHERE name = 'attachments_json';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
         migration.Commit();
@@ -315,6 +327,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = """
                 DELETE FROM composer_queue WHERE thread_id = $id;
                 DELETE FROM composer_drafts WHERE thread_id = $id;
+                DELETE FROM composer_model_drafts WHERE thread_id = $id;
                 DELETE FROM composer_stash WHERE thread_id = $id;
                 DELETE FROM thread_ui_state WHERE thread_id = $id;
                 DELETE FROM threads_fts WHERE thread_id = $id;
@@ -345,6 +358,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     OR child_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_queue WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_drafts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM composer_model_drafts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM new_thread_drafts WHERE project_id = $id;
                 DELETE FROM project_composer_drafts WHERE project_id = $id;
                 DELETE FROM composer_stash WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
@@ -527,22 +541,40 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         }
     }
 
-    public ThreadRecord SwitchModel(string threadId, ModelSelection newSelection)
+    public ThreadRecord SwitchModel(string threadId, ModelSelection newSelection) =>
+        SwitchModelCore(threadId, newSelection, expected: null)
+            ?? throw new KeyNotFoundException($"Thread not found: {threadId}");
+
+    public ThreadRecord? TryCommitComposerModel(string threadId, ModelSelection expected, ModelSelection newSelection) =>
+        SwitchModelCore(threadId, newSelection, expected);
+
+    private ThreadRecord? SwitchModelCore(string threadId, ModelSelection newSelection, ModelSelection? expected)
     {
         lock (_sync)
         {
             using var conn = OpenConnection();
             using var tx = conn.BeginTransaction();
-            var existing = LoadThreadInternal(conn, tx, threadId)
-                ?? throw new KeyNotFoundException($"Thread not found: {threadId}");
-            var updated = existing with { Selection = newSelection };
-            var threadJson = JsonSerializer.Serialize(updated, LiberCodeJsonContext.Default.ThreadRecord);
-            UpsertThreadInternal(conn, tx, updated, threadJson);
-            AppendEventInternal(conn, tx, threadId, "thread.model_switched",
-                JsonSerializer.Serialize(newSelection, LiberCodeJsonContext.Default.ModelSelection));
+            if (LoadThreadInternal(conn, tx, threadId) is not { } existing ||
+                expected is not null && existing.Selection != expected)
+                return null;
+            var updated = SetComposerModelInTransaction(conn, tx, existing, newSelection);
             tx.Commit();
             return updated;
         }
+    }
+
+    private ThreadRecord SetComposerModelInTransaction(SqliteConnection conn, SqliteTransaction tx, ThreadRecord existing, ModelSelection newSelection)
+    {
+        var updated = existing with { Selection = newSelection };
+        var threadJson = JsonSerializer.Serialize(updated, LiberCodeJsonContext.Default.ThreadRecord);
+        UpsertThreadInternal(conn, tx, updated, threadJson);
+        AppendEventInternal(conn, tx, existing.ThreadId, "thread.model_switched", SerializeModelSelection(newSelection));
+        using var clearDraft = conn.CreateCommand();
+        clearDraft.Transaction = tx;
+        clearDraft.CommandText = "DELETE FROM composer_model_drafts WHERE thread_id = $thread;";
+        clearDraft.Parameters.AddWithValue("$thread", existing.ThreadId);
+        clearDraft.ExecuteNonQuery();
+        return updated;
     }
 
     public ThreadRecord SetRuntimeMode(string threadId, RuntimeMode mode)

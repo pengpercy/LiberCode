@@ -71,7 +71,10 @@ public sealed record ModelDescriptor(
     IReadOnlyList<ModelEffortOption>? EffortOptions = null,
     string? DefaultServiceTier = null,
     bool SupportsThinkingToggle = false,
-    bool SupportsUltracode = false);
+    bool SupportsUltracode = false,
+    IReadOnlyList<string>? ContextWindows = null,
+    string? DefaultContextWindow = null,
+    string? ClaudeMachineEffortCap = null);
 
 public sealed record ModelServiceTier(string Id, string Label, string Description = "");
 public sealed record ModelEffortOption(string Id, string Label, string Description = "");
@@ -84,7 +87,14 @@ public sealed record ProviderInstanceInfo(
     bool IsAvailable,
     bool IsAuthenticated,
     IReadOnlyList<ModelDescriptor> Models,
-    ProviderConfiguration? Configuration = null);
+    ProviderConfiguration? Configuration = null,
+    IReadOnlyList<ProviderModelUpdateRequirement>? ModelUpdateRequirements = null,
+    ProviderModelUpdateChannel? ModelUpdateChannel = null,
+    IReadOnlyList<string>? NewModelIds = null);
+
+public sealed record ProviderModelUpdateChannel(string Name, string LatestVersion);
+
+public sealed record ProviderModelUpdateRequirement(string Slug, string Label, string MinimumVersion);
 
 public sealed record ProviderConfiguration(
     string BinaryPath = "",
@@ -111,7 +121,8 @@ public sealed record ModelSelection(
     string Effort,
     string? ServiceTier = null,
     bool? Thinking = null,
-    bool? Ultracode = null);
+    bool? Ultracode = null,
+    string? ContextWindow = null);
 
 public sealed record InlineFileReference(
     string FileName,
@@ -140,7 +151,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
     string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false,
-    DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null);
+    DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null,
+    string? ContinuationScope = null);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

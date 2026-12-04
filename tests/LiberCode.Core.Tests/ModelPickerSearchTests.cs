@@ -1,5 +1,6 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Providers;
 using Xunit;
 using Item = LiberCode.Core.Orchestration.ModelPickerSearch.Fields;
 
@@ -14,6 +15,25 @@ public sealed class ModelPickerSearchTests
     [InlineData("unrecognized", "")]
     public void CodexOnlySendsSupportedServiceTierValues(string? id, string expected) =>
         Assert.Equal(expected, LiberCode.Providers.CodexCliDriver.ServiceTierField(id));
+
+    [Fact]
+    public void InconclusiveProbeCanRetainLabelsButNeverRestoresAuthentication()
+    {
+        var model = new ModelDescriptor("sonnet", "Claude Sonnet", ProviderDriverKind.Claude, ["high"], "high");
+        var provider = new ProviderInstanceInfo("claude", ProviderDriverKind.Claude, "Claude", "", true, true, [model],
+            new ProviderConfiguration(BinaryPath: "/fixture/claude"));
+        var inconclusive = new ProviderDetection(provider with { IsAuthenticated = false, Models = [] }, ProviderHealth.Unverified);
+        var result = ProviderCatalogAvailability.RetainModelMetadata(provider, inconclusive);
+        Assert.Equal(ProviderHealth.Unverified, result.Health);
+        Assert.False(result.Instance.IsAuthenticated);
+        Assert.Same(model, Assert.Single(result.Instance.Models));
+        Assert.Empty(ProviderCatalogAvailability.RetainModelMetadata(provider,
+            inconclusive with { Health = ProviderHealth.SignedOut }).Instance.Models);
+        Assert.Empty(ProviderCatalogAvailability.RetainModelMetadata(provider,
+            inconclusive with { Instance = inconclusive.Instance with { IsAvailable = false } }).Instance.Models);
+        Assert.Empty(ProviderCatalogAvailability.RetainModelMetadata(provider,
+            inconclusive with { Instance = inconclusive.Instance with { Configuration = new(BinaryPath: "/other/claude") } }).Instance.Models);
+    }
 
     [Fact]
     public void ModelPickerMatchesPinnedT3OrderingForVersionsExactAndFavorites()
