@@ -637,7 +637,14 @@ public sealed partial class MainWindowViewModel
                 CloseOverlay();
             }
             if (worktree is not null)
-                await RunProjectSetupActionsAsync(projectSnapshot, created.ThreadId, worktree.ProjectPath);
+            {
+                try { await RunProjectSetupActionsAsync(projectSnapshot, created.ThreadId, worktree.ProjectPath); }
+                catch (ProjectSetupActionException error)
+                {
+                    ReportProjectSetupFailure(projectSnapshot, projectConfiguration.RemoteHost, error,
+                        threadId: created.ThreadId, worktreePath: worktree.ProjectPath);
+                }
+            }
         }
         catch (Exception ex)
         {

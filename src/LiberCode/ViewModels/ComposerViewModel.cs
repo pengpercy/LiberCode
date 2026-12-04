@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -1010,16 +1011,34 @@ public sealed partial class MainWindowViewModel
         // apply no UI change if the selected item was dispatched or removed.
         index = QueuedPrompts.IndexOf(prompt);
         if (index < 0 || ActiveThread?.ThreadId != thread.ThreadId || ComposerImportInProgress()) return;
-        if (prompt.Submission.ComposerQueueId is not null && PersistentEngine is { } store)
+        StoredComposerPrompt? restored = null;
+        var store = PersistentEngine;
+        if (prompt.Submission.ComposerQueueId is not null && store is not null)
         {
             var focused = ToStoredPrompt(thread.ThreadId, prompt);
             var savedReplacement = replacement is null ? null : ToStoredPrompt(thread.ThreadId, replacement);
-            if (!SaveComposerQueueChange(() => store.MoveComposerPromptToDraft(focused, savedReplacement))) return;
+            if (!SaveComposerQueueChange(() => store.MoveComposerPromptToDraft(focused, savedReplacement, out restored))) return;
             if (replacement is not null) replacement = MarkPersisted(replacement);
         }
         if (replacement is not null) QueuedPrompts[index] = replacement;
         else QueuedPrompts.RemoveAt(index);
-        SetComposerDraftFields(prompt.Text, prompt.Submission.ReplyTo, files: prompt.Submission.Attachments);
+        if (restored is { } captured && store is not null)
+        {
+            // The transaction already parked the current input (if any) and
+            // saved the recovered draft. Do not overwrite it from a stale view.
+            if (_pendingComposerTextDraft is { IsProject: false } pending && pending.Id == thread.ThreadId)
+            {
+                _pendingComposerTextDraft = null;
+                _composerTextDraftTimer?.Stop();
+            }
+            _composerTextDraftRetries.Remove(thread.ThreadId);
+            var reply = captured.ReplyTurnId is { } turnId &&
+                ActiveThread?.Turns.FirstOrDefault(item => item.TurnId == turnId) is { } prior
+                ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(prior)) : null;
+            var files = (captured.Attachments ?? []).Select(file => ComposerAttachment.FromQueue(store.QueuedFiles, file)).ToArray();
+            SetComposerDraftFields(captured.Text, reply, persist: false, files: files);
+        }
+        else SetComposerDraftFields(prompt.Text, prompt.Submission.ReplyTo, files: prompt.Submission.Attachments);
         if (CurrentSelection()?.InstanceId == prompt.Submission.ProviderId)
             _activeComposerCapabilities = _activeComposerCapabilities with { Actions = prompt.Submission.Actions };
         AttachmentFeedback = "";

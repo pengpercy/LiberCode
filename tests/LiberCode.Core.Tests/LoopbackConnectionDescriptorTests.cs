@@ -68,4 +68,27 @@ public sealed class LoopbackConnectionDescriptorTests
         Assert.False(LoopbackConnectionDescriptor.TryCreate("127.0.0.1", port, out var descriptor));
         Assert.Null(descriptor);
     }
+
+    [Theory]
+    [InlineData("LOCALHOST", 443, "{\"host\":\"localhost\",\"port\":443}")]
+    [InlineData("localhost", 443, "{\"host\":\"localhost\",\"port\":443}")]
+    [InlineData("127.0.0.1", 1, "{\"host\":\"127.0.0.1\",\"port\":1}")]
+    [InlineData("[::1]", 65535, "{\"host\":\"::1\",\"port\":65535}")]
+    [InlineData("::1", 65535, "{\"host\":\"::1\",\"port\":65535}")]
+    public void CanonicalJsonContainsOnlyNormalizedHostAndNumericPort(string host, int port, string json)
+    {
+        Assert.True(LoopbackConnectionDescriptor.TryCreate(host, port, out var descriptor));
+        var expected = System.Text.Encoding.UTF8.GetBytes(json);
+        Assert.Equal(expected, LoopbackConnectionDescriptor.SerializeUtf8(descriptor));
+        Assert.Equal(expected, LoopbackConnectionDescriptor.SerializeUtf8(descriptor));
+    }
+
+    [Fact]
+    public void MissingDescriptionHasOneRepresentationAndDoesNotInventAListener()
+    {
+        var first = LoopbackConnectionDescriptor.SerializeUtf8(null);
+        Assert.Equal("null"u8.ToArray(), first);
+        first[0] = 0;
+        Assert.Equal("null"u8.ToArray(), LoopbackConnectionDescriptor.SerializeUtf8(null));
+    }
 }

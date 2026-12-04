@@ -1,5 +1,12 @@
 namespace LiberCode.Core.Projects;
 
+public sealed class ProjectSetupActionException(int? exitCode) : IOException(exitCode is { } code
+    ? FormattableString.Invariant($"Project setup action failed (exit code {code}).")
+    : "The project setup action could not run.")
+{
+    public int? ExitCode { get; } = exitCode;
+}
+
 public static class ProjectSetupAction
 {
     public static async Task RunAsync(ProjectMachine machine, string directory, ProjectAction action, CancellationToken ct)
@@ -16,10 +23,17 @@ public static class ProjectSetupAction
             throw;
         }
 
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            ct.ThrowIfCancellationRequested();
+            throw new ProjectSetupActionException(null);
+        }
+
         // A noncooperative runner can report success/failure after shutdown.
         // Neither its output nor its post-success preview should be published.
         ct.ThrowIfCancellationRequested();
         if (result.ExitCode != 0)
-            throw new IOException($"{action.Name} ({result.ExitCode})\n{result.Output}");
+            throw new ProjectSetupActionException(result.ExitCode);
     }
 }

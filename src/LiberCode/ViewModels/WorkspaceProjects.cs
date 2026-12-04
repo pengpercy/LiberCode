@@ -290,6 +290,27 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private void ReportProjectSetupFailure(ProjectOption owner, string? ownerHost,
+        ProjectSetupActionException error, string? draftContext = null, string? threadId = null, string? worktreePath = null)
+    {
+        if (CurrentProject is not { IsArchived: false } current || current.Id != owner.Id ||
+            !string.Equals(current.Configuration.RemoteHost, ownerHost, StringComparison.Ordinal)) return;
+        var paths = current.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer;
+        if (!paths.Equals(current.Location, owner.Location)) return;
+
+        if (threadId is { } id)
+        {
+            if (ActiveThread is not { } thread || thread.ThreadId != id ||
+                worktreePath is null || !paths.Equals(ComposerDirectory(thread), worktreePath)) return;
+        }
+        else if (draftContext is null || ActiveThread is not null || ProjectDraftId != draftContext)
+            return;
+
+        AttachmentFeedback = error.ExitCode is { } code
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("项目初始化操作失败（退出码 {0}）。"), code)
+            : UiText.T("无法运行项目初始化操作。");
+    }
+
     private async Task<ManagedProjectWorktree?> PrepareProjectWorktreeAsync(ProjectOption project, string? baseBranch,
         IReadOnlySet<string>? repositories = null, bool? worktreeOverride = null)
     {
@@ -345,6 +366,7 @@ public sealed partial class MainWindowViewModel
     {
         var prompt = submission.Text;
         var context = ProjectDraftId;
+        var ownerHost = project.Configuration.RemoteHost;
         var originalText = ComposerText;
         var mode = ActiveRuntimeMode;
         var interaction = _draftInteractionMode;
@@ -394,10 +416,17 @@ public sealed partial class MainWindowViewModel
             }
             return (created, submission);
         }
+        catch (ProjectSetupActionException error)
+        {
+            ReportProjectSetupFailure(project, ownerHost, error, draftContext: context);
+            return null;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
             or System.ComponentModel.Win32Exception or System.Data.Common.DbException or InvalidDataException or OperationCanceledException)
         {
-            AttachmentFeedback = ex.Message;
+            if (context is not null && ActiveThread is null && ProjectDraftId == context &&
+                ReferenceEquals(DraftProject, project) && project.Configuration.RemoteHost == ownerHost)
+                AttachmentFeedback = ex.Message;
             return null;
         }
         finally
