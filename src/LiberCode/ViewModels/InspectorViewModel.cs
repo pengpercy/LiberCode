@@ -187,6 +187,7 @@ public sealed partial class MainWindowViewModel
     private (string Id, string Location, string Host)? _previewProject;
     private bool _previewScopeInitialized;
     private bool _resettingPreviewScope;
+    private string? _acceptedPreviewInput;
     private bool _previewAddressDirty;
     private PreviewAddressError _previewAddressError;
 
@@ -564,7 +565,9 @@ public sealed partial class MainWindowViewModel
     partial void OnPreviewAddressChanged(string value)
     {
         if (_resettingPreviewScope) return;
-        _previewAddressDirty = true;
+        var restoreAccepted = value.Length > 0 && (value == _acceptedPreviewInput || value == DisplayedPreviewAddress);
+        _previewAddressDirty = value.Length > 0 && !restoreAccepted;
+        _previewAddressError = value.Length == 0 ? PreviewAddressError.Empty : PreviewAddressError.None;
         OnPropertyChanged(nameof(PreviewAddressStatus));
     }
 
@@ -574,7 +577,11 @@ public sealed partial class MainWindowViewModel
         var result = PreviewAddressPolicy.Normalize(PreviewAddress);
         _previewAddressDirty = false;
         _previewAddressError = result.Error;
-        if (result.IsAccepted) DisplayedPreviewAddress = result.Address!;
+        if (result.IsAccepted)
+        {
+            _acceptedPreviewInput = PreviewAddress;
+            DisplayedPreviewAddress = result.Address!;
+        }
         OnPropertyChanged(nameof(PreviewAddressStatus));
     }
 
@@ -595,6 +602,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             var initial = IsStaticPreview ? "http://localhost:5173/history" : "";
+            _acceptedPreviewInput = initial.Length > 0 ? initial : null;
             _previewAddressDirty = false;
             _previewAddressError = PreviewAddressError.None;
             DisplayedPreviewAddress = initial;

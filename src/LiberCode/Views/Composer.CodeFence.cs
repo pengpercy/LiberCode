@@ -52,6 +52,15 @@ public partial class Composer
         var text = MessageInput.Text ?? "";
         var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
         var end = Math.Max(MessageInput.SelectionStart, MessageInput.SelectionEnd);
+        // TextBox indexes are UTF-16 offsets, and an externally set selection
+        // can bisect a Windows newline. Treat CRLF as one line boundary.
+        if (start == end && SplitsCrLf(text, start))
+            start = ++end;
+        else
+        {
+            if (SplitsCrLf(text, start)) start--;
+            if (SplitsCrLf(text, end)) end++;
+        }
         var selected = text[start..end];
         // Keep the existing draft's line endings even if the editor's
         // default differs (for example, an LF draft opened on Windows).
@@ -73,6 +82,9 @@ public partial class Composer
         MessageInput.SelectionStart = contentStart;
         MessageInput.SelectionEnd = contentStart + selected.Length;
     }
+
+    private static bool SplitsCrLf(string text, int offset) =>
+        offset > 0 && offset < text.Length && text[offset - 1] == '\r' && text[offset] == '\n';
 
     private static string GetCodeFence(string selected)
     {

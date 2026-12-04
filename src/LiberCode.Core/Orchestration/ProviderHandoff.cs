@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using LiberCode.Contracts;
 
@@ -20,6 +21,7 @@ public sealed record ProviderHandoff(string? NativeSessionId, string? Context, s
 public static class ProviderHandoffPlanner
 {
     private const int ContextBudgetBytes = 16_000;
+    private const int AttachmentLabelBudgetBytes = 500;
     private const string OmittedEarlier = "[Earlier visible turns omitted to fit the portable context budget.]\n\n";
 
     public static ProviderSessionCheckpoint? FindCheckpoint(IReadOnlyList<ChatTurnRecord> history, string scope,
@@ -91,7 +93,7 @@ public static class ProviderHandoffPlanner
             var entry = new StringBuilder(turn.Execution?.SenderThreadId is { } sender
                 ? $"Message from conversation {DisplayLabel(sender)}:\n" : "User:\n").Append(Tail(turn.UserMessage, 2500));
             if (turn.Attachments is { Count: > 0 })
-                entry.Append("\nAttachments: ").Append(Tail(string.Join(", ", turn.Attachments.Select(item => item.Name)), 500));
+                entry.Append("\nAttachments: ").Append(AttachmentLabels(turn.Attachments));
             entry.Append("\nAssistant (").Append(DisplayLabel(turn.ProviderLabel)).Append("):\n").Append(Tail(turn.AssistantMarkdown, 4000));
             var rendered = entry.ToString();
             var cost = Encoding.UTF8.GetByteCount(rendered) + (entries.Count == 0 ? 0 : 2);
@@ -117,6 +119,42 @@ public static class ProviderHandoffPlanner
               (execution.SessionScope == checkpoint.Scope ||
                checkpoint.SharedContinuation is { } shared && shared.TargetScope == checkpoint.Scope &&
                shared.Group == execution.ContinuationScope);
+
+    private static string AttachmentLabels(IReadOnlyList<MessageAttachment> attachments)
+    {
+        const string ellipsis = "…"; // three UTF-8 bytes
+        var output = new StringBuilder();
+        var used = 0;
+        var ellipsisStart = 0;
+        for (var index = 0; index < attachments.Count; index++)
+        {
+            if ((index > 0 && !Append(", ")) || !Append(attachments[index]?.Name ?? ""))
+            {
+                output.Length = ellipsisStart;
+                output.Append(ellipsis);
+                break;
+            }
+        }
+
+        return output.ToString();
+
+        bool Append(string label)
+        {
+            foreach (var rune in label.EnumerateRunes())
+            {
+                // A display label is metadata, not another transcript line.
+                // Neutralize CR/LF, Unicode line breaks and invisible format
+                // controls without touching the user's actual message text.
+                var visible = Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? new Rune(' ') : rune;
+                used += visible.Utf8SequenceLength;
+                if (used > AttachmentLabelBudgetBytes) return false;
+                output.Append(visible.ToString());
+                if (used <= AttachmentLabelBudgetBytes - 3) ellipsisStart = output.Length;
+            }
+            return true;
+        }
+    }
 
     private static string DisplayLabel(string value) => Tail(value.Replace('\r', ' ').Replace('\n', ' '), 256);
 
