@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.8
+
+### 中文
+
+- 隔离损坏的发送队列记录，避免重复保存同一投递的回复。原生续接检查点失效时，可用会话上下文继续。
+- 回收和恢复前重新核验工作树归属。终端显示实际退出码，切换项目时清理预览地址。
+- 应用从正式 GitHub 仓库检查更新。退出时取消下载，并保留已下载完成的文件。
+- 优化本机诊断日志轮换，完整保留同一次运行的日志。用量查询失败时保留最后一次有效结果。
+
+### English
+
+- Isolate damaged send-queue records and prevent duplicate replies for the same delivery. Fall back to conversation context when a native resume checkpoint is invalid.
+- Verify worktree ownership before cleanup or restoration. Show the shell exit code and clear the preview address when switching projects.
+- Check for updates in the published GitHub repository. Cancel downloads on exit and preserve completed downloads.
+- Rotate local diagnostic logs by complete app run and retain the last successful usage reading if a refresh fails.
+
 ## 0.1.7
 
 ### 中文
