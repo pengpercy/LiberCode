@@ -6,8 +6,11 @@ namespace LiberCode.Providers;
 /// <summary>Prepare the local Codex child's proxy environment without sourcing a shell script.</summary>
 internal static class CodexProxyEnvironment
 {
+    internal const string DefaultLoopbackNoProxy = "localhost,127.0.0.1,::1";
     private const int MaxFileBytes = 64 * 1024;
     private static readonly UTF8Encoding Utf8 = new(false, throwOnInvalidBytes: true);
+    private static readonly string[] ProxyEndpointKeys = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+        "http_proxy", "https_proxy", "all_proxy"];
     private static readonly string[] ProxyKeys = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
         "http_proxy", "https_proxy", "all_proxy", "no_proxy"];
 
@@ -63,13 +66,47 @@ internal static class CodexProxyEnvironment
             // same inherited key. POSIX names remain case-sensitive.
             foreach (var (key, value) in entries)
                 env[key] = value;
+
+            // GUI-launched apps on macOS inherit no NO_PROXY. When a proxy is
+            // active without an explicit NO_PROXY, keep loopback direct so local
+            // gateways (e.g. 127.0.0.1) are not routed back into the system proxy.
+            var explicitNoProxy = entries.ContainsKey("NO_PROXY") || entries.ContainsKey("no_proxy");
+            if (!explicitNoProxy)
+                EnsureLoopbackNoProxy(env);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // A missing, invalid, or unreadable optional file does not block launch.
             // Never log the file contents or proxy credentials.
         }
+        finally
+        {
+            // Also guard inherited proxy variables when ~/.codex/.env is absent.
+            if (!env.ContainsKey("NO_PROXY") && !env.ContainsKey("no_proxy"))
+                EnsureLoopbackNoProxy(env);
+        }
     }
+
+    internal static void EnsureLoopbackNoProxy(IDictionary<string, string?> env)
+    {
+        if (HasProxyEndpoint(env) && !HasNonEmpty(env, "NO_PROXY") && !HasNonEmpty(env, "no_proxy"))
+        {
+            env["NO_PROXY"] = DefaultLoopbackNoProxy;
+            if (!OperatingSystem.IsWindows())
+                env["no_proxy"] = DefaultLoopbackNoProxy;
+        }
+    }
+
+    private static bool HasProxyEndpoint(IDictionary<string, string?> env)
+    {
+        foreach (var key in ProxyEndpointKeys)
+            if (HasNonEmpty(env, key))
+                return true;
+        return false;
+    }
+
+    private static bool HasNonEmpty(IDictionary<string, string?> env, string key) =>
+        env.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
 
     private static bool IsIndependentLine(ReadOnlySpan<char> text)
     {

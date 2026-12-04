@@ -83,6 +83,14 @@ public sealed partial class ProviderSetup
         Add("HTTPS_PROXY", proxy.Https);
         Add("ALL_PROXY", proxy.All);
         Add("NO_PROXY", proxy.NoProxy);
+        if (string.IsNullOrEmpty(proxy.NoProxy) &&
+            (!string.IsNullOrEmpty(proxy.Http) || !string.IsNullOrEmpty(proxy.Https) || !string.IsNullOrEmpty(proxy.All)) &&
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NO_PROXY")) &&
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("no_proxy")) &&
+            !environment.ContainsKey("NO_PROXY") && !environment.ContainsKey("no_proxy"))
+        {
+            Add("NO_PROXY", CodexProxyEnvironment.DefaultLoopbackNoProxy);
+        }
         return launch with { Environment = environment };
 
         void Add(string key, string? value)

@@ -103,6 +103,37 @@ public sealed class CodexProxyEnvironmentTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AddsLoopbackNoProxyWhenDotEnvConfiguresProxyWithoutNoProxy()
+    {
+        var start = CreateStart();
+        WriteEnv(".codex", """
+            HTTP_PROXY=http://127.0.0.1:6152
+            HTTPS_PROXY=http://127.0.0.1:6152
+            """);
+
+        CodexProxyEnvironment.Apply(start);
+
+        Assert.Equal("http://127.0.0.1:6152", start.Environment["HTTP_PROXY"]);
+        Assert.Equal("http://127.0.0.1:6152", start.Environment["HTTPS_PROXY"]);
+        Assert.Equal(CodexProxyEnvironment.DefaultLoopbackNoProxy, start.Environment["NO_PROXY"]);
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(CodexProxyEnvironment.DefaultLoopbackNoProxy, start.Environment["no_proxy"]);
+    }
+
+    [Fact]
+    public void AddsLoopbackNoProxyForInheritedProxyWhenDotEnvIsAbsent()
+    {
+        var start = CreateStart();
+        start.Environment["HTTPS_PROXY"] = "http://127.0.0.1:6152";
+
+        CodexProxyEnvironment.Apply(start);
+
+        Assert.Equal(CodexProxyEnvironment.DefaultLoopbackNoProxy, start.Environment["NO_PROXY"]);
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(CodexProxyEnvironment.DefaultLoopbackNoProxy, start.Environment["no_proxy"]);
+    }
+
     private ProcessStartInfo CreateStart()
     {
         var start = new ProcessStartInfo { WorkingDirectory = _root.FullName, UseShellExecute = false };

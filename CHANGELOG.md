@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.15
+
+### 中文
+
+- 修复桌面端启动时本地提供方代理未设置 `NO_PROXY` 导致回环地址（如本地 Codex 网关 `127.0.0.1`）被绕回系统代理并持续超时的阻塞问题：在代理生效且未显式配置 `NO_PROXY` 时，自动补齐 `localhost,127.0.0.1,::1` 直连兜底，同时保留显式配置的 `NO_PROXY` 语义。
+
+### English
+
+- Fix a hang when GUI-launched LiberCode applies local proxy settings without `NO_PROXY`, which routed loopback endpoints (such as a local Codex gateway on `127.0.0.1`) back through the system proxy and caused repeated timeouts. When a proxy is active and no explicit `NO_PROXY` is set, LiberCode now defaults `NO_PROXY` (and `no_proxy` on POSIX) to `localhost,127.0.0.1,::1` while preserving explicit `NO_PROXY` settings.
+
 ## 0.1.14
 
 ### 中文
