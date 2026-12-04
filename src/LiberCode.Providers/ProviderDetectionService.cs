@@ -113,31 +113,51 @@ public sealed partial class ProviderSetup
             var data = Field(result, "data");
             if (data.ValueKind != JsonValueKind.Array) break;
             foreach (var item in data.EnumerateArray())
-            {
-                var id = Text(item, "model", "id");
-                if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) continue;
-                var effortOptions = Field(item, "supportedReasoningEfforts") is { ValueKind: JsonValueKind.Array } reportedEfforts
-                    ? reportedEfforts.EnumerateArray().Select(value => new ModelEffortOption(
-                        Text(value, "reasoningEffort"), "", Text(value, "description")))
-                        .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
-                var tiers = ReadCodexServiceTiers(item);
-                var modalities = StringArray(Field(item, "inputModalities"), value => value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "");
-                inventory.Add(Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
-                {
-                    EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
-                    DefaultEffort = Text(item, "defaultReasoningEffort"),
-                    SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
-                    DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
-                    IsLegacy = Text(item, "upgrade").Length > 0,
-                    SupportsImageInput = modalities.Length > 0 ? modalities.Contains("image", StringComparer.OrdinalIgnoreCase) : null
-                });
-            }
+                if (ReadCodexCatalogModel(item) is { } model)
+                    inventory.Add(model);
             var next = Text(result, "nextCursor");
             if (next.Length == 0 || next == cursor) break;
             cursor = next;
         }
         return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
             ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+    }
+
+    internal static ModelDescriptor? ReadCodexCatalogModel(JsonElement item)
+    {
+        var id = Text(item, "model", "id");
+        if (id.Length == 0 || Field(item, "hidden").ValueKind == JsonValueKind.True) return null;
+        var effortOptions = Field(item, "supportedReasoningEfforts") is { ValueKind: JsonValueKind.Array } reportedEfforts
+            ? reportedEfforts.EnumerateArray().Select(value => new ModelEffortOption(
+                Text(value, "reasoningEffort"), "", Text(value, "description")))
+                .Where(value => value.Id.Length > 0).DistinctBy(value => value.Id).ToArray() : [];
+        var tiers = ReadCodexServiceTiers(item);
+        return Model(ProviderDriverKind.Codex, id, Text(item, "displayName")) with
+        {
+            EffortLevels = effortOptions.Select(option => option.Id).ToArray(), EffortOptions = effortOptions,
+            DefaultEffort = Text(item, "defaultReasoningEffort"),
+            SupportsFastMode = tiers.Any(tier => tier.Id is "fast" or "priority"), ServiceTiers = tiers,
+            DefaultServiceTier = Text(item, "defaultServiceTier") is { Length: > 0 } defaultTier ? defaultTier : null,
+            IsLegacy = Text(item, "upgrade").Length > 0,
+            SupportsImageInput = ReadCodexImageInput(Field(item, "inputModalities"))
+        };
+    }
+
+    private static bool? ReadCodexImageInput(JsonElement modalities)
+    {
+        // The Codex model/list field is optional, while a valid empty array
+        // explicitly advertises no modalities. Do not manufacture a positive
+        // capability from a missing field or a malformed/unknown enum value.
+        if (modalities.ValueKind != JsonValueKind.Array) return null;
+        var supportsImage = false;
+        foreach (var item in modalities.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) return null;
+            var modality = item.GetString();
+            if (modality is not ("text" or "image" or "audio")) return null;
+            supportsImage |= modality == "image";
+        }
+        return supportsImage;
     }
 
     private static ModelServiceTier[] ReadCodexServiceTiers(JsonElement item)

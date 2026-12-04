@@ -53,7 +53,10 @@ public partial class Composer
         var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
         var end = Math.Max(MessageInput.SelectionStart, MessageInput.SelectionEnd);
         var selected = text[start..end];
-        var eol = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : MessageInput.NewLine;
+        // Keep the existing draft's line endings even if the editor's
+        // default differs (for example, an LF draft opened on Windows).
+        var eol = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" :
+            text.Contains('\n') ? "\n" : text.Contains('\r') ? "\r" : MessageInput.NewLine;
         var fence = GetCodeFence(selected);
         var leading = start > 0 && text[start - 1] is not ('\r' or '\n') ? eol : "";
         var trailing = end < text.Length && text[end] is not ('\r' or '\n') ? eol : "";

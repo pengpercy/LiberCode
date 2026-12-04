@@ -77,6 +77,46 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
         Assert.Equal("saved while cleanup was inspecting the checkout", File.ReadAllText(late));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NonForcedGitRemoveKeepsEditsMadeAfterTheFinalLocalCheck(bool tracked)
+    {
+        var (_, workspace) = await CreateAsync();
+        var checkout = Assert.Single(workspace.Checkouts);
+        var relative = tracked ? "tracked.txt" : "last-moment.txt";
+        var path = Path.Combine(checkout.Path, relative);
+        var before = await Git(checkout.Path, "rev-parse", "HEAD");
+        const string newContents = "user data written immediately before the final Git remove\n";
+        var removalCalls = 0;
+
+        var machine = new ProjectMachine(command: async (directory, executable, arguments, input, environment, token) =>
+        {
+            if (executable == "git" && arguments.Count >= 2 && arguments[0] == "worktree" && arguments[1] == "remove")
+            {
+                Assert.Equal(checkout.Source, directory);
+                Assert.Equal(new[] { "worktree", "remove", "--", checkout.Path }, arguments);
+                Assert.Equal(1, ++removalCalls);
+                // Both the whole-workspace preflight and the final app recheck have
+                // passed. Let the real non-forced Git command inspect this new data.
+                File.WriteAllText(path, newContents);
+            }
+
+            return await ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, environment);
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"), machine);
+
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+
+        Assert.Contains("Git kept the worktree", error.Message);
+        Assert.Equal(1, removalCalls);
+        Assert.Equal(newContents, File.ReadAllText(path));
+        Assert.Equal(before, await Git(checkout.Path, "rev-parse", "HEAD"));
+        Assert.Contains(relative, await Git(checkout.Path, "status", "--porcelain", "--untracked-files=all"));
+        Assert.Contains($"branch refs/heads/{workspace.Branch}", await Git(checkout.Source, "worktree", "list", "--porcelain"));
+    }
+
     private async Task<(ManagedProjectWorktrees Manager, ManagedProjectWorktree Workspace)> CreateAsync()
     {
         var checkout = _temp.CreateSubdirectory("checkout").FullName;
