@@ -278,6 +278,47 @@ public sealed class GitHubReadOnlyHostTests
         Assert.Equal(expectedPrReads == 0 ? 1 : 2, metadataReads);
     }
 
+    [Theory]
+    [InlineData(4, "", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(1, "To get started with GitHub CLI, please run:  gh auth login", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(1, "HTTP 401: Bad credentials", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(1, "GraphQL: Bad credentials (repository)", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
+    [InlineData(2, "Cancelled by user", "GitHub CLI 请求已取消。")]
+    [InlineData(1, "HTTP 403: API rate limit exceeded", "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。")]
+    [InlineData(1, "GraphQL: Could not resolve to a Repository", "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。")]
+    public async Task CliStatusDoesNotLeakOutputOrInvokeAuthentication(
+        int exitCode, string signal, string expectedMessage)
+    {
+        var calls = new List<string>();
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (_, executable, args, _, environment, _) =>
+        {
+            calls.Add(executable + ":" + args[0]);
+            if (executable == "git")
+                return args[0] == "remote"
+                    ? Task.FromResult((0, "origin git@github.com:fixture/review.git (fetch)\n" +
+                        "origin git@github.com:fixture/writes-only.git (push)", ""))
+                    : Task.FromResult((1, "", ""));
+
+            Assert.Equal("gh", executable);
+            Assert.Contains(args[0], new[] { "pr", "issue" });
+            Assert.Equal("list", args[1]);
+            Assert.Equal("1", environment!["GH_PROMPT_DISABLED"]);
+            Assert.Equal(new[] { "--repo", "github.com/fixture/review" }, args.TakeLast(2));
+            return Task.FromResult((exitCode, "fixture-sensitive-stdout",
+                signal + "\r\nrequest details: https://user:fixture-secret@github.com/fixture/review"));
+        }));
+
+        var (pullRequests, prError) = await service.GetOpenPullRequestsAsync("fixture");
+        var (issues, issueError) = await service.GetOpenIssuesAsync("fixture");
+        Assert.Empty(pullRequests);
+        Assert.Empty(issues);
+        Assert.Equal(expectedMessage, prError);
+        Assert.Equal(expectedMessage, issueError);
+        Assert.DoesNotContain("fixture-secret", prError);
+        Assert.DoesNotContain("fixture-sensitive-stdout", issueError);
+        Assert.Equal(new[] { "git:remote", "git:config", "gh:pr", "git:remote", "git:config", "gh:issue" }, calls);
+    }
+
     [Fact]
     public async Task EquivalentPublicFetchUrlsDoNotManufactureAmbiguity()
     {

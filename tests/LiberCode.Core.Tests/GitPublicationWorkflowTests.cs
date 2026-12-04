@@ -68,6 +68,125 @@ public sealed class GitPublicationWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task AmbiguousCreateWithAStaleEmptyLookupWaitsForExactRecoveryInsteadOfCreatingAgain()
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { LosePullRequestReply = true };
+        var service = new GitPublicationWorkflow(fake);
+        var plan = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        var ambiguous = await service.ContinueAsync(plan);
+        Assert.True(ambiguous.PushVerified);
+        Assert.Equal(GitPublicationStop.PullRequestUnconfirmed, ambiguous.Stop);
+        Assert.Equal(PullRequest, fake.Existing);
+
+        fake.HideExisting = true;
+        foreach (var receipt in new[] { plan, ambiguous })
+        {
+            var waiting = await service.ContinueAsync(receipt);
+            Assert.True(waiting.PushVerified);
+            Assert.Equal(GitPublicationStop.PullRequestReconciliationRequired, waiting.Stop);
+            Assert.Null(waiting.PullRequest);
+        }
+
+        fake.HideExisting = false;
+        fake.ChangeHeadIdentity = (_, actual) => actual with { Endpoint = "https://github.com/team/not-the-target.git" };
+        Assert.Equal(GitPublicationStop.RemoteReadFailed, (await service.ContinueAsync(plan)).Stop);
+        fake.ChangeHeadIdentity = null;
+        fake.ChangeLookupIdentity = identity => identity with { HeadRepository = "github.com/wrong/fork" };
+        Assert.Equal(GitPublicationStop.PullRequestLookupFailed, (await service.ContinueAsync(plan)).Stop);
+        fake.ChangeLookupIdentity = null;
+        var complete = await service.ContinueAsync(plan);
+        Assert.Equal(GitPublicationStage.Complete, complete.Stage);
+        Assert.Equal(PullRequest, complete.PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Theory]
+    [InlineData("wrong-identity")]
+    [InlineData("missing-identity")]
+    [InlineData("no-proof")]
+    public async Task NegativeCreateReplyOnlyAllowsAWriteRetryWithExactProofOfNoMutation(string defect)
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher
+        {
+            FailPullRequest = true,
+            NegativeCreateReply = identity => defect switch
+            {
+                "wrong-identity" => new(false, Identity: identity with { BaseRef = "refs/heads/not-approved" })
+                    { CreateDefinitelyNotApplied = true },
+                "missing-identity" => new(false) { CreateDefinitelyNotApplied = true },
+                _ => new(false, Identity: identity)
+            }
+        };
+        var service = new GitPublicationWorkflow(fake);
+        var plan = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        var rejected = await service.ContinueAsync(plan);
+        Assert.Equal(GitPublicationStop.PullRequestUnconfirmed, rejected.Stop);
+        Assert.True(rejected.PushVerified);
+
+        fake.FailPullRequest = false;
+        Assert.Equal(GitPublicationStop.PullRequestReconciliationRequired, (await service.ContinueAsync(plan)).Stop);
+        Assert.Equal(GitPublicationStop.PullRequestReconciliationRequired, (await service.ContinueAsync(rejected)).Stop);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+        Assert.Null(fake.Existing);
+    }
+
+    [Fact]
+    public async Task CancelledCreateTransportRemainsAmbiguousEvenWhenRetryUsesTheOriginalReceipt()
+    {
+        await InitializeAsync();
+        using var cancelled = new CancellationTokenSource();
+        var fake = new FakePublisher
+        {
+            BeforeOpenPullRequest = token =>
+            {
+                cancelled.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.CompletedTask;
+            }
+        };
+        var service = new GitPublicationWorkflow(fake);
+        var plan = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ContinueAsync(plan, cancelled.Token));
+        fake.BeforeOpenPullRequest = null;
+        var retry = await service.ContinueAsync(plan);
+        Assert.True(retry.PushVerified);
+        Assert.Equal(GitPublicationStop.PullRequestReconciliationRequired, retry.Stop);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Fact]
+    public async Task MatchingHostedPrDoesNotVerifyIfPublishedBranchMovesDuringLookup()
+    {
+        await InitializeAsync();
+        var fake = new FakePublisher { LosePullRequestReply = true };
+        var service = new GitPublicationWorkflow(fake);
+        var plan = Assert.IsType<GitPublicationReceipt>(await service.CaptureAsync(_checkout.FullName, Intent));
+        Assert.Equal(GitPublicationStop.PullRequestUnconfirmed, (await service.ContinueAsync(plan)).Stop);
+
+        fake.DuringFind = () =>
+        {
+            fake.Published = new string('a', 40);
+            return Task.CompletedTask;
+        };
+        var changed = await service.ContinueAsync(plan);
+        Assert.True(changed.PushVerified);
+        Assert.Equal(GitPublicationStop.PublishedHeadChanged, changed.Stop);
+        Assert.Null(changed.PullRequest);
+
+        fake.DuringFind = null;
+        fake.Published = plan.Target.Commit;
+        Assert.Equal(PullRequest, (await service.ContinueAsync(plan)).PullRequest);
+        Assert.Equal(1, fake.PushCalls);
+        Assert.Equal(1, fake.PullRequestCalls);
+    }
+
+    [Fact]
     public async Task ConcurrentRetriesOfAConfirmedReceiptOpenAtMostOnePullRequest()
     {
         await InitializeAsync();
@@ -417,12 +536,13 @@ public sealed class GitPublicationWorkflowTests : IDisposable
         public string? Published;
         public Uri? Existing;
         public int ReadCalls, PushCalls, FindPullRequestCalls, PullRequestCalls;
-        public bool FailPush, FailPullRequest, LosePushReply, LosePullRequestReply, ThrowOnRead, ThrowOnLookup;
+        public bool FailPush, FailPullRequest, LosePushReply, LosePullRequestReply, ThrowOnRead, ThrowOnLookup, HideExisting;
         public Func<CancellationToken, Task>? BeforeOpenPullRequest;
         public Func<int, Task>? AfterRead;
         public Func<Task>? DuringFind;
         public Func<int, GitPublishedHeadIdentity, GitPublishedHeadIdentity?>? ChangeHeadIdentity;
         public Func<GitPublishedPullRequestIdentity, GitPublishedPullRequestIdentity?>? ChangeLookupIdentity, ChangeOpenIdentity;
+        public Func<GitPublishedPullRequestIdentity, GitPublishedPullRequest>? NegativeCreateReply;
 
         public async Task<GitPublishedHead> ReadHeadAsync(GitPublicationTarget target, CancellationToken token)
         {
@@ -453,7 +573,7 @@ public sealed class GitPublicationWorkflowTests : IDisposable
             Assert.Equal(ExpectedIntent, target.Intent);
             if (ThrowOnLookup) throw new IOException("private transport error");
             if (DuringFind is { } during) await during();
-            if (Existing is null) return new(true);
+            if (Existing is null || HideExisting) return new(true);
             var identity = HostedIdentity(target);
             return new(true, Existing, ChangeLookupIdentity is null ? identity : ChangeLookupIdentity(identity));
         }
@@ -463,7 +583,12 @@ public sealed class GitPublicationWorkflowTests : IDisposable
             PullRequestCalls++;
             Assert.Equal(ExpectedIntent, target.Intent);
             if (BeforeOpenPullRequest is { } pause) await pause(token);
-            if (FailPullRequest) return new(false);
+            if (FailPullRequest)
+            {
+                var rejectedIdentity = HostedIdentity(target);
+                return NegativeCreateReply?.Invoke(rejectedIdentity)
+                    ?? new(false, Identity: rejectedIdentity) { CreateDefinitelyNotApplied = true };
+            }
             Existing = PullRequest;
             if (LosePullRequestReply) throw new IOException("lost response");
             var identity = HostedIdentity(target);

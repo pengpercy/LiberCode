@@ -1183,3 +1183,9 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 规划下一步	Plan next steps
 请列出接下来最值得做的三步，说明每一步的原因和验收标准。先不要执行。	List the three most useful next steps. Explain why each matters and how to verify it. Do not take action yet.
 已保存的仓库不再可用，请重新选择仓库。	A saved repository is unavailable. Review the repository selection.
+筛选项目…	Filter projects…
+不选项目时显示全部；只影响侧栏。	Select no projects to show all. This only affects the sidebar.
+GitHub CLI 请求已取消。	The GitHub CLI request was cancelled.
+GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。	GitHub CLI is signed out or its credentials have expired. Check the sign-in status on the device running gh.
+无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。	Couldn't read the GitHub repository. Check repository access and your network connection.
+应用筛选	Apply filter

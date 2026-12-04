@@ -70,7 +70,7 @@ public sealed partial class MainWindowViewModel
         }
         var entries = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
              Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
-             (_projectFilter is null || _projectFilter == thread.ProjectId)).Select(thread =>
+             IsProjectInSidebarScope(thread.ProjectId)).Select(thread =>
         {
             var row = ToThreadRow(thread);
             return new ThreadSearchEntry(thread, row.Title, row.Project.Name, row.Branch, row.PullRequestLabel);

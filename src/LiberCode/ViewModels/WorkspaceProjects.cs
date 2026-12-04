@@ -153,7 +153,8 @@ public sealed partial class MainWindowViewModel
             _projectDraftWorktrees.Remove(project.Id);
         }
         SyncPreviewProject();
-        if (_preferredProjectFilter is { } preferred && ids.Contains(preferred)) ClearProjectFilter();
+        if (_preferredProjectFilter.Any(ids.Contains))
+            SetProjectFilter(_preferredProjectFilter.Where(id => !ids.Contains(id)).ToArray());
         OnPropertyChanged(nameof(AvailableProjects));
         UpdateThreadRows();
     }

@@ -341,7 +341,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             var result = await _machine.RunAsync(cwd, "gh", args, timeout.Token,
                 environment: new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" });
             return result.ExitCode == 0 ? (result.StdOut, null)
-                : ("", result.StdErr.Trim() is { Length: > 0 } error ? error : "无法读取 GitHub 仓库数据。");
+                : ("", GitHubCliFailure(result.ExitCode, result.StdErr));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -352,4 +352,27 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             return ("", "无法启动 GitHub CLI (gh)。请确认已安装 gh，且项目目录存在。");
         }
     }
+    private static string GitHubCliFailure(int exitCode, string standardError)
+    {
+        // Use gh's auth exit status and narrowly defined legacy/HTTP signals.
+        // A generic 403 can be rate limiting, authorization, or policy, not sign-out.
+        if (exitCode == 2) return "GitHub CLI 请求已取消。";
+        if (exitCode == 4 || standardError.Split('\n').Any(IsAuthenticationFailure))
+            return "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。";
+        // CLI output can contain account names, remote URLs, or credentials.
+        // Present a fixed status rather than forwarding raw stderr to the inspector.
+        return "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。";
+    }
+
+    private static bool IsAuthenticationFailure(string line)
+    {
+        var error = line.AsSpan().Trim();
+        return error.StartsWith("To get started with GitHub CLI, please run:", StringComparison.OrdinalIgnoreCase) ||
+            error.StartsWith("You are not logged into any GitHub hosts", StringComparison.OrdinalIgnoreCase) ||
+            error.StartsWith("HTTP 401:", StringComparison.OrdinalIgnoreCase) ||
+            error.StartsWith("HTTP 401 ", StringComparison.OrdinalIgnoreCase) ||
+            error.Equals("HTTP 401", StringComparison.OrdinalIgnoreCase) ||
+            error.StartsWith("GraphQL: Bad credentials", StringComparison.OrdinalIgnoreCase);
+    }
+
 }

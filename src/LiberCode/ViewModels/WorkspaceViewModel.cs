@@ -112,8 +112,8 @@ public sealed partial class MainWindowViewModel
     private readonly HashSet<string> _batchSelection = [];
     private readonly HashSet<string> _autoSettleDisabled = [];
     private readonly Dictionary<string, DateTimeOffset> _snoozes = [];
-    private string? _preferredProjectFilter;
-    private string? _projectFilter;
+    private string[] _preferredProjectFilter = [];
+    private string[] _projectFilter = [];
     private int _runningLimit = ShelfInitialCount;
     private int _settledLimit = ShelfInitialCount;
 
@@ -124,7 +124,7 @@ public sealed partial class MainWindowViewModel
     public bool CanShowMoreSettled => SettledThreads.Count > VisibleSettledThreads.Count;
     public string RunningMoreLabel => ShowMoreLabel(RunningThreads.Count - VisibleRunningThreads.Count, ShelfPageCount);
     public string SettledMoreLabel => ShowMoreLabel(SettledThreads.Count - VisibleSettledThreads.Count, ShelfPageCount);
-    public bool HasProjectFilter => _projectFilter is not null;
+    public bool HasProjectFilter => _projectFilter.Length > 0;
     public bool IsBatchSelection => _batchSelection.Count > 0;
     public IEnumerable<ThreadRecord> SelectedThreads => Threads.Where(thread => _batchSelection.Contains(thread.ThreadId));
 
@@ -145,27 +145,38 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void ClearProjectFilter() => SetProjectFilter(null);
+    private void ClearProjectFilter() => SetProjectFilter([]);
 
     public void ToggleProjectFilter(ThreadRecord thread)
     {
         if (IsProjectFilterAvailable(thread.ProjectId))
-            SetProjectFilter(_projectFilter == thread.ProjectId ? null : thread.ProjectId);
+            SetProjectFilter(_projectFilter is [var only] && only == thread.ProjectId ? [] : [thread.ProjectId]);
     }
+
+    internal bool IsInPreferredSidebarFilter(string id) => _preferredProjectFilter.Contains(id, StringComparer.Ordinal);
+
+    internal bool IsOnlySidebarProject(string id) => _projectFilter is [var only] && only == id;
+
+    internal void ApplySidebarProjectChecklist(IReadOnlySet<string> shownIds, IReadOnlySet<string> selectedIds) =>
+        SetProjectFilter(SidebarProjectScope.ApplyChecklist(
+            _preferredProjectFilter, shownIds, selectedIds, IsProjectFilterAvailable));
+
+    private bool IsProjectInSidebarScope(string projectId) =>
+        !HasProjectFilter || Array.BinarySearch(_projectFilter, projectId, StringComparer.Ordinal) >= 0;
 
     private bool IsProjectFilterAvailable(string projectId) =>
         Projects.Any(project => project.Id == projectId && !project.IsArchived);
 
-    private void SetProjectFilter(string? projectId)
+    private void SetProjectFilter(string[] projectIds)
     {
-        if (_preferredProjectFilter == projectId) return;
-        try { PersistentEngine?.WriteSetting(SidebarProjectScope.SettingKey, projectId ?? ""); }
+        if (_preferredProjectFilter.SequenceEqual(projectIds, StringComparer.Ordinal)) return;
+        try { PersistentEngine?.WriteSetting(SidebarProjectScope.SettingKey, SidebarProjectScope.WriteSelection(projectIds)); }
         catch (System.Data.Common.DbException exception)
         {
             // Keep the session responsive when SQLite cannot save a view preference.
             System.Diagnostics.Trace.TraceWarning("Could not save sidebar project scope: {0}", exception.ErrorCode);
         }
-        _preferredProjectFilter = projectId;
+        _preferredProjectFilter = projectIds;
         UpdateThreadRows();
     }
 
@@ -295,7 +306,9 @@ public sealed partial class MainWindowViewModel
 
     public bool CanMoveThread(ThreadRecord source, ThreadRecord target) =>
         source.ThreadId != target.ThreadId && !source.IsSettled && !target.IsSettled &&
-        !IsRunning(source) && !IsRunning(target) && (!source.IsPinned || target.IsPinned);
+        !IsRunning(source) && !IsRunning(target) && (!source.IsPinned || target.IsPinned) &&
+        (!HasProjectFilter || source.ProjectId == target.ProjectId &&
+            IsOrderableInCurrentShelf(source) && IsOrderableInCurrentShelf(target));
 
     public bool MoveThread(ThreadRecord source, ThreadRecord target, bool insertAfter)
     {
@@ -312,12 +325,14 @@ public sealed partial class MainWindowViewModel
         var before = Threads.ToArray();
         var moved = current with { IsPinned = destination.IsPinned };
         var group = OrderingGroup(current);
-        if (group == OrderingGroup(destination) && IsOrderableInCurrentShelf(current) && IsOrderableInCurrentShelf(destination))
+        var sameGroup = group == OrderingGroup(destination);
+        if ((sameGroup || HasProjectFilter) && IsOrderableInCurrentShelf(current) && IsOrderableInCurrentShelf(destination))
         {
             // Preserve the occupied slots of other groups. They keep their
             // ranks and visual interleaving; only this group's occupants move.
             var slots = Enumerable.Range(0, before.Length)
-                .Where(index => OrderingGroup(before[index]) == group && IsOrderableInCurrentShelf(before[index])).ToArray();
+                .Where(index => (!HasProjectFilter || before[index].ProjectId == current.ProjectId) &&
+                    (!sameGroup || OrderingGroup(before[index]) == group) && IsOrderableInCurrentShelf(before[index])).ToArray();
             var occupants = slots.Select(index => before[index]).ToList();
             occupants.Remove(current);
             occupants.Insert(occupants.IndexOf(destination) + (insertAfter ? 1 : 0), moved);
@@ -332,7 +347,8 @@ public sealed partial class MainWindowViewModel
             Threads.Remove(current);
             Threads.Insert(Threads.IndexOf(destination) + (insertAfter ? 1 : 0), moved);
         }
-        PersistThreadOrder(before, promotedThreadId: !current.IsPinned && moved.IsPinned ? moved.ThreadId : null);
+        PersistThreadOrder(before, promotedThreadId: !current.IsPinned && moved.IsPinned ? moved.ThreadId : null,
+            rankProjectId: HasProjectFilter ? current.ProjectId : null);
         if (ActiveThread?.ThreadId == moved.ThreadId)
             ActiveThread = moved;
         UpdateThreadRows();
@@ -344,7 +360,7 @@ public sealed partial class MainWindowViewModel
     private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
         !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null &&
         Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
-        (_projectFilter is null || thread.ProjectId == _projectFilter);
+        IsProjectInSidebarScope(thread.ProjectId);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateThread))]
@@ -514,7 +530,7 @@ public sealed partial class MainWindowViewModel
         }
         if (project.IsArchived)
             SaveProjectConfiguration(project, project.Configuration with { Archived = false });
-        if (_projectFilter is not null && _projectFilter != project.Id)
+        if (_preferredProjectFilter.Length == 1 && _projectFilter is [var only] && only != project.Id)
             ClearProjectFilter();
 
         if (!HasProjectComposerDraft(project) &&
@@ -721,13 +737,15 @@ public sealed partial class MainWindowViewModel
         _threadUiStates[current.ThreadId] = state;
     }
 
-    private void PersistThreadOrder(IReadOnlyList<ThreadRecord>? previous = null, string? promotedThreadId = null)
+    private void PersistThreadOrder(IReadOnlyList<ThreadRecord>? previous = null, string? promotedThreadId = null,
+        string? rankProjectId = null)
     {
         if (PersistentEngine is not { } sqlite)
             return;
         var ranks = previous is null ? Enumerable.Range(0, Threads.Count).ToArray() : GetThreadOrderSlots(previous);
         var states = Threads.Select((thread, index) => KeyValuePair.Create(thread.ThreadId,
                 CaptureThreadUiState(thread) with { SortIndex = ranks[index] }))
+            .Where((_, index) => rankProjectId is null || Threads[index].ProjectId == rankProjectId)
             .Where(item => item.Key == promotedThreadId ||
                 _threadUiStates.GetValueOrDefault(item.Key)?.SortIndex != item.Value.SortIndex).ToArray();
         sqlite.WriteThreadOrder(states, promotedThreadId);
@@ -823,12 +841,15 @@ public sealed partial class MainWindowViewModel
 
     private void UpdateThreadRows()
     {
-        // A temporarily archived or missing project reads as all projects,
-        // without overwriting the saved choice. Unarchiving restores that scope.
-        var effectiveFilter = SidebarProjectScope.Resolve(_preferredProjectFilter, IsProjectFilterAvailable);
-        if (_projectFilter != effectiveFilter)
+        // Unavailable projects do not narrow the live view. Keep them in the
+        // saved preference so unarchiving restores their scope without a write.
+        var effectiveFilter = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
+        if (!_projectFilter.SequenceEqual(effectiveFilter, StringComparer.Ordinal))
         {
             _projectFilter = effectiveFilter;
+            _batchSelection.RemoveWhere(id => !Threads.Any(thread =>
+                thread.ThreadId == id && IsProjectInSidebarScope(thread.ProjectId) &&
+                IsProjectFilterAvailable(thread.ProjectId)));
             _runningLimit = _settledLimit = ShelfInitialCount;
         }
         RecentThreads.Clear();
@@ -838,7 +859,7 @@ public sealed partial class MainWindowViewModel
         foreach (var thread in Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
                      _delegations.FindByChild(thread.ThreadId) is null &&
                      Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
-                     (_projectFilter is null || thread.ProjectId == _projectFilter)).OrderByDescending(item => item.IsPinned))
+                     IsProjectInSidebarScope(thread.ProjectId)).OrderByDescending(item => item.IsPinned))
         {
             var group = thread.IsSettled ? SettledThreads : !thread.IsPinned && IsRunning(thread) ? RunningThreads : RecentThreads;
             group.Add(ToThreadRow(thread));
@@ -884,7 +905,7 @@ public sealed partial class MainWindowViewModel
         var sqlite = PersistentEngine;
         if (sqlite is not null)
         {
-            _preferredProjectFilter = SidebarProjectScope.Read(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
+            _preferredProjectFilter = SidebarProjectScope.ReadSelection(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
             var now = DateTimeOffset.UtcNow;
             PrunePersistedThreadSnoozes(now);
             foreach (var (id, state) in sqlite.ReadThreadUiStates())
@@ -929,10 +950,10 @@ public sealed partial class MainWindowViewModel
             Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
         var startupThreads = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
             Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
-        var startupScope = SidebarProjectScope.Resolve(_preferredProjectFilter, IsProjectFilterAvailable);
+        var startupScope = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
         ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _previewThreadId)
-            ?? (startupScope is null ? null : startupThreads.FirstOrDefault(thread =>
-                thread.ProjectId == startupScope && _delegations.FindByChild(thread.ThreadId) is null))
+            ?? (startupScope.Length == 0 ? null : startupThreads.FirstOrDefault(thread =>
+                startupScope.Contains(thread.ProjectId, StringComparer.Ordinal) && _delegations.FindByChild(thread.ThreadId) is null))
             ?? startupThreads.FirstOrDefault();
         Settings.SelectedProject = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
         Settings.LanguageChanged += RefreshLanguage;

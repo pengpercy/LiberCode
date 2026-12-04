@@ -553,7 +553,7 @@ public partial class WorkspaceSidebar : UserControl
                 thread.Turns.FirstOrDefault()?.UserMessage.Split('\n')[0] ?? thread.Title), thread.Turns.Count > 0);
             if (!row.IsRunning && thread.Status == ThreadStatus.Completed)
                 Add(menu, "标记为未读", () => workspace.MarkUnread(thread));
-            Add(menu, workspace.HasProjectFilter ? "显示所有项目" : "按此项目筛选", () => workspace.ToggleProjectFilter(thread));
+            AddProjectFilterMenu(menu, workspace, thread);
             var auto = Add(menu, "自动收尾");
             Add(auto, "启用", () => workspace.SetAutoSettle(thread, true), !workspace.AutoSettleEnabled(thread));
             Add(auto, "停用", () => workspace.SetAutoSettle(thread, false), workspace.AutoSettleEnabled(thread));
