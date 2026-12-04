@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.7
+
+### 中文
+
+- 恢复新建会话的草稿、模型和工作树选项。支持从会话菜单取回当前会话或同一本机项目中其他会话的文字暂存，并记住侧栏项目筛选。
+- 侧栏可以按已发送附件的文件名搜索并定位消息。输入框可插入 Markdown 代码块，撤销和重做按草稿隔离。
+- 改进 Codex 历史导入的去重、项目选择器排序，以及 Git 重命名和二进制文件差异的显示。自动回收工作树时保留被 Git 忽略或隐藏的本机文件。
+- 调整模型选择器的选中状态和快捷键行为，显示模型目录刷新状态，并修正 macOS 路径别名导致 Claude 工作树推理强度上限显示错误的问题。
+- 新增本机启动诊断日志，在「设置 → 诊断」可查看日志目录，便于排查偶发退出。
+
+### English
+
+- Restore new-conversation drafts, model selections, and worktree choices. Recover stashed text from the current conversation or another conversation in the same local project, and remember the sidebar project filter.
+- Search the sidebar by sent attachment filename and jump to the message. Insert Markdown code blocks in the composer and keep undo and redo scoped to each draft.
+- Improve Codex history deduplication, project picker ordering, and display of Git renames and binary changes. Preserve ignored and hidden local files during automatic worktree cleanup.
+- Refine model picker selection and shortcuts, show model catalog refresh status, and resolve Claude effort caps in worktrees when macOS uses alternate spellings of the same path.
+- Record desktop startup diagnostics locally. Find the log directory in Settings → Diagnostics when investigating intermittent exits.
+
 ## 0.1.6
 
 ### 中文
