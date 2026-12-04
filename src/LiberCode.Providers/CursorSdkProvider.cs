@@ -257,26 +257,66 @@ public sealed partial class ProviderSetup
         return launch with { Environment = environment };
     }
 
-    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(string key, CancellationToken ct)
+    private static readonly TimeSpan CursorSdkStatusRequestTimeout = TimeSpan.FromSeconds(15);
+
+    private static Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(string key, CancellationToken ct) =>
+        ReadCursorSdkStatusAsync(CursorHttp, key, CursorSdkStatusRequestTimeout, ct);
+
+    internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
+        HttpClient client, string key, TimeSpan requestTimeout, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (key.Length == 0) return (ProviderHealth.SignedOut, []);
-        // The installed SDK executes turns. The public endpoints give us health and model inventory without starting an agent.
-        using var account = await GetCursorAsync("/v1/me", key, ct);
-        if (account.StatusCode == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-        using var catalogue = await GetCursorAsync("/v1/models", key, ct);
-        if (catalogue.StatusCode == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-        if (!catalogue.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
-        await using var stream = await catalogue.Content.ReadAsStreamAsync(ct);
-        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-        var inventory = Models(Field(json.RootElement, "items"), ProviderDriverKind.Cursor, item => Text(item, "id"), "displayName");
-        return (account.IsSuccessStatusCode || inventory.Count > 0 ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+        // The installed SDK executes turns; these status probes do not start an agent.
+        try
+        {
+            var account = await GetCursorAsync(client, "/v1/me", key, requestTimeout,
+                (response, _) => Task.FromResult(response.StatusCode), ct);
+            if (account == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+            if (account is HttpStatusCode.Forbidden or HttpStatusCode.PaymentRequired)
+                return (ProviderHealth.Unverified, []);
+            var (status, inventory) = await GetCursorAsync(client, "/v1/models", key, requestTimeout, async (response, token) =>
+            {
+                if (!response.IsSuccessStatusCode)
+                    return (response.StatusCode, (IReadOnlyList<ModelDescriptor>)[]);
+                await using var stream = await response.Content.ReadAsStreamAsync(token);
+                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+                return (response.StatusCode,
+                    Models(Field(json.RootElement, "items"), ProviderDriverKind.Cursor, item => Text(item, "id"), "displayName"));
+            }, ct);
+            if (status == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+            if ((int)status is < 200 or > 299) return (ProviderHealth.Unverified, []);
+            return ((int)account is >= 200 and <= 299 || inventory.Count > 0
+                ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+        }
+        catch (TimeoutException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return (ProviderHealth.Unverified, []);
+        }
     }
 
-    private static async Task<HttpResponseMessage> GetCursorAsync(string path, string key, CancellationToken ct)
+    private static async Task<T> GetCursorAsync<T>(HttpClient client, string path, string key, TimeSpan requestTimeout,
+        Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.cursor.com" + path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        return await CursorHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        for (var attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(requestTimeout);
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.cursor.com" + path);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+                return await read(response, deadline.Token);
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                if (attempt != 0) throw new TimeoutException("Cursor SDK status request timed out.");
+                // Retry this request only. Recreate and dispose its own request, response and deadline.
+            }
+        }
     }
 
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteCursorSdkTurnAsync(ProviderTurnRequest request,

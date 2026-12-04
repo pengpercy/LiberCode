@@ -400,6 +400,9 @@ public sealed partial class SettingsViewModel
 
     private async Task RefreshProviderStatusesCoreAsync(bool interactive)
     {
+        // A picker-triggered refresh must never cancel the initial or explicit
+        // live check that can discover Antigravity authentication and models.
+        if (interactive && _providerRefresh is not null) return;
         var enabled = ProviderUpdateChecksEnabled;
         using var request = _providerRefreshLifetime.TryBeginDistinct((interactive, enabled, _providerConfigurationRevision));
         if (request is null || request.Cancellation.IsCancellationRequested) return;
@@ -415,10 +418,11 @@ public sealed partial class SettingsViewModel
             : Task.FromResult(false);
         try
         {
-            // Opening the picker should not repeatedly unpack the Antigravity runtime.
-            // Startup and explicit Settings refreshes still discover its auth and models.
+            // Keep live results intact; a passive picker refresh may only establish
+            // local installation for an Antigravity instance not yet checked.
             await ProbeAsync(_allProviders.Where(row => !interactive ||
-                row.Instance.Driver != ProviderDriverKind.Antigravity).ToArray(), enabled);
+                row.Instance.Driver != ProviderDriverKind.Antigravity ||
+                (row.Health is null && string.IsNullOrEmpty(row.Instance.Configuration?.RemoteHost))).ToArray(), enabled);
             await manifest.WaitAsync(refresh.Token);
             if (_providerSetup.ModelManifestRevision != catalogRevision && !refresh.IsCancellationRequested && _providerRefresh == refresh)
                 await ProbeAsync(_allProviders.Where(row => row.Instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex).ToArray(),
@@ -441,8 +445,13 @@ public sealed partial class SettingsViewModel
                 ProviderDetection result;
                 try
                 {
-                    result = await Task.Run(() => _providerSetup.DetectAsync(provider.Instance,
-                        _providerSecrets.Read(provider.Instance.InstanceId), refresh.Token, checkChannels), refresh.Token);
+                    result = await Task.Run(() =>
+                    {
+                        var secret = _providerSecrets.Read(provider.Instance.InstanceId);
+                        return interactive && provider.Instance.Driver == ProviderDriverKind.Antigravity
+                            ? Task.FromResult(ProviderSetup.InspectLocalAntigravityReadiness(provider.Instance, secret, refresh.Token))
+                            : _providerSetup.DetectAsync(provider.Instance, secret, refresh.Token, checkChannels, offlineExecutableResolution: true);
+                    }, refresh.Token);
                 }
                 catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

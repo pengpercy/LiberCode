@@ -13,12 +13,13 @@ public sealed partial class ProviderSetup
     private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
     public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
-        bool checkModelUpdateChannel = false)
+        bool checkModelUpdateChannel = false, bool offlineExecutableResolution = false)
     {
         var config = instance.Configuration ?? new();
         ProviderLaunch? launch = null;
         IReadOnlyList<ProviderAuthMethod>? authMethods = null;
         Version? modelVersion = null;
+        var localClaudeGateway = false;
         ProviderModelUpdateChannel? updateChannel = null;
         var live = instance.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude
             ? _modelManifest.Current.Catalog(instance.Driver) : null;
@@ -37,6 +38,7 @@ public sealed partial class ProviderSetup
             if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
             {
                 launch = CursorSdkLaunch("check", config);
+                launch = PrepareProbeLaunch(launch, offlineExecutableResolution);
                 if (launch is null) return Result(ProviderHealth.Missing);
                 try { await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct); }
                 catch (CursorSdkRuntimeException failure)
@@ -48,6 +50,7 @@ public sealed partial class ProviderSetup
                 return Result(state, models);
             }
             launch = CreateLaunch(instance, secret, forTurn: false);
+            launch = PrepareProbeLaunch(launch, offlineExecutableResolution);
             if (launch is null)
                 return Result(config.RemoteHost.Length > 0 ? ProviderHealth.RemoteUnavailable : ProviderHealth.Missing);
             if (launch.Remote is not null)
@@ -64,15 +67,17 @@ public sealed partial class ProviderSetup
             }
             if (instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex)
                 modelVersion = await ReadCliModelCompatibilityVersionAsync(instance.Driver, launch, ct);
+            localClaudeGateway = instance.Driver == ProviderDriverKind.Claude && IsLocalClaudeGateway(launch);
             var (health, inventory) = instance.Driver switch
             {
                 ProviderDriverKind.Codex => await DetectCodexAsync(
                     CodexAppServerStartup.ForStartupProbe(launch, ParseArguments(config.LaunchArguments)), ct),
                 ProviderDriverKind.Muse => await DetectMuseAsync(launch, ct),
                 ProviderDriverKind.Pi => await DetectPiAsync(launch with { Arguments = ParseArguments(config.LaunchArguments) }, ct),
+                ProviderDriverKind.Claude when localClaudeGateway => await DetectLocalClaudeGatewayAsync(launch, modelVersion, ct),
                 _ => await DetectCliAsync(instance.Driver, launch, modelVersion, ct)
             };
-            if (checkModelUpdateChannel && modelVersion is not null &&
+            if (checkModelUpdateChannel && !localClaudeGateway && modelVersion is not null &&
                 GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory, live).Count > 0)
                 updateChannel = await ReadModelUpdateChannelAsync(instance.Driver, launch, ct);
             return Result(health, inventory);
@@ -89,9 +94,10 @@ public sealed partial class ProviderSetup
             var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut
                 or ProviderHealth.ModelCatalogUnavailable || launch is not null;
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
-                ? ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live)
+                ? (localClaudeGateway ? inventory ?? [] : ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live))
                     .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
-            var requirements = GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory ?? [], live);
+            IReadOnlyList<ProviderModelUpdateRequirement> requirements = localClaudeGateway ? [] :
+                GetProviderModelUpdateRequirements(instance.Driver, modelVersion, inventory ?? [], live);
             var newModelIds = NewProviderModelIds(instance.Driver, models, live, DateTimeOffset.UtcNow);
             var updated = instance with
             {
@@ -101,6 +107,14 @@ public sealed partial class ProviderSetup
             };
             return new(updated, status, launch?.Executable ?? "", authMethods);
         }
+    }
+
+    internal static ProviderLaunch? PrepareProbeLaunch(ProviderLaunch? launch, bool offlineExecutableResolution)
+    {
+        if (!offlineExecutableResolution || launch is null || launch.Remote is not null) return launch;
+        // An inventory refresh must not trigger mise installation or rewrite a shared local tool.
+        var environment = new Dictionary<string, string>(launch.Environment) { ["MISE_OFFLINE"] = "1" };
+        return launch with { Environment = environment };
     }
 
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCodexAsync(ProviderLaunch launch, CancellationToken ct)
@@ -372,6 +386,11 @@ public sealed partial class ProviderSetup
 
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectCliAsync(ProviderDriverKind driver, ProviderLaunch launch, Version? modelVersion, CancellationToken ct)
     {
+        if (driver is ProviderDriverKind.Kiro or ProviderDriverKind.Fx)
+        {
+            var version = await RunAsync(launch, ["--version"], ct);
+            if (version.ExitCode != 0) return (ProviderHealth.Unverified, []);
+        }
         var args = driver switch
         {
             ProviderDriverKind.Claude => new[] { "auth", "status" },
@@ -393,15 +412,36 @@ public sealed partial class ProviderSetup
                 var loggedIn = Field(json, "loggedIn").ValueKind;
                 if (loggedIn == JsonValueKind.False) return (ProviderHealth.SignedOut, []);
                 if (loggedIn != JsonValueKind.True || result.ExitCode != 0) return (ProviderHealth.Unverified, []);
-                return (ProviderHealth.Ready, await ReadClaudeModelsAsync(launch, modelVersion, ct,
-                    allowBundledFallback: !HasClaudeEndpointOverride(launch)));
+                var probe = await ReadClaudeModelsAsync(launch, modelVersion, ct,
+                    allowBundledFallback: !HasClaudeEndpointOverride(launch));
+                return (ProviderHealth.Ready, probe.Models);
             case ProviderDriverKind.Kiro:
-                var account = Field(Json(result.Output.TrimStart().Split('\n')[0]), "account");
+                var identity = Json(result.Output.TrimStart().Split('\n')[0]);
+                var account = Field(identity, "account");
                 if (account.ValueKind == JsonValueKind.Null) return (ProviderHealth.SignedOut, []);
-                if (result.ExitCode != 0 || account.ValueKind != JsonValueKind.Object) return (ProviderHealth.Unverified, []);
+                var hasKey = launch.Environment.TryGetValue("KIRO_API_KEY", out var key)
+                    ? !string.IsNullOrWhiteSpace(key)
+                    : launch.Remote is null && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KIRO_API_KEY"));
+                // Newer Kiro reports accountType/email at the top level, with an optional
+                // human-readable profile block after the first line.
+                var identified = account.ValueKind == JsonValueKind.Object ||
+                    !string.IsNullOrWhiteSpace(Text(identity, "accountType", "email"));
+                if (result.ExitCode != 0 || !identified && !hasKey) return (ProviderHealth.Unverified, []);
+                // Listing models can start browser login on a signed-out machine.
                 var listing = await RunAsync(launch, ["chat", "--list-models", "--format", "json"], ct);
-                return (ProviderHealth.Ready, Models(Field(Json(listing.Output), "models"), driver, item => Text(item, "model_id"), "model_name"));
+                var kiroCatalog = listing.ExitCode == 0 ? Json(listing.Output.Trim()) : default;
+                var kiroModels = Models(Field(kiroCatalog, "models"), driver, item => Text(item, "model_id"), "model_name");
+                var reportedDefault = Text(kiroCatalog, "default_model").Trim();
+                if (reportedDefault.Length == 0) reportedDefault = "auto";
+                var advertisedDefault = kiroModels.FirstOrDefault(model => model.Id == reportedDefault);
+                var builtInDefault = Model(driver, "default", advertisedDefault?.Label ?? "Kiro default") with
+                {
+                    Aliases = reportedDefault == "default" ? [] : [reportedDefault]
+                };
+                return (ProviderHealth.Ready, [builtInDefault, .. kiroModels.Where(model =>
+                    model.Id != reportedDefault && model.Id != "default")]);
             case ProviderDriverKind.Fx:
+                if (result.ExitCode != 0) return (ProviderHealth.Unverified, []);
                 var auth = Text(json, "auth");
                 var defaultModel = Text(json, "model");
                 return (auth == "missing" ? ProviderHealth.SignedOut : auth.Length > 0 ? ProviderHealth.Ready : ProviderHealth.Unverified,
@@ -428,8 +468,32 @@ public sealed partial class ProviderSetup
         }
     }
 
-    private static async Task<IReadOnlyList<ModelDescriptor>> ReadClaudeModelsAsync(
-        ProviderLaunch launch, Version? version, CancellationToken ct, bool allowBundledFallback)
+    private static bool IsLocalClaudeGateway(ProviderLaunch launch) =>
+        launch.Remote is null && IsLocalClaudeGateway(launch, Environment.GetEnvironmentVariable("ANTHROPIC_BASE_URL"));
+
+    internal static bool IsLocalClaudeGateway(ProviderLaunch launch, string? inheritedBaseUrl)
+    {
+        if (launch.Remote is not null) return false;
+        const string key = "ANTHROPIC_BASE_URL";
+        var baseUrl = launch.Environment.TryGetValue(key, out var configured) ? configured :
+            launch.RemovedEnvironment.Contains(key) ? null : inheritedBaseUrl;
+        return TryServerUri(baseUrl?.Trim() ?? "", out var uri) && uri is not null && uri.Host.Length > 0 &&
+            !string.Equals(uri.Host.TrimEnd('.'), "api.anthropic.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectLocalClaudeGatewayAsync(
+        ProviderLaunch launch, Version? version, CancellationToken ct)
+    {
+        // First-party auth status does not authenticate an alternate endpoint.
+        // A bounded initialize confirms only the CLI, not the gateway credentials.
+        var probe = await ReadClaudeModelsAsync(launch, version, ct,
+            allowBundledFallback: false, requireExplicitSuccess: true);
+        return probe.Started ? (ProviderHealth.ReadyWithUnknownLogin, probe.Models) : (ProviderHealth.Unverified, []);
+    }
+
+    private static async Task<(bool Started, IReadOnlyList<ModelDescriptor> Models)> ReadClaudeModelsAsync(
+        ProviderLaunch launch, Version? version, CancellationToken ct, bool allowBundledFallback,
+        bool requireExplicitSuccess = false)
     {
         // Initialize the control stream without sending a prompt. Probe-only settings never affect turns.
         var (probeLaunch, args) = PrepareClaudeModelProbe(launch);
@@ -442,16 +506,16 @@ public sealed partial class ProviderSetup
             await rpc.SendAsync("{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}", token);
             while (await rpc.ReadLineAsync(token) is { } line)
             {
-                if (!TryReadClaudeProbeReply(line, "models", out var initialization, allowLegacyUntypedSuccess: true)) continue;
+                if (!TryReadClaudeProbeReply(line, "models", out var initialization, allowLegacyUntypedSuccess: !requireExplicitSuccess)) continue;
                 if (initialization.ValueKind != JsonValueKind.Object) break;
                 var settings = version >= new Version(2, 1, 261)
                     ? await ReadClaudeEffortSettingsAsync(rpc, token) : default;
                 ct.ThrowIfCancellationRequested();
-                return CreateClaudeCatalog(initialization, version, settings, allowBundledFallback);
+                return (true, CreateClaudeCatalog(initialization, version, settings, allowBundledFallback));
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-        return CreateClaudeCatalog(default, version, allowBundledFallback: allowBundledFallback);
+        return (false, CreateClaudeCatalog(default, version, allowBundledFallback: allowBundledFallback));
     }
 
     private static async Task<JsonElement> ReadClaudeEffortSettingsAsync(RpcProcess rpc, CancellationToken ct)
@@ -503,35 +567,101 @@ public sealed partial class ProviderSetup
     internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password,
         CancellationToken ct, HttpClient? client = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(url.AbsoluteUri.TrimEnd('/') + "/provider"));
+        client ??= OpenCodeClient;
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            using (var healthDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                healthDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                using var healthRequest = OpenCodeProbeRequest(url, "/global/health", password);
+                using var health = await client.SendAsync(healthRequest, HttpCompletionOption.ResponseHeadersRead, healthDeadline.Token);
+                if (IsOpenCodeAuthRejection(health.StatusCode))
+                    return (ProviderHealth.SignedOut, []);
+
+                // For installations or reverse proxies exposing only /provider, explicit
+                // missing/unsupported route responses can use the original compatibility path.
+                if (health.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed))
+                {
+                    if (!health.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
+                    using var healthJson = await ReadOpenCodeProbeJsonAsync(health, 16 * 1024, healthDeadline.Token);
+                    var version = healthJson is null ? "" : Text(healthJson.RootElement, "version").Trim();
+                    if (healthJson is null || Field(healthJson.RootElement, "healthy").ValueKind != JsonValueKind.True ||
+                        version.Length is 0 or > 128 || !OpenCodeServerVersion().IsMatch(version))
+                        return (ProviderHealth.Unverified, []);
+                }
+            }
+
+            using var catalogDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            catalogDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+            using var request = OpenCodeProbeRequest(url, "/provider", password);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, catalogDeadline.Token);
+            if (IsOpenCodeAuthRejection(response.StatusCode)) return (ProviderHealth.SignedOut, []);
+            if (!response.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
+            using var json = await ReadOpenCodeProbeJsonAsync(response, 8 * 1024 * 1024, catalogDeadline.Token);
+            if (json is null) return (ProviderHealth.Unverified, []);
+            var connectedProviders = Field(json.RootElement, "connected");
+            if (connectedProviders.ValueKind != JsonValueKind.Array ||
+                connectedProviders.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
+                return (ProviderHealth.Unverified, []);
+            if (Field(json.RootElement, "all") is not { ValueKind: JsonValueKind.Array } providers)
+                return (ProviderHealth.Unverified, []);
+            var connected = StringArray(connectedProviders, item => item.GetString() ?? "").ToHashSet(StringComparer.Ordinal);
+            if (connected.Count == 0) return (ProviderHealth.SignedOut, []);
+            var inventory = new List<ModelDescriptor>();
+            foreach (var provider in providers.EnumerateArray())
+            {
+                var name = Text(provider, "id");
+                if (!connected.Contains(name) || Field(provider, "models") is not { ValueKind: JsonValueKind.Object } models) continue;
+                var label = Text(provider, "name", "id");
+                inventory.AddRange(models.EnumerateObject().Select(model => Model(ProviderDriverKind.OpenCode, $"{name}/{model.Name}", Text(model.Value, "name")) with
+                {
+                    SubProvider = label
+                }));
+            }
+            return (inventory.Count > 0 ? ProviderHealth.Ready : ProviderHealth.ModelCatalogUnavailable, inventory);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return (ProviderHealth.Unverified, []);
+        }
+        catch (Exception error) when (error is JsonException or HttpRequestException or IOException)
+        {
+            return (ProviderHealth.Unverified, []);
+        }
+    }
+
+    private static HttpRequestMessage OpenCodeProbeRequest(Uri url, string path, string password)
+    {
+        // Keep both requests on the configured origin and base path, through the
+        // same redirect-disabled client. Never use an endpoint supplied by a response.
+        var request = new HttpRequestMessage(HttpMethod.Get, url.AbsoluteUri.TrimEnd('/') + path);
         if (password.Length > 0)
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:" + password)));
-        using var response = await (client ?? OpenCodeClient).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-        if (!response.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-        var connectedProviders = Field(json.RootElement, "connected");
-        if (connectedProviders.ValueKind != JsonValueKind.Array ||
-            connectedProviders.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
-            return (ProviderHealth.Unverified, []);
-        if (Field(json.RootElement, "all") is not { ValueKind: JsonValueKind.Array } providers)
-            return (ProviderHealth.Unverified, []);
-        var connected = StringArray(connectedProviders, item => item.GetString() ?? "").ToHashSet(StringComparer.Ordinal);
-        if (connected.Count == 0) return (ProviderHealth.SignedOut, []);
-        var inventory = new List<ModelDescriptor>();
-        foreach (var provider in providers.EnumerateArray())
-        {
-            var name = Text(provider, "id");
-            if (!connected.Contains(name) || Field(provider, "models") is not { ValueKind: JsonValueKind.Object } models) continue;
-            var label = Text(provider, "name", "id");
-            inventory.AddRange(models.EnumerateObject().Select(model => Model(ProviderDriverKind.OpenCode, $"{name}/{model.Name}", Text(model.Value, "name")) with
-            {
-                SubProvider = label
-            }));
-        }
-        return (inventory.Count > 0 ? ProviderHealth.Ready : ProviderHealth.ModelCatalogUnavailable, inventory);
+        return request;
     }
+
+    private static bool IsOpenCodeAuthRejection(HttpStatusCode code) =>
+        code is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized;
+
+    private static async Task<JsonDocument?> ReadOpenCodeProbeJsonAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
+    {
+        if (response.Content.Headers.ContentLength > maxBytes) return null;
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var body = new MemoryStream();
+        var buffer = new byte[8192];
+        int count;
+        while ((count = await stream.ReadAsync(buffer, ct)) > 0)
+        {
+            if (body.Length + count > maxBytes) return null;
+            body.Write(buffer, 0, count);
+        }
+        body.Position = 0;
+        return await JsonDocument.ParseAsync(body, cancellationToken: ct);
+    }
+
+    [GeneratedRegex(@"\Av?[0-9]+(?:\.[0-9]+){0,2}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex OpenCodeServerVersion();
 
     private static IReadOnlyList<ModelDescriptor> ParseModelLines(string output, ProviderDriverKind driver, Func<string, bool> predicate) =>
         output.Split('\n').Select(line => line.Trim().Split([' ', '\t'], 2)[0])

@@ -52,7 +52,8 @@ public sealed class ClaudeModelOptionsTests
         Assert.Equal(gateway.Configuration, gatewayResult.Instance.Configuration);
         Assert.Equal("personal", firstPartyResult.Instance.InstanceId);
         Assert.Equal(firstParty.Configuration, firstPartyResult.Instance.Configuration);
-        Assert.Equal(ProviderHealth.Ready, gatewayResult.Health); // Auth status is independent of model inventory.
+        Assert.Equal(failedCatalog ? ProviderHealth.Unverified : ProviderHealth.ReadyWithUnknownLogin, gatewayResult.Health);
+        Assert.False(gatewayResult.Instance.IsAuthenticated);
         Assert.Equal(ProviderHealth.Ready, firstPartyResult.Health);
         var firstPartyModels = firstPartyResult.Instance.Models;
         Assert.Contains(firstPartyModels, model => model.Id == "claude-opus-5-5");

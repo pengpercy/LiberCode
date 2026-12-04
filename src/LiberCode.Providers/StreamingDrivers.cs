@@ -75,6 +75,12 @@ internal static class ProviderProcess
 
 public sealed class ClaudeCliDriver : IStreamingProviderDriver
 {
+    private readonly TimeSpan _startupTimeout;
+
+    public ClaudeCliDriver() : this(TimeSpan.FromSeconds(30)) { }
+
+    internal ClaudeCliDriver(TimeSpan startupTimeout) => _startupTimeout = startupTimeout;
+
     public ProviderDriverKind Kind => ProviderDriverKind.Claude;
     public string DisplayName => "Claude";
 
@@ -173,53 +179,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, ObserveCancellation);
         try
         {
-            var fastNoticeShown = false;
             var requestedFast = request.Selection.ServiceTier == "fast";
-            const string init = "libercode-initialize";
-            await ProviderWire.SendAsync(proc.StandardInput, "{\"type\":\"control_request\",\"request_id\":\"" + init +
-                "\",\"request\":{\"subtype\":\"initialize\"}}", cancellationToken);
-            using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            var startup = await InitializeClaudeTurnAsync(proc.StandardInput, output, request.Selection, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (startup.Error is not null)
+                ProviderProcess.Stop(proc);
+            var fastNoticeShown = startup.FastBlocked;
+            if (fastNoticeShown)
+                yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告快速模式当前不可用，此轮可能以标准速度运行。");
+            if (startup.Error is { } startupError)
             {
-                handshake.CancelAfter(TimeSpan.FromSeconds(30));
-                var ready = false;
-                while (await output.ReadAsync(handshake.Token) is { } line)
-                {
-                    var response = ProviderWire.Parse(line).Field("response");
-                    if (response.Text("request_id") != init) continue;
-                    ready = response.Text("subtype") == "success";
-                    if (ready && requestedFast && ProviderSetup.HasClaudeBlockedFastMode(response.Field("response")))
-                    {
-                        fastNoticeShown = true;
-                        yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告快速模式当前不可用，此轮可能以标准速度运行。");
-                    }
-                    break;
-                }
-                if (!ready)
-                {
-                    yield return new(ProviderStreamEventKind.Error, "Claude 未能建立工具审批通道。请检查 CLI 版本和提供方策略。");
-                    yield break;
-                }
-                var flags = ClaudeModelFlags(request.Selection);
-                if (flags is not null)
-                {
-                    const string requestId = "libercode-model-settings";
-                    await ProviderWire.SendAsync(proc.StandardInput,
-                        "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
-                        "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", handshake.Token);
-                    var applied = false;
-                    while (await output.ReadAsync(handshake.Token) is { } configurationLine)
-                    {
-                        var response = ProviderWire.Parse(configurationLine).Field("response");
-                        if (response.Text("request_id") != requestId) continue;
-                        applied = response.Text("subtype") == "success";
-                        break;
-                    }
-                    if (!applied)
-                    {
-                        yield return new(ProviderStreamEventKind.Error, "Claude Code 未接受选定的模型选项，未发送消息。");
-                        yield break;
-                    }
-                }
+                yield return new(ProviderStreamEventKind.Error, startupError);
+                yield break;
             }
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。");
@@ -286,6 +257,69 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         {
             ProviderProcess.Stop(proc);
         }
+    }
+
+    private async Task<(bool FastBlocked, string? Error)> InitializeClaudeTurnAsync(
+        StreamWriter input, ProviderLineReader output, ModelSelection selection, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_startupTimeout);
+        var token = deadline.Token;
+        var stage = "初始化";
+        var fastBlocked = false;
+        try
+        {
+            const string init = "libercode-initialize";
+            await ProviderWire.SendAsync(input, "{\"type\":\"control_request\",\"request_id\":\"" + init +
+                "\",\"request\":{\"subtype\":\"initialize\"}}", token);
+            var initialized = await ReadClaudeStartupResponseAsync(output, init, token);
+            if (initialized.ValueKind == JsonValueKind.Undefined)
+                return (false, "Claude Code 在初始化时关闭了连接，未发送消息。");
+            if (initialized.Text("subtype") != "success")
+                return (false, "Claude Code 拒绝了初始化，未发送消息。");
+            fastBlocked = selection.ServiceTier == "fast" &&
+                ProviderSetup.HasClaudeBlockedFastMode(initialized.Field("response"));
+
+            if (ClaudeModelFlags(selection) is { } flags)
+            {
+                stage = "应用模型选项";
+                const string requestId = "libercode-model-settings";
+                await ProviderWire.SendAsync(input,
+                    "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
+                    "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", token);
+                var applied = await ReadClaudeStartupResponseAsync(output, requestId, token);
+                if (applied.ValueKind == JsonValueKind.Undefined)
+                    return (fastBlocked, "Claude Code 在应用模型选项时关闭了连接，未发送消息。");
+                if (applied.Text("subtype") != "success")
+                    return (fastBlocked, "Claude Code 未接受选定的模型选项，未发送消息。");
+            }
+            return (fastBlocked, null);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Includes both the overall startup deadline and the per-write send deadline.
+            return (fastBlocked, $"Claude Code {stage}超时，未发送消息。");
+        }
+        catch (IOException)
+        {
+            ct.ThrowIfCancellationRequested();
+            // Vendor stderr and protocol error text can contain paths or credentials.
+            return (fastBlocked, $"Claude Code 在{stage}时关闭了连接，未发送消息。");
+        }
+    }
+
+    private static async Task<JsonElement> ReadClaudeStartupResponseAsync(
+        ProviderLineReader output, string requestId, CancellationToken ct)
+    {
+        while (await output.ReadAsync(ct) is { } line)
+        {
+            var frame = ProviderWire.Parse(line);
+            if (frame.Text("type") != "control_response") continue;
+            var response = frame.Field("response");
+            if (response.Text("request_id") == requestId && response.Text("subtype") is "success" or "error")
+                return response;
+        }
+        return default;
     }
 
     internal static string? ClaudeModelFlags(ModelSelection selection)

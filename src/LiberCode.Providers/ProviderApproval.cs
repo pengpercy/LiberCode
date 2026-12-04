@@ -108,11 +108,15 @@ internal sealed class ProviderLineReader : IAsyncDisposable
 
     public ProviderLineReader(StreamReader reader, CancellationToken ct,
         Action<string, ProviderApprovals>? observe = null)
+        : this(reader.ReadLineAsync, ct, observe) { }
+
+    internal ProviderLineReader(Func<CancellationToken, ValueTask<string?>> readLine, CancellationToken ct,
+        Action<string, ProviderApprovals>? observe = null)
     {
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Disconnected = _lifetime.Token;
         Approvals = new(Disconnected);
-        _pump = PumpAsync(reader, observe);
+        _pump = PumpAsync(readLine, observe);
     }
 
     public CancellationToken Disconnected { get; }
@@ -125,11 +129,11 @@ internal sealed class ProviderLineReader : IAsyncDisposable
         return null;
     }
 
-    private async Task PumpAsync(StreamReader reader, Action<string, ProviderApprovals>? observe)
+    private async Task PumpAsync(Func<CancellationToken, ValueTask<string?>> readLine, Action<string, ProviderApprovals>? observe)
     {
         try
         {
-            while (await reader.ReadLineAsync(Disconnected).ConfigureAwait(false) is { } line)
+            while (await readLine(Disconnected).ConfigureAwait(false) is { } line)
             {
                 observe?.Invoke(line, Approvals);
                 if (!_lines.Writer.TryWrite(line))

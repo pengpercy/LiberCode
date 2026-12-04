@@ -321,6 +321,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     {
         private readonly Process _process;
         private readonly Task<string> _stderr;
+        private readonly ProviderStartupFrameReader _stdout;
         private int _id;
 
         public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
@@ -333,12 +334,13 @@ public sealed partial class ProviderSetup(string dataDirectory)
                 _process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
                 _stderr = _process.StandardError.ReadToEndAsync(ct);
             }
+            _stdout = new(_process.StandardOutput);
         }
 
-        public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _process.StandardOutput.ReadLineAsync(ct);
+        public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _stdout.ReadUnboundedLineAsync(ct);
 
         public ProviderLineReader ReadTurnOutput(CancellationToken ct, Action<string, ProviderApprovals>? observe = null) =>
-            new(_process.StandardOutput, ct, observe);
+            new(_stdout.ReadUnboundedLineAsync, ct, observe);
 
         public async Task SendAsync(string message, CancellationToken ct)
         {
@@ -350,7 +352,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
         {
             var id = ++_id;
             await SendAsync("{\"id\":" + (pi ? JsonSerializer.Serialize(id.ToString(), LiberCodeJsonContext.Default.String) : id.ToString()) + "," + body + "}", ct);
-            while (await _process.StandardOutput.ReadLineAsync(ct) is { } line)
+            while (await _stdout.ReadStartupLineAsync(ct) is { } line)
             {
                 if (!line.AsSpan().TrimStart().StartsWith("{")) continue;
                 using var doc = JsonDocument.Parse(line);

@@ -101,7 +101,8 @@ public sealed class ClaudeStartupProbeTests
                     Proxy: new ProviderProxySettings("", "http://proxy.example.invalid:8080", "", "")));
             var setup = new ProviderSetup(root.FullName);
             var result = await ExecutableFixture.RunAsync(() => setup.DetectAsync(instance, ""));
-            Assert.Equal(ProviderHealth.Ready, result.Health);
+            Assert.Equal(ProviderHealth.ReadyWithUnknownLogin, result.Health);
+            Assert.False(result.Instance.IsAuthenticated);
             Assert.Equal("private-fixture-model", Assert.Single(result.Instance.Models).Id);
         }
         finally { root.Delete(recursive: true); }

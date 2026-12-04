@@ -10,6 +10,13 @@ namespace LiberCode.Providers;
 
 public sealed partial class CodexCliDriver
 {
+    private static readonly TimeSpan InitializeLimit = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan _startupDeadline;
+
+    public CodexCliDriver() : this(TimeSpan.FromSeconds(60)) { }
+
+    internal CodexCliDriver(TimeSpan startupDeadline) => _startupDeadline = startupDeadline;
+
     internal static bool IsSupportedServiceTier(string? tier) => tier is "fast" or "priority" or "ultrafast" or "flex";
 
     internal static string ServiceTierField(string? tier) =>
@@ -23,6 +30,7 @@ public sealed partial class CodexCliDriver
             yield return new(ProviderStreamEventKind.Error, "Codex 自定义参数与会话权限或 App Server 通道冲突。");
             yield break;
         }
+        ct.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(request.Launch?.Executable ?? "codex")
         {
             WorkingDirectory = request.WorkingDirectory,
@@ -56,32 +64,15 @@ public sealed partial class CodexCliDriver
         {
             var policy = ResolvePolicy(request);
             var earlyFrames = new Queue<string>();
-            string threadId, turnId;
-            using (var setup = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            var startup = await StartTurnAsync(policy, earlyFrames);
+            ct.ThrowIfCancellationRequested();
+            if (startup.Failure is { } failure)
             {
-                setup.CancelAfter(TimeSpan.FromSeconds(60));
-                var setupToken = setup.Token;
-                await SendAsync(writer, Request(1, "initialize", CodexAppServerStartup.InitializeParams), setupToken);
-                await ReadReplyAsync(output, writer, 1, setupToken);
-                await SendAsync(writer, "{\"method\":\"initialized\"}", setupToken);
-                var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);
-                var model = string.IsNullOrWhiteSpace(request.Selection.ModelId) ? "" : ",\"model\":" + Quote(request.Selection.ModelId);
-                var thread = "{\"cwd\":" + Quote(request.WorkingDirectory) + policy.ApprovalFields + ",\"sandbox\":" + Quote(policy.SandboxMode) + model +
-                    (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") + "}";
-                await SendAsync(writer, Request(2, resume ? "thread/resume" : "thread/start", thread), setupToken);
-                var result = await ReadReplyAsync(output, writer, 2, setupToken);
-                threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
-                Volatile.Write(ref activeThreadId, threadId);
-                var effort = request.Selection.Effort.ToLowerInvariant();
-                var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
-                var input = BuildInput(request);
-                var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
-                    ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
-                await SendAsync(writer, Request(3, "turn/start", turn), setupToken);
-                result = await ReadReplyAsync(output, writer, 3, setupToken, earlyFrames);
-                turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
-                Volatile.Write(ref activeTurnId, turnId);
+                yield return new(ProviderStreamEventKind.Error, failure);
+                yield break;
             }
+            var threadId = startup.ThreadId!;
+            var turnId = startup.TurnId!;
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
@@ -137,6 +128,61 @@ public sealed partial class CodexCliDriver
             yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(await stderr).Trim()}");
         }
         finally { ProviderProcess.Stop(process); }
+
+        async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(CodexPolicy policy, Queue<string> earlyFrames)
+        {
+            using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            setup.CancelAfter(_startupDeadline);
+            using var initialize = CancellationTokenSource.CreateLinkedTokenSource(setup.Token);
+            initialize.CancelAfter(InitializeLimit);
+            var setupToken = setup.Token;
+            var stage = "初始化";
+            try
+            {
+                await SendAsync(writer, Request(1, "initialize", CodexAppServerStartup.InitializeParams), initialize.Token);
+                await ReadReplyAsync(output, writer, 1, initialize.Token);
+                await SendAsync(writer, "{\"method\":\"initialized\"}", initialize.Token);
+                var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);
+                stage = resume ? "恢复会话" : "创建会话";
+                var model = string.IsNullOrWhiteSpace(request.Selection.ModelId) ? "" : ",\"model\":" + Quote(request.Selection.ModelId);
+                var thread = "{\"cwd\":" + Quote(request.WorkingDirectory) + policy.ApprovalFields + ",\"sandbox\":" + Quote(policy.SandboxMode) + model +
+                    (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") + "}";
+                await SendAsync(writer, Request(2, resume ? "thread/resume" : "thread/start", thread), setupToken);
+                var result = await ReadReplyAsync(output, writer, 2, setupToken);
+                var threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
+                Volatile.Write(ref activeThreadId, threadId);
+                var effort = request.Selection.Effort.ToLowerInvariant();
+                var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
+                var input = BuildInput(request);
+                var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
+                    ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
+                stage = "启动轮次";
+                await SendAsync(writer, Request(3, "turn/start", turn), setupToken);
+                result = await ReadReplyAsync(output, writer, 3, setupToken, earlyFrames);
+                var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
+                Volatile.Write(ref activeTurnId, turnId);
+                return (threadId, turnId, null);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested &&
+                (setup.IsCancellationRequested || (stage == "初始化" && initialize.IsCancellationRequested)))
+            {
+                return (null, null, $"Codex App Server 在{stage}阶段响应超时。");
+            }
+            catch (IOException exception) when (exception is EndOfStreamException || process.HasExited)
+            {
+                ct.ThrowIfCancellationRequested();
+                // stdout can close before waitpid publishes the exit code. Do not
+                // let a process retaining stderr delay this error indefinitely.
+                using var exit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                exit.CancelAfter(TimeSpan.FromMilliseconds(250));
+                try { await process.WaitForExitAsync(exit.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return (null, null, $"Codex App Server 在{stage}阶段关闭了连接。");
+                }
+                return (null, null, $"Codex App Server 在{stage}阶段退出（退出码 {process.ExitCode}）。");
+            }
+        }
     }
 
     private static bool ConflictsWithAppServer(string arg) => arg.Split('=', 2)[0] is "--" or "--ask-for-approval" or "-a" or
@@ -202,7 +248,7 @@ public sealed partial class CodexCliDriver
                     : RpcUnsupported(incoming), ct);
             }
         }
-        throw new InvalidOperationException("Codex App Server 在握手完成前断开。");
+        throw new EndOfStreamException("Codex App Server 在握手完成前断开。");
     }
 
     private const string CommandApproval = "item/commandExecution/requestApproval";
