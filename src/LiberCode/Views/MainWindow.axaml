@@ -6,6 +6,13 @@
         Width="1440" Height="900" MinWidth="930" MinHeight="570"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
         WindowDecorations="Full" Background="{DynamicResource CanvasBackgroundBrush}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://LiberCode/Styles/MainWindowAppearance.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <Window.Styles>
         <Style Selector="local|SymbolIcon.icon">
             <Setter Property="Width" Value="14" />

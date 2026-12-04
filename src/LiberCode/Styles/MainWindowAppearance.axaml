@@ -1,0 +1,51 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Main-window-only palette: neutral Sequoia-inspired materials, with the
+         existing system/app accent, glyphs, typography, spacing, and motion left intact. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#FDFDFE" />
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#EFF0F2" />
+            <SolidColorBrush x:Key="WorkspaceToolbarBackgroundBrush" Color="#F4F4F6" />
+            <SolidColorBrush x:Key="AccessoryToolbarBackgroundBrush" Color="#EFF0F2" />
+            <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#F5F5F7" />
+            <SolidColorBrush x:Key="TerminalDrawerBackgroundBrush" Color="#F8F8FA" />
+            <SolidColorBrush x:Key="SurfaceCardBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#EDEDF1" />
+            <SolidColorBrush x:Key="BorderHairlineBrush" Color="#D6D6DB" />
+            <SolidColorBrush x:Key="WindowDividerBrush" Color="#D5D5DA" />
+            <SolidColorBrush x:Key="ToolbarDividerBrush" Color="#17000000" />
+            <SolidColorBrush x:Key="ContentDividerBrush" Color="#15000000" />
+            <SolidColorBrush x:Key="ComposerBorderBrush" Color="#CCCCD3" />
+            <SolidColorBrush x:Key="ComposerControlBrush" Color="#EDEDF1" />
+            <SolidColorBrush x:Key="DetailsBorderBrush" Color="#D4D4DB" />
+            <SolidColorBrush x:Key="ActiveSessionRowBrush" Color="#DCDDE2" />
+            <SolidColorBrush x:Key="SessionRowHoverBrush" Color="#E5E6EA" />
+            <SolidColorBrush x:Key="HoverBrush" Color="#E5E6EA" />
+            <SolidColorBrush x:Key="ControlHoverBrush" Color="#E1E2E7" />
+            <SolidColorBrush x:Key="ControlPressedBrush" Color="#D3D4DA" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#1D1D20" />
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#29292D" />
+            <SolidColorBrush x:Key="WorkspaceToolbarBackgroundBrush" Color="#27272B" />
+            <SolidColorBrush x:Key="AccessoryToolbarBackgroundBrush" Color="#2B2B2F" />
+            <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#242428" />
+            <SolidColorBrush x:Key="TerminalDrawerBackgroundBrush" Color="#1B1B1E" />
+            <SolidColorBrush x:Key="SurfaceCardBrush" Color="#2C2C30" />
+            <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#343439" />
+            <SolidColorBrush x:Key="BorderHairlineBrush" Color="#414147" />
+            <SolidColorBrush x:Key="WindowDividerBrush" Color="#404046" />
+            <SolidColorBrush x:Key="ToolbarDividerBrush" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="ContentDividerBrush" Color="#17FFFFFF" />
+            <SolidColorBrush x:Key="ComposerBorderBrush" Color="#4B4B52" />
+            <SolidColorBrush x:Key="ComposerControlBrush" Color="#38383D" />
+            <SolidColorBrush x:Key="DetailsBorderBrush" Color="#47474D" />
+            <SolidColorBrush x:Key="ActiveSessionRowBrush" Color="#404046" />
+            <SolidColorBrush x:Key="SessionRowHoverBrush" Color="#343439" />
+            <SolidColorBrush x:Key="HoverBrush" Color="#343439" />
+            <SolidColorBrush x:Key="ControlHoverBrush" Color="#3B3B41" />
+            <SolidColorBrush x:Key="ControlPressedBrush" Color="#4B4B52" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>
