@@ -128,8 +128,7 @@ public sealed class ProviderSetupTests
         var directory = Directory.CreateTempSubdirectory("libercode-claude-wire-effort-");
         try
         {
-            var binary = Path.Combine(directory.FullName, "fixture-claude");
-            await File.WriteAllTextAsync(binary, """
+            var binary = await ExecutableFixture.WriteAsync(Path.Combine(directory.FullName, "fixture-claude"), """
                 #!/bin/sh
                 printf '%s\n' "$@" > arguments
                 IFS= read -r init || exit 2
@@ -139,14 +138,16 @@ public sealed class ProviderSetupTests
                 printf '%s\n' '{"type":"result","result":"Okay"}'
                 IFS= read -r extra || true
                 """);
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var launch = new ProviderLaunch(binary, [], new Dictionary<string, string>());
             var request = new ProviderTurnRequest(directory.FullName, prompt, new("fixture", ProviderDriverKind.Claude, model, effort),
                 RuntimeMode.Auto, InteractionMode.Default, launch);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             var events = new List<ProviderStreamEvent>();
-            await foreach (var evt in new ClaudeCliDriver().ExecuteTurnAsync(request, timeout.Token))
-                events.Add(evt);
+            await ExecutableFixture.RunAsync(async () =>
+            {
+                await foreach (var evt in new ClaudeCliDriver().ExecuteTurnAsync(request, timeout.Token))
+                    events.Add(evt);
+            });
             Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
             var arguments = await File.ReadAllLinesAsync(Path.Combine(directory.FullName, "arguments"), timeout.Token);
             var effortIndex = Array.IndexOf(arguments, "--effort");
