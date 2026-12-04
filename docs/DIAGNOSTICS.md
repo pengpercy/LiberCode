@@ -30,11 +30,9 @@
 操作只显示固定分类，不写入命令全文、目录、仓库 URL、环境变量、凭据或进程输出。
 SSH 远端、Git 自己派生的辅助进程以及其他程序启动的 Git 不属于此记录范围。
 系统日志中的 PID 和时间应一起核对；同一 PID 在不同时间可能被复用。
-本功能只增加证据，不改变 signal 处理、退出或 Git 行为。
-
 
 ### macOS 上的 Codex App Server 与信号诊断
 
-LiberCode 将本机 Codex App Server（含启动时的账号与模型探测）在运行前放到独立的 POSIX 会话和进程组。其普通子进程继承这个组；发给该组的 `SIGHUP` 不会波及桌面进程。远程 SSH 与其他提供方不变，不会全局忽略信号。这个隔离不能拦截直接发给桌面 PID 的信号。
+LiberCode 将本机 Codex App Server（含启动时的账号与模型探测）在运行前放到独立的 POSIX 会话和进程组。其普通子进程继承这个组；发给该组的 `SIGHUP` 不会波及桌面进程。该隔离适用于本机 Codex。由 macOS 启动器打开的桌面进程也会处理直接收到的 `SIGHUP`，继续运行并写入 `desktop.signal.sighup`。此事件不含信号发送者的 PID。
 
 `codex.app-server.launcher.started` 的 `value` 是子进程 PID；`codex.app-server.session-isolated` 的同一个值也是新进程组 ID。若隔离无法建立，则不会执行 Codex，日志记录失败和 errno，不记录命令参数、远端地址或环境变量。Codex 派生的 Git 不会出现在 `git.child.*`（它只记录 LiberCode 直接启动的 Git）。若仍有闪退，可用系统记录的时间与 PID 对照这些日志；仅凭同时间出现的 Git 进程不能认定信号来源。
