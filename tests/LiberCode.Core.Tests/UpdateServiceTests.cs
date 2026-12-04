@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using LiberCode.Core.Updates;
@@ -165,6 +166,23 @@ public sealed class UpdateServiceTests
             Assert.Equal(target, Assert.Single(directory.EnumerateFiles()).FullName);
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task CheckForUpdateUsesPublishedRepositoryAndReportsHttpFailures()
+    {
+        using var updater = new UpdateService(new ReleaseErrorHandler());
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => updater.CheckForUpdateAsync(new Version(0, 1, 7)));
+        Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
+    }
+
+    private sealed class ReleaseErrorHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("https://api.github.com/repos/pengpercy/LiberCode/releases?per_page=10", request.RequestUri?.AbsoluteUri);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
 
     private sealed class AssetHandler(byte[] payload, long? headerLength = null) : HttpMessageHandler

@@ -67,18 +67,20 @@ public sealed record AvailableUpdate(
 
 public sealed class UpdateService : IDisposable
 {
+    private const string DefaultReleaseRepository = "pengpercy/LiberCode";
+
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
     private readonly string _repoSlug;
 
-    public UpdateService(string repoSlug = "libercode/LiberCode")
+    public UpdateService(string repoSlug = DefaultReleaseRepository)
         : this(new HttpClientHandler
         {
             UseProxy = true,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         }, repoSlug) { }
 
-    internal UpdateService(HttpMessageHandler handler, string repoSlug = "libercode/LiberCode")
+    internal UpdateService(HttpMessageHandler handler, string repoSlug = DefaultReleaseRepository)
     {
         _repoSlug = repoSlug;
         _apiClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
@@ -93,8 +95,7 @@ public sealed class UpdateService : IDisposable
     {
         var url = $"https://api.github.com/repos/{_repoSlug}/releases?per_page=10";
         using var response = await _apiClient.GetAsync(url, ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            return null;
+        response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.ListGitHubReleaseDto, ct).ConfigureAwait(false);
