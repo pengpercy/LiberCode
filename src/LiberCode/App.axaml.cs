@@ -46,6 +46,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 vm.CloseOrchestration();
+                vm.DisposeUpdater();
                 sqlite?.Dispose();
                 AppDiagnostics.Event("desktop.cleanup.complete");
             };

@@ -6,10 +6,10 @@ namespace LiberCode.Core.Automation;
 
 public enum ScheduleTriggerKind
 {
-    Interval,
-    FixedTime,
-    Once,
-    Webhook
+    Interval = 0,
+    FixedTime = 1,
+    Once = 2,
+    Webhook = 3
 }
 
 public sealed record ScheduledTaskRecord(
@@ -26,7 +26,7 @@ public sealed record ScheduledTaskRecord(
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
-public sealed class ScheduledTaskService(TimeProvider? clock = null, TimeZoneInfo? timeZone = null)
+public sealed partial class ScheduledTaskService(TimeProvider? clock = null, TimeZoneInfo? timeZone = null)
 {
     private static readonly TimeSpan FixedTimeGrace = TimeSpan.FromMinutes(10);
     private const long MinimumIntervalMs = 60_000;
@@ -36,9 +36,27 @@ public sealed class ScheduledTaskService(TimeProvider? clock = null, TimeZoneInf
     private readonly Dictionary<string, ScheduleState> _tasks = new(StringComparer.Ordinal);
     private sealed record ScheduleState(ScheduledTaskRecord Record, DateTimeOffset? NextAt, DateTimeOffset? ProcessedDueAt = null);
 
+    private readonly LocalStore? _store;
+
+    private ScheduledTaskService(TimeProvider? clock, TimeZoneInfo timeZone, LocalStore store) : this(clock, timeZone)
+    {
+        _store = store;
+    }
+
+    /// <summary>
+    /// Opens local schedule state with an explicit wall-clock timezone. Only
+    /// interval, daily, and one-time schedules may be persisted. Opening the
+    /// database, listing tasks, and inspecting due times never claim or run tasks.
+    /// </summary>
+    public static ScheduledTaskService OpenLocal(string databasePath, TimeZoneInfo timeZone, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        return new(clock, timeZone, new LocalStore(databasePath, timeZone.Id));
+    }
+
     public IReadOnlyList<ScheduledTaskRecord> List()
     {
-        lock (_gate) return _tasks.Values.Select(state => state.Record)
+        lock (_gate) return (_store?.ReadAll() ?? _tasks.Values.ToArray()).Select(state => state.Record)
             .OrderBy(task => task.Title, StringComparer.Ordinal).ToArray();
     }
 
@@ -46,52 +64,66 @@ public sealed class ScheduledTaskService(TimeProvider? clock = null, TimeZoneInf
     {
         var id = string.IsNullOrWhiteSpace(record.TaskId) ? $"sched:{Guid.NewGuid():N}" : record.TaskId;
         var saved = record with { TaskId = id };
-        lock (_gate)
-        {
-            _tasks.TryGetValue(id, out var existing);
-            _tasks[id] = UpdateState(saved, existing);
-            return saved;
-        }
+        if (_store is not null) ValidateLocalDefinition(saved);
+        return Mutate(id, previous => (UpdateState(saved, previous), saved));
     }
 
-    public bool Delete(string taskId)
-    {
-        lock (_gate) return _tasks.Remove(taskId);
-    }
+    public bool Delete(string taskId) => Mutate<bool>(taskId, existing => (null, existing is not null));
 
-    public ScheduledTaskRecord? SetEnabled(string taskId, bool enabled)
-    {
-        lock (_gate)
+    public ScheduledTaskRecord? SetEnabled(string taskId, bool enabled) =>
+        Mutate<ScheduledTaskRecord?>(taskId, existing =>
         {
-            if (!_tasks.TryGetValue(taskId, out var existing)) return null;
-            if (existing.Record.Enabled == enabled) return existing.Record;
+            if (existing is null || existing.Record.Enabled == enabled) return (existing, existing?.Record);
             var updated = existing.Record with { Enabled = enabled };
-            _tasks[taskId] = UpdateState(updated, existing);
-            return updated;
-        }
-    }
+            return (UpdateState(updated, existing), updated);
+        });
 
     public DateTimeOffset? GetNextDueAt(string taskId)
     {
-        lock (_gate) return _tasks.TryGetValue(taskId, out var state) ? state.NextAt : null;
+        lock (_gate)
+            return _store is not null ? _store.Read(taskId)?.NextAt : _tasks.GetValueOrDefault(taskId)?.NextAt;
     }
 
     /// <summary>
-    /// Claims a due occurrence at most once within this process. This does not dispatch
-    /// a task or update LastRunAt. A registered one-off stays eligible after its due
-    /// time; daily slots polled more than ten minutes late are skipped, not replayed.
+    /// Claims a due occurrence at most once for this store (or this in-memory
+    /// service). This does not dispatch a task or update LastRunAt. A registered
+    /// one-off stays eligible after its due time; daily slots polled more than
+    /// ten minutes late are skipped, not replayed.
     /// </summary>
-    public ScheduledOccurrence? TryClaimDue(string taskId)
+    public ScheduledOccurrence? TryClaimDue(string taskId) =>
+        Mutate<ScheduledOccurrence?>(taskId, state =>
+        {
+            if (state?.NextAt is not { } due) return (state, null);
+            var now = _clock.GetUtcNow();
+            if (now < due) return (state, null);
+            var updated = state with { NextAt = NextOccurrence(state.Record, now), ProcessedDueAt = due };
+            var missed = state.Record.TriggerKind == ScheduleTriggerKind.FixedTime && now - due > FixedTimeGrace;
+            return (updated, missed ? null : new(taskId, due));
+        });
+
+    private T Mutate<T>(string taskId, Func<ScheduleState?, (ScheduleState? State, T Result)> apply)
     {
         lock (_gate)
         {
-            if (!_tasks.TryGetValue(taskId, out var state) || state.NextAt is not { } due) return null;
-            var now = _clock.GetUtcNow();
-            if (now < due) return null;
-            _tasks[taskId] = state with { NextAt = NextOccurrence(state.Record, now), ProcessedDueAt = due };
-            return state.Record.TriggerKind == ScheduleTriggerKind.FixedTime && now - due > FixedTimeGrace
-                ? null : new(taskId, due);
+            if (_store is not null) return _store.Mutate(taskId, apply);
+            var (updated, result) = apply(_tasks.GetValueOrDefault(taskId));
+            if (updated is null) _tasks.Remove(taskId);
+            else _tasks[taskId] = updated;
+            return result;
         }
+    }
+
+    private static void ValidateLocalDefinition(ScheduledTaskRecord record)
+    {
+        var valid = record.TriggerKind switch
+        {
+            ScheduleTriggerKind.Interval => record.IntervalMs is > 0,
+            ScheduleTriggerKind.FixedTime => ParseTime(record.TimeOfDay) is not null,
+            ScheduleTriggerKind.Once => record.RunAt is not null,
+            _ => false
+        };
+        if (string.IsNullOrWhiteSpace(record.TaskId) || !valid || record.WebhookSecret is not null)
+            throw new ArgumentException("Only valid non-webhook schedules without secrets can be stored locally.", nameof(record));
     }
 
     private ScheduleState UpdateState(ScheduledTaskRecord task, ScheduleState? previous)

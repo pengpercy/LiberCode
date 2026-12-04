@@ -59,4 +59,126 @@ public sealed class UpdateServiceTests
         var linuxUpdate = UpdateService.SelectBestUpdate(releases, new Version(0, 1, 0), "Linux", Architecture.X64);
         Assert.Equal("LiberCode-0.2.0.linux.x86_64.AppImage", linuxUpdate?.MatchedAsset?.Name);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelledAssetDownloadDoesNotPublishPartialOrReplacePreviousCopy(bool previousExists)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-test-");
+        try
+        {
+            const string filename = "LiberCode-test.zip";
+            var target = Path.Combine(directory.FullName, filename);
+            if (previousExists) await File.WriteAllTextAsync(target, "previous complete update");
+            using var cancellation = new CancellationTokenSource();
+            var payload = new byte[64 * 1024];
+            using var updater = new UpdateService(new AssetHandler(payload));
+            var asset = new GitHubReleaseAssetDto(filename, "https://fixture.invalid/update", payload.Length);
+
+            var observedDuringCopy = false;
+            var progress = new InlineProgress(percent =>
+            {
+                Assert.InRange(percent, 1, 99);
+                Assert.Equal(previousExists, File.Exists(target));
+                Assert.Single(directory.EnumerateFiles("*.partial"));
+                observedDuringCopy = true;
+                cancellation.Cancel();
+            });
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updater.DownloadAssetAsync(
+                asset, directory.FullName, progress, cancellation.Token));
+
+            Assert.True(observedDuringCopy);
+            Assert.Empty(directory.EnumerateFiles("*.partial"));
+            Assert.Equal(previousExists, File.Exists(target));
+            if (previousExists)
+                Assert.Equal("previous complete update", await File.ReadAllTextAsync(target));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task CompletedAssetReplacesPreviousCopyBeforeReportingFinished()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-test-");
+        try
+        {
+            const string filename = "LiberCode-test.zip";
+            byte[] payload = [1, 2, 3, 4];
+            var target = Path.Combine(directory.FullName, filename);
+            await File.WriteAllTextAsync(target, "previous complete update");
+            using var updater = new UpdateService(new AssetHandler(payload));
+            var asset = new GitHubReleaseAssetDto(filename, "https://fixture.invalid/update", payload.Length);
+            var completed = false;
+
+            var result = await updater.DownloadAssetAsync(asset, directory.FullName, new InlineProgress(percent =>
+            {
+                if (percent < 100) return;
+                Assert.Equal(payload, File.ReadAllBytes(target));
+                completed = true;
+            }));
+
+            Assert.Equal(target, result);
+            Assert.True(completed);
+            Assert.Equal(target, Assert.Single(directory.EnumerateFiles()).FullName);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("../other.zip")]
+    [InlineData("C:\\other.zip")]
+    [InlineData("/other.zip")]
+    [InlineData("..")]
+    public async Task UnsafeAssetNameIsRejectedBeforeCreatingDirectory(string filename)
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-update-test-");
+        try
+        {
+            var directory = Path.Combine(root.FullName, "not-created");
+            using var updater = new UpdateService(new AssetHandler([1]));
+            var asset = new GitHubReleaseAssetDto(filename, "https://fixture.invalid/update", 1);
+            await Assert.ThrowsAsync<ArgumentException>(() => updater.DownloadAssetAsync(asset, directory));
+            Assert.Empty(root.EnumerateFileSystemInfos());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task UnexpectedLengthLeavesPreviousAssetIntact(int expectedLength)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-test-");
+        try
+        {
+            const string filename = "LiberCode-test.zip";
+            var target = Path.Combine(directory.FullName, filename);
+            await File.WriteAllTextAsync(target, "previous complete update");
+            using var updater = new UpdateService(new AssetHandler([1, 2], expectedLength));
+            var asset = new GitHubReleaseAssetDto(filename, "https://fixture.invalid/update", expectedLength);
+            var completed = false;
+            await Assert.ThrowsAsync<IOException>(() => updater.DownloadAssetAsync(asset, directory.FullName,
+                new InlineProgress(percent => completed |= percent >= 100)));
+            Assert.False(completed);
+            Assert.Equal("previous complete update", await File.ReadAllTextAsync(target));
+            Assert.Equal(target, Assert.Single(directory.EnumerateFiles()).FullName);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private sealed class AssetHandler(byte[] payload, long? headerLength = null) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var content = new ByteArrayContent(payload);
+            if (headerLength is not null) content.Headers.ContentLength = headerLength;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    private sealed class InlineProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
 }

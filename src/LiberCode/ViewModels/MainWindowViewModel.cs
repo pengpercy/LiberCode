@@ -57,9 +57,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly LiberCode.Core.Updates.UpdateService _updateService = new();
     private LiberCode.Core.Updates.AvailableUpdate? _pendingUpdate;
 
+    internal void DisposeUpdater() => _updateService.Dispose();
+
     [RelayCommand]
     private async Task CheckForUpdateAsync()
     {
+        if (_hostLifetime.IsCancellationRequested) return;
         var current = LiberCode.Core.Updates.AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
         if (IsStaticPreview)
         {
@@ -69,7 +72,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         UpdateStatusText = UiText.T("正在检查更新…");
         try
         {
-            var found = await _updateService.CheckForUpdateAsync(current);
+            var found = await _updateService.CheckForUpdateAsync(current, _hostLifetime.Token);
+            if (_hostLifetime.IsCancellationRequested) return;
             if (found is not null)
             {
                 _pendingUpdate = found;
@@ -84,6 +88,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 UpdateStatusText = string.Format(UiText.T("当前已是最新版本 · v{0}"), current.ToString(3));
             }
         }
+        catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             UpdateStatusText = string.Format(UiText.T("检查更新失败：{0}"), ex.Message);
@@ -93,7 +98,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private async Task DownloadUpdateAsync()
     {
-        if (_pendingUpdate?.MatchedAsset is not { } asset || IsDownloadingUpdate)
+        if (_hostLifetime.IsCancellationRequested || _pendingUpdate?.MatchedAsset is not { } asset || IsDownloadingUpdate)
             return;
 
         IsDownloadingUpdate = true;
@@ -103,20 +108,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             var progress = new Progress<double>(pct =>
             {
+                if (_hostLifetime.IsCancellationRequested) return;
                 UpdateDownloadProgress = pct;
                 UpdateStatusText = $"正在下载 {asset.Name} ({(int)Math.Round(pct)}%)";
             });
             var dir = Path.Combine(Path.GetTempPath(), "libercode-updates");
-            var saved = await _updateService.DownloadAssetAsync(asset, dir, progress);
+            var saved = await _updateService.DownloadAssetAsync(asset, dir, progress, _hostLifetime.Token);
+            if (_hostLifetime.IsCancellationRequested) return;
             UpdateStatusText = $"下载完成：{Path.GetFileName(saved)}";
         }
+        catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             UpdateStatusText = $"下载失败：{ex.Message}";
         }
         finally
         {
-            IsDownloadingUpdate = false;
+            if (!_hostLifetime.IsCancellationRequested)
+                IsDownloadingUpdate = false;
         }
     }
 

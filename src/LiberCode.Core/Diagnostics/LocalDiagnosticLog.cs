@@ -7,6 +7,7 @@ namespace LiberCode.Core.Diagnostics;
 /// <summary>Local structured breadcrumbs. Callers supply fixed event codes, never message or path text.</summary>
 public sealed partial class LocalDiagnosticLog
 {
+    private const int RetainedSegments = 14;
     private readonly object _gate = new();
     private readonly string _directory;
     private readonly string _name;
@@ -48,7 +49,7 @@ public sealed partial class LocalDiagnosticLog
                     line.Append(" sqlite=").Append(sqlite.SqliteErrorCode).Append('/').Append(sqlite.SqliteExtendedErrorCode);
                 AppendFrames(line, exception);
             }
-            var bytes = Encoding.UTF8.GetBytes(line.Append('\n').ToString());
+            var bytes = EncodeRecord(line.ToString());
             lock (_gate) Append(bytes);
         }
         catch (Exception)
@@ -69,6 +70,21 @@ public sealed partial class LocalDiagnosticLog
             }
         }
         catch (Exception) { /* keep the rest of the record without unavailable method metadata */ }
+    }
+
+    private byte[] EncodeRecord(string line)
+    {
+        if (Encoding.UTF8.GetByteCount(line) < _maxBytes)
+            return Encoding.UTF8.GetBytes(line + "\n");
+
+        // Leave room for a complete line terminator. The encoder avoids
+        // splitting a UTF-8 code point while trimming unusually long metadata.
+        ReadOnlySpan<byte> suffix = " [truncated]\n"u8;
+        var buffer = new byte[_maxBytes];
+        Encoding.UTF8.GetEncoder().Convert(line, buffer.AsSpan(0, buffer.Length - suffix.Length), flush: true,
+            out _, out var written, out _);
+        suffix.CopyTo(buffer.AsSpan(written));
+        return buffer[..(written + suffix.Length)];
     }
 
     private void Append(byte[] bytes)
@@ -93,10 +109,38 @@ public sealed partial class LocalDiagnosticLog
 
     private void Prune()
     {
-        foreach (var file in Directory.EnumerateFiles(_directory, "libercode-*.log")
-            .Where(file => TryGetRunName(file) is not null && IsOwnLogFile(file))
-            .OrderByDescending(file => file, StringComparer.Ordinal).Skip(14))
-            File.Delete(file);
+        // A run can own the current and rotated segment. Reserve two slots
+        // for this run; never prune an older segment on its own merely because
+        // it sorts differently by filename suffix.
+        var previousRuns = Directory.EnumerateFiles(_directory, "libercode-*.log")
+            .Select(file => (File: file, Run: TryGetRunName(file)))
+            .Where(item => item.Run is not null && string.CompareOrdinal(item.Run, _name) < 0 && IsOwnLogFile(item.File))
+            .GroupBy(item => item.Run!)
+            .OrderByDescending(run => run.Key, StringComparer.Ordinal);
+
+        var remaining = RetainedSegments - 2;
+        foreach (var run in previousRuns)
+        {
+            var count = run.Count();
+            if (count <= remaining)
+            {
+                remaining -= count;
+                continue;
+            }
+
+            // Keep the newest complete prefix, not an older single segment
+            // squeezed into the final slot instead of a newer rotated run.
+            remaining = 0;
+            foreach (var segment in run)
+            {
+                try
+                {
+                    if (IsOwnLogFile(segment.File)) File.Delete(segment.File);
+                }
+                catch (IOException) { /* Another writer or local policy can keep one old file. */ }
+                catch (UnauthorizedAccessException) { /* Never force removal. */ }
+            }
+        }
     }
 
     private static bool IsCode(string value) => value.Length is > 0 and <= 80 &&
