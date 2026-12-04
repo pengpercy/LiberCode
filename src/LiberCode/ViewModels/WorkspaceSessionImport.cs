@@ -149,12 +149,12 @@ public sealed partial class MainWindowViewModel
         if (thread.ImportedConversation is not { } imported || history.LastOrDefault()?.TurnId != imported.LastImportedTurn ||
             imported.InstanceId != provider.InstanceId || imported.Host != (launch.Remote?.Host ?? "") ||
             imported.ConfiguredHome != (provider.Configuration?.HomePath ?? "") ||
-            imported.SessionId.Length is 0 or > 160 || imported.SessionId.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')))
+            !ProviderSessionCheckpoint.IsNativeSessionId(imported.SessionId))
             return null;
         var runFolder = ImportProjectPath(launch.Remote?.Directory ?? directory, launch.Remote is null);
         var importedFolder = ImportProjectPath(imported.Folder, launch.Remote is null);
         return (launch.Remote is null ? ProjectWorkspace.PathComparer : StringComparer.Ordinal).Equals(runFolder, importedFolder)
-            ? new(scope, imported.SessionId, imported.LastImportedTurn) : null;
+            ? new(scope, imported.SessionId, imported.LastImportedTurn, ImportedAnchor: true) : null;
     }
 
     private static string ImportProjectPath(string path, bool local) =>

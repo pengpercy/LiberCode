@@ -1,0 +1,123 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ProviderCheckpointFallbackTests
+{
+    private static readonly ModelSelection Model = new("local", ProviderDriverKind.Claude, "sonnet", "high");
+
+    [Theory]
+    [InlineData("--config")]
+    [InlineData("_option-shaped")]
+    [InlineData("contains spaces")]
+    [InlineData("colon:123")]
+    [InlineData("换行")]
+    [InlineData("")]
+    public void MalformedIdentityCannotMakeThePlannerAndTransportDisagree(string identity)
+    {
+        Assert.False(ProviderOrchestrationEvents.IsSessionId(identity));
+        var earlier = Turn("earlier", "older native checkpoint", "valid-native");
+        var latest = Turn("latest", "latest visible conversation", identity, continuation: "known-group");
+        ChatTurnRecord[] history = [earlier, latest];
+        Assert.Null(ProviderHandoffPlanner.FindCheckpoint(history, "scope"));
+        Assert.Null(ProviderHandoffPlanner.FindCheckpoint(history, "distinct-scope", "known-group"));
+
+        // Also cover direct callers constructing a checkpoint outside of lookup.
+        var handoff = ProviderHandoffPlanner.Plan(history, "scope", new("scope", identity, latest.TurnId));
+        Assert.Null(handoff.NativeSessionId);
+        Assert.Equal("full_thread_summary", handoff.Strategy);
+        Assert.Contains("older native checkpoint", handoff.Context);
+        Assert.Contains("latest visible conversation", handoff.Context);
+    }
+
+    [Fact]
+    public void MissingOrDuplicateHistoryAnchorKeepsTheEntirePortableTranscript()
+    {
+        var first = Turn("repeated", "first message", "valid-session");
+        var second = Turn("repeated", "next visible message", "valid-session");
+        foreach (var anchor in new[] { "missing", "repeated" })
+        {
+            var result = ProviderHandoffPlanner.Plan([first, second], "scope", new("scope", "valid-session", anchor));
+            Assert.Null(result.NativeSessionId);
+            Assert.Equal("full_thread_summary", result.Strategy);
+            Assert.Contains("first message", result.Context);
+            Assert.Contains("next visible message", result.Context);
+        }
+    }
+
+    [Fact]
+    public void InterruptedPersistedRunWithLegacyIdentityBlocksNativeResumeButKeepsPermissionsAndVisibleHistory()
+    {
+        var folder = Directory.CreateTempSubdirectory("libercode-checkpoint-fallback-");
+        try
+        {
+            var database = Path.Combine(folder.FullName, "workspace.db");
+            string id;
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                id = store.CreateThread("p", "P", "Checkpoint fallback", Model, RuntimeMode.ApprovalRequired).ThreadId;
+                store.AppendTurn(id, "known native turn", "visible answer", Model,
+                    execution: new(Model, null, null, "scope", "older-valid", ContinuationScope: "group"));
+                // Old/mock providers may have left a syntactically valid session
+                // value on an interrupted turn; its suffix must not be trusted.
+                store.AppendTurn(id, "interrupted turn", "visible partial answer", Model,
+                    execution: new(Model, Model, null, "scope", "old-uncommitted", Status: ThreadStatus.Interrupted,
+                        ContinuationScope: "group"));
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            var thread = reopened.GetThread(id)!;
+            var checkpoint = ProviderHandoffPlanner.FindCheckpoint(thread.Turns, "scope");
+            Assert.Null(checkpoint);
+            Assert.Null(ProviderHandoffPlanner.FindCheckpoint(thread.Turns, "group-different-instance", "group"));
+            var result = ProviderHandoffPlanner.Plan(thread.Turns, "scope", checkpoint);
+            Assert.Null(result.NativeSessionId);
+            var staleAnchor = new ProviderSessionCheckpoint("scope", "old-uncommitted", thread.Turns[^1].TurnId);
+            Assert.Null(ProviderHandoffPlanner.Plan(thread.Turns, "scope", staleAnchor).NativeSessionId);
+            Assert.Null(ProviderHandoffPlanner.Plan(thread.Turns, "scope", staleAnchor with { ImportedAnchor = true }).NativeSessionId);
+            Assert.Contains("known native turn", result.Context);
+            Assert.Contains("interrupted turn", result.Context);
+            Assert.Contains("visible partial answer", result.Context);
+            Assert.Equal(RuntimeMode.ApprovalRequired, thread.RuntimeMode);
+            Assert.Equal(2, reopened.GetThread(id)!.Turns.Count);
+            Assert.Empty(reopened.ReadComposerQueue());
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void SupportedIdentityStillResumesWithOnlyUncoveredVisibleTurns()
+    {
+        var first = Turn("1", "covered by native checkpoint", "saved-Session_17");
+        var second = Turn("2", "new visible turn", null) with { Execution = null };
+        ChatTurnRecord[] history = [first, second];
+        var result = ProviderHandoffPlanner.Plan(history, "scope", ProviderHandoffPlanner.FindCheckpoint(history, "scope"));
+        Assert.Equal("saved-Session_17", result.NativeSessionId);
+        Assert.Equal("delta_since_target_last_seen", result.Strategy);
+        Assert.Contains("new visible turn", result.Context);
+        Assert.DoesNotContain("covered by native checkpoint", result.Context);
+    }
+
+    [Fact]
+    public void VerifiedImportedSyntheticAnchorRemainsEligibleWithoutClaimingOtherSyntheticRows()
+    {
+        var imported = Turn("imported", "external history", null) with
+        {
+            Execution = new(Model, null, null, Started: false)
+        };
+        ChatTurnRecord[] history = [imported];
+        var prior = new ProviderSessionCheckpoint("scope", "verified-import-id", imported.TurnId);
+        Assert.Null(ProviderHandoffPlanner.Plan(history, "scope", prior).NativeSessionId);
+        var resume = ProviderHandoffPlanner.Plan(history, "scope", prior with { ImportedAnchor = true });
+        Assert.Equal("verified-import-id", resume.NativeSessionId);
+        Assert.Null(resume.Context);
+    }
+
+    private static ChatTurnRecord Turn(string id, string message, string? sessionId, string? continuation = null) =>
+        new(id, message, "visible answer", "Claude", "Sonnet", "", "", [], [],
+            Execution: new(Model, null, null, "scope", sessionId, ContinuationScope: continuation));
+}

@@ -354,6 +354,14 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         var entries = await _workspace.ListWorktreesAsync(checkout.Source, token);
         if (!entries.Any(entry => _machine.SamePath(entry.Path, checkout.Path) && entry.Branch == record.Branch))
             throw new IOException($"Git does not own the expected checkout at {checkout.Path}.");
+
+        // Registration can outlive a directory that has moved or been replaced.
+        // Compare the live checkout from Git itself, not just its recorded path.
+        var owner = await _workspace.ReadWorktreeOwnershipAsync(checkout.Path, token);
+        var sourceDirectory = await _workspace.GetCommonGitDirectoryAsync(checkout.Source, token);
+        if (owner is null || sourceDirectory is null || !_machine.SamePath(owner.Root, checkout.Path) ||
+            !_machine.SamePath(owner.CommonDirectory, sourceDirectory) || owner.Reference != $"refs/heads/{record.Branch}")
+            throw new IOException($"The registered worktree no longer matches the live repository and branch at {checkout.Path}.");
     }
 
     private async Task RollBackAsync(ManagedProjectWorktree record, IEnumerable<ManagedCheckout> checkouts,

@@ -67,19 +67,22 @@ public sealed record AvailableUpdate(
 
 public sealed class UpdateService : IDisposable
 {
+    private const string DefaultReleaseRepository = "pengpercy/LiberCode";
+
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
     private readonly string _repoSlug;
 
-    public UpdateService(string repoSlug = "libercode/LiberCode")
-    {
-        _repoSlug = repoSlug;
-        var handler = new HttpClientHandler
+    public UpdateService(string repoSlug = DefaultReleaseRepository)
+        : this(new HttpClientHandler
         {
             UseProxy = true,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-        };
+        }, repoSlug) { }
 
+    internal UpdateService(HttpMessageHandler handler, string repoSlug = DefaultReleaseRepository)
+    {
+        _repoSlug = repoSlug;
         _apiClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         _apiClient.DefaultRequestHeaders.UserAgent.ParseAdd("LiberCode-Updater/1.0");
         _apiClient.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
@@ -91,12 +94,11 @@ public sealed class UpdateService : IDisposable
     public async Task<AvailableUpdate?> CheckForUpdateAsync(Version currentVersion, CancellationToken ct = default)
     {
         var url = $"https://api.github.com/repos/{_repoSlug}/releases?per_page=10";
-        using var response = await _apiClient.GetAsync(url, ct);
-        if (!response.IsSuccessStatusCode)
-            return null;
+        using var response = await _apiClient.GetAsync(url, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
 
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.ListGitHubReleaseDto, ct);
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.ListGitHubReleaseDto, ct).ConfigureAwait(false);
         return SelectBestUpdate(releases, currentVersion, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture);
     }
 
@@ -106,25 +108,49 @@ public sealed class UpdateService : IDisposable
         IProgress<double>? progress = null,
         CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(asset.Name) || asset.Name is "." or ".." ||
+            asset.Name.IndexOfAny(['/', '\\', ':']) >= 0 || asset.Name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new ArgumentException("The update asset must have a plain file name.", nameof(asset));
         Directory.CreateDirectory(destinationDirectory);
         var targetPath = Path.Combine(destinationDirectory, asset.Name);
+        // Do not expose a partial download as the finished asset, or truncate
+        // a previously downloaded copy when the app is closing.
+        var stagingPath = Path.Combine(destinationDirectory, $".libercode-update-{Guid.NewGuid():N}.partial");
 
-        using var response = await _downloadClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await _downloadClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         var totalBytes = response.Content.Headers.ContentLength ?? asset.Size;
-        await using var input = await response.Content.ReadAsStreamAsync(ct);
-        await using var output = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true);
-
-        var buffer = new byte[16 * 1024];
-        long downloaded = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, ct)) > 0)
+        try
         {
-            await output.WriteAsync(buffer.AsMemory(0, read), ct);
-            downloaded += read;
-            if (totalBytes > 0)
-                progress?.Report(Math.Clamp((double)downloaded / totalBytes * 100.0, 0, 100));
+            await using (var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true))
+            {
+                var buffer = new byte[16 * 1024];
+                long downloaded = 0;
+                int read;
+                while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    downloaded += read;
+                    if (totalBytes > 0 && downloaded > totalBytes)
+                        throw new IOException("The update download exceeded its expected length.");
+                    await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    if (totalBytes > 0)
+                        progress?.Report(Math.Clamp((double)downloaded / totalBytes * 100.0, 0, 99));
+                }
+                if (totalBytes > 0 && downloaded < totalBytes)
+                    throw new IOException("The update download ended before its expected length.");
+            }
+
+            ct.ThrowIfCancellationRequested();
+            File.Move(stagingPath, targetPath, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(stagingPath); }
+            catch (IOException) { /* Best effort; the staged file is never a finished asset. */ }
+            catch (UnauthorizedAccessException) { }
         }
 
         progress?.Report(100.0);

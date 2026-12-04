@@ -45,10 +45,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         {
             _session = Task.Run(() =>
             {
-                var session = new TerminalSession(id, workingDirectory, remoteHost is null ? null :
-                    ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory));
-                session.OutputReceived += line => Dispatcher.UIThread.Post(() => AppendLine(line));
-                return session;
+                return new TerminalSession(id, workingDirectory, remoteHost is null ? null :
+                    ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory),
+                    line => Dispatcher.UIThread.Post(() => AppendLine(line)));
             });
             _ = ReportStartupAsync(_session);
         }
@@ -56,7 +55,13 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     private async Task ReportStartupAsync(Task<TerminalSession> startup)
     {
-        try { await startup; }
+        try
+        {
+            var session = await startup;
+            if (await session.Completion is { } exitCode)
+                Dispatcher.UIThread.Post(() => AppendLine(string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode)));
+        }
         catch (Exception error)
         {
             Dispatcher.UIThread.Post(() => AppendLine(error.Message));
@@ -156,10 +161,13 @@ public sealed partial class MainWindowViewModel
     private string _sideReply = "";
 
     [ObservableProperty]
-    private string _previewAddress = "http://localhost:5173/history";
+    private string _previewAddress = "";
 
     [ObservableProperty]
-    private string _displayedPreviewAddress = "http://localhost:5173/history";
+    private string _displayedPreviewAddress = "";
+    private (string Id, string Location, string Host)? _previewProject;
+    private bool _previewScopeInitialized;
+    private bool _resettingPreviewScope;
     private bool _previewAddressDirty;
     private PreviewAddressError _previewAddressError;
 
@@ -173,7 +181,7 @@ public sealed partial class MainWindowViewModel
             PreviewAddressError.Credentials => "预览地址不能包含账号或密码。",
             PreviewAddressError.NetworkFile => "不支持网络文件预览地址。",
             _ => "仅显示地址；当前视图不会加载网页。"
-        }) + "\n" + DisplayedPreviewAddress;
+        }) + (DisplayedPreviewAddress.Length > 0 ? "\n" + DisplayedPreviewAddress : "");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
@@ -394,6 +402,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectInspectorTab(string tab)
     {
+        if (tab == "Preview") SyncPreviewProject();
         ActiveRightPanelTab = tab;
         IsRightPanelOpen = true;
         if (IsStaticPreview && tab is ("Diff" or "Files"))
@@ -533,6 +542,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnPreviewAddressChanged(string value)
     {
+        if (_resettingPreviewScope) return;
         _previewAddressDirty = true;
         OnPropertyChanged(nameof(PreviewAddressStatus));
     }
@@ -547,8 +557,35 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(PreviewAddressStatus));
     }
 
+    private static (string Id, string Location, string Host)? PreviewProjectScope(ProjectOption? project) =>
+        project is { IsArchived: false } ? (project.Id, project.Location, project.Configuration.RemoteHost ?? "") : null;
+
+    private void SyncPreviewProject()
+    {
+        var next = PreviewProjectScope(CurrentProject);
+        if (_previewScopeInitialized && _previewProject == next) return;
+        _previewScopeInitialized = true;
+        _previewProject = next;
+
+        // Preview is address-only and temporary. Keep the values for the same
+        // checkout across conversation or tab switches; never carry them into
+        // another checkout or store potentially private addresses on disk.
+        _resettingPreviewScope = true;
+        try
+        {
+            var initial = IsStaticPreview ? "http://localhost:5173/history" : "";
+            _previewAddressDirty = false;
+            _previewAddressError = PreviewAddressError.None;
+            DisplayedPreviewAddress = initial;
+            PreviewAddress = initial;
+        }
+        finally { _resettingPreviewScope = false; }
+        OnPropertyChanged(nameof(PreviewAddressStatus));
+    }
+
     private void RefreshInspector(bool switchedThread)
     {
+        SyncPreviewProject();
         OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {

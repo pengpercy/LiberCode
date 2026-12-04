@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LiberCode.Contracts;
@@ -26,16 +27,42 @@ public sealed partial class SqliteOrchestrationEngine
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT q.payload_json, q.queue_order, q.claimed
+            SELECT q.payload_json, q.queue_order, q.claimed, q.thread_id, q.prompt_id
             FROM composer_queue q INNER JOIN threads t ON t.thread_id = q.thread_id
             ORDER BY q.queue_order, q.prompt_id;
             """;
         using var reader = cmd.ExecuteReader();
         var queue = new List<StoredComposerPrompt>();
+        var unreadable = 0;
         while (reader.Read())
-            if (JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.StoredComposerPrompt) is { } row)
+        {
+            if (Guid.TryParseExact(reader.GetString(4), "N", out var id) &&
+                DecodeComposerPrompt(reader.GetString(0), reader.GetString(3), id) is { } row)
                 queue.Add(row with { QueueOrder = reader.GetInt64(1), Claimed = reader.GetBoolean(2) });
+            else unreadable++;
+        }
+        if (unreadable > 0)
+            Trace.TraceWarning("Skipped {0} unreadable composer queue records; stored data was not modified.", unreadable);
         return queue;
+    }
+
+    private static StoredComposerPrompt? DecodeComposerPrompt(string payload, string threadId, Guid promptId)
+    {
+        try
+        {
+            var row = JsonSerializer.Deserialize(payload, ComposerQueueJson.Default.StoredComposerPrompt);
+            // Use the relational owner/identity as authority. A broken payload
+            // must never appear in, or be claimed from, a different conversation.
+            if (row is null || row.Id != promptId || row.ThreadId != threadId || row.Text is null ||
+                row.Selection is not { InstanceId.Length: > 0, ModelId.Length: > 0, Effort: not null } selection ||
+                !Enum.IsDefined(selection.Driver) ||
+                (row.RuntimeCeiling is { } runtime && !Enum.IsDefined(runtime)) ||
+                (row.InteractionCeiling is { } interaction && !Enum.IsDefined(interaction)) ||
+                (row.Attachments?.Any(item => item is null || item.Hash is null || item.Name is null || item.MimeType is null) ?? false))
+                return null;
+            return row;
+        }
+        catch (JsonException) { return null; }
     }
 
     public IReadOnlySet<string> ReadReferencedComposerFiles()
@@ -45,19 +72,30 @@ public sealed partial class SqliteOrchestrationEngine
         using var cmd = conn.CreateCommand();
         // One SQLite snapshot covers every durable owner, including a concurrent queue/draft swap.
         cmd.CommandText = """
-            SELECT payload_json, 1 FROM composer_queue
+            SELECT payload_json, thread_id, prompt_id, 1 FROM composer_queue
             UNION ALL
-            SELECT attachments_json, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL
+            SELECT attachments_json, NULL, NULL, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL
             UNION ALL
-            SELECT attachments_json, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL;
+            SELECT attachments_json, NULL, NULL, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL;
             """;
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
-            var descriptors = reader.GetBoolean(1)
-                ? JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.StoredComposerPrompt)?.Attachments
-                : JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.ComposerQueueAttachmentArray);
-            foreach (var item in descriptors ?? []) referenced.Add(item.Hash);
+            ComposerQueueAttachment[]? descriptors;
+            if (reader.GetBoolean(3))
+            {
+                if (!Guid.TryParseExact(reader.GetString(2), "N", out var id) ||
+                    DecodeComposerPrompt(reader.GetString(0), reader.GetString(1), id) is not { } row)
+                    throw new JsonException("Cannot safely enumerate every queued attachment owner.");
+                descriptors = row.Attachments;
+            }
+            else descriptors = JsonSerializer.Deserialize(reader.GetString(0), ComposerQueueJson.Default.ComposerQueueAttachmentArray);
+            foreach (var item in descriptors ?? [])
+            {
+                if (item?.Hash is null)
+                    throw new JsonException("Cannot safely enumerate every draft attachment owner.");
+                referenced.Add(item.Hash);
+            }
         }
         return referenced;
     }
@@ -78,9 +116,12 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     public bool TryClaimComposerPrompt(string threadId, Guid id) =>
-        UpdateComposerQueue("UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;", threadId, id);
+        TryClaimComposerPromptCore(threadId, id, applyStagedModel: false, out _);
 
-    public bool TryClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged)
+    public bool TryClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged) =>
+        TryClaimComposerPromptCore(threadId, id, applyStagedModel: true, out modelChanged);
+
+    private bool TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel, out ThreadRecord? modelChanged)
     {
         modelChanged = null;
         lock (_sync)
@@ -101,11 +142,10 @@ public sealed partial class SqliteOrchestrationEngine
             ModelSelection? staged = null;
             using (var rows = read.ExecuteReader())
             {
-                if (!rows.Read()) return false;
+                if (!rows.Read() || DecodeComposerPrompt(rows.GetString(0), threadId, id) is not { } prompt) return false;
                 // Claiming an older queue entry must not overwrite a newer interactive pick.
-                if (!rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
-                    !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick &&
-                    JsonSerializer.Deserialize(rows.GetString(0), ComposerQueueJson.Default.StoredComposerPrompt)?.Selection == pick)
+                if (applyStagedModel && !rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
+                    !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick && prompt.Selection == pick)
                     staged = pick;
             }
             read.CommandText = "UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;";

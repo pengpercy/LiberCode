@@ -1,0 +1,159 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace LiberCode.Core.Automation;
+
+public sealed partial class ScheduledTaskService
+{
+    private sealed class LocalStore
+    {
+        private const string Fields = """
+            task_id, title, prompt, trigger_kind, enabled, interval_ms, time_of_day,
+            run_at, last_run_at, next_at, processed_due_at, zone_id
+            """;
+
+        private readonly string _connectionString;
+        private readonly string _zoneId;
+
+        public LocalStore(string databasePath, string zoneId)
+        {
+            var file = Path.GetFullPath(databasePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            _connectionString = new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString();
+            _zoneId = zoneId;
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE IF NOT EXISTS local_scheduled_tasks (
+                    task_id TEXT NOT NULL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    prompt TEXT NOT NULL,
+                    trigger_kind INTEGER NOT NULL CHECK(trigger_kind IN (0, 1, 2)),
+                    enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+                    interval_ms INTEGER,
+                    time_of_day TEXT,
+                    run_at TEXT,
+                    last_run_at TEXT,
+                    next_at TEXT,
+                    processed_due_at TEXT,
+                    zone_id TEXT NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        public ScheduleState? Read(string taskId)
+        {
+            using var connection = Open();
+            return Read(connection, null, taskId);
+        }
+
+        public IReadOnlyList<ScheduleState> ReadAll()
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT {Fields} FROM local_scheduled_tasks;";
+            using var reader = command.ExecuteReader();
+            var rows = new List<ScheduleState>();
+            while (reader.Read()) rows.Add(Decode(reader));
+            return rows;
+        }
+
+        public T Mutate<T>(string taskId, Func<ScheduleState?, (ScheduleState? State, T Result)> apply)
+        {
+            using var connection = Open();
+            // Across processes, only one claimant can read and advance a due slot.
+            using var tx = connection.BeginTransaction(deferred: false);
+            var previous = Read(connection, tx, taskId);
+            var (updated, result) = apply(previous);
+            if (updated != previous)
+            {
+                if (updated is null)
+                {
+                    using var command = connection.CreateCommand();
+                    command.Transaction = tx;
+                    command.CommandText = "DELETE FROM local_scheduled_tasks WHERE task_id = $id;";
+                    command.Parameters.AddWithValue("$id", taskId);
+                    command.ExecuteNonQuery();
+                }
+                else Write(connection, tx, updated);
+            }
+            tx.Commit();
+            return result;
+        }
+
+        private ScheduleState? Read(SqliteConnection connection, SqliteTransaction? tx, string taskId)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = tx;
+            command.CommandText = $"SELECT {Fields} FROM local_scheduled_tasks WHERE task_id = $id;";
+            command.Parameters.AddWithValue("$id", taskId);
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? Decode(reader) : null;
+        }
+
+        private ScheduleState Decode(SqliteDataReader reader)
+        {
+            var record = new ScheduledTaskRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                (ScheduleTriggerKind)reader.GetInt32(3), reader.GetBoolean(4),
+                reader.IsDBNull(5) ? null : reader.GetInt64(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6), ReadDate(reader, 7), LastRunAt: ReadDate(reader, 8));
+            try { ValidateLocalDefinition(record); }
+            catch (ArgumentException error) { throw new InvalidDataException("Invalid stored schedule definition.", error); }
+            if (record.TriggerKind == ScheduleTriggerKind.FixedTime && reader.GetString(11) != _zoneId)
+                throw new InvalidDataException("Open the schedule store with the timezone used for its fixed-time schedules.");
+
+            var nextAt = ReadDate(reader, 9);
+            var processedDueAt = ReadDate(reader, 10);
+            if ((!record.Enabled && nextAt is not null) ||
+                (nextAt is { } next && processedDueAt is { } processed && next <= processed) ||
+                (record.TriggerKind == ScheduleTriggerKind.Once &&
+                 ((nextAt is not null && nextAt != record.RunAt) || (processedDueAt is not null && processedDueAt != record.RunAt))))
+                throw new InvalidDataException("Invalid stored schedule due state.");
+            return new(record, nextAt, processedDueAt);
+        }
+
+        private void Write(SqliteConnection connection, SqliteTransaction tx, ScheduleState state)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = tx;
+            command.CommandText = $"""
+                INSERT INTO local_scheduled_tasks ({Fields})
+                VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone)
+                ON CONFLICT(task_id) DO UPDATE SET title = excluded.title, prompt = excluded.prompt, trigger_kind = excluded.trigger_kind,
+                    enabled = excluded.enabled, interval_ms = excluded.interval_ms, time_of_day = excluded.time_of_day,
+                    run_at = excluded.run_at, last_run_at = excluded.last_run_at, next_at = excluded.next_at,
+                    processed_due_at = excluded.processed_due_at, zone_id = excluded.zone_id;
+                """;
+            var record = state.Record;
+            command.Parameters.AddWithValue("$id", record.TaskId);
+            command.Parameters.AddWithValue("$title", record.Title);
+            command.Parameters.AddWithValue("$prompt", record.Prompt);
+            command.Parameters.AddWithValue("$kind", (int)record.TriggerKind);
+            command.Parameters.AddWithValue("$enabled", record.Enabled ? 1 : 0);
+            command.Parameters.AddWithValue("$interval", (object?)record.IntervalMs ?? DBNull.Value);
+            command.Parameters.AddWithValue("$time", (object?)record.TimeOfDay ?? DBNull.Value);
+            command.Parameters.AddWithValue("$run", StoreDate(record.RunAt));
+            command.Parameters.AddWithValue("$last", StoreDate(record.LastRunAt));
+            command.Parameters.AddWithValue("$next", StoreDate(state.NextAt));
+            command.Parameters.AddWithValue("$processed", StoreDate(state.ProcessedDueAt));
+            command.Parameters.AddWithValue("$zone", _zoneId);
+            command.ExecuteNonQuery();
+        }
+
+        private static object StoreDate(DateTimeOffset? date) =>
+            (object?)date?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value;
+
+        private static DateTimeOffset? ReadDate(SqliteDataReader reader, int column) =>
+            reader.IsDBNull(column) ? null :
+            DateTimeOffset.TryParseExact(reader.GetString(column), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date.ToUniversalTime() : throw new InvalidDataException("Invalid stored schedule timestamp.");
+
+        private SqliteConnection Open()
+        {
+            var connection = new SqliteConnection(_connectionString);
+            try { connection.Open(); return connection; }
+            catch { connection.Dispose(); throw; }
+        }
+    }
+}

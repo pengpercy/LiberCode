@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Providers;
 
@@ -15,8 +16,7 @@ public sealed record ProviderSubagentUpdate(string Id, string? Title, string? Mo
 
 internal static class ProviderOrchestrationEvents
 {
-    internal static bool IsSessionId(string? value) => value is { Length: > 0 and <= 160 } &&
-        value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') && char.IsAsciiLetterOrDigit(value[0]);
+    internal static bool IsSessionId(string? value) => ProviderSessionCheckpoint.IsNativeSessionId(value);
 
     internal static IReadOnlyList<ProviderStreamEvent> ParseClaude(string line)
     {

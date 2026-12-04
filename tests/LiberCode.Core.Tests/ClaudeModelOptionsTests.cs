@@ -54,6 +54,39 @@ public sealed class ClaudeModelOptionsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProbeIgnoresUnrelatedEnvelopesAndNeverUsesRejectedInitialization(bool reject)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var folder = new FixtureDirectory();
+        var binary = await folder.ScriptAsync("""
+            if [ "$1" = '--version' ]; then
+                printf '%s\n' '2.1.324 (Claude Code)'
+            elif [ "$1 $2" = 'auth status' ]; then
+                printf '%s\n' '{"loggedIn":true}'
+            else
+                IFS= read -r init || exit 2
+                printf '%s\n' '{"type":"system","response":{"subtype":"success","request_id":"models","response":{"models":[{"value":"unrelated"}]}}}'
+                printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"old-models","response":{"models":[{"value":"stale"}]}}}'
+                printf '%s\n' '{"type":"control_response","response":{"subtype":"__RESULT__","request_id":"models","response":{"models":[{"value":"current"}]}}}'
+                IFS= read -r settings || exit 0
+                printf '%s\n' '{"type":"system","response":{"subtype":"success","request_id":"effort-settings","response":{"effective":{"maxEffortLevel":"low"}}}}'
+                printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"effort-settings","response":{"effective":{"maxEffortLevel":"high"}}}}'
+            fi
+            """.Replace("__RESULT__", reject ? "error" : "success", StringComparison.Ordinal));
+        var provider = BuiltInProviderCatalog.GetDefaultInstances().Single(item => item.Driver == ProviderDriverKind.Claude) with
+        {
+            Configuration = new(BinaryPath: binary)
+        };
+        var catalog = (await new ProviderSetup(folder.Path).DetectAsync(provider, "")).Instance.Models;
+        Assert.DoesNotContain(catalog, model => model.Id is "unrelated" or "stale");
+        Assert.Equal(!reject, catalog.Any(model => model.Id == "current"));
+        var opus = Assert.Single(catalog, model => model.Id == "claude-opus-5-5");
+        Assert.Equal(reject ? null : "high", opus.ClaudeMachineEffortCap);
+    }
+
+    [Theory]
     [InlineData("claude-haiku-4-5","default",false,null,null,null,"claude-haiku-4-5",null,"{\"alwaysThinkingEnabled\":false}")]
     [InlineData("claude-opus-5-5","high",null,true,true,null,"claude-opus-5-5","high","{\"ultracode\":true,\"fastMode\":true}")]
     [InlineData("claude-sonnet-4-6","max",null,null,null,"1m","claude-sonnet-4-6[1m]","high",null)]

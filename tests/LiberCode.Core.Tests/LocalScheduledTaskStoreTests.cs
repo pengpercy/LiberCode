@@ -1,0 +1,101 @@
+using LiberCode.Core.Automation;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class LocalScheduledTaskStoreTests
+{
+    [Fact]
+    public async Task ReopenKeepsLateOneOffPendingAndPersistedClaimSurvivesClockRollback()
+    {
+        using var folder = new FixtureDirectory();
+        var clock = new FixtureClock(DateTimeOffset.UnixEpoch.AddHours(1));
+        var due = clock.Now.AddMinutes(5);
+        var definition = new ScheduledTaskRecord("one-off", "Saved task", "Saved prompt", ScheduleTriggerKind.Once, true, RunAt: due);
+        var original = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        original.Upsert(definition);
+        Assert.Null(original.TryClaimDue(definition.TaskId));
+
+        clock.Now = due.AddDays(2);
+        var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Equal(definition, Assert.Single(reopened.List()));
+        Assert.Equal(due, reopened.GetNextDueAt(definition.TaskId));
+        var contenders = await Task.WhenAll(new[] { original, reopened }.Select(service => Task.Run(() =>
+            service.TryClaimDue(definition.TaskId))));
+        Assert.Equal(new ScheduledOccurrence(definition.TaskId, due), Assert.Single(contenders.OfType<ScheduledOccurrence>()));
+
+        clock.Now = due.AddMinutes(-1);
+        var recovered = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        recovered.SetEnabled(definition.TaskId, false);
+        recovered.SetEnabled(definition.TaskId, true);
+        Assert.Null(Assert.Single(recovered.List()).LastRunAt); // claiming never executes a task
+        clock.Now = due.AddMinutes(1);
+        Assert.Null(recovered.GetNextDueAt(definition.TaskId));
+        Assert.Null(recovered.TryClaimDue(definition.TaskId));
+        Assert.True(recovered.Delete(definition.TaskId));
+        Assert.Empty(ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock).List());
+    }
+
+    [Fact]
+    public void FixedTimeRestoresItsPendingSlotAndRequiresItsOriginalTimezone()
+    {
+        using var folder = new FixtureDirectory();
+        var zone = TimeZoneInfo.CreateCustomTimeZone("fixture-utc-plus-eight", TimeSpan.FromHours(8), "Fixture", "Fixture");
+        var clock = new FixtureClock(DateTimeOffset.UnixEpoch);
+        var original = ScheduledTaskService.OpenLocal(folder.Database, zone, clock);
+        original.Upsert(new("daily", "Daily", "", ScheduleTriggerKind.FixedTime, true, TimeOfDay: "09:30"));
+        var due = clock.Now.AddMinutes(90);
+        Assert.Equal(due, original.GetNextDueAt("daily"));
+
+        clock.Now = due.AddMinutes(11);
+        var reopened = ScheduledTaskService.OpenLocal(folder.Database, zone, clock);
+        Assert.Equal(due, reopened.GetNextDueAt("daily"));
+        Assert.Null(reopened.TryClaimDue("daily"));
+        Assert.Equal(due.AddDays(1), ScheduledTaskService.OpenLocal(folder.Database, zone, clock).GetNextDueAt("daily"));
+        var wrongZone = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Throws<InvalidDataException>(() => wrongZone.GetNextDueAt("daily"));
+        Assert.Throws<InvalidDataException>(() => wrongZone.TryClaimDue("daily"));
+    }
+
+    [Fact]
+    public void PersistentStoreRejectsWebhookSecretsAndInvalidDefinitionsAndFailsClosedOnCorruptDueState()
+    {
+        using var folder = new FixtureDirectory();
+        var clock = new FixtureClock(DateTimeOffset.UnixEpoch);
+        var store = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Throws<ArgumentException>(() => store.Upsert(new("hook", "Webhook", "", ScheduleTriggerKind.Webhook, true,
+            WebhookSecret: "unused-fixture-secret")));
+        Assert.Throws<ArgumentException>(() => store.Upsert(new("interval", "Bad interval", "", ScheduleTriggerKind.Interval, true,
+            IntervalMs: 0)));
+        Assert.Throws<ArgumentException>(() => store.Upsert(new("daily", "Bad time", "", ScheduleTriggerKind.FixedTime, true,
+            TimeOfDay: "25:00")));
+        Assert.Empty(store.List());
+
+        store.Upsert(new("interval", "Valid elapsed interval", "", ScheduleTriggerKind.Interval, true, IntervalMs: 60_000));
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = folder.Database, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE local_scheduled_tasks SET next_at = 'not an instant' WHERE task_id = 'interval';";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        clock.Now = clock.Now.AddMinutes(2);
+        var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Throws<InvalidDataException>(() => reopened.TryClaimDue("interval"));
+    }
+
+    private sealed class FixtureClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class FixtureDirectory : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("libercode-schedule-store-");
+        public string Database => Path.Combine(_directory.FullName, "schedule.db");
+        public void Dispose() => _directory.Delete(recursive: true);
+    }
+}
