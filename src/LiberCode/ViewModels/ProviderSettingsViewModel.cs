@@ -4,6 +4,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Lifecycle;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -16,6 +17,9 @@ public sealed partial class SettingsViewModel
     private readonly ProviderSecrets _providerSecrets;
     private CancellationTokenSource? _providerCheck;
     private CancellationTokenSource? _providerRefresh;
+    private readonly BackgroundWorkGate _providerRefreshLifetime = new();
+
+    internal bool StopProviderBackgroundRefresh() => _providerRefreshLifetime.Close();
     private ProviderDetection? _draftDetection;
     private string _providerCredentialProfileId = "";
     private bool _loadingProvider;
@@ -367,15 +371,18 @@ public sealed partial class SettingsViewModel
 
     private async Task RefreshProviderStatusesCoreAsync(bool interactive)
     {
+        using var refresh = _providerRefreshLifetime.TryBegin();
+        if (refresh is null || refresh.IsCancellationRequested) return;
         _providerRefresh?.Cancel();
-        using var refresh = new CancellationTokenSource();
         _providerRefresh = refresh;
         OnPropertyChanged(nameof(IsRefreshingProviderStatuses));
         var enabled = ProviderUpdateChecksEnabled;
         var catalogRevision = _providerSetup.ModelManifestRevision;
         var permitsFeed = _allProviders.Any(provider => provider.Instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex);
         // Keep the catalog fetch shared and independent from a particular picker/window.
-        var manifest = enabled && permitsFeed ? Task.Run(() => _providerSetup.RefreshModelManifestAsync(true, interactive)) : Task.FromResult(false);
+        var manifest = enabled && permitsFeed
+            ? Task.Run(() => _providerSetup.RefreshModelManifestAsync(true, interactive), _providerRefreshLifetime.Token)
+            : Task.FromResult(false);
         try
         {
             await ProbeAsync(_allProviders.ToArray(), enabled);
@@ -402,7 +409,7 @@ public sealed partial class SettingsViewModel
                 try
                 {
                     result = await Task.Run(() => _providerSetup.DetectAsync(provider.Instance,
-                        _providerSecrets.Read(provider.Instance.InstanceId), refresh.Token, checkChannels));
+                        _providerSecrets.Read(provider.Instance.InstanceId), refresh.Token, checkChannels), refresh.Token);
                 }
                 catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

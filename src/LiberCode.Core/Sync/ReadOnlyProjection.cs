@@ -7,6 +7,10 @@ public sealed record ReadOnlyProjectionRow(string Key, string Text);
 /// <summary>A change notification for a display row, not a command or an external action.</summary>
 public sealed record ReadOnlyProjectionIncrement(string Stream, long Sequence, string Key, string? Text);
 
+/// <summary>Local display state and at most one verified replay increment; not an authorization token.</summary>
+public sealed record ReadOnlyProjectionCheckpoint(string Stream, long Sequence, ImmutableArray<ReadOnlyProjectionRow> Rows,
+    ReadOnlyProjectionIncrement? LatestReplay);
+
 public enum ProjectionIncrementDisposition
 {
     Applied,
@@ -56,6 +60,38 @@ public sealed class ReadOnlyProjection
             snapshot.Add(row.Key, row.Text);
         }
         return new(stream, sequence, snapshot.ToImmutable(), lastApplied: null);
+    }
+
+    /// <summary>
+    /// Captures a single immutable local checkpoint. No previous events,
+    /// remote intents, or pending effects are kept.
+    /// </summary>
+    public ReadOnlyProjectionCheckpoint CaptureCheckpoint() => new(Stream, Sequence,
+        [.. Rows.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row => new ReadOnlyProjectionRow(row.Key, row.Value))],
+        _lastApplied);
+
+    /// <summary>
+    /// Reopens a trusted local checkpoint in the expected stream epoch.
+    /// Validation checks consistency; it does not establish checkpoint authenticity.
+    /// </summary>
+    public static ReadOnlyProjection RestoreCheckpoint(string expectedStream, ReadOnlyProjectionCheckpoint checkpoint)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedStream);
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        if (!string.Equals(expectedStream, checkpoint.Stream, StringComparison.Ordinal) || checkpoint.Rows.IsDefault)
+            throw new ArgumentException("The checkpoint is incomplete or belongs to another stream.", nameof(checkpoint));
+
+        var snapshot = FromSnapshot(checkpoint.Stream, checkpoint.Sequence, checkpoint.Rows);
+        if (checkpoint.LatestReplay is not { } replay) return snapshot;
+
+        // A checkpoint is display state plus a replay identity, not a replay
+        // request. Never reapply the last increment to force the rows to match.
+        if (!string.Equals(replay.Stream, snapshot.Stream, StringComparison.Ordinal) ||
+            replay.Sequence <= 0 || replay.Sequence != snapshot.Sequence || string.IsNullOrWhiteSpace(replay.Key) ||
+            !string.Equals(snapshot.Rows.GetValueOrDefault(replay.Key), replay.Text, StringComparison.Ordinal))
+            throw new ArgumentException("The checkpoint's replay receipt does not match its display state.", nameof(checkpoint));
+
+        return new(snapshot.Stream, snapshot.Sequence, snapshot.Rows, replay);
     }
 
     /// <summary>
