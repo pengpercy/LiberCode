@@ -75,10 +75,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview = false) : this(engine, staticPreview, null) { }
 
     internal MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview, PreviewConversationSnapshot? snapshot,
-        LiberCode.Core.Updates.UpdateService? updateService = null, string? updateCacheDirectory = null)
+        LiberCode.Core.Updates.UpdateService? updateService = null, string? updateCacheDirectory = null,
+        bool? updateMotionEnabled = null)
     {
         _engine = engine;
         _updateService = updateService ?? new();
+        _updateMotionEnabled = updateMotionEnabled;
         _updateCacheDirectory = updateCacheDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");
         IsStaticPreview = staticPreview;

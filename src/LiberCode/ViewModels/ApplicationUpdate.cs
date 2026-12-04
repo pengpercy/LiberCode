@@ -13,6 +13,7 @@ public sealed partial class MainWindowViewModel
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private readonly UpdateService _updateService;
     private readonly string _updateCacheDirectory;
+    private readonly bool? _updateMotionEnabled;
     private UpdatePhase _updatePhase;
     private AvailableUpdate? _pendingUpdate;
     private DispatcherTimer? _updateTimer;
@@ -33,7 +34,7 @@ public sealed partial class MainWindowViewModel
     public bool UpdateHasVersion => _pendingUpdate is not null;
     public bool UpdateHasNotes => !string.IsNullOrWhiteSpace(_pendingUpdate?.ReleaseNotes);
     public string UpdateReleaseNotes => _pendingUpdate?.ReleaseNotes ?? "";
-    public bool UpdateMotionEnabled => !OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion();
+    public bool UpdateMotionEnabled => _updateMotionEnabled ?? (!OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion());
     public bool IsDownloadingUpdate => _updatePhase == UpdatePhase.Downloading;
     public bool IsPreparingUpdate => IsDownloadingUpdate && _updateDownloadProgress <= 0;
     public bool ShowUpdateProgress => IsDownloadingUpdate && (_updateDownloadProgress > 0 || UpdateMotionEnabled);
@@ -170,8 +171,12 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _showUpdateIndicator = update.TagName != _dismissedUpdateTag;
-            if (previousDownload is not null && previousUpdate?.MatchedAsset == update.MatchedAsset &&
-                previousUpdate?.TagName == update.TagName && File.Exists(previousDownload))
+            // Only an unsigned asset already downloaded in this session has no
+            // digest to recheck. A signed cache can change even when release
+            // metadata and the file path are unchanged.
+            if (update.MatchedAsset is { Digest: null } && previousDownload is not null &&
+                previousUpdate?.MatchedAsset == update.MatchedAsset && previousUpdate?.TagName == update.TagName &&
+                File.Exists(previousDownload))
                 SetUpdatePhase(UpdatePhase.Ready);
             else
             {

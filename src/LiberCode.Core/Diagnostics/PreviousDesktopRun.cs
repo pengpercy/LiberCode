@@ -34,6 +34,12 @@ public sealed partial class LocalDiagnosticLog
                 .Take(16);
             foreach (var candidate in candidates)
             {
+                // Rotation moves the current file before appending the new
+                // segment. An orphaned older file may miss the last outcome;
+                // even a recorded normal return or secondary marker is partial.
+                if (!candidate.Any(segment => !segment.File.EndsWith(".older.log", StringComparison.Ordinal)))
+                    return PreviousDesktopRun.Unclassified;
+
                 var evidence = new LifecycleEvidence();
                 foreach (var segment in candidate)
                     ReadLifecycleEvidence(segment.File, evidence);
