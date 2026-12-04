@@ -28,6 +28,26 @@ public sealed class ModelPickerShortcutTests
         }
     }
 
+    [Theory]
+    [InlineData("None", "M", "ь", Control | Shift, false, ModelPickerShortcuts.Toggle)]
+    [InlineData("None", "M", null, Meta | Shift, false, ModelPickerShortcuts.Toggle)]
+    [InlineData("X", "M", "x", Control | Shift, false, null)]
+    [InlineData("X", "M", null, Control | Shift, false, null)]
+    [InlineData("M", "X", "m", Meta | Shift, false, ModelPickerShortcuts.Toggle)]
+    [InlineData("OemOpenBrackets", "Digit2", "é", Control, true, "modelPicker.jump.2")]
+    [InlineData("OemOpenBrackets", "Digit2", "é", Control, false, null)]
+    [InlineData("OemOpenBrackets", "Digit2", "é", None, true, null)]
+    [InlineData("F8", "F8", null, Control | Shift, false, null)]
+    public void MatchingUsesPhysicalFallbackWithoutOverridingRecognizedLayoutLetters(string virtualKey,
+        string physicalKey, string? layoutSymbol, PickerShortcutModifiers modifiers, bool pickerOpen, string? expected)
+    {
+        var shortcuts = new ModelPickerShortcuts((modifiers & Meta) == Meta);
+        var chord = PickerShortcut.FromKeyboardEvent(virtualKey, physicalKey, layoutSymbol, modifiers);
+        Assert.Equal(expected, shortcuts.Resolve(chord, pickerOpen, terminalFocus: false, composing: false));
+        Assert.Null(shortcuts.Resolve(chord, pickerOpen, terminalFocus: false, composing: true));
+        Assert.Null(shortcuts.Resolve(chord, pickerOpen, terminalFocus: true, composing: false));
+    }
+
     [Fact]
     public void RestoredOverridesAreIndependentOfRowOrderAndHonorTerminalAndIme()
     {

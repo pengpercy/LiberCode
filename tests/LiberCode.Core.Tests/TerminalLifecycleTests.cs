@@ -68,6 +68,54 @@ public sealed class TerminalLifecycleTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.WriteCommandAsync("printf should-not-run"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposalRacingWithDrainDoesNotTurnTheRealExitIntoAFailure(bool disposeWhileDraining)
+    {
+        const string lastLine = "fixture-final";
+        var pumpEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releasePump = new ManualResetEventSlim();
+        var launch = OperatingSystem.IsWindows()
+            ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"),
+                "/D /Q /C \"set /p fixture=&echo fixture-final&exit /b 7\"") { WorkingDirectory = Path.GetTempPath() }
+            : Command("IFS= read -r fixture; printf 'fixture-final\\n'; exit 7");
+
+        using var session = new TerminalSession("race", Path.GetTempPath(), launch, line =>
+        {
+            if (line.TrimEnd() != lastLine) return;
+            pumpEntered.TrySetResult();
+            // Block just the final output consumer, not the child process.
+            releasePump.Wait(TimeSpan.FromSeconds(8));
+        });
+
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await session.WriteCommandAsync("inert fixture input", deadline.Token);
+            await pumpEntered.Task.WaitAsync(deadline.Token);
+            Assert.False(session.Completion.IsCompleted);
+            if (disposeWhileDraining)
+            {
+                session.Dispose();
+                releasePump.Set();
+                Assert.Null(await session.Completion.WaitAsync(deadline.Token));
+            }
+            else
+            {
+                releasePump.Set();
+                Assert.Equal(7, await session.Completion.WaitAsync(deadline.Token));
+                session.Dispose();
+                Assert.Equal(7, await session.Completion);
+            }
+            session.Dispose();
+        }
+        finally
+        {
+            releasePump.Set();
+        }
+    }
+
     private static ProcessStartInfo Command(string script) => new("/bin/sh")
     {
         WorkingDirectory = Path.GetTempPath(),

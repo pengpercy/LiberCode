@@ -1,15 +1,16 @@
 using System.Collections.Immutable;
+using LiberCode.Contracts;
 
 namespace LiberCode.Core.Sync;
 
 public sealed record ReadOnlyProjectionRow(string Key, string Text);
 
 /// <summary>A change notification for a display row, not a command or an external action.</summary>
-public sealed record ReadOnlyProjectionIncrement(string Stream, long Sequence, string Key, string? Text);
+public sealed record ReadOnlyProjectionIncrement(string Stream, long Sequence, string Key, string? Text, int? ProtocolVersion = null);
 
 /// <summary>Local display state and at most one verified replay increment; not an authorization token.</summary>
 public sealed record ReadOnlyProjectionCheckpoint(string Stream, long Sequence, ImmutableArray<ReadOnlyProjectionRow> Rows,
-    ReadOnlyProjectionIncrement? LatestReplay);
+    ReadOnlyProjectionIncrement? LatestReplay, int? ProtocolVersion = null);
 
 public enum ProjectionIncrementDisposition
 {
@@ -19,7 +20,8 @@ public enum ProjectionIncrementDisposition
     Conflict,
     Gap,
     WrongStream,
-    InvalidIncrement
+    InvalidIncrement,
+    WrongProtocolVersion
 }
 
 public sealed record ProjectionIncrementResult(ProjectionIncrementDisposition Disposition, ReadOnlyProjection Projection);
@@ -36,18 +38,27 @@ public sealed class ReadOnlyProjection
 
     public string Stream { get; }
     public long Sequence { get; }
+    public int? ProtocolVersion { get; }
     public ImmutableDictionary<string, string> Rows { get; }
 
     private ReadOnlyProjection(string stream, long sequence, ImmutableDictionary<string, string> rows,
-        ReadOnlyProjectionIncrement? lastApplied)
+        ReadOnlyProjectionIncrement? lastApplied, int? protocolVersion)
     {
         Stream = stream;
         Sequence = sequence;
+        ProtocolVersion = protocolVersion;
         Rows = rows;
         _lastApplied = lastApplied;
     }
 
-    public static ReadOnlyProjection FromSnapshot(string stream, long sequence, IEnumerable<ReadOnlyProjectionRow> rows)
+    public static ReadOnlyProjection FromSnapshot(string stream, long sequence, IEnumerable<ReadOnlyProjectionRow> rows) =>
+        FromSnapshotCore(stream, sequence, rows, null);
+
+    public static ReadOnlyProjection FromSnapshot(string stream, long sequence, IEnumerable<ReadOnlyProjectionRow> rows,
+        ReadOnlySyncVersionResult protocol) => FromSnapshotCore(stream, sequence, rows, RequireSelectedVersion(protocol));
+
+    private static ReadOnlyProjection FromSnapshotCore(string stream, long sequence, IEnumerable<ReadOnlyProjectionRow> rows,
+        int? protocolVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stream);
         ArgumentOutOfRangeException.ThrowIfNegative(sequence);
@@ -59,7 +70,7 @@ public sealed class ReadOnlyProjection
                 throw new ArgumentException("Each snapshot row must have a unique non-empty key and display text.", nameof(rows));
             snapshot.Add(row.Key, row.Text);
         }
-        return new(stream, sequence, snapshot.ToImmutable(), lastApplied: null);
+        return new(stream, sequence, snapshot.ToImmutable(), lastApplied: null, protocolVersion: protocolVersion);
     }
 
     /// <summary>
@@ -68,30 +79,41 @@ public sealed class ReadOnlyProjection
     /// </summary>
     public ReadOnlyProjectionCheckpoint CaptureCheckpoint() => new(Stream, Sequence,
         [.. Rows.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row => new ReadOnlyProjectionRow(row.Key, row.Value))],
-        _lastApplied);
+        _lastApplied, ProtocolVersion);
 
     /// <summary>
     /// Reopens a trusted local checkpoint in the expected stream epoch.
     /// Validation checks consistency; it does not establish checkpoint authenticity.
     /// </summary>
-    public static ReadOnlyProjection RestoreCheckpoint(string expectedStream, ReadOnlyProjectionCheckpoint checkpoint)
+    public static ReadOnlyProjection RestoreCheckpoint(string expectedStream, ReadOnlyProjectionCheckpoint checkpoint) =>
+        RestoreCheckpointCore(expectedStream, checkpoint, null);
+
+    public static ReadOnlyProjection RestoreCheckpoint(string expectedStream, ReadOnlyProjectionCheckpoint checkpoint,
+        ReadOnlySyncVersionResult protocol) => RestoreCheckpointCore(expectedStream, checkpoint, RequireSelectedVersion(protocol));
+
+    private static ReadOnlyProjection RestoreCheckpointCore(string expectedStream, ReadOnlyProjectionCheckpoint checkpoint,
+        int? expectedVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedStream);
         ArgumentNullException.ThrowIfNull(checkpoint);
         if (!string.Equals(expectedStream, checkpoint.Stream, StringComparison.Ordinal) || checkpoint.Rows.IsDefault)
             throw new ArgumentException("The checkpoint is incomplete or belongs to another stream.", nameof(checkpoint));
 
-        var snapshot = FromSnapshot(checkpoint.Stream, checkpoint.Sequence, checkpoint.Rows);
+        if (checkpoint.ProtocolVersion != expectedVersion)
+            throw new ArgumentException("The checkpoint does not match the expected protocol version.", nameof(checkpoint));
+
+        var snapshot = FromSnapshotCore(checkpoint.Stream, checkpoint.Sequence, checkpoint.Rows, expectedVersion);
         if (checkpoint.LatestReplay is not { } replay) return snapshot;
 
         // A checkpoint is display state plus a replay identity, not a replay
         // request. Never reapply the last increment to force the rows to match.
         if (!string.Equals(replay.Stream, snapshot.Stream, StringComparison.Ordinal) ||
-            replay.Sequence <= 0 || replay.Sequence != snapshot.Sequence || string.IsNullOrWhiteSpace(replay.Key) ||
+            replay.ProtocolVersion != expectedVersion || replay.Sequence <= 0 || replay.Sequence != snapshot.Sequence ||
+            string.IsNullOrWhiteSpace(replay.Key) ||
             !string.Equals(snapshot.Rows.GetValueOrDefault(replay.Key), replay.Text, StringComparison.Ordinal))
             throw new ArgumentException("The checkpoint's replay receipt does not match its display state.", nameof(checkpoint));
 
-        return new(snapshot.Stream, snapshot.Sequence, snapshot.Rows, replay);
+        return new(snapshot.Stream, snapshot.Sequence, snapshot.Rows, replay, expectedVersion);
     }
 
     /// <summary>
@@ -104,6 +126,8 @@ public sealed class ReadOnlyProjection
         ProjectionIncrementResult Reject(ProjectionIncrementDisposition disposition) => new(disposition, this);
         if (!string.Equals(Stream, increment.Stream, StringComparison.Ordinal))
             return Reject(ProjectionIncrementDisposition.WrongStream);
+        if (ProtocolVersion != increment.ProtocolVersion)
+            return Reject(ProjectionIncrementDisposition.WrongProtocolVersion);
         if (increment.Sequence <= 0 || string.IsNullOrWhiteSpace(increment.Key))
             return Reject(ProjectionIncrementDisposition.InvalidIncrement);
         // Only the latest applied increment is kept, so older deliveries and
@@ -116,6 +140,10 @@ public sealed class ReadOnlyProjection
             return Reject(ProjectionIncrementDisposition.Gap);
 
         var rows = increment.Text is null ? Rows.Remove(increment.Key) : Rows.SetItem(increment.Key, increment.Text);
-        return new(ProjectionIncrementDisposition.Applied, new(Stream, increment.Sequence, rows, increment));
+        return new(ProjectionIncrementDisposition.Applied, new(Stream, increment.Sequence, rows, increment, ProtocolVersion));
     }
+
+    private static int RequireSelectedVersion(ReadOnlySyncVersionResult protocol) =>
+        protocol.Disposition == ReadOnlySyncVersionDisposition.Selected && protocol.Version is { } version && version > 0
+            ? version : throw new ArgumentException("An explicitly selected protocol version is required.", nameof(protocol));
 }

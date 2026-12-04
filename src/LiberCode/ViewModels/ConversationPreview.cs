@@ -12,13 +12,19 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private (ProviderInstanceInfo Provider, ProjectOption? Project) RequireExecutionRoute(ThreadRecord thread, ModelSelection selection)
+    private (ProviderInstanceInfo Provider, ProjectOption? Project, ExecutionEnvironmentRoute Route) RequireExecutionRoute(
+        ThreadRecord thread, ModelSelection selection, ExecutionEnvironmentRoute? prepared = null)
     {
         var project = Projects.FirstOrDefault(item => item.Id == thread.ProjectId);
         var projectHost = project is not null ? project.Configuration.RemoteHost :
             ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(thread.ProjectId))).RemoteHost;
         var route = ExecutionEnvironmentRoute.Resolve(selection, projectHost, Providers, Settings.ProviderDevices);
-        if (route.Provider is { } provider) return (provider, project);
+        if (route.Provider is { } provider)
+        {
+            if (prepared is { } before && !before.IsSameRegistration(route))
+                throw new InvalidOperationException(UiText.T("所选执行设备已更改。请确认提供方后重试。"));
+            return (provider, project, route);
+        }
         throw new InvalidOperationException(UiText.T(route.Error switch
         {
             ExecutionEnvironmentError.EnvironmentMissing => "所选 SSH 设备已不可用。请重新添加该设备或明确选择其他提供方。",
@@ -28,6 +34,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private readonly Dictionary<string, CancellationTokenSource> _liveRuns = [];
+    private bool OwnsProviderRun(string threadId, CancellationTokenSource run) =>
+        ReferenceEquals(_liveRuns.GetValueOrDefault(threadId), run);
     private readonly Dictionary<string, string> _settlementLabels = [];
     private readonly Dictionary<string, Task<ChatTurnRecord>> _turnWrites = [];
 
@@ -69,6 +77,12 @@ public sealed partial class MainWindowViewModel
         RefreshAgentRuns();
     }
 
+
+    // Provider wire IDs can repeat in another session. Resolve only the
+    // immutable local approval instance currently projected for this thread.
+    private bool TryResolveProviderPendingAction(string threadId, ProviderApproval approval) =>
+        _pendingActions.GetValueOrDefault(threadId)?.Approval?.Id == approval.Id &&
+        _pendingActions.Remove(threadId);
 
     private async Task PlayPreviewTurnAsync(ThreadRecord thread, ComposerSubmission submission, ModelSelection selection)
     {
@@ -171,6 +185,7 @@ public sealed partial class MainWindowViewModel
         _liveRuns.Add(id, run);
         var status = ThreadStatus.Completed;
         var hasSettledTurn = false;
+        var finishedAsOwner = false;
         var pending = wakeTasks ?? (submission.ThreadDelivery?.FreshContext == true ? [] : PendingAgentResults(id));
         try
         {
@@ -183,7 +198,8 @@ public sealed partial class MainWindowViewModel
                     if (!hasSettledTurn) status = ThreadStatus.Interrupted;
                     break;
                 }
-                var result = await RunProviderTurnAsync(thread, submission, selection, run.Token, pending);
+                var result = await RunProviderTurnAsync(thread, submission, selection, run, pending);
+                if (!OwnsProviderRun(id, run)) break;
                 hasSettledTurn = true;
                 if (result == ThreadStatus.Completed)
                 {
@@ -196,11 +212,16 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            _liveRuns.Remove(id);
-            SetLiveThreadStatus(id, status == ThreadStatus.Completed && !run.IsCancellationRequested && HasRunningAgentChildren(id)
-                ? ThreadStatus.Waiting : status);
-            if (status == ThreadStatus.Interrupted || run.IsCancellationRequested) _delegations.CancelChildren(id);
+            finishedAsOwner = OwnsProviderRun(id, run);
+            if (finishedAsOwner)
+            {
+                _liveRuns.Remove(id);
+                SetLiveThreadStatus(id, status == ThreadStatus.Completed && !run.IsCancellationRequested && HasRunningAgentChildren(id)
+                    ? ThreadStatus.Waiting : status);
+                if (status == ThreadStatus.Interrupted || run.IsCancellationRequested) _delegations.CancelChildren(id);
+            }
         }
+        if (!finishedAsOwner) return ThreadStatus.Interrupted;
         if (!submission.IsAgentWake && !_hostLifetime.IsCancellationRequested)
         {
             // Stopping after the provider's terminal success preserves that reply,
@@ -216,9 +237,11 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<ThreadStatus> RunProviderTurnAsync(ThreadRecord thread, ComposerSubmission submission,
-        ModelSelection selection, CancellationToken token, IReadOnlyList<DelegatedTaskRecord>? deliveredTasks = null)
+        ModelSelection selection, CancellationTokenSource run, IReadOnlyList<DelegatedTaskRecord>? deliveredTasks = null)
     {
         var id = thread.ThreadId;
+        var token = run.Token;
+        if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         var inbound = submission.ThreadDelivery;
         var delegatedTask = _delegations.FindByChild(id);
         if (delegatedTask is not null)
@@ -261,7 +284,9 @@ public sealed partial class MainWindowViewModel
             RefreshProviderRuntimePicker(id);
             var preparedRoute = RequireExecutionRoute(thread, selection);
             await RestoreWorktreeBeforeTurnAsync(thread, token);
+            if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             attachments = await PersistComposerAttachmentsAsync(submission, token);
+            if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             model.SetMessageAttachments(attachments);
             if (attachments.Count > 0 && ActiveThread?.ThreadId == id && IsThreadFindOpen)
                 QueueThreadFind(preserveSelection: true);
@@ -270,18 +295,23 @@ public sealed partial class MainWindowViewModel
             var driver = _providerRouter.Resolve(selection.Driver)
                 ?? throw new InvalidOperationException($"{selection.Driver} 没有可用的流式驱动。");
             var directory = ComposerDirectory(thread);
-            var currentRoute = RequireExecutionRoute(thread, selection);
-            if ((preparedRoute.Provider.Configuration?.RemoteHost ?? "") != (currentRoute.Provider.Configuration?.RemoteHost ?? ""))
-                throw new InvalidOperationException(UiText.T("所选执行设备已更改。请确认提供方后重试。"));
+            var currentRoute = RequireExecutionRoute(thread, selection, preparedRoute.Route);
             var provider = ProjectProvider(currentRoute.Provider, currentRoute.Project, directory);
             EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
             var credentials = _providerSecrets.Read(provider.InstanceId);
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
+            if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+            // Resolving a remote executable can await SSH. Recheck that a
+            // removed/re-registered alias did not replace the admitted device.
+            if (currentRoute.Route.Registration is not null)
+                RequireExecutionRoute(thread, selection, currentRoute.Route);
             // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
             var (input, command, arguments, trailingCommandText) = inbound is null
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
+            if (currentRoute.Route.Registration is not null)
+                RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
@@ -344,18 +374,19 @@ public sealed partial class MainWindowViewModel
             providerClock.Start();
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
-                providerClock.ObserveProviderEvent(evt.Kind == ProviderStreamEventKind.Completed, token);
+                var ownsRun = OwnsProviderRun(id, run);
+                if (!providerClock.ObserveProviderEvent(evt.Kind == ProviderStreamEventKind.Completed, token, ownsRun))
+                {
+                    if (evt.Kind == ProviderStreamEventKind.ApprovalRequired)
+                        evt.Approval?.TryDecide(ProviderApprovalDecision.Deny);
+                    if (!ownsRun) return ThreadStatus.Interrupted;
+                    continue;
+                }
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
                     case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
-                        if (providerClock.ProviderCompleted)
-                        {
-                            // Never re-open approval UI for a provider that has already finished.
-                            approval.TryDecide(ProviderApprovalDecision.Deny);
-                            break;
-                        }
                         _pendingActions[id] = new PendingPreviewAction(true) { Approval = approval };
                         SetLiveThreadStatus(id, ThreadStatus.Waiting);
                         _delegations.ReportRunState(id, DelegatedTaskState.Waiting, approval.Id);
@@ -363,8 +394,7 @@ public sealed partial class MainWindowViewModel
                         RefreshPendingAction();
                         break;
                     case ProviderStreamEventKind.ApprovalResolved when evt.Approval is { } resolved &&
-                        _pendingActions.GetValueOrDefault(id)?.Approval?.Id == resolved.Id:
-                        _pendingActions.Remove(id);
+                        TryResolveProviderPendingAction(id, resolved):
                         SetLiveThreadStatus(id, ThreadStatus.Running);
                         _delegations.ReportRunState(id, DelegatedTaskState.Running);
                         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
@@ -422,15 +452,19 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            _preparingProviderExecutions.Remove(id);
-            _activeProviderExecutions.Remove(id);
-            RefreshProviderRuntimePicker(id);
-            providerClock.BeginLocalSettlement();
-            model.SetExecution(model.Record.Execution! with { LocalSettlementStartedAt = providerClock.LocalSettlementStartedAt });
-            if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
-            _delegations.InterruptNative(id, turn.TurnId);
-            RefreshPendingAction();
+            if (OwnsProviderRun(id, run))
+            {
+                _preparingProviderExecutions.Remove(id);
+                _activeProviderExecutions.Remove(id);
+                RefreshProviderRuntimePicker(id);
+                providerClock.BeginLocalSettlement();
+                model.SetExecution(model.Record.Execution! with { LocalSettlementStartedAt = providerClock.LocalSettlementStartedAt });
+                if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
+                _delegations.InterruptNative(id, turn.TurnId);
+                RefreshPendingAction();
+            }
         }
+        if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
 
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
             status == ThreadStatus.Completed ? sessionId : null, status, submission.IsAgentWake, started,
@@ -443,6 +477,7 @@ public sealed partial class MainWindowViewModel
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
             .Append(finalReply).Where(text => text.Length > 0));
         ChatTurnRecord finished;
+        Task<ChatTurnRecord>? settlementWrite = null;
         var completedAt = DateTimeOffset.UtcNow;
         try
         {
@@ -452,11 +487,11 @@ public sealed partial class MainWindowViewModel
             var savedActivities = activities.ToArray();
             // Once the provider finishes, user cancellation cannot abandon the
             // reply or separate it from the queue/delivery receipt transaction.
-            var write = TurnSettlementWrite.PersistAsync(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
+            settlementWrite = TurnSettlementWrite.PersistAsync(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
                 attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
-            _turnWrites[id] = write;
-            finished = await write;
+            _turnWrites[id] = settlementWrite;
+            finished = await settlementWrite;
         }
         catch (Exception ex)
         {
@@ -472,9 +507,12 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            _turnWrites.Remove(id);
-            SetSettlementLabel(id, null);
+            if (settlementWrite is not null && ReferenceEquals(_turnWrites.GetValueOrDefault(id), settlementWrite))
+                _turnWrites.Remove(id);
+            if (OwnsProviderRun(id, run))
+                SetSettlementLabel(id, null);
         }
+        if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         model.Complete(finished);
         _turnModels.Remove(turn.TurnId);
         _turnModels[finished.TurnId] = model;

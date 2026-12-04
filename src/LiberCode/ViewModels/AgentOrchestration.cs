@@ -105,8 +105,8 @@ public sealed partial class MainWindowViewModel
         try
         {
             var submission = new ComposerSubmission(execution.Prompt, [], thread.Selection.InstanceId, []);
-            result = await RunProviderTurnAsync(thread, submission, thread.Selection, run.Token);
-            while (result == ThreadStatus.Completed && !run.IsCancellationRequested)
+            result = await RunProviderTurnAsync(thread, submission, thread.Selection, run);
+            while (OwnsProviderRun(id, run) && result == ThreadStatus.Completed && !run.IsCancellationRequested)
             {
                 var pending = PendingAgentResults(id);
                 if (pending.Length > 0)
@@ -114,8 +114,8 @@ public sealed partial class MainWindowViewModel
                     var current = BoundSubmittedPermissions(Threads.FirstOrDefault(item => item.ThreadId == id) ?? thread,
                         thread.RuntimeMode, thread.InteractionMode);
                     var wake = BuildAgentWake(current.Selection, pending);
-                    result = await RunProviderTurnAsync(current, wake, current.Selection, run.Token, pending);
-                    if (result == ThreadStatus.Completed)
+                    result = await RunProviderTurnAsync(current, wake, current.Selection, run, pending);
+                    if (OwnsProviderRun(id, run) && result == ThreadStatus.Completed)
                         foreach (var task in pending) _delegations.MarkWakeDelivered(task.TaskId);
                     continue;
                 }
@@ -128,11 +128,16 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException) when (run.IsCancellationRequested) { result = ThreadStatus.Interrupted; }
         finally
         {
-            _liveRuns.Remove(id);
-            if (result != ThreadStatus.Completed || run.IsCancellationRequested) _delegations.CancelChildren(id);
-            SetLiveThreadStatus(id, result);
+            if (OwnsProviderRun(id, run))
+            {
+                _liveRuns.Remove(id);
+                if (result != ThreadStatus.Completed || run.IsCancellationRequested) _delegations.CancelChildren(id);
+                SetLiveThreadStatus(id, result);
+            }
+            else result = ThreadStatus.Interrupted;
         }
-        var summary = Threads.FirstOrDefault(item => item.ThreadId == id)?.Turns.LastOrDefault()?.AssistantMarkdown;
+        var summary = _liveRuns.ContainsKey(id) ? null :
+            Threads.FirstOrDefault(item => item.ThreadId == id)?.Turns.LastOrDefault()?.AssistantMarkdown;
         return new(ToDelegationState(result), summary);
     }
 

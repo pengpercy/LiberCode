@@ -19,12 +19,16 @@ public sealed class ProviderTurnClock(TimeProvider? timeProvider = null)
         _startedTimestamp = _time.GetTimestamp();
     }
 
-    public void ObserveProviderEvent(bool confirmsCompletion, CancellationToken cancellationToken)
+    public bool ObserveProviderEvent(bool confirmsCompletion, CancellationToken cancellationToken, bool ownsCurrentRun = true)
     {
-        // A terminal success already handed to the consumer is authoritative.
-        // Stop can race dispatch to the UI continuation after the event arrives.
+        // A stale owner and traffic after the first terminal event cannot
+        // change reply content, session identity, approvals or settlement.
+        if (!ownsCurrentRun || ProviderCompleted) return false;
+        // A terminal success handed to the still-owned consumer is authoritative.
+        // Stop can race dispatch to its UI continuation after the event arrives.
         if (confirmsCompletion) MarkProviderCompleted();
         ThrowIfPendingCancellation(cancellationToken);
+        return true;
     }
 
     public void ThrowIfPendingCancellation(CancellationToken cancellationToken)

@@ -8,6 +8,66 @@ namespace LiberCode.Core.Tests;
 public sealed class ClaudeModelOptionsTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfiguredGatewayWithDuplicateDisplayNameDoesNotAcquireFirstPartyFallbackRows(bool failedCatalog)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var folder = new FixtureDirectory();
+        var binary = await folder.ScriptAsync("""
+            if [ "$1" = '--version' ]; then
+                printf '%s\n' '2.1.324 (Claude Code)'
+            elif [ "$1 $2" = 'auth status' ]; then
+                printf '%s\n' '{"loggedIn":true}'
+            else
+                IFS= read -r init || exit 2
+                case "$CLAUDE_CONFIG_DIR" in
+                    */fixture-gateway)
+                        [ "$ANTHROPIC_BASE_URL" = 'https://gateway.example.invalid' ] || exit 3
+                        printf '%s\n' '{"type":"control_response","response":{"subtype":"__GATEWAY_REPLY__","request_id":"models","response":{"models":[{"value":"claude-sonnet-4-6","supportsEffort":false}]}}}'
+                        ;;
+                    */fixture-first-party)
+                        printf '%s\n' '{"type":"control_response","response":{"subtype":"error","request_id":"models"}}'
+                        ;;
+                    *) exit 4 ;;
+                esac
+            fi
+            """.Replace("__GATEWAY_REPLY__", failedCatalog ? "error" : "success", StringComparison.Ordinal));
+        var firstParty = new ProviderInstanceInfo("personal", ProviderDriverKind.Claude, "Claude Code", "", false, false, [],
+            new(BinaryPath: binary, HomePath: Path.Combine(folder.Path, "fixture-first-party")));
+        var gateway = firstParty with
+        {
+            InstanceId = "work",
+            Configuration = firstParty.Configuration! with
+            {
+                ServerUrl = "https://gateway.example.invalid", HomePath = Path.Combine(folder.Path, "fixture-gateway")
+            }
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var setup = new ProviderSetup(folder.Path);
+        var gatewayResult = await setup.DetectAsync(gateway, "", timeout.Token);
+        var firstPartyResult = await setup.DetectAsync(firstParty, "", timeout.Token);
+
+        Assert.Equal("work", gatewayResult.Instance.InstanceId);
+        Assert.Equal(gateway.Configuration, gatewayResult.Instance.Configuration);
+        Assert.Equal("personal", firstPartyResult.Instance.InstanceId);
+        Assert.Equal(firstParty.Configuration, firstPartyResult.Instance.Configuration);
+        Assert.Equal(ProviderHealth.Ready, gatewayResult.Health); // Auth status is independent of model inventory.
+        Assert.Equal(ProviderHealth.Ready, firstPartyResult.Health);
+        var firstPartyModels = firstPartyResult.Instance.Models;
+        Assert.Contains(firstPartyModels, model => model.Id == "claude-opus-5-5");
+        Assert.Contains("high", Assert.Single(firstPartyModels, model => model.Id == "claude-sonnet-4-6").EffortLevels);
+        if (failedCatalog)
+            Assert.Empty(gatewayResult.Instance.Models);
+        else
+        {
+            var route = Assert.Single(gatewayResult.Instance.Models);
+            Assert.Equal("claude-sonnet-4-6", route.Id);
+            Assert.Empty(route.EffortLevels);
+        }
+    }
+
+    [Theory]
     [InlineData("2.1.324", false, true, true)]
     [InlineData("2.1.324", true, false, true)]
     [InlineData("2.1.280", false, true, false)]

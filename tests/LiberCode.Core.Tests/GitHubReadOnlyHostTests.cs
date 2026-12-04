@@ -62,7 +62,7 @@ public sealed class GitHubReadOnlyHostTests
         var (pullRequests, error) = await service.GetOpenPullRequestsAsync("fixture");
         Assert.Empty(pullRequests);
         Assert.Null(error);
-        Assert.Equal(expectedRepo is null ? new[] { "remote", "gh" } : new[] { "remote", "config", "gh" }, calls);
+        Assert.Equal(new[] { "remote", "config", "gh" }, calls);
     }
 
     [Theory]
@@ -136,6 +136,56 @@ public sealed class GitHubReadOnlyHostTests
 
         Assert.Null((await service.GetOpenPullRequestsAsync("fixture")).Error);
         Assert.Null((await service.GetOpenIssuesAsync("fixture")).Error);
+        Assert.Equal(new[] { "remote", "config", "pr", "remote", "config", "issue" }, calls);
+    }
+
+    [Theory]
+    [InlineData("github.com", true)]
+    [InlineData("enterprise.example", false)]
+    public async Task ExplicitFetchSelectionPinsBothListingsDespiteDifferentPushDestination(string fetchHost, bool secondFetch)
+    {
+        var calls = new List<string>();
+        const string directory = "offline-fixture";
+        var expectedRepository = $"{fetchHost}/review/selected";
+        var service = new GitHubSourceControlService(new ProjectMachine("fixture", (cwd, executable, args, _, environment, _) =>
+        {
+            Assert.Equal(directory, cwd);
+            if (executable == "git")
+            {
+                calls.Add(args[0]);
+                if (args[0] == "remote")
+                {
+                    Assert.Equal(new[] { "remote", "-v" }, args);
+                    var listing = $"mirror git@{fetchHost}:review/selected.git (fetch)\n" +
+                        "mirror git@github.com:push-owner/publish-only.git (push)\n";
+                    if (secondFetch)
+                        listing += "upstream https://github.com/decoy/preferred-by-name.git (fetch)\n" +
+                            "upstream git@github.com:decoy/write.git (push)\n";
+                    return Task.FromResult((0, listing, ""));
+                }
+
+                Assert.Equal(new[] { "config", "--get-regexp", @"^remote\..*\.gh-resolved$" }, args);
+                return Task.FromResult((0, "remote.mirror.gh-resolved base\n", ""));
+            }
+
+            Assert.Equal("gh", executable);
+            calls.Add(args[0]);
+            Assert.Contains(args[0], new[] { "pr", "issue" });
+            Assert.Equal("list", args[1]);
+            Assert.Equal("1", environment!["GH_PROMPT_DISABLED"]);
+            Assert.Equal(new[] { "--repo", expectedRepository }, args.TakeLast(2));
+            Assert.DoesNotContain(args, arg => arg.Contains("push-owner", StringComparison.Ordinal));
+            return Task.FromResult((0, args[0] == "pr"
+                ? """[{"number":17,"title":"Fixture PR","state":"OPEN","url":"https://example.test/pr/17","headRefName":"fixture"}]"""
+                : """[{"number":21,"title":"Fixture issue","state":"OPEN","url":"https://example.test/issue/21"}]""", ""));
+        }));
+
+        var (pullRequests, prError) = await service.GetOpenPullRequestsAsync(directory);
+        var (issues, issueError) = await service.GetOpenIssuesAsync(directory);
+        Assert.Null(prError);
+        Assert.Null(issueError);
+        Assert.Equal(17, Assert.Single(pullRequests).Number);
+        Assert.Equal(21, Assert.Single(issues).Number);
         Assert.Equal(new[] { "remote", "config", "pr", "remote", "config", "issue" }, calls);
     }
 

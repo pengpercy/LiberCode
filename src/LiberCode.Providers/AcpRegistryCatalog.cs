@@ -100,7 +100,11 @@ public sealed partial class ProviderSetup
         return new(kind, Text(value, "package"), Text(value, "archive"), Text(value, "cmd"), Text(value, "sha256"), arguments, environment);
     }
 
-    public async Task InstallRegistryAgentAsync(AcpRegistryAgent agent, AcpRegistryDistribution distribution, CancellationToken ct)
+    public Task InstallRegistryAgentAsync(AcpRegistryAgent agent, AcpRegistryDistribution distribution, CancellationToken ct) =>
+        InstallRegistryAgentAsync(agent, distribution, (contents, token) => InstallRegistryDistributionAsync(agent.Id, distribution, contents, token), ct);
+
+    internal async Task InstallRegistryAgentAsync(AcpRegistryAgent agent, AcpRegistryDistribution distribution,
+        Func<string, CancellationToken, Task<(string Executable, bool UseNode)>> installDistribution, CancellationToken ct)
     {
         if (!agent.Distributions.Contains(distribution)) throw new InvalidDataException("Unknown ACP distribution.");
         var root = RegistryVersionRoot(agent.Id, agent.Version, distribution.Kind);
@@ -117,17 +121,13 @@ public sealed partial class ProviderSetup
             var committed = false;
             try
             {
-                var (executable, useNode) = distribution.Kind switch
-                {
-                    "binary" => (await InstallRegistryBinaryAsync(distribution, contents, ct), false),
-                    "npx" => await InstallRegistryNpmAsync(agent.Id, distribution.Package, contents, ct),
-                    "uvx" => (await InstallRegistryUvAsync(agent.Id, distribution.Package, contents, ct), false),
-                    _ => throw new InvalidDataException("Unknown ACP distribution.")
-                };
+                var (executable, useNode) = await installDistribution(contents, ct);
+                ct.ThrowIfCancellationRequested();
                 var receipt = new AcpRegistryReceipt(directoryName, Path.GetRelativePath(contents, executable), useNode,
                     distribution.Arguments, distribution.Environment);
                 var json = JsonSerializer.Serialize(receipt, AcpRegistryJson.Default.AcpRegistryReceipt);
                 await File.WriteAllTextAsync(pendingReceipt, json, ct);
+                ct.ThrowIfCancellationRequested();
                 File.Move(pendingReceipt, receiptPath, overwrite: true);
                 committed = true;
             }
@@ -139,6 +139,15 @@ public sealed partial class ProviderSetup
         }
         finally { RegistryInstallGate.Release(); }
     }
+
+    private static async Task<(string Executable, bool UseNode)> InstallRegistryDistributionAsync(string agentId,
+        AcpRegistryDistribution distribution, string contents, CancellationToken ct) => distribution.Kind switch
+    {
+        "binary" => (await InstallRegistryBinaryAsync(distribution, contents, ct), false),
+        "npx" => await InstallRegistryNpmAsync(agentId, distribution.Package, contents, ct),
+        "uvx" => (await InstallRegistryUvAsync(agentId, distribution.Package, contents, ct), false),
+        _ => throw new InvalidDataException("Unknown ACP distribution.")
+    };
 
     private string RegistryVersionRoot(string id, string version, string distribution)
     {

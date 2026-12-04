@@ -48,13 +48,15 @@ public partial class WorkspaceSidebar : UserControl
 
     internal bool IsSearchFocused => ThreadSearchField.IsFocused;
 
-    private void CheckForUpdates(object? sender, EventArgs args) => Workspace?.CheckForUpdateCommand.Execute(null);
+    private void CheckForUpdates(object? sender, EventArgs args) => Workspace?.CheckUpdatesOnOpen();
 
     private void FocusThreadSearch() =>
         Dispatcher.UIThread.Post(() => ThreadSearchField.Focus(), DispatcherPriority.Loaded);
 
     private void ClearThreadSearch(object? sender, RoutedEventArgs args)
     {
+        if (sender is Avalonia.Controls.Flyout { Content: AppUpdateCard card } flyout)
+            card.HostFlyout = flyout;
         Workspace?.ClearSearchCommand.Execute(null);
         ThreadSearchField.Focus();
     }

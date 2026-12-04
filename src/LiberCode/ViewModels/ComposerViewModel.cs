@@ -460,7 +460,9 @@ public sealed partial class MainWindowViewModel
             ? ModelPickerSearch.Rank(allModels, term, item => new ModelPickerSearch.Fields(item.Model.Label,
                 ModelPickerSearch.DriverId(item.Provider.Driver), item.Provider.DisplayName, item.Model.Id,
                 item.Model.ShortName, item.Model.SubProvider, item.Selectable && IsFavorite(item.Provider, item.Model)))
-            : browsing is null ? allModels.Where(item => item.Selectable && IsFavorite(item.Provider, item.Model))
+            : browsing is null ? ProviderModelOrdering.SortByProviderOrder(
+                allModels.Where(item => item.Selectable && IsFavorite(item.Provider, item.Model)),
+                item => item.Provider.InstanceId, PickerProviders.Select(item => item.Provider?.InstanceId).OfType<string>())
             : allModels.Where(item => item.Provider.InstanceId == browsing.InstanceId)
                 .OrderByDescending(item => IsFavorite(item.Provider, item.Model));
         PickerModels.Clear();
@@ -814,13 +816,13 @@ public sealed partial class MainWindowViewModel
         if (!prepared && InspectAttachmentFeedback(files, forSend: true) is { } snapshotFeedback)
             return snapshotFeedback;
         if (files.Count == 0 || IsStaticPreview) return null;
-        var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+        var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId && item.Driver == selection.Driver);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
         var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode;
         if (remote && (!streamsImages || files.Any(file => !file.IsImage)))
             return UiText.T("此 SSH 提供方无法接收这些本地附件。");
         if (!files.Any(file => file.IsImage)) return null;
-        if (provider?.Models.FirstOrDefault(model => model.Id == selection.ModelId)?.SupportsImageInput == false)
+        if (FindPickerModel(provider, selection.ModelId)?.SupportsImageInput == false)
             return UiText.T("当前模型不支持图像附件。请移除图片或切换模型。");
         var supportsImages = selection.Driver switch
         {
@@ -973,7 +975,7 @@ public sealed partial class MainWindowViewModel
     private async Task EditQueuedPrompt(QueuedPrompt prompt)
     {
         var index = QueuedPrompts.IndexOf(prompt);
-        if (_savingComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread)
+        if (_savingComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread || ComposerImportInProgress())
             return;
         QueuedPrompt? replacement = null;
         if (!string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null)
@@ -990,7 +992,7 @@ public sealed partial class MainWindowViewModel
         // The queue can be reordered or drain while copying. Refresh the index, and
         // apply no UI change if the selected item was dispatched or removed.
         index = QueuedPrompts.IndexOf(prompt);
-        if (index < 0 || ActiveThread?.ThreadId != thread.ThreadId) return;
+        if (index < 0 || ActiveThread?.ThreadId != thread.ThreadId || ComposerImportInProgress()) return;
         if (prompt.Submission.ComposerQueueId is not null && PersistentEngine is { } store)
         {
             var focused = ToStoredPrompt(thread.ThreadId, prompt);

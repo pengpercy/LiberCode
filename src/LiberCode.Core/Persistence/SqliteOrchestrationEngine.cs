@@ -405,7 +405,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT payload_json, updated_at FROM threads ORDER BY is_pinned DESC, updated_at DESC;";
+            cmd.CommandText = "SELECT payload_json, updated_at FROM threads ORDER BY is_pinned DESC, updated_at DESC, thread_id COLLATE BINARY;";
             using var reader = cmd.ExecuteReader();
             var list = new List<ThreadRecord>();
             while (reader.Read())
@@ -704,7 +704,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             : thread;
     }
 
-    private static void UpsertThreadInternal(SqliteConnection conn, SqliteTransaction tx, ThreadRecord record, string json)
+    private static void UpsertThreadInternal(SqliteConnection conn, SqliteTransaction tx, ThreadRecord record, string json,
+        DateTimeOffset? sourceActivityAt = null)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
@@ -721,7 +722,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.Parameters.AddWithValue("$id", record.ThreadId);
         cmd.Parameters.AddWithValue("$pid", record.ProjectId);
         cmd.Parameters.AddWithValue("$title", record.Title);
-        cmd.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("$updated", (sourceActivityAt?.ToUniversalTime() ?? DateTimeOffset.UtcNow)
+            .ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$pinned", record.IsPinned ? 1 : 0);
         cmd.Parameters.AddWithValue("$settled", record.IsSettled ? 1 : 0);
         cmd.Parameters.AddWithValue("$json", json);

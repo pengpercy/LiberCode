@@ -43,6 +43,56 @@ public sealed class LocalScheduledTaskStoreTests
     }
 
     [Fact]
+    public async Task IndependentSqlitePollersClaimEachIntervalAtMostOnceAcrossRestartAndRollback()
+    {
+        using var folder = new FixtureDirectory();
+        var start = DateTimeOffset.UnixEpoch.AddHours(2);
+        var clock = new FixtureClock(start);
+        var left = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        var right = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        const string taskId = "recurring";
+        left.Upsert(new(taskId, "Recurring", "", ScheduleTriggerKind.Interval, true, IntervalMs: 60_000));
+        var firstDue = start.AddMinutes(1);
+        clock.Now = start.AddMinutes(4); // Coalesce three elapsed slots instead of replaying them.
+        Assert.Equal(new ScheduledOccurrence(taskId, firstDue), Assert.Single(right.PreviewDue()));
+        await Race(left, right, firstDue);
+        var secondDue = start.AddMinutes(5);
+
+        clock.Now = firstDue.AddSeconds(-1);
+        var restarted = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Equal(secondDue, restarted.GetNextDueAt(taskId));
+        Assert.Null(restarted.TryClaimDue(taskId));
+        clock.Now = secondDue.AddSeconds(-1);
+        Assert.Null(left.TryClaimDue(taskId));
+        Assert.Null(restarted.TryClaimDue(taskId));
+        Assert.Empty(restarted.PreviewDue());
+
+        clock.Now = secondDue;
+        await Race(restarted, right, secondDue);
+        var final = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Equal(secondDue.AddMinutes(1), final.GetNextDueAt(taskId));
+        Assert.Null(final.TryClaimDue(taskId));
+        Assert.Null(Assert.Single(final.List()).LastRunAt); // Claim does not execute the task.
+
+        async Task Race(ScheduledTaskService a, ScheduledTaskService b, DateTimeOffset due)
+        {
+            var mayClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var first = Poll(a);
+            var second = Poll(b);
+            mayClaim.SetResult();
+            var claimed = await Task.WhenAll(first, second);
+            Assert.Equal(new ScheduledOccurrence(taskId, due), Assert.Single(claimed.OfType<ScheduledOccurrence>()));
+            Assert.Single(claimed, item => item is null);
+
+            async Task<ScheduledOccurrence?> Poll(ScheduledTaskService service)
+            {
+                await mayClaim.Task;
+                return service.TryClaimDue(taskId);
+            }
+        }
+    }
+
+    [Fact]
     public void FixedTimeRestoresItsPendingSlotAndRequiresItsOriginalTimezone()
     {
         using var folder = new FixtureDirectory();

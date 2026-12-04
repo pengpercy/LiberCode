@@ -289,7 +289,8 @@ public sealed partial class MainWindowViewModel
                         {
                             ParsedDiffLineKind.Rename => UiText.T("重命名") + "： " + line.PreviousPath + " → " + line.Content,
                             ParsedDiffLineKind.Binary => UiText.T("二进制文件（无文本差异）") +
-                                (line.Content.Length == 0 ? "" : " · " + line.Content),
+                                (line.PreviousPath is { } priorPath ? " · " + priorPath + " → " + line.Content :
+                                    line.Content.Length == 0 ? "" : " · " + line.Content),
                             ParsedDiffLineKind.BinaryAddition => UiText.T("新增二进制文件（无文本差异）") + " · " + line.Content,
                             ParsedDiffLineKind.BinaryRemoval => UiText.T("删除二进制文件（无文本差异）") + " · " + line.Content,
                             ParsedDiffLineKind.EmptyAddition => UiText.T("新增空文件") + " · " + line.Content,

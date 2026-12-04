@@ -173,6 +173,11 @@ public sealed class DelegationCoordinator : IDisposable
 
     public void ReportRunState(string childId, DelegatedTaskState state, string? approvalId = null)
     {
+        // Progress alone cannot settle a generic child. Its runner return
+        // carries the final summary (or cancellation supplies a decision).
+        // A terminal notification arriving first would otherwise consume the
+        // parent wake with an incomplete result and discard the real outcome.
+        if (IsTerminal(state)) return;
         if (FindByChild(childId) is { IsActive: true } task)
             Update(task.TaskId, current => current with
             {

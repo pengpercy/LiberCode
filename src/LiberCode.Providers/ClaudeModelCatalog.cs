@@ -60,7 +60,8 @@ public sealed partial class ProviderSetup
                 .Where(alias => alias.Length > 0 && !string.Equals(alias, id, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
-    internal static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement initialization, Version? version, JsonElement settings = default)
+    internal static IReadOnlyList<ModelDescriptor> CreateClaudeCatalog(JsonElement initialization, Version? version, JsonElement settings = default,
+        bool allowBundledFallback = true)
     {
         var reported = Field(initialization, "models");
         var dynamicModels = new List<ModelDescriptor>();
@@ -109,7 +110,10 @@ public sealed partial class ProviderSetup
             }
         // Match T3's stable catalog order; detected-only entries follow in
         // the order returned by the CLI. Keep any discovered wire route.
-        var includeBundledFallback = version is not null || knownModels.Count + dynamicModels.Count == 0;
+        // A configured gateway can expose a different model inventory even
+        // with the same CLI and model family. Only its reported rows are eligible.
+        var includeBundledFallback = allowBundledFallback &&
+            (version is not null || knownModels.Count + dynamicModels.Count == 0);
         foreach (var entry in ClaudeCatalog)
             if (includeBundledFallback && SupportedBy(entry, version) && !knownModels.ContainsKey(entry.Id))
                 knownModels.Add(entry.Id, DescribeClaudeModel(entry, entry.Id));

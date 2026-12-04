@@ -113,7 +113,9 @@ public sealed partial class SqliteOrchestrationEngine
         return cmd.ExecuteNonQuery() == 1;
     }
 
-    public bool TryInsertRecalledComposerText(string threadId, string body)
+    public bool TryInsertRecalledComposerText(string threadId, string body) => TryInsertEmptyComposerDraftText(threadId, body);
+
+    private bool TryInsertEmptyComposerDraftText(string threadId, string body)
     {
         if (string.IsNullOrWhiteSpace(body)) return false;
         using var conn = OpenConnection();

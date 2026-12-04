@@ -1,6 +1,7 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using LiberCode.Providers;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -84,8 +85,8 @@ public sealed class ProviderTurnClockTests
         {
             await foreach (var (confirmsCompletion, reply) in FakeProviderStream())
             {
-                timing.ObserveProviderEvent(confirmsCompletion, stop.Token);
-                if (reply is not null) appliedReply = true;
+                if (timing.ObserveProviderEvent(confirmsCompletion, stop.Token) && reply is not null)
+                    appliedReply = true;
             }
         }
         catch (OperationCanceledException)
@@ -110,6 +111,72 @@ public sealed class ProviderTurnClockTests
             var ready = (terminal, "provider response");
             stop.Cancel();
             yield return ready;
+        }
+    }
+
+    [Fact]
+    public async Task OldStoppedStreamCannotOverwriteNewRunOrReuseItsTerminalConfirmation()
+    {
+        using var stopOld = new CancellationTokenSource();
+        using var stopNew = new CancellationTokenSource();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var old = new ProviderTurnClock(new TestTimeProvider());
+        var newer = new ProviderTurnClock(new TestTimeProvider());
+        var owner = old;
+        var allowOldEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var status = ThreadStatus.Running;
+        var displayedReply = "";
+        string? displayedSession = null;
+        old.Start();
+        Dispatch(old, stopOld.Token, new(ProviderStreamEventKind.TextDelta, "old partial"));
+        stopOld.Cancel();
+        owner = newer;
+        newer.Start();
+        status = ThreadStatus.Running;
+        displayedReply = "";
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.SessionIdentity, "new-session"));
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.TextDelta, "new real reply"));
+        var late = DrainOld();
+        allowOldEnd.SetResult();
+        await late.WaitAsync(timeout.Token);
+
+        Assert.Equal(ThreadStatus.Running, status);
+        Assert.Equal("new real reply", displayedReply);
+        Assert.Equal("new-session", displayedSession);
+        Assert.False(old.ProviderCompleted);
+        Assert.False(newer.ProviderCompleted);
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.Completed, "new real reply"));
+        Assert.True(newer.ProviderCompleted);
+        Assert.Equal(ThreadStatus.Completed, status);
+
+        // The true completion on the current stream also closes its event
+        // window: contradictory trailing events cannot rewrite that turn.
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.TextDelta, "late duplicate text"));
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.Error, "late duplicate error"));
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.SessionIdentity, "late-wrong-session"));
+        Dispatch(newer, stopNew.Token, new(ProviderStreamEventKind.Completed, "wrong reply"));
+        Assert.Equal(ThreadStatus.Completed, status);
+        Assert.Equal("new real reply", displayedReply);
+        Assert.Equal("new-session", displayedSession);
+
+        async Task DrainOld()
+        {
+            await allowOldEnd.Task;
+            Dispatch(old, stopOld.Token, new(ProviderStreamEventKind.Completed, "stale final reply"));
+            Dispatch(old, stopOld.Token, new(ProviderStreamEventKind.SessionIdentity, "stale-session"));
+            Dispatch(old, stopOld.Token, new(ProviderStreamEventKind.Error, "stale failure"));
+        }
+
+        void Dispatch(ProviderTurnClock clock, CancellationToken token, ProviderStreamEvent evt)
+        {
+            if (!clock.ObserveProviderEvent(evt.Kind == ProviderStreamEventKind.Completed, token, ReferenceEquals(owner, clock))) return;
+            switch (evt.Kind)
+            {
+                case ProviderStreamEventKind.TextDelta: displayedReply += evt.Text; break;
+                case ProviderStreamEventKind.SessionIdentity: displayedSession = evt.Text; break;
+                case ProviderStreamEventKind.Completed: status = ThreadStatus.Completed; displayedReply = evt.Text; break;
+                case ProviderStreamEventKind.Error: status = ThreadStatus.Failed; break;
+            }
         }
     }
 

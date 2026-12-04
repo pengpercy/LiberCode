@@ -17,6 +17,8 @@ public partial class Composer
         menu.Items.Add(new Separator());
         var fence = Add(InsertCodeFence);
         fence.Name = "InsertCodeFence";
+        var share = Add(ReviewPromptShare);
+        share.Name = "ReviewPromptShare";
         menu.Opening += (_, _) =>
         {
             cut.Header = UiText.T("剪切");
@@ -24,11 +26,13 @@ public partial class Composer
             paste.Header = UiText.T("粘贴");
             selectAll.Header = UiText.T("全选");
             fence.Header = UiText.T("插入 Markdown 代码块");
+            share.Header = UiText.T("导入提示分享链接");
             cut.IsEnabled = MessageInput.CanCut;
             copy.IsEnabled = MessageInput.CanCopy;
             paste.IsEnabled = MessageInput.CanPaste;
             selectAll.IsEnabled = !string.IsNullOrEmpty(MessageInput.Text);
             fence.IsEnabled = CanInsertCodeFence();
+            share.IsEnabled = CanInsertCodeFence() && (DataContext as MainWindowViewModel)?.PromptShareTargetId is not null;
         };
         MessageInput.ContextMenu = menu;
 

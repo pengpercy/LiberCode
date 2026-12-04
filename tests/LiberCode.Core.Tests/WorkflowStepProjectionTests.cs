@@ -94,6 +94,61 @@ public sealed class WorkflowStepProjectionTests
         Assert.Equal(WorkflowProjectedStatus.Waiting, Assert.Single(observed.Steps, step => step.Id == "tail").Status);
     }
 
+    private static readonly WorkflowStepDefinition[] IndependentJoin =
+    [
+        new("join", WorkflowStepKind.Step, ["branch", "third", "first"]),
+        new("first", WorkflowStepKind.Step),
+        new("second", WorkflowStepKind.Step),
+        new("branch", WorkflowStepKind.Ask, ["second"]),
+        new("third", WorkflowStepKind.Agent),
+        new("independent", WorkflowStepKind.Step)
+    ];
+
+    [Fact]
+    public void JoinWaitsForActualCompletionOfEveryDirectPredecessor()
+    {
+        WorkflowStepObservation[] completedRoots =
+        [
+            new("third", WorkflowStepOutcome.Succeeded),
+            new("first", WorkflowStepOutcome.Succeeded),
+            new("second", WorkflowStepOutcome.Succeeded)
+        ];
+        var waitingOnWaiting = WorkflowStepProjection.Project(IndependentJoin, completedRoots[..2]);
+        Assert.True(waitingOnWaiting.IsValid);
+        Assert.Equal(WorkflowProjectedStatus.Waiting, waitingOnWaiting.Steps.Single(step => step.Id == "branch").Status);
+        var waitingOnReady = WorkflowStepProjection.Project(IndependentJoin, completedRoots);
+        Assert.True(waitingOnReady.IsValid);
+        Assert.Equal(WorkflowProjectedStatus.Ready, waitingOnReady.Steps.Single(step => step.Id == "branch").Status);
+        foreach (var result in new[] { waitingOnWaiting, waitingOnReady })
+        {
+            var join = result.Steps.Single(step => step.Id == "join");
+            Assert.Equal(WorkflowProjectedStatus.Waiting, join.Status);
+            Assert.Empty(join.BlockedBy);
+        }
+
+        var allComplete = WorkflowStepProjection.Project(IndependentJoin,
+            [new("branch", WorkflowStepOutcome.Succeeded), .. completedRoots]);
+        Assert.True(allComplete.IsValid);
+        var ready = allComplete.Steps.Single(step => step.Id == "join");
+        Assert.Equal(WorkflowProjectedStatus.Ready, ready.Status);
+        Assert.Empty(ready.BlockedBy);
+    }
+
+    [Fact]
+    public void BlockedTakesPrecedenceOverIncompleteJoinBranchesAndListsOnlyDirectBlockers()
+    {
+        var result = WorkflowStepProjection.Project(IndependentJoin,
+            [new("third", WorkflowStepOutcome.Cancelled), new("second", WorkflowStepOutcome.Failed)]);
+        Assert.True(result.IsValid);
+        var steps = result.Steps.ToDictionary(step => step.Id);
+        Assert.Equal(WorkflowProjectedStatus.Ready, steps["first"].Status);
+        Assert.Equal(WorkflowProjectedStatus.Ready, steps["independent"].Status);
+        Assert.Equal(WorkflowProjectedStatus.Blocked, steps["branch"].Status);
+        Assert.Equal(["second"], steps["branch"].BlockedBy);
+        Assert.Equal(WorkflowProjectedStatus.Blocked, steps["join"].Status);
+        Assert.Equal(["branch", "third"], steps["join"].BlockedBy);
+    }
+
     [Fact]
     public void InvalidGraphAndInvalidObservationsNeverReturnPartialState()
     {

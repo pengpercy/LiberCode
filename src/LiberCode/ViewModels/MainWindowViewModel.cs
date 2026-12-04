@@ -28,107 +28,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
     public string SearchShortcut => ShortcutModifier + "K";
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UpdatePillText))]
-    private bool _hasUpdateAvailable;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UpdatePillText))]
-    private string _availableUpdateVersion = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UpdatePillText))]
-    private bool _isDownloadingUpdate;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UpdatePillText))]
-    private double _updateDownloadProgress;
-
-    [ObservableProperty]
-    private string _updateStatusText = "当前已是最新版本";
-
-    [ObservableProperty]
-    private string _updateReleaseNotes = "";
-
-    public string UpdatePillText => IsDownloadingUpdate
-        ? $"{(int)Math.Round(UpdateDownloadProgress)}%"
-        : $"↑ {AvailableUpdateVersion}";
-
-    private readonly LiberCode.Core.Updates.UpdateService _updateService = new();
-    private LiberCode.Core.Updates.AvailableUpdate? _pendingUpdate;
-
-    internal void DisposeUpdater() => _updateService.Dispose();
-
-    [RelayCommand]
-    private async Task CheckForUpdateAsync()
-    {
-        if (_hostLifetime.IsCancellationRequested) return;
-        var current = LiberCode.Core.Updates.AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
-        if (IsStaticPreview)
-        {
-            UpdateStatusText = string.Format(UiText.T("静态预览 · v{0}"), current.ToString(3));
-            return;
-        }
-        UpdateStatusText = UiText.T("正在检查更新…");
-        try
-        {
-            var found = await _updateService.CheckForUpdateAsync(current, _hostLifetime.Token);
-            if (_hostLifetime.IsCancellationRequested) return;
-            if (found is not null)
-            {
-                _pendingUpdate = found;
-                AvailableUpdateVersion = found.Version.ToString(3);
-                UpdateReleaseNotes = found.ReleaseNotes;
-                HasUpdateAvailable = true;
-                UpdateStatusText = string.Format(UiText.T("发现新版本 {0}"), found.TagName);
-            }
-            else
-            {
-                HasUpdateAvailable = false;
-                UpdateStatusText = string.Format(UiText.T("当前已是最新版本 · v{0}"), current.ToString(3));
-            }
-        }
-        catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            UpdateStatusText = string.Format(UiText.T("检查更新失败：{0}"), ex.Message);
-        }
-    }
-
-    [RelayCommand]
-    private async Task DownloadUpdateAsync()
-    {
-        if (_hostLifetime.IsCancellationRequested || _pendingUpdate?.MatchedAsset is not { } asset || IsDownloadingUpdate)
-            return;
-
-        IsDownloadingUpdate = true;
-        UpdateDownloadProgress = 0;
-        UpdateStatusText = $"正在下载 {asset.Name}…";
-        try
-        {
-            var progress = new Progress<double>(pct =>
-            {
-                if (_hostLifetime.IsCancellationRequested) return;
-                UpdateDownloadProgress = pct;
-                UpdateStatusText = $"正在下载 {asset.Name} ({(int)Math.Round(pct)}%)";
-            });
-            var dir = Path.Combine(Path.GetTempPath(), "libercode-updates");
-            var saved = await _updateService.DownloadAssetAsync(asset, dir, progress, _hostLifetime.Token);
-            if (_hostLifetime.IsCancellationRequested) return;
-            UpdateStatusText = $"下载完成：{Path.GetFileName(saved)}";
-        }
-        catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            UpdateStatusText = $"下载失败：{ex.Message}";
-        }
-        finally
-        {
-            if (!_hostLifetime.IsCancellationRequested)
-                IsDownloadingUpdate = false;
-        }
-    }
-
     public IReadOnlyList<ProviderInstanceInfo> Providers { get; private set; }
     private readonly TimelineTurns _activeTurns = new();
     public ObservableCollection<ChatTurnViewModel> ActiveTurns => _activeTurns;
@@ -174,9 +73,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview = false) : this(engine, staticPreview, null) { }
 
-    internal MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview, PreviewConversationSnapshot? snapshot)
+    internal MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview, PreviewConversationSnapshot? snapshot,
+        LiberCode.Core.Updates.UpdateService? updateService = null, string? updateCacheDirectory = null)
     {
         _engine = engine;
+        _updateService = updateService ?? new();
+        _updateCacheDirectory = updateCacheDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");
         IsStaticPreview = staticPreview;
         _favorites = PersistentEngine?.ReadModelFavorites()?.ToHashSet()
             ?? [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];

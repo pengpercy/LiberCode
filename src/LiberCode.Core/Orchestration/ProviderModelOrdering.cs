@@ -30,6 +30,15 @@ public static class ProviderModelOrdering
         return merged.ToArray();
     }
 
+    /// <summary>Groups picker rows by the visible provider order without changing their per-provider order.</summary>
+    public static T[] SortByProviderOrder<T>(IEnumerable<T> models, Func<T, string> instanceId,
+        IEnumerable<string> orderedProviderIds)
+    {
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var id in orderedProviderIds) ranks.TryAdd(id, ranks.Count);
+        return models.OrderBy(model => ranks.GetValueOrDefault(instanceId(model), int.MaxValue)).ToArray();
+    }
+
     public static int AdjacentInGroup<T>(IReadOnlyList<T> ordered, int index, int direction, Func<T, bool> favorite)
     {
         if (direction is not (-1 or 1) || index < 0 || index >= ordered.Count) return -1;

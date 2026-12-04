@@ -230,6 +230,69 @@ public sealed class UpdateServiceTests
         Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
     }
 
+    [Fact]
+    public void PrefersMatchingMacDiskImageAndNeverFallsBackToAnotherArchitecture()
+    {
+        GitHubReleaseAssetDto[] assets =
+        [
+            new("LiberCode_1.2.3.osx-arm64.zip", "", 12),
+            new("LiberCode_1.2.3.osx-x64.dmg", "", 12),
+            new("LiberCode_1.2.3.osx-arm64.dmg", "", 12),
+            new("LiberCode_1.2.3_amd64.deb", "", 12)
+        ];
+        Assert.Same(assets[2], UpdateService.MatchAssetForPlatform(assets, "Darwin", Architecture.Arm64));
+        Assert.Same(assets[0], UpdateService.MatchAssetForPlatform(assets[..2], "Darwin", Architecture.Arm64));
+        Assert.Same(assets[3], UpdateService.MatchAssetForPlatform(assets, "Linux", Architecture.X64));
+        Assert.Null(UpdateService.MatchAssetForPlatform(assets, "Linux", Architecture.Arm64));
+        Assert.Null(UpdateService.MatchAssetForPlatform(assets, "Darwin", Architecture.X86));
+        Assert.Null(UpdateService.MatchAssetForPlatform(assets, "FreeBSD", Architecture.X64));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", true)]
+    [InlineData("https://github.com/another/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
+    [InlineData("https://github.com.evil.invalid/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
+    [InlineData("http://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.2/LiberCode.dmg", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg?redirect=1", false)]
+    public void OnlyOfficialMatchingAssetUrlsCanBeOffered(string downloadUrl, bool allowed)
+    {
+        var asset = new GitHubReleaseAssetDto("LiberCode.dmg", downloadUrl, 5);
+        var release = new AvailableUpdate(new Version(1, 2, 3), "v1.2.3", "",
+            "https://github.com/pengpercy/LiberCode/releases/tag/v1.2.3", asset);
+        Assert.True(UpdateService.AllowsOfficialReleasePage(release));
+        Assert.False(UpdateService.AllowsOfficialReleasePage(release with { TagName = "v1.2.4" }));
+        Assert.Equal(allowed, UpdateService.AllowsOfficialAsset(release));
+        Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Size = long.MaxValue } }));
+        Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Digest = "sha256:bad" } }));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChecksDigestBeforePublishingEvenWhenAssetLengthMatches(bool correct)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-integrity-");
+        try
+        {
+            byte[] payload = [11, 22, 33];
+            byte[] previous = [3, 2, 1];
+            var expected = correct ? payload : previous;
+            var digest = "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(expected));
+            var asset = new GitHubReleaseAssetDto("LiberCode.dmg", "https://fixture.invalid/update", payload.Length, digest);
+            var destination = Path.Combine(directory.FullName, asset.Name);
+            await File.WriteAllBytesAsync(destination, previous);
+            using var updater = new UpdateService(new AssetHandler(payload));
+            if (correct)
+                Assert.Equal(destination, await updater.DownloadAssetAsync(asset, directory.FullName));
+            else
+                await Assert.ThrowsAsync<IOException>(() => updater.DownloadAssetAsync(asset, directory.FullName));
+            Assert.Equal(correct ? payload : previous, await File.ReadAllBytesAsync(destination));
+            Assert.Equal(destination, Assert.Single(directory.EnumerateFiles()).FullName);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     private sealed class ReleaseErrorHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
