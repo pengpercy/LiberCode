@@ -36,7 +36,7 @@ public sealed class ProviderApprovalTests : IDisposable
             """);
         var request = Request(ProviderDriverKind.Claude, launch, RuntimeMode.FullAccess) with { ResumeSessionId = "previous-session" };
         var events = await CollectAsync(new ClaudeCliDriver(), request, choice);
-        var approval = Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!;
+        var approval = Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired).Approval!;
         Assert.Equal("WebSearch", approval.Tool);
         Assert.Contains("Shanghai weather", approval.Action);
         using var response = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply")));
@@ -76,7 +76,7 @@ public sealed class ProviderApprovalTests : IDisposable
             """);
         var request = Request(ProviderDriverKind.AcpRegistry, launch, RuntimeMode.Auto);
         var events = await CollectAsync(new AcpClientDriver(ProviderDriverKind.AcpRegistry), request, choice);
-        var approval = Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!;
+        var approval = Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired).Approval!;
         Assert.Equal("Read project file", approval.Tool);
         Assert.Contains("README.md", approval.Action);
         Assert.Contains("\"outcome\":\"cancelled\"", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "foreign")));
@@ -256,7 +256,7 @@ public sealed class ProviderApprovalTests : IDisposable
                 Assert.True(evt.Approval!.TryDecide(choice));
         }
         Assert.Equal($"{{\"reply\":\"{reply}\"}}", server.Reply);
-        Assert.Equal("bash", Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!.Tool);
+        Assert.Equal("bash", Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired).Approval!.Tool);
         Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
     }
 
@@ -274,7 +274,7 @@ public sealed class ProviderApprovalTests : IDisposable
             """);
         var request = Request(ProviderDriverKind.Pi, launch, RuntimeMode.FullAccess);
         var events = await CollectAsync(new ProviderRouter().Resolve(ProviderDriverKind.Pi)!, request, ProviderApprovalDecision.Deny);
-        Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired));
+        Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired);
         var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));
         Assert.Contains("\"id\":\"native-confirmation\"", reply);
         Assert.Contains("\"confirmed\":false", reply);
@@ -303,7 +303,7 @@ public sealed class ProviderApprovalTests : IDisposable
             """);
         var request = Request(ProviderDriverKind.Muse, launch, RuntimeMode.Auto);
         var events = await CollectAsync(new ProviderRouter().Resolve(ProviderDriverKind.Muse)!, request, ProviderApprovalDecision.AllowOnce);
-        Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired));
+        Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired);
         var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));
         Assert.Contains("\"method\":\"approval/decide\"", reply);
         Assert.Contains("\"sourceIndex\":7", reply);
@@ -325,8 +325,7 @@ public sealed class ProviderApprovalTests : IDisposable
     private async Task<ProviderLaunch> FakeProviderAsync(string script)
     {
         var executable = Path.Combine(_root.FullName, "fixture-cli");
-        await File.WriteAllTextAsync(executable, script + "\n");
-        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        await ExecutableFixture.WriteAsync(executable, script + "\n");
         return new(executable, [], new Dictionary<string, string>());
     }
 

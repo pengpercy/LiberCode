@@ -242,7 +242,7 @@ public sealed class M5OrchestratorMcpTests : IDisposable
         Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity && evt.Text == "test-native-session");
         Assert.Contains(events, evt => evt.Subagent is { Id: "agent-1", Status: ThreadStatus.Completed, Detail: "Metadata read" });
         Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
-        Assert.Contains("printf ready", Assert.Single(events.Where(evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired)).Approval!.Action);
+        Assert.Contains("printf ready", Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired).Approval!.Action);
         var arguments = await File.ReadAllLinesAsync(capturedArgs);
         Assert.Contains("mcp_servers.libercode.command=\"/path/to/bridge\"", arguments);
         Assert.Equal("app-server", arguments[^1]);

@@ -58,7 +58,7 @@ public sealed class SidebarSearchTests
 
         var literal = new ThreadSearchQuery("'status'");
         Assert.Equal("'status'", literal.LiteralQuery);
-        Assert.Equal(1, Assert.Single(literal.FindMessages(saved).Where(hit => hit.AttachmentIndex is not null)).AttachmentIndex);
+        Assert.Equal(1, Assert.Single(literal.FindMessages(saved), hit => hit.AttachmentIndex is not null).AttachmentIndex);
         Assert.Single(new ThreadSearchQuery("engineer's").FindMessages(saved));
     }
 

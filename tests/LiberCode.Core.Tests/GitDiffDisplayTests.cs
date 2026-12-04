@@ -34,11 +34,11 @@ public sealed class GitDiffDisplayTests : IDisposable
 
         var raw = await new GitWorkspaceService().GetUnifiedDiffAsync(_checkout.FullName);
         var rows = UnifiedDiffParser.Parse(raw);
-        var moved = Assert.Single(rows.Where(row => row.Kind == ParsedDiffLineKind.Rename));
+        var moved = Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.Rename);
         Assert.Equal(oldName, moved.PreviousPath);
         Assert.Equal(newName, moved.Content);
         Assert.Equal("", moved.Prefix);
-        var binary = Assert.Single(rows.Where(row => row.Kind == ParsedDiffLineKind.Binary));
+        var binary = Assert.Single(rows, row => row.Kind == ParsedDiffLineKind.Binary);
         Assert.Contains("image.dat", binary.Content);
         Assert.Equal("", binary.LineNumber);
         Assert.Contains(rows, row => row is { Kind: ParsedDiffLineKind.Source, Prefix: "-", LineNumber: "1", Content: "-- original source marker" });
@@ -150,7 +150,7 @@ public sealed class GitDiffDisplayTests : IDisposable
         await Git("add", "--", ".");
         var git = new GitWorkspaceService();
         var added = UnifiedDiffParser.Parse(await git.GetUnifiedDiffAsync(_checkout.FullName));
-        var empty = Assert.Single(added.Where(row => row.Kind == ParsedDiffLineKind.EmptyAddition));
+        var empty = Assert.Single(added, row => row.Kind == ParsedDiffLineKind.EmptyAddition);
         Assert.Equal("nested b/新 empty.txt", empty.Content);
         Assert.Equal(("", ""), (empty.LineNumber, empty.Prefix));
         Assert.Contains(added, row => row is { Kind: ParsedDiffLineKind.Source, Prefix: "+", Content: "actual text" });

@@ -109,7 +109,7 @@ public sealed class ProjectSettingsTests : IDisposable
         var alice = ProjectConfiguration.SshThreadWorkspaceKey("alice@station");
         var bob = ProjectConfiguration.SshThreadWorkspaceKey("bob@station");
         Assert.NotEqual(alice, bob);
-        Assert.NotEqual(alice, ProjectConfiguration.DeviceThreadWorkspaceKey);
+        Assert.NotEqual(ProjectConfiguration.DeviceThreadWorkspaceKey, alice);
         Assert.NotEqual(bob, ProjectConfiguration.SettingKey("bob@station"));
     }
 

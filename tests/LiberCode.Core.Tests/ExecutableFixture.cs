@@ -11,6 +11,8 @@ internal static class ExecutableFixture
 {
     public static async Task<string> WriteAsync(string path, string script)
     {
+        if (OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("POSIX shell fixtures require Unix file permissions.");
         await File.WriteAllTextAsync(path, script);
 
         // Force the write handle closed and flushed before anything execs the file.

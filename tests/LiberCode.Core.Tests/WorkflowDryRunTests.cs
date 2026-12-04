@@ -56,7 +56,7 @@ public sealed class WorkflowDryRunTests
             WorkflowPlanProblemCode.DuplicateDependency,
             WorkflowPlanProblemCode.SelfDependency
         ], result.Problems.Select(problem => problem.Code));
-        var missing = Assert.Single(result.Problems.Where(problem => problem.Code == WorkflowPlanProblemCode.MissingDependency));
+        var missing = Assert.Single(result.Problems, problem => problem.Code == WorkflowPlanProblemCode.MissingDependency);
         Assert.Equal("next", missing.StepId);
         Assert.Contains("absent", missing.Message);
     }

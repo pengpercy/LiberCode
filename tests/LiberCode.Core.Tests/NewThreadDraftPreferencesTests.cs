@@ -30,7 +30,9 @@ public sealed class NewThreadDraftPreferencesTests : IDisposable
         Assert.Equal("unsent", restored.Body);
         Assert.Equal(_model, restored.Preferences!.Selection);
         Assert.Equal("feature/local", restored.Preferences.BaseBranch);
-        Assert.Equal(["/src/same/child"], restored.Preferences.SelectedRepositories);
+        var repositories = restored.Preferences.SelectedRepositories;
+        Assert.NotNull(repositories);
+        Assert.Equal("/src/same/child", Assert.Single(repositories));
         Assert.False(restored.Preferences.MatchesProject("/src/same", "south.example"));
         Assert.True(restored.Preferences.MatchesProject("/src/same", "north.example"));
         Assert.Empty(reopened.ReadNewThreadDraft("south")!.Preferences!.SelectedRepositories!);
