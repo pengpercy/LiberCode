@@ -283,7 +283,7 @@ public sealed partial class ProviderSetup
                 if (Field(result, "configOptions").ValueKind != JsonValueKind.Array) return null;
                 session = result;
             }
-            return WithAcpModelOptions(model, session);
+            return ReadReportedAcpModelOptions(model, session);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or JsonException)
@@ -291,6 +291,9 @@ public sealed partial class ProviderSetup
             return null;
         }
     }
+
+    internal static ModelDescriptor? ReadReportedAcpModelOptions(ModelDescriptor model, JsonElement session) =>
+        Field(session, "configOptions").ValueKind == JsonValueKind.Array ? WithAcpModelOptions(model, session) : null;
 
     private static ModelDescriptor WithAcpModelOptions(ModelDescriptor model, JsonElement session)
     {
@@ -302,11 +305,14 @@ public sealed partial class ProviderSetup
         var tiers = AcpClientDriver.EnumerateConfigChoices(speed).Select(choice =>
             new ModelServiceTier(Text(choice, "value"), Text(choice, "name", "value"), Text(choice, "description")))
             .Where(choice => choice.Id.Length > 0).DistinctBy(choice => choice.Id).ToArray();
+        var currentEffort = Text(reasoning, "currentValue");
+        var currentTier = Text(speed, "currentValue");
         return model with
         {
             EffortLevels = levels.Select(level => level.Id).ToArray(), EffortOptions = levels,
-            DefaultEffort = Text(reasoning, "currentValue"), ServiceTiers = tiers,
-            DefaultServiceTier = Text(speed, "currentValue") is { Length: > 0 } current ? current : null
+            DefaultEffort = levels.Any(level => level.Id == currentEffort) ? currentEffort : "",
+            ServiceTiers = tiers,
+            DefaultServiceTier = tiers.Any(tier => tier.Id == currentTier) ? currentTier : null
         };
     }
 

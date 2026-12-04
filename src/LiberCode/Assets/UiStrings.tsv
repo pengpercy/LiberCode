@@ -480,6 +480,7 @@ agent-device 路径	agent-device path
 推理强度	Thinking level
 思考开关	Thinking
 无推理强度选项	No effort levels
+未能确认模型选项，将使用提供方默认设置。	Could not verify model options. Provider defaults will be used.
 正在读取模型选项…	Loading model options…
 低	Low
 中	Medium

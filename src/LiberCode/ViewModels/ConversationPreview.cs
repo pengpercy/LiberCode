@@ -248,11 +248,9 @@ public sealed partial class MainWindowViewModel
             thread = BoundSubmittedPermissions(thread, delegatedTask.RuntimeCeiling ?? RuntimeMode.ApprovalRequired,
                 delegatedTask.InteractionCeiling ?? _engine.GetThread(delegatedTask.ParentThreadId)?.InteractionMode);
         var prompt = submission.IsAgentWake ? "收到子智能体结果" : submission.Text;
-        var history = _engine.GetThread(id)?.Turns ?? thread.Turns;
-        var previousFresh = history.LastOrDefault(turn => turn.Execution is { Started: true, FreshContext: true });
-        var contextHistory = previousFresh is null ? history : history.SkipWhile(turn => turn.TurnId != previousFresh.TurnId).ToArray();
-        // Picker changes take effect on send. Measure the divider from the last run that started.
-        var previous = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
+        // Preparation failures can still describe the last known provider.
+        var previous = (_engine.GetThread(id)?.Turns ?? thread.Turns)
+            .LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
         var workStartedAt = DateTimeOffset.Now;
         var providerClock = new ProviderTurnClock();
         var turn = new ChatTurnRecord(Guid.NewGuid().ToString("N"), prompt, "", selection.Driver.ToString(),
@@ -310,6 +308,8 @@ public sealed partial class MainWindowViewModel
             var (input, command, arguments, trailingCommandText) = inbound is null
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
+            if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+            token.ThrowIfCancellationRequested();
             if (currentRoute.Route.Registration is not null)
                 RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (submission.ReplyTo is { } reply)
@@ -327,9 +327,17 @@ public sealed partial class MainWindowViewModel
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
             var fresh = inbound?.FreshContext == true;
+            // Queue entries store input and the picker choice, not authority
+            // to resume a native ID. Preparation can await disk/device work;
+            // take a current committed transcript at request admission.
+            var committed = _engine.GetThread(id) ?? throw new InvalidOperationException("会话已不可用，未发送消息。");
+            var history = committed.Turns;
+            previous = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
+            var previousFresh = history.LastOrDefault(item => item.Execution is { Started: true, FreshContext: true });
+            var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
             var checkpoint = canResume && !fresh
                 ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
-                    ImportedCheckpoint(thread, contextHistory, provider, launch, directory, scope)
+                    ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope)
                 : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
             if (inbound is not null)

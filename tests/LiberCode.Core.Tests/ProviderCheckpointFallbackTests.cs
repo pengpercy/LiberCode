@@ -90,6 +90,74 @@ public sealed class ProviderCheckpointFallbackTests
         finally { folder.Delete(recursive: true); }
     }
 
+    [Theory]
+    [InlineData("scope", ThreadStatus.Failed, null)]
+    [InlineData("shared-instance-scope", ThreadStatus.Interrupted, "old-native")]
+    [InlineData("shared-instance-scope", ThreadStatus.Completed, "--invalid")]
+    public void ReopenedQueuedSendCannotRouteSupersededNativeCheckpoint(
+        string invalidatingScope, ThreadStatus invalidatingStatus, string? invalidatingSession)
+    {
+        var folder = Directory.CreateTempSubdirectory("libercode-stale-native-queue-");
+        try
+        {
+            var database = Path.Combine(folder.FullName, "recovery.db");
+            const string scope = "scope";
+            const string continuation = "confirmed-local-group";
+            const string oldSession = "old-native";
+            const string queuedPrompt = "ordinary persisted queue input";
+            var queueId = Guid.NewGuid();
+            string id;
+            ProviderSessionCheckpoint captured;
+            using (var before = new SqliteOrchestrationEngine(database))
+            {
+                id = before.CreateThread("fixture", "Fixture", "Queued admission", Model, RuntimeMode.ApprovalRequired).ThreadId;
+                before.AppendTurn(id, "earlier visible request", "earlier visible reply", Model,
+                    execution: new(Model, null, null, scope, oldSession, ContinuationScope: continuation));
+                var oldHistory = before.GetThread(id)!.Turns;
+                captured = Assert.IsType<ProviderSessionCheckpoint>(ProviderHandoffPlanner.FindCheckpoint(oldHistory, scope, continuation));
+                Assert.Equal(oldSession, ProviderHandoffPlanner.Plan(oldHistory, scope, captured).NativeSessionId);
+                Assert.True(before.TryQueueComposerPrompt(new(queueId, id, queuedPrompt, Model,
+                    RuntimeMode.ApprovalRequired, InteractionMode.Plan, 1), promote: false));
+            }
+
+            // A more recent same-scope or explicitly shared-group attempt is
+            // persisted while that input is waiting for admission.
+            using (var writer = new SqliteOrchestrationEngine(database))
+                writer.AppendTurn(id, "newer visible attempt", "newer visible context", Model,
+                    execution: new(Model, null, null, invalidatingScope, invalidatingSession,
+                        Status: invalidatingStatus, ContinuationScope: continuation));
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            var queued = Assert.Single(reopened.ReadComposerQueue());
+            Assert.Equal(queueId, queued.Id);
+            Assert.True(reopened.TryClaimComposerPrompt(id, queued.Id));
+            var history = reopened.GetThread(id)!.Turns;
+            Assert.Null(ProviderHandoffPlanner.FindCheckpoint(history, scope, continuation));
+
+            foreach (var checkpoint in new[] { captured, ProviderHandoffPlanner.FindCheckpoint(history, scope, continuation) })
+            {
+                var handoff = ProviderHandoffPlanner.Plan(history, scope, checkpoint);
+                var request = new ProviderTurnRequest(folder.FullName, handoff.Context + queued.Text,
+                    queued.Selection, queued.RuntimeCeiling!.Value, queued.InteractionCeiling!.Value,
+                    ResumeSessionId: handoff.NativeSessionId);
+
+                // Inspect the pure request only: no adapter or external runner.
+                Assert.Null(request.ResumeSessionId);
+                Assert.Equal("full_thread_summary", handoff.Strategy);
+                Assert.Contains("earlier visible reply", request.Prompt);
+                Assert.Contains("newer visible context", request.Prompt);
+                Assert.Contains(queuedPrompt, request.Prompt);
+                Assert.DoesNotContain(oldSession, request.Prompt);
+                Assert.Equal(RuntimeMode.ApprovalRequired, request.RuntimeMode);
+                Assert.Equal(InteractionMode.Plan, request.InteractionMode);
+            }
+
+            Assert.Equal(2, reopened.GetThread(id)!.Turns.Count);
+            Assert.True(Assert.Single(reopened.ReadComposerQueue()).Claimed); // planning did not send or settle it
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [Fact]
     public void SupportedIdentityStillResumesWithOnlyUncoveredVisibleTurns()
     {

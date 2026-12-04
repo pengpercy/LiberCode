@@ -5,6 +5,7 @@ namespace LiberCode.Core.Automation;
 public enum WorkflowStepKind { Step, Wait, Agent, Ask, Sleep, Queue }
 
 public sealed record WorkflowStepDefinition(string Id, WorkflowStepKind Kind, IReadOnlyList<string>? DependsOn = null);
+public sealed record WorkflowCandidateStep(WorkflowStepDefinition Definition, int Rank);
 public sealed record WorkflowPreviewStep(string Id, WorkflowStepKind Kind, IReadOnlyList<string> DependsOn);
 
 public enum WorkflowPlanProblemCode
@@ -31,6 +32,23 @@ public static class WorkflowDryRun
     public const int MaximumIdLength = 64;
 
     private sealed record Node(int Position, WorkflowPreviewStep Step);
+
+    /// <summary>
+    /// Plans candidates discovered in an arbitrary collection order. Among
+    /// simultaneously ready steps, lower rank wins, then ordinal step ID.
+    /// Explicitly ordered workflow definitions should use <see cref="Validate"/>.
+    /// </summary>
+    public static WorkflowDryRunResult ValidateCandidates(IReadOnlyList<WorkflowCandidateStep> candidates)
+    {
+        if (candidates.Count > MaximumSteps)
+            return Error(WorkflowPlanProblemCode.StepLimit, $"A workflow can declare at most {MaximumSteps} steps.");
+
+        var ordered = candidates.OrderBy(candidate => candidate?.Rank ?? int.MinValue)
+            .ThenBy(candidate => candidate?.Definition?.Id is { } id && IsValidId(id) ? id : null, StringComparer.Ordinal)
+            .Select(candidate => (candidate?.Definition)!)
+            .ToArray();
+        return Validate(ordered);
+    }
 
     public static WorkflowDryRunResult Validate(IReadOnlyList<WorkflowStepDefinition> steps)
     {

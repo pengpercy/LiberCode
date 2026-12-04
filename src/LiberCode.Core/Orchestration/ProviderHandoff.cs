@@ -6,9 +6,9 @@ namespace LiberCode.Core.Orchestration;
 
 public sealed record ProviderSessionCheckpoint(string Scope, string SessionId, string LastTurnId, bool ImportedAnchor = false)
 {
-    // Only lookup of the caller's configured continuation group can authorize
-    // a checkpoint anchored to an execution in another instance's scope.
-    internal (string TargetScope, string Group)? SharedContinuation { get; init; }
+    // Only a lookup using the caller's configured group can authorize a
+    // foreign anchor or make a matching foreign attempt supersede this result.
+    internal (string TargetScope, string Group)? ContinuationLookup { get; init; }
 
     // This is the same contract as transport resume. In particular, an
     // option-like identifier must not be passed as a CLI resume argument.
@@ -44,7 +44,7 @@ public static class ProviderHandoffPlanner
                 return null;
             return new(scope, sessionId, turn.TurnId)
             {
-                SharedContinuation = exact ? null : (scope, continuationScope!)
+                ContinuationLookup = string.IsNullOrWhiteSpace(continuationScope) ? null : (scope, continuationScope)
             };
         }
         return null;
@@ -70,7 +70,7 @@ public static class ProviderHandoffPlanner
                 }
                 anchor = i;
             }
-            if (anchor >= 0 && IsNativeAnchor(history[anchor], stored))
+            if (anchor >= 0 && IsNativeAnchor(history[anchor], stored) && !HasNewerMatchingAttempt(history, anchor, stored))
             {
                 session = stored.SessionId;
                 contextStart = anchor + 1;
@@ -109,6 +109,22 @@ public static class ProviderHandoffPlanner
         return new(session, framing + (omitted ? OmittedEarlier : "") + string.Join("\n\n", entries), strategy);
     }
 
+    private static bool HasNewerMatchingAttempt(IReadOnlyList<ChatTurnRecord> history, int anchor,
+        ProviderSessionCheckpoint checkpoint)
+    {
+        // A cached checkpoint is not a guarantee: the live admission history
+        // can show a newer failed, invalid, or different session attempt.
+        for (var index = anchor + 1; index < history.Count; index++)
+            if (history[index].Execution is { Started: true } execution &&
+                (execution.SessionScope == checkpoint.Scope || IsContinuationMatch(execution, checkpoint)))
+                return true;
+        return false;
+    }
+
+    private static bool IsContinuationMatch(TurnExecutionInfo execution, ProviderSessionCheckpoint checkpoint) =>
+        checkpoint.ContinuationLookup is { } lookup && lookup.TargetScope == checkpoint.Scope &&
+        lookup.Group == execution.ContinuationScope;
+
     private static bool IsNativeAnchor(ChatTurnRecord turn, ProviderSessionCheckpoint checkpoint) =>
         checkpoint.ImportedAnchor
             // The importer has already matched the external account/host/cwd.
@@ -116,9 +132,7 @@ public static class ProviderHandoffPlanner
             ? turn.Execution is null or { Started: false, Status: ThreadStatus.Completed, SessionScope: null, SessionId: null }
             : turn.Execution is { Started: true, Status: ThreadStatus.Completed } execution &&
               execution.SessionId == checkpoint.SessionId && !string.IsNullOrWhiteSpace(execution.SessionScope) &&
-              (execution.SessionScope == checkpoint.Scope ||
-               checkpoint.SharedContinuation is { } shared && shared.TargetScope == checkpoint.Scope &&
-               shared.Group == execution.ContinuationScope);
+              (execution.SessionScope == checkpoint.Scope || IsContinuationMatch(execution, checkpoint));
 
     private static string AttachmentLabels(IReadOnlyList<MessageAttachment> attachments)
     {
