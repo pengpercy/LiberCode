@@ -1,9 +1,10 @@
 namespace LiberCode.Core.Git;
 
-public enum ParsedDiffLineKind { Source, Rename, Binary }
+public enum ParsedDiffLineKind { Source, Rename, Binary, EmptyAddition, EmptyRemoval, ModeChange }
 
 public sealed record ParsedDiffLine(string LineNumber, string Prefix, string Content,
-    ParsedDiffLineKind Kind = ParsedDiffLineKind.Source, string? PreviousPath = null);
+    ParsedDiffLineKind Kind = ParsedDiffLineKind.Source, string? PreviousPath = null,
+    string? PreviousMode = null, string? CurrentMode = null);
 
 public static class UnifiedDiffParser
 {
@@ -18,6 +19,10 @@ public static class UnifiedDiffParser
         var inHunk = false;
         string? renameFrom = null;
         string? filePaths = null;
+        var fileStart = 0;
+        ParsedDiffLineKind? emptyFileChange = null;
+        string? previousMode = null;
+        string? currentMode = null;
 
         foreach (var raw in unifiedDiff.Split('\n'))
         {
@@ -27,9 +32,13 @@ public static class UnifiedDiffParser
             var line = raw.TrimEnd('\r');
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
+                AppendMetadataOnlyChange();
                 inHunk = false;
                 renameFrom = null;
+                emptyFileChange = null;
+                previousMode = currentMode = null;
                 filePaths = line["diff --git ".Length..];
+                fileStart = result.Count;
                 continue;
             }
 
@@ -42,7 +51,15 @@ public static class UnifiedDiffParser
 
             if (!inHunk)
             {
-                if (line.StartsWith("rename from ", StringComparison.Ordinal))
+                if (ReadMode(line, "new file mode ") is not null)
+                    emptyFileChange = ParsedDiffLineKind.EmptyAddition;
+                else if (ReadMode(line, "deleted file mode ") is not null)
+                    emptyFileChange = ParsedDiffLineKind.EmptyRemoval;
+                else if (ReadMode(line, "old mode ") is { } oldMode)
+                    previousMode = oldMode;
+                else if (ReadMode(line, "new mode ") is { } newMode)
+                    currentMode = newMode;
+                else if (line.StartsWith("rename from ", StringComparison.Ordinal))
                     renameFrom = line["rename from ".Length..];
                 else if (renameFrom is not null && line.StartsWith("rename to ", StringComparison.Ordinal))
                 {
@@ -81,7 +98,40 @@ public static class UnifiedDiffParser
             }
         }
 
+        AppendMetadataOnlyChange();
         return result;
+
+        void AppendMetadataOnlyChange()
+        {
+            if (filePaths is null || inHunk || result.Count != fileStart || result.Count >= maxLines) return;
+            if (emptyFileChange is { } kind)
+                result.Add(new("", "", SingleFilePath(filePaths), kind));
+            else if (previousMode is not null && currentMode is not null && previousMode != currentMode)
+                result.Add(new("", "", SingleFilePath(filePaths), ParsedDiffLineKind.ModeChange,
+                    PreviousMode: previousMode, CurrentMode: currentMode));
+        }
+    }
+
+    private static string? ReadMode(string line, string prefix) =>
+        line.Length == prefix.Length + 6 && line.StartsWith(prefix, StringComparison.Ordinal) &&
+        line[prefix.Length..].All(ch => ch is >= '0' and <= '7') ? line[prefix.Length..] : null;
+
+    private static string SingleFilePath(string pair)
+    {
+        // These are non-rename records: Git repeats the same path with only
+        // the a/ and b/ side differing. Splitting in the middle preserves real
+        // spaces (including " b/") and Git's escapes for control characters.
+        int middle = pair.Length / 2;
+        if (pair.Length % 2 == 0 || pair[middle] != ' ') return pair;
+        var left = pair[..middle];
+        var right = pair[(middle + 1)..];
+        if (left.StartsWith("a/", StringComparison.Ordinal) && right.StartsWith("b/", StringComparison.Ordinal) &&
+            left.AsSpan(2).SequenceEqual(right.AsSpan(2)))
+            return right[2..];
+        if (left.StartsWith("\"a/", StringComparison.Ordinal) && right.StartsWith("\"b/", StringComparison.Ordinal) &&
+            left.AsSpan(3).SequenceEqual(right.AsSpan(3)))
+            return "\"" + right[3..];
+        return pair;
     }
 
     private static void ParseHunkHeader(string header, out int oldStart, out int newStart)

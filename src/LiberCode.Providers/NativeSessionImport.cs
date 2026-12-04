@@ -78,8 +78,35 @@ public sealed partial class ProviderSetup
             }
         }
 
-        return candidates.GroupBy(item => item.Id, StringComparer.Ordinal)
-            .Select(group => group.MaxBy(item => item.UpdatedAt)!).OrderByDescending(item => item.UpdatedAt).ToArray();
+        var distinct = new List<NativeSessionCandidate>();
+        foreach (var group in candidates.GroupBy(item => item.Id, StringComparer.Ordinal))
+        {
+            var copies = group.OrderByDescending(item => item.UpdatedAt)
+                .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
+            if (copies.Length == 1)
+            {
+                // Leave ordinary discovery as a bounded preview, even if a large
+                // metadata record pushes its first prompt beyond the preview limit.
+                distinct.Add(copies[0]);
+                continue;
+            }
+
+            // Resolve only collisions with the same checks used at import. A newer
+            // incomplete/corrupt copy must not hide another readable conversation.
+            foreach (var copy in copies)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    await ReadNativeSessionAsync(copy, timeout.Token);
+                    distinct.Add(copy);
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        return distinct.OrderByDescending(item => item.UpdatedAt).ToArray();
     }
 
     public async Task<NativeSessionHistory> ReadNativeSessionAsync(NativeSessionCandidate candidate, CancellationToken token)

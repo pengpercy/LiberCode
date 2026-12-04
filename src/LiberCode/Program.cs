@@ -37,6 +37,7 @@ sealed class Program
                 return;
             }
 
+            AppDiagnostics.RecordPreviousDesktopRun();
             var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
             AppDiagnostics.Phase("avalonia-runtime");
             var exitCode = BuildAvaloniaApp(preview).StartWithClassicDesktopLifetime(args);

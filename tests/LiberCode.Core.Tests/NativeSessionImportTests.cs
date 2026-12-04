@@ -110,6 +110,47 @@ public sealed class NativeSessionImportTests
             string.Join('\n', metadata, Event("Question", "2026-08-24T10:00:00Z")), Written));
     }
 
+    [Fact]
+    public async Task CodexDuplicateIdPrefersNewestReadableTranscriptNotJustNewestMetadata()
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-duplicates-");
+        try
+        {
+            var logs = home.CreateSubdirectory("sessions");
+            var provider = new ProviderInstanceInfo("codex-fixture", ProviderDriverKind.Codex, "Codex", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            var header = JsonSerializer.Serialize(new
+            {
+                type = "session_meta",
+                payload = new { id = "duplicate-session", cwd = home.FullName }
+            });
+            var older = Path.Combine(logs.FullName, "older-readable.jsonl");
+            var newer = Path.Combine(logs.FullName, "newer-copy.jsonl");
+            await File.WriteAllLinesAsync(older, [header, Event("The older prompt", "2026-08-24T10:00:00Z")]);
+            await File.WriteAllLinesAsync(newer, [header, "{corrupt"]);
+            File.SetLastWriteTimeUtc(older, Written.UtcDateTime);
+            File.SetLastWriteTimeUtc(newer, Written.AddMinutes(1).UtcDateTime);
+
+            var setup = new ProviderSetup(home.FullName);
+            var candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal("older-readable.jsonl", candidate.File);
+            Assert.Equal("The older prompt", Assert.Single((await setup.ReadNativeSessionAsync(candidate, CancellationToken.None)).Messages).Content);
+
+            // A large, valid early record pushes the conversation outside the scan
+            // preview. Full validation of duplicate copies must still prefer it.
+            var longRecord = JsonSerializer.Serialize(new { type = "other", data = new string('x', 70_000) });
+            await File.WriteAllLinesAsync(newer, [header, longRecord, Event("The current prompt", "2026-08-24T10:05:00Z")]);
+            File.SetLastWriteTimeUtc(newer, Written.AddMinutes(2).UtcDateTime);
+            candidate = Assert.Single(await setup.ScanNativeSessionsAsync(provider, CancellationToken.None));
+            Assert.Equal("newer-copy.jsonl", candidate.File);
+            Assert.Equal("The current prompt", Assert.Single((await setup.ReadNativeSessionAsync(candidate, CancellationToken.None)).Messages).Content);
+        }
+        finally
+        {
+            home.Delete(recursive: true);
+        }
+    }
+
     private static NativeSessionHistory Parse(params string[] contents)
     {
         var localFolder = Path.GetTempPath();

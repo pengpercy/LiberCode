@@ -5,7 +5,7 @@ using System.Text;
 namespace LiberCode.Core.Diagnostics;
 
 /// <summary>Local structured breadcrumbs. Callers supply fixed event codes, never message or path text.</summary>
-public sealed class LocalDiagnosticLog
+public sealed partial class LocalDiagnosticLog
 {
     private readonly object _gate = new();
     private readonly string _directory;
@@ -16,7 +16,7 @@ public sealed class LocalDiagnosticLog
     public LocalDiagnosticLog(string directory, int maxBytes = 512 * 1024)
     {
         _directory = directory;
-        _name = $"libercode-{DateTime.UtcNow:yyyyMMddTHHmmssfffffff}-{Environment.ProcessId}-{Guid.NewGuid():N}";
+        _name = FormattableString.Invariant($"libercode-{DateTime.UtcNow:yyyyMMddTHHmmssfffffff}-{Environment.ProcessId}-{Guid.NewGuid():N}");
         _maxBytes = Math.Max(4096, maxBytes);
     }
 
@@ -94,6 +94,7 @@ public sealed class LocalDiagnosticLog
     private void Prune()
     {
         foreach (var file in Directory.EnumerateFiles(_directory, "libercode-*.log")
+            .Where(file => TryGetRunName(file) is not null && IsOwnLogFile(file))
             .OrderByDescending(file => file, StringComparer.Ordinal).Skip(14))
             File.Delete(file);
     }

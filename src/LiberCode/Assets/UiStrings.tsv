@@ -1074,3 +1074,6 @@ Git 检出	Git checkout
 公开模型清单刷新失败，继续使用上次有效的清单。上次成功：{0:g}。	The public model manifest refresh failed. Using the last valid manifest from {0:g}.
 公开模型清单缓存已过刷新期限。上次成功：{0:g}。	The public model manifest cache is stale. Last successful refresh: {0:g}.
 公开模型清单上次刷新成功：{0:g}。	The public model manifest was last refreshed successfully at {0:g}.
+新增空文件	Empty file added
+删除空文件	Empty file deleted
+文件模式已更改	File mode changed

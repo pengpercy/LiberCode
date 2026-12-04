@@ -22,6 +22,19 @@ internal static class AppDiagnostics
         TaskScheduler.UnobservedTaskException += (_, args) => Event("task.unobserved", args.Exception);
     }
 
+    public static void RecordPreviousDesktopRun()
+    {
+        var code = _log?.ReadPreviousDesktopRun() switch
+        {
+            PreviousDesktopRun.NormalExit => "startup.previous-run.normal-exit",
+            PreviousDesktopRun.ClosureNotRecorded => "startup.previous-run.closure-not-recorded",
+            PreviousDesktopRun.FailureRecorded => "startup.previous-run.failure-recorded",
+            PreviousDesktopRun.Unclassified => "startup.previous-run.unclassified",
+            _ => null
+        };
+        if (code is not null) Event(code);
+    }
+
     public static void AttachDispatcher()
     {
         if (_log is not null)

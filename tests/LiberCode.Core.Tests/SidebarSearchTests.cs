@@ -7,6 +7,61 @@ namespace LiberCode.Core.Tests;
 
 public sealed class SidebarSearchTests
 {
+    [Theory]
+    [InlineData("\uFEFF“release notes\u0022\u00A0")]
+    [InlineData("\u2003\u0022release notes”\uFEFF")]
+    [InlineData("”release notes“")]
+    public void MixedDoubleQuoteWrappersStillRequireAnExactPhrase(string query)
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var model = new ModelSelection("test", ProviderDriverKind.Codex, "test", "");
+        var together = engine.CreateThread("p", "Project", "Release notes", model);
+        var apart = engine.CreateThread("p", "Project", "Release updated notes", model);
+        engine.AppendTurn(together.ThreadId, "Read the release\uFEFF\u00A0notes.", "", model);
+        engine.AppendTurn(apart.ThreadId, "Release the updated notes.", "", model);
+
+        var search = new ThreadSearchQuery(query);
+        Assert.Single(search.FindMessages(engine.GetThread(together.ThreadId)!));
+        Assert.Empty(search.FindMessages(engine.GetThread(apart.ThreadId)!));
+        var entries = new[] { new ThreadSearchEntry(together, together.Title, "Project", null, null),
+            new ThreadSearchEntry(apart, apart.Title, "Project", null, null) };
+        Assert.Equal(together.ThreadId, Assert.Single(search.RankMetadata(entries)).Entry.Thread.ThreadId);
+    }
+
+    [Theory]
+    [InlineData("'release notes'")]
+    [InlineData("`release notes`")]
+    [InlineData("‘release notes’")]
+    [InlineData("\uFEFF'`release notes`'\u2003")]
+    public void OtherOuterQuotesAreIgnoredForTextWithoutBecomingExact(string query)
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var model = new ModelSelection("test", ProviderDriverKind.Codex, "test", "");
+        var thread = engine.CreateThread("p", "Project", "Thread", model);
+        engine.AppendTurn(thread.ThreadId, "Release the updated notes.", "", model);
+
+        Assert.Single(new ThreadSearchQuery(query).FindMessages(engine.GetThread(thread.ThreadId)!));
+    }
+
+    [Fact]
+    public void LiteralFilenameQuotesStayIntactAndInteriorApostrophesFoldForText()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var model = new ModelSelection("test", ProviderDriverKind.Codex, "test", "");
+        var thread = engine.CreateThread("p", "Project", "Thread", model);
+        engine.AppendTurn(thread.ThreadId, "Read the engineer‘s status.", "", model, attachments:
+        [
+            new("unquoted status.txt", "text/plain", "/test/hidden-1"),
+            new("'status'.txt", "text/plain", "/test/hidden-2")
+        ]);
+        var saved = engine.GetThread(thread.ThreadId)!;
+
+        var literal = new ThreadSearchQuery("'status'");
+        Assert.Equal("'status'", literal.LiteralQuery);
+        Assert.Equal(1, Assert.Single(literal.FindMessages(saved).Where(hit => hit.AttachmentIndex is not null)).AttachmentIndex);
+        Assert.Single(new ThreadSearchQuery("engineer's").FindMessages(saved));
+    }
+
     [Fact]
     public void SidebarSearchFindsPersistedAttachmentNamesWithoutReadingFilesOrDrafts()
     {
