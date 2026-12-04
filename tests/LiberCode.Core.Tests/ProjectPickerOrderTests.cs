@@ -29,6 +29,33 @@ public sealed class ProjectPickerOrderTests
         finally { folder.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void EmptyOverrideStaysResetAcrossReopenAndDoesNotModifyProjectSettings()
+    {
+        var folder = Directory.CreateTempSubdirectory("libercode-project-order-reset-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "workspace.db");
+            const string archived = "archived";
+            const string pinned = "pinned";
+            using (var store = new SqliteOrchestrationEngine(path))
+            {
+                store.WriteSetting(ProjectConfiguration.SettingKey(archived), new ProjectConfiguration { Archived = true }.Serialize());
+                store.WriteSetting(ProjectConfiguration.SettingKey(pinned), new ProjectConfiguration { Pinned = true }.Serialize());
+                store.WriteSetting(ProjectPickerOrder.SettingKey, ProjectPickerOrder.Write(["b", pinned, "absent", archived, "a"]));
+                store.WriteSetting(ProjectPickerOrder.SettingKey, ProjectPickerOrder.Write([]));
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var saved = ProjectPickerOrder.Read(reopened.ReadSetting(ProjectPickerOrder.SettingKey));
+            Assert.Empty(saved);
+            Assert.Equal([pinned, "a", "b"], ProjectPickerOrder.Complete(saved, [pinned, "a", "b"]));
+            Assert.True(ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey(archived))).Archived);
+            Assert.True(ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey(pinned))).Pinned);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("not-a-list")]

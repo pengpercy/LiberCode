@@ -243,32 +243,45 @@ public sealed partial class MainWindowViewModel
 
     public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive)
     {
-        foreach (var thread in threads.ToArray())
+        // The confirmation can outlive a renamed row or an arriving turn.
+        // Resolve the latest record by ID, never remove a stale record instance.
+        var changed = false;
+        foreach (var id in threads.Select(thread => thread.ThreadId).Distinct(StringComparer.Ordinal).ToArray())
         {
-            _batchSelection.Remove(thread.ThreadId);
-            CancelThreadDeliveries(thread.ThreadId);
+            if (Threads.FirstOrDefault(thread => thread.ThreadId == id) is not { } current ||
+                (archive && _archivedThreads.Contains(id)))
+                continue;
+
+            _batchSelection.Remove(id);
+            CancelThreadDeliveries(id);
             if (archive)
             {
-                _archivedThreads.Add(thread.ThreadId);
-                PersistThreadUiState(thread);
+                _archivedThreads.Add(id);
+                PersistThreadUiState(current);
             }
             else
             {
-                PersistentEngine?.DeleteThread(thread.ThreadId);
-                _threadUiStates.Remove(thread.ThreadId);
-                if (_snoozes.Remove(thread.ThreadId)) ScheduleThreadSnoozeExpiry();
-                Threads.Remove(thread);
+                PersistentEngine?.DeleteThread(id);
+                _threadUiStates.Remove(id);
+                _archivedThreads.Remove(id);
+                if (_snoozes.Remove(id)) ScheduleThreadSnoozeExpiry();
+                Threads.Remove(current);
             }
-            if (ActiveThread?.ThreadId == thread.ThreadId)
+            if (ActiveThread?.ThreadId == id)
                 ActiveThread = null;
+            if (SideThread?.ThreadId == id)
+                SideThread = null;
             if (!archive)
             {
-                _drafts.Remove(thread.ThreadId);
-                _pendingPickerSelections.Remove(thread.ThreadId);
-                _draftAttachments.Remove(thread.ThreadId);
-                _queues.Remove(thread.ThreadId);
+                _drafts.Remove(id);
+                _pendingPickerSelections.Remove(id);
+                _draftAttachments.Remove(id);
+                _replyDrafts.Remove(id);
+                _queues.Remove(id);
             }
+            changed = true;
         }
+        if (!changed) return;
         if (!IsProjectDraftOpen)
             ActiveThread ??= Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
         UpdateThreadRows();

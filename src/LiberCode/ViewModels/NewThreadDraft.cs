@@ -68,7 +68,7 @@ public sealed partial class MainWindowViewModel
         var keepPrior = useSavedModel && prior?.Selection is not null && (provider is null || !prior.MatchesProvider(provider));
         var branch = NewThreadBranch ?? NewThreadWorktreeOptions?.BaseBranch;
         _shownNewThreadPreferences = new(project.Location, project.Configuration.RemoteHost,
-            keepPrior ? prior!.Selection : selection is null ? null : new(selection.InstanceId, selection.Driver, selection.ModelId, selection.Effort),
+            keepPrior ? prior!.Selection : selection,
             keepPrior ? prior!.ProviderHost : provider?.Configuration?.RemoteHost,
             NewThreadWorktreeOptions?.WorkspaceOverride, string.IsNullOrWhiteSpace(branch) ? null : branch.Trim(),
             NewThreadBranch is not null, NewThreadWorktreeOptions?.RepositoryOverride);
@@ -95,23 +95,32 @@ public sealed partial class MainWindowViewModel
     {
         if (useSavedModel && CurrentNewThreadPreferences(project) is { } draft && draft.MatchesProvider(provider) &&
             draft.Selection is { } saved && provider.Models.FirstOrDefault(model => model.Id == saved.ModelId) is { } savedModel)
-            return saved with { Effort = savedModel.EffortLevels.Contains(saved.Effort) ? saved.Effort : savedModel.DefaultEffort };
+            return NewThreadDraftPreferences.ValidateSelectionOptions(saved, NewThreadCatalogOptions(project, provider, savedModel));
 
         var preferred = project.Configuration.DefaultModel;
-        var current = CurrentSelection();
+        var current = string.Equals(SelectedProvider?.Configuration?.RemoteHost ?? "",
+            provider.Configuration?.RemoteHost ?? "", StringComparison.Ordinal) ? CurrentSelection() : null;
         var model = provider.Models.FirstOrDefault(item => provider.InstanceId == preferred?.InstanceId && provider.Driver == preferred.Driver &&
                 item.Id == preferred.ModelId)
             ?? provider.Models.FirstOrDefault(item => provider.InstanceId == current?.InstanceId && provider.Driver == current.Driver &&
                 item.Id == current.ModelId)
             ?? provider.Models.FirstOrDefault();
         if (model is null) return null;
-        var effort = provider.InstanceId == preferred?.InstanceId && provider.Driver == preferred.Driver && model.Id == preferred.ModelId &&
-            model.EffortLevels.Contains(preferred.Effort) ? preferred.Effort :
-            provider.InstanceId == current?.InstanceId && provider.Driver == current.Driver && model.Id == current.ModelId &&
-            model.EffortLevels.Contains(current.Effort) ? current.Effort : model.DefaultEffort;
-        return provider.InstanceId == current?.InstanceId && provider.Driver == current.Driver && current.ModelId == model.Id
-            ? current with { Effort = effort } : new(provider.InstanceId, provider.Driver, model.Id, effort);
+        var descriptor = NewThreadCatalogOptions(project, provider, model);
+        bool Matches(ModelSelection? selection) => selection is not null &&
+            provider.InstanceId == selection.InstanceId && provider.Driver == selection.Driver && model.Id == selection.ModelId;
+        bool AdvertisesEffort(string effort) => descriptor.EffortLevels.Contains(effort, StringComparer.OrdinalIgnoreCase);
+        var effort = Matches(preferred) && AdvertisesEffort(preferred!.Effort) ? preferred!.Effort :
+            Matches(current) && AdvertisesEffort(current!.Effort) ? current!.Effort : descriptor.DefaultEffort;
+        ModelSelection candidate = Matches(current) ? current! with { Effort = effort } :
+            new(provider.InstanceId, provider.Driver, model.Id, effort);
+        return NewThreadDraftPreferences.ValidateSelectionOptions(candidate, descriptor);
     }
+
+    private ModelDescriptor NewThreadCatalogOptions(ProjectOption project, ProviderInstanceInfo provider, ModelDescriptor model) =>
+        // Refine the current catalog only with options probed for this exact
+        // provider, model and directory. Opening Cmd+N never probes a provider.
+        _pickerModelOptions.GetValueOrDefault((provider, model.Id, project.Location)) ?? model;
 
     private void FlushNewThreadDraft()
     {

@@ -279,8 +279,13 @@ public partial class ProviderModelPicker : UserControl
                 workspace.SelectProviderCommand.Execute(providers[next]);
                 FocusSearch();
             }
-            else if (ModelPickerShortcuts.JumpIndex(action) is { } jump && jump < workspace.PickerModels.Count)
-                workspace.PickModel(workspace.PickerModels[jump], additive: false);
+            else if (ModelPickerShortcuts.JumpIndex(action) is { } jump)
+            {
+                // A configured jump belongs to the open picker even if a search
+                // leaves that slot empty. Do not pass it back to other controls.
+                if (jump < workspace.PickerModels.Count)
+                    workspace.PickModel(workspace.PickerModels[jump], additive: false);
+            }
             else return;
             args.Handled = true;
             return;

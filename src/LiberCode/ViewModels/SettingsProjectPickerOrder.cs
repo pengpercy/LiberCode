@@ -46,11 +46,23 @@ public sealed partial class SettingsViewModel
         for (var index = OrderedProjectOptions.Count - 1; index >= 0; index--)
             if (!ordered.Contains(OrderedProjectOptions[index]))
                 OrderedProjectOptions.RemoveAt(index);
-        for (var index = 0; index < ordered.Length; index++)
+        for (var index = 0; index < ordered.Length;)
         {
-            var current = OrderedProjectOptions.IndexOf(ordered[index]);
-            if (current < 0) OrderedProjectOptions.Insert(index, ordered[index]);
-            else if (current != index) OrderedProjectOptions.Move(current, index);
+            var target = ordered[index];
+            var current = OrderedProjectOptions.IndexOf(target);
+            if (current < 0) OrderedProjectOptions.Insert(index, target);
+            else if (current != index)
+            {
+                if (target == selected)
+                {
+                    // Move the surrounding rows instead. Moving the selected
+                    // object itself can close the settings editor in Avalonia.
+                    OrderedProjectOptions.Move(index, current);
+                    continue;
+                }
+                OrderedProjectOptions.Move(current, index);
+            }
+            index++;
         }
         RestoreProjectPickerSelection(selected);
         RefreshProjectOrderCommands();
@@ -81,18 +93,21 @@ public sealed partial class SettingsViewModel
     [RelayCommand(CanExecute = nameof(CanMoveProjectLater))]
     private void MoveProjectLater() => MoveProjectInSettings(1);
 
+    private bool CanResetProjectPickerOrder() => _savedProjectPickerOrder.Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanResetProjectPickerOrder))]
+    private void ResetProjectPickerOrder()
+    {
+        if (!CanResetProjectPickerOrder() || !TrySaveProjectPickerOrder([])) return;
+        RefreshOrderedProjectOptions();
+        ProjectPickerOrderChanged?.Invoke();
+    }
+
     private void MoveProjectInSettings(int direction)
     {
         if (SelectedProject is not { } selected || ProjectOrderNeighbor(direction) is not { } neighbor) return;
         var reordered = ProjectPickerOrder.Swap(CompleteProjectPickerOrder(), selected.Id, neighbor.Id);
-        ProjectSettingsFeedback = "";
-        try { _writeProjectPickerOrder?.Invoke(ProjectPickerOrder.Write(reordered)); }
-        catch (DbException)
-        {
-            ProjectSettingsFeedback = UiText.T("无法保存项目顺序。");
-            return;
-        }
-        _savedProjectPickerOrder = reordered;
+        if (!TrySaveProjectPickerOrder(reordered)) return;
         // Avalonia can clear the selection when its selected object moves.
         // Swap by moving the other item, leaving the selected object mounted.
         OrderedProjectOptions.Move(OrderedProjectOptions.IndexOf(neighbor), OrderedProjectOptions.IndexOf(selected));
@@ -101,9 +116,23 @@ public sealed partial class SettingsViewModel
         ProjectPickerOrderChanged?.Invoke();
     }
 
+    private bool TrySaveProjectPickerOrder(string[] order)
+    {
+        ProjectSettingsFeedback = "";
+        try { _writeProjectPickerOrder?.Invoke(ProjectPickerOrder.Write(order)); }
+        catch (DbException)
+        {
+            ProjectSettingsFeedback = UiText.T("无法保存项目顺序。");
+            return false;
+        }
+        _savedProjectPickerOrder = order;
+        return true;
+    }
+
     private void RefreshProjectOrderCommands()
     {
         MoveProjectEarlierCommand.NotifyCanExecuteChanged();
         MoveProjectLaterCommand.NotifyCanExecuteChanged();
+        ResetProjectPickerOrderCommand.NotifyCanExecuteChanged();
     }
 }

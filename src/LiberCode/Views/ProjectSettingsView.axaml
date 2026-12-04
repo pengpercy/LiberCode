@@ -69,6 +69,9 @@
                                     ToolTip.Tip="{local:UiString '向上移动项目'}" AutomationProperties.Name="{local:UiString '向上移动项目'}" />
                             <Button Classes="ghost" Content="↓" Command="{Binding MoveProjectLaterCommand}"
                                     ToolTip.Tip="{local:UiString '向下移动项目'}" AutomationProperties.Name="{local:UiString '向下移动项目'}" />
+                            <Button Classes="soft" Content="{local:UiString '恢复默认顺序'}"
+                                    Command="{Binding ResetProjectPickerOrderCommand}"
+                                    AutomationProperties.Name="{local:UiString '恢复默认顺序'}" />
                         </StackPanel>
                     </Grid>
                     <Border Classes="rule" />

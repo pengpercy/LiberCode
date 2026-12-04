@@ -10,6 +10,7 @@ public sealed class NewThreadDraftPreferencesTests : IDisposable
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("libercode-new-thread-preferences-");
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "second-model", "high");
     private string Database => Path.Combine(_directory.FullName, "workspace.db");
+    private SqliteOrchestrationEngine Open() => new(Database);
 
     [Fact]
     public void ReopensProjectSpecificOptionsWithoutCreatingAThreadAndSeparatesHostIdentity()
@@ -79,6 +80,38 @@ public sealed class NewThreadDraftPreferencesTests : IDisposable
         Assert.Equal("preserved", restored.Body);
         Assert.Equal(revision, restored.Revision);
         Assert.Null(restored.Preferences);
+    }
+
+    [Fact]
+    public void AdvancedModelChoicesPersistWithDraftAndAreRevalidatedAgainstCurrentDescriptor()
+    {
+        var saved = new ModelSelection("claude", ProviderDriverKind.Claude, "claude-model", "HIGH",
+            "priority", Thinking: false, Ultracode: true, ContextWindow: "1m");
+        var descriptor = new ModelDescriptor("claude-model", "Claude", ProviderDriverKind.Claude, ["low", "high"], "low",
+            ServiceTiers: [new("priority", "Priority")], SupportsThinkingToggle: true,
+            SupportsUltracode: true, ContextWindows: ["1m"]);
+        var compatible = NewThreadDraftPreferences.ValidateSelectionOptions(saved, descriptor)!;
+        Assert.Equal(saved with { Effort = "high" }, compatible);
+
+        using (var store = Open())
+        {
+            store.WriteSetting("project.location:advanced", "/work/project");
+            Assert.NotNull(store.WriteNewThreadDraft("advanced", "unsent", null,
+                new("/work/project", null, compatible, null, false, null, false)));
+        }
+        using var reopened = Open();
+        var state = reopened.ReadNewThreadDraft("advanced")!;
+        Assert.Equal("unsent", state.Body);
+        Assert.Equal(compatible, state.Preferences!.Selection);
+        var downgraded = descriptor with
+        {
+            EffortLevels = ["low"], ServiceTiers = null, SupportsThinkingToggle = false, SupportsUltracode = false,
+            ContextWindows = ["200k"]
+        };
+        Assert.Equal(new ModelSelection("claude", ProviderDriverKind.Claude, "claude-model", "low"),
+            NewThreadDraftPreferences.ValidateSelectionOptions(state.Preferences.Selection!, downgraded));
+        Assert.Null(NewThreadDraftPreferences.ValidateSelectionOptions(compatible, descriptor with { Id = "other" }));
+        Assert.Empty(reopened.ListThreads());
     }
 
     [Theory]
