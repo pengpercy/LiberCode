@@ -31,6 +31,8 @@ public sealed partial class MainWindowViewModel
     private bool _updateOpenFailed;
     private bool _openingManualInstaller;
     private string? _updateInstallNotice;
+    private string? _macInPlaceTarget;
+    private bool _macUpdateRequiresManualInstall;
 
     public string CurrentUpdateVersion => AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly).ToString();
     public string AvailableUpdateVersion => _pendingUpdate?.TagName ?? "";
@@ -76,6 +78,8 @@ public sealed partial class MainWindowViewModel
             UpdatePhase.Available => "有稳定版可用，下载不会中断当前工作。",
             UpdatePhase.Downloading => _updateDownloadProgress >= 99 ? "正在验证下载…" : "正在下载更新，你可以继续使用 LiberCode。",
             UpdatePhase.Ready when InstalledMacTarget is not null => "下载已验证。安装时会退出并重新打开 LiberCode。",
+            UpdatePhase.Ready when MayOpenMacDiskImage && _macUpdateRequiresManualInstall =>
+                "此版本无法验证 Developer ID 签名。请打开已下载的安装包，按 macOS 提示完成安装。",
             UpdatePhase.Ready when MayOpenMacDiskImage => "下载已验证。请打开安装包，按 macOS 提示完成安装。",
             UpdatePhase.Ready => "下载完成。可显示文件，并按系统提示安装。",
             UpdatePhase.Installing => "正在准备安装。验证完成后将正常退出并重新打开 LiberCode。",
@@ -88,9 +92,36 @@ public sealed partial class MainWindowViewModel
         _downloadedUpdatePath?.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase) == true &&
         UpdateService.TryReadSha256(_pendingUpdate?.MatchedAsset?.Digest, out _);
 
-    private string? InstalledMacTarget => MayOpenMacDiskImage
-        ? MacAppUpdateInstaller.FindInstalledTarget(Environment.ProcessPath,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : null;
+    private string? InstalledMacTarget => MayOpenMacDiskImage ? _macInPlaceTarget : null;
+
+    private async Task RefreshMacInstallEligibilityAsync(CancellationToken cancellationToken)
+    {
+        _macInPlaceTarget = null;
+        _macUpdateRequiresManualInstall = false;
+        if (!MayOpenMacDiskImage || MacAppUpdateInstaller.FindInstalledTarget(Environment.ProcessPath,
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) is not { } target) return;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            if (await MacAppUpdateInstaller.HasDeveloperIdAsync(target, timeout.Token))
+                _macInPlaceTarget = target;
+            else
+                _macUpdateRequiresManualInstall = true;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            RecordUpdateToolFailure(exception);
+            _macUpdateRequiresManualInstall = true;
+        }
+    }
+
+    private static void RecordUpdateToolFailure(Exception exception)
+    {
+        if (exception is MacAppUpdateToolException tool)
+            AppDiagnostics.Event("update.install_tool_failed." + tool.Stage, value: tool.ExitCode);
+    }
 
     private bool HasWorkBlockingUpdate => _liveRuns.Count != 0 || _simulatedRuns.Count != 0 ||
         _creatingThread || _savingComposerQueue;
@@ -200,9 +231,12 @@ public sealed partial class MainWindowViewModel
                 if (_hostLifetime.IsCancellationRequested) return;
                 if (_downloadedUpdatePath is not null)
                 {
+                    await RefreshMacInstallEligibilityAsync(_hostLifetime.Token);
+                    if (_hostLifetime.IsCancellationRequested) return;
                     _updateDownloadProgress = 100;
                     SetUpdatePhase(UpdatePhase.Ready);
-                    if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
+                    if (InstalledMacTarget is not null && _downloadedUpdatePath is { } verifiedPath &&
+                        File.Exists(InstallAttemptMarker(verifiedPath)))
                     {
                         _updateInstallNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
                         NotifyUpdate();
@@ -265,6 +299,8 @@ public sealed partial class MainWindowViewModel
             var path = await _updateService.GetOrDownloadOfficialAssetAsync(update, directory, progress, timeout.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             _downloadedUpdatePath = path;
+            await RefreshMacInstallEligibilityAsync(timeout.Token);
+            if (_hostLifetime.IsCancellationRequested) return;
             _updateDownloadProgress = 100;
             SetUpdatePhase(UpdatePhase.Ready);
         }
@@ -379,8 +415,16 @@ public sealed partial class MainWindowViewModel
             finally { desktop.Exit -= Approve; }
         }
         catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
+        catch (MacAppUpdateManualInstallException)
+        {
+            AppDiagnostics.Event("update.install_manual_required.developer-id");
+            _macInPlaceTarget = null;
+            _macUpdateRequiresManualInstall = true;
+            SetUpdatePhase(UpdatePhase.Ready);
+        }
         catch (Exception exception)
         {
+            RecordUpdateToolFailure(exception);
             AppDiagnostics.Event("update.install_prepare_failed", exception);
             SetUpdatePhase(UpdatePhase.Ready);
             _updateInstallNotice = "无法原位安装。更新包已保留，可以重试或手动安装。";

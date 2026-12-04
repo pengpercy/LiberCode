@@ -34,6 +34,17 @@ public static class MacAppUpdateInstaller
         catch (UnauthorizedAccessException) { return false; }
     }
 
+    // Read-only UI preflight; preparation and handoff still verify the signatures in full.
+    public static async Task<bool> HasDeveloperIdAsync(string target, CancellationToken ct)
+    {
+        if (!OperatingSystem.IsMacOS() || target != FindInstalledTarget(Environment.ProcessPath,
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))) return false;
+        return await ReadBundleDeveloperTeamAsync(target, "read-installed-signature", ct).ConfigureAwait(false) is not null;
+    }
+
+    private static async Task<string?> ReadBundleDeveloperTeamAsync(string app, string stage, CancellationToken ct) =>
+        ReadDeveloperTeam(await RunAsync("/usr/bin/codesign", stage, ct, "-dv", "--verbose=4", app).ConfigureAwait(false));
+
     public static async Task<PreparedMacAppUpdate> PrepareAsync(string target, string package,
         Version installedVersion, Version expectedVersion, byte[] digest, long expectedSize, CancellationToken ct)
     {
@@ -51,10 +62,10 @@ public static class MacAppUpdateInstaller
         var prepared = false;
         try
         {
-            var team = ReadDeveloperTeam(await RunAsync("/usr/bin/codesign", ct, "-dv", "--verbose=4", target)) ??
-                throw new IOException("The existing installation is not signed with a Developer ID.");
-            var requirement = $"anchor apple generic and identifier \"{BundleIdentifier}\" and certificate leaf[subject.OU] = \"{team}\"";
-            await VerifyBundleAsync(target, installedVersion, requirement, ct).ConfigureAwait(false);
+            var team = await ReadBundleDeveloperTeamAsync(target, "read-installed-signature", ct).ConfigureAwait(false) ??
+                throw new MacAppUpdateManualInstallException();
+            var requirement = CreateInlineDeveloperIdRequirement(team);
+            await VerifyBundleAsync(target, installedVersion, requirement, "installed", ct).ConfigureAwait(false);
 
             await using (var source = File.OpenRead(package))
             await using (var destination = new FileStream(copiedPackage, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
@@ -70,12 +81,15 @@ public static class MacAppUpdateInstaller
 
             Directory.CreateDirectory(mount);
             mountAttempted = true;
-            await RunAsync("/usr/bin/hdiutil", ct, "attach", "-readonly", "-nobrowse", "-noautoopen",
+            await RunAsync("/usr/bin/hdiutil", "mount-dmg", ct, "attach", "-readonly", "-nobrowse", "-noautoopen",
                 "-mountpoint", mount, copiedPackage).ConfigureAwait(false);
             var contained = Path.Combine(mount, "LiberCode.app");
             if (!IsPlainEntry(contained)) throw new IOException("The package does not contain the expected app.");
-            await RunAsync("/usr/bin/ditto", ct, contained, staged).ConfigureAwait(false);
-            await VerifyBundleAsync(staged, expectedVersion, requirement, ct).ConfigureAwait(false);
+            await RunAsync("/usr/bin/ditto", "stage-bundle", ct, contained, staged).ConfigureAwait(false);
+            var stagedTeam = await ReadBundleDeveloperTeamAsync(staged, "read-staged-signature", ct).ConfigureAwait(false);
+            if (stagedTeam is null) throw new MacAppUpdateManualInstallException();
+            if (stagedTeam != team) throw new IOException("The update bundle was not signed by the installed developer.");
+            await VerifyBundleAsync(staged, expectedVersion, requirement, "staged", ct).ConfigureAwait(false);
             await using (var executable = File.OpenRead(Path.Combine(staged, "Contents", "MacOS", BundleExecutable)))
             {
                 var header = new byte[8];
@@ -83,9 +97,9 @@ public static class MacAppUpdateInstaller
                 if (!MatchesThinMachO(header, RuntimeInformation.ProcessArchitecture))
                     throw new IOException("The update bundle has an unexpected architecture.");
             }
-            await RunAsync("/usr/bin/xattr", ct, "-w", "com.apple.quarantine",
+            await RunAsync("/usr/bin/xattr", "quarantine-staged", ct, "-w", "com.apple.quarantine",
                 $"0081;{DateTimeOffset.UtcNow.ToUnixTimeSeconds():x};LiberCode;", staged).ConfigureAwait(false);
-            await RunAsync("/usr/bin/hdiutil", ct, "detach", mount).ConfigureAwait(false);
+            await RunAsync("/usr/bin/hdiutil", "unmount-dmg", ct, "detach", mount).ConfigureAwait(false);
             mountAttempted = false;
             File.Delete(copiedPackage);
             Directory.Delete(mount);
@@ -101,7 +115,7 @@ public static class MacAppUpdateInstaller
                 try
                 {
                     using var detach = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                    await RunAsync("/usr/bin/hdiutil", detach.Token, "detach", mount).ConfigureAwait(false);
+                    await RunAsync("/usr/bin/hdiutil", "unmount-dmg", detach.Token, "detach", mount).ConfigureAwait(false);
                     mountAttempted = false;
                 }
                 catch (Exception) { /* Never recursively delete a directory which could still be mounted. */ }
@@ -109,6 +123,11 @@ public static class MacAppUpdateInstaller
             if (!prepared && !mountAttempted) TryDelete(directory);
         }
     }
+
+    // codesign -R treats its argument as a filename unless it starts with '='.
+    // Pass this complete argument unchanged during preparation and the final shell verification.
+    internal static string CreateInlineDeveloperIdRequirement(string team) =>
+        $"=anchor apple generic and identifier \"{BundleIdentifier}\" and certificate leaf[subject.OU] = \"{team}\"";
 
     internal static string? ReadDeveloperTeam(string metadata)
     {
@@ -126,17 +145,17 @@ public static class MacAppUpdateInstaller
             Architecture.Arm64 => 0x0100000cu, Architecture.X64 => 0x01000007u, _ => 0u
         }) && architecture is Architecture.Arm64 or Architecture.X64;
 
-    private static async Task VerifyBundleAsync(string app, Version version, string requirement, CancellationToken ct)
+    private static async Task VerifyBundleAsync(string app, Version version, string requirement, string stage, CancellationToken ct)
     {
         if (!IsPlainEntry(app) || !IsPlainEntry(Path.Combine(app, "Contents", "MacOS", BundleExecutable)))
             throw new IOException("Missing executable in the update bundle.");
-        await RunAsync("/usr/bin/codesign", ct, "--verify", "--deep", "--strict", "-R", requirement, app).ConfigureAwait(false);
-        var actual = await RunAsync("/usr/libexec/PlistBuddy", ct, "-c", "Print :CFBundleShortVersionString",
+        await RunAsync("/usr/bin/codesign", "verify-" + stage + "-signature", ct, "--verify", "--deep", "--strict", "-R", requirement, app).ConfigureAwait(false);
+        var actual = await RunAsync("/usr/libexec/PlistBuddy", "read-" + stage + "-version", ct, "-c", "Print :CFBundleShortVersionString",
             Path.Combine(app, "Contents", "Info.plist")).ConfigureAwait(false);
         if (actual.Trim() != version.ToString()) throw new IOException("The bundle version does not match the release.");
     }
 
-    private static async Task<string> RunAsync(string file, CancellationToken ct, params string[] arguments)
+    private static async Task<string> RunAsync(string file, string stage, CancellationToken ct, params string[] arguments)
     {
         var start = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var arg in arguments) start.ArgumentList.Add(arg);
@@ -147,7 +166,7 @@ public static class MacAppUpdateInstaller
             var error = process.StandardError.ReadToEndAsync(ct);
             await process.WaitForExitAsync(ct).ConfigureAwait(false);
             var combined = await output.ConfigureAwait(false) + "\n" + await error.ConfigureAwait(false);
-            if (process.ExitCode != 0) throw new IOException("A system updater tool failed.");
+            if (process.ExitCode != 0) throw new MacAppUpdateToolException(stage, process.ExitCode);
             return combined;
         }
         catch (OperationCanceledException)
@@ -212,6 +231,22 @@ public static class MacAppUpdateInstaller
         fi
         clean_transaction
         """;
+}
+
+/// <summary>At least one bundle has no Developer ID; do not perform an in-place swap.</summary>
+public sealed class MacAppUpdateManualInstallException : IOException
+{
+    internal MacAppUpdateManualInstallException() : base("Developer ID is required for in-place updates.") { }
+}
+
+/// <summary>Safe diagnostic context without command output or local paths.</summary>
+public sealed class MacAppUpdateToolException : IOException
+{
+    internal MacAppUpdateToolException(string stage, int exitCode) : base("A system updater tool failed.")
+        => (Stage, ExitCode) = (stage, exitCode);
+
+    public string Stage { get; }
+    public int ExitCode { get; }
 }
 
 public sealed class PreparedMacAppUpdate : IDisposable

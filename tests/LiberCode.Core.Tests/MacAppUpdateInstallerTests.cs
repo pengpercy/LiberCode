@@ -27,7 +27,15 @@ public sealed class MacAppUpdateInstallerTests
         Assert.Equal("ABC12DE345", MacAppUpdateInstaller.ReadDeveloperTeam(
             "Authority=Developer ID Application: Example\nTeamIdentifier=ABC12DE345\n"));
         Assert.Null(MacAppUpdateInstaller.ReadDeveloperTeam("TeamIdentifier=ABC12DE345"));
+        Assert.Null(MacAppUpdateInstaller.ReadDeveloperTeam("Signature=adhoc\nTeamIdentifier=not set\n"));
         Assert.Null(MacAppUpdateInstaller.ReadDeveloperTeam("Authority=Developer ID Application: Example\nTeamIdentifier=not valid!"));
+    }
+
+    [Fact]
+    public void DeveloperIdRequirementUsesCodesignInlineSyntax()
+    {
+        Assert.Equal("=anchor apple generic and identifier \"dev.libercode.app\" and certificate leaf[subject.OU] = \"ABC12DE345\"",
+            MacAppUpdateInstaller.CreateInlineDeveloperIdRequirement("ABC12DE345"));
     }
 
     [Fact]
@@ -57,12 +65,13 @@ public sealed class MacAppUpdateInstallerTests
     }
 
     [Theory]
-    [InlineData(false, false, false, 1)]
-    [InlineData(true, true, false, 1)]
-    [InlineData(true, false, true, 1)]
-    [InlineData(true, false, false, 0)]
+    [InlineData(false, false, false, true, 1)]
+    [InlineData(true, true, false, true, 1)]
+    [InlineData(true, false, false, false, 1)]
+    [InlineData(true, false, true, true, 1)]
+    [InlineData(true, false, false, true, 0)]
     public async Task HandoffUsesApprovedStagingAndRollsBackWhenRelaunchFails(
-        bool approved, bool rejectStaged, bool failLaunchingNew, int exit)
+        bool approved, bool rejectStaged, bool failLaunchingNew, bool inlineRequirement, int exit)
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = new Fixture();
@@ -72,7 +81,11 @@ public sealed class MacAppUpdateInstallerTests
         WriteBundle(target, "1.0.0");
         WriteBundle(staged, rejectStaged ? "0.1.0" : "1.2.3");
         var launches = Path.Combine(fixture.Directory, "launches");
-        var codesign = WriteTool("codesign", "exit 0");
+        // Mimic codesign: an unprefixed -R value is treated as a file path.
+        var codesign = WriteTool("codesign", """
+            [ "$#" = 6 ] && [ "$1" = --verify ] && [ "$2" = --deep ] &&
+                [ "$3" = --strict ] && [ "$4" = -R ] && [ "$5" = "$FIXTURE_REQUIREMENT" ]
+            """);
         var plist = WriteTool("plist", "cat \"$3\"");
         var open = WriteTool("open", """
             version=$(cat "$2/Contents/Info.plist")
@@ -84,8 +97,12 @@ public sealed class MacAppUpdateInstallerTests
         if (approved) File.WriteAllText(Path.Combine(transaction, "approved"), "");
         var processStart = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
         processStart.Environment["FIXTURE_LAUNCHES"] = launches;
+        processStart.Environment["FIXTURE_REQUIREMENT"] =
+            "=anchor apple generic and identifier \"dev.libercode.app\" and certificate leaf[subject.OU] = \"ABC12DE345\"";
         processStart.Environment["FAIL_NEW"] = failLaunchingNew ? "1" : "0";
-        foreach (var arg in new[] { script, transaction, target, "2147483647", "fixture-requirement", "1.0.0", "1.2.3",
+        var requirement = MacAppUpdateInstaller.CreateInlineDeveloperIdRequirement("ABC12DE345");
+        if (!inlineRequirement) requirement = requirement[1..]; // The old unprefixed argument.
+        foreach (var arg in new[] { script, transaction, target, "2147483647", requirement, "1.0.0", "1.2.3",
                      open, codesign, plist }) processStart.ArgumentList.Add(arg);
         using var process = Process.Start(processStart)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
