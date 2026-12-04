@@ -30,6 +30,9 @@ public sealed class ProviderApprovalTests : IDisposable
             IFS= read -r answer || exit 4
             printf '%s\n' "$answer" > reply
             printf '%s\n' '{"type":"result","result":"WebSearch was not authorized in an earlier message."}'
+            # Keep the transport open until the host handles result and closes stdin.
+            # Exiting on write races the host's flush against stdout EOF.
+            if IFS= read -r extra; then printf '%s\n' "$extra" > extra-reply; fi
             """);
         var request = Request(ProviderDriverKind.Claude, launch, RuntimeMode.FullAccess) with { ResumeSessionId = "previous-session" };
         var events = await CollectAsync(new ClaudeCliDriver(), request, choice);
@@ -40,6 +43,7 @@ public sealed class ProviderApprovalTests : IDisposable
         var reply = response.RootElement.GetProperty("response");
         Assert.Equal("web-1", reply.GetProperty("request_id").GetString());
         Assert.Equal(behavior, reply.GetProperty("response").GetProperty("behavior").GetString());
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "extra-reply")));
         if (choice == ProviderApprovalDecision.AllowOnce)
             Assert.Equal("Shanghai weather", reply.GetProperty("response").GetProperty("updatedInput").GetProperty("query").GetString());
         var args = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "arguments"));
