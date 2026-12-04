@@ -58,9 +58,9 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
     internal string? BaseBranchOverride => UsesWorktree && BaseBranch.Trim() is { Length: > 0 } branch ? branch : null;
-    internal IReadOnlySet<string>? SelectedRepositories => UsesWorktree && _repositoriesEdited
-        ? Repositories.Where(repository => repository.Included).Select(repository => repository.Path)
-            .ToHashSet(_project.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer) : null;
+    internal IReadOnlySet<string>? SelectedRepositories => !UsesWorktree ? null : _pendingRepositorySelection ??
+        (_repositoriesEdited ? Repositories.Where(repository => repository.Included).Select(repository => repository.Path)
+            .ToHashSet(_project.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer) : null);
 
     internal async Task LoadAsync(CancellationToken token)
     {
@@ -89,18 +89,19 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
             var configured = settings.WorktreeExcludedRepositories;
             var exceedsDefault = eligible.Count(folder => !configured.Contains(folder.Path, machine.PathComparer)) >
                 ManagedProjectWorktrees.DefaultRepositoryLimit && file.File?.WorktreeLayout is null;
-            var previous = _repositoriesEdited
-                ? Repositories.ToDictionary(choice => choice.Path, choice => choice.Included, machine.PathComparer) : null;
-            var restored = _pendingRepositorySelection;
-            if (restored is not null && file.Error is null)
+            var explicitSelection = _pendingRepositorySelection ?? (_repositoriesEdited
+                ? Repositories.Where(choice => choice.Included).Select(choice => choice.Path).ToHashSet(machine.PathComparer)
+                : null);
+            var missingRestored = explicitSelection is not null && WorktreeRepositorySelection.HasMissingRepository(
+                explicitSelection, eligible.Select(folder => folder.Path), machine.PathComparer);
+            if (explicitSelection is not null)
             {
-                _pendingRepositorySelection = null;
+                _pendingRepositorySelection = file.Error is not null || missingRestored ? explicitSelection : null;
                 _repositoriesEdited = true;
             }
             var choices = eligible.Select(folder => new DraftRepositoryChoice(folder.Path, folder.Name,
-                restored is not null ? restored.Contains(folder.Path) :
-                previous is not null && previous.TryGetValue(folder.Path, out var included)
-                    ? included : !exceedsDefault && !configured.Contains(folder.Path, machine.PathComparer))).ToArray();
+                explicitSelection?.Contains(folder.Path) ?? (!exceedsDefault && !configured.Contains(folder.Path, machine.PathComparer))))
+                .ToArray();
             foreach (var choice in choices)
                 choice.PropertyChanged += (_, _) =>
                 {
@@ -108,10 +109,12 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
                     _pendingRepositorySelection = null;
                     _repositoriesEdited = true;
                     OnPropertyChanged(nameof(RepositoryOverride));
-                    if (exceedsDefault && file.Error is null) Status = "";
+                    if ((exceedsDefault || missingRestored) && file.Error is null) Status = "";
                 };
             Repositories = choices;
-            Status = file.Error ?? (exceedsDefault && !_repositoriesEdited ? UiText.T("请选择这个会话要使用的仓库。") : "");
+            Status = file.Error ?? (missingRestored
+                ? UiText.T("已保存的仓库不再可用，请重新选择仓库。")
+                : exceedsDefault && !_repositoriesEdited ? UiText.T("请选择这个会话要使用的仓库。") : "");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
             OperationCanceledException or System.ComponentModel.Win32Exception)

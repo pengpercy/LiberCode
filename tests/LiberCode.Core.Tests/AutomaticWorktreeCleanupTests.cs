@@ -51,6 +51,18 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
         await Git(workspace.ProjectPath, "sparse-checkout", "set", "--no-cone", "/.gitignore");
         Assert.False(File.Exists(Path.Combine(workspace.ProjectPath, "tracked.txt")));
         Assert.Contains("S tracked.txt", await Git(workspace.ProjectPath, "ls-files", "-v"));
+        var rules = await ProjectMachine.Local.RunAsync(workspace.ProjectPath, "git",
+            ["sparse-checkout", "check-rules", "-z"], CancellationToken.None, "tracked.txt\0");
+        if (rules.ExitCode != 0)
+        {
+            var blocked = await Assert.ThrowsAsync<IOException>(() =>
+                manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+            Assert.Contains("Could not verify sparse checkout rules", blocked.Message);
+            Assert.True(Directory.Exists(workspace.Root));
+            Assert.False(File.Exists(Path.Combine(workspace.ProjectPath, "tracked.txt")));
+            return;
+        }
+
         await manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true);
         Assert.False(Directory.Exists(workspace.Root));
         Assert.True(File.Exists(Path.Combine(workspace.Checkouts[0].Source, "tracked.txt")));

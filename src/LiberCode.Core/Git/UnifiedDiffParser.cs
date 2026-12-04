@@ -8,7 +8,11 @@ public sealed record ParsedDiffLine(string LineNumber, string Prefix, string Con
 
 public static class UnifiedDiffParser
 {
-    public static IReadOnlyList<ParsedDiffLine> Parse(string unifiedDiff, int maxLines = 400)
+    public static IReadOnlyList<ParsedDiffLine> Parse(string unifiedDiff, int maxLines = 400) =>
+        Parse(unifiedDiff, maxLines, null);
+
+    internal static IReadOnlyList<ParsedDiffLine> Parse(string unifiedDiff, int maxLines,
+        Action<int, int>? mapReviewSourceRow)
     {
         if (string.IsNullOrWhiteSpace(unifiedDiff))
             return [];
@@ -25,11 +29,13 @@ public static class UnifiedDiffParser
         string? previousMode = null;
         string? currentMode = null;
 
+        var rawIndex = -1;
         foreach (var raw in unifiedDiff.Split('\n'))
         {
             if (result.Count >= maxLines)
                 break;
 
+            rawIndex++;
             var line = raw.TrimEnd('\r');
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
@@ -81,16 +87,19 @@ public static class UnifiedDiffParser
             // not the file headers with those same prefixes.
             if (line.StartsWith('+'))
             {
+                mapReviewSourceRow?.Invoke(result.Count, rawIndex);
                 result.Add(new ParsedDiffLine(newLine.ToString(), "+", line[1..]));
                 newLine++;
             }
             else if (line.StartsWith('-'))
             {
+                mapReviewSourceRow?.Invoke(result.Count, rawIndex);
                 result.Add(new ParsedDiffLine(oldLine.ToString(), "-", line[1..]));
                 oldLine++;
             }
             else if (line.StartsWith(' '))
             {
+                mapReviewSourceRow?.Invoke(result.Count, rawIndex);
                 result.Add(new ParsedDiffLine(newLine.ToString(), " ", line[1..]));
                 oldLine++;
                 newLine++;

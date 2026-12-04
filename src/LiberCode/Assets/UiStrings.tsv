@@ -1182,3 +1182,4 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 请审查当前改动，优先指出可能的错误、回归风险和缺失的测试。不要修改文件。	Review the current changes. Prioritize possible bugs, regression risks, and missing tests. Do not modify files.
 规划下一步	Plan next steps
 请列出接下来最值得做的三步，说明每一步的原因和验收标准。先不要执行。	List the three most useful next steps. Explain why each matters and how to verify it. Do not take action yet.
+已保存的仓库不再可用，请重新选择仓库。	A saved repository is unavailable. Review the repository selection.

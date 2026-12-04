@@ -180,6 +180,70 @@ public sealed class GitRollbackPreflightTests : IDisposable
         Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(path, replacement));
     }
 
+    [PosixTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LinkedWorktreeMustRetainItsOwnAdminDirectoryEvenWithSameHeadAndSharedGitDirectory(bool retargetGitfile)
+    {
+        var primary = await CreateCheckoutAsync();
+        var linkedPath = Path.Combine(_fixture.FullName, "linked");
+        await Git("worktree", "add", "-b", "linked-fixture", "--", linkedPath);
+        var root = await GitAt(linkedPath, "rev-parse", "--show-toplevel");
+        var admin = await GitAt(root, "rev-parse", "--absolute-git-dir");
+        var confirmed = Assert.IsType<GitRollbackExpectation>(
+            await _preflight.CaptureExpectationAsync(root, primary.Checkpoint));
+        Assert.Equal(primary.CommonGitDirectory, confirmed.CommonGitDirectory);
+        Assert.NotEqual(confirmed.CommonGitDirectory, admin);
+        Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(root, confirmed));
+
+        // Change only the disposable worktree's admin binding, while keeping
+        // its physical checkout, common repository, branch, tip and files.
+        var gitfile = Path.Combine(root, ".git");
+        var currentAdmin = admin;
+        if (retargetGitfile)
+        {
+            // A moved directory keeps its inode; its admin path is still a
+            // different binding and its relative commondir remains valid.
+            currentAdmin = Path.Combine(Path.GetDirectoryName(admin)!, "relocated-linked");
+            Directory.Move(admin, currentAdmin);
+            await File.WriteAllTextAsync(gitfile, $"gitdir: {currentAdmin}\n");
+        }
+        else
+        {
+            // The old inode remains alive elsewhere, preventing reuse. The
+            // replacement has the original admin pathname and identical files.
+            var original = Path.Combine(_fixture.FullName, "old-linked-admin");
+            Directory.Move(admin, original);
+            Directory.CreateDirectory(admin);
+            foreach (var file in Directory.EnumerateFiles(original, "*", SearchOption.AllDirectories))
+            {
+                var destination = Path.Combine(admin, Path.GetRelativePath(original, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination);
+            }
+        }
+
+        var fresh = Assert.IsType<GitRollbackExpectation>(
+            await _preflight.CaptureExpectationAsync(root, confirmed.Checkpoint));
+        Assert.Equal(confirmed.CheckoutRoot, fresh.CheckoutRoot);
+        Assert.Equal(confirmed.CommonGitDirectory, fresh.CommonGitDirectory);
+        Assert.Equal(confirmed.BranchReference, fresh.BranchReference);
+        Assert.Equal(confirmed.Tip, fresh.Tip);
+        Assert.Equal(currentAdmin, await GitAt(root, "rev-parse", "--absolute-git-dir"));
+        var index = Path.Combine(currentAdmin, "index");
+        var tracked = new[] { index, Path.Combine(currentAdmin, "HEAD"), gitfile, Path.Combine(root, "tracked.txt"),
+            Path.Combine(fresh.CommonGitDirectory, "refs", "heads", "linked-fixture") };
+        var content = tracked.Select(File.ReadAllBytes).ToArray();
+        var indexWrite = File.GetLastWriteTimeUtc(index);
+        var objects = ObjectInventory(fresh);
+
+        Assert.Equal(GitRollbackPreflightStatus.CheckoutChanged, await _preflight.InspectAsync(root, confirmed));
+        Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(root, fresh));
+        Assert.Equal(indexWrite, File.GetLastWriteTimeUtc(index));
+        Assert.Equal(objects, ObjectInventory(fresh));
+        for (var i = 0; i < tracked.Length; i++) Assert.Equal(content[i], File.ReadAllBytes(tracked[i]));
+    }
+
     [Fact]
     public async Task UnsupportedFilesystemIdentityCannotProduceAConfirmation()
     {

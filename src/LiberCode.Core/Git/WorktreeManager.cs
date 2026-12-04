@@ -9,6 +9,8 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
 {
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
     private readonly GitWorkspaceService _git = new(machine);
+    private static readonly IReadOnlyDictionary<string, string> ReadOnlyGitEnvironment =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_OPTIONAL_LOCKS"] = "0" };
 
     public Task<IReadOnlyList<GitWorktreeEntry>> ListAsync(string repoRoot, CancellationToken ct = default) =>
         _git.ListWorktreesAsync(repoRoot, ct);
@@ -150,21 +152,23 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         var current = await RunGitAsync(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct);
         if (current.ExitCode != 0 || current.StdOut.Trim() != branch) return $"Unexpected branch in {checkout}.";
         string[] paths = ["--", ".", .. nestedCheckouts.Select(path => ":(exclude,literal)" + path)];
-        var status = await RunGitAsync(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none",
+        if (!_machine.IsRemote && await LocalSubmoduleCleanupBlockerAsync(checkout, paths, ct) is { } submodule)
+            return submodule;
+        var status = await ReadGitAsync(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none",
             .. paths], ct);
         if (status.ExitCode != 0 || status.StdOut.Length != 0) return $"The worktree contains local changes: {checkout}";
         if (!protectHiddenLocalFiles) return null;
 
         // Git status and even non-forced worktree remove can both overlook
         // ignored paths and tracked paths hidden by index flags.
-        var ignored = await RunGitAsync(checkout, ["ls-files", "--others", "--ignored", "--exclude-standard",
+        var ignored = await ReadGitAsync(checkout, ["ls-files", "--others", "--ignored", "--exclude-standard",
             "--directory", "--no-empty-directory", "-z", .. paths], ct);
         if (ignored.ExitCode != 0) return $"Could not inspect ignored worktree files: {checkout}";
         if (ignored.StdOut.Length > 0) return $"The worktree contains ignored local files: {checkout}";
 
-        var index = await RunGitAsync(checkout, ["ls-files", "-v", "-z", .. paths], ct);
+        var index = await ReadGitAsync(checkout, ["ls-files", "-v", "-z", .. paths], ct);
         if (index.ExitCode != 0) return $"Could not inspect hidden tracked files: {checkout}";
-        int sparsePaths = 0;
+        var sparsePaths = new List<string>();
         bool? sparseCheckout = null;
         foreach (var entry in index.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -175,7 +179,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             // A manual index flag may conceal either a changed or a removed file.
             if (sparseCheckout is null)
             {
-                var sparse = await RunGitAsync(checkout, ["config", "--type=bool", "--default=false", "--get",
+                var sparse = await ReadGitAsync(checkout, ["config", "--type=bool", "--default=false", "--get",
                     "core.sparseCheckout"], ct);
                 if (sparse.ExitCode != 0) return $"Could not inspect hidden tracked files: {checkout}";
                 sparseCheckout = sparse.StdOut.Trim() == "true";
@@ -183,14 +187,66 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             if (sparseCheckout is not true) return $"The worktree contains tracked files hidden from Git status: {checkout}";
 
             var relative = entry[2..];
-            if (++sparsePaths > 1_024 || relative.Contains('\uFFFD') || _machine.IsAbsolute(relative))
+            if (sparsePaths.Count == 1_024 || !TryResolveIndexPath(checkout, relative, out var path))
                 return $"Could not inspect hidden tracked files: {checkout}";
-            var path = _machine.Resolve(relative, checkout);
-            if (!_machine.Contains(checkout, path) || (await _machine.EntryAsync(path, ct)).Exists)
+            if ((await _machine.EntryAsync(path, ct)).Exists)
+                return $"The worktree contains tracked files hidden from Git status: {checkout}";
+            sparsePaths.Add(relative);
+        }
+        if (!_machine.IsRemote && sparsePaths.Count > 0)
+        {
+            // core.sparseCheckout alone does not prove why this flag was set.
+            // Check the actual rules with NUL-framed names. Do not reapply the
+            // checkout: a path manually hidden inside the sparse spec is local data.
+            var included = await ReadGitAsync(checkout, ["sparse-checkout", "check-rules", "-z"], ct,
+                string.Join('\0', sparsePaths) + '\0');
+            if (included.ExitCode != 0) return $"Could not verify sparse checkout rules: {checkout}";
+            if (included.StdOut.Length != 0)
                 return $"The worktree contains tracked files hidden from Git status: {checkout}";
         }
         return null;
     }
+
+    private async Task<string?> LocalSubmoduleCleanupBlockerAsync(string checkout, string[] paths, CancellationToken ct)
+    {
+        var index = await ReadGitAsync(checkout, ["ls-files", "--stage", "-z", .. paths], ct);
+        if (index.ExitCode != 0) return $"Could not inspect submodules: {checkout}";
+        var inspected = 0;
+        foreach (var item in index.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!item.StartsWith("160000 ", StringComparison.Ordinal)) continue;
+            var separator = item.IndexOf('\t');
+            if (++inspected > 1_024 || separator < 0 || !TryResolveIndexPath(checkout, item[(separator + 1)..], out var path))
+                return $"Could not inspect submodules: {checkout}";
+
+            // Do not enumerate a replacement symlink or another filesystem
+            // tree beyond the worktree boundary.
+            await _machine.EnsureWorkspacePathAsync(checkout, path, ct);
+            var entry = await _machine.EntryAsync(path, ct);
+            if (entry.Link is not null || entry.IsFile ||
+                (entry.IsDirectory && Directory.EnumerateFileSystemEntries(path).Any()))
+                return $"The worktree contains a populated submodule: {checkout}";
+        }
+        return null;
+    }
+
+    private bool TryResolveIndexPath(string checkout, string relative, out string resolved)
+    {
+        resolved = "";
+        if (relative.Length == 0 || relative.Contains('\uFFFD') || _machine.IsAbsolute(relative) ||
+            relative.Split('/').Any(part => part is "" or "." or ".."))
+            return false;
+        try
+        {
+            resolved = _machine.Resolve(relative, checkout);
+            return !_machine.SamePath(checkout, resolved) && _machine.Contains(checkout, resolved);
+        }
+        catch (ArgumentException) { return false; }
+    }
+
+    private Task<(int ExitCode, string StdOut, string StdErr)> ReadGitAsync(
+        string checkout, string[] args, CancellationToken ct, string? input = null) =>
+        _machine.RunAsync(checkout, "git", args, ct, input, ReadOnlyGitEnvironment);
 
     public async Task<string?> CleanupBlockerAsync(string checkout, string branch, string baseCommit, string? defaultCommit,
         IReadOnlyList<string> nestedCheckouts, CancellationToken ct,

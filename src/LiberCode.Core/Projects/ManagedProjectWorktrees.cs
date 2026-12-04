@@ -37,11 +37,14 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                 projectRepository = _machine.Parent(projectRepository!)!;
         var folders = (await ProjectWorkspace.ListFoldersAsync(_machine, project, configuration, file, token))
             .Where(folder => folder.Exists && folder.Source != "workspace").ToArray();
-        var repositories = folders.Where(folder => folder.IsRepository &&
-                !_machine.PathComparer.Equals(folder.Path, projectRepository) &&
-                (selectedRepositories?.Contains(folder.Path) ??
-                    !configuration.WorktreeExcludedRepositories.Contains(folder.Path, _machine.PathComparer)))
+        var eligible = folders.Where(folder => folder.IsRepository && !_machine.PathComparer.Equals(folder.Path, projectRepository))
             .Select(folder => folder.Path).Distinct(_machine.PathComparer).ToArray();
+        if (selectedRepositories is not null &&
+            WorktreeRepositorySelection.HasMissingRepository(selectedRepositories, eligible, _machine.PathComparer))
+            throw new IOException("A selected repository is no longer available. Review the repository selection.");
+        var selected = selectedRepositories?.ToHashSet(_machine.PathComparer);
+        var repositories = eligible.Where(path => selected?.Contains(path) ??
+            !configuration.WorktreeExcludedRepositories.Contains(path, _machine.PathComparer)).ToArray();
         if (projectRepository is null && repositories.Length == 0 && file?.WorktreeLayout is null)
             throw new IOException("The project has no Git repository for a worktree.");
         if (repositories.Length > DefaultRepositoryLimit && file?.WorktreeLayout is null && selectedRepositories is null)
@@ -49,6 +52,8 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
         var root = _machine.Resolve($"workspace-{Guid.NewGuid():N}", _storage);
         var checkoutSources = projectRepository is null ? repositories : [projectRepository, ..repositories];
+        if (selected is not null && checkoutSources.Length > 0)
+            await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(checkoutSources, _machine, _workspace, token);
         var sharedFolders = checkoutSources.Concat(folders.Where(folder => !folder.IsRepository).Select(folder => folder.Path));
         var anchor = project;
         foreach (var folder in sharedFolders)

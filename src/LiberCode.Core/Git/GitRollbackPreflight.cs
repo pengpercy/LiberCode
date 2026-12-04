@@ -6,7 +6,7 @@ namespace LiberCode.Core.Git;
 public sealed record GitRollbackExpectation(
     string CheckoutRoot, string CommonGitDirectory, string BranchReference, string Tip, string Checkpoint)
 {
-    internal (string Checkout, string CommonDirectory)? DirectoryIdentity { get; init; }
+    internal (string Checkout, string CommonDirectory, string WorktreeDirectoryPath, string WorktreeDirectory)? DirectoryIdentity { get; init; }
     internal (string Tip, string Checkpoint)? CapturedCommitPair { get; init; }
 }
 
@@ -140,22 +140,33 @@ public sealed class GitRollbackPreflight
         var before = await ReadDirectoryIdentityAsync(checkout, token);
         if (before is null) return null;
         var result = await ReadAsync(checkout,
-            ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--symbolic-full-name", "HEAD"], token);
+            ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir",
+                "--absolute-git-dir", "--symbolic-full-name", "HEAD"], token);
         var fields = result.StdOut.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
-        if (result.ExitCode != 0 || fields.Length != 3 ||
+        if (result.ExitCode != 0 || fields.Length != 4 ||
             NormalizePath(fields[0]) is not { } root || !PathComparer.Equals(root, checkout) ||
-            NormalizePath(fields[1]) is not { } common || !fields[2].StartsWith("refs/heads/", StringComparison.Ordinal))
+            NormalizePath(fields[1]) is not { } common || NormalizePath(fields[2]) is not { } worktree ||
+            !fields[3].StartsWith("refs/heads/", StringComparison.Ordinal))
             return null;
 
         var commonIdentity = await ReadDirectoryIdentityAsync(common, token);
         if (commonIdentity is null) return null;
+        // Linked checkouts share objects/refs but have a separate Git directory
+        // containing HEAD and index. Bind that route as well as its inode.
+        var sharedAndWorktreeAreSame = PathComparer.Equals(common, worktree);
+        var worktreeIdentity = sharedAndWorktreeAreSame ? commonIdentity : await ReadDirectoryIdentityAsync(worktree, token);
+        if (worktreeIdentity is null) return null;
         var tip = await ReadAsync(checkout, ["rev-parse", "--verify", "HEAD"], token);
         var sha = tip.StdOut.TrimEnd('\r', '\n');
         if (tip.ExitCode != 0 || !IsCommitId(sha) || before != await ReadDirectoryIdentityAsync(root, token) ||
-            commonIdentity != await ReadDirectoryIdentityAsync(common, token))
+            commonIdentity != await ReadDirectoryIdentityAsync(common, token) ||
+            (!sharedAndWorktreeAreSame && worktreeIdentity != await ReadDirectoryIdentityAsync(worktree, token)))
             return null;
 
-        return new(root, common, fields[2], sha, "") { DirectoryIdentity = (before, commonIdentity) };
+        return new(root, common, fields[3], sha, "")
+        {
+            DirectoryIdentity = (before, commonIdentity, worktree, worktreeIdentity)
+        };
     }
 
     private static async Task<string?> ReadDirectoryIdentityAsync(string path, CancellationToken token)
