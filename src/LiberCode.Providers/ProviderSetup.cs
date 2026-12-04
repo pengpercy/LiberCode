@@ -11,6 +11,19 @@ public enum ProviderHealth
     Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable
 }
 
+public static class ProviderCatalogAvailability
+{
+    // Remember labels after an inconclusive local probe, not a sign-out or
+    // removal. Cached metadata does not confer authentication or readiness.
+    public static ProviderDetection RetainModelMetadata(ProviderInstanceInfo previous, ProviderDetection detected) =>
+        detected.Health == ProviderHealth.Unverified && detected.Instance.IsAvailable &&
+        !detected.Instance.IsAuthenticated && detected.Instance.Models.Count == 0 &&
+        previous.InstanceId == detected.Instance.InstanceId && previous.Driver == detected.Instance.Driver &&
+        previous.Configuration == detected.Instance.Configuration && previous.Models.Count > 0
+            ? detected with { Instance = detected.Instance with { Models = previous.Models } }
+            : detected;
+}
+
 public sealed record ProviderDetection(ProviderInstanceInfo Instance, ProviderHealth Health, string Executable = "",
     IReadOnlyList<ProviderAuthMethod>? AuthMethods = null);
 

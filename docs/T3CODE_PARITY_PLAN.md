@@ -199,8 +199,14 @@
 | 区域 | T3 源码 | 本轮对齐与剩余差异 |
 | --- | --- | --- |
 | Claude 档位 | `providers-claude.md`、`ComposerModelEffort.tsx` | 旧通用模型解析为所有 Claude 项返回空档位和空默认值。已知型号使用清单与 CLI 版本约束；未知路由只展示 CLI 明确声明的档位；不支持的模型明确提示。覆盖默认值、别名、Ultrathink 和实际参数映射。Thinking、Ultracode、上下文窗口、档位上限和 Claude Fast Mode 仍未接入。 |
-| 搜索、收藏、列表 | `packages/client-runtime/src/modelSearch.ts`、`packages/shared/src/searchRanking.ts`、`ModelPickerContent.tsx`、`modelOrdering.ts` | 搜索跨当前项目允许的提供方，按 T3 分词、全词、前缀、边界、包含与模糊分，并保留精确名称优先、收藏加权和原顺序。使用已有显示名、短名、模型 ID、提供方类型/名称及后端字段；未探测到后端元数据时不虚构。可用收藏默认打开；提供方内收藏置顶，支持折叠旧模型和已知后端。自定义顺序、离线型号条目和更新通知仍待对齐。 |
+| 搜索、收藏、列表 | `packages/client-runtime/src/modelSearch.ts`、`packages/shared/src/searchRanking.ts`、`ModelPickerContent.tsx`、`modelOrdering.ts` | 搜索跨当前项目允许的提供方，按 T3 分词、全词、前缀、边界、包含与模糊分，并保留精确名称优先、收藏加权和原顺序。使用已有显示名、短名、模型 ID、提供方类型/名称及后端字段；未探测到后端元数据时不虚构。可用收藏默认打开；提供方内收藏置顶，支持折叠旧模型和已知后端。自定义顺序和更新通知仍待对齐。 |
 | 交互与提交 | `ProviderModelPicker.tsx`、`ModelPickerContent.tsx`、`useApplyThreadModelPick.ts` | 保留弹层，支持键盘模型/强度导航、数字跳转、切换提供方和 Shift 多选。对搜索框的原生输入法预编辑做保护；跨实例单选在内存保留到发送，同实例立即保存选择。未接入 T3 全局可配置键位、完整会话锁定规则及跨实例选择的重启恢复。 |
 | 速度和权限 | `ComposerModelEffort.tsx`、`CodexProvider.ts`、`CodexAdapterV2.ts` | Codex 速度只显示目录声明的受支持选项，选择写入 `turn/start.serviceTier`，不再按模型名造按钮；保留原权限入口和策略。订阅/环境级速度差异及所有权限组合仍待实机验收。 |
 
 验证范围为 pinned 源码、云端模拟 CLI/协议参数与本机界面，不等同于真实 Claude 登录、macOS 输入法或所有提供方能力的完整验收。
+
+## 22. C01/C02 模型不可用与恢复
+
+- 当前会话或内存中待提交的模型选择，不会因为提供方断线、退出登录、失去该型号或移除配置而被静默替换。弹框保留一条可搜索的只读当前模型，键盘跳过该条目，仍可择其他可用模型和打开提供方设置。
+- 未能确认本机提供方状态时，只保留同一配置的上次模型名称和能力元数据，不恢复认证状态、也不凭缓存重新开放发送。明确登出、设备不可达和配置变更不复用整个旧目录；无法发送时保留草稿。
+- 同一实例和模型重新可用后恢复正常的档位、搜索选择与发送资格。不把不同实例或缺失型号自动替换成默认模型。以本机界面回归和模拟探测验证；真实 macOS/SSH 掉线重连仍待验收。

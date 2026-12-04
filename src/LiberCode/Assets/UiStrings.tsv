@@ -988,3 +988,5 @@ Git 检出	Git checkout
 草稿附件缺失，请移除后重新添加。	A draft attachment is missing. Remove it and attach it again.
 当前模型没有可调的推理强度	This model has no effort levels.
 旧版模型	Legacy models
+当前模型暂不可用，恢复连接后可以调整推理强度。	The selected model is currently unavailable. Reconnect to change reasoning effort.
+当前模型暂不可用，草稿未发送。	The selected model is currently unavailable. Your draft wasn't sent.

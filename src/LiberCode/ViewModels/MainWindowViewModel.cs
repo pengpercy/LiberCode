@@ -373,6 +373,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (thread is null)
         {
             ActiveRuntimeMode = DefaultRuntimeMode;
+            if (_unavailablePickerModel is not null)
+            {
+                _unavailablePickerModel = null;
+                if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } available)
+                    SetModel(available, available.Models[0], available.Models[0].DefaultEffort);
+                else RefreshPicker();
+            }
             return;
         }
 
@@ -380,25 +387,21 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var selection = _pendingPickerSelections.GetValueOrDefault(thread.ThreadId) ?? thread.Selection;
-            var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+            var provider = ProvidersForProject(CurrentProject).FirstOrDefault(item => item.InstanceId == selection.InstanceId);
             var model = FindPickerModel(provider, selection.ModelId);
-            if (provider is null || model is null)
-            {
-                selection = thread.Selection;
-                provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId);
-                model = FindPickerModel(provider, selection.ModelId);
-            }
-            if (provider is not null && model is not null)
+            if (provider is not null && HasUsablePickerModels(provider) && model is not null)
                 SetModel(provider, model, selection.Effort, selection.ServiceTier, restoreTier: true);
-            else if (string.IsNullOrEmpty(thread.Selection.InstanceId) && SessionProviders.FirstOrDefault() is { } first)
+            else if (selection.InstanceId.Length > 0 && selection.ModelId.Length > 0)
+                PreserveUnavailablePickerSelection(selection, provider, model);
+            else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
                 SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
             else
             {
+                _unavailablePickerModel = null;
                 SelectedProvider = null;
                 SelectedModel = null;
                 SelectedEffort = "";
                 RefreshPicker();
-                OnPropertyChanged(nameof(ActiveModelTriggerLabel));
             }
             ActiveRuntimeMode = thread.RuntimeMode;
         }

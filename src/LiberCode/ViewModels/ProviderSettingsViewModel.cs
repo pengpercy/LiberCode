@@ -378,8 +378,9 @@ public sealed partial class SettingsViewModel
                 catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    result = new(provider.Instance, ProviderHealth.Unverified);
+                    result = new(provider.Instance with { IsAuthenticated = false, Models = [] }, ProviderHealth.Unverified);
                 }
+                result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
                 // A concurrent edit or removal owns the newer row.
                 if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
                     ReplaceProvider(new(result.Instance, result.Health, result.Executable), persist: false);

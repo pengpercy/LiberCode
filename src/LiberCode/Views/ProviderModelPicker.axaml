@@ -64,7 +64,7 @@
                         </Grid>
                     </Border>
                 </local:AnimatedDisclosure>
-                <Grid Grid.Column="1" RowDefinitions="28,1,*" Margin="9,6,11,8">
+                <Grid Grid.Column="1" RowDefinitions="28,1,*,Auto" Margin="9,6,11,8">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
                         <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="12" Height="12" VerticalAlignment="Center" />
                         <TextBox Grid.Column="1" x:Name="ModelSearchField" Classes="flat" FontSize="13" Height="22" MinHeight="0"
@@ -82,17 +82,18 @@
                                     <Panel IsVisible="{Binding !IsSection}">
                                     <Grid DataContext="{Binding Model}" x:DataType="vm:PickerModel" ColumnDefinitions="*,Auto" Margin="0,0,0,1">
                                         <Button Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}"
-                                                Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover">
+                                                IsEnabled="{Binding IsSelectable}" Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover">
                                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                                                 <local:ProviderLogo Driver="{Binding Provider.Driver}" Width="14" Height="14" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Model.Label}" FontSize="13" TextTrimming="CharacterEllipsis" />
                                                 <local:SymbolIcon Grid.Column="2" Classes="icon accent" IconKey="CheckIcon" Width="10"
                                                       IsVisible="{Binding IsSelected}" />
-                                                <TextBlock Grid.Column="3" Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Shortcut}" Classes="muted mono" FontSize="10" IsVisible="{Binding IsSelectable}" />
+                                                <TextBlock Grid.Column="3" Text="{local:UiString '不可用'}" Classes="muted" FontSize="10" IsVisible="{Binding IsUnavailable}" />
                                             </Grid>
                                         </Button>
                                         <Button Grid.Column="1" Classes="ghost tool" Width="23" Height="23" Padding="0"
-                                                ToolTip.Tip="{local:UiString '切换收藏'}"
+                                                IsEnabled="{Binding IsSelectable}" ToolTip.Tip="{local:UiString '切换收藏'}"
                                                 AutomationProperties.Name="{local:UiString '切换收藏'}"
                                                 Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleFavoriteCommand}" CommandParameter="{Binding}">
                                             <local:SymbolIcon Classes="icon xs" IconKey="{Binding FavoriteIcon}" />
@@ -109,6 +110,8 @@
                         <Button Classes="ghost" HorizontalAlignment="Left" Padding="6,3" IsVisible="{Binding CanOpenPickerProviderSetup}"
                                 Content="{local:UiString '打开提供方设置'}" Click="OpenSelectedProvider" />
                     </StackPanel>
+                    <Button Grid.Row="3" Classes="ghost" HorizontalAlignment="Left" Padding="6,3" IsVisible="{Binding ShowPickerSetupWithModels}"
+                            Content="{local:UiString '打开提供方设置'}" Click="OpenSelectedProvider" />
                 </Grid>
                 <Border Grid.Column="2" Background="{DynamicResource BorderHairlineBrush}" />
                 <Border Grid.Column="3" Padding="11,10">
@@ -119,7 +122,7 @@
                             <TextBlock Text="{Binding PickerEffortModelLabel}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <TextBlock Grid.Row="1" IsVisible="{Binding HasNoPickerEffort}" Classes="muted" FontSize="12"
-                                   Margin="0,12,0,0" Text="{local:UiString '当前模型没有可调的推理强度'}" TextWrapping="Wrap" />
+                                   Margin="0,12,0,0" Text="{Binding PickerNoEffortMessage}" TextWrapping="Wrap" />
                         <local:SelectionSlide x:Name="EffortSelectionSlide" Grid.Row="1" Margin="0,6,0,0" HighlightBrush="{DynamicResource AccentSelectionBrush}">
                             <ItemsControl x:Name="EffortRows" ItemsSource="{Binding PickerEfforts}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerEffort">

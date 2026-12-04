@@ -171,8 +171,8 @@ public partial class ProviderModelPicker : UserControl
     private void ResetHighlight(bool preferCurrent) => Dispatcher.UIThread.Post(() =>
     {
         if (DataContext is not MainWindowViewModel workspace) return;
-        var row = (preferCurrent ? workspace.PickerRows.FirstOrDefault(item => item.Model?.IsSelected == true) : null)
-            ?? workspace.PickerRows.FirstOrDefault();
+        var row = (preferCurrent ? workspace.PickerRows.FirstOrDefault(item => item.Model is { IsSelected: true, IsSelectable: true }) : null)
+            ?? workspace.PickerRows.FirstOrDefault(item => item.Model?.IsSelectable != false);
         if (row is not null) Highlight(row.Key, scroll: true);
         else _highlighted = null;
     }, DispatcherPriority.Loaded);
@@ -263,7 +263,7 @@ public partial class ProviderModelPicker : UserControl
             return;
         }
 
-        var rows = workspace.PickerRows;
+        var rows = workspace.PickerRows.Where(row => row.Model?.IsSelectable != false).ToList();
         var selected = rows.FirstOrDefault(row => row.Key == _highlighted) ?? rows.FirstOrDefault();
         if (args.Key is Key.Down or Key.Up && modifiers == KeyModifiers.None && rows.Count > 0)
         {
