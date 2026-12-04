@@ -6,6 +6,9 @@
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
         </Style>
+        <Style Selector="Button.searchHighlighted /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
         <Style Selector="RadioButton.permission:checked /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
@@ -72,7 +75,8 @@
                                  Text="{Binding ModelSearch}" PlaceholderText="{local:UiString '搜索模型…'}" AutomationProperties.Name="{local:UiString '搜索模型'}" />
                     </Grid>
                     <Border Grid.Row="1" Background="{DynamicResource BorderHairlineBrush}" />
-                    <ScrollViewer Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasPickerModels}">
+                    <ScrollViewer x:Name="ModelScroll" Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasPickerModels}">
+                      <StackPanel Spacing="2">
                         <local:SelectionSlide x:Name="ModelSelectionSlide" HighlightBrush="{DynamicResource AccentSelectionBrush}">
                             <ItemsControl x:Name="ModelRows" ItemsSource="{Binding PickerRows}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerListEntry">
@@ -82,9 +86,16 @@
                                     <Panel IsVisible="{Binding !IsSection}">
                                     <Grid DataContext="{Binding Model}" x:DataType="vm:PickerModel" ColumnDefinitions="*,Auto" Margin="0,0,0,1">
                                         <Button Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}"
-                                                Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover">
+                                                Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover"
+                                                ToolTip.Tip="{Binding Tooltip}">
                                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                                                <local:ProviderLogo Driver="{Binding Provider.Driver}" Width="14" Height="14" />
+                                                <Panel Width="17" Height="16">
+                                                    <local:ProviderLogo Driver="{Binding Provider.Driver}" Width="14" Height="14" HorizontalAlignment="Left" />
+                                                    <Border IsVisible="{Binding ShowProviderBadge}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                            Padding="1,0" CornerRadius="2" Background="{DynamicResource ComposerControlBrush}">
+                                                        <TextBlock Text="{Binding ProviderBadge}" FontSize="6" />
+                                                    </Border>
+                                                </Panel>
                                                 <TextBlock Grid.Column="1" Text="{Binding Model.Label}" FontSize="13" TextTrimming="CharacterEllipsis" />
                                                 <local:SymbolIcon Grid.Column="2" Classes="icon accent" IconKey="CheckIcon" Width="10"
                                                       IsVisible="{Binding IsSelected}" />
@@ -103,6 +114,7 @@
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </local:SelectionSlide>
+                      </StackPanel>
                     </ScrollViewer>
                     <StackPanel Grid.Row="2" IsVisible="{Binding !HasPickerModels}" Spacing="6" Margin="2,5,2,0">
                         <TextBlock Classes="muted" Text="{Binding PickerEmptyMessage}" TextWrapping="Wrap" />
@@ -111,19 +123,21 @@
                     </StackPanel>
                 </Grid>
                 <Border Grid.Column="2" Background="{DynamicResource BorderHairlineBrush}" />
-                <Border Grid.Column="3" Padding="11,10">
-                    <Grid RowDefinitions="Auto,*,Auto">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{local:UiString '推理强度'}" FontWeight="SemiBold" FontSize="12"
+                <Border Grid.Column="3" Padding="11,6,11,8">
+                    <Grid RowDefinitions="28,1,*">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PickerEffortHeading}" FontWeight="SemiBold" FontSize="12"
                                        Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Text="{Binding PickerEffortModelLabel}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <TextBlock Grid.Row="1" IsVisible="{Binding HasNoPickerEffort}" Classes="muted" FontSize="12"
-                                   Margin="0,12,0,0" Text="{local:UiString '当前模型没有可调的推理强度'}" TextWrapping="Wrap" />
-                        <local:SelectionSlide x:Name="EffortSelectionSlide" Grid.Row="1" Margin="0,6,0,0" HighlightBrush="{DynamicResource AccentSelectionBrush}">
+                            <TextBlock Grid.Column="1" Text="{Binding PickerEffortModelLabel}" Classes="muted" FontSize="11"
+                                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
+                        </Grid>
+                        <Border Grid.Row="1" Background="{DynamicResource BorderHairlineBrush}" />
+                        <ScrollViewer Grid.Row="2" Margin="0,4,0,0" IsVisible="{Binding HasEffortLevels}">
+                          <local:SelectionSlide x:Name="EffortSelectionSlide" HighlightBrush="{DynamicResource AccentSelectionBrush}">
                             <ItemsControl x:Name="EffortRows" ItemsSource="{Binding PickerEfforts}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PickerEffort">
                                     <Button Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}" Margin="0,0,0,1"
+                                            Click="EffortPicked" ToolTip.Tip="{Binding Description}"
                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectEffortCommand}"
                                             CommandParameter="{Binding}">
                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
@@ -135,16 +149,17 @@
                                     </Button>
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </local:SelectionSlide>
-                        <TextBlock Grid.Row="2" Classes="muted" FontSize="10" Margin="2,4,0,0"
-                                   Text="{local:UiString '↑ ↓  导航     ↵  选择'}" />
+                          </local:SelectionSlide>
+                        </ScrollViewer>
+                        <TextBlock Grid.Row="2" Classes="muted" FontSize="12" Margin="8,10,0,0"
+                                   IsVisible="{Binding !HasEffortLevels}" Text="{Binding PickerEffortEmptyMessage}" />
                     </Grid>
                 </Border>
             </Grid>
           </Border>
             <Border Grid.Row="1" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
                     BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="10,7">
-                <Grid ColumnDefinitions="Auto,*,Auto">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                     <Border Background="{DynamicResource ComposerControlBrush}" CornerRadius="6" Padding="2"
                             VerticalAlignment="Center" IsVisible="{Binding HasPickerSpeeds}">
                         <ItemsControl ItemsSource="{Binding PickerSpeeds}">
@@ -163,10 +178,13 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Border>
-                    <Button x:Name="PermissionsTrigger" Grid.Column="2" Classes="ghost" Height="25" Padding="8,0" Command="{Binding TogglePermissionsPopoverCommand}"
+                    <Button Grid.Column="1" Classes="ghost" Classes.selected="{Binding IsUltracodeEnabled}" Height="25" Padding="8,0"
+                            IsVisible="{Binding SelectedModel.SupportsUltracode}" Command="{Binding ToggleUltracodeCommand}"
+                            Content="Ultracode" AutomationProperties.Name="Ultracode" />
+                    <Button x:Name="PermissionsTrigger" Grid.Column="3" Classes="ghost" Height="25" Padding="8,0" Click="TogglePermissions"
                             AutomationProperties.Name="{local:UiString '权限模式'}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" Width="12" />
+                            <local:SymbolIcon Classes="icon" IconKey="{Binding ActiveRuntimeModeIcon}" Width="12" />
                             <TextBlock Text="{Binding ActiveRuntimeModeLabel}" FontSize="11" FontWeight="Medium" />
                             <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" Width="9" />
                         </StackPanel>
@@ -184,22 +202,25 @@
                             <UniformGrid Columns="4">
                                 <RadioButton Classes="permission slideOption" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" Height="26" IsChecked="{Binding IsApprovalMode, Mode=OneWay}" Tag="ApprovalRequired"
                                         Command="{Binding SelectRuntimeModeCommand}" CommandParameter="ApprovalRequired" AutomationProperties.Name="{local:UiString '需审批'}"
-                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                        IsEnabled="{Binding CanSelectApprovalMode}"
+                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission" GotFocus="PreviewFocusedPermission" LostFocus="RestoreFocusedPermission" Click="PermissionPicked">
                                     <local:SymbolIcon Classes="icon" IconKey="LockIcon" />
                                 </RadioButton>
                                 <RadioButton Classes="permission slideOption" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" Height="26" IsChecked="{Binding IsAutoAcceptMode, Mode=OneWay}" Tag="AutoAcceptEdits"
                                         Command="{Binding SelectRuntimeModeCommand}" CommandParameter="AutoAcceptEdits" AutomationProperties.Name="{local:UiString '自动接受编辑'}"
-                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                        IsEnabled="{Binding CanSelectApprovalMode}"
+                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission" GotFocus="PreviewFocusedPermission" LostFocus="RestoreFocusedPermission" Click="PermissionPicked">
                                     <local:SymbolIcon Classes="icon" IconKey="PenIcon" />
                                 </RadioButton>
                                 <RadioButton Classes="permission slideOption" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" Height="26" IsChecked="{Binding IsAutoMode, Mode=OneWay}" Tag="Auto"
                                         Command="{Binding SelectRuntimeModeCommand}" CommandParameter="Auto" AutomationProperties.Name="{local:UiString '智能自动'}"
-                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                        IsEnabled="{Binding CanSelectAutoMode}"
+                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission" GotFocus="PreviewFocusedPermission" LostFocus="RestoreFocusedPermission" Click="PermissionPicked">
                                     <local:SymbolIcon Classes="icon" IconKey="ShieldIcon" />
                                 </RadioButton>
                                 <RadioButton Classes="permission slideOption" Theme="{StaticResource PermissionSegmentTheme}" GroupName="RuntimePermission" Height="26" IsChecked="{Binding IsFullAccessMode, Mode=OneWay}" Tag="FullAccess"
                                         Command="{Binding SelectRuntimeModeCommand}" CommandParameter="FullAccess" AutomationProperties.Name="{local:UiString '完全访问'}"
-                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission">
+                                        PointerEntered="PreviewPermission" PointerExited="RestorePermission" GotFocus="PreviewFocusedPermission" LostFocus="RestoreFocusedPermission" Click="PermissionPicked">
                                     <local:SymbolIcon Classes="icon" IconKey="ShieldOffIcon" />
                                 </RadioButton>
                             </UniformGrid>

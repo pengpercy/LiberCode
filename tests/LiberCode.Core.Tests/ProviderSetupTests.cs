@@ -34,7 +34,12 @@ public sealed class ProviderSetupTests
                     printf '%s\n' '{"loggedIn":true}'
                 else
                     read -r request
-                    printf '%s\n' '{"type":"control_response","response":{"request_id":"models","response":{"models":[{"value":"custom-claude","displayName":"Custom Claude"}]}}}'
+                    printf '%s\n' '{"type":"control_response","response":{"request_id":"models","response":{"models":[
+                      {"value":"custom-claude","displayName":"Custom Claude","supportsEffort":true,"supportedEffortLevels":["low","high","xhigh","max","high","unknown"]},
+                      {"value":"legacy-model","supportsEffort":false,"supportedEffortLevels":["high"]},
+                      {"value":"unspecified-model"}
+                    ]}}}' | tr -d '\n'
+                    printf '\n'
                 fi
                 """);
             File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -46,7 +51,16 @@ public sealed class ProviderSetupTests
             var detected = await setup.DetectAsync(instance, "");
             Assert.Equal(ProviderHealth.Ready, detected.Health);
             Assert.Equal(binary, detected.Executable);
-            Assert.Equal("custom-claude", Assert.Single(detected.Instance.Models).Id);
+            Assert.Collection(detected.Instance.Models,
+                model =>
+                {
+                    Assert.Equal("custom-claude", model.Id);
+                    Assert.Equal("Custom Claude", model.Label);
+                    Assert.Equal(new[] { "default", "low", "high", "xhigh", "max" }, model.EffortLevels);
+                    Assert.Equal("default", model.DefaultEffort);
+                },
+                model => Assert.Empty(model.EffortLevels),
+                model => Assert.Empty(model.EffortLevels));
             var login = Assert.IsType<ProviderLaunch>(setup.CreateLogin(instance));
             Assert.Equal(binary, login.Executable);
             Assert.Equal(profile, login.Environment["CLAUDE_CONFIG_DIR"]);
@@ -144,6 +158,41 @@ public sealed class ProviderSetupTests
             }
             using var input = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory.FullName, "prompt"), timeout.Token));
             Assert.Equal(expectedPrompt, input.RootElement.GetProperty("message").GetProperty("content")[0].GetProperty("text").GetString());
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task AcpReadsOptionsForTheSelectedModel()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var directory = Directory.CreateTempSubdirectory("libercode-acp-model-options-");
+        try
+        {
+            var binary = Path.Combine(directory.FullName, "agent");
+            await File.WriteAllTextAsync(binary, """
+                #!/bin/sh
+                IFS= read -r init || exit 2
+                printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+                IFS= read -r session || exit 3
+                printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"fixture","configOptions":[{"id":"model","category":"model","currentValue":"one","options":[{"value":"one"},{"value":"two"}]}]}}'
+                IFS= read -r model || exit 4
+                case "$model" in *'"value":"two"'*) ;; *) exit 5 ;; esac
+                printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"thinking","category":"thought_level","currentValue":"medium","options":[{"value":"medium","name":"Balanced"},{"value":"high","name":"Deep"}]},{"id":"speed","category":"speed","currentValue":"normal","options":[{"value":"normal","name":"Normal"},{"value":"priority","name":"Priority"}]}]}}'
+                """);
+            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var driver = ProviderDriverKind.AcpRegistry;
+            var model = new ModelDescriptor("two", "Model Two", driver, [], "");
+            var instance = new ProviderInstanceInfo("fixture", driver, "Fixture", "", true, true, [model], new(BinaryPath: binary));
+
+            var updated = await new ProviderSetup(directory.FullName).ReadAcpModelOptionsAsync(instance, model, directory.FullName, "", CancellationToken.None);
+
+            Assert.NotNull(updated);
+            Assert.Equal(new[] { "medium", "high" }, updated.EffortLevels);
+            Assert.Equal("medium", updated.DefaultEffort);
+            Assert.Equal("Deep", updated.EffortOptions?.Last().Label);
+            Assert.Equal("normal", updated.DefaultServiceTier);
+            Assert.Equal("priority", updated.ServiceTiers?.Last().Id);
         }
         finally { directory.Delete(recursive: true); }
     }

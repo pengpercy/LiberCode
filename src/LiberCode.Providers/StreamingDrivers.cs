@@ -78,6 +78,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
     public ProviderDriverKind Kind => ProviderDriverKind.Claude;
     public string DisplayName => "Claude";
 
+    internal static bool IsSupportedEffort(string effort) => effort is "low" or "medium" or "high" or "xhigh" or "max";
+
     public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
 
@@ -133,7 +135,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         psi.ArgumentList.Add("--verbose");
         psi.ArgumentList.Add("--include-partial-messages");
         var effort = ProviderSetup.ClaudeWireEffort(request.Selection.Effort.ToLowerInvariant(), request.Selection.ModelId);
-        if (effort is "low" or "medium" or "high" or "xhigh" or "max")
+        if (effort is not null && IsSupportedEffort(effort))
         {
             psi.ArgumentList.Add("--effort");
             psi.ArgumentList.Add(effort);
@@ -173,6 +175,27 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
                 {
                     yield return new(ProviderStreamEventKind.Error, "Claude 未能建立工具审批通道。请检查 CLI 版本和提供方策略。");
                     yield break;
+                }
+                var flags = ClaudeModelFlags(request.Selection);
+                if (flags is not null)
+                {
+                    const string requestId = "libercode-model-settings";
+                    await ProviderWire.SendAsync(proc.StandardInput,
+                        "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
+                        "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", handshake.Token);
+                    var applied = false;
+                    while (await output.ReadAsync(handshake.Token) is { } configurationLine)
+                    {
+                        var response = ProviderWire.Parse(configurationLine).Field("response");
+                        if (response.Text("request_id") != requestId) continue;
+                        applied = response.Text("subtype") == "success";
+                        break;
+                    }
+                    if (!applied)
+                    {
+                        yield return new(ProviderStreamEventKind.Error, "Claude Code 未接受选定的模型选项，未发送消息。");
+                        yield break;
+                    }
                 }
             }
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
@@ -235,6 +258,15 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver
         {
             ProviderProcess.Stop(proc);
         }
+    }
+
+    internal static string? ClaudeModelFlags(ModelSelection selection)
+    {
+        var values = new List<string>();
+        if (selection.ServiceTier is "fast" or "standard") values.Add(selection.ServiceTier == "fast" ? "\"fastMode\":true" : "\"fastMode\":false");
+        if (selection.Thinking is { } thinking) values.Add(thinking ? "\"alwaysThinkingEnabled\":true" : "\"alwaysThinkingEnabled\":false");
+        if (selection.Ultracode is { } ultracode) values.Add(ultracode ? "\"ultracode\":true" : "\"ultracode\":false");
+        return values.Count == 0 ? null : "{" + string.Join(',', values) + "}";
     }
 
     private static bool IsPermissionOverride(string arg) => arg.Split('=', 2)[0] is "--" or "--permission-mode" or

@@ -389,7 +389,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 model = FindPickerModel(provider, selection.ModelId);
             }
             if (provider is not null && model is not null)
-                SetModel(provider, model, selection.Effort, selection.ServiceTier, restoreTier: true);
+                SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true);
             else if (string.IsNullOrEmpty(thread.Selection.InstanceId) && SessionProviders.FirstOrDefault() is { } first)
                 SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
             else

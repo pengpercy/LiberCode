@@ -43,6 +43,26 @@ public partial class Composer : UserControl
         }
     }
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
+    internal bool TryHandleModelPickerShortcut(KeyEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace) return false;
+        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.KeyModifiers != (modifier | KeyModifiers.Shift) || args.Key is not (Key.M or Key.E or Key.A)) return false;
+        if (IsModelSearchComposing || (MessageInput.IsFocused && MessageInput.GetVisualDescendants().OfType<TextPresenter>()
+            .Any(presenter => presenter.PreeditText is { Length: > 0 }))) return false;
+
+        if (args.Key == Key.M) workspace.IsModelPickerOpen = !workspace.IsModelPickerOpen;
+        else if (args.Key == Key.E) FocusModelEffort();
+        else
+        {
+            workspace.IsModelPickerOpen = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (workspace.IsModelPickerOpen) ModelPicker.OpenPermissions();
+            }, DispatcherPriority.Loaded);
+        }
+        return true;
+    }
 
     internal void FocusEditorAtEnd()
     {

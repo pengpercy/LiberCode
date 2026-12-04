@@ -148,7 +148,7 @@ public sealed partial class MainWindowViewModel
             ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == selection.InstanceId) is { } provider &&
             provider.Models.FirstOrDefault(model => model.Id == selection.ModelId) is { } model)
         {
-            SetModel(provider, model, selection.Effort);
+            SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode);
         }
         else if (CurrentProject is { IsRemote: true } project && SelectedProvider?.Configuration?.RemoteHost != project.Configuration.RemoteHost)
         {
