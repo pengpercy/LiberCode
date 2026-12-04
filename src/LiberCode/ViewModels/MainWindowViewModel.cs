@@ -95,7 +95,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var providerData = staticPreview
             ? Path.Combine(Path.GetTempPath(), $"libercode-providers-{Environment.ProcessId}")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode");
-        _providerSetup = new ProviderSetup(providerData);
+        _providerSetup = new ProviderSetup(providerData)
+        {
+            EnableCodexSkillsAppServerReuse = !staticPreview,
+            OnProviderProbeDiagnostic = code => AppDiagnostics.Event(code)
+        };
         _providerSecrets = new ProviderSecrets(Path.Combine(providerData, "provider-credentials"));
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);

@@ -8,7 +8,7 @@ namespace LiberCode.Providers;
 
 public enum ProviderHealth
 {
-    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible
+    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible, AcpProtocolIncompatible
 }
 
 public static class ProviderCatalogAvailability
@@ -33,8 +33,13 @@ public sealed record ProviderAuthMethod(string Id, string Label, string Type, IR
 public sealed record ProviderLaunch(string Executable, IReadOnlyList<string> Arguments,
     IReadOnlyDictionary<string, string> Environment, RemoteProviderExecution? Remote = null)
 {
+    public IReadOnlyList<string> RemovedEnvironment { get; init; } = [];
+
     public void Apply(ProcessStartInfo start)
     {
+        AppImageChildEnvironment.StripInherited(start.Environment, OperatingSystem.IsLinux());
+        foreach (var key in RemovedEnvironment)
+            start.Environment.Remove(key);
         foreach (var argument in Arguments)
             start.ArgumentList.Add(argument);
         foreach (var (key, value) in Environment)
@@ -75,7 +80,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     }
 
     private static string SearchPath => string.Join(Path.PathSeparator,
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+        (AppImageChildEnvironment.GetInheritedSearchPath() ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
         .Concat(SearchDirectories).Distinct());
 
     private static string? FindCommand(string command)
@@ -146,6 +151,16 @@ public sealed partial class ProviderSetup(string dataDirectory)
                 || kind == ProviderDriverKind.Antigravity && config.LoginMethod is "gemini-api-key" or "agent-platform")
                 return "此 SSH 设备使用远程 CLI 和设备上的凭据。";
         }
+        if (config.RemoteHost.Length == 0 && ValidateProxySettings(config.Proxy) is { } proxyError)
+            return proxyError;
+        if (kind == ProviderDriverKind.Claude && config.RemoteHost.Length == 0 && !string.IsNullOrWhiteSpace(config.HomePath))
+        {
+            try { _ = ResolveLocalClaudeHome(config.HomePath); }
+            catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException)
+            {
+                return "Claude 配置目录无效。";
+            }
+        }
         if (kind == ProviderDriverKind.OpenCode && config.ServerUrl.Length > 0 && !TryServerUri(config.ServerUrl, out _))
             return "服务器地址必须是有效的 HTTP 或 HTTPS URL。";
         if (kind == ProviderDriverKind.AcpRegistry && config.BinaryPath.Length == 0 && config.RegistryVersion.Length == 0)
@@ -172,7 +187,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
         if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
             return CreateCursorSdkTurn(instance, secret);
         if (instance.Driver == ProviderDriverKind.AcpRegistry && config.RegistryVersion.Length > 0)
-            return CreateRegistryLaunch(config);
+            return DecorateLocalLaunch(CreateRegistryLaunch(config), instance.Driver, config);
         var executable = FindExecutable(instance.Driver, config.BinaryPath);
         if (executable is null)
             return null;
@@ -187,8 +202,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
             }
             else if (config.HomePath.Length > 0) environment["CODEX_HOME"] = ExpandHome(config.HomePath);
         }
-        if (instance.Driver == ProviderDriverKind.Claude && config.HomePath.Length > 0)
-            environment["CLAUDE_CONFIG_DIR"] = ExpandHome(config.HomePath);
+        if (instance.Driver == ProviderDriverKind.Claude && !string.IsNullOrWhiteSpace(config.HomePath))
+            environment["CLAUDE_CONFIG_DIR"] = ResolveLocalClaudeHome(config.HomePath);
         if (instance.Driver == ProviderDriverKind.Antigravity)
         {
             var profile = Path.Combine(dataDirectory, "providers", instance.InstanceId, "antigravity");
@@ -236,7 +251,10 @@ public sealed partial class ProviderSetup(string dataDirectory)
             environment["OPENCODE_SERVER_PASSWORD"] = secret;
         if (forTurn || instance.Driver == ProviderDriverKind.AcpRegistry)
             args.AddRange(ParseArguments(config.LaunchArguments));
-        return new ProviderLaunch(executable, args, environment);
+        var launch = new ProviderLaunch(executable, args, environment);
+        if (instance.Driver == ProviderDriverKind.Muse)
+            launch = PrepareMuseLaunch(launch);
+        return DecorateLocalLaunch(launch, instance.Driver, config);
     }
 
     public ProviderLaunch? CreateLogin(ProviderInstanceInfo instance, bool deviceCode = false)
@@ -295,36 +313,47 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     private static async Task<CommandResult> RunAsync(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
     {
-        using var process = Process.Start(StartInfo(launch, args, workingDirectory: workingDirectory)) ?? throw new InvalidOperationException("Could not launch provider.");
-        using var stop = ct.Register(() => ProviderProcess.Stop(process));
-        var stdout = process.StandardOutput.ReadToEndAsync(ct);
-        var stderr = process.StandardError.ReadToEndAsync(ct);
-        await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(ct));
-        return new(process.ExitCode, await stdout, await stderr);
+        var result = await ProviderProbeProcess.RunAsync(StartInfo(launch, args, workingDirectory: workingDirectory), ct);
+        return new(result.ExitCode, result.Output, result.Error);
     }
 
-    private sealed class RpcProcess : IDisposable
+    internal sealed class RpcProcess : IDisposable
     {
         private readonly Process _process;
-        private readonly Task<string> _stderr;
+        private readonly Task _stderr;
+        private readonly ProviderStartupFrameReader _stdout;
+        private readonly bool _isLocalCodexAppServer;
         private int _id;
 
-        public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null)
+        public RpcProcess(ProviderLaunch launch, string[] args, CancellationToken ct, string? workingDirectory = null,
+            bool discardError = false)
+            : this(StartInfo(launch, args, rpc: true, workingDirectory), args is ["app-server"], launch.Remote is null, ct,
+                discardError: discardError) { }
+
+        public RpcProcess(ProcessStartInfo start, bool isCodexAppServer, bool local, CancellationToken ct,
+            bool environmentPrepared = false, bool discardCodexError = false, bool discardError = false)
         {
-            var start = StartInfo(launch, args, rpc: true, workingDirectory);
-            if (args is ["app-server"])
-                (_process, _stderr) = CodexProcessSession.Start(start, launch.Remote is null, ct);
+            _isLocalCodexAppServer = isCodexAppServer && local;
+            if (isCodexAppServer)
+                (_process, _stderr) = CodexProcessSession.Start(start, _isLocalCodexAppServer, ct, environmentPrepared, discardCodexError);
             else
             {
                 _process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
-                _stderr = _process.StandardError.ReadToEndAsync(ct);
+                _stderr = discardError
+                    ? _process.StandardError.BaseStream.CopyToAsync(Stream.Null)
+                    : _process.StandardError.ReadToEndAsync(ct);
             }
+            _stdout = new(_process.StandardOutput);
         }
 
-        public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _process.StandardOutput.ReadLineAsync(ct);
+        public bool HasExited => _process.HasExited;
+        public Task WaitForExitAsync(CancellationToken ct) => _process.WaitForExitAsync(ct);
+        public void Stop() => ProviderProcess.Stop(_process);
+        public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _stdout.ReadUnboundedLineAsync(ct);
+        public ValueTask<string?> ReadBoundedLineAsync(CancellationToken ct) => _stdout.ReadStartupLineAsync(ct);
 
         public ProviderLineReader ReadTurnOutput(CancellationToken ct, Action<string, ProviderApprovals>? observe = null) =>
-            new(_process.StandardOutput, ct, observe);
+            new(_stdout.ReadUnboundedLineAsync, ct, observe);
 
         public async Task SendAsync(string message, CancellationToken ct)
         {
@@ -336,7 +365,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
         {
             var id = ++_id;
             await SendAsync("{\"id\":" + (pi ? JsonSerializer.Serialize(id.ToString(), LiberCodeJsonContext.Default.String) : id.ToString()) + "," + body + "}", ct);
-            while (await _process.StandardOutput.ReadLineAsync(ct) is { } line)
+            while (await _stdout.ReadStartupLineAsync(ct) is { } line)
             {
                 if (!line.AsSpan().TrimStart().StartsWith("{")) continue;
                 using var doc = JsonDocument.Parse(line);
@@ -346,6 +375,9 @@ public sealed partial class ProviderSetup(string dataDirectory)
             }
             return default;
         }
+
+        public Task CompleteSuccessfulLocalCodexProbeAsync(CancellationToken ct) =>
+            _isLocalCodexAppServer ? CodexProbeCompletion.FinishAsync(_process, ct) : Task.CompletedTask;
 
         public void Dispose()
         {

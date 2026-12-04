@@ -322,9 +322,26 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         StreamingText += text;
     }
 
+    private KeyedReplyProjection _keyedReply = new();
+
+    internal void ApplyKeyedReply(string messageId, string text, bool replace)
+    {
+        var timestamp = DateTimeOffset.Now.ToString("O");
+        if (!_keyedReply.Apply(messageId, text, replace, VisibleActivities.Count, timestamp, out var progressChanged)) return;
+        _lastAssistantUpdate = timestamp;
+        _liveTextTimestamp = _keyedReply.FinalTimestamp;
+        StreamingText = _keyedReply.FinalText;
+        if (!progressChanged) return;
+        _liveProgress.Clear();
+        _liveProgress.AddRange(_keyedReply.Progress);
+        RebuildWorkRows(_liveProgress);
+    }
+
     private bool MoveReplyToWork()
     {
-        if (string.IsNullOrWhiteSpace(StreamingText)) return false;
+        // Keyed streams update their own progress/final partitions. Moving a
+        // detached text copy here would leave duplicate, unreplaceable replies.
+        if (_keyedReply.HasKeyedMessages || string.IsNullOrWhiteSpace(StreamingText)) return false;
         _liveProgress.Add(new(VisibleActivities.Count, StreamingText.Trim(), _liveTextTimestamp));
         StreamingText = "";
         return true;
@@ -369,6 +386,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         IsLive = false;
         RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
         _liveProgress.Clear();
+        _keyedReply = new();
         OnPropertyChanged(nameof(Record));
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(AssistantMessage));

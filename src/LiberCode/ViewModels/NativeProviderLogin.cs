@@ -14,7 +14,9 @@ internal static class NativeProviderLogin
         if (OperatingSystem.IsWindows())
         {
             static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
-            var environment = launch.Environment.Select(entry => $"$env:{entry.Key} = {Quote(entry.Value)}");
+            var environment = launch.RemovedEnvironment.Select(key =>
+                    $"Remove-Item -LiteralPath {Quote("Env:" + key)} -ErrorAction SilentlyContinue")
+                .Concat(launch.Environment.Select(entry => $"$env:{entry.Key} = {Quote(entry.Value)}"));
             var command = string.Join("\n", environment.Append("& " + string.Join(" ", launch.Arguments.Prepend(launch.Executable).Select(Quote))));
             start = new ProcessStartInfo("powershell.exe") { UseShellExecute = true };
             start.ArgumentList.Add("-NoExit");
@@ -24,7 +26,8 @@ internal static class NativeProviderLogin
         else
         {
             static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
-            var command = "exec env " + string.Join(" ", launch.Environment.Select(entry => $"{entry.Key}={entry.Value}")
+            var command = "exec env " + string.Join(" ", launch.RemovedEnvironment.SelectMany(key => new[] { "-u", key })
+                .Concat(launch.Environment.Select(entry => $"{entry.Key}={entry.Value}"))
                 .Append(launch.Executable).Concat(launch.Arguments).Select(Quote));
             if (OperatingSystem.IsMacOS())
             {

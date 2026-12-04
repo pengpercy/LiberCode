@@ -133,7 +133,8 @@ public sealed partial class ProviderSetup
         IReadOnlyDictionary<string, string> environment)
     {
         // SSH transports an argv string. Quote every value at the POSIX shell boundary.
-        var env = string.Join(' ', environment.Select(pair => pair.Key + "=" + RemotePath(pair.Value)));
+        var env = string.Join(' ', environment.Select(pair => pair.Key + "=" + ((pair.Key is "CODEX_HOME" or "CLAUDE_CONFIG_DIR") && pair.Value.Length > 0
+            ? RemotePath(pair.Value) : ShellToken(pair.Value))));
         var command = string.Join(' ', args.Select(ShellToken).Prepend(RemotePath(executable)));
         return "/bin/sh -c " + ShellToken(RemotePathSetup + $"cd {RemotePath(remote.Directory)} || exit 2; {env} exec {command}");
     }

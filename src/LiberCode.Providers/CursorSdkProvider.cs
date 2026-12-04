@@ -167,12 +167,16 @@ public sealed partial class ProviderSetup
         }
     }
 
-    public async Task<bool> LoginCursorSdkAsync(string instanceId, string displayName, Action<Uri> onAuthorization, CancellationToken cancellationToken)
+    public async Task<bool> LoginCursorSdkAsync(string instanceId, string displayName, Action<Uri> onAuthorization, CancellationToken cancellationToken,
+        ProviderConfiguration? configuration = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
-        var launch = CursorSdkLaunch("login") ?? throw new InvalidOperationException("Cursor SDK is not installed.");
+        if (configuration is { } configured &&
+            (configured.RemoteHost.Length != 0 || ValidateProxySettings(configured.Proxy) is not null))
+            throw new InvalidOperationException("Cursor SDK requires a valid local configuration.");
+        var launch = CursorSdkLaunch("login", configuration) ?? throw new InvalidOperationException("Cursor SDK is not installed.");
         await VerifyCursorSdkRuntimeAsync(launch with { Arguments = [] }, ct);
         using var rpc = new RpcProcess(launch, [], ct);
         await rpc.SendAsync(JsonSerializer.Serialize(new CursorSdkLoginRequest(displayName), CursorSdkJson.Default.CursorSdkLoginRequest), ct);
@@ -191,7 +195,7 @@ public sealed partial class ProviderSetup
                     var key = Text(frame, "key");
                     var expiresAt = Field(frame, "expiresAt");
                     if (key.Length == 0 || expiresAt.ValueKind != JsonValueKind.Number || !expiresAt.TryGetInt64(out var expiry)) return false;
-                    var (state, _) = await ReadCursorSdkStatusAsync(key, ct);
+                    var (state, _) = await ReadCursorSdkStatusAsync(key, configuration, ct);
                     if (state != ProviderHealth.Ready) return false;
                     ct.ThrowIfCancellationRequested();
                     CursorSdkCredentials.Write(CursorSdkSecretId(instanceId), JsonSerializer.Serialize(new CursorSdkCredential(key, expiry), CursorSdkJson.Default.CursorSdkCredential));
@@ -217,14 +221,15 @@ public sealed partial class ProviderSetup
         return Environment.GetEnvironmentVariable("CURSOR_API_KEY")?.Trim() ?? "";
     }
 
-    private ProviderLaunch? CursorSdkLaunch(string action)
+    private ProviderLaunch? CursorSdkLaunch(string action, ProviderConfiguration? configuration)
     {
         if (!HasCursorSdk || FindCommand("node") is not { } node) return null;
         RefreshCursorSdkBridge();
-        return new(node, [CursorSdkScript, action], new Dictionary<string, string>
+        var launch = new ProviderLaunch(node, [CursorSdkScript, action], new Dictionary<string, string>
         {
             ["PATH"] = SearchPath, ["CURSOR_BACKEND_URL"] = "https://api.cursor.com", ["CURSOR_WEBSITE_URL"] = "https://cursor.com"
         });
+        return DecorateLocalLaunch(launch, ProviderDriverKind.Cursor, configuration ?? new());
     }
 
     private void RefreshCursorSdkBridge()
@@ -247,7 +252,7 @@ public sealed partial class ProviderSetup
 
     private ProviderLaunch? CreateCursorSdkTurn(ProviderInstanceInfo instance, string secret)
     {
-        var launch = CursorSdkLaunch("turn");
+        var launch = CursorSdkLaunch("worker", instance.Configuration);
         if (launch is null) return null;
         var key = CursorSdkKey(OwnedCredentialId(instance), secret);
         if (key.Length == 0) return null;
@@ -255,31 +260,83 @@ public sealed partial class ProviderSetup
         return launch with { Environment = environment };
     }
 
-    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(string key, CancellationToken ct)
+    private static readonly TimeSpan CursorSdkStatusRequestTimeout = TimeSpan.FromSeconds(15);
+
+    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
+        string key, ProviderConfiguration? configuration, CancellationToken ct)
     {
-        if (key.Length == 0) return (ProviderHealth.SignedOut, []);
-        // The installed SDK executes turns. The public endpoints give us health and model inventory without starting an agent.
-        using var account = await GetCursorAsync("/v1/me", key, ct);
-        if (account.StatusCode == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-        using var catalogue = await GetCursorAsync("/v1/models", key, ct);
-        if (catalogue.StatusCode == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-        if (!catalogue.IsSuccessStatusCode) return (ProviderHealth.Unverified, []);
-        await using var stream = await catalogue.Content.ReadAsStreamAsync(ct);
-        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-        var inventory = Models(Field(json.RootElement, "items"), ProviderDriverKind.Cursor, item => Text(item, "id"), "displayName");
-        return (account.IsSuccessStatusCode || inventory.Count > 0 ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+        using var handler = CreateCursorSdkScopedHttpHandler(configuration,
+            Environment.GetEnvironmentVariable("no_proxy") ?? Environment.GetEnvironmentVariable("NO_PROXY"));
+        using var scopedClient = handler is null ? null : new HttpClient(handler, disposeHandler: false);
+        return await ReadCursorSdkStatusAsync(scopedClient ?? CursorHttp, key, CursorSdkStatusRequestTimeout, ct);
     }
 
-    private static async Task<HttpResponseMessage> GetCursorAsync(string path, string key, CancellationToken ct)
+    internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
+        HttpClient client, string key, TimeSpan requestTimeout, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.cursor.com" + path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        return await CursorHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        ct.ThrowIfCancellationRequested();
+        if (key.Length == 0) return (ProviderHealth.SignedOut, []);
+        // The installed SDK executes turns; these status probes do not start an agent.
+        try
+        {
+            var account = await GetCursorAsync(client, "/v1/me", key, requestTimeout,
+                (response, _) => Task.FromResult(response.StatusCode), ct);
+            if (account == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+            if (account is HttpStatusCode.Forbidden or HttpStatusCode.PaymentRequired)
+                return (ProviderHealth.Unverified, []);
+            var (status, inventory) = await GetCursorAsync(client, "/v1/models", key, requestTimeout, async (response, token) =>
+            {
+                if (!response.IsSuccessStatusCode)
+                    return (response.StatusCode, (IReadOnlyList<ModelDescriptor>)[]);
+                await using var stream = await response.Content.ReadAsStreamAsync(token);
+                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+                return (response.StatusCode,
+                    Models(Field(json.RootElement, "items"), ProviderDriverKind.Cursor, item => Text(item, "id"), "displayName"));
+            }, ct);
+            if (status == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
+            if ((int)status is < 200 or > 299) return (ProviderHealth.Unverified, []);
+            return ((int)account is >= 200 and <= 299 || inventory.Count > 0
+                ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+        }
+        catch (TimeoutException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return (ProviderHealth.Unverified, []);
+        }
     }
+
+    private static async Task<T> GetCursorAsync<T>(HttpClient client, string path, string key, TimeSpan requestTimeout,
+        Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(requestTimeout);
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(CursorSdkApi, path));
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+                return await read(response, deadline.Token);
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                if (attempt != 0) throw new TimeoutException("Cursor SDK status request timed out.");
+                // Retry this request only. Recreate and dispose its own request, response and deadline.
+            }
+        }
+    }
+
+    private static readonly TimeSpan CursorWorkerStartDeadline = TimeSpan.FromSeconds(45);
+
+    private enum CursorWorkerFault { None, Timeout, Transport, Protocol, OutputLimit }
 
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteCursorSdkTurnAsync(ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken ct)
+        [EnumeratorCancellation] CancellationToken ct, CursorSdkWorkerPool? pool = null, TimeSpan? startupDeadline = null)
     {
+        using var lifetime = pool is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct, pool.Lifetime);
+        if (lifetime is not null) ct = lifetime.Token;
         if (request.IsDelegated || request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits)
         {
             yield return new(ProviderStreamEventKind.Error, "Cursor SDK 无法执行所选权限模式或受限委派。SDK 仅提供原生自动审核和沙箱设置。");
@@ -297,34 +354,150 @@ public sealed partial class ProviderSetup
         var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
         var input = new CursorSdkTurnInput(request.WorkingDirectory, Path.Combine(state, "store"), prompt,
             request.Selection.ModelId, request.RuntimeMode.ToString(), request.InteractionMode == InteractionMode.Plan ? "plan" : "agent", agentId, images, request.Orchestrator);
-        using var rpc = new RpcProcess(launch, [], ct);
-        await rpc.SendAsync(JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput), ct);
-        while (await rpc.ReadLineAsync(ct) is { } line)
+        ct.ThrowIfCancellationRequested();
+        // A caller without a driver lifetime must never keep a warm process.
+        var workerProtocol = launch.Remote is null && launch.Arguments.Count == 2 && launch.Arguments[1] == "worker";
+        var turnId = workerProtocol ? Guid.NewGuid().ToString("N") : null;
+        var rental = pool is null
+            ? new CursorSdkWorkerPool.Rental(new RpcProcess(launch, [], ct, discardError: true), null, null, 0)
+            : pool.TryRent(launch, request, input.StoreDirectory, workerProtocol, ct);
+        if (rental is null)
         {
-            var frame = Json(line);
-            switch (Text(frame, "type"))
+            yield return new(ProviderStreamEventKind.Error, "Cursor SDK 正在使用当前会话，请等待本轮结束。");
+            yield break;
+        }
+        var rpc = rental.Process;
+        ProviderStreamEvent? terminal = null;
+        var idleAcknowledged = false;
+        var started = !workerProtocol;
+        var fault = CursorWorkerFault.None;
+        using var startup = workerProtocol ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
+        try
+        {
+            var body = JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput);
+            startup?.CancelAfter(startupDeadline ?? CursorWorkerStartDeadline);
+            fault = await SendCursorTurnAsync(rpc, turnId is null ? body :
+                "{\"type\":\"turn\",\"id\":\"" + turnId + "\",\"request\":" + body + "}", startup?.Token ?? ct, ct);
+            while (fault == CursorWorkerFault.None)
             {
-                case "agent":
-                    var id = Text(frame, "id");
-                    if (ProviderOrchestrationEvents.IsSessionId(id))
-                        yield return new(ProviderStreamEventKind.SessionIdentity, id);
+                var (line, readFault) = await ReadCursorTurnAsync(rpc, workerProtocol, started ? ct : startup!.Token, ct);
+                if (readFault != CursorWorkerFault.None) { fault = readFault; break; }
+                if (line is null) break;
+                var frame = Json(line);
+                var type = Text(frame, "type");
+                if (turnId is not null && (Text(frame, "turnId") != turnId ||
+                    (!started && type is not ("agent" or "started" or "error")) ||
+                    (started && type is ("agent" or "started"))))
+                {
+                    fault = CursorWorkerFault.Protocol;
                     break;
-                case "text": yield return new(ProviderStreamEventKind.TextDelta, Text(frame, "text")); break;
-                case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
-                case "tool-start": yield return new(ProviderStreamEventKind.ToolCallStarted, Text(frame, "name"), Text(frame, "name")); break;
-                case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
-                case "completed": yield return new(ProviderStreamEventKind.Completed, ""); yield break;
-                case "error":
-                    yield return new(ProviderStreamEventKind.Error, Text(frame, "code") switch
-                    {
-                        "authentication" => "Cursor SDK 需要重新登录。",
-                        "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
-                        _ => "Cursor SDK 未能完成本轮会话。"
-                    });
-                    yield break;
+                }
+                switch (type)
+                {
+                    case "started":
+                        started = true;
+                        startup?.CancelAfter(Timeout.InfiniteTimeSpan);
+                        break;
+                    case "agent":
+                        var id = Text(frame, "id");
+                        if (ProviderOrchestrationEvents.IsSessionId(id))
+                            yield return new(ProviderStreamEventKind.SessionIdentity, id);
+                        break;
+                    case "text": yield return new(ProviderStreamEventKind.TextDelta, Text(frame, "text")); break;
+                    case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
+                    case "tool-start": yield return new(ProviderStreamEventKind.ToolCallStarted, Text(frame, "name"), Text(frame, "name")); break;
+                    case "tool-end": yield return new(ProviderStreamEventKind.ToolCallCompleted, Text(frame, "name"), Text(frame, "name")); break;
+                    case "completed":
+                        idleAcknowledged = Field(frame, "idle").ValueKind == JsonValueKind.True;
+                        if (workerProtocol && !idleAcknowledged) { fault = CursorWorkerFault.Protocol; break; }
+                        terminal = new(ProviderStreamEventKind.Completed, "");
+                        break;
+                    case "error":
+                        terminal = new(ProviderStreamEventKind.Error, Text(frame, "code") switch
+                        {
+                            "authentication" => "Cursor SDK 需要重新登录。",
+                            "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
+                            _ => "Cursor SDK 未能完成本轮会话。"
+                        });
+                        break;
+                    default:
+                        if (workerProtocol) fault = CursorWorkerFault.Protocol;
+                        break;
+                }
+                if (terminal is not null) break;
             }
         }
-        yield return new(ProviderStreamEventKind.Error, "Cursor SDK 在返回结果前退出。");
+        finally
+        {
+            // Tokens used by the caller are already canceled when this is most needed.
+            // Only a clean terminal enters the warm pool. Everything else retires this process.
+            var returned = rental.Scope is not null && idleAcknowledged && !ct.IsCancellationRequested &&
+                !rpc.HasExited && pool!.TryReturn(rental);
+            if (!returned)
+            {
+                try { await FinishCursorSdkWorkerAsync(rpc, abort: terminal is null,
+                    shutdown: workerProtocol && terminal is not null); }
+                finally
+                {
+                    rpc.Dispose();
+                    pool?.Release(rental);
+                }
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        yield return terminal ?? new(ProviderStreamEventKind.Error, fault switch
+        {
+            CursorWorkerFault.Timeout => "Cursor SDK 启动本轮超时。为避免重复执行，没有自动重发。",
+            CursorWorkerFault.OutputLimit => "Cursor SDK 返回的数据过大，已结束本轮。没有自动重发。",
+            CursorWorkerFault.Protocol => "Cursor SDK 返回了无效的会话数据，已结束本轮。没有自动重发。",
+            CursorWorkerFault.Transport => "Cursor SDK 连接已断开。为避免重复执行，没有自动重发。",
+            _ => "Cursor SDK 在返回结果前退出。"
+        });
+    }
+
+    private static async Task<CursorWorkerFault> SendCursorTurnAsync(RpcProcess rpc, string frame,
+        CancellationToken phase, CancellationToken caller)
+    {
+        try { await rpc.SendAsync(frame, phase); return CursorWorkerFault.None; }
+        catch (OperationCanceledException) when (!caller.IsCancellationRequested && phase.IsCancellationRequested)
+        { return CursorWorkerFault.Timeout; }
+        catch (Exception error) when (error is IOException or InvalidOperationException)
+        { caller.ThrowIfCancellationRequested(); return CursorWorkerFault.Transport; }
+    }
+
+    private static async ValueTask<(string? Line, CursorWorkerFault Fault)> ReadCursorTurnAsync(RpcProcess rpc, bool bounded,
+        CancellationToken phase, CancellationToken caller)
+    {
+        try
+        {
+            var line = bounded ? await rpc.ReadBoundedLineAsync(phase) : await rpc.ReadLineAsync(phase);
+            return (line, CursorWorkerFault.None);
+        }
+        catch (OperationCanceledException) when (!caller.IsCancellationRequested && phase.IsCancellationRequested)
+        { return (null, CursorWorkerFault.Timeout); }
+        catch (ProviderStartupOutputLimitException)
+        { return (null, CursorWorkerFault.OutputLimit); }
+        catch (Exception error) when (error is IOException or InvalidOperationException)
+        { caller.ThrowIfCancellationRequested(); return (null, CursorWorkerFault.Transport); }
+    }
+
+    private static async Task FinishCursorSdkWorkerAsync(RpcProcess rpc, bool abort, bool shutdown = false)
+    {
+        if (rpc.HasExited) return;
+        using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        if (abort || shutdown)
+        {
+            try { await rpc.SendAsync(abort ? """{"type":"abort"}""" : """{"type":"shutdown"}""", grace.Token); }
+            catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
+        }
+        try { await rpc.WaitForExitAsync(grace.Token); }
+        catch (OperationCanceledException) when (grace.IsCancellationRequested)
+        {
+            rpc.Stop();
+            using var reap = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            try { await rpc.WaitForExitAsync(reap.Token); }
+            catch (OperationCanceledException) when (reap.IsCancellationRequested) { }
+        }
     }
 
     public string CursorSessionDirectory(string threadId, string instanceId)

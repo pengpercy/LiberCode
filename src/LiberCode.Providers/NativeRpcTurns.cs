@@ -6,6 +6,11 @@ namespace LiberCode.Providers;
 
 public sealed partial class ProviderSetup
 {
+    private static bool ConflictsWithPiStartup(string argument) => argument.Split('=', 2)[0] is
+        "--" or "-p" or "--print" or "--mode" or "--approve" or "-a" or
+        "--no-session" or "--session" or "--session-id" or "--continue" or "-c" or
+        "--resume" or "-r" or "--list-models" or "--version" or "-v" or "--help" or "-h";
+
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecutePiTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -15,7 +20,7 @@ public sealed partial class ProviderSetup
             yield break;
         }
         var launch = request.Launch ?? new("pi", [], new Dictionary<string, string>());
-        if (launch.Arguments.Any(arg => arg.Split('=', 2)[0] is "--" or "-p" or "--print" or "--mode" or "--approve" or "-a"))
+        if (launch.Arguments.Any(ConflictsWithPiStartup))
         {
             yield return new(ProviderStreamEventKind.Error, "Pi 自定义参数与会话审批通道冲突。");
             yield break;
@@ -86,7 +91,7 @@ public sealed partial class ProviderSetup
         [EnumeratorCancellation] CancellationToken ct)
     {
         var plan = request.InteractionMode == InteractionMode.Plan;
-        var launch = request.Launch ?? new("muse", [], new Dictionary<string, string>());
+        var launch = PrepareMuseLaunch(request.Launch ?? new("muse", [], new Dictionary<string, string>()));
         if (launch.Arguments.Count > 0 || request.IsDelegated)
         {
             yield return new(ProviderStreamEventKind.Error, "Muse 需要标准启动参数，当前适配器无法执行委派会话。");

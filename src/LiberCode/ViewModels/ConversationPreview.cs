@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Mcp;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -311,6 +312,9 @@ public sealed partial class MainWindowViewModel
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
+            // An unchanged instance registration does not prove its stored credential stayed unchanged.
+            if (!string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
+                throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
@@ -319,10 +323,12 @@ public sealed partial class MainWindowViewModel
                 if (command is not null) arguments = (arguments ?? "") + "\n\n" + reference;
                 else input += "\n\n" + reference;
             }
-            var orchestrator = CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out var runPipe);
+            var usingAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry && provider.Configuration?.AcpV2Preview == true;
+            OrchestratorPipe? runPipe = null;
+            var orchestrator = usingAcpPreview ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk;
+            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk || usingAcpPreview;
             var canResume = supportsNative && ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
@@ -337,7 +343,7 @@ public sealed partial class MainWindowViewModel
             var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
             var checkpoint = canResume && !fresh
                 ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
-                    ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope)
+                    (usingAcpPreview ? null : ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope))
                 : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
             if (inbound is not null)
@@ -345,7 +351,7 @@ public sealed partial class MainWindowViewModel
                 var routeBack = orchestrator is null ? "" : " If a reply is needed, call t3_thread_send with that threadId.";
                 input = $"Message from LiberCode conversation {inbound.SenderThreadId}.{routeBack}\n\n{input}";
             }
-            if (handoff.Context is { } context)
+            if (!usingAcpPreview && handoff.Context is { } context)
             {
                 if (command is not null) arguments = (arguments ?? "") + "\n\n" + context;
                 input = input.StartsWith("/skill:", StringComparison.Ordinal)
@@ -367,7 +373,9 @@ public sealed partial class MainWindowViewModel
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
-                AdditionalWorkingDirectories: additionalDirectories);
+                AdditionalWorkingDirectories: additionalDirectories,
+                ConversationOwnerId: id,
+                CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null);
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;
@@ -425,7 +433,10 @@ public sealed partial class MainWindowViewModel
                             child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
                         break;
                     case ProviderStreamEventKind.TextDelta:
-                        model.AppendReply(evt.Text, evt.StartsMessage);
+                        if (evt.MessageId is { } messageId)
+                            model.ApplyKeyedReply(messageId, evt.Text, evt.ReplacesMessage);
+                        else
+                            model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
                         _activeProviderExecutions.Remove(id);

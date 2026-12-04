@@ -25,9 +25,17 @@ public static class CodexProcessSession
         _host = host;
     }
 
-    internal static (Process Process, Task<string> StandardError) Start(
-        ProcessStartInfo start, bool local, CancellationToken ct)
+    internal static void ApplyLocalEnvironment(ProcessStartInfo start)
     {
+        CodexAppServerStartup.ApplyLocalOriginator(start);
+        CodexProxyEnvironment.Apply(start);
+    }
+
+    internal static (Process Process, Task<string> StandardError) Start(
+        ProcessStartInfo start, bool local, CancellationToken ct,
+        bool environmentPrepared = false, bool discardStandardError = false)
+    {
+        if (local && !environmentPrepared) ApplyLocalEnvironment(start);
         var isolated = local && OperatingSystem.IsMacOS() && _host is not null;
         if (isolated)
             WrapStartInfo(start, _host!, _managedEntry);
@@ -37,8 +45,8 @@ public static class CodexProcessSession
             _observe?.Invoke("codex.app-server.launcher.started", process.Id);
 
         return (process, isolated
-            ? ReadLauncherErrorAsync(process, process.Id, ct)
-            : process.StandardError.ReadToEndAsync(ct));
+            ? ReadLauncherErrorAsync(process, process.Id, ct, discardStandardError)
+            : discardStandardError ? DiscardErrorAsync(process.StandardError, ct) : process.StandardError.ReadToEndAsync(ct));
     }
 
     internal static void WrapStartInfo(ProcessStartInfo start, string host, string? managedEntry)
@@ -53,7 +61,7 @@ public static class CodexProcessSession
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
     }
 
-    private static async Task<string> ReadLauncherErrorAsync(Process process, int pid, CancellationToken ct)
+    private static async Task<string> ReadLauncherErrorAsync(Process process, int pid, CancellationToken ct, bool discard)
     {
         // The launcher sends one machine-readable handshake before exec. Keep it
         // out of the provider UI and preserve the real provider's stderr.
@@ -72,8 +80,23 @@ public static class CodexProcessSession
             first = "Could not create an isolated Codex App Server session.";
         }
 
+        if (discard) return await DiscardErrorAsync(stderr, ct).ConfigureAwait(false);
         var rest = await stderr.ReadToEndAsync(ct).ConfigureAwait(false);
         return first is null ? rest : rest.Length == 0 ? first : first + "\n" + rest;
+    }
+
+    private static async Task<string> DiscardErrorAsync(StreamReader reader, CancellationToken ct)
+    {
+        // Keep draining while the warm read-only helper is idle, without retaining
+        // raw provider diagnostics or allowing memory to grow during that lease.
+        var buffer = new char[4096];
+        try
+        {
+            while (await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false) > 0) { }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or ObjectDisposedException) { }
+        return "";
     }
 
     public static bool TryRunLauncher(string[] args, out int exitCode)

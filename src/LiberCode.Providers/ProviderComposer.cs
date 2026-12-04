@@ -31,14 +31,10 @@ public sealed partial class ProviderSetup
             switch (instance.Driver)
             {
                 case ProviderDriverKind.Codex:
-                    using (var rpc = new RpcProcess(launch, ["app-server"], ct, directory))
-                    {
-                        if (!await InitializeCodexAsync(rpc, ct)) break;
-                        var result = Field(await rpc.RequestAsync("\"method\":\"skills/list\",\"params\":{\"cwds\":[" + Quote(directory) + "]}", false, ct), "result");
-                        if (Field(result, "data") is { ValueKind: JsonValueKind.Array } roots)
-                            foreach (var root in roots.EnumerateArray())
-                                ReadActionArray(Field(root, "skills"), actions, skill: true, pathKey: "path");
-                    }
+                    var result = await ReadCodexSkillsAsync(instance, launch, directory, ct);
+                    if (Field(result, "data") is { ValueKind: JsonValueKind.Array } roots)
+                        foreach (var root in roots.EnumerateArray())
+                            ReadActionArray(Field(root, "skills"), actions, skill: true, pathKey: "path");
                     break;
                 case ProviderDriverKind.Claude:
                     using (var rpc = new RpcProcess(launch, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -136,7 +132,7 @@ public sealed partial class ProviderSetup
         // These agents also discover skills on disk. Read bounded frontmatter only; never run skill files while suggesting them.
         var roots = kind switch
         {
-            ProviderDriverKind.Claude => new[] { Path.Combine(directory, ".claude"), launch.Environment.GetValueOrDefault("CLAUDE_CONFIG_DIR", Path.Combine(UserHome, ".claude")) },
+            ProviderDriverKind.Claude => new[] { Path.Combine(directory, ".claude"), LocalClaudeSkillsHome(launch, directory) },
             ProviderDriverKind.Antigravity => new[] { Path.Combine(directory, ".agents"), Path.Combine(directory, ".gemini"),
                 Path.Combine(UserHome, ".gemini"), Path.Combine(UserHome, ".gemini", "antigravity-cli"),
                 launch.Environment.GetValueOrDefault("GEMINI_HOME", Path.Combine(UserHome, ".gemini")) },
