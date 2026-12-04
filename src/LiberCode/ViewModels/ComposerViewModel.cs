@@ -460,7 +460,9 @@ public sealed partial class MainWindowViewModel
             ? ModelPickerSearch.Rank(allModels, term, item => new ModelPickerSearch.Fields(item.Model.Label,
                 ModelPickerSearch.DriverId(item.Provider.Driver), item.Provider.DisplayName, item.Model.Id,
                 item.Model.ShortName, item.Model.SubProvider, item.Selectable && IsFavorite(item.Provider, item.Model)))
-            : browsing is null ? allModels.Where(item => item.Selectable && IsFavorite(item.Provider, item.Model))
+            : browsing is null ? ProviderModelOrdering.SortByProviderOrder(
+                allModels.Where(item => item.Selectable && IsFavorite(item.Provider, item.Model)),
+                item => item.Provider.InstanceId, PickerProviders.Select(item => item.Provider?.InstanceId).OfType<string>())
             : allModels.Where(item => item.Provider.InstanceId == browsing.InstanceId)
                 .OrderByDescending(item => IsFavorite(item.Provider, item.Model));
         PickerModels.Clear();

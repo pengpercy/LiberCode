@@ -116,6 +116,11 @@ public sealed class ComposerAttachment
                 SKEncodedImageFormat.Gif => "image/gif", SKEncodedImageFormat.Webp => "image/webp",
                 _ => "application/octet-stream"
             };
+            // Storage pickers expose the local filename, not an authenticated
+            // MIME type. Compare only the image formats we already support,
+            // using the codec's byte-derived format for the immutable snapshot.
+            if (DeclaredImageMime(name) is { } declared && declared != mime)
+                throw new InvalidDataException("image-type");
             var fingerprint = Convert.ToHexString(hash.GetHashAndReset());
             if (codec is null || !mime.StartsWith("image/", StringComparison.Ordinal))
                 return new(path, fingerprint, name, mime, size, null);
@@ -130,6 +135,15 @@ public sealed class ComposerAttachment
             throw;
         }
     }
+
+    private static string? DeclaredImageMime(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        _ => null
+    };
 
     internal bool Matches(ComposerAttachment other) => Name == other.Name && _fingerprint == other._fingerprint;
 

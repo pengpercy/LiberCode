@@ -29,6 +29,39 @@ public sealed class ProviderModelOrderingTests
     }
 
     [Fact]
+    public void FavoritesFollowSidebarOrderAcrossCatalogRefreshAndRetainPerInstanceModelOrder()
+    {
+        string[] sidebar = ["grok", "cursor-work", "cursor-home"];
+        var stars = new[] { new ModelFavorite("cursor-work", "one"), new("cursor-home", "one"),
+            new("grok", "one"), new("cursor-work", "two") }.ToHashSet();
+        var grok = Fixture("grok", ProviderDriverKind.Grok, ["one"]);
+        var cursorWork = Fixture("cursor-work", ProviderDriverKind.Cursor, ["one", "two", "other"]);
+        var cursorHome = Fixture("cursor-home", ProviderDriverKind.Cursor, ["one"]);
+        string[] expected = ["grok/one", "cursor-work/two", "cursor-work/one", "cursor-home/one"];
+
+        // Discovery order is not the left-hand provider order. Also simulate a
+        // partial refresh and then the same providers and models returning in a different order.
+        Assert.Equal(expected, VisibleFavorites([cursorWork, cursorHome, grok]));
+        Assert.Equal(["grok/one", "cursor-home/one"], VisibleFavorites([cursorWork with { Models = [] }, grok, cursorHome]));
+        Assert.Equal(expected, VisibleFavorites([grok, cursorWork with { Models = cursorWork.Models.Reverse().ToArray() }, cursorHome]));
+        Assert.Equal(4, stars.Count);
+
+        string[] VisibleFavorites(IReadOnlyList<ProviderInstanceInfo> inventory)
+        {
+            var models = inventory.SelectMany(provider => ProviderModelOrdering.Sort(provider.Models, model => model.Id,
+                provider.InstanceId == "cursor-work" ? ["two", "one"] : null)
+                .Where(model => ModelFavoriteCatalog.IsFavorite(stars, provider, model))
+                .Select(model => (Provider: provider, Model: model)));
+            return ProviderModelOrdering.SortByProviderOrder(models, item => item.Provider.InstanceId, sidebar)
+                .Select(item => $"{item.Provider.InstanceId}/{item.Model.Id}").ToArray();
+        }
+
+        static ProviderInstanceInfo Fixture(string id, ProviderDriverKind driver, string[] slugs) =>
+            new(id, driver, id, "", true, true,
+                slugs.Select(slug => new ModelDescriptor(slug, slug, driver, [], "")).ToArray());
+    }
+
+    [Fact]
     public void OrderIsPerInstanceAndPersistsWithoutChangingProviderConfiguration()
     {
         var directory = Directory.CreateTempSubdirectory("libercode-picker-order-");

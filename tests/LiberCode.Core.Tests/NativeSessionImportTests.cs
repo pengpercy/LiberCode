@@ -1,6 +1,8 @@
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Providers;
+using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -275,6 +277,86 @@ public sealed class NativeSessionImportTests
             Assert.Equal("newer-b.jsonl", selected.File);
             Assert.Equal("Newest same-repository copy",
                 Assert.Single((await setup.ReadNativeSessionAsync(selected, CancellationToken.None)).Messages).Content);
+        }
+        finally { home.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task LocalNativeOrderingUsesAbsoluteTimeAndSurvivesSqliteReopen()
+    {
+        var home = Directory.CreateTempSubdirectory("libercode-native-utc-order-");
+        try
+        {
+            var logs = home.CreateSubdirectory("sessions");
+            var project = home.CreateSubdirectory("repo").FullName;
+            var provider = new ProviderInstanceInfo("fixture", ProviderDriverKind.Codex, "Fixture", "", false, false, [],
+                new ProviderConfiguration(HomePath: home.FullName));
+            var rows = new[]
+            {
+                (File: "00-oldest.jsonl", Id: "oldest", Time: "2026-08-24T14:59:00+05:00"),
+                (File: "10-zulu.jsonl", Id: "z-tied", Time: "2026-08-24T10:01:00Z"),
+                (File: "90-offset-copy.jsonl", Id: "a-tied", Time: "2026-08-24T12:01:00+02:00"),
+                (File: "50-newest.jsonl", Id: "newest", Time: "2026-08-24T06:03:00-04:00")
+            };
+            foreach (var row in rows)
+            {
+                var header = JsonSerializer.Serialize(new { type = "session_meta", payload = new { id = row.Id, cwd = project } });
+                var file = Path.Combine(logs.FullName, row.File);
+                await File.WriteAllLinesAsync(file, [header, Event(row.Id, row.Time)]);
+                File.SetLastWriteTimeUtc(file, Written.AddDays(-1).UtcDateTime);
+            }
+
+            var setup = new ProviderSetup(home.FullName);
+            string[] expected = ["newest", "a-tied", "z-tied", "oldest"];
+            var discovered = await setup.ScanNativeSessionsAsync(provider, CancellationToken.None);
+            Assert.Equal(expected, discovered.Select(candidate => candidate.Id).ToArray());
+            var supportedModel = new ModelSelection(provider.InstanceId, provider.Driver, "fixture-model", "");
+            var imported = new Dictionary<string, ThreadRecord>(StringComparer.Ordinal);
+            foreach (var candidate in discovered)
+            {
+                var history = await setup.ReadNativeSessionAsync(candidate, CancellationToken.None);
+                var message = Assert.Single(history.Messages);
+                Assert.Equal(candidate.UpdatedAt, message.CreatedAt);
+                Assert.Equal(TimeSpan.Zero, candidate.UpdatedAt.Offset);
+                Assert.Equal(TimeSpan.Zero, message.CreatedAt.Offset);
+                Assert.Equal(candidate.Id, message.Content);
+                // ImportProjectHistory also accepts producers that preserve
+                // their input offset. Its SQL sort key must still be canonical.
+                var sourceTime = candidate.Id == "a-tied" ? candidate.UpdatedAt.ToOffset(TimeSpan.FromHours(2)) : candidate.UpdatedAt;
+                imported.Add(candidate.Id, new ThreadRecord(candidate.Id, "fixture", "Fixture", "F",
+                    candidate.Title, "Fixture", ThreadStatus.Completed, "", supportedModel, RuntimeMode.Auto,
+                    InteractionMode.Default, false, false, [provider.Driver],
+                    [new("turn", message.Content, "", provider.DisplayName, "", "", "", [], [])])
+                {
+                    LastActivityAt = sourceTime
+                });
+            }
+            Assert.Equal(discovered[1].UpdatedAt, discovered[2].UpdatedAt);
+
+            var database = Path.Combine(home.FullName, "workspace.db");
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                // Neither insertion order nor last import time is native order.
+                Assert.Equal(4, store.ImportProjectHistory("fixture", project, new(),
+                    [imported["newest"], imported["z-tied"], imported["a-tied"], imported["oldest"]]));
+                Assert.Equal(expected, store.ListThreads().Select(thread => thread.ThreadId).ToArray());
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            Assert.Equal(expected, reopened.ListThreads().Select(thread => thread.ThreadId).ToArray());
+            Assert.Equal(0, reopened.ImportProjectHistory("fixture", project, new(), imported.Values.ToArray()));
+            Assert.Equal(expected, reopened.ListThreads().Select(thread => thread.ThreadId).ToArray());
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString());
+            connection.Open();
+            using var query = connection.CreateCommand();
+            query.CommandText = "SELECT thread_id, updated_at FROM threads;";
+            using var cursor = query.ExecuteReader();
+            var sortKeys = new Dictionary<string, string>(StringComparer.Ordinal);
+            while (cursor.Read()) sortKeys.Add(cursor.GetString(0), cursor.GetString(1));
+            Assert.Equal("2026-08-24T10:01:00.0000000+00:00", sortKeys["a-tied"]);
+            Assert.Equal(sortKeys["a-tied"], sortKeys["z-tied"]);
+            Assert.Equal("2026-08-24T10:03:00.0000000+00:00", sortKeys["newest"]);
+            Assert.Equal("2026-08-24T09:59:00.0000000+00:00", sortKeys["oldest"]);
         }
         finally { home.Delete(recursive: true); }
     }

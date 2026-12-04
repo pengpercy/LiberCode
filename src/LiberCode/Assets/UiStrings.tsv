@@ -741,6 +741,7 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 此 SSH 提供方无法接收这些本地附件。	This SSH provider cannot receive these local attachments.
 当前智能体不支持图像附件。请移除图片或切换智能体。	This agent does not support image attachments. Remove the images or switch agents.
 图片大小不能超过 10 MB。	Images must be 10 MB or less.
+文件扩展名与可读取的图片格式不符。请检查文件后重试。	The file extension does not match a readable image format. Check the file and try again.
 无法读取附件或图片。	Could not read the attachment or image.
 粘贴的图片.png	Pasted image.png
 文件附件大小不能超过 50 MB。	Files must be 50 MB or less.
@@ -1121,3 +1122,15 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 后台下载更新（安装前需确认）	Download updates in the background (ask before installing)
 重试检查	Retry check
 重新下载	Download again
+粘贴提示分享链接	Paste a prompt share link
+预览提示	Preview prompt
+填入草稿	Fill draft
+导入提示分享链接	Import prompt share link
+仅在本机预览。填入空白草稿不会发送提示。	Previewed locally. Filling an empty draft will not send the prompt.
+分享链接或提示内容过长。	The share link or prompt is too long.
+提示仅含不可见字符，未进行导入。	The prompt had only hidden characters and was not imported.
+无法读取此提示分享链接。	This prompt share link could not be read.
+已移除不可见字符，请核对实际将填入的内容。	Hidden characters were removed. Review the text that will be inserted.
+当前草稿有内容，未覆盖。	The current draft has content and was not overwritten.
+原会话已不可用或已切换，未导入。	The original conversation is unavailable or has changed. Nothing was imported.
+未能保存到空白草稿；现有草稿未改动。	Could not save to an empty draft. The existing draft was not changed.

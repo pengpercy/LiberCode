@@ -322,7 +322,7 @@ public partial class Composer : UserControl
         }
     }
 
-    private static bool IsAttachmentError(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException;
+    private static bool IsAttachmentError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException;
 
     private static void ReportAttachmentError(MainWindowViewModel workspace, string? threadId, Exception ex)
     {
@@ -331,6 +331,7 @@ public partial class Composer : UserControl
         {
             "file-size" => "文件附件大小不能超过 50 MB。",
             "image-size" => "图片大小不能超过 10 MB。",
+            "image-type" => "文件扩展名与可读取的图片格式不符。请检查文件后重试。",
             _ => "无法读取附件或图片。"
         } : "无法读取附件或图片。");
     }

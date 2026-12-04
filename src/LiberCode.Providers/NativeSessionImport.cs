@@ -37,7 +37,8 @@ public sealed partial class ProviderSetup
                 AttributesToSkip = FileAttributes.ReparsePoint };
             var files = new DirectoryInfo(root).EnumerateFiles("*.jsonl", options)
                 .Where(file => IsNativeTranscript(provider.Driver, Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/')))
-                .Take(10000).OrderByDescending(file => file.LastWriteTimeUtc).Take(NativeSessionLimit).ToArray();
+                .Take(10000).OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenBy(file => file.FullName, StringComparer.Ordinal).Take(NativeSessionLimit).ToArray();
             foreach (var file in files)
             {
                 timeout.Token.ThrowIfCancellationRequested();
@@ -111,7 +112,9 @@ public sealed partial class ProviderSetup
             }
         }
 
-        return distinct.OrderByDescending(item => item.UpdatedAt).ToArray();
+        return distinct.OrderByDescending(item => item.UpdatedAt)
+            .ThenBy(item => item.Id, StringComparer.Ordinal)
+            .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
     }
 
     private static bool HasConflictingLocalFolder(IEnumerable<NativeSessionCandidate> candidates)
@@ -240,6 +243,7 @@ public sealed partial class ProviderSetup
     public static NativeSessionHistory? ParseNativeHistory(ProviderInstanceInfo provider, string file, string data, DateTimeOffset updated)
     {
         var parsed = new List<TranscriptEntry>();
+        updated = updated.ToUniversalTime();
         var driver = provider.Driver;
         string id = "", folder = "", title = "", model = "";
         foreach (var line in data.AsSpan().EnumerateLines())
@@ -274,7 +278,8 @@ public sealed partial class ProviderSetup
                     title = name;
                 if ((type is "turn_context" or "model_change") && Text(payload, "model", "modelId") is { Length: > 0 } selected)
                     model = selected;
-                var timestamp = DateTimeOffset.TryParse(Text(record, "timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)
+                var timestamp = DateTimeOffset.TryParse(Text(record, "timestamp"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
                     ? time : updated;
                 if (timestamp > updated) updated = timestamp;
                 var message = driver == ProviderDriverKind.Codex ? payload : Field(record, "message");
