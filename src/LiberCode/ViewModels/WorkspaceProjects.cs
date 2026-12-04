@@ -28,6 +28,7 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(AvailableProjects));
             UpdateThreadRows();
             Settings.RefreshProjectCheckouts();
+            Settings.RefreshCheckoutScopeTargets();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException) { }
     }
@@ -56,6 +57,7 @@ public sealed partial class MainWindowViewModel
         if (before.DefaultModel != configuration.DefaultModel && DraftProject == project && ActiveThread is null && configuration.DefaultModel is { } model)
             ApplyProjectDefaultModel(model);
         if (before.CheckoutGrouping != configuration.CheckoutGrouping) Settings.RefreshProjectCheckouts();
+        if (before.Archived != configuration.Archived) Settings.RefreshCheckoutScopeTargets();
         if (configuration.Archived && CurrentProject is { IsArchived: true })
         {
             if (_projectFilter == CurrentProject.Id) ClearProjectFilter();
@@ -279,12 +281,22 @@ public sealed partial class MainWindowViewModel
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromMinutes(12));
         var projectFile = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
-        var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
-            Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost));
-        if (worktreeOverride != true && repositories is null && baseBranch is null && mode != "worktree")
+        if (worktreeOverride != true && repositories is null && baseBranch is null)
         {
-            if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
-            return null;
+            string? checkoutRoot = null;
+            if (!machine.IsRemote)
+            {
+                try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token); }
+                catch (System.ComponentModel.Win32Exception) { /* A non-Git folder can still open in the current checkout. */ }
+            }
+            var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
+                Settings.CheckoutThreadWorkspace(checkoutRoot));
+            if (mode != "worktree")
+            {
+                if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
+                return null;
+            }
         }
         if (projectFile.Error is { } failure) throw new IOException($"t3.json: {failure}");
         var branch = $"libercode/session-{Guid.NewGuid():N}";

@@ -7,7 +7,7 @@ public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyL
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
-public sealed record GitCheckoutIdentity(string Repository, string RelativePath);
+public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -32,7 +32,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             identity = _machine.IsAbsolute(common.Trim()) ? common.Trim() : root;
             if (_machine.IsRemote) identity = $"{_machine.Host}:{identity}";
         }
-        return new(identity, lines[1].TrimEnd('\r', '/'));
+        return new(identity, lines[1].TrimEnd('\r', '/'), root);
     }
 
     public async Task<string?> GetRepositoryRootAsync(string workingDirectory, CancellationToken ct = default)

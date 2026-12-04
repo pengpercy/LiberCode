@@ -18,9 +18,11 @@ public sealed partial class SettingsViewModel
     private const string DeviceScope = "Device";
     private const string ProjectScopePrefix = "Project:";
     private const string EnvironmentScopePrefix = "SshEnvironment:";
+    private const string CheckoutScopePrefix = "LocalCheckout:";
 
     private ProjectOption? _scopedProject;
     private string? _scopedSshHost;
+    private string? _scopedCheckoutRoot;
     private SettingsPage? _scopedThreadPage;
     private IReadOnlyList<SettingsGroup> ScopedGroups => _scopedThreadPage is not { } threadPage ? _deviceGroups :
         _deviceGroups.Select(group => group with
@@ -32,6 +34,7 @@ public sealed partial class SettingsViewModel
     private SettingRowViewModel DeviceWorkspaceRow => FindDeviceRow(ThreadsPage, WorkspaceDefaultRow);
     private SettingRowViewModel? ScopedWorkspaceRow => _scopedThreadPage?.Cards[0].Rows[0];
     private readonly Dictionary<string, string> _sshWorkspaceDefaults = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _checkoutWorkspaceModes = new(ProjectWorkspace.PathComparer);
     private Func<string, string?>? _readWorkspaceSetting;
     private Action<string, string?>? _writeWorkspaceSetting;
     private bool _loadingWorkspaceRows;
@@ -40,6 +43,15 @@ public sealed partial class SettingsViewModel
 
     internal string? EnvironmentThreadWorkspace(string? host) =>
         host is null ? null : _sshWorkspaceDefaults.GetValueOrDefault(host);
+
+    internal string? CheckoutThreadWorkspace(string? root)
+    {
+        if (root is null) return null;
+        if (_checkoutWorkspaceModes.TryGetValue(root, out var cached)) return cached;
+        var mode = ProjectConfiguration.ValidWorkspaceMode(_readWorkspaceSetting?.Invoke(ProjectConfiguration.LocalCheckoutWorkspaceKey(root)));
+        _checkoutWorkspaceModes[root] = mode;
+        return mode;
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasThreadWorkspaceFeedback))]
     private string _threadWorkspaceFeedback = "";
@@ -51,11 +63,12 @@ public sealed partial class SettingsViewModel
     public string ScopeMenuTitle => UiText.T(IsCheckoutScopePage ? "检出范围" : "设置范围");
     private ProjectOption? VisibleScopedProject => IsThreadScopePage ? _scopedProject : null;
     private ProviderDevice? VisibleScopedSshDevice => IsThreadScopePage ? FindSshEnvironment(_scopedSshHost) : null;
+    private string? VisibleScopedCheckout => IsThreadScopePage ? _scopedCheckoutRoot : null;
     public bool ShowScopeSecondary => VisibleScopedProject is not null || VisibleScopedSshDevice is not null;
-    public string ScopePrimaryLabel => VisibleScopedProject?.Name ?? VisibleScopedSshDevice?.Label ?? UiText.T("此设备");
+    public string ScopePrimaryLabel => VisibleScopedCheckout ?? VisibleScopedProject?.Name ?? VisibleScopedSshDevice?.Label ?? UiText.T("此设备");
     public string ScopeSecondaryLabel => VisibleScopedProject is { } project
         ? ScopeDeviceLabel(project) : VisibleScopedSshDevice?.Host ?? UiText.T("此设备");
-    public string ScopePrimaryIcon => VisibleScopedProject is null ? "MonitorIcon" : "FolderIcon";
+    public string ScopePrimaryIcon => VisibleScopedCheckout is not null ? "BranchIcon" : VisibleScopedProject is null ? "MonitorIcon" : "FolderIcon";
     public string ScopeSecondaryIcon => "MonitorIcon";
 
     public IReadOnlyList<SettingsMenuOption> ScopeMenuItems =>
@@ -69,7 +82,18 @@ public sealed partial class SettingsViewModel
                 ? ProjectOptions.Where(project => !project.IsArchived).Select(project =>
                     new SettingsMenuOption($"{project.Name} · {ScopeDeviceLabel(project)} · {project.Location}",
                         ProjectScopePrefix + project.Id, "FolderIcon", ReferenceEquals(project, _scopedProject)))
+                : [])
+            .Concat(IsThreadScopePage
+                ? AvailableLocalCheckoutRoots().Select(root => new SettingsMenuOption($"{UiText.T("Git 检出")} · {root}",
+                    CheckoutScopePrefix + root, "BranchIcon", ProjectWorkspace.PathComparer.Equals(_scopedCheckoutRoot, root)))
                 : []).ToArray();
+
+    private IEnumerable<string> AvailableLocalCheckoutRoots() => ProjectOptions
+        .Where(project => !project.IsRemote && !project.IsArchived && Directory.Exists(project.Location))
+        .Select(project => project.CheckoutIdentity?.CheckoutRoot)
+        .OfType<string>()
+        .Distinct(ProjectWorkspace.PathComparer)
+        .Where(root => Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git")));
 
     private ProviderDevice? FindSshEnvironment(string? host) =>
         string.IsNullOrEmpty(host) ? null : ProviderDevices.FirstOrDefault(device => device.Host == host);
@@ -104,6 +128,7 @@ public sealed partial class SettingsViewModel
     {
         _readWorkspaceSetting = read;
         _writeWorkspaceSetting = persist;
+        _checkoutWorkspaceModes.Clear();
         DeviceThreadWorkspace = ProjectConfiguration.ValidWorkspaceMode(read(ProjectConfiguration.DeviceThreadWorkspaceKey));
         RefreshThreadWorkspaceEnvironments();
     }
@@ -139,22 +164,32 @@ public sealed partial class SettingsViewModel
                 SetWorkspaceScope(host: device.Host);
             return;
         }
+        if (value?.StartsWith(CheckoutScopePrefix, StringComparison.Ordinal) == true)
+        {
+            var root = value[CheckoutScopePrefix.Length..];
+            if (AvailableLocalCheckoutRoots().FirstOrDefault(candidate => ProjectWorkspace.PathComparer.Equals(candidate, root)) is { } actual)
+                SetWorkspaceScope(checkoutRoot: actual);
+            return;
+        }
         var project = value is null ? null : ProjectOptions.FirstOrDefault(item =>
             !item.IsArchived && ProjectScopePrefix + item.Id == value);
         if (project is not null) SetWorkspaceScope(project);
     }
 
-    private void SetWorkspaceScope(ProjectOption? project = null, string? host = null)
+    private void SetWorkspaceScope(ProjectOption? project = null, string? host = null, string? checkoutRoot = null)
     {
-        if (ReferenceEquals(project, _scopedProject) && host == _scopedSshHost) return;
+        if (ReferenceEquals(project, _scopedProject) && host == _scopedSshHost &&
+            ProjectWorkspace.PathComparer.Equals(checkoutRoot, _scopedCheckoutRoot)) return;
         if (_scopedProject is not null)
             _scopedProject.PropertyChanged -= ScopedProjectChanged;
         _scopedProject = project;
         _scopedSshHost = host;
+        _scopedCheckoutRoot = checkoutRoot;
         _scopedThreadPage = null;
-        if (project is not null || host is not null)
+        if (project is not null || host is not null || checkoutRoot is not null)
         {
-            var help = project is not null ? "仅用于此项目的新会话；默认值继承项目文件、环境或此设备。"
+            var help = checkoutRoot is not null ? "仅用于从此 Git 检出创建的新会话；恢复默认后继续使用项目或设备设置。"
+                : project is not null ? "仅用于此项目的新会话；默认值继承项目文件、环境或此设备。"
                 : "仅用于此 SSH 环境的新会话；默认值继承此设备。";
             var row = new SettingRowViewModel(WorkspaceDefaultRow, help,
                 UseWorkspaceDefault, UseWorkspaceDefault, UseLocalWorkspace, UseWorktreeWorkspace);
@@ -168,6 +203,8 @@ public sealed partial class SettingsViewModel
                     SaveWorkspaceProject(project, row);
                 else if (host is not null && host == _scopedSshHost && FindSshEnvironment(host) is not null)
                     SaveWorkspaceEnvironment(host, row);
+                else if (checkoutRoot is not null)
+                    SaveWorkspaceCheckout(checkoutRoot, row);
             };
             if (project is not null)
                 project.PropertyChanged += ScopedProjectChanged;
@@ -211,6 +248,37 @@ public sealed partial class SettingsViewModel
         }
     }
 
+    private void SaveWorkspaceCheckout(string root, SettingRowViewModel row)
+    {
+        if (!AvailableLocalCheckoutRoots().Contains(root, ProjectWorkspace.PathComparer))
+        {
+            SetWorkspaceScope();
+            ThreadWorkspaceFeedback = UiText.T("此 Git 检出已不可用，未保存设置。");
+            return;
+        }
+        try
+        {
+            var mode = ParseWorkspaceOption(row.Value);
+            _writeWorkspaceSetting?.Invoke(ProjectConfiguration.LocalCheckoutWorkspaceKey(root), mode);
+            _checkoutWorkspaceModes[root] = mode;
+            ThreadWorkspaceFeedback = "";
+            ThreadWorkspaceDefaultsChanged?.Invoke();
+        }
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        {
+            ThreadWorkspaceFeedback = ex.Message;
+            LoadWorkspaceRows();
+        }
+    }
+
+    internal void RefreshCheckoutScopeTargets()
+    {
+        if (_scopedCheckoutRoot is { } root && !AvailableLocalCheckoutRoots().Contains(root, ProjectWorkspace.PathComparer))
+            SetWorkspaceScope();
+        RefreshScopeMenu();
+        ThreadWorkspaceDefaultsChanged?.Invoke();
+    }
+
     private void ScopedProjectChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(ProjectOption.Configuration))
@@ -224,7 +292,7 @@ public sealed partial class SettingsViewModel
     {
         if (_scopedProject is { } project && (project.IsArchived || !ProjectOptions.Contains(project)))
             SetWorkspaceScope();
-        RefreshScopeMenu();
+        RefreshCheckoutScopeTargets();
     }
 
     private void LoadWorkspaceRows()
@@ -234,7 +302,8 @@ public sealed partial class SettingsViewModel
         {
             DeviceWorkspaceRow.Value = DisplayWorkspaceOption(DeviceThreadWorkspace);
             if (ScopedWorkspaceRow is { } row)
-                row.Value = DisplayWorkspaceOption(_scopedProject?.Configuration.Workspace ?? EnvironmentThreadWorkspace(_scopedSshHost));
+                row.Value = DisplayWorkspaceOption(_scopedProject?.Configuration.Workspace
+                    ?? EnvironmentThreadWorkspace(_scopedSshHost) ?? CheckoutThreadWorkspace(_scopedCheckoutRoot));
         }
         finally { _loadingWorkspaceRows = false; }
     }

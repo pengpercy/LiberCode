@@ -37,11 +37,17 @@ public sealed record ProjectConfiguration
 
     public static string SshThreadWorkspaceKey(string host) => $"{DeviceThreadWorkspaceKey}:ssh:{host}";
 
+    public static string LocalCheckoutWorkspaceKey(string root)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        return $"{DeviceThreadWorkspaceKey}:checkout:{CommandFingerprint(OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path)}";
+    }
+
     public static string? ValidWorkspaceMode(string? mode) => mode is "local" or "worktree" ? mode : null;
 
     public static string ResolveThreadWorkspace(string? projectOverride, string? projectFile, string? deviceDefault,
-        string? environmentDefault = null) =>
-        ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(environmentDefault)
+        string? environmentDefault = null, string? checkoutOverride = null) =>
+        ValidWorkspaceMode(checkoutOverride) ?? ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(environmentDefault)
         ?? ValidWorkspaceMode(deviceDefault) ?? "local";
 
     public static string SettingKey(string projectId) => $"project.settings:{projectId}";

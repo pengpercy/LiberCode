@@ -16,16 +16,21 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
 {
     private readonly ProjectOption _project;
     private string? _projectFileWorkspace;
+    private string? _repositoryRoot;
+    private bool _resolvedRepositoryRoot;
+    private readonly Func<string?, string?> _checkoutWorkspace;
     private readonly Func<string?> _deviceWorkspace;
     private readonly Func<string?> _environmentWorkspace;
     private bool _repositoriesEdited;
     private int _loadRevision;
 
-    public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace, Func<string?> environmentWorkspace)
+    public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace, Func<string?> environmentWorkspace,
+        Func<string?, string?> checkoutWorkspace)
     {
         _project = project;
         _deviceWorkspace = deviceWorkspace;
         _environmentWorkspace = environmentWorkspace;
+        _checkoutWorkspace = checkoutWorkspace;
         WorkspaceMode = WorkspaceModes[0];
     }
 
@@ -41,7 +46,8 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     [ObservableProperty] private string _baseBranch = "";
 
     public bool UsesWorktree => (WorkspaceMode?.Value ?? ProjectConfiguration.ResolveThreadWorkspace(_project.Configuration.Workspace,
-            _projectFileWorkspace, _deviceWorkspace(), _environmentWorkspace())) == "worktree";
+            _projectFileWorkspace, _deviceWorkspace(), _environmentWorkspace(),
+            _checkoutWorkspace(_project.IsRemote ? null : _resolvedRepositoryRoot ? _repositoryRoot : _project.CheckoutIdentity?.CheckoutRoot))) == "worktree";
 
     internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
@@ -69,6 +75,8 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
             }, timeout.Token);
             if (revision != _loadRevision || token.IsCancellationRequested) return;
             _projectFileWorkspace = file.File?.DefaultThreadEnvMode;
+            _repositoryRoot = repositoryRoot;
+            _resolvedRepositoryRoot = true;
             RefreshWorkspaceDefault();
             var eligible = folders.Where(folder => folder is { IsRepository: true, Exists: true, Source: "tracked" or "detected" } &&
                 (repositoryRoot is null || !machine.SamePath(folder.Path, repositoryRoot))).ToArray();
@@ -109,7 +117,7 @@ public sealed partial class MainWindowViewModel
     {
         if (project?.Location is not { Length: > 0 }) return null;
         var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace,
-            () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost));
+            () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost), Settings.CheckoutThreadWorkspace);
         _ = options.LoadAsync(_hostLifetime.Token);
         return options;
     }
