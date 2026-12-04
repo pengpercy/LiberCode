@@ -118,7 +118,7 @@ public sealed class ProviderModelOrderingTests
         try
         {
             var binary = Path.Combine(directory.FullName, "claude");
-            await File.WriteAllTextAsync(binary, """
+            await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
                 if [ "$1" = '--version' ]; then
                     printf '%s\n' '2.1.293 (Claude Code)'
@@ -129,7 +129,6 @@ public sealed class ProviderModelOrderingTests
                     printf '%s\n' '{"type":"control_response","response":{"request_id":"models","response":{"models":[{"value":"claude-sonnet-5-5","displayName":"Sonnet","resolvedModel":"claude-sonnet-5-5"}]}}}'
                 fi
                 """);
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var provider = new ProviderInstanceInfo("current", ProviderDriverKind.Claude, "Work Claude", "", false, false, [],
                 new ProviderConfiguration(BinaryPath: binary));
             var setup = new ProviderSetup(directory.FullName);

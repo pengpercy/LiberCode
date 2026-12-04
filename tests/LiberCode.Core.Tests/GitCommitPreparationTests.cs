@@ -24,9 +24,7 @@ public sealed class GitCommitPreparationTests : IDisposable
         await Put("other.txt", "still completely unstaged\n");
         var marker = Path.Combine(Root, "hook-marker");
         var hook = Path.Combine(GitDirectory, "hooks", "pre-commit");
-        await File.WriteAllTextAsync(hook, "#!/bin/sh\nprintf unexpected >hook-marker\nexit 1\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        await ExecutableFixture.WriteAsync(hook, "#!/bin/sh\nprintf unexpected >hook-marker\nexit 1\n");
         var index = File.ReadAllBytes(Index);
         var objects = ObjectInventory();
 

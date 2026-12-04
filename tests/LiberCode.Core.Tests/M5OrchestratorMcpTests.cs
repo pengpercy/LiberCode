@@ -202,7 +202,7 @@ public sealed class M5OrchestratorMcpTests : IDisposable
         var executable = Path.Combine(_tempDir, "codex-test");
         var capturedArgs = Path.Combine(_tempDir, "arguments");
         var frames = Path.Combine(_tempDir, "frames");
-        await File.WriteAllTextAsync(executable, """
+        await ExecutableFixture.WriteAsync(executable, """
             #!/bin/sh
             printf '%s\n' "$@" > "$LIBERCODE_TEST_ARGUMENTS"
             capture() { IFS= read -r line || exit 4; printf '%s\n' "$line" >> "$LIBERCODE_TEST_FRAMES"; }
@@ -222,7 +222,6 @@ public sealed class M5OrchestratorMcpTests : IDisposable
             printf '%s\n' '{"method":"item/completed","params":{"threadId":"test-native-session","turnId":"turn-1","item":{"id":"assistant-1","type":"agentMessage","text":"Done"}}}'
             printf '%s\n' '{"method":"turn/completed","params":{"threadId":"test-native-session","turn":{"id":"turn-1","status":"completed"}}}'
             """ + "\n");
-        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var launch = new ProviderLaunch(executable, [], new Dictionary<string, string>
         {
             ["LIBERCODE_TEST_ARGUMENTS"] = capturedArgs, ["LIBERCODE_TEST_FRAMES"] = frames

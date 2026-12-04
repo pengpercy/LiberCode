@@ -25,7 +25,7 @@ public sealed class AcpImageCapabilityTests
         try
         {
             var binary = Path.Combine(folder.FullName, "fixture-agent");
-            await File.WriteAllTextAsync(binary, """
+            await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
                 IFS= read -r init || exit 2
                 printf '%s\n' '__RESULT__'
@@ -36,7 +36,6 @@ public sealed class AcpImageCapabilityTests
                 printf '%s\n' "$prompt" > prompt.json
                 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
                 """.Replace("__RESULT__", """{"jsonrpc":"2.0","id":1,"result":""" + initializeResult + "}", StringComparison.Ordinal) + "\n");
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var path = Path.Combine(folder.FullName, "image.png");
             await File.WriteAllBytesAsync(path, [0x89, 0x50, 0x4e, 0x47]);
             var request = new ProviderTurnRequest(folder.FullName, "Describe this image",

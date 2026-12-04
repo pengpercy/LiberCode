@@ -25,7 +25,7 @@ public sealed class ProviderSetupTests
         {
             var binary = Path.Combine(directory.FullName, "alternate claude");
             var profile = Path.Combine(directory.FullName, "claude profile");
-            await File.WriteAllTextAsync(binary, """
+            await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
                 if [ "$1" = '--version' ]; then
                     exit 1
@@ -42,7 +42,6 @@ public sealed class ProviderSetupTests
                     printf '\n'
                 fi
                 """);
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var instance = BuiltInProviderCatalog.GetDefaultInstances().Single(item => item.Driver == ProviderDriverKind.Claude) with
             {
                 Configuration = new(BinaryPath: binary, HomePath: profile, LoginMethod: "console")
@@ -82,7 +81,7 @@ public sealed class ProviderSetupTests
         try
         {
             var binary = Path.Combine(directory.FullName, "fixture-claude");
-            await File.WriteAllTextAsync(binary, """
+            await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
                 if [ "$1" = '--version' ]; then
                     printf '%s\n' '2.1.110 (Claude Code)'
@@ -93,7 +92,6 @@ public sealed class ProviderSetupTests
                     printf '%s\n' '{"type":"control_response","response":{"request_id":"models","response":{"models":[{"value":"default","displayName":"Default"},{"value":"sonnet","displayName":"Sonnet","resolvedModel":"claude-sonnet-4-6-20251117"},{"value":"gateway","displayName":"Gateway","supportsEffort":true,"supportedEffortLevels":["low","high","high"]},{"value":"no-reasoning","displayName":"No Reasoning","supportsEffort":false,"supportedEffortLevels":["high"]}]}}}'
                 fi
                 """);
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var instance = BuiltInProviderCatalog.GetDefaultInstances().Single(item => item.Driver == ProviderDriverKind.Claude) with
             {
                 Configuration = new(BinaryPath: binary)
@@ -171,7 +169,7 @@ public sealed class ProviderSetupTests
         try
         {
             var binary = Path.Combine(directory.FullName, "agent");
-            await File.WriteAllTextAsync(binary, """
+            await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
                 IFS= read -r init || exit 2
                 printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
@@ -181,7 +179,6 @@ public sealed class ProviderSetupTests
                 case "$model" in *'"value":"two"'*) ;; *) exit 5 ;; esac
                 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"thinking","category":"thought_level","currentValue":"medium","options":[{"value":"medium","name":"Balanced"},{"value":"high","name":"Deep"}]},{"id":"speed","category":"speed","currentValue":"normal","options":[{"value":"normal","name":"Normal"},{"value":"priority","name":"Priority"}]}]}}'
                 """);
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var driver = ProviderDriverKind.AcpRegistry;
             var model = new ModelDescriptor("two", "Model Two", driver, [], "");
             var instance = new ProviderInstanceInfo("fixture", driver, "Fixture", "", true, true, [model], new(BinaryPath: binary));

@@ -325,8 +325,7 @@ public sealed class ProviderApprovalTests : IDisposable
     private async Task<ProviderLaunch> FakeProviderAsync(string script)
     {
         var executable = Path.Combine(_root.FullName, "fixture-cli");
-        await File.WriteAllTextAsync(executable, script + "\n");
-        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        await ExecutableFixture.WriteAsync(executable, script + "\n");
         return new(executable, [], new Dictionary<string, string>());
     }
 

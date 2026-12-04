@@ -89,7 +89,7 @@ public sealed class ProviderParityTests
         try
         {
             var executable = Path.Combine(root.FullName, "codex-fixture");
-            await File.WriteAllTextAsync(executable, """
+            await ExecutableFixture.WriteAsync(executable, """
                 #!/bin/sh
                 [ "$1" = app-server ] && [ -d "$CODEX_HOME" ] || exit 4
                 while IFS= read -r line; do
@@ -103,7 +103,6 @@ public sealed class ProviderParityTests
                   esac
                 done
                 """);
-            File.SetUnixFileMode(executable, UnixFileMode.UserExecute | UnixFileMode.UserRead | UnixFileMode.UserWrite);
             var setup = new ProviderSetup(root.FullName);
             var instance = BuiltInProviderCatalog.GetDefaultInstances().Single(item => item.Driver == ProviderDriverKind.Codex) with
             {

@@ -245,8 +245,7 @@ public sealed class ClaudeModelOptionsTests
         {
             if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
             var path = System.IO.Path.Combine(Path, "fixture-claude");
-            await File.WriteAllTextAsync(path, "#!/bin/sh\n" + content + "\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            await ExecutableFixture.WriteAsync(path, "#!/bin/sh\n" + content + "\n");
             return path;
         }
         public void Dispose() => _directory.Delete(recursive: true);

@@ -19,7 +19,7 @@ public sealed class CodexAppServerTransportTests
         {
             var binary = Path.Combine(folder.FullName, "codex-fixture");
             var capture = Path.Combine(folder.FullName, "frames.jsonl");
-            await File.WriteAllTextAsync(binary, """
+            await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
                 [ "$1" = 'app-server' ] || exit 2
                 capture() { IFS= read -r line || exit 3; printf '%s\n' "$line" >> "$CAPTURE"; }
@@ -37,7 +37,6 @@ public sealed class CodexAppServerTransportTests
                 printf '%s\n' '{"method":"turn/completed","params":{"threadId":"active-thread","turn":{"id":"active-turn","status":"completed"}}}'
                 printf '%s\n' '{"method":"item/agentMessage/delta","params":{"threadId":"active-thread","turnId":"active-turn","itemId":"late","delta":"Late"}}'
                 """ + "\n");
-            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             const string model = "fixture-model";
             const string prompt = "Line 1 \"quoted\"\nLine 2";
             var selection = new ModelSelection("custom-codex", ProviderDriverKind.Codex, model, requestedEffort, tier);

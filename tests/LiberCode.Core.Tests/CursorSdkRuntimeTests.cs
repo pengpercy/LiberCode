@@ -38,15 +38,13 @@ public sealed class CursorSdkRuntimeTests
             {
                 node = Path.Combine(folder.FullName, "fixture-node");
                 var safeFixtureValue = output == "oversized" ? new string('X', 4096) + "internal-marker" : output;
-                await File.WriteAllTextAsync(node, $$"""
+                await ExecutableFixture.WriteAsync(node, $$"""
                     #!/bin/sh
                     [ "$1" = '--version' ] || exit 10
                     printf '%s\n' '{{safeFixtureValue}}'
                     printf '%s\n' 'internal-marker' >&2
                     exit {{exitCode}}
                     """ + "\n");
-                if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(node, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
 
             if (expected is { } reason)

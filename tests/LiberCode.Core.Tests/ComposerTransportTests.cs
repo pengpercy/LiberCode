@@ -74,7 +74,7 @@ public sealed class ComposerTransportTests
         try
         {
             var executable = Path.Combine(root.FullName, "codex-fixture");
-            await File.WriteAllTextAsync(executable, """
+            await ExecutableFixture.WriteAsync(executable, """
                 #!/bin/sh
                 [ "$1" = app-server ] && [ -f skill-fixture ] || exit 4
                 while IFS= read -r line; do
@@ -84,7 +84,6 @@ public sealed class ComposerTransportTests
                   esac
                 done
                 """);
-            File.SetUnixFileMode(executable, UnixFileMode.UserExecute | UnixFileMode.UserRead | UnixFileMode.UserWrite);
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "skill-fixture"), "");
             var instance = BuiltInProviderCatalog.GetDefaultInstances().Single(item => item.Driver == ProviderDriverKind.Codex) with
             {

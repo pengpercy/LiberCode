@@ -200,8 +200,7 @@ public sealed class GitDiffDisplayTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         await SetupMetadataFixture();
         var executable = Path.Combine(_checkout.FullName, "tool with spaces");
-        await File.WriteAllTextAsync(executable, "unchanged bytes\n");
-        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await ExecutableFixture.WriteAsync(executable, "unchanged bytes\n");
         await Git("config", "core.filemode", "true");
         await Git("add", "--", "tool with spaces");
         await Git("commit", "-m", "add tool");
@@ -223,8 +222,7 @@ public sealed class GitDiffDisplayTests : IDisposable
         var oldPath = Path.Combine(_checkout.FullName, previous);
         var newPath = Path.Combine(_checkout.FullName, current);
         await Git("config", "core.filemode", "true");
-        await File.WriteAllTextAsync(oldPath, "unchanged bytes\n");
-        File.SetUnixFileMode(oldPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await ExecutableFixture.WriteAsync(oldPath, "unchanged bytes\n");
         await Git("add", "--", previous);
         await Git("commit", "-m", "add tool");
         await Git("mv", "--", previous, current);
