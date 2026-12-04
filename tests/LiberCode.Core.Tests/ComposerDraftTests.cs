@@ -1,5 +1,6 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -66,6 +67,50 @@ public sealed class ComposerDraftTests : IDisposable
         Assert.Null(engine.ReadComposerDraft(second));
         Assert.Null(engine.ReadComposerDraft("draft:retained"));
         Assert.Equal("unsent", engine.ReadComposerDraft(retained));
+    }
+
+    [Fact]
+    public void PersistsReplyOnlyDraftsAndClearsReferencesWithoutDroppingText()
+    {
+        string conversation;
+        string turnId;
+        using (var engine = Open())
+        {
+            conversation = AddConversation(engine, "sample");
+            var model = engine.GetThread(conversation)!.Selection;
+            turnId = engine.AppendTurn(conversation, "Original question", "Original response", model).TurnId;
+            engine.WriteComposerDraft(conversation, "", turnId);
+        }
+
+        using var reopened = Open();
+        Assert.Equal(("", turnId), reopened.ReadComposerDraftState(conversation));
+        Assert.Single(reopened.GetThread(conversation)!.Turns);
+        reopened.WriteComposerDraft(conversation, "Unsent response", turnId);
+        reopened.WriteComposerDraft(conversation, "Unsent response");
+        Assert.Equal(("Unsent response", (string?)null), reopened.ReadComposerDraftState(conversation));
+        reopened.WriteComposerDraft(conversation, "");
+        Assert.Null(reopened.ReadComposerDraftState(conversation));
+    }
+
+    [Fact]
+    public void OpeningTheOldTableMigrationPreservesExistingDraftText()
+    {
+        var path = Path.Combine(_directory.FullName, "workspace.db");
+        string conversation;
+        using (var old = Open())
+        {
+            conversation = AddConversation(old, "sample");
+            old.WriteComposerDraft(conversation, "Old unsent text");
+            // Recreate the schema layout from the previous release.
+            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "ALTER TABLE composer_drafts DROP COLUMN reply_turn_id;";
+            cmd.ExecuteNonQuery();
+        }
+
+        using var migrated = Open();
+        Assert.Equal(("Old unsent text", (string?)null), migrated.ReadComposerDraftState(conversation));
     }
 
     private static string AddConversation(SqliteOrchestrationEngine engine, string project) =>

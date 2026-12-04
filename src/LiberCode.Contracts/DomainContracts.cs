@@ -124,7 +124,8 @@ public sealed record MessageAttachment(string Name, string MimeType, string File
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
-    string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false);
+    string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false,
+    DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

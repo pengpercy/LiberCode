@@ -36,7 +36,10 @@ public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSub
 {
     public string Text => Submission.Text;
     public bool CanEdit => Submission.ThreadDelivery is null;
-    public string DisplayText => Text.Length > 0 ? Text : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
+    public bool RequiresManualStart { get; init; }
+    public bool NeedsReview { get; init; }
+    public string DisplayText => NeedsReview ? $"{UiText.T("上次发送结果未知，点此检查")} · {Text}" :
+        Text.Length > 0 ? Text : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
 }
 
 public sealed partial class MainWindowViewModel
@@ -542,17 +545,12 @@ public sealed partial class MainWindowViewModel
 
         CommitSelection();
         if (CanSteer && TryDispatchSteer(submission, selection))
-        {
-            ClearComposer();
             return;
-        }
 
         if (IsActiveThreadRunning)
         {
-            if (!_queues.TryGetValue(ActiveThread.ThreadId, out var queue))
-                _queues.Add(ActiveThread.ThreadId, queue = []);
-            queue.Add(new QueuedPrompt(Guid.NewGuid(), selection, submission));
-            NotifyQueue();
+            if (!TryEnqueueComposerPrompt(ActiveThread.ThreadId, new QueuedPrompt(Guid.NewGuid(), selection, submission), promote: false))
+                return;
         }
         else
         {
@@ -563,25 +561,38 @@ public sealed partial class MainWindowViewModel
 
     private bool TryDispatchSteer(ComposerSubmission submission, ModelSelection selection)
     {
-        if (ActiveThread is not { } thread) return false;
-        _liveRuns.TryGetValue(thread.ThreadId, out var run);
-        if (Settings.ReadComposerPreferences().ResolveFollowUp(CanSteer, IsStaticPreview || run is not null) != ComposerFollowUp.Steer)
+        if (ActiveThread is not { } thread || Settings.ReadComposerPreferences().FollowUp != ComposerFollowUp.Steer)
             return false;
 
         if (IsStaticPreview)
         {
             _ = AddStaticPreviewRepliesAsync(thread, submission, [selection], steering: true);
+            ClearComposer();
             return true;
         }
 
-        // Put the follow-up ahead of the backlog before requesting interruption.
-        // If the process is missing, SendPrompt leaves it in the ordinary queue.
-        if (!_queues.TryGetValue(thread.ThreadId, out var queue))
-            _queues.Add(thread.ThreadId, queue = []);
-        queue.Insert(0, new QueuedPrompt(Guid.NewGuid(), selection, submission));
-        NotifyQueue();
+        if (!_liveRuns.TryGetValue(thread.ThreadId, out var run))
+            return false;
+        var active = _activeProviderExecutions.GetValueOrDefault(thread.ThreadId);
+        var matchingLocal = active is { IsLocal: true, IsDirectComposerTurn: true }
+            ? new ComposerRunningTurn(active.Selection, active.RuntimeMode, active.InteractionMode)
+            : null;
+        var plainText = submission.Attachments.Count == 0 && submission.ReplyTo is null &&
+            !string.IsNullOrWhiteSpace(submission.Text) && !submission.Text.StartsWith('/') &&
+            !submission.Text.Any(IsCurrencyPrefix);
+        if (!ComposerFollowUpRouting.CanRestart(
+                matchingLocal, selection, submission.RuntimeCeiling, submission.InteractionCeiling,
+                CanSteer, run.IsCancellationRequested, _pendingActions.ContainsKey(thread.ThreadId), IsMultiModel,
+                _delegations.ListByParent(thread.ThreadId).Any(task => task.IsActive), plainText))
+            return false;
+
+        // The ordinary queue keeps incompatible input without interrupting the
+        // provider. Only cancel after the priority follow-up has been accepted.
+        if (!TryEnqueueComposerPrompt(thread.ThreadId, new QueuedPrompt(Guid.NewGuid(), selection, submission), promote: true))
+            return true;
+        ClearComposer();
         _restartAfterSteer.Add(thread.ThreadId);
-        run!.Cancel();
+        run.Cancel();
         return true;
     }
 
@@ -591,12 +602,31 @@ public sealed partial class MainWindowViewModel
         var index = QueuedPrompts.IndexOf(prompt);
         if (index < 0 || !prompt.CanEdit)
             return;
-        if ((!string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0) && CurrentSelection() is { } selection)
-            QueuedPrompts[index] = new QueuedPrompt(Guid.NewGuid(), selection, SnapshotComposer(ComposerText.Trim(), selection));
-        else
-            QueuedPrompts.RemoveAt(index);
-        ComposerText = prompt.Text;
-        ReplyDraft = prompt.Submission.ReplyTo;
+        QueuedPrompt? replacement = null;
+        if (!string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null)
+        {
+            if (CurrentSelection() is not { } selection)
+            {
+                AttachmentFeedback = UiText.T("未选模型，原草稿未替换。");
+                return;
+            }
+            replacement = new QueuedPrompt(Guid.NewGuid(), selection, SnapshotComposer(ComposerText.Trim(), selection));
+        }
+        if (prompt.Submission.ComposerQueueId is not null && PersistentEngine is { } store && ActiveThread is { } thread &&
+            ToStoredPrompt(thread.ThreadId, prompt) is { } focused)
+        {
+            var savedReplacement = replacement is null ? null : ToStoredPrompt(thread.ThreadId, replacement);
+            if (replacement is not null && savedReplacement is null)
+            {
+                AttachmentFeedback = UiText.T("当前草稿不能换入可恢复队列，原内容未替换。");
+                return;
+            }
+            if (!SaveComposerQueueChange(() => store.MoveComposerPromptToDraft(focused, savedReplacement))) return;
+            if (savedReplacement is not null) replacement = MarkPersisted(replacement!);
+        }
+        if (replacement is not null) QueuedPrompts[index] = replacement;
+        else QueuedPrompts.RemoveAt(index);
+        SetComposerDraftFields(prompt.Text, prompt.Submission.ReplyTo);
         Attachments.Clear();
         foreach (var attachment in prompt.Submission.Attachments)
             Attachments.Add(attachment);
@@ -616,7 +646,12 @@ public sealed partial class MainWindowViewModel
             QueuedPrompts.Move(index, 0);
         }
         else if (index > 0)
+        {
+            if (prompt.Submission.ComposerQueueId is { } id && QueuedPrompts[index - 1].Submission.ComposerQueueId is { } previous &&
+                PersistentEngine is { } store && ActiveThread is { } thread &&
+                !SaveComposerQueueChange(() => store.SwapComposerPromptOrder(thread.ThreadId, id, previous))) return;
             QueuedPrompts.Move(index, index - 1);
+        }
     }
 
     [RelayCommand]
@@ -624,6 +659,8 @@ public sealed partial class MainWindowViewModel
     {
         if (prompt.Submission.ThreadDelivery is { } delivery)
             _threadMailbox.CancelIfQueued(delivery.RunId);
+        if (prompt.Submission.ComposerQueueId is { } id && PersistentEngine is { } store && ActiveThread is { } thread &&
+            !SaveComposerQueueChange(() => store.RemoveComposerPrompt(thread.ThreadId, id))) return;
         QueuedPrompts.Remove(prompt);
         NotifyQueue();
     }
@@ -633,12 +670,24 @@ public sealed partial class MainWindowViewModel
     {
         if (IsActiveThreadRunning || QueuedPrompts.FirstOrDefault() is not { } prompt)
             return;
+        if (prompt.NeedsReview)
+        {
+            AttachmentFeedback = UiText.T("上次发送结果未知，请先检查内容再发送。");
+            return;
+        }
+        if (prompt.RequiresManualStart && !SessionProviders.Any(provider => provider.IsAvailable &&
+            provider.InstanceId == prompt.Selection.InstanceId && provider.Driver == prompt.Selection.Driver &&
+            provider.Models.Any(model => model.Id == prompt.Selection.ModelId)))
+        {
+            AttachmentFeedback = UiText.T("原提供方或模型暂不可用，排队消息仍已保留。");
+            return;
+        }
         if (ValidateAttachments(prompt.Submission.Attachments, prompt.Selection) is { } feedback)
         {
             AttachmentFeedback = feedback;
             return;
         }
-        if (ActiveThread is { } thread) TryRunNextQueuedPrompt(thread.ThreadId);
+        if (ActiveThread is { } thread) TryRunNextQueuedPrompt(thread.ThreadId, manualStart: true);
     }
 
     private void NotifyQueue()
@@ -649,8 +698,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearComposer()
     {
-        ComposerText = "";
-        ReplyDraft = null;
+        ClearComposerDraftFields();
         Attachments.Clear();
         AttachmentFeedback = "";
         DismissComposerSuggestions();

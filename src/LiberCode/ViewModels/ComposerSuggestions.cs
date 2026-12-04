@@ -16,7 +16,7 @@ public sealed record ComposerSuggestion(string Label, string Detail, string Inse
 public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
     string ProviderId, IReadOnlyList<ProviderComposerAction> Actions, bool IsAgentWake = false,
     LiberCode.Core.Orchestration.ThreadDelivery? ThreadDelivery = null, TurnReplyReference? ReplyTo = null,
-    RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null);
+    RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null);
 
 public sealed partial class MainWindowViewModel
 {

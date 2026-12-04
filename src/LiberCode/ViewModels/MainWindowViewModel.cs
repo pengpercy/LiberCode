@@ -226,6 +226,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         };
         if (PersistentEngine is { } sqlite)
         {
+            Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages
@@ -292,8 +293,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (ReplyDraft is { } reply) _replyDrafts[previous] = reply;
             else _replyDrafts.Remove(previous);
         }
-        RestoreComposerText(next);
-        ReplyDraft = next is not null ? _replyDrafts.GetValueOrDefault(next) : null;
+        RestoreComposerDraftFields(next);
         Attachments.Clear();
         if (next is not null && _draftAttachments.Remove(next, out var attachments))
             foreach (var attachment in attachments)

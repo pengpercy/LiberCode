@@ -1,25 +1,30 @@
 using System.Data.Common;
 using System.Diagnostics;
 using Avalonia.Threading;
+using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
     private DispatcherTimer? _composerTextDraftTimer;
-    private (string ThreadId, string Text)? _pendingComposerTextDraft;
+    private (string ThreadId, string Text, string? ReplyTurnId)? _pendingComposerTextDraft;
     private bool _restoringComposerTextDraft;
 
-    partial void OnComposerTextChanged(string value)
+    partial void OnComposerTextChanged(string value) => SaveComposerDraftFields(persistImmediately: value.Length == 0);
+
+    partial void OnReplyDraftChanged(TurnReplyReference? value) => SaveComposerDraftFields(persistImmediately: true);
+
+    private void SaveComposerDraftFields(bool persistImmediately)
     {
         if (_restoringComposerTextDraft || PersistentEngine is null || ActiveThread is not { } thread)
             return;
 
         // Capture the owning thread at edit time, not when the callback runs.
-        _pendingComposerTextDraft = (thread.ThreadId, value);
-        if (value.Length == 0)
+        var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? reply.TurnId : null;
+        _pendingComposerTextDraft = (thread.ThreadId, ComposerText, replyTurnId);
+        if (persistImmediately)
         {
-            // Manual clearing and submitting both clear the persisted copy now.
             FlushComposerTextDraft();
             return;
         }
@@ -42,7 +47,7 @@ public sealed partial class MainWindowViewModel
         _pendingComposerTextDraft = null;
         try
         {
-            store.WriteComposerDraft(draft.ThreadId, draft.Text);
+            store.WriteComposerDraft(draft.ThreadId, draft.Text, draft.ReplyTurnId);
         }
         catch (DbException exception)
         {
@@ -51,36 +56,56 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private void RestoreComposerText(string? context)
+    private void RestoreComposerDraftFields(string? context)
+    {
+        if (context is null)
+        {
+            SetComposerDraftFields("", null, persist: false);
+            return;
+        }
+
+        if (_drafts.TryGetValue(context, out var text))
+        {
+            SetComposerDraftFields(text, _replyDrafts.GetValueOrDefault(context), persist: false);
+            return;
+        }
+
+        TurnReplyReference? reply = null;
+        if (ActiveThread is { } thread && context == thread.ThreadId && PersistentEngine is { } store)
+        {
+            try
+            {
+                if (store.ReadComposerDraftState(context) is { } saved)
+                {
+                    text = saved.Body;
+                    // Only restore a reference if its original response still exists in
+                    // this conversation. Never persist or replay an excerpt by itself.
+                    if (saved.ReplyTurnId is { } turnId && thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is { } turn)
+                        reply = CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(turn));
+                }
+            }
+            catch (DbException exception)
+            {
+                Trace.TraceWarning("Could not read the local composer draft: {0}", exception.ErrorCode);
+            }
+        }
+        SetComposerDraftFields(text ?? "", reply, persist: false);
+    }
+
+    private void SetComposerDraftFields(string text, TurnReplyReference? reply, bool persist = true)
     {
         _restoringComposerTextDraft = true;
         try
         {
-            if (context is null)
-            {
-                ComposerText = "";
-                return;
-            }
-
-            if (_drafts.TryGetValue(context, out var text))
-            {
-                ComposerText = text;
-                return;
-            }
-
-            if (context == ActiveThread?.ThreadId && PersistentEngine is { } store)
-            {
-                try { text = store.ReadComposerDraft(context); }
-                catch (DbException exception)
-                {
-                    Trace.TraceWarning("Could not read the local composer draft: {0}", exception.ErrorCode);
-                }
-            }
-            ComposerText = text ?? "";
+            ComposerText = text;
+            ReplyDraft = reply;
         }
         finally
         {
             _restoringComposerTextDraft = false;
         }
+        if (persist) SaveComposerDraftFields(persistImmediately: true);
     }
+
+    private void ClearComposerDraftFields() => SetComposerDraftFields("", null);
 }

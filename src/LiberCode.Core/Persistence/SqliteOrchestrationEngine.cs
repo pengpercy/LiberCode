@@ -54,8 +54,19 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
 
             CREATE TABLE IF NOT EXISTS composer_drafts (
                 thread_id TEXT PRIMARY KEY,
-                body TEXT NOT NULL
+                body TEXT NOT NULL,
+                reply_turn_id TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS composer_queue (
+                prompt_id TEXT PRIMARY KEY,
+                thread_id TEXT NOT NULL,
+                queue_order INTEGER NOT NULL,
+                claimed INTEGER NOT NULL,
+                payload_json TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_composer_queue_thread ON composer_queue(thread_id, queue_order);
 
             CREATE TABLE IF NOT EXISTS thread_deliveries (
                 run_id TEXT PRIMARY KEY,
@@ -110,6 +121,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             );
 
             CREATE INDEX IF NOT EXISTS idx_events_thread_seq ON events(thread_id, sequence);
+            CREATE INDEX IF NOT EXISTS idx_events_type_time ON events(event_type, occurred_at);
 
             CREATE VIRTUAL TABLE IF NOT EXISTS threads_fts USING fts5(
                 thread_id UNINDEXED,
@@ -125,6 +137,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
             cmd.CommandText = "ALTER TABLE thread_ui_state ADD COLUMN settled_at TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_drafts') WHERE name = 'reply_turn_id';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE composer_drafts ADD COLUMN reply_turn_id TEXT;";
             cmd.ExecuteNonQuery();
         }
         migration.Commit();
@@ -267,6 +285,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var tx = conn.BeginTransaction();
             cmd.Transaction = tx;
             cmd.CommandText = """
+                DELETE FROM composer_queue WHERE thread_id = $id;
                 DELETE FROM composer_drafts WHERE thread_id = $id;
                 DELETE FROM thread_ui_state WHERE thread_id = $id;
                 DELETE FROM threads_fts WHERE thread_id = $id;
@@ -295,6 +314,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     OR json_extract(payload_json, '$.threadId') IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM delegated_tasks WHERE parent_id IN (SELECT thread_id FROM threads WHERE project_id = $id)
                     OR child_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
+                DELETE FROM composer_queue WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM composer_drafts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM thread_ui_state WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM threads_fts WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
@@ -467,6 +487,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             UpsertThreadInternal(conn, tx, updated, threadJson);
             AppendEventInternal(conn, tx, threadId, "turn.completed", turnJson);
             SettleDeliveryWithTurn(conn, tx, threadId, execution);
+            if (execution is not null && ThreadMailbox.IsTerminal(execution.Status))
+                SettleComposerQueueWithTurn(conn, tx, threadId, execution.ComposerQueueId);
             RebuildFtsInternal(conn, tx, updated);
             tx.Commit();
             return turn;

@@ -17,19 +17,56 @@ public sealed class ProviderTurnClockTests
         Assert.Equal(source.GetLocalNow(), timing.StartedAt);
         source.Advance(TimeSpan.FromMilliseconds(1750));
         source.WallTime = source.WallTime.AddHours(-2);
-        timing.Stop();
-        source.Advance(TimeSpan.FromSeconds(8)); // after provider completion
-        timing.Stop();
+        timing.MarkProviderCompleted();
+        var completedAt = source.GetUtcNow();
+        source.Advance(TimeSpan.FromSeconds(8)); // provider stream teardown
+        timing.BeginLocalSettlement();
+        var settlementStartedAt = source.GetUtcNow();
+        source.Advance(TimeSpan.FromSeconds(3)); // local settlement
+        timing.MarkProviderCompleted();
+        timing.BeginLocalSettlement();
         Assert.Equal(1750, timing.DurationMilliseconds);
+        Assert.Equal(completedAt, timing.ProviderCompletedAt);
+        Assert.Equal(settlementStartedAt, timing.LocalSettlementStartedAt);
     }
 
     [Fact]
     public void PreparationFailuresHaveNoMeasuredProviderDuration()
     {
         var timing = new ProviderTurnClock(new TestTimeProvider());
-        timing.Stop();
+        timing.BeginLocalSettlement();
         Assert.Null(timing.StartedAt);
         Assert.Null(timing.DurationMilliseconds);
+        Assert.Null(timing.ProviderCompletedAt);
+        Assert.NotNull(timing.LocalSettlementStartedAt);
+    }
+
+    [Fact]
+    public void ProviderSuccessIsNotDowngradedByCancellationDuringTeardown()
+    {
+        var clock = new ProviderTurnClock(new TestTimeProvider());
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        clock.Start();
+        clock.ThrowIfPendingCancellation(token);
+        clock.MarkProviderCompleted();
+        cancellation.Cancel();
+
+        clock.ThrowIfPendingCancellation(token);
+        clock.BeginLocalSettlement();
+        Assert.True(clock.ProviderCompleted);
+        Assert.NotNull(clock.LocalSettlementStartedAt);
+    }
+
+    [Fact]
+    public void CancellationBeforeCompletionDoesNotInventProviderSuccess()
+    {
+        var clock = new ProviderTurnClock(new TestTimeProvider());
+        clock.Start();
+        Assert.Throws<OperationCanceledException>(() => clock.ThrowIfPendingCancellation(new CancellationToken(true)));
+        clock.BeginLocalSettlement();
+        Assert.False(clock.ProviderCompleted);
+        Assert.NotNull(clock.LocalSettlementStartedAt);
     }
 
     [Fact]
@@ -47,8 +84,16 @@ public sealed class ProviderTurnClockTests
                 Assert.Empty(unknown.WorkedDurationLabel);
                 Assert.Null(unknown.WorkLog);
                 var measured = new TurnWorkLog("2026-12-03T00:00:00Z", 1234, [], "done");
-                engine.AppendTurn(thread.ThreadId, "sent", "done", selection, workLog: measured);
-                Assert.Equal(1234, engine.GetThread(thread.ThreadId)!.Turns[^1].WorkLog!.DurationMilliseconds);
+                var completedAt = DateTimeOffset.UnixEpoch.AddSeconds(2);
+                var settlementStartedAt = completedAt.AddSeconds(7);
+                var execution = new TurnExecutionInfo(selection, null, null,
+                    ProviderCompletedAt: completedAt, LocalSettlementStartedAt: settlementStartedAt);
+                engine.AppendTurn(thread.ThreadId, "sent", "done", selection, workLog: measured, execution: execution);
+                var turns = engine.GetThread(thread.ThreadId)!.Turns;
+                Assert.Null(turns[0].Execution?.ProviderCompletedAt);
+                Assert.Equal(1234, turns[^1].WorkLog!.DurationMilliseconds);
+                Assert.Equal(completedAt, turns[^1].Execution!.ProviderCompletedAt);
+                Assert.Equal(settlementStartedAt, turns[^1].Execution!.LocalSettlementStartedAt);
             }
         }
         finally

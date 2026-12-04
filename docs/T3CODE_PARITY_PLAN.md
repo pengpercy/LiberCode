@@ -22,19 +22,19 @@
 
 | ID | 优先级 | 上游功能 / 证据入口 | LiberCode 当前状态 / 证据 | 要补的工作与验收 |
 |---|---|---|---|---|
-| A01 | P0 | 客户端偏好保存：`contracts/settings.ts`、`desktop/settings/DesktopClientSettings.ts` | 部分。启动仅回填语言、主题；输入偏好已有运行时消费者，但没有持久化。 | 接入已有 SQLite；发送键、跟进方式、推理强度显示、工具详情默认展开重启后不丢；坏值回默认。 |
-| A02 | P0 | 运行中消息排队、引导：`web/composer-logic.ts`、`docs/user/composer.md` | 现有发送执行路径按偏好分支；读取「后续消息处理」但行定义叫「跟进消息」。 | 对齐读取契约；在运行中的会话按两种设置分别提交，验证不会抛错、丢草稿或重复发送。 |
-| A03 | P0 | 三种发送键策略：`web/composer-logic.ts` | 两种。 `Composer.HandleInputKey` 把 Enter 与修饰键 Enter 二选一。 | 增加仅多行用修饰键模式；单行、LF/CRLF、修饰键、换行与候选菜单互不抢键。 |
+| A01 | P0 | 客户端偏好保存 | 已验收本机 SQLite：发送键、跟进方式、推理强度、工具详情默认展开。 | 维持重启与默认值回归。 |
+| A02 | P0 | 运行中消息排队、引导：`web/composer-logic.ts`、`docs/user/composer.md` | 部分。本地 Codex/Claude 的直接轮次，只有原模型与权限匹配、无待审批/子任务且输入是纯文本才允许取消后在队首启动；其余正常排队，不打断。 | 尚非提供方原生 steer；仍需基于明确支持的传输实现并验证原生跟进与实时审批。 |
+| A03 | P0 | 三种发送键策略：`web/composer-logic.ts` | 已验收。支持 Enter、修饰键 + Enter、多行才需修饰键三种模式。 | 保留默认键位和现有候选菜单优先级。 |
 | A04 | P1 | 设备 / 环境 / 项目作用域：`contracts/settings.ts`、`server/serverSettings.ts` | 部分。项目配置独立保存；设置窗口部分 Scope 选项使用固定演示名称。 | 用真实环境和仓库 ID 建模；继承、覆盖、还原分别测试；不可达目标不能回退写到其他目标。 |
 | A05 | P1 | 富文本、撤销、代码块、引用：`ComposerPromptEditorTiptap.tsx` | 部分。Avalonia 文本输入、附件、候选提示、回复链接已接线。 | 在现有编辑区逐轮补齐富文本等价行为和撤销粒度，不复制浏览器编辑器、不改主界面布局。 |
-| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts` | 部分。已有会话的草稿文本按会话 ID 存入本机 SQLite，普通输入防抖写入，切换/正常退出时立即保存。附件、回复引用和未创建会话的项目草稿仍只在本次运行保留。 | 后续单独核对提示词收藏（不是模型星标）、旧提示回填和编辑；已有时间轴分页不属于此项。突然退出可能丢掉最后一小段未写入的输入。 |
+| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts` | 部分。重启恢复已有会话的草稿文字和仍存在的同会话回复引用；不另存摘录、不自动发送。 | 临时附件和未创建会话的项目草稿仍不跨重启；提示词收藏和旧提示回填待补，已有时间轴分页不是本项。 |
 | A07 | P1 | 文件、图片、上下文附件及来源设备：`contracts/chatAttachment.ts`、`server/attachmentStore.ts` | 已有本地附件和 Provider 校验；跨设备、多窗口与大型文件生命周期待验收。 | 明确大小、引用和清理规则；同名文件和目录外附件必须可区分；取消上传不会留下悬空草稿。 |
 | A08 | P1 | 时间轴、找字、侧栏搜索、minimap：`web/threadSync.ts`、`contracts/threadSearch.ts` | 已有 `TimelineHistory/ThreadFind/SidebarSearch` 及单测；大规模、旧轮次与特殊字符待对照。 | 为等号、引号、尖括号和跨分页查找做回归；验收定位、键盘焦点、滚动锚点和虚拟化。 |
 | A09 | P1 | Plan、权限、审批与提问附件：`contracts/orchestrationV2.ts`、`pendingUserInput.ts` | 审批、计划和用户输入已有部分处理；不同 Provider 和提问附件尚未全验。 | 用能力矩阵展示交集且不放宽默认权限；测试拒绝、取消、重复回应、缺少 Provider 能力。 |
 | A10 | P2 | 键位、屏幕阅读器、全局 Command Palette：`web/keybindings.ts`、`server/keybindings.ts` | 常用快捷键已实现；全局冲突检查、读屏宣布和可配置规则仍待核对。 | 保留当前默认键位；可导入键位、冲突提示、覆盖焦点与辅助技术实测。 |
 | A11 | P2 | 提示链接、目标、推荐提示和线程标签：`composer.md`、`contracts/threadTags.ts` | 部分。LiberCode 已有新会话和回复，未确认等价高级入口。 | 先定义安全的本地导入与预览；无确认不发送或执行分享链接里的内容。 |
-| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 部分。发送到其他会话的请求，在 SQLite 中按请求 ID 获取同一收据；出队先原子标记开始，避免重复派发。保存回复、事件和完成收据使用同一事务。旧记录恢复时优先采用已落盘的结果；已开始且结果未知的请求标记中断，不自动重发。 | 普通输入框队列仍只在内存；其文本、附件和编辑/重排的恢复，以及外部执行后的不确定结果提示仍待处理。不同进程共享工作区不作为支持场景。 |
-| B02 | P1 | Provider 结束与后台收尾区分：`ProjectionSettlement.test.ts`、架构文档 | 已有状态、工具时序和收尾；实际工作耗时与 checkpoint 延迟是否分离需核查。 | 增加独立里程碑；模拟延迟收尾时 UI 状态、计时与下一条队列不互相污染。 |
+| B01 | P0 | 事件、读模型、收据、outbox：`orchestration-v2/{Orchestrator,EventSink,EffectWorker}.ts` | 部分。在跨会话收据基础上，普通纯文本队列与清空草稿事务提交；已完成轮次和队列移除事务提交。重启后未启动的排队消息可用既有按钮继续；结果不明的先打开检查，不自动重跑。 | 带附件、回复或命令/技能的队列仍只在内存；跨进程共用工作区及复杂队列组合的顺序不算完成。 |
+| B02 | P1 | Provider 结束与后台收尾区分：`ProjectionSettlement.test.ts`、架构文档 | 部分。记录提供方确认完成和开始本地收尾两个独立时间点；确认完成后的停止不把回复改成中断，也不自动跑普通后续队列。 | 完整 checkpoint 生命周期与跨平台真实提供方收尾仍待验证。 |
 | B03 | P1 | Provider checkpoint 与 portable handoff：`ContextHandoffService.ts` | 有 `ProviderHandoff` 与会话 checkpoint；跨驱动上下文预算、裁剪、恢复未证明等价。 | 实测 Codex 与 Claude 往返、旧 run id 失效及附件限制；保持用户当前审批边界。 |
 | B04 | P1 | Git 工作区 checkpoint / 回滚：`CheckpointCaptureService.ts`、`CheckpointRollbackService.ts` | 部分。已有 Provider checkpoint 和 Git 工作区，但不是同一个恢复机制。 | 增加隐藏 refs 与回滚前置校验；不支持上游会话回退时不能动用户文件；脏文件回归。 |
 | B05 | P1 | 结束、归档、稍后、持久标题/排序：`server/persistence/Migrations`、`thread-sidebar.md` | 置顶、稍后、归档与部分排序已经落盘；自动规则和迁移边界待验。 | 准确区分完成/归档/隐藏；迁移保留老数据，重复通知与重复清理应幂等。 |
@@ -43,7 +43,7 @@
 | C01 | P1 | 11+ Provider 统一适配：`packages/provider-*`、`provider/AdapterRegistry` | 已有注册和多种驱动；不能仅按名称认定模型、能力、认证、恢复都一致。 | 逐品牌记录探测、模型列表、初始轮、继续轮、流式、取消、审批、失败，缺失能力明确隐藏。 |
 | C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
 | C03 | P2 | Cursor SDK / ACP Registry / 自定义 ACP：`provider-cursor`、`provider-acp-registry` | 本机下载、固定版本、摘要校验和认证入口已有；平台分发与远程运行不齐。 | 验收三类分发、坏摘要拒绝、断线恢复、远程主机选择，先不引入运行时全局依赖。 |
-| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。现有模型星标按提供方实例与模型 ID 存入本机 SQLite；重启保留显式空列表，临时不可见的模型不丢星标。 | 环境共享、模型排序、限额口径仍待核对；不改现有模型选择器默认页和交互。 |
+| C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；用量页显示本机现存会话最近七天已落盘的执行次数和已测耗时，不计导入与复制历史。 | 模型排序、跨环境共享及提供方 Token、金额和限额仍未接入，不能以本机统计推算。 |
 | C05 | P3 | 远程 SDK 和托管 OAuth：`environment/auth`、`docs/internals/04_environment-auth.md` | 部分。本机实例与 SSH 已有；自建 OAuth 与受管远端需要部署和账号。 | 明确所有者、刷新和撤销流程；不将本机凭据复制给远程，不要求用户发明文密钥。 |
 | D01 | P1 | 项目、图标、默认项和关闭/恢复：`ProjectService.ts`、`project-settings.md` | 主路径已有项目配置、图标、导入、覆盖项及测试；筛选和手工顺序仍需对照。 | 使用本机与远端同名项目验证隔离、关闭恢复、配置继承及导入幂等。 |
 | D02 | P1 | 多仓库和工作树：`ThreadWorkspaceService.ts`、`worktreeContainer.ts` | 已有 `ManagedProjectWorktrees/WorktreeManager` 及 `ProjectParityTests`，非完全缺失。 | 多仓、submodule、sparse、清理失败、保护未提交更改，分别跑本地 Git fixture。 |

@@ -86,9 +86,22 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public bool IsChoice => Options.Count > 0;
     public bool IsComboBox => IsChoice && !IsMenu;
     public bool IsToggle { get; }
-    public bool IsText => !IsChoice && !IsToggle;
+    public bool IsText => !IsChoice && !IsToggle && !IsInformational;
+    private bool IsInformational { get; init; }
     public string Heading => UiText.T(Name);
-    public string Help => UiText.T(Description);
+    private (string Format, object[] Arguments)? _informationalHelp;
+    public string Help => _informationalHelp is { } info
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T(info.Format), info.Arguments)
+        : UiText.T(Description);
+
+    internal static SettingRowViewModel Informational(string name, string description) =>
+        new(name, description) { IsInformational = true };
+
+    internal void SetInformationalHelp(string format, params object[] arguments)
+    {
+        _informationalHelp = (format, arguments);
+        OnPropertyChanged(nameof(Help));
+    }
 
     [ObservableProperty]
     private bool _isSearchMatch;
@@ -443,6 +456,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (newValue is not null)
             newValue.IsSelected = true;
         RefreshScopeMenu();
+        if (newValue?.Name == UsagePage)
+            _ = RefreshLocalUsageAsync();
     }
 
     private void RefreshScopeMenu()
@@ -888,7 +903,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             [new("", [new("Improve model picker navigation", "LiberCode · #24 · Open", "#24"), new("Validate desktop packaging", "KeeDesk · #118 · Checks passed", "#118")])]));
         pages.Add("Issues", new SettingsPage("Issues", "议题",
             [new("", [new("Restore keyboard focus after selection", "LiberCode · #18 · Open", "#18"), new("Review worktree defaults", "LiberCode · #21 · Open", "#21")])]));
-        pages.Add("Usage", new SettingsPage("Usage", "用量", []));
+        pages.Add(UsagePage, BuildUsagePage());
 
         return
         [

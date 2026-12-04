@@ -19,7 +19,16 @@ public sealed partial class MainWindowViewModel
 
     internal bool BeginReply(ChatTurnViewModel turn)
     {
-        if (ActiveThread is not { } thread || !turn.HasFinalReply || PendingAction?.IsQuestion == true) return false;
+        if (ActiveThread is not { } thread || PendingAction?.IsQuestion == true ||
+            CreateComposerReplyReference(thread.ThreadId, turn) is not { } reply) return false;
+
+        ReplyDraft = reply;
+        return true;
+    }
+
+    private static TurnReplyReference? CreateComposerReplyReference(string threadId, ChatTurnViewModel turn)
+    {
+        if (!turn.HasFinalReply) return null;
 
         var opening = ThreadFind.VisibleMarkdown(turn.AssistantMessage).Trim();
         if (opening.Length == 0) opening = turn.AssistantMessage.Trim();
@@ -29,8 +38,7 @@ public sealed partial class MainWindowViewModel
             var end = char.IsHighSurrogate(opening[maxExcerpt - 1]) ? maxExcerpt - 1 : maxExcerpt;
             opening = opening[..end].TrimEnd() + "…";
         }
-        ReplyDraft = new(thread.ThreadId, turn.Record.TurnId, opening);
-        return true;
+        return new(threadId, turn.Record.TurnId, opening);
     }
 
     [RelayCommand]

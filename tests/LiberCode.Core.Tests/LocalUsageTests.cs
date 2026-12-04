@@ -1,0 +1,61 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class LocalUsageTests : IDisposable
+{
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("libercode-usage-");
+    private readonly ModelSelection _model = new("provider", ProviderDriverKind.Codex, "fixture", "");
+    private string Database => Path.Combine(_directory.FullName, "usage.db");
+
+    [Fact]
+    public void DistinguishesStartedRunsFromMeasuredRunsAndDoesNotRecountForks()
+    {
+        using var engine = new SqliteOrchestrationEngine(Database);
+        var thread = engine.CreateThread("p", "Project", "Conversation", _model);
+        Assert.Equal(new(0, 0, 0), engine.ReadLocalUsage());
+        var measured = engine.AppendTurn(thread.ThreadId, "input", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 1250, [], "reply"));
+        engine.AppendTurn(thread.ThreadId, "cancelled", "", _model,
+            execution: new(_model, null, null, Started: true, Status: ThreadStatus.Interrupted));
+        engine.AppendTurn(thread.ThreadId, "not started", "", _model,
+            execution: new(_model, null, null, Started: false), workLog: new("", 9000, [], ""));
+        engine.AppendTurn(thread.ThreadId, "legacy", "", _model);
+        engine.AppendTurn(thread.ThreadId, "invalid duration", "", _model,
+            execution: new(_model, null, null), workLog: new("", -1, [], ""));
+        engine.ForkThread(thread.ThreadId, "Fork", measured.TurnId);
+        using var reopened = new SqliteOrchestrationEngine(Database);
+
+        Assert.Equal(new(3, 1, 1250), reopened.ReadLocalUsage());
+    }
+
+    [Fact]
+    public void OnlyAggregatesFromTheLastSevenDaysAndRemovingAThreadRemovesItsActivity()
+    {
+        using var engine = new SqliteOrchestrationEngine(Database);
+        var old = engine.CreateThread("p", "Project", "Old", _model);
+        var recent = engine.CreateThread("p", "Project", "Recent", _model);
+        engine.AppendTurn(old.ThreadId, "past input", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 8000, [], "reply"));
+        engine.AppendTurn(recent.ThreadId, "recent input", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 2000, [], "reply"));
+        using (var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database }.ToString()))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE events SET occurred_at = $past WHERE thread_id = $id;";
+            cmd.Parameters.AddWithValue("$past", DateTimeOffset.UtcNow.AddDays(-8).ToString("O"));
+            cmd.Parameters.AddWithValue("$id", old.ThreadId);
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Equal(new(1, 1, 2000), engine.ReadLocalUsage());
+        engine.DeleteThread(recent.ThreadId);
+        Assert.Equal(new(0, 0, 0), engine.ReadLocalUsage());
+    }
+
+    public void Dispose() => _directory.Delete(recursive: true);
+}

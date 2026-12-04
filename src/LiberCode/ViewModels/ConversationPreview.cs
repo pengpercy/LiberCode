@@ -135,7 +135,11 @@ public sealed partial class MainWindowViewModel
         {
             foreach (var selection in selections)
             {
-                if (run.IsCancellationRequested) break;
+                if (run.IsCancellationRequested)
+                {
+                    status = ThreadStatus.Interrupted;
+                    break;
+                }
                 var result = await RunProviderTurnAsync(thread, submission, selection, run.Token, pending);
                 if (result == ThreadStatus.Completed)
                 {
@@ -149,16 +153,20 @@ public sealed partial class MainWindowViewModel
         finally
         {
             _liveRuns.Remove(id);
-            if (run.IsCancellationRequested) status = ThreadStatus.Interrupted;
-            SetLiveThreadStatus(id, status == ThreadStatus.Completed && HasRunningAgentChildren(id)
+            SetLiveThreadStatus(id, status == ThreadStatus.Completed && !run.IsCancellationRequested && HasRunningAgentChildren(id)
                 ? ThreadStatus.Waiting : status);
-            if (status == ThreadStatus.Interrupted) _delegations.CancelChildren(id);
+            if (status == ThreadStatus.Interrupted || run.IsCancellationRequested) _delegations.CancelChildren(id);
         }
-        if (!submission.IsAgentWake)
+        if (!submission.IsAgentWake && !_hostLifetime.IsCancellationRequested)
         {
-            if (status == ThreadStatus.Completed) ContinueAfterAgentUpdate(id);
-            else if ((status == ThreadStatus.Failed && !HasRunningAgentChildren(id)) ||
-                (status == ThreadStatus.Interrupted && _restartAfterSteer.Remove(id))) TryRunNextQueuedPrompt(id);
+            // Stopping after the provider's terminal success preserves that reply,
+            // but must still suppress automatic continuation of ordinary backlog.
+            if (run.IsCancellationRequested || status == ThreadStatus.Interrupted)
+            {
+                if (_restartAfterSteer.Remove(id)) TryRunNextQueuedPrompt(id);
+            }
+            else if (status == ThreadStatus.Completed) ContinueAfterAgentUpdate(id);
+            else if (status == ThreadStatus.Failed && !HasRunningAgentChildren(id)) TryRunNextQueuedPrompt(id);
         }
         return status;
     }
@@ -277,16 +285,23 @@ public sealed partial class MainWindowViewModel
             model.SetExecution(turn.Execution! with { PreviousSelection = previous, Handoff = handoffStrategy, Started = true });
             if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
             _delegations.ReportRunState(id, DelegatedTaskState.Running);
-            var completed = false;
+            _activeProviderExecutions[id] = new(selection, thread.RuntimeMode, thread.InteractionMode,
+                launch.Remote is null, inbound is null && delegatedTask is null && !submission.IsAgentWake);
             providerClock.Start();
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
-                token.ThrowIfCancellationRequested();
+                providerClock.ThrowIfPendingCancellation(token);
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
                     case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
+                        if (providerClock.ProviderCompleted)
+                        {
+                            // Never re-open approval UI for a provider that has already finished.
+                            approval.TryDecide(ProviderApprovalDecision.Deny);
+                            break;
+                        }
                         _pendingActions[id] = new PendingPreviewAction(true) { Approval = approval };
                         SetLiveThreadStatus(id, ThreadStatus.Waiting);
                         _delegations.ReportRunState(id, DelegatedTaskState.Waiting, approval.Id);
@@ -318,8 +333,9 @@ public sealed partial class MainWindowViewModel
                         model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
-                        providerClock.Stop();
-                        completed = true;
+                        providerClock.MarkProviderCompleted();
+                        _activeProviderExecutions.Remove(id);
+                        model.SetExecution(model.Record.Execution! with { ProviderCompletedAt = providerClock.ProviderCompletedAt });
                         if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
                         break;
                     case ProviderStreamEventKind.ReasoningDelta:
@@ -330,10 +346,14 @@ public sealed partial class MainWindowViewModel
                 }
                 if (SideThread?.ThreadId == id) OnPropertyChanged(nameof(SideThreadPreview));
             }
-            if (!completed) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
-            token.ThrowIfCancellationRequested();
+            if (!providerClock.ProviderCompleted) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
         }
-        catch (Exception) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (providerClock.ProviderCompleted && token.IsCancellationRequested)
+        {
+            // Confirmed success has already arrived; cancellation during stream
+            // teardown does not turn it into an interrupted provider execution.
+        }
+        catch (Exception) when (!providerClock.ProviderCompleted && token.IsCancellationRequested)
         {
             status = _delegations.FindByChild(id)?.State == DelegatedTaskState.Cancelled
                 ? ThreadStatus.Cancelled : ThreadStatus.Interrupted;
@@ -346,7 +366,9 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            providerClock.Stop();
+            _activeProviderExecutions.Remove(id);
+            providerClock.BeginLocalSettlement();
+            model.SetExecution(model.Record.Execution! with { LocalSettlementStartedAt = providerClock.LocalSettlementStartedAt });
             if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
             _delegations.InterruptNative(id, turn.TurnId);
             RefreshPendingAction();
@@ -355,7 +377,8 @@ public sealed partial class MainWindowViewModel
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
             status == ThreadStatus.Completed ? sessionId : null, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
-            inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, inbound?.FreshContext == true);
+            inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, inbound?.FreshContext == true,
+            providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
@@ -462,7 +485,7 @@ public sealed partial class MainWindowViewModel
             ReplaceSidebarThread(thread with { Status = status });
     }
 
-    private void TryRunNextQueuedPrompt(string threadId)
+    private void TryRunNextQueuedPrompt(string threadId, bool manualStart = false)
     {
         if (_archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
             !_queues.TryGetValue(threadId, out var queue) ||
@@ -473,10 +496,18 @@ public sealed partial class MainWindowViewModel
         {
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
-            var canDispatch = prompt.Submission.ThreadDelivery is not { } delivery || _threadMailbox.TryStart(delivery.RunId);
+            if (prompt.NeedsReview || prompt.RequiresManualStart && !manualStart) return;
+            var canDispatch = TryClaimComposerQueueItem(threadId, prompt, out var deferred);
+            if (deferred) return;
+            if (canDispatch && prompt.Submission.ThreadDelivery is { } delivery)
+                canDispatch = _threadMailbox.TryStart(delivery.RunId);
             queue.RemoveAt(0);
             NotifyQueue();
-            if (!canDispatch) continue;
+            if (!canDispatch)
+            {
+                manualStart = false;
+                continue;
+            }
 
             if (IsStaticPreview)
                 _ = PlayPreviewTurnAsync(nextThread, prompt.Submission, prompt.Selection);

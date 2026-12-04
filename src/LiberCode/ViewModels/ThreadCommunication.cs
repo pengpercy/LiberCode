@@ -137,6 +137,7 @@ public sealed partial class MainWindowViewModel
             else
                 EnqueueThreadDelivery(delivery, promote: false);
         }
+        RestoreComposerQueue();
         _threadMailboxReady = true;
         ResumeQueuedThreadMessages();
     }

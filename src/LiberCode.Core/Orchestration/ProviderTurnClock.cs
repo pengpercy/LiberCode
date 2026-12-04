@@ -8,12 +8,32 @@ public sealed class ProviderTurnClock(TimeProvider? timeProvider = null)
 
     public DateTimeOffset? StartedAt { get; private set; }
     public long? DurationMilliseconds { get; private set; }
+    public DateTimeOffset? ProviderCompletedAt { get; private set; }
+    public DateTimeOffset? LocalSettlementStartedAt { get; private set; }
+    public bool ProviderCompleted => ProviderCompletedAt is not null;
 
     public void Start()
     {
         if (_startedTimestamp is not null) return;
         StartedAt = _time.GetLocalNow();
         _startedTimestamp = _time.GetTimestamp();
+    }
+
+    public void ThrowIfPendingCancellation(CancellationToken cancellationToken)
+    {
+        if (!ProviderCompleted) cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    public void MarkProviderCompleted()
+    {
+        Stop();
+        ProviderCompletedAt ??= _time.GetUtcNow();
+    }
+
+    public void BeginLocalSettlement()
+    {
+        Stop();
+        LocalSettlementStartedAt ??= _time.GetUtcNow();
     }
 
     public void Stop()
