@@ -79,9 +79,8 @@ public sealed partial class ProviderSetup
                     using (var rpc = new RpcProcess(launch, [], ct, directory))
                     {
                         var initialized = await InitializeAcpAsync(rpc, ct);
-                        var prompt = Field(Field(initialized, "agentCapabilities"), "promptCapabilities");
                         if (initialized.ValueKind != JsonValueKind.Object) break;
-                        images = Field(prompt, "image").ValueKind == JsonValueKind.True;
+                        images = AcpClientDriver.ReadImageCapability(initialized);
                         // Agents advertise commands through a session update, before or just after session/new replies.
                         var received = false;
                         void ObserveCommands(JsonElement message)

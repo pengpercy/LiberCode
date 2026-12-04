@@ -349,28 +349,41 @@ public sealed partial class MainWindowViewModel
         if (value is not null)
         {
             var root = InspectorWorkingDirectory;
-            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request));
+            string[] imageRoots = CurrentProject is { IsRemote: false } ? [root,
+                .. (LocalCheckoutSettings(root)?.Folders ?? []).Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()] : [];
+            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, imageRoots));
         }
     }
 
-    private async Task LoadInspectorFileAsync(string root, string path, int request)
+    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] imageRoots)
     {
         Bitmap? image = null;
         string text = "";
         try
         {
-            using var stream = File.OpenRead(Path.IsPathFullyQualified(path) ? path : Path.Combine(root, path));
-            var extension = Path.GetExtension(path).ToLowerInvariant();
-            if (extension is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" or ".ico")
+            var full = Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, root);
+            if (LocalMediaPreviewSource.IsRasterCandidate(path))
             {
-                if (stream.Length <= 10 * 1024 * 1024)
-                    image = Bitmap.DecodeToWidth(stream, 1024);
+                var snapshot = await LocalMediaPreviewSource.ReadAsync(full, imageRoots);
+                if (snapshot.Bytes is { } bytes)
+                {
+                    using var content = new MemoryStream(bytes, writable: false);
+                    image = ComposerAttachment.DecodePreview(content, 1024);
+                }
                 else
-                    text = "图像超过 10 MB，无法预览。";
+                    text = UiText.T(snapshot.Error switch
+                    {
+                        LocalMediaPreviewError.Missing => "图像文件不存在，无法预览。",
+                        LocalMediaPreviewError.TooLarge => "图像超过 10 MB，无法预览。",
+                        LocalMediaPreviewError.Disallowed => "不允许预览此图像文件。",
+                        LocalMediaPreviewError.UnsupportedType or LocalMediaPreviewError.TypeMismatch =>
+                            "不支持此图像格式，或图像内容与文件名不符。",
+                        _ => "无法读取图像预览。"
+                    });
             }
             else
             {
-                using var reader = new StreamReader(stream);
+                using var reader = new StreamReader(full);
                 var buffer = new char[64 * 1024 + 1];
                 var length = await reader.ReadBlockAsync(buffer.AsMemory());
                 var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
@@ -382,7 +395,7 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception error)
         {
-            text = error.Message;
+            text = LocalMediaPreviewSource.IsRasterCandidate(path) ? UiText.T("无法读取图像预览。") : error.Message;
         }
 
         Dispatcher.UIThread.Post(() =>

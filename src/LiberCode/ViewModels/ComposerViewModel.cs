@@ -221,8 +221,10 @@ public sealed partial class MainWindowViewModel
         RuntimeMode.FullAccess => "ShieldOffIcon",
         _ => "ShieldIcon"
     };
-    public string PermissionPreviewLabel => UiText.T(ModeLabel(HoveredRuntimeMode ?? ActiveRuntimeMode));
-    public string PermissionDescription => DescribeRuntimeMode(HoveredRuntimeMode ?? ActiveRuntimeMode);
+    public string PermissionPreviewLabel => IsPlanMode ? UiText.T("计划模式") : UiText.T(ModeLabel(HoveredRuntimeMode ?? ActiveRuntimeMode));
+    public string PermissionDescription => IsPlanMode
+        ? UiText.T("计划模式优先。此处权限用于普通会话；可用工具取决于提供方。")
+        : DescribeRuntimeMode(HoveredRuntimeMode ?? ActiveRuntimeMode);
     public bool IsApprovalMode => ActiveRuntimeMode == RuntimeMode.ApprovalRequired;
     public bool IsAutoAcceptMode => ActiveRuntimeMode == RuntimeMode.AutoAcceptEdits;
     public bool IsAutoMode => ActiveRuntimeMode == RuntimeMode.Auto;

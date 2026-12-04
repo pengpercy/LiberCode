@@ -49,7 +49,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsPlanMode),
-        nameof(IsProjectDraftOpen), nameof(IsActiveThreadSettling), nameof(ActiveTurnStopLabel))]
+        nameof(IsProjectDraftOpen), nameof(IsActiveThreadSettling), nameof(ActiveTurnStopLabel),
+        nameof(PermissionPreviewLabel), nameof(PermissionDescription))]
     private ThreadRecord? _activeThread;
 
     [ObservableProperty]

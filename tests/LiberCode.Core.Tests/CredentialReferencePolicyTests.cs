@@ -86,6 +86,53 @@ public sealed class CredentialReferencePolicyTests
         Assert.DoesNotContain(Scope.ProviderInstanceId, rendered);
     }
 
+    [Theory]
+    [InlineData(false, CredentialReferenceDecision.UnknownReference)]
+    [InlineData(true, CredentialReferenceDecision.ScopeMismatch)]
+    public void SameNamedCandidatesFromDifferentDevicesNeverAuthorizeEachOther(
+        bool opaqueIdCollision, CredentialReferenceDecision wrongPick)
+    {
+        const string label = "Shared runtime";
+        var otherScope = Scope with { EnvironmentId = "environment:another-device" };
+        var otherId = opaqueIdCollision ? Handle : new CredentialReferenceId(
+            Guid.Parse("20000000-0000-0000-0000-000000000002"));
+        var other = Metadata with { Id = otherId, Scope = otherScope };
+        var registry = new[] { (Label: label, Item: Metadata), (Label: label, Item: other) };
+
+        Assert.All(registry, row => Assert.Equal(CredentialReferenceDecision.Eligible,
+            CredentialReferencePolicy.Evaluate(row.Item.Id, row.Item.Scope, row.Item, Start)));
+        Assert.Equal(Metadata.Scope.ProjectId, other.Scope.ProjectId);
+        Assert.Equal(Metadata.Scope.ProviderInstanceId, other.Scope.ProviderInstanceId);
+        Assert.NotEqual(Metadata.Scope.EnvironmentId, other.Scope.EnvironmentId);
+
+        // Simulate an unsafe presenter choosing the first matching visible name.
+        // The real policy must still fail closed whichever device owns that row.
+        foreach (var candidates in new[] { registry, registry.Reverse().ToArray() })
+        {
+            var wrongCandidate = candidates.First(row => row.Label == label).Item;
+            var expected = candidates[1].Item;
+            Assert.Equal(wrongPick,
+                CredentialReferencePolicy.Evaluate(expected.Id, expected.Scope, wrongCandidate, Start));
+            Assert.Equal(CredentialReferenceDecision.Eligible,
+                CredentialReferencePolicy.Evaluate(expected.Id, expected.Scope, expected, Start));
+        }
+    }
+
+    [Fact]
+    public void SameNamedDeviceReferenceCannotSubstituteForRevokedOrExpiredSelection()
+    {
+        var other = Metadata with { Scope = Scope with { EnvironmentId = "environment:another-device" }, ExpiresAt = End.AddMinutes(5) };
+        var revoked = Metadata with { Revoked = true };
+        Assert.Equal(CredentialReferenceDecision.Revoked,
+            CredentialReferencePolicy.Evaluate(Handle, Scope, revoked, Start));
+        Assert.Equal(CredentialReferenceDecision.Expired,
+            CredentialReferencePolicy.Evaluate(Handle, Scope, Metadata, End));
+        Assert.Equal(CredentialReferenceDecision.Eligible,
+            CredentialReferencePolicy.Evaluate(Handle, other.Scope, other, End));
+        Assert.Equal(CredentialReferenceDecision.ScopeMismatch,
+            CredentialReferencePolicy.Evaluate(Handle, Scope, other, End));
+    }
+
     private static CredentialReferenceDecision Evaluate(CredentialReferenceMetadata metadata, DateTimeOffset now) =>
         CredentialReferencePolicy.Evaluate(Handle, Scope, metadata, now);
 }

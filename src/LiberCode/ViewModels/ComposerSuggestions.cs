@@ -392,5 +392,7 @@ public sealed partial class MainWindowViewModel
         }
         else _draftInteractionMode = mode;
         OnPropertyChanged(nameof(IsPlanMode));
+        OnPropertyChanged(nameof(PermissionPreviewLabel));
+        OnPropertyChanged(nameof(PermissionDescription));
     }
 }
