@@ -8,6 +8,10 @@ namespace LiberCode.Core.Tests;
 public sealed class TerminalLifecycleTests
 {
     [Fact]
+    public void LocalTransportCanBeInspectedWithoutLaunchingAShell() =>
+        Assert.Equal(TerminalTransport.RedirectedStandardStreams, TerminalSession.Transport);
+
+    [Fact]
     public void MissingExecutableFailsToLaunchWithoutAnyShellOutput()
     {
         var directory = Directory.CreateTempSubdirectory("libercode-terminal-launch-");
@@ -35,6 +39,10 @@ public sealed class TerminalLifecycleTests
             : Command("printf 'last stdout'; printf 'last stderr' >&2; exit 7");
         using var session = new TerminalSession("immediate", Path.GetTempPath(), launch, outputs.Enqueue);
 
+        Assert.False(launch.UseShellExecute);
+        Assert.True(launch.RedirectStandardInput);
+        Assert.True(launch.RedirectStandardOutput);
+        Assert.True(launch.RedirectStandardError);
         Assert.Equal(7, await session.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(new[] { "last stderr", "last stdout" },
             outputs.Select(line => line.TrimEnd()).OrderBy(line => line, StringComparer.Ordinal));

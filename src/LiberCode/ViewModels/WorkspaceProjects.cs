@@ -283,10 +283,9 @@ public sealed partial class MainWindowViewModel
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(10));
-            var result = await ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost)
-                .RunScriptAsync(path, action.Command, null, timeout.Token);
-            if (result.ExitCode != 0)
-                throw new IOException($"{action.Name} ({result.ExitCode})\n{result.Output}");
+            await ProjectSetupAction.RunAsync(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost),
+                path, action, timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
             OpenActionPreview(project, action);
         }
     }

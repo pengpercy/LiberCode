@@ -28,6 +28,17 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
 
+    public string? TransportDescription => string.IsNullOrWhiteSpace(WorkingDirectory)
+        ? UiText.T("静态终端预览")
+        : TerminalSession.Transport switch
+        {
+            TerminalTransport.RedirectedStandardStreams when RemoteHost is not null =>
+                UiText.T("SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY 或 ConPTY。"),
+            TerminalTransport.RedirectedStandardStreams =>
+                UiText.T("此终端使用重定向输入和输出，不提供 PTY 或 ConPTY。需要完整终端界面的程序可能无法正常运行。"),
+            _ => null
+        };
+
     [ObservableProperty]
     private string _output;
 

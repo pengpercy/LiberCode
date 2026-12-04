@@ -8,8 +8,14 @@ namespace LiberCode.Core.Terminal;
 public sealed class TerminalLaunchException(Exception? innerException = null)
     : InvalidOperationException("The terminal process could not be started.", innerException);
 
+public enum TerminalTransport
+{
+    /// <summary>Redirected standard input, output, and error, without a pseudoterminal.</summary>
+    RedirectedStandardStreams
+}
+
 /// <summary>
-/// Cross-platform persistent interactive shell session for the bottom TerminalDrawer.
+/// Cross-platform persistent line-oriented shell session for the bottom TerminalDrawer.
 /// Zero reflection, 100% NativeAOT compatible.
 /// </summary>
 public sealed class TerminalSession : IDisposable
@@ -18,6 +24,9 @@ public sealed class TerminalSession : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private int _disposed;
     private readonly SemaphoreSlim _writeGate = new(1);
+
+    /// <summary>The local process transport, regardless of shell or SSH launch arguments. Querying it does not start a process.</summary>
+    public static TerminalTransport Transport => TerminalTransport.RedirectedStandardStreams;
 
     public string Id { get; }
     public string WorkingDirectory { get; }
