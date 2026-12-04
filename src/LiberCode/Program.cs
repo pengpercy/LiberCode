@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
@@ -5,7 +6,7 @@ using LiberCode.Helpers;
 
 namespace LiberCode;
 
-sealed class Program
+sealed partial class Program
 {
     [STAThread]
     public static void Main(string[] args)
@@ -29,6 +30,7 @@ sealed class Program
         AppDiagnostics.Start();
         try
         {
+            using var hangupRegistration = RegisterDesktopHangupHandler();
             AppDiagnostics.Phase("single-instance");
             using var singleInstance = SingleInstanceGuard.Acquire();
             if (!singleInstance.IsPrimaryInstance)
@@ -50,6 +52,22 @@ sealed class Program
             throw;
         }
     }
+
+    private static PosixSignalRegistration? RegisterDesktopHangupHandler()
+    {
+        // A desktop process started by launchd has no terminal lifecycle to follow.
+        // Keep the default behavior for terminal launches and the MCP bridge.
+        if (!OperatingSystem.IsMacOS() || GetParentProcessId() != 1) return null;
+
+        return PosixSignalRegistration.Create(PosixSignal.SIGHUP, context =>
+        {
+            context.Cancel = true;
+            AppDiagnostics.Event("desktop.signal.sighup");
+        });
+    }
+
+    [LibraryImport("libSystem.B.dylib", EntryPoint = "getppid")]
+    private static partial int GetParentProcessId();
 
     public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(false);
 
