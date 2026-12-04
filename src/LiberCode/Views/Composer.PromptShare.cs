@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -23,12 +24,14 @@ public partial class Composer
             Name = "PromptShareLink", PlaceholderText = UiText.T("粘贴提示分享链接"),
             MaxLength = PromptSharePreviewParser.MaximumLinkLength + 1
         };
+        AutomationProperties.SetName(link, UiText.T("粘贴提示分享链接"));
         var heading = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
         var body = new TextBox
         {
             Name = "PromptShareBody", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, IsReadOnly = true,
             MinHeight = 100, MaxHeight = 180, IsVisible = false
         };
+        AutomationProperties.SetName(body, UiText.T("分享提示正文预览"));
         var notice = new TextBlock { Name = "PromptShareNotice", TextWrapping = TextWrapping.Wrap };
         var preview = new Button { Name = "PromptSharePreview", Content = UiText.T("预览提示") };
         var apply = new Button { Name = "PromptShareApply", Content = UiText.T("填入草稿"), IsEnabled = false };

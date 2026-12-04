@@ -17,11 +17,11 @@ public sealed record InspectorFolder(string Path, IReadOnlyList<InlineFileRefere
 public sealed partial class TerminalTab : ObservableObject, IDisposable
 {
     private readonly Task<TerminalSession>? _session;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     [ObservableProperty]
     private bool _isSelected;
-    private readonly List<string> _lines = [];
+    private readonly TerminalOutputBuffer _transcript = new();
 
     public string Id { get; }
     public string Title { get; }
@@ -48,9 +48,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         Title = title;
         WorkingDirectory = workingDirectory;
         RemoteHost = remoteHost;
-        _output = initialOutput;
         if (!string.IsNullOrWhiteSpace(initialOutput))
-            _lines.Add(initialOutput);
+            _transcript.Append(initialOutput);
+        _output = _transcript.ReadForPublication();
 
         if (!string.IsNullOrWhiteSpace(workingDirectory))
         {
@@ -58,7 +58,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             {
                 return new TerminalSession(id, workingDirectory, remoteHost is null ? null :
                     ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory),
-                    line => Dispatcher.UIThread.Post(() => AppendLine(line)));
+                    AppendLine);
             });
             _ = ReportLifecycleAsync(_session);
         }
@@ -70,19 +70,19 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         try { session = await startup; }
         catch (Exception)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。")));
+            AppendLine(UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。"));
             return;
         }
 
         try
         {
             if (await session.Completion is { } exitCode)
-                Dispatcher.UIThread.Post(() => AppendLine(string.Format(
-                    System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode)));
+                AppendLine(string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode));
         }
         catch (Exception)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(UiText.T("无法确认终端的退出状态。")));
+            AppendLine(UiText.T("无法确认终端的退出状态。"));
         }
     }
 
@@ -105,17 +105,18 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         try { await Task.Run(() => session.WriteCommandAsync(command)); }
         catch (Exception error)
         {
-            Dispatcher.UIThread.Post(() => AppendLine(error.Message));
+            AppendLine(error.Message);
         }
     }
 
     private void AppendLine(string line)
     {
         if (_disposed) return;
-        _lines.Add(line);
-        if (_lines.Count > 300)
-            _lines.RemoveRange(0, _lines.Count - 300);
-        Output = string.Join('\n', _lines);
+        if (_transcript.Append(line))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_disposed) Output = _transcript.ReadForPublication();
+            });
     }
 
     public void Dispose()

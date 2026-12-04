@@ -21,6 +21,8 @@ public static class PromptSharePreviewParser
         if (input is null) return Error(PromptSharePreviewError.UnsupportedLink);
         if (input.Length > MaximumLinkLength) return Error(PromptSharePreviewError.TooLong);
         var pasted = input.Trim();
+        try { _ = StrictUtf8.GetByteCount(pasted); }
+        catch (EncoderFallbackException) { return Error(PromptSharePreviewError.MalformedLink); }
         var separator = pasted.IndexOfAny(['?', '#']);
         var target = separator < 0 ? pasted : pasted[..separator];
         if (target.Length > 256 || !IsSupportedTarget(target))
@@ -58,8 +60,16 @@ public static class PromptSharePreviewParser
         if (body.Length == 0)
             return Error(removed == 0 ? PromptSharePreviewError.MissingPrompt : PromptSharePreviewError.HiddenOnly);
         var line = body.AsSpan(0, body.IndexOf('\n') is var newline && newline >= 0 ? newline : body.Length).Trim();
-        var length = Math.Min(line.Length, MaximumTitleLength);
-        if (length < line.Length && char.IsHighSurrogate(line[length - 1])) length--;
+        // The display title may abbreviate, but only at a whole text-element
+        // boundary. A single enormous cluster cannot become a partial glyph.
+        var length = 0;
+        while (length < line.Length)
+        {
+            var element = StringInfo.GetNextTextElementLength(line[length..]);
+            if (element > MaximumTitleLength - length) break;
+            length += element;
+        }
+        if (length == 0) return Error(PromptSharePreviewError.TooLong);
         return new(new(line[..length].ToString(), body, removed), PromptSharePreviewError.None);
     }
 

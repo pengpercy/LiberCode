@@ -116,10 +116,7 @@ public sealed class TerminalSession : IDisposable
     {
         try
         {
-            while (!ct.IsCancellationRequested && await reader.ReadLineAsync(ct) is { } line)
-            {
-                if (!ct.IsCancellationRequested) OutputReceived?.Invoke(line);
-            }
+            await TerminalOutputReader.PumpAsync(reader, line => OutputReceived?.Invoke(line), ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
