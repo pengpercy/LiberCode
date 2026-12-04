@@ -103,10 +103,11 @@ public sealed partial class ScheduledTaskService
             if (record.TriggerKind == ScheduleTriggerKind.FixedTime && reader.GetString(11) != _zoneId)
                 throw new InvalidDataException("Open the schedule store with the timezone used for its fixed-time schedules.");
 
-            var nextAt = ReadDate(reader, 9);
+            // A disabled legacy row may retain a slot from before it was
+            // disabled. It is inert and must not block the rest of the scan.
+            var nextAt = record.Enabled ? ReadDate(reader, 9) : null;
             var processedDueAt = ReadDate(reader, 10);
-            if ((!record.Enabled && nextAt is not null) ||
-                (nextAt is { } next && processedDueAt is { } processed && next <= processed) ||
+            if ((nextAt is { } next && processedDueAt is { } processed && next <= processed) ||
                 (record.TriggerKind == ScheduleTriggerKind.Once &&
                  ((nextAt is not null && nextAt != record.RunAt) || (processedDueAt is not null && processedDueAt != record.RunAt))))
                 throw new InvalidDataException("Invalid stored schedule due state.");

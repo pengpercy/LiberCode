@@ -60,6 +60,7 @@
 没有匹配的模型	No matching models
 暂无收藏模型	No favorite models yet
 提供方未返回可用模型	The provider returned no available models
+无法读取提供方模型目录	Could not read the provider model catalog
 打开提供方设置	Open provider settings
 自动接受编辑	Auto-accept edits
 需审批	Ask for approval

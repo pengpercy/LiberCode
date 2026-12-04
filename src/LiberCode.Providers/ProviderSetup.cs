@@ -8,15 +8,15 @@ namespace LiberCode.Providers;
 
 public enum ProviderHealth
 {
-    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable
+    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable
 }
 
 public static class ProviderCatalogAvailability
 {
-    // Remember labels after an inconclusive local probe, not a sign-out or
+    // Remember labels after an inconclusive probe or failed catalog read, not a sign-out or
     // removal. Cached metadata does not confer authentication or readiness.
     public static ProviderDetection RetainModelMetadata(ProviderInstanceInfo previous, ProviderDetection detected) =>
-        detected.Health == ProviderHealth.Unverified && detected.Instance.IsAvailable &&
+        (detected.Health is ProviderHealth.Unverified or ProviderHealth.ModelCatalogUnavailable) && detected.Instance.IsAvailable &&
         !detected.Instance.IsAuthenticated && detected.Instance.Models.Count == 0 &&
         previous.InstanceId == detected.Instance.InstanceId && previous.Driver == detected.Instance.Driver &&
         previous.Configuration == detected.Instance.Configuration && previous.Models.Count > 0

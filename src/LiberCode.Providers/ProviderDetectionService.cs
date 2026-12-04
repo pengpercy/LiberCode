@@ -79,7 +79,8 @@ public sealed partial class ProviderSetup
 
         ProviderDetection Result(ProviderHealth status, IReadOnlyList<ModelDescriptor>? inventory = null)
         {
-            var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut || launch is not null;
+            var available = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin or ProviderHealth.SignedOut
+                or ProviderHealth.ModelCatalogUnavailable || launch is not null;
             var models = status is ProviderHealth.Ready or ProviderHealth.ReadyWithUnknownLogin
                 ? ApplyProviderModelManifest(instance, modelVersion, inventory ?? [], live)
                     .Concat(ConfiguredModels(instance)).DistinctBy(model => model.Id).ToArray() : [];
@@ -100,27 +101,53 @@ public sealed partial class ProviderSetup
         using var rpc = new RpcProcess(launch, ["app-server"], ct);
         if (!await InitializeCodexAsync(rpc, ct)) return (ProviderHealth.Unverified, []);
         var account = Field(await rpc.RequestAsync("\"method\":\"account/read\",\"params\":{}", false, ct), "result");
+        return await ReadCodexCatalogAsync(account, (cursor, token) =>
+        {
+            var args = cursor.Length == 0 ? "{\"limit\":100}" : "{\"limit\":100,\"cursor\":" + Quote(cursor) + "}";
+            return rpc.RequestAsync("\"method\":\"model/list\",\"params\":" + args, false, token);
+        }, ct);
+    }
+
+    internal static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> ReadCodexCatalogAsync(
+        JsonElement account, Func<string, CancellationToken, Task<JsonElement>> fetchPage, CancellationToken ct)
+    {
         if (Field(account, "account").ValueKind == JsonValueKind.Null && Field(account, "requiresOpenaiAuth").ValueKind == JsonValueKind.True)
             return (ProviderHealth.SignedOut, []);
         if (account.ValueKind != JsonValueKind.Object)
             return (ProviderHealth.Unverified, []);
+
         var inventory = new List<ModelDescriptor>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         string cursor = "";
         for (var page = 0; page < 10; page++)
         {
-            var args = cursor.Length == 0 ? "{\"limit\":100}" : "{\"limit\":100,\"cursor\":" + Quote(cursor) + "}";
-            var result = Field(await rpc.RequestAsync("\"method\":\"model/list\",\"params\":" + args, false, ct), "result");
+            var response = await fetchPage(cursor, ct);
+            var result = Field(response, "result");
             var data = Field(result, "data");
-            if (data.ValueKind != JsonValueKind.Array) break;
+            var nextCursor = Field(result, "nextCursor");
+            if (Field(response, "error").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                data.ValueKind != JsonValueKind.Array ||
+                nextCursor.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String))
+                break;
+
             foreach (var item in data.EnumerateArray())
+            {
+                if (string.IsNullOrWhiteSpace(Text(item, "model", "id")))
+                    return (ProviderHealth.ModelCatalogUnavailable, []);
                 if (ReadCodexCatalogModel(item) is { } model)
                     inventory.Add(model);
+            }
+
             var next = Text(result, "nextCursor");
-            if (next.Length == 0 || next == cursor) break;
+            if (next.Length == 0)
+                return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
+                    ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+            if (string.IsNullOrWhiteSpace(next) || !seen.Add(next)) break;
             cursor = next;
         }
-        return (Field(account, "account").ValueKind == JsonValueKind.Object || inventory.Count > 0
-            ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+        // An authenticated account is not evidence that model/list succeeded.
+        // Never replace the last good catalog with an incomplete page sequence.
+        return (ProviderHealth.ModelCatalogUnavailable, []);
     }
 
     internal static ModelDescriptor? ReadCodexCatalogModel(JsonElement item)

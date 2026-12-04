@@ -452,8 +452,9 @@ public sealed partial class MainWindowViewModel
             var savedActivities = activities.ToArray();
             // Once the provider finishes, user cancellation cannot abandon the
             // reply or separate it from the queue/delivery receipt transaction.
-            var write = Task.Run(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
-                attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo));
+            var write = TurnSettlementWrite.PersistAsync(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
+                attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
+                providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
             _turnWrites[id] = write;
             finished = await write;
         }
