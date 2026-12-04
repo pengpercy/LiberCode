@@ -46,7 +46,9 @@ public partial class MainWindow
                 foreach (var choice in workspace.GetThreadComposerStashChoices())
                     menu.Items.Add(new NativeMenuItem
                     {
-                        Header = MenuSnippet(choice.Entry.Preview, 62, choice.Entry.IsTruncated),
+                        Header = string.IsNullOrWhiteSpace(choice.Entry.Preview) && (choice.Entry.HasAttachments || choice.Entry.HasReply)
+                            ? UiText.T(choice.Entry.HasAttachments ? "含附件的暂存" : "含回复的暂存")
+                            : MenuSnippet(choice.Entry.Preview, 62, choice.Entry.IsTruncated),
                         Command = workspace.RestoreThreadComposerStashChoiceCommand,
                         CommandParameter = choice
                     });

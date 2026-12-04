@@ -1153,3 +1153,16 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 版本 {0} · 此版本来自当前进程，不是下载包。	Version {0} · This is the running app, not a downloaded package.
 如何解读退出记录	How to interpret exit records
 没有关闭记录不等于崩溃。请按时间和进程 ID 对照系统报告。	A missing shutdown record does not mean the app crashed. Compare the time and process ID with the system report.
+管理会话标签…	Manage conversation tags…
+当前会话标签	Current conversation tags
+新标签	New tag
+添加标签	Add tag
+移除所选标签	Remove selected tag
+无法读取会话标签	Could not load conversation tags
+无法保存会话标签	Could not save conversation tags
+标签必须是 1–64 个字符的单行文字	Tags must be a single line of 1–64 characters
+此会话已不可用	This conversation is no longer available
+附件或回复还不能暂存；当前草稿没有改动。	Attachments or reply are not ready to stash. Your draft is unchanged.
+未能暂存。请检查草稿或先取回旧暂存；当前草稿没有改动。	Could not stash this prompt. Check the draft or restore an older stash first. Your draft is unchanged.
+含附件的暂存	Stash with attachments
+含回复的暂存	Stash with a reply

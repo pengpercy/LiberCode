@@ -65,12 +65,9 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        if (Attachments.Count > 0 || ReplyDraft is not null)
-        {
-            AttachmentFeedback = UiText.T("暂存目前只支持文字；附件和回复没有改动。");
-            return;
-        }
+        var hasRichDraft = Attachments.Count > 0 || ReplyDraft is not null;
         var body = ComposerText;
+        var hasDraft = body.Length > 0 || hasRichDraft;
         if (anotherConversationInLocalProject)
         {
             if (CurrentProject is not { IsRemote: false, IsArchived: false } || _archivedThreads.Contains(thread.ThreadId))
@@ -78,30 +75,46 @@ public sealed partial class MainWindowViewModel
                 AttachmentFeedback = UiText.T("只能在当前本机项目的未归档会话中取回暂存。");
                 return;
             }
-            if (body.Length > 0)
+            if (hasDraft)
             {
                 AttachmentFeedback = UiText.T("请先清空当前输入框，再取回其他会话的暂存。");
                 return;
             }
         }
-        if (stashId.HasValue && body.Length > 0)
+        if (stashId.HasValue && hasDraft)
         {
             AttachmentFeedback = UiText.T("请先清空当前输入框，再取回选中的暂存。");
             return;
         }
-        if (body.Length > 0 && string.IsNullOrWhiteSpace(body))
+        if (hasDraft && !hasRichDraft && string.IsNullOrWhiteSpace(body))
             return;
+
+        var files = CachedDraftAttachments();
+        var replyTurnId = ReplyDraft?.TurnId;
+        if (files.Length != Attachments.Count || (ReplyDraft is { } reply && reply.ThreadId != thread.ThreadId))
+        {
+            AttachmentFeedback = UiText.T("附件或回复还不能暂存；当前草稿没有改动。");
+            return;
+        }
 
         try
         {
-            FlushComposerTextDraft();
-            if (body.Length == 0)
+            if (!hasDraft)
             {
-                var restored = stashId is { } id && stashToken is { } token
-                    ? anotherConversationInLocalProject ? store.TryRestoreProjectComposerStashEntry(thread.ThreadId, id, token)
-                        : store.TryRestoreThreadComposerStashEntry(thread.ThreadId, id, token)
-                    : anotherConversationInLocalProject ? store.TryRestoreLatestProjectComposerStash(thread.ThreadId)
-                        : store.TryRestoreStashedComposerDraft(thread.ThreadId);
+                StashedComposerDraft? restored;
+                if (anotherConversationInLocalProject)
+                {
+                    var projectBody = stashId is { } projectId && stashToken is { } projectToken
+                        ? store.TryRestoreProjectComposerStashEntry(thread.ThreadId, projectId, projectToken)
+                        : store.TryRestoreLatestProjectComposerStash(thread.ThreadId);
+                    restored = projectBody is null ? null : new(projectBody, null, []);
+                }
+                else
+                {
+                    restored = stashId is { } id && stashToken is { } token
+                        ? store.TryRestoreFullThreadComposerStashEntry(thread.ThreadId, id, token)
+                        : store.TryRestoreFullStashedComposerDraft(thread.ThreadId);
+                }
                 if (restored is null)
                 {
                     AttachmentFeedback = UiText.T(stashId.HasValue
@@ -111,18 +124,25 @@ public sealed partial class MainWindowViewModel
                     return;
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
-                SetComposerDraftFields(restored, null, persist: false);
+                var restoredReply = restored.ReplyTurnId is { } turnId &&
+                    thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is { } savedTurn
+                    ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(savedTurn)) : null;
+                var restoredFiles = restored.Attachments.Select(item => ComposerAttachment.FromQueue(store.QueuedFiles, item)).ToArray();
                 AttachmentFeedback = "";
+                SetComposerDraftFields(restored.Body, restoredReply, persist: false, files: restoredFiles);
+                ShowMissingComposerAttachments();
             }
             else
             {
-                if (!store.TryStashComposerDraft(thread.ThreadId, body))
+                if (!TryGetPendingStashGuard(thread.ThreadId, out var pendingGuard) ||
+                    !store.TryStashComposerDraft(thread.ThreadId, body, replyTurnId, files, pendingGuard))
                 {
-                    AttachmentFeedback = UiText.T("未能暂存。请检查草稿或先取回旧暂存；当前文字没有改动。");
+                    AttachmentFeedback = UiText.T("未能暂存。请检查草稿或先取回旧暂存；当前草稿没有改动。");
                     return;
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
-                SetComposerDraftFields("", null, persist: false);
+                ClearPendingStashEdit(thread.ThreadId);
+                SetComposerDraftFields("", null, persist: false, files: []);
                 AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
             }
             DismissComposerSuggestions();

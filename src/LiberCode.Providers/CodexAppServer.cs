@@ -256,7 +256,9 @@ public sealed partial class CodexCliDriver
         if (!line.Contains("serverRequest/resolved", StringComparison.Ordinal) && !line.Contains("turn/completed", StringComparison.Ordinal)) return;
         var frame = Parse(line);
         var body = frame.Field("params");
-        if (frame.Text("method") == "serverRequest/resolved" && FormatRpcId(body.Field("requestId")) is { } id)
+        // The native request ID alone is not enough to resolve an approval in another thread.
+        if (threadId is not null && frame.Text("method") == "serverRequest/resolved" &&
+            body.Text("threadId") == threadId && FormatRpcId(body.Field("requestId")) is { } id)
             approvals.Cancel(id);
         if (turnId is not null && frame.Text("method") == "turn/completed" && body.Text("threadId") == threadId &&
             body.Field("turn").Text("id") == turnId) approvals.Close();

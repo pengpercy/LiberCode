@@ -76,7 +76,9 @@ public sealed partial class SqliteOrchestrationEngine
             UNION ALL
             SELECT attachments_json, NULL, NULL, 0 FROM composer_drafts WHERE attachments_json IS NOT NULL
             UNION ALL
-            SELECT attachments_json, NULL, NULL, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL;
+            SELECT attachments_json, NULL, NULL, 0 FROM project_composer_drafts WHERE attachments_json IS NOT NULL
+            UNION ALL
+            SELECT attachments_json, NULL, NULL, 0 FROM composer_stash WHERE attachments_json IS NOT NULL;
             """;
         using var reader = cmd.ExecuteReader();
         while (reader.Read())

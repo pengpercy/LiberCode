@@ -6,7 +6,7 @@ using LiberCode.ViewModels;
 
 namespace LiberCode.Controls;
 
-internal static class PreviewDialog
+internal static partial class PreviewDialog
 {
     public static Task<bool> ConfirmAsync(Window owner, string title, string confirm)
     {
