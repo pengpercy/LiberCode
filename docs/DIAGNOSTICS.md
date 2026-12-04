@@ -36,3 +36,9 @@ SSH 远端、Git 自己派生的辅助进程以及其他程序启动的 Git 不�
 LiberCode 将本机 Codex App Server（含启动时的账号与模型探测）在运行前放到独立的 POSIX 会话和进程组。其普通子进程继承这个组；发给该组的 `SIGHUP` 不会波及桌面进程。该隔离适用于本机 Codex。由 macOS 启动器打开的桌面进程也会处理直接收到的 `SIGHUP`，继续运行并写入 `desktop.signal.sighup`。此事件不含信号发送者的 PID。
 
 `codex.app-server.launcher.started` 的 `value` 是子进程 PID；`codex.app-server.session-isolated` 的同一个值也是新进程组 ID。若隔离无法建立，则不会执行 Codex，日志记录失败和 errno，不记录命令参数、远端地址或环境变量。Codex 派生的 Git 不会出现在 `git.child.*`（它只记录 LiberCode 直接启动的 Git）。若仍有闪退，可用系统记录的时间与 PID 对照这些日志；仅凭同时间出现的 Git 进程不能认定信号来源。
+
+### 本地 Codex 的代理环境
+
+本机 Codex App Server（包括登录、模型探测和对话）启动前，会读取实际 `CODEX_HOME/.env`；未指定目录时使用用户目录下的 `.codex/.env`。LiberCode 只将 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 及其小写形式的字面值显式传给 Codex 子进程；同名配置覆盖继承值，没有配置的变量照常继承。这与 [T3 的子进程环境合并方式](https://github.com/pingdotgg/t3code/blob/f3e5eaed8c8c7bee90bbb2bfc48721d0c050cda4/packages/provider-core/src/server/instanceEnvironment.ts) 一致，LiberCode 的配置来源仍是实际的 Codex 目录。
+
+不会执行 `.env` 里的命令、读取项目目录的 `.env`、把代理值写进日志，或把本机代理转发给远程 SSH。需要变量展开等完整 dotenv 语义时，仍由 Codex 自己处理。此变更不强制使用 HTTP，也不改变 Codex 的传输回退策略。

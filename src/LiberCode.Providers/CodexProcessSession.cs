@@ -28,6 +28,8 @@ public static class CodexProcessSession
     internal static (Process Process, Task<string> StandardError) Start(
         ProcessStartInfo start, bool local, CancellationToken ct)
     {
+        if (local)
+            CodexProxyEnvironment.Apply(start);
         var isolated = local && OperatingSystem.IsMacOS() && _host is not null;
         if (isolated)
             WrapStartInfo(start, _host!, _managedEntry);
