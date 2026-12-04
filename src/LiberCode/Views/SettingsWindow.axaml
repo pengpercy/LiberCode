@@ -277,7 +277,7 @@
                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" MinHeight="48">
                                             <TextBlock Text="{local:UiString '项目'}" FontSize="13" VerticalAlignment="Center" />
                                             <ComboBox Grid.Column="1" Classes="compact" Width="170" Height="29" VerticalAlignment="Center"
-                                                      ItemsSource="{Binding ProjectOptions}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
+                                                      ItemsSource="{Binding OrderedProjectOptions}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
                                                       AutomationProperties.Name="{local:UiString '选择项目'}">
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:ProjectOption">

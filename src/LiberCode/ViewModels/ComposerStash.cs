@@ -1,7 +1,10 @@
 using System.Data.Common;
 using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
+
+public sealed record ProjectComposerStashChoice(string DestinationThreadId, ProjectComposerStashEntry Entry);
 
 public sealed partial class MainWindowViewModel
 {
@@ -11,17 +14,39 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RestoreProjectComposerStash() => RunComposerStash(anotherConversationInLocalProject: true);
 
-    private void RunComposerStash(bool anotherConversationInLocalProject)
+    private bool ComposerStashBlocked => _creatingThread || _savingComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
+        IsBrowsingComposerHistory || IsOverlayOpen || IsModelPickerOpen || IsImportedPreview;
+
+    internal IReadOnlyList<ProjectComposerStashChoice> GetProjectComposerStashChoices()
     {
-        if (_creatingThread || _savingComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
-            IsBrowsingComposerHistory || IsOverlayOpen || IsModelPickerOpen || IsImportedPreview)
-            return;
+        if (ComposerStashBlocked || PersistentEngine is not { } store || ActiveThread is not { } thread ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } || _archivedThreads.Contains(thread.ThreadId))
+            return [];
+        return store.ListProjectComposerStash(thread.ThreadId)
+            .Select(entry => new ProjectComposerStashChoice(thread.ThreadId, entry)).ToArray();
+    }
+
+    [RelayCommand]
+    private void RestoreProjectComposerStashChoice(ProjectComposerStashChoice? choice)
+    {
+        if (choice is not null) RunComposerStash(anotherConversationInLocalProject: true, choice);
+    }
+
+    private void RunComposerStash(bool anotherConversationInLocalProject, ProjectComposerStashChoice? choice = null)
+    {
+        if (ComposerStashBlocked) return;
 
         if (PersistentEngine is not { } store || ActiveThread is not { } thread)
         {
             AttachmentFeedback = UiText.T("请先打开本机会话，再暂存提示词。");
             return;
         }
+        if (choice is not null && choice.DestinationThreadId != thread.ThreadId)
+        {
+            AttachmentFeedback = UiText.T("会话已切换，请重新打开暂存列表。");
+            return;
+        }
+
         if (Attachments.Count > 0 || ReplyDraft is not null)
         {
             AttachmentFeedback = UiText.T("暂存目前只支持文字；附件和回复没有改动。");
@@ -49,13 +74,15 @@ public sealed partial class MainWindowViewModel
             FlushComposerTextDraft();
             if (body.Length == 0)
             {
-                var restored = anotherConversationInLocalProject
-                    ? store.TryRestoreLatestProjectComposerStash(thread.ThreadId)
+                var restored = choice is not null
+                    ? store.TryRestoreProjectComposerStashEntry(thread.ThreadId, choice.Entry.Id, choice.Entry.Token)
+                    : anotherConversationInLocalProject ? store.TryRestoreLatestProjectComposerStash(thread.ThreadId)
                     : store.TryRestoreStashedComposerDraft(thread.ThreadId);
                 if (restored is null)
                 {
-                    AttachmentFeedback = UiText.T(anotherConversationInLocalProject
-                        ? "当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。"
+                    AttachmentFeedback = UiText.T(choice is not null
+                        ? "选中的暂存已不可用，或当前会话已有已保存草稿。"
+                        : anotherConversationInLocalProject ? "当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。"
                         : "没有可取回的暂存，或此会话已有已保存草稿。");
                     return;
                 }

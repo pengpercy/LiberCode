@@ -26,8 +26,8 @@
 | A02 | P0 | 运行中消息排队、引导：`web/composer-logic.ts`、`docs/user/composer.md` | 部分。本地 Codex/Claude 的直接轮次，只有原模型与权限匹配、无待审批/子任务且输入是纯文本才允许取消后在队首启动；其余正常排队，不打断。 | 尚非提供方原生 steer；仍需基于明确支持的传输实现并验证原生跟进与实时审批。 |
 | A03 | P0 | 三种发送键策略：`web/composer-logic.ts` | 已验收。支持 Enter、修饰键 + Enter、多行才需修饰键三种模式。 | 保留默认键位和现有候选菜单优先级。 |
 | A04 | P1 | 设备 / 环境 / 项目作用域：`contracts/settings.ts`、`server/serverSettings.ts` | 部分。「新会话默认工作区」按设备、已登记 SSH 环境、项目及本机/SSH Git 检出保存；远程检出按 SSH 目标和 Git 根路径区分，写入前核验检出。 | 其余设置项的作用域、真实 SSH 创建工作树和 macOS 实机验收未完成。 |
-| A05 | P1 | 富文本、撤销、代码块、引用：`ComposerPromptEditorTiptap.tsx` | 部分。Avalonia 文本输入、附件、候选提示、回复链接已接线。 | 在现有编辑区逐轮补齐富文本等价行为和撤销粒度，不复制浏览器编辑器、不改主界面布局。 |
-| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts`、`composerPromptHistory.ts` | 部分。已有会话可恢复文字草稿和仍存在的同会话回复引用，已有会话的文件、图片草稿（包括未入队的附件）也可恢复。「新建会话」浮层按项目恢复文字、提供方与兼容模型、工作树选项；项目未建会话的主输入框独立恢复文字、文件和图片。浮层创建后转入未发草稿，主输入框仍须显式发送。空输入框支持当前会话的旧提示词召回；本机会话可暂存和取回纯文字，也可从用户消息菜单回填纯文字，不会覆盖草稿、改写历史或自动发送。 | 已支持显式取回同一未归档本机项目内其他会话的最近一条纯文字暂存。T3 的跨会话暂存列表与富内容暂存、支持提供方检查点的回退编辑并重跑、浮层的高级模型选项仍未补齐。 |
+| A05 | P1 | 富文本、撤销、代码块、引用：`ComposerPromptEditorTiptap.tsx` | 部分。Avalonia 文本输入、附件、候选提示、回复链接已接线。原生撤销与重做不会跨项目或会话草稿，即使草稿文字相同。 | 在现有编辑区逐轮补齐富文本等价行为和撤销粒度，不复制浏览器编辑器、不改主界面布局。 |
+| A06 | P1 | 草稿、提示收藏、历史回填、编辑旧消息：`composerDraftStore.ts`、`promptStashStore.ts`、`composerPromptHistory.ts` | 部分。已有会话可恢复文字草稿和仍存在的同会话回复引用，已有会话的文件、图片草稿（包括未入队的附件）也可恢复。「新建会话」浮层按项目恢复文字、提供方与兼容模型、工作树选项；项目未建会话的主输入框独立恢复文字、文件和图片。浮层创建后转入未发草稿，主输入框仍须显式发送。空输入框支持当前会话的旧提示词召回；本机会话可暂存和取回纯文字，也可从用户消息菜单回填纯文字，不会覆盖草稿、改写历史或自动发送。 | 支持显式取回同一未归档本机项目内其他会话的最近一条纯文字暂存，或用「会话」菜单选择具体条目。跨项目和富内容暂存、支持提供方检查点的回退编辑并重跑、浮层的高级模型选项仍未补齐。 |
 | A07 | P1 | 文件、图片、上下文附件及来源设备：`contracts/chatAttachment.ts`、`server/attachmentStore.ts` | 已有本地附件和 Provider 校验；已有会话和项目起步输入框均可恢复本机文件、图片草稿。跨设备、多窗口与大型文件生命周期待验收。 | 明确大小、引用和清理规则；同名文件和目录外附件必须可区分；取消上传不会留下悬空草稿。 |
 | A08 | P1 | 时间轴、找字、侧栏搜索、minimap：`web/threadSync.ts`、`contracts/threadSearch.ts` | 已有 `TimelineHistory/ThreadFind/SidebarSearch`。本机验证跨分页查找、等号/引号/尖括号与代码原样匹配；远处命中合批加载并可继续键盘导航；Markdown 表格按可见单元格查找，普通链接与行内文件引用按实际显示标签定位，独立附件卡片按文件名逐张导航。 | 侧栏会话搜索也匹配已发附件的可见名称，打开结果定位卡片，不打开文件。真实超长对话的性能、滚动锚点及 macOS 实机仍待完整验收。 |
 | A09 | P1 | Plan、权限、审批与提问附件：`contracts/orchestrationV2.ts`、`pendingUserInput.ts` | 审批、计划和用户输入已有部分处理；不同 Provider 和提问附件尚未全验。 | 用能力矩阵展示交集且不放宽默认权限；测试拒绝、取消、重复回应、缺少 Provider 能力。 |
@@ -38,16 +38,16 @@
 | B03 | P1 | Provider checkpoint 与 portable handoff：`ContextHandoffService.ts` | 有 `ProviderHandoff` 与会话 checkpoint；跨驱动上下文预算、裁剪、恢复未证明等价。 | 实测 Codex 与 Claude 往返、旧 run id 失效及附件限制；保持用户当前审批边界。 |
 | B04 | P1 | Git 工作区 checkpoint / 回滚：`CheckpointCaptureService.ts`、`CheckpointRollbackService.ts` | 部分。已有 Provider checkpoint 和 Git 工作区，但不是同一个恢复机制。 | 增加隐藏 refs 与回滚前置校验；不支持上游会话回退时不能动用户文件；脏文件回归。 |
 | B05 | P1 | 结束、归档、稍后、持久标题/排序：`server/persistence/Migrations`、`thread-sidebar.md` | 置顶、稍后、归档与部分排序已经落盘；自动规则和迁移边界待验。 | 准确区分完成/归档/隐藏；迁移保留老数据，重复通知与重复清理应幂等。 |
-| B06 | P1 | 导入旧版、原生 CLI 历史：`AgentSessionScanner.ts`、`thread-migration.md` | 有 `NativeSessionImport/ProjectSessionImport/SqliteProjectImport`；各来源覆盖和可否续聊待对照。 | 以脱敏 fixture 覆盖重复导入、损坏记录、路径映射、只读历史与可恢复会话。 |
+| B06 | P1 | 导入旧版、原生 CLI 历史：`AgentSessionScanner.ts`、`thread-migration.md` | 有 `NativeSessionImport/ProjectSessionImport/SqliteProjectImport`。Codex 历史优先使用真正的用户事件，按同轮已证实的 ID 排除重复响应和附带上下文。 | 以脱敏 fixture 覆盖重复导入、损坏记录、路径映射、只读历史与可恢复会话。 |
 | B07 | P2 | 子线程、委派的状态/停止/答复：`DelegatedTaskQuestionReactor.ts`、`subagents.md` | 有协调器、mailbox、MCP 和测试；云电脑命名管道端到端被环境拒绝。 | 保持有限并发、取消传播、失败可查、可审批；只验通用开发流程，不扩大自动化授权。 |
 | C01 | P1 | 11+ Provider 统一适配：`packages/provider-*`、`provider/AdapterRegistry` | 已有注册和多种驱动；不能仅按名称认定模型、能力、认证、恢复都一致。 | 逐品牌记录探测、模型列表、初始轮、继续轮、流式、取消、审批、失败，缺失能力明确隐藏。 |
 | C02 | P1 | Codex / Claude 实时契约与登录：`effect-codex-app-server`、`providers-claude.md` | 本机 App Server/CLI 和部分 fixture 已有；Claude 档位、上下文、Thinking、Ultracode 和 Fast 按可核验能力提供。已探测的本机与所选工作区推理强度上限用于提示，不改写选择。真实付费账号路径待授权实测。 | 先 fake transport 再实机；登录账户隔离、退出、换模型、中断后续聊。 |
 | C03 | P2 | Cursor SDK / ACP Registry / 自定义 ACP：`provider-cursor`、`provider-acp-registry` | 本机下载、固定版本、摘要校验和认证入口已有；平台分发与远程运行不齐。 | 验收三类分发、坏摘要拒绝、断线恢复、远程主机选择，先不引入运行时全局依赖。 |
 | C04 | P2 | 使用量、模型推荐、收藏、限额：`contracts/providerUsageLimits.ts`、`usage.md`、`web/hooks/useSettings.ts` | 部分。模型星标可重启恢复；选择器搜索移植 T3 的分词与排序，支持收藏分组、旧版折叠、键盘导航和按实例自定义排序；Codex、Claude 支持实时目录、已知最低 CLI 版本和经核实的 Homebrew 渠道提示。用量页保留本机执行次数和耗时。 | 跨设备共享顺序、其他安装渠道识别与提供方 Token、金额和限额仍待接入。 |
 | C05 | P3 | 远程 SDK 和托管 OAuth：`environment/auth`、`docs/internals/04_environment-auth.md` | 部分。本机实例与 SSH 已有；自建 OAuth 与受管远端需要部署和账号。 | 明确所有者、刷新和撤销流程；不将本机凭据复制给远程，不要求用户发明文密钥。 |
-| D01 | P1 | 项目、图标、默认项和关闭/恢复：`ProjectService.ts`、`project-settings.md` | 主路径已有项目配置、图标、导入、覆盖项及测试；现有侧栏单项目筛选可重启恢复，归档时暂用全部项目，恢复项目后重新应用。 | 多选筛选、项目手工顺序及真实 SSH 同名项目隔离待验；维持配置继承和导入幂等回归。 |
+| D01 | P1 | 项目、图标、默认项和关闭/恢复：`ProjectService.ts`、`project-settings.md` | 主路径已有项目配置、图标、导入、覆盖项及测试；现有侧栏单项目筛选可重启恢复，归档时暂用全部项目，恢复项目后重新应用。 | 设置页项目选择器可手工排序，现有置顶分层保留。主侧栏排序、多选筛选及真实 SSH 同名项目隔离仍待验。 |
 | D02 | P1 | 多仓库和工作树：`ThreadWorkspaceService.ts`、`worktreeContainer.ts` | 已有 `ManagedProjectWorktrees/WorktreeManager` 及 `ProjectParityTests`，非完全缺失。 | 多仓、submodule、sparse、清理失败、保护未提交更改，分别跑本地 Git fixture。 |
-| D03 | P1 | Git 提交/推送/开 PR：`GitWorkflowService.ts`、`GitManager.ts` | 有 Git 服务和部分 UI；失败续接、部分成功与多仓策略待核对。 | 基于临时仓库核对 commit 结束、push 失败、PR 失败可重试；始终确认发布目标。 |
+| D03 | P1 | Git 提交/推送/开 PR：`GitWorkflowService.ts`、`GitManager.ts` | 有 Git 服务和读/差异 UI。已实现仅继续既有提交的发布续接核心逻辑；以本机 Git 和模拟传输验证分支/目标检查、已推送后的 PR 单步重试。尚未接入生产传输或 UI。 | 接入明确确认目标的发布入口、生产传输，再用临时仓库实测失败续接；提交工作流和多仓尚未对齐。 |
 | D04 | P1 | Diff、文件与行内审查：`diffs.md`、`contracts/review.ts` | 有 unified diff、工作区文件和链接；跨文件暂存、行内反馈与多种媒体，覆盖不全。 | 跟踪重命名与二进制；验证评论坐标，选择性暂存不会修改未选择文件。 |
 | D05 | P1 | 真正的终端与 shell 选择：`server/terminal/{Manager,OutputProtocol,NodePtyAdapter}.ts` | 部分。`TerminalSession` 是 stdin/stdout 重定向，不是 PTY。 | AOT 安全地封装平台 PTY/ConPTY 与 resize、信号、滚动；本机 vim、Ctrl-C、彩色输出、远程 SSH 交互实测。 |
 | D06 | P1 | 预览、端口发现与网页/媒体查看：`server/preview`、`docs/user/browser.md` | 浏览器/检查器已有入口与部分功能；端口发现、媒体 viewer、跨平台内核待核查。 | 优先本地端口、URL 状态和错误恢复；不打开额外监听范围；分别测 PDF、图片、文件和服务结束。 |
@@ -74,6 +74,8 @@
 | S2 | A04–A09、B02–B06、C01–C02、D01–D06 | S1；按模块分小提交 | 20–35 日 | Codex/Claude 真机、无头 UI、临时 Git 仓库、macOS/Win/Linux PTY 与安全回滚 |
 | S3 | A10–A11、B07、C03–C04、D07–D09、E01–E05 | S2；外部授权按需 | 20–40 日 | 日志、调度、权限、体验与度量；NativeAOT 每平台发布检查，不出现未验证的新运行时依赖 |
 | S4 | C05、F01–F05；部署策略按需求选择 | 先定义远端身份和状态所有者 | 35–70+ 日 | 多设备实测、连接恢复、撤销和权限隔离、安装/更新与包签名；托管功能不与本地发布捆绑 |
+
+后续每批将可独立实现的条目拆成 5 条并行开发线，集中合并验证并更新此表。各线的完成范围按验收证据记录，不因并行而将部分功能标记为已完成。
 
 每批以「可重复测试 + 受影响平台实机验证 + 可应用补丁」交付。无头测试不能证明 macOS 原生菜单、图形重绘、系统权限或签名可信；Linux 云环境不能跑命名管道的用例必须保留，不以跳过冒充全绿。禁止把任何云端测试配置、账号目录、会话或令牌放进补丁。
 
@@ -247,3 +249,12 @@
 
 - **A06**：在原「会话」菜单中显式取回当前本机项目另一未归档会话的最近一条纯文字暂存。只写入空草稿；SQLite 持久化新草稿与消费源暂存在同一事务，不发送、不改历史或队列。原同会话快捷键不变。T3 基线使用独立的跨会话列表并支持富内容；本批只覆盖同本机项目的纯文字取回。
 - **D01**：采用固定 T3 基线「已保存范围暂不可用时按全部显示」语义，侧栏保存既有单项目筛选的稳定 ID；项目归档时暂时显示全部项目、解除归档后复用保存范围；手动清除或删除不复用旧范围。不增加控件，不变更侧栏布局。T3 的多选范围和项目手工排序不在本批。
+
+
+## 28. B29 五线并行：编辑、暂存、导入、项目、Git
+
+- **A05**：沿用 Avalonia 原生快捷键和编辑控件。草稿所有者切换时隔离撤销和重做历史，避免撤销回另一个会话或项目的旧文字。不改变同一草稿内的撤销。
+- **A06**：在原「会话」菜单增加至多 20 条同一未归档本机项目的纯文字暂存，显示源会话与文字预览，可选择单条。读取列表不取走暂存；显式选择时检查当前会话、已有草稿和条目的持久身份，原子保存草稿并消费对应条目，不发送。
+- **B06**：对照固定 T3 的 Codex 会话解析，只有同轮的明确匹配才使用已知原生 turn ID 排除响应副本和上下文；缺失或损坏的元数据不作为删除文本的依据。测试使用脱敏 JSONL，不改变续聊或导入上限。
+- **D01**：「设置 → 项目」的现有选择器可上下移动项目，按稳定 ID 写入本机设置。置顶仍在前，隐藏、暂时不可用及归档项目的顺序不被清空，不调整主侧栏布局和顺序。
+- **D03**：核心流程对既有提交记录发布意图，续接前复核检出、分支、提交和推送目标；推送已确认但创建 PR 失败，不重新提交或推送，只续接对应 PR。测试使用临时 Git 检出与模拟传输，本批无实际网络发布、UI、生产适配器或跨重启续接。

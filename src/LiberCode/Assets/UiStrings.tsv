@@ -1037,3 +1037,13 @@ Git 检出	Git checkout
 只能在当前本机项目的未归档会话中取回暂存。	Restore only in an unarchived conversation in this local project.
 请先清空当前输入框，再取回其他会话的暂存。	Empty this composer before restoring a stash from another conversation.
 当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。	No stash is available from another conversation in this local project, or this conversation already has a saved draft.
+
+项目选择器顺序	Project picker order
+向上移动项目	Move project up
+向下移动项目	Move project down
+无法保存项目顺序。	Could not save project order.
+选择此项目其他会话的暂存	Choose a stash from another conversation in this project
+没有可用的项目暂存	No project stashes are available
+项目暂存暂不可用	Project stashes are temporarily unavailable
+会话已切换，请重新打开暂存列表。	The conversation changed. Reopen the stash list.
+选中的暂存已不可用，或当前会话已有已保存草稿。	That stash is unavailable or this conversation already has a saved draft.

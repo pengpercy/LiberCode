@@ -253,43 +253,95 @@ public sealed partial class ProviderSetup
                     !content.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal) &&
                     !content.StartsWith("<local-command-caveat>", StringComparison.Ordinal))
                     visible = new(role, content.Trim(), timestamp);
-                if (visible is not null || driver == ProviderDriverKind.Pi)
-                    parsed.Add(new(Text(record, "id"), Text(record, "parentId"), visible, canonicalCodex));
+                // Codex assistant records close a turn even if they have no visible text.
+                // Keep them as boundaries so a reused native turn ID is not deduplicated
+                // against an unrelated prompt earlier in the file.
+                var codexAssistantBoundary = driver == ProviderDriverKind.Codex &&
+                    type == "response_item" && kind == "message" && role == "assistant";
+                var codexTurnId = driver == ProviderDriverKind.Codex && !canonicalCodex &&
+                    type == "response_item" && kind == "message" && role == "user"
+                    ? Text(Field(payload, "internal_chat_message_metadata_passthrough"), "turn_id") : "";
+                if (visible is not null || codexAssistantBoundary || driver == ProviderDriverKind.Pi)
+                    parsed.Add(new(Text(record, "id"), Text(record, "parentId"), visible, canonicalCodex,
+                        string.IsNullOrWhiteSpace(codexTurnId) ? null : codexTurnId, codexAssistantBoundary));
             }
         }
 
         if (id.Length == 0 || (provider.Configuration?.RemoteHost is { Length: > 0 }
                 ? !folder.StartsWith('/') : !Path.IsPathFullyQualified(folder))) return null;
-        var entries = driver == ProviderDriverKind.Pi ? ActivePiHistory(parsed) : parsed;
-        var messages = new List<TranscriptEntry>();
-        foreach (var entry in entries.Where(item => item.Message is not null))
+        IEnumerable<TranscriptEntry> entries = driver switch
         {
-            if (driver == ProviderDriverKind.Codex && entry.Message!.Role == "user")
-            {
-                var duplicate = messages.FindLastIndex(item => item.Message!.Role == "assistant") + 1;
-                while (duplicate < messages.Count)
-                {
-                    if (messages[duplicate].Message!.Content == entry.Message.Content && messages[duplicate].CanonicalCodex != entry.CanonicalCodex)
-                        break;
-                    duplicate++;
-                }
-                if (duplicate < messages.Count)
-                {
-                    if (entry.CanonicalCodex) messages[duplicate] = entry;
-                    continue;
-                }
-            }
-            messages.Add(entry);
-        }
-
-        if (title.Length == 0) title = messages.FirstOrDefault(item => item.Message!.Role == "user")?.Message!.Content ?? Path.GetFileNameWithoutExtension(file);
+            ProviderDriverKind.Pi => ActivePiHistory(parsed),
+            ProviderDriverKind.Codex => CanonicalCodexHistory(parsed),
+            _ => parsed
+        };
+        var messages = entries.Select(item => item.Message).OfType<NativeSessionMessage>().ToArray();
+        var firstUser = messages.FirstOrDefault(message => message.Role == "user");
+        if (title.Length == 0) title = firstUser?.Content ?? Path.GetFileNameWithoutExtension(file);
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];
-        return new(new(provider, file, id, folder, title, updated), model,
-            messages.TakeLast(200).Select(entry => entry.Message!).ToArray());
+
+        return new(new(provider, file, id, folder, title, updated), model, messages.TakeLast(200).ToArray());
     }
 
-    private sealed record TranscriptEntry(string Id, string Parent, NativeSessionMessage? Message, bool CanonicalCodex);
+    private sealed record TranscriptEntry(string Id, string Parent, NativeSessionMessage? Message, bool CanonicalCodex,
+        string? CodexTurnId, bool CodexAssistantBoundary);
+
+    private static IEnumerable<TranscriptEntry> CanonicalCodexHistory(List<TranscriptEntry> entries)
+    {
+        var turn = new List<TranscriptEntry>();
+        foreach (var entry in entries)
+        {
+            if (!entry.CodexAssistantBoundary)
+            {
+                turn.Add(entry);
+                continue;
+            }
+
+            foreach (var message in CanonicalCodexTurn(turn))
+                yield return message;
+            turn.Clear();
+            if (entry.Message is not null) yield return entry;
+        }
+
+        foreach (var message in CanonicalCodexTurn(turn))
+            yield return message;
+    }
+
+    private static IReadOnlyList<TranscriptEntry> CanonicalCodexTurn(List<TranscriptEntry> entries)
+    {
+        // A response copy with a verified turn ID and the same text as a user event
+        // establishes which other response messages in that turn are runtime context.
+        // Missing or malformed turn metadata is never sufficient proof to drop text.
+        var canonicalTexts = entries.Where(entry => entry.CanonicalCodex)
+            .Select(entry => entry.Message!.Content).ToHashSet(StringComparer.Ordinal);
+        var representedTurns = entries.Where(entry => !entry.CanonicalCodex && entry.CodexTurnId is not null &&
+                canonicalTexts.Contains(entry.Message!.Content))
+            .Select(entry => entry.CodexTurnId!).ToHashSet(StringComparer.Ordinal);
+        var seenCanonical = new HashSet<string>(StringComparer.Ordinal);
+        var latestResponseIndex = new Dictionary<string, Stack<int>>(StringComparer.Ordinal);
+        var visible = new List<TranscriptEntry?>();
+        foreach (var entry in entries)
+        {
+            var content = entry.Message!.Content;
+            if (entry.CanonicalCodex)
+            {
+                if (latestResponseIndex.TryGetValue(content, out var earlierCopies) && earlierCopies.TryPop(out var duplicate))
+                    visible[duplicate] = null;
+                seenCanonical.Add(content);
+            }
+            else
+            {
+                if ((entry.CodexTurnId is { } turn && representedTurns.Contains(turn)) || seenCanonical.Contains(content))
+                    continue;
+                if (!latestResponseIndex.TryGetValue(content, out var earlierCopies))
+                    latestResponseIndex.Add(content, earlierCopies = new Stack<int>());
+                earlierCopies.Push(visible.Count);
+            }
+            visible.Add(entry);
+        }
+        return visible.OfType<TranscriptEntry>().ToArray();
+    }
 
     private static IReadOnlyList<TranscriptEntry> ActivePiHistory(List<TranscriptEntry> entries)
     {

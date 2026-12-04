@@ -60,6 +60,11 @@
                     <NativeMenuItem Header="{local:UiString '会话详情'}" Command="{Binding ToggleThreadDetailsCommand}" />
                     <NativeMenuItem Header="{local:UiString '暂存或取回提示词'}" Command="{Binding ToggleComposerStashCommand}" />
                     <NativeMenuItem Header="{local:UiString '取回此项目其他会话的最新暂存'}" Command="{Binding RestoreProjectComposerStashCommand}" />
+                    <NativeMenuItem Header="{local:UiString '选择此项目其他会话的暂存'}">
+                        <NativeMenu NeedsUpdate="UpdateProjectStashMenu">
+                            <NativeMenuItem Header="{local:UiString '没有可用的项目暂存'}" IsEnabled="False" />
+                        </NativeMenu>
+                    </NativeMenuItem>
                 </NativeMenu>
             </NativeMenuItem>
         </NativeMenu>

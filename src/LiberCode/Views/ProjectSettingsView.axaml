@@ -63,6 +63,16 @@
                     </Grid>
                     <Border Classes="rule" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <TextBlock VerticalAlignment="Center" Text="{local:UiString '项目选择器顺序'}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                            <Button Classes="ghost" Content="↑" Command="{Binding MoveProjectEarlierCommand}"
+                                    ToolTip.Tip="{local:UiString '向上移动项目'}" AutomationProperties.Name="{local:UiString '向上移动项目'}" />
+                            <Button Classes="ghost" Content="↓" Command="{Binding MoveProjectLaterCommand}"
+                                    ToolTip.Tip="{local:UiString '向下移动项目'}" AutomationProperties.Name="{local:UiString '向下移动项目'}" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Classes="rule" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <StackPanel Spacing="4">
                             <TextBlock Text="{local:UiString '归档项目'}" />
                             <TextBlock Classes="muted" Text="{local:UiString '从项目选择器隐藏，保留会话和文件。'}" TextWrapping="Wrap" />

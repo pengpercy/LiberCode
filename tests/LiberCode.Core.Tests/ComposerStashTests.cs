@@ -163,6 +163,83 @@ public sealed class ComposerStashTests
         Assert.Null(two.TryRestoreStashedComposerDraft(source));
     }
 
+    [Fact]
+    public void ProjectListIsBoundedAndAnOlderExactChoiceLeavesNewerEntriesUntouched()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var source = store.CreateThread("p", "Local", "Source", Selection).ThreadId;
+        var destination = store.CreateThread("p", "Local", "Destination", Selection).ThreadId;
+        for (var index = 0; index < 25; index++) Stash(store, source, $"Entry {index:D2}");
+        var longBody = new string('x', 200);
+        Stash(store, source, longBody);
+        Stash(store, destination, "own entry is not listed");
+
+        var entries = store.ListProjectComposerStash(destination);
+        Assert.Equal(SqliteOrchestrationEngine.ProjectComposerStashListLimit, entries.Count);
+        Assert.True(entries[0].IsTruncated);
+        Assert.Equal(112, entries[0].Preview.Length);
+        Assert.Equal("Source", entries[1].SourceTitle);
+        Assert.Equal("Entry 24", entries[1].Preview);
+        Assert.Equal("Entry 06", entries[^1].Preview);
+        var chosen = entries[10];
+        store.WriteComposerDraft(destination, "", attachments: [new(new string('B', 64), "text.txt", "text/plain", 8)]);
+        Assert.Null(store.TryRestoreProjectComposerStashEntry(destination, chosen.Id, chosen.Token));
+        Assert.Single(store.ReadFullComposerDraftState(destination)!.Value.Attachments);
+        store.WriteComposerDraft(destination, "");
+        Assert.Equal(chosen.Preview, store.TryRestoreProjectComposerStashEntry(destination, chosen.Id, chosen.Token));
+        Assert.DoesNotContain(store.ListProjectComposerStash(destination), row => row.Token == chosen.Token);
+        Assert.Equal(entries[0], store.ListProjectComposerStash(destination)[0]);
+        Assert.Empty(store.GetThread(destination)!.Turns);
+        Assert.Empty(store.ReadComposerQueue());
+    }
+
+    [Fact]
+    public void ReusedRowIdDoesNotMakeAnOldSelectionTakeTheReplacement()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var source = store.CreateThread("p", "Local", "Source", Selection).ThreadId;
+        var destination = store.CreateThread("p", "Local", "Destination", Selection).ThreadId;
+        Stash(store, source, "prompt");
+        var stale = Assert.Single(store.ListProjectComposerStash(destination));
+        Assert.Equal("prompt", store.TryRestoreStashedComposerDraft(source));
+        Stash(store, source, "prompt");
+        var replacement = Assert.Single(store.ListProjectComposerStash(destination));
+        Assert.Equal(stale.Id, replacement.Id);
+        Assert.NotEqual(stale.Token, replacement.Token);
+        Assert.Null(store.TryRestoreProjectComposerStashEntry(destination, stale.Id, stale.Token));
+        Assert.Null(store.ReadComposerDraft(destination));
+        Assert.Equal(replacement, Assert.Single(store.ListProjectComposerStash(destination)));
+        Assert.Equal("prompt", store.TryRestoreProjectComposerStashEntry(destination, replacement.Id, replacement.Token));
+        Assert.Empty(store.GetThread(destination)!.Turns);
+    }
+
+    [Fact]
+    public void LegacyTokenlessStashRowsBecomeSelectableAfterUpgrade()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var source = store.CreateThread("p", "Local", "Source", Selection).ThreadId;
+        var destination = store.CreateThread("p", "Local", "Destination", Selection).ThreadId;
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={fixture.Path}"))
+        {
+            connection.Open();
+            using var migration = connection.CreateCommand();
+            migration.CommandText = """
+                DROP TABLE composer_stash;
+                CREATE TABLE composer_stash(stash_id INTEGER PRIMARY KEY, thread_id TEXT NOT NULL, body TEXT NOT NULL);
+                INSERT INTO composer_stash(thread_id, body) VALUES($thread, 'legacy text');
+                """;
+            migration.Parameters.AddWithValue("$thread", source);
+            migration.ExecuteNonQuery();
+        }
+        using var reopened = new SqliteOrchestrationEngine(fixture.Path);
+        var row = Assert.Single(reopened.ListProjectComposerStash(destination));
+        Assert.True(Guid.TryParseExact(row.Token, "N", out _));
+        Assert.Equal("legacy text", reopened.TryRestoreProjectComposerStashEntry(destination, row.Id, row.Token));
+    }
+
     private static void Stash(SqliteOrchestrationEngine store, string threadId, string body)
     {
         store.WriteComposerDraft(threadId, body);

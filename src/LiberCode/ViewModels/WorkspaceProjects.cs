@@ -55,6 +55,8 @@ public sealed partial class MainWindowViewModel
         PersistentEngine?.WriteSettings(updates.Select(entry => (ProjectConfiguration.SettingKey(entry.Key.Id), entry.Value.Serialize())));
         foreach (var (member, settings) in updates)
             member.ApplyConfiguration(settings);
+        if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
+            Settings.RefreshOrderedProjectOptions();
         OnPropertyChanged(nameof(AvailableProjects));
         OnPropertyChanged(nameof(CurrentProjectActions));
         UpdateThreadRows();

@@ -191,6 +191,17 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE new_thread_drafts ADD COLUMN preferences_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_stash') WHERE name = 'entry_token';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE composer_stash ADD COLUMN entry_token TEXT NOT NULL DEFAULT '';";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = """
+            UPDATE composer_stash SET entry_token = lower(hex(randomblob(16))) WHERE entry_token = '';
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_composer_stash_token ON composer_stash(entry_token) WHERE entry_token <> '';
+            """;
+        cmd.ExecuteNonQuery();
         migration.Commit();
     }
 
