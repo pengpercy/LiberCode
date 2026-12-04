@@ -2,20 +2,7 @@
              xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
              xmlns:projects="using:LiberCode.Core.Projects" xmlns:contracts="using:LiberCode.Contracts" xmlns:git="using:LiberCode.Core.Git"
              x:Class="LiberCode.Views.ProjectSettingsView" x:DataType="vm:SettingsViewModel">
-    <UserControl.Styles>
-        <Style Selector="Border.projectCard">
-            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource CardRadius}" />
-            <Setter Property="Padding" Value="13" />
-        </Style>
-        <Style Selector="TextBlock.projectHeading">
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="13.5" />
-        </Style>
-    </UserControl.Styles>
-    <StackPanel Spacing="9" Margin="0,12,0,0">
+    <StackPanel Spacing="12" Margin="0,12,0,0">
         <Border Classes="projectCard" IsVisible="{Binding SupportsProjectImport}">
             <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -37,7 +24,7 @@
                         <Button Grid.Column="1" Classes="soft" Content="{local:UiString '扫描会话'}" Command="{Binding ScanImportProjectsCommand}" />
                     </Grid>
                     <TextBlock Text="{Binding ProjectImportStatus}" Classes="muted" TextWrapping="Wrap"
-                               IsVisible="{Binding !!ProjectImportStatus}" AutomationProperties.LiveSetting="Polite" />
+                               IsVisible="{Binding HasProjectImportStatus}" AutomationProperties.LiveSetting="Polite" />
                     <StackPanel Spacing="6" IsVisible="{Binding !!ImportProjectChoices.Count}" IsEnabled="{Binding !IsProjectImportBusy}">
                         <ScrollViewer MaxHeight="224" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding ImportProjectChoices}">
@@ -64,7 +51,7 @@
         </Border>
         <TextBlock Classes="muted" IsVisible="{Binding !HasSelectedProject}"
                    Text="{local:UiString '从侧栏添加项目后，可在这里配置。'}" />
-        <TextBlock Text="{Binding ProjectSettingsFeedback}" IsVisible="{Binding !!ProjectSettingsFeedback}"
+        <TextBlock Text="{Binding ProjectSettingsFeedback}" IsVisible="{Binding HasProjectSettingsFeedback}"
                        TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
         <StackPanel Spacing="15">
             <Border Classes="projectCard" IsVisible="{Binding HasSelectedProject}">
@@ -111,7 +98,7 @@
                 </Border>
             </StackPanel>
 
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="7">
                 <TextBlock Classes="projectHeading" Text="{Binding ProjectActionsHeading}" />
                 <Border Classes="projectCard">
                     <StackPanel Spacing="10">
@@ -159,7 +146,7 @@
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
-                        <StackPanel Spacing="6" IsVisible="{Binding IsProjectActionEditorOpen}" Background="{DynamicResource SubtleSurfaceBrush}" Margin="0,3">
+                        <StackPanel Spacing="6" IsVisible="{Binding IsProjectActionEditorOpen}" Margin="0,5,0,0">
                             <Grid ColumnDefinitions="*,120" ColumnSpacing="6">
                                 <TextBox Classes="compact" Text="{Binding ActionName}" PlaceholderText="{local:UiString '操作名称'}"
                                          AutomationProperties.Name="{local:UiString '操作名称'}" />
@@ -190,7 +177,7 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Classes="muted" Text="{Binding ProjectFileError}" IsVisible="{Binding !!ProjectFileError}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" Text="{Binding ProjectFileError}" IsVisible="{Binding HasProjectFileError}" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">

@@ -1,12 +1,11 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using System.ComponentModel;
 using LiberCode.Helpers;
 using LiberCode.Controls;
 using LiberCode.ViewModels;
@@ -16,15 +15,15 @@ namespace LiberCode.Views;
 public partial class SettingsWindow : Window
 {
     private SettingsViewModel? _settings;
-    private SettingsPage? _pendingAnchor;
-    private Flyout? _restoreMenu;
     private Flyout? _scopeMenu;
-    private Control? _projectIconReturnFocus;
+    private Control? _returnFocus;
+    private Grid? _activeSheet;
 
     public SettingsWindow()
     {
         InitializeComponent();
-        MainWindow.ApplyDesktopChrome(this, titleBarHeight: 34);
+        AddHandler(KeyDownEvent, HandleSettingsKeyboard, RoutingStrategies.Tunnel);
+        MainWindow.ApplyDesktopChrome(this, titleBarHeight: 46);
         LeftCaptionSpace.Width = DesktopWindowChrome.LeftCaptionInset;
         LeftCaptionSpace.IsVisible = DesktopWindowChrome.ButtonsOnLeft;
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
@@ -32,27 +31,28 @@ public partial class SettingsWindow : Window
         DataContextChanged += (_, _) =>
         {
             CloseProjectIconOverlay();
-            if (_settings is not null)
-                _settings.NavigateRequested -= JumpToAnchor;
+            UnsubscribeSettings();
             _settings = DataContext as SettingsViewModel;
             if (_settings is not null)
-                _settings.NavigateRequested += JumpToAnchor;
+            {
+                _settings.NavigateRequested += ShowSelectedPage;
+                _settings.PropertyChanged += OnSettingsChanged;
+            }
         };
         Opened += (_, _) =>
         {
             if (_settings?.SelectedPage is { } page)
-                JumpToAnchor(page);
+                ShowSelectedPage(page);
         };
         Closed += (_, _) =>
         {
             CloseProjectIconOverlay();
             if (_settings is not null)
             {
-                _settings.NavigateRequested -= JumpToAnchor;
+                UnsubscribeSettings();
                 _settings.CloseOverlaysCommand.Execute(null);
             }
         };
-        SettingsScroll.LayoutUpdated += (_, _) => AlignLastSection();
     }
 
     private void TitleBarPointerPressed(object? sender, PointerPressedEventArgs args) => MainWindow.MoveTitleBar(this, args);
@@ -86,7 +86,7 @@ public partial class SettingsWindow : Window
                 settings.ApplyProjectIcon(project, icon);
         });
         picker.Loaded += (_, _) => picker.FocusInitialControl();
-        ShowProjectIconOverlay(picker, sender as Control);
+        ShowProjectIconOverlay(picker);
     }
 
     private void ChooseProjectIconFile(object? sender, RoutedEventArgs args)
@@ -107,7 +107,7 @@ public partial class SettingsWindow : Window
                 icon.Image?.Dispose();
         });
         picker.Loaded += async (_, _) => await picker.OpenAsync();
-        ShowProjectIconOverlay(picker, sender as Control);
+        ShowProjectIconOverlay(picker);
     }
 
     private async Task<string?> BrowseProjectIconAsync(ProjectOption project)
@@ -127,20 +127,73 @@ public partial class SettingsWindow : Window
         return file.TryGetLocalPath() ?? throw new IOException();
     }
 
-    private void ShowProjectIconOverlay(Control picker, Control? trigger)
+    private void ShowProjectIconOverlay(Control picker)
     {
-        _projectIconReturnFocus = trigger;
         ProjectIconDialog.Content = picker;
         ProjectIconOverlay.IsVisible = true;
+        UpdateSheetFocus();
     }
 
     private void CloseProjectIconOverlay()
     {
+        if (!ProjectIconOverlay.IsVisible)
+            return;
         ProjectIconOverlay.IsVisible = false;
         ProjectIconDialog.Content = null;
-        var trigger = _projectIconReturnFocus;
-        _projectIconReturnFocus = null;
-        if (IsVisible) trigger?.Focus();
+        UpdateSheetFocus();
+    }
+
+    private void UnsubscribeSettings()
+    {
+        if (_settings is null)
+            return;
+        _settings.NavigateRequested -= ShowSelectedPage;
+        _settings.PropertyChanged -= OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(SettingsViewModel.IsAddProviderOpen) or nameof(SettingsViewModel.IsProviderInstanceOpen)
+            or nameof(SettingsViewModel.IsAddEnvironmentOpen) or nameof(SettingsViewModel.IsResetConfirmOpen))
+            Dispatcher.UIThread.Post(UpdateSheetFocus, DispatcherPriority.Loaded);
+    }
+
+    private void UpdateSheetFocus()
+    {
+        if (!IsVisible)
+            return;
+        var previous = _activeSheet;
+        _activeSheet = ProjectIconOverlay.IsVisible ? ProjectIconOverlay
+            : _settings?.IsResetConfirmOpen == true ? ResetOverlay
+            : _settings?.IsAddEnvironmentOpen == true ? EnvironmentOverlay
+            : _settings?.IsProviderInstanceOpen == true ? ProviderInstanceOverlay
+            : _settings?.IsAddProviderOpen == true ? ProviderCatalogOverlay
+            : null;
+        if (previous == _activeSheet)
+            return;
+
+        if (previous is null)
+            _returnFocus = FocusManager?.GetFocusedElement() as Control;
+        SettingsToolbar.IsEnabled = SettingsSidebar.IsEnabled = SettingsBody.IsEnabled = _activeSheet is null;
+        if (_activeSheet is null)
+        {
+            if (_returnFocus?.Focus() != true)
+                SettingsDetail.Focus();
+            _returnFocus = null;
+            return;
+        }
+
+        // The project pickers choose their own initial control on load.
+        if (_activeSheet == ProjectIconOverlay)
+            return;
+
+        var initial = _activeSheet == ResetOverlay ? ResetCancelButton
+            : _activeSheet == EnvironmentOverlay ? EnvironmentHostInput
+            : _activeSheet == ProviderInstanceOverlay ? ProviderNameInput
+            : (Control?)_activeSheet.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Classes.Contains("providerChoice") && button.IsEffectivelyVisible);
+        if (initial?.Focus() != true)
+            _activeSheet.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible)?.Focus();
     }
 
     private void DismissProjectIconOverlay(object? sender, PointerPressedEventArgs args)
@@ -156,64 +209,31 @@ public partial class SettingsWindow : Window
             settings.ApplyProjectIcon(project, null);
     }
 
-    private IEnumerable<ContentPresenter> Anchors() => SettingsSections.GetRealizedContainers()
-        .OfType<ContentPresenter>();
-
-    private Control Viewport => SettingsScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault()
-        ?? (Control)SettingsScroll;
-
-    private void AlignLastSection()
+    private void ShowSelectedPage(SettingsPage page)
     {
-        // Leave enough trailing space to align even the last section with the top of the viewport.
-        if (Anchors().LastOrDefault() is { } last)
-        {
-            var height = Math.Max(0, SettingsScroll.Viewport.Height - last.Bounds.Height - 16);
-            if (Math.Abs(height - SettingsEndSpace.Height) > 1 || double.IsNaN(SettingsEndSpace.Height))
-                SettingsEndSpace.Height = height;
-        }
-    }
-
-    private void JumpToAnchor(SettingsPage page)
-    {
-        _pendingAnchor = page;
+        SettingsScroll.Offset = default;
         Dispatcher.UIThread.Post(() =>
         {
-            if (_pendingAnchor != page)
+            if (_settings?.SelectedPage != page)
                 return;
 
-            var anchor = Anchors().FirstOrDefault(container => ReferenceEquals(container.Content, page));
-            if (anchor?.TranslatePoint(default, Viewport) is { } point)
-            {
-                var offset = Math.Max(0, SettingsScroll.Offset.Y + point.Y - 12);
-                SettingsScroll.Offset = new Vector(0, offset);
-            }
-            _pendingAnchor = null;
+            var sidebarItem = SettingsNavigation.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Classes.Contains("navRow") && ReferenceEquals(button.DataContext, page));
+            sidebarItem?.BringIntoView();
+            var match = SettingsDetail.GetVisualDescendants().OfType<Border>()
+                .FirstOrDefault(border => border.Classes.Contains("settingRow") &&
+                    border.DataContext is SettingRowViewModel { IsSearchMatch: true });
+            match?.BringIntoView();
         }, DispatcherPriority.Loaded);
     }
 
-    private void TrackAnchor(object? sender, ScrollChangedEventArgs args)
+    private void ClearSearch(object? sender, RoutedEventArgs args)
     {
-        if (_pendingAnchor is not null || args.OffsetDelta.Y == 0)
-            return;
-
-        var visible = Anchors().TakeWhile(anchor => anchor.TranslatePoint(default, Viewport) is { Y: <= 14 })
-            .LastOrDefault() ?? Anchors().FirstOrDefault();
-        if (visible?.Content is SettingsPage page)
-            _settings?.TrackPage(page);
+        if (_settings is not null)
+            _settings.Search = "";
+        SettingsSearch.Focus();
     }
 
-    private void ConfirmRestore(object? sender, RoutedEventArgs args)
-    {
-        if (sender is Button { DataContext: SettingsPage page })
-        {
-            _restoreMenu?.Hide();
-            _settings?.RestoreDefaults(page);
-        }
-    }
-
-    private void CancelRestore(object? sender, RoutedEventArgs args) => _restoreMenu?.Hide();
-
-    private void OpenRestoreMenu(object? sender, EventArgs args) => _restoreMenu = sender as Flyout;
     private void OpenScopeMenu(object? sender, EventArgs args) => _scopeMenu = sender as Flyout;
 
     private void PrepareDropdownFlyout(object? sender, EventArgs args)
@@ -245,9 +265,8 @@ public partial class SettingsWindow : Window
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs args)
+    private void HandleSettingsKeyboard(object? sender, KeyEventArgs args)
     {
-        base.OnKeyDown(args);
         if (ProjectIconOverlay.IsVisible)
         {
             if (args.Key == Key.Escape && !args.Handled)
@@ -258,23 +277,55 @@ public partial class SettingsWindow : Window
             return;
         }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (args.KeyModifiers == modifier && args.Key == Key.F)
+        if (args.KeyModifiers == modifier && args.Key == Key.F && !HasSettingsOverlay)
         {
             SettingsSearch.Focus();
+            SettingsSearch.SelectAll();
             args.Handled = true;
         }
-        else if (args.Key == Key.Escape && !args.Handled)
+        else if (args.KeyModifiers == KeyModifiers.None && SettingsSearch.IsFocused && !HasSettingsOverlay &&
+                 _settings is { } settings && !string.IsNullOrWhiteSpace(settings.Search))
         {
-            if (_settings is { IsAddProviderOpen: true } or { IsProviderInstanceOpen: true }
-                or { IsAddEnvironmentOpen: true } or { IsResetConfirmOpen: true })
+            switch (args.Key)
             {
-                _settings.CloseOverlaysCommand.Execute(null);
-                args.Handled = true;
-                return;
+                case Key.Up:
+                case Key.Down:
+                    settings.PreviewSearchResult(args.Key == Key.Up ? -1 : 1);
+                    args.Handled = true;
+                    break;
+                case Key.Enter when settings.SelectedPage is { } page:
+                    settings.SelectPage(page);
+                    Dispatcher.UIThread.Post(() => FocusSection(page), DispatcherPriority.Loaded);
+                    args.Handled = true;
+                    break;
+                case Key.Escape:
+                    settings.Search = "";
+                    args.Handled = true;
+                    break;
             }
+        }
+    }
 
-            Close();
+    protected override void OnKeyDown(KeyEventArgs args)
+    {
+        base.OnKeyDown(args);
+        if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
+        {
+            if (HasSettingsOverlay)
+                _settings?.CloseOverlaysCommand.Execute(null);
+            else
+                Close();
+
             args.Handled = true;
         }
+    }
+
+    private bool HasSettingsOverlay => _settings is { IsAddProviderOpen: true } or { IsProviderInstanceOpen: true }
+        or { IsAddEnvironmentOpen: true } or { IsResetConfirmOpen: true };
+
+    private void FocusSection(SettingsPage page)
+    {
+        if (_settings?.SelectedPage == page)
+            SettingsDetail.Focus();
     }
 }

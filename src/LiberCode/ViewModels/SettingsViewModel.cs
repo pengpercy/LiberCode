@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -14,6 +13,7 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public string Name { get; } = name;
     public string Label { get; } = label;
     public string Icon => SettingsNavigationIcons.BySection[Name];
+    public IBrush IconBackground => SettingsNavigationIcons.Backgrounds[Name];
     public IReadOnlyList<SettingsCard> Cards { get; } = cards;
     public string Heading => UiText.T(Label);
     public bool SupportsScope => Name is "Providers" or "Threads" or "Keybindings" or "Voice" or "Browser" or "Devices" or "Scheduled Tasks" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
@@ -21,9 +21,9 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public bool IsProjectSection => Name == "Projects";
     // The worktree page scopes to checkouts instead of projects and environments.
     public bool UsesCheckoutScope => Name is "Worktrees";
-    public Thickness CardsMargin => IsProviderSection
-        ? new Thickness(0)
-        : SupportsScope ? new Thickness(0, 42, 0, 0) : new Thickness(0, 21, 0, 0);
+    public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection;
+
+    internal void RefreshLanguage() => OnPropertyChanged(nameof(Heading));
     public bool IsModified => Cards.SelectMany(card => card.Rows).Any(row => row.IsModified);
 
 
@@ -88,6 +88,9 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public bool IsText => !IsChoice && !IsToggle;
     public string Heading => UiText.T(Name);
     public string Help => UiText.T(Description);
+
+    [ObservableProperty]
+    private bool _isSearchMatch;
     public bool IsModified => IsToggle ? IsEnabled != _defaultEnabled : Value != _defaultValue;
     public IReadOnlyList<string> DisplayOptions => Options.Select(UiText.T).ToArray();
 
@@ -177,10 +180,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly List<SettingsProvider> _allProviders;
     private readonly List<string> _pageHistory = [];
     private int _pageHistoryIndex = -1;
+    private string? _pageBeforeSearch;
 
     public string[] Scopes { get; } = ["Device", "Environment", "Project", "Checkout"];
     public ObservableCollection<SettingsGroup> VisibleGroups { get; } = [];
-    public ObservableCollection<SettingsPage> Sections { get; } = [];
+    internal IReadOnlyList<SettingsPage> CurrentPages => _scopes[Scope].SelectMany(group => group.Pages).ToArray();
     public event Action<SettingsPage>? NavigateRequested;
     public event Action? LanguageChanged;
     public event Action<IReadOnlyList<ProviderInstanceInfo>>? ProvidersChanged;
@@ -192,8 +196,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasSelectedProject))]
     private ProjectOption? _selectedProject;
 
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProjectIconFeedback))]
     private string _projectIconFeedback = "";
+
+    public bool HasProjectIconFeedback => !string.IsNullOrWhiteSpace(ProjectIconFeedback);
 
     partial void OnSelectedProjectChanged(ProjectOption? value)
     {
@@ -222,8 +228,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string FollowUpBehavior => FindDeviceRow("Chat", "后续消息处理").Value;
     public bool ShowEffort => FindDeviceRow("Chat", "显示推理强度").IsEnabled;
     public bool ExpandToolDetails => FindDeviceRow("Chat", "工具调用详情").Value == "展开";
-    public bool ShowScope => SelectedPage?.SupportsScope == true;
-    public string Breadcrumb => $"{UiText.T("设置")} / {SelectedPage?.Heading ?? UiText.T("通用")}";
     public ObservableCollection<SettingsProvider> VisibleProviders { get; } = [];
     public IReadOnlyList<SettingsProvider> CatalogProviders { get; }
     public bool HasVisibleProviders => VisibleProviders.Count > 0;
@@ -234,8 +238,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private string _scope = "Device";
 
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSearch))]
     private string _search = "";
+
+    public bool HasSearch => Search.Length != 0;
 
     [ObservableProperty]
     private bool _hasMatches = true;
@@ -346,7 +352,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 return;
             UiText.SetLanguage(language.Value);
             OnPropertyChanged(nameof(ScopeLabel));
-            RefreshPages(SelectedPage?.Name, rebuildDocument: true);
+            SelectedPage?.RefreshLanguage();
+            RefreshPages(SelectedPage?.Name, refreshDetail: true);
             LanguageChanged?.Invoke();
         };
 
@@ -390,8 +397,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
             oldValue.IsSelected = false;
         if (newValue is not null)
             newValue.IsSelected = true;
-        OnPropertyChanged(nameof(Breadcrumb));
-        OnPropertyChanged(nameof(ShowScope));
         RefreshScopeMenu();
     }
 
@@ -416,25 +421,53 @@ public sealed partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsProjectScope));
         OnPropertyChanged(nameof(IsCheckoutScope));
         RefreshScopeMenu();
-        RefreshPages(SelectedPage?.Name, rebuildDocument: true);
+        RefreshPages(SelectedPage?.Name, refreshDetail: true);
     }
 
-    partial void OnSearchChanged(string value)
+    partial void OnSearchChanged(string? oldValue, string newValue)
     {
-        RefreshPages(SelectedPage?.Name);
+        if (string.IsNullOrWhiteSpace(oldValue) && !string.IsNullOrWhiteSpace(newValue))
+            _pageBeforeSearch = SelectedPage?.Name;
+
+        var clearing = string.IsNullOrWhiteSpace(newValue);
+        var preferred = clearing ? _pageBeforeSearch ?? SelectedPage?.Name : SelectedPage?.Name;
+        if (clearing)
+            _pageBeforeSearch = null;
+        RefreshPages(preferred, refreshDetail: true);
     }
 
     public void OpenPage(string name)
     {
-        Search = "";
-        RefreshPages(name);
-        if ((Sections.FirstOrDefault(section => section.Name == name) ?? SelectedPage) is { } page)
+        if (VisibleGroups.Count == 0 && string.IsNullOrWhiteSpace(Search))
+            RefreshPages(name);
+
+        var page = CurrentPages.FirstOrDefault(item => item.Name == name);
+        if (page is not null)
+        {
+            _pageBeforeSearch = name;
+            Search = "";
+            _pageBeforeSearch = null;
             SelectPage(page);
+        }
+        else if (SelectedPage is { } selected)
+            SelectPage(selected);
+    }
+
+    public void PreviewSearchResult(int offset)
+    {
+        var pages = VisibleGroups.SelectMany(group => group.Pages).ToArray();
+        if (pages.Length == 0)
+            return;
+
+        var index = Array.IndexOf(pages, SelectedPage);
+        NavigateToPage(pages[Math.Clamp(index + offset, 0, pages.Length - 1)]);
     }
 
     public void SelectPage(SettingsPage page)
     {
-        // Only deliberate visits enter history. Scrolling and filtering can move the current anchor.
+        if (!string.IsNullOrWhiteSpace(Search))
+            _pageBeforeSearch = page.Name;
+
         if (_pageHistoryIndex < 0 || _pageHistory[_pageHistoryIndex] != page.Name)
         {
             var nextIndex = _pageHistoryIndex + 1;
@@ -444,6 +477,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
             RefreshHistoryCommands();
         }
 
+        // Keep the current result highlighted until the search is explicitly cleared.
+        // Committing a search result changes where clearing the search returns.
         NavigateToPage(page);
     }
 
@@ -461,11 +496,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (index < 0 || index >= _pageHistory.Count)
             return;
 
-        // Resolve the section in the current scope, which may use different view models.
-        var page = Sections.First(section => section.Name == _pageHistory[index]);
+        var page = CurrentPages.First(section => section.Name == _pageHistory[index]);
         _pageHistoryIndex = index;
-        if (!VisibleGroups.Any(group => group.Pages.Contains(page)))
+        if (!string.IsNullOrWhiteSpace(Search))
+        {
+            _pageBeforeSearch = page.Name;
             Search = "";
+        }
         NavigateToPage(page);
         RefreshHistoryCommands();
     }
@@ -481,9 +518,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         SelectedPage = page;
         NavigateRequested?.Invoke(page);
     }
-
-    // Scrolling changes the highlighted anchor without requesting another scroll.
-    public void TrackPage(SettingsPage page) => SelectedPage = page;
 
     [RelayCommand]
     private void SelectScope(string scope) => Scope = scope;
@@ -547,37 +581,41 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IsResetConfirmOpen = false;
     }
 
-    private void RefreshPages(string? preferredPage, bool rebuildDocument = false)
+    private void RefreshPages(string? preferredPage, bool refreshDetail = false)
     {
         var term = Search.Trim();
-        var allPages = _scopes[Scope].SelectMany(group => group.Pages).ToArray();
-        if (rebuildDocument || Sections.Count == 0)
-        {
-            Sections.Clear();
-            foreach (var page in allPages)
-                Sections.Add(page);
-        }
+        var searching = term.Length > 0;
+        foreach (var row in CurrentPages.SelectMany(page => page.Cards).SelectMany(card => card.Rows))
+            row.IsSearchMatch = searching && (row.Matches(term) ||
+                row.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                row.Help.Contains(term, StringComparison.OrdinalIgnoreCase));
 
         VisibleGroups.Clear();
         foreach (var group in _scopes[Scope])
         {
-            var pages = group.Pages.Where(page => PageMatches(page, term) ||
-                page.Cards.SelectMany(card => card.Rows).Any(row => row.Matches(term) || row.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) || row.Help.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
-                page.Name == "Providers" && _allProviders.Any(provider => ProviderMatches(provider, term)) ||
+            var pages = group.Pages.Where(page => !searching || PageMatches(page, term) ||
+                page.Cards.SelectMany(card => card.Rows).Any(row => row.IsSearchMatch) ||
+                page.IsProviderSection && _allProviders.Any(provider => ProviderMatches(provider, term)) ||
                 page.IsProjectSection && ProjectSettingsMatch(term)).ToArray();
             if (pages.Length > 0)
                 VisibleGroups.Add(group with { Pages = pages });
         }
+
         var available = VisibleGroups.SelectMany(group => group.Pages).ToArray();
         HasMatches = available.Length > 0;
         var preferred = available.FirstOrDefault(page => page.Name == preferredPage) ?? available.FirstOrDefault();
-        if (preferred is not null && (SelectedPage != preferred || rebuildDocument))
+        if (preferred is null)
+            SelectedPage = null;
+        else if (SelectedPage != preferred || refreshDetail)
             NavigateToPage(preferred);
-        OnPropertyChanged(nameof(Breadcrumb));
     }
 
-    private static bool PageMatches(SettingsPage page, string term) => page.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-        || page.Label.Contains(term, StringComparison.OrdinalIgnoreCase);
+    private static bool PageMatches(SettingsPage page, string term) =>
+        page.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        page.Label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        page.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+        page.Cards.Any(card => card.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                              card.Heading.Contains(term, StringComparison.OrdinalIgnoreCase));
 
     private static bool ProviderMatches(SettingsProvider provider, string term) =>
         provider.Instance.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -809,12 +847,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         return
         [
-            new("", [pages["General"], pages["Appearance"], pages["Chat"], pages["Diffs"], pages["Keybindings"], pages["Voice"], pages["SnapShot"]]),
+            new("通用与外观", [pages["General"], pages["Appearance"], pages["Chat"], pages["Diffs"], pages["Keybindings"], pages["Voice"], pages["SnapShot"]]),
             new("智能体", [pages["Providers"], pages["Threads"], pages["Browser"], pages["Devices"], pages["Scheduled Tasks"]]),
             new("代码", [pages["Projects"], pages["Source Control"], pages["Worktrees"]]),
             new("连接", [pages["Connections"], pages["Access"], pages["Secrets"]]),
-            new("", [pages["Maintenance"], pages["Labs"], pages["About"], pages["Archived"]]),
-            new("", [pages["Diagnostics"], pages["Open source licenses"], pages["Pull requests"], pages["Issues"], pages["Usage"]])
+            new("维护", [pages["Maintenance"], pages["Labs"], pages["About"], pages["Archived"]]),
+            new("信息", [pages["Diagnostics"], pages["Open source licenses"], pages["Pull requests"], pages["Issues"], pages["Usage"]])
         ];
     }
 }

@@ -24,7 +24,8 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private bool _isProjectImportOpen;
     [ObservableProperty] private bool _isProjectImportBusy;
     [ObservableProperty] private bool _includeProjectSessions = true;
-    [ObservableProperty] private string _projectImportStatus = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProjectImportStatus))] private string _projectImportStatus = "";
+    public bool HasProjectImportStatus => !string.IsNullOrWhiteSpace(ProjectImportStatus);
     [ObservableProperty] private ProviderDevice? _projectImportDevice;
     [ObservableProperty] private IReadOnlyList<ImportedProjectChoice> _importProjectChoices = [];
 

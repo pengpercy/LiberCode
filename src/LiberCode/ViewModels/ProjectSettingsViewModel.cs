@@ -163,8 +163,10 @@ public sealed partial class SettingsViewModel
 
     [ObservableProperty] private string _projectNameInput = "";
     [ObservableProperty] private bool _projectPinned;
-    [ObservableProperty] private string _projectSettingsFeedback = "";
-    [ObservableProperty] private string _projectFileError = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProjectSettingsFeedback))] private string _projectSettingsFeedback = "";
+    public bool HasProjectSettingsFeedback => !string.IsNullOrWhiteSpace(ProjectSettingsFeedback);
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProjectFileError))] private string _projectFileError = "";
+    public bool HasProjectFileError => !string.IsNullOrWhiteSpace(ProjectFileError);
     [ObservableProperty] private ProjectModelOption? _projectDefaultModel;
     [ObservableProperty] private ProjectSettingChoice? _projectWorkspaceMode;
     [ObservableProperty] private ProjectSettingChoice? _projectCheckoutGrouping;

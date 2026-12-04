@@ -224,7 +224,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         };
         if (PersistentEngine is { } sqlite)
         {
-            var preferences = Settings.Sections
+            var preferences = Settings.CurrentPages
                 .Where(page => page.Name is "General" or "Appearance")
                 .SelectMany(page => page.Cards.SelectMany(card => card.Rows))
                 .Where(row => row.Name is "语言" or "主题")
