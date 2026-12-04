@@ -246,7 +246,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 };
             }
         }
-        Attachments.CollectionChanged += (_, _) => SaveComposerDraftFields(persistImmediately: true);
+        Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
         InitializePicker();
         LoadWorkspace();
         RestoreThreadMailbox();
@@ -285,6 +285,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void RestoreComposerDraft(string? previous, string? next)
     {
+        LeaveComposerHistory();
         FlushComposerTextDraft();
         AttachmentFeedback = "";
         if (previous is not null)

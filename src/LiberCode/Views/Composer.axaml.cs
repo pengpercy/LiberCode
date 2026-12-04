@@ -1,11 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -39,7 +41,7 @@ public partial class Composer : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             _editorSyncPosted = false;
-            if (MessageInput.IsFocused && DataContext is MainWindowViewModel workspace)
+            if (MessageInput.IsFocused && DataContext is MainWindowViewModel { IsBrowsingComposerHistory: false } workspace)
                 workspace.RefreshComposerSuggestions(MessageInput.Text ?? "", MessageInput.CaretIndex);
         });
     }
@@ -77,6 +79,20 @@ public partial class Composer : UserControl
                 }
             }
         }
+        if (args.Key is Key.Up or Key.Down && args.KeyModifiers == KeyModifiers.None &&
+            workspace.CanBrowseComposerHistory)
+        {
+            var backward = args.Key == Key.Up;
+            if (IsHistoryCaretAtEdge(backward) && workspace.TryRecallComposerPrompt(backward))
+            {
+                var end = workspace.ComposerText.Length;
+                MessageInput.CaretIndex = end;
+                MessageInput.SelectionStart = end;
+                MessageInput.SelectionEnd = end;
+                args.Handled = true;
+                return;
+            }
+        }
         if (args.Key != Key.Enter) return;
         var sendModifiers = workspace.Settings.RequiresComposerSendModifier(MessageInput.Text)
             ? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)
@@ -87,6 +103,20 @@ public partial class Composer : UserControl
             workspace.SendPromptCommand.Execute(null);
             args.Handled = true;
         }
+    }
+
+    private bool IsHistoryCaretAtEdge(bool backward)
+    {
+        if (MessageInput.SelectionStart != MessageInput.SelectionEnd ||
+            MessageInput.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is not { } presenter ||
+            !string.IsNullOrEmpty(presenter.PreeditText))
+            return false;
+
+        var layout = presenter.TextLayout;
+        var edge = backward ? 0 : MessageInput.Text?.Length ?? 0;
+        // Compare visual rows, not newlines: a wrapped paragraph should keep
+        // its ordinary vertical caret navigation until it reaches an edge.
+        return layout.HitTestTextPosition(MessageInput.CaretIndex).Y == layout.HitTestTextPosition(edge).Y;
     }
 
     private void ApplySuggestion(object? sender, RoutedEventArgs args)

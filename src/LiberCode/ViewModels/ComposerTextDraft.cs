@@ -12,9 +12,20 @@ public sealed partial class MainWindowViewModel
     private (string ThreadId, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
     private bool _restoringComposerTextDraft;
 
-    partial void OnComposerTextChanged(string value) => SaveComposerDraftFields(persistImmediately: value.Length == 0);
+    partial void OnComposerTextChanged(string value)
+    {
+        if (_applyingComposerHistory) return;
+        _composerHistoryPosition = null;
+        SaveComposerDraftFields(persistImmediately: value.Length == 0);
+    }
 
-    partial void OnReplyDraftChanged(TurnReplyReference? value) => SaveComposerDraftFields(persistImmediately: true);
+    partial void OnReplyDraftChanged(TurnReplyReference? value) => AdoptComposerDraftMetadataChange();
+
+    private void AdoptComposerDraftMetadataChange()
+    {
+        _composerHistoryPosition = null;
+        SaveComposerDraftFields(persistImmediately: true);
+    }
 
     private void SaveComposerDraftFields(bool persistImmediately)
     {
