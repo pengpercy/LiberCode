@@ -5,7 +5,7 @@ using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
 
-/// <summary>Codex App Server turn/steer frames; not registered on a live driver.</summary>
+/// <summary>Correlated native Codex App Server turn/steer request and response frames.</summary>
 internal static class CodexNativeSteerFrame
 {
     public static string Request(int id, NativeSteerRequest request) =>
@@ -14,9 +14,10 @@ internal static class CodexNativeSteerFrame
         ",\"expectedTurnId\":" + Quote(request.ExpectedTurnId) +
         ",\"input\":[{\"type\":\"text\",\"text\":" + Quote(request.Text) + "}]}}";
 
-    public static NativeSteerReceipt ReadReply(int id, string line)
+    public static NativeSteerReceipt ReadReply(int id, string line) => ReadReply(id, Parse(line));
+
+    public static NativeSteerReceipt ReadReply(int id, JsonElement frame)
     {
-        var frame = Parse(line);
         if (!frame.IsResponse(id)) return new(null);
         var result = frame.Field("result");
         var error = frame.Field("error");

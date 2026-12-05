@@ -28,6 +28,8 @@ internal static class OpenCodeServerTurn
         using var scopedClient = client is null ? ProviderSetup.CreateOpenCodeServerClient(request.Configuration, url) : null;
         client ??= scopedClient ?? Client;
         var password = request.Launch?.Environment.GetValueOrDefault("OPENCODE_SERVER_PASSWORD") ?? "";
+        ct.ThrowIfCancellationRequested();
+        yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
         setup.CancelAfter(TimeSpan.FromSeconds(30));
         var session = await PostAsync("/session", "{}", setup.Token);
@@ -90,7 +92,7 @@ internal static class OpenCodeServerTurn
                         var state = part.Field("state");
                         var kind = state.Text("status") is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
                         yield return new(kind, state.Text("title") ?? part.Text("tool") ?? "OpenCode tool", part.Text("tool"),
-                            ActivityId: part.Text("id"));
+                            ActivityId: part.Text("id"), ToolFailed: state.Text("status") == "error");
                         break;
                 }
             }

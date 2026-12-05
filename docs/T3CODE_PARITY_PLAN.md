@@ -1,5 +1,7 @@
 # LiberCode × T3 Code：功能核对、重写计划与验收表
 
+对话专项的源码差异、五线任务和逐组验收见 [T3 对话对齐子表](T3CODE_CHAT_PARITY_PLAN.md)。
+
 基线：2026-12-03。上游 T3 Code `main` 固定为 [82eacef](https://github.com/pingdotgg/t3code/tree/82eacef94bbaeb8a6b223e29efa1be3209025984)；LiberCode 从 `9048405`（已认可的设置窗口 + 主界面样式版）起步。原 `DEVELOPMENT_PLAN.md` 的 Provider 核对使用较早的 `73c1866`，不能据此认定新上游已对齐。
 
 **对齐目标是行为，不是 Electron 实现。** 保留 C# / Avalonia / NativeAOT、LiberCode 品牌、现有主界面布局、交互和动画。只在对应功能验收确有需要时扩展入口；不引入 Electron/Node 作为应用运行时。个别提供方仍可调用其官方运行时。桌面本地先闭环，远程、移动和托管分开立项，不默认为同一交付门槛。

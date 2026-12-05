@@ -4,17 +4,91 @@ using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Core.Orchestration;
 
-public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null, int? AttachmentIndex = null);
+public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null, int? AttachmentIndex = null,
+    int? PlanActivityIndex = null, int? NativeSteerIndex = null, string? PlanItemId = null)
+{
+    public bool MatchesSameVisibleOccurrence(ThreadFindHit other) =>
+        this == other || (PlanItemId is { Length: > 0 } id && id == other.PlanItemId &&
+            TurnId == other.TurnId && Occurrence == other.Occurrence && Offset == other.Offset);
+}
 
 public static class ThreadFind
 {
     // Attachment cards are atomic scroll targets. Match their displayed/accessibility
     // name once per card without using its path, MIME type, or file contents.
-    public static IEnumerable<ThreadFindHit> AttachmentHits(string turnId, IReadOnlyList<MessageAttachment> attachments, string query)
+    public static IEnumerable<ThreadFindHit> AttachmentHits(string turnId, IReadOnlyList<MessageAttachment> attachments, string query,
+        CancellationToken cancellation = default)
     {
         for (var index = 0; index < attachments.Count; index++)
+        {
+            cancellation.ThrowIfCancellationRequested();
             if (Occurrences(attachments[index].Name, query).Any())
                 yield return new(turnId, IsUser: true, Occurrence: 0, Offset: 0, AttachmentIndex: index);
+        }
+    }
+
+    // Match only transcript text. In particular, the upstream find scope excludes
+    // reasoning, tool bodies and output, private metadata, and progress checklist steps.
+    public static IEnumerable<ThreadFindHit> TranscriptHits(string turnId, string user, string assistant,
+        IReadOnlyList<TurnProgressMessage> progress, IReadOnlyList<TurnActivityItem> activities,
+        IReadOnlyList<InlineFileReference> files, IReadOnlyList<MessageAttachment> attachments,
+        IReadOnlyList<string> nativeSteerInputs, Func<string, string> translateMarkdown, string query,
+        CancellationToken cancellation)
+    {
+        foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
+            yield return match;
+        foreach (var match in Blocks([user], isUser: true))
+            yield return match;
+        for (var steer = 0; steer < nativeSteerInputs.Count; steer++)
+            foreach (var match in Blocks([nativeSteerInputs[steer]], isUser: true, steer: steer))
+                yield return match;
+
+        var activityIndex = 0;
+        for (var index = 0; index < progress.Count; index++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var note = progress[index];
+            if (string.IsNullOrWhiteSpace(note.Markdown)) continue;
+            foreach (var match in PlansUntil(Math.Clamp(note.AfterActivityCount, activityIndex, activities.Count)))
+                yield return match;
+            foreach (var match in Blocks(VisibleMarkdownBlocks(translateMarkdown(note.Markdown), files, cancellation), progress: index))
+                yield return match;
+        }
+        foreach (var match in PlansUntil(activities.Count))
+            yield return match;
+        foreach (var match in Blocks(VisibleMarkdownBlocks(assistant, files, cancellation)))
+            yield return match;
+
+        IEnumerable<ThreadFindHit> PlansUntil(int end)
+        {
+            for (; activityIndex < end; activityIndex++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var activity = activities[activityIndex];
+                // This particular LiberCode card displays its proposal as literal selectable text.
+                if (activity.Kind == ActivityKind.Plan && activity.Plan is { HasProposal: true, ProposedMarkdown: { } proposal })
+                    foreach (var match in Blocks([proposal], plan: activityIndex, planItemId: activity.Id))
+                        yield return match;
+            }
+        }
+
+        IEnumerable<ThreadFindHit> Blocks(IEnumerable<string> blocks, bool isUser = false, int? progress = null,
+            int? plan = null, int? steer = null, string? planItemId = null)
+        {
+            var occurrence = 0;
+            var blockOffset = 0;
+            foreach (var block in blocks)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                foreach (var offset in Occurrences(block, query))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    yield return new(turnId, isUser, occurrence++, blockOffset + offset, ProgressIndex: progress,
+                        PlanActivityIndex: plan, NativeSteerIndex: steer, PlanItemId: planItemId);
+                }
+                blockOffset += block.Length + 1;
+            }
+        }
     }
 
     public static string VisibleMarkdown(string source, IReadOnlyList<InlineFileReference>? files = null) =>
@@ -22,12 +96,15 @@ public static class ThreadFind
 
     // The order and boundaries mirror the renderer's selectable text blocks.
     // This keeps ordinal matches aligned with highlighting and scroll targets.
-    public static IEnumerable<string> VisibleMarkdownBlocks(string source, IReadOnlyList<InlineFileReference>? files = null)
+    public static IEnumerable<string> VisibleMarkdownBlocks(string source, IReadOnlyList<InlineFileReference>? files = null,
+        CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(source)) yield break;
         var lines = SplitLines(source);
         for (var row = 0; row < lines.Length;)
         {
+            cancellation.ThrowIfCancellationRequested();
             var line = lines[row].Trim();
             if (line.Length == 0)
             {
@@ -35,22 +112,20 @@ public static class ThreadFind
                 continue;
             }
 
-            if (IsFence(line))
+            if (ReadFence(lines[row]) is { } fence)
             {
-                var start = ++row;
-                while (row < lines.Length && !IsFence(lines[row])) row++;
-                yield return string.Join('\n', lines, start, row - start);
-                row++;
+                yield return ReadFenceBody(lines, fence, ref row);
             }
             else if (IsTableStart(lines, row))
             {
                 var header = SplitCells(lines[row]);
-                foreach (var cell in header) yield return VisibleInline(cell, files);
+                foreach (var cell in header) yield return VisibleInline(cell, files, cancellation);
                 row += 2; // The alignment/separator row isn't rendered.
                 while (row < lines.Length && lines[row].Contains('|') && SplitCells(lines[row]) is { Length: > 0 } cells)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     for (var column = 0; column < header.Length; column++)
-                        yield return column < cells.Length ? VisibleInline(cells[column], files) : "";
+                        yield return column < cells.Length ? VisibleInline(cells[column], files, cancellation) : "";
                     row++;
                 }
             }
@@ -59,45 +134,51 @@ public static class ThreadFind
                 var block = new StringBuilder(item.Text);
                 while (++row < lines.Length && ListMarker(lines[row]) is null && !string.IsNullOrWhiteSpace(lines[row]) &&
                        lines[row].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
+                {
+                    cancellation.ThrowIfCancellationRequested();
                     block.Append('\n').Append(lines[row].Trim());
-                yield return VisibleInline(block.ToString(), files);
+                }
+                yield return VisibleInline(block.ToString(), files, cancellation);
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {
-                yield return VisibleInline(line[(level + 1)..], files);
+                yield return VisibleInline(line[(level + 1)..], files, cancellation);
                 row++;
             }
             else
             {
                 var block = new StringBuilder(line);
-                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && !IsFence(lines[row]) &&
+                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row))
+                {
+                    cancellation.ThrowIfCancellationRequested();
                     block.Append('\n').Append(lines[row].Trim());
-                yield return VisibleInline(block.ToString(), files);
+                }
+                yield return VisibleInline(block.ToString(), files, cancellation);
             }
         }
     }
 
-    private static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);
-
-    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files)
+    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation)
     {
         if (source.AsSpan().IndexOfAny('`', '*', '[') < 0) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source, files);
+        AppendVisibleInline(text, source, files, cancellation);
         return text.ToString();
     }
 
-    private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files)
+    private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files,
+        CancellationToken cancellation)
     {
         for (var i = 0; i < line.Length;)
         {
+            cancellation.ThrowIfCancellationRequested();
             // Match the order used by the timeline renderer: never parse
             // nested Markdown inside displayed code, bold, or a link label.
-            if (line[i] == '`' && line.IndexOf('`', i + 1) is var codeEnd && codeEnd > i)
+            if (TryReadInlineCode(line, i, out var code, out var codeEnd))
             {
-                text.Append(line, i + 1, codeEnd - i - 1);
-                i = codeEnd + 1;
+                text.Append(code);
+                i = codeEnd;
             }
             else if (line.AsSpan(i).StartsWith("**", StringComparison.Ordinal) &&
                      line.IndexOf("**", i + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > i + 2)

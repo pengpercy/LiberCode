@@ -150,6 +150,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (IsNewThreadOpen) SelectNewThreadProvider();
             Settings.RefreshProjectModels();
             ApplyConfiguredProviders();
+            RefreshPendingHandoffPresentation();
             ResumeQueuedThreadMessages();
         };
         if (PersistentEngine is { } sqlite)
@@ -203,6 +204,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             foreach (var turn in ActiveTurns)
                 turn.SecretText = "";
             ResetTimelineHistory(newValue);
+            RefreshTimelineWorkspaceForThread();
 
             SyncThreadSelection(newValue);
             if (newValue is null && IsModelPickerOpen) RefreshPicker();
@@ -211,10 +213,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ResetAgentPages();
             RefreshAgentRuns();
         }
+        if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && newValue is not null)
+            RefreshTimelineHistoryAfterRevision(newValue);
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
             QueueThreadFind(preserveSelection: true);
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
+        RefreshSideConversationPresentation();
+        NotifyFreshComposerContext();
+        RefreshQueuedPromptEditor();
+        NotifyComposerStopPresentation();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)
@@ -232,20 +240,38 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RestoreComposerDraftFields(next);
     }
 
-    private void AddTurnModel(ChatTurnRecord record) => ActiveTurns.Add(GetTurnModel(record));
+    private void AddTurnModel(ChatTurnRecord record) => AppendActiveTimelineModel(GetTurnModel(record));
 
     private ChatTurnViewModel GetTurnModel(ChatTurnRecord record)
     {
-        if (!_turnModels.TryGetValue(record.TurnId, out var model) || !model.IsLive && model.Record != record)
-            _turnModels[record.TurnId] = model = new ChatTurnViewModel(record)
+        if (_turnModels.TryGetValue(record.TurnId, out var model))
+        {
+            if (!model.IsLive && model.Record != record)
+            {
+                model.Complete(record);
+                model.HistoricalAgents = ActiveThread is { } current ? HistoricalTurnAgents(current.ThreadId, record) : [];
+            }
+            return model;
+        }
+
+        _turnModels[record.TurnId] = model = new ChatTurnViewModel(record, IsImportedPreview
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments")
+                : ComposerAttachmentRoot)
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
-                HistoricalAgents = IsImportedPreview && ActiveThread is { } thread
-                    ? _delegations.ListByParent(thread.ThreadId)
-                        .Where(task => task.ParentRunId == record.TurnId).Select(task => new AgentRunRow(task, null)).ToArray()
-                    : []
+                ConversationProviders = Providers,
+                IsReadOnlyConversation = !CanWriteMainConversation,
+                HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []
             };
         return model;
+    }
+
+    private IReadOnlyList<AgentRunRow> HistoricalTurnAgents(string threadId, ChatTurnRecord record)
+    {
+        var owner = record.Execution?.ApplicationRunId ?? (IsImportedPreview ? record.TurnId : null);
+        return owner is null ? [] : _delegations.ListByParent(threadId)
+            .Where(task => string.Equals(task.ParentRunId, owner, StringComparison.Ordinal))
+            .Select(task => new AgentRunRow(task, null)).ToArray();
     }
 
     private static IReadOnlyList<ProviderInstanceInfo> LoadConfiguredProviders(

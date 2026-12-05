@@ -37,14 +37,19 @@ public sealed partial class MainWindowViewModel
         return caller;
     }
 
-    public bool CanSendToConversation(ThreadRecord target) => !IsStaticPreview && ActiveThread is { } source &&
-        source.ThreadId != target.ThreadId && !_archivedThreads.Contains(target.ThreadId);
+    public bool CanSendToConversation(ThreadRecord target) => CanWriteMainConversation && !IsStaticPreview &&
+        ActiveThread is { } source && source.ThreadId != target.ThreadId &&
+        !_archivedThreads.Contains(source.ThreadId) && !_archivedThreads.Contains(target.ThreadId) &&
+        Threads.Any(thread => thread.ThreadId == source.ThreadId) && Threads.Any(thread => thread.ThreadId == target.ThreadId);
 
     public string? SendToConversation(ThreadRecord source, ThreadRecord target, string text)
     {
         try
         {
-            DeliverThreadMessage(source, new(target.ThreadId, text, "auto", false, null), enforceLimits: false);
+            if (!CanSendToConversation(target) || ActiveThread?.ThreadId != source.ThreadId ||
+                Threads.FirstOrDefault(thread => thread.ThreadId == source.ThreadId) is not { } current)
+                throw new InvalidOperationException("此会话不可发送消息。");
+            DeliverThreadMessage(current, new(target.ThreadId, text, "auto", false, null), enforceLimits: false);
             return null;
         }
         catch (InvalidOperationException ex)

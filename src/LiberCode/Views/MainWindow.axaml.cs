@@ -600,6 +600,7 @@ public partial class MainWindow : Window
         if (workspace.IsAddProjectOpen)
             return;
 
+        if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (!workspace.IsOverlayOpen && (args.Source is not Visual source || source != Terminal && !Terminal.IsVisualAncestorOf(source)) &&
             ChatComposer.TryHandleModelPickerShortcut(args))
         {

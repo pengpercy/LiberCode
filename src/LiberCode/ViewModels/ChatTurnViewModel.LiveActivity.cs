@@ -1,0 +1,96 @@
+namespace LiberCode.ViewModels;
+
+public sealed partial class ChatTurnViewModel
+{
+    private enum LiveActivityState
+    {
+        NotConfigured,
+        Starting,
+        Working,
+        Stopped
+    }
+
+    private LiveActivityState _liveActivityState;
+    private string _liveProviderName = "";
+    private string _liveActivityKey = "";
+    private string? _livePauseKey;
+
+    public bool HasLiveActivity => _liveActivityState is LiveActivityState.Starting or LiveActivityState.Working;
+
+    public bool LiveActivityShowsProvider =>
+        _liveActivityState == LiveActivityState.Starting && _livePauseKey is null;
+
+    public string LiveActivityLabel => !HasLiveActivity
+        ? ""
+        : _livePauseKey is { } pauseKey
+            ? UiText.T(pauseKey)
+            : _liveActivityState == LiveActivityState.Starting
+                ? TimelineWorkText.Format(_liveActivityKey, _liveProviderName)
+                : UiText.T(_liveActivityKey);
+
+    internal void ConfigureLiveActivity(string providerDisplayName, bool connecting = false)
+    {
+        if (_liveActivityState != LiveActivityState.NotConfigured) return;
+        _liveProviderName = providerDisplayName;
+        _liveActivityKey = connecting ? "正在连接 {0}…" : "正在启动 {0}…";
+        _liveActivityState = LiveActivityState.Starting;
+        RefreshLiveActivityLabels();
+    }
+
+    internal void ApplyLiveStartupPhase(string phase)
+    {
+        if (_liveActivityState != LiveActivityState.Starting) return;
+        if (phase == "ready")
+        {
+            ObserveLiveProviderOutput();
+            return;
+        }
+        var key = phase switch
+        {
+            "starting" => "正在启动 {0}…",
+            "connecting" => "正在连接 {0}…",
+            "resume" => "正在恢复 {0} 会话…",
+            "plugins" => "正在加载 {0} 插件…",
+            "mcp" => "正在启动 {0} MCP 服务器…",
+            "hooks" => "正在加载 {0} 钩子…",
+            "skills" => "正在加载 {0} 规则和技能…",
+            _ => null
+        };
+        // Unknown notifications must not replace the most recent observed phase.
+        if (key is null || _liveActivityKey == key) return;
+        _liveActivityKey = key;
+        OnPropertyChanged(nameof(LiveActivityLabel));
+    }
+
+    internal void ObserveLiveProviderOutput(string activityKey = "正在思考…")
+    {
+        if (!HasLiveActivity || _liveActivityState == LiveActivityState.Working && _liveActivityKey == activityKey)
+            return;
+        _liveActivityState = LiveActivityState.Working;
+        _liveActivityKey = activityKey;
+        RefreshLiveActivityLabels();
+    }
+
+    internal void SetLivePauseLabel(string? key)
+    {
+        if (!HasLiveActivity || _livePauseKey == key) return;
+        _livePauseKey = key;
+        OnPropertyChanged(nameof(LiveActivityLabel));
+        OnPropertyChanged(nameof(LiveActivityShowsProvider));
+    }
+
+    internal void StopLiveActivity()
+    {
+        if (_liveActivityState == LiveActivityState.Stopped) return;
+        _liveActivityState = LiveActivityState.Stopped;
+        _livePauseKey = null;
+        RefreshLiveActivityLabels();
+    }
+
+    internal void RefreshLiveActivityLabels()
+    {
+        OnPropertyChanged(nameof(HasLiveActivity));
+        OnPropertyChanged(nameof(LiveActivityLabel));
+        OnPropertyChanged(nameof(LiveActivityShowsProvider));
+    }
+}

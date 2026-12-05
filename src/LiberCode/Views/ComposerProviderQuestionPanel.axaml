@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels"
+             xmlns:providers="using:LiberCode.Providers" x:Class="LiberCode.Views.ComposerProviderQuestionPanel"
+             x:DataType="vm:ComposerProviderQuestion">
+    <Border Padding="12,9" Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{local:UiString '智能体有一个问题'}" FontWeight="SemiBold" FontSize="13" />
+                <TextBlock Grid.Column="1" Text="{Binding Step}" Classes="muted" FontSize="11" />
+            </Grid>
+            <TextBlock Text="{Binding Header}" IsVisible="{Binding HasHeader}" Classes="muted" FontSize="11"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+            <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="6" IsEnabled="{Binding IsEditable}">
+                    <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" FontSize="12" />
+                    <ItemsControl ItemsSource="{Binding Options}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="providers:ProviderUserQuestionOption">
+                                <Button Classes="soft" Margin="0,0,0,4" Padding="8,5"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        Command="{Binding $parent[UserControl].((vm:ComposerProviderQuestion)DataContext).ChooseCommand}"
+                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Description}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBox IsVisible="{Binding AllowsOther}" Text="{Binding CustomAnswer}" MaxLength="4000"
+                             PlaceholderText="{local:UiString '其他回答'}" AutomationProperties.Name="{local:UiString '其他回答'}" />
+                    <TextBlock Text="{Binding Selection}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding Feedback}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="11" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <Button Classes="ghost" Content="{local:UiString '上一个问题'}" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanGoBack}" />
+                    <Button Classes="soft" Content="{local:UiString '下一个问题'}" Command="{Binding NextCommand}"
+                            IsVisible="{Binding !ShowSubmit}" IsEnabled="{Binding CanGoNext}" />
+                    <Button Classes="soft" Content="{local:UiString '提交回答'}" Command="{Binding SubmitCommand}"
+                            IsVisible="{Binding ShowSubmit}" IsEnabled="{Binding CanSubmit}" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

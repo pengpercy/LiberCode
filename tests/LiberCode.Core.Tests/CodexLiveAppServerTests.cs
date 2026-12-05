@@ -17,6 +17,9 @@ public sealed class CodexLiveAppServerTests
         var first = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-one"));
         var second = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-two", resume: "native-fixture"));
 
+        Assert.DoesNotContain(first, evt => evt.Kind == ProviderStreamEventKind.StartupPhase);
+        Assert.Equal(ProviderStreamEventKind.StartupPhase, second[0].Kind);
+        Assert.Equal("resume", Assert.Single(second, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
         Assert.All(new[] { first, second }, events =>
         {
             Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind);
@@ -72,6 +75,8 @@ public sealed class CodexLiveAppServerTests
         var returned = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-a-new", "native-fixture"));
 
         Assert.All(new[] { first, second, returned }, events => Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind));
+        Assert.Equal("ready", Assert.Single(second, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
+        Assert.Equal("resume", Assert.Single(returned, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
         Assert.Single(fixture.Pids());
         Assert.Equal(["app-server"], fixture.Arguments());
         var loads = fixture.Frames().Where(frame => Method(frame) is "thread/start" or "thread/resume").ToArray();

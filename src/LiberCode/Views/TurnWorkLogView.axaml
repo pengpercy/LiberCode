@@ -14,7 +14,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="4,3" />
         </Style>
-        <Style Selector="Button#TurnWorkHeader:pointerover /template/ ContentPresenter">
+        <Style Selector="Button.ghost.workRow:pointerover:not(:pressed) /template/ ContentPresenter,
+                         Button.ghost.workOutput:pointerover:not(:pressed) /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.workRow.workStep">
@@ -22,21 +23,28 @@
             <Setter Property="Padding" Value="4,0" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <Style Selector="TextBlock.workStepFailed">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
     </UserControl.Styles>
     <UserControl.Resources>
         <DataTemplate x:Key="WorkActivityTemplate" x:DataType="vm:TurnActivityViewModel">
             <StackPanel>
+                <StackPanel IsVisible="{Binding !IsProviderPlan}">
                 <Button Classes="ghost row workRow workStep" AutomationProperties.Name="{Binding RowLabel}" Command="{Binding ToggleExpandCommand}">
-                    <Grid ColumnDefinitions="16,*,Auto,Auto,Auto,10" ColumnSpacing="6">
+                    <Grid ColumnDefinitions="16,*,Auto,Auto,Auto,Auto,10" ColumnSpacing="6">
                         <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13" />
-                        <TextBlock Grid.Column="1" Text="{Binding RowLabel}" Classes="muted" FontSize="13" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="1" Text="{Binding RowLabel}" Classes="muted" Classes.workStepFailed="{Binding IsToolFailed}" FontSize="13" VerticalAlignment="Center"
                                    TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2" Text="{Binding Added}" Classes="mono" IsVisible="{Binding HasDiff}"
                                    FontSize="10" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="3" Text="{Binding Removed}" Classes="mono" IsVisible="{Binding HasDiff}"
                                    FontSize="10" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="4" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
-                        <Panel Grid.Column="5">
+                        <local:SymbolIcon Grid.Column="4" Classes="icon" IconKey="CircleAlertIcon" Stroke="{DynamicResource DangerBrush}"
+                                          Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding IsToolFailed}"
+                                          ToolTip.Tip="{local:UiString '工具调用失败'}" AutomationProperties.Name="{local:UiString '工具调用失败'}" />
+                        <TextBlock Grid.Column="5" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
+                        <Panel Grid.Column="6">
                             <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsExpanded}" />
                             <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
                         </Panel>
@@ -54,7 +62,7 @@
                                         <local:FindTextBlock Classes="mono" Text="{Binding Item.Title}" IsVisible="{Binding IsCommand}"
                                                              FontSize="11" TextWrapping="Wrap" />
                                         <local:InlineFileChip File="{Binding File}" IsVisible="{Binding HasFile}" HorizontalAlignment="Left" />
-                                        <ItemsControl ItemsSource="{Binding Item.ChangedFiles}" IsVisible="{Binding IsEdit}">
+                                        <ItemsControl ItemsSource="{Binding DisplayChangedFiles}" IsVisible="{Binding IsEdit}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="x:String">
                                                     <local:FindTextBlock Classes="mono" Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
@@ -66,7 +74,7 @@
                                                 Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
                                                 CommandParameter="{Binding File}" />
                                         <StackPanel IsVisible="{Binding HasCommandOutput}" Spacing="4">
-                                            <Button Classes="ghost row" Command="{Binding ToggleOutputCommand}">
+                                            <Button Classes="ghost row workOutput" Command="{Binding ToggleOutputCommand}">
                                                 <Grid ColumnDefinitions="*,10" ColumnSpacing="6">
                                                     <TextBlock Classes="muted" Text="{local:UiString '终端输出'}" />
                                                     <Panel Grid.Column="1">
@@ -79,7 +87,7 @@
                                                 <Border Background="{DynamicResource TerminalBackgroundBrush}" CornerRadius="6"
                                                         Padding="10,8">
                                                     <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
-                                                        <local:FindTextBlock Classes="mono" Text="{Binding Item.CommandOutput}" FontSize="11.5" />
+                                                        <local:FindTextBlock Classes="mono" Text="{Binding CommandOutputPreview}" FontSize="11.5" />
                                                     </ScrollViewer>
                                                 </Border>
                                             </local:AnimatedDisclosure>
@@ -90,6 +98,17 @@
                         </ContentControl.ContentTemplate>
                     </ContentControl>
                 </local:AnimatedDisclosure>
+
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsProviderPlan}">
+                    <views:ProviderTurnPlanView DataContext="{Binding Item.Plan}" />
+                    <Panel IsVisible="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).CanWriteMainConversation}">
+                    <Button IsVisible="{Binding CanDraftPlan}" HorizontalAlignment="Right" Classes="soft" Margin="0,1,0,5"
+                            Content="{local:UiString '将计划加入草稿'}"
+                            Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).PrepareProviderPlanImplementationCommand}"
+                            CommandParameter="{Binding}" />
+                    </Panel>
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -100,15 +119,36 @@
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
                     <TextBlock Text="{Binding WorkedDuration}" Classes="muted" FontSize="13" />
                     <Panel Grid.Column="1" Width="12">
-                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkExpanded}" />
-                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkExpanded}" />
+                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkDisclosureOpen}" />
+                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkDisclosureOpen}" />
                     </Panel>
                     <TextBlock Grid.Column="3" Text="{Binding WorkTimestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
                 </Grid>
             </Button>
             <Border Classes="rule" Margin="0,6,0,0" />
         </StackPanel>
-        <TextBlock Text="{local:UiString '正在处理…'}" Classes="muted" IsVisible="{Binding IsLive}" FontSize="12" />
+        <StackPanel IsVisible="{Binding IsLive}" Spacing="4">
+            <TextBlock Text="{Binding LiveWorkedDuration}" Classes="muted" FontSize="13" FontFeatures="tnum"
+                       Margin="4,1,4,2" />
+            <Border Classes="rule" />
+            <Grid IsVisible="{Binding !!LiveActivityLabel}" ColumnDefinitions="16,*" ColumnSpacing="6"
+                  MinHeight="24" Margin="4,0">
+                <Panel VerticalAlignment="Center">
+                    <local:ProviderLogo Driver="{Binding Driver}" Width="14" Height="14"
+                                        IsVisible="{Binding LiveActivityShowsProvider}" />
+                    <local:SymbolIcon Classes="icon" IconKey="WorkBrainIcon" Width="14" Height="14"
+                                      IsVisible="{Binding !LiveActivityShowsProvider}" />
+                </Panel>
+                <TextBlock Grid.Column="1" Text="{Binding LiveActivityLabel}" Classes="muted" FontSize="13"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+        </StackPanel>
+        <Panel IsVisible="{Binding !IsLive}">
+            <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding !!TerminalStatusLabel}"
+                       Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Panel>
         <local:AnimatedDisclosure IsExpanded="{Binding ShowWorkDetails}">
             <ItemsControl ItemsSource="{Binding PresentedWorkRows}">
                 <ItemsControl.ItemsPanel>
@@ -140,7 +180,7 @@
                             </Button>
                             <local:AnimatedDisclosure IsExpanded="{Binding IsExpanded}">
                                 <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1,0,0,0" Margin="8,0,0,0" Padding="8,0,0,0">
-                                    <local:WorkGroupScrollViewer MaxHeight="288" ClipToBounds="True" Focusable="True"
+                                    <local:WorkGroupScrollViewer FollowLive="{Binding IsLiveTail}" ClipToBounds="True" Focusable="True"
                                                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                                  AllowAutoHide="False" AutomationProperties.Name="{local:UiString '活动步骤'}">
                                         <ItemsControl ItemsSource="{Binding PresentedEntries}" ItemTemplate="{StaticResource WorkActivityTemplate}">

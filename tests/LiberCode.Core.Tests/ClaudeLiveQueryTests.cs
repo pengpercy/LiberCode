@@ -74,7 +74,7 @@ public sealed class ClaudeLiveQueryTests : IDisposable
         await ExecutableFixture.RunAsync(async () =>
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            await AssertTurnAsync(driver, request, deadline.Token);
+            await AssertTurnAsync(driver, request, null, deadline.Token);
             if (scenario == "late")
             {
                 var previous = int.Parse(Assert.Single(await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "launches"), deadline.Token)));
@@ -96,7 +96,7 @@ public sealed class ClaudeLiveQueryTests : IDisposable
                 } : launch,
                 Orchestrator = new("/fixture/bridge", ["turn-two-only"])
             };
-            await AssertTurnAsync(driver, next, deadline.Token);
+            await AssertTurnAsync(driver, next, shouldReuse ? "ready" : "resume", deadline.Token);
         });
         var launches = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "launches"));
         var pids = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "prompt-pids"));
@@ -119,10 +119,16 @@ public sealed class ClaudeLiveQueryTests : IDisposable
         Assert.Empty(detach.RootElement.GetProperty("request").GetProperty("servers").EnumerateObject());
     }
 
-    private static async Task AssertTurnAsync(ClaudeCliDriver driver, ProviderTurnRequest request, CancellationToken ct)
+    private static async Task AssertTurnAsync(ClaudeCliDriver driver, ProviderTurnRequest request, string? phase, CancellationToken ct)
     {
         var events = new List<ProviderStreamEvent>();
         await foreach (var evt in driver.ExecuteTurnAsync(request, ct)) events.Add(evt);
+        if (phase is null) Assert.DoesNotContain(events, evt => evt.Kind == ProviderStreamEventKind.StartupPhase);
+        else
+        {
+            Assert.Equal(ProviderStreamEventKind.StartupPhase, events[0].Kind);
+            Assert.Equal(phase, Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
+        }
         Assert.DoesNotContain(events, evt => evt.Kind is ProviderStreamEventKind.Error or ProviderStreamEventKind.ApprovalRequired);
         Assert.Equal(NativeId, Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity).Text);
         Assert.Equal("done", Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.Completed).Text);

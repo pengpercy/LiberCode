@@ -324,27 +324,30 @@ public sealed class DelegationCoordinator : IDisposable
     public void ApplyNative(string parentId, string scope, string nativeId, string? title, ModelSelection selection,
         DelegatedTaskState state, string? summary, bool isStart = false, string? identityScope = null)
     {
-        var id = $"native:{parentId}:{identityScope ?? scope}:{nativeId}";
+        if (string.IsNullOrWhiteSpace(parentId) || string.IsNullOrWhiteSpace(scope) || string.IsNullOrWhiteSpace(nativeId))
+            return;
+        var id = ChildConversationState.NativeAttemptId(parentId, scope, nativeId, selection);
         DelegatedTaskRecord record;
         bool newlySettled;
         lock (_gate)
         {
+            if (_disposed) return;
             var previous = _tasks.GetValueOrDefault(id);
-            // Reused native agents can start again, while late progress from a terminal run is ignored.
-            if (previous is { IsActive: false } && !isStart && previous.NativeScope == scope)
+            var now = DateTimeOffset.UtcNow;
+            if (previous is not null)
             {
-                if (!IsTerminal(state)) return;
-                if (state == previous.State && (summary is null || summary == previous.Summary)) return;
+                // A start replay or late terminal update cannot reopen a settled
+                // attempt. Another owning turn with the same wire ID is separate.
+                var updated = ChildConversationState.TransitionNative(previous, selection, state, title, summary, now);
+                if (updated is null || updated == previous) return;
+                record = updated;
             }
-            record = previous ?? new(id, parentId, null, title ?? selection.ModelId, selection, DelegationIsolation.Shared,
-                null, state, summary, DateTimeOffset.UtcNow, null, IsNative: true, NativeScope: scope);
-            record = record with { State = state, Title = title ?? record.Title, Selection = selection,
-                Summary = summary ?? (isStart && !record.IsActive ? null : record.Summary),
-                NativeScope = scope, CompletedAt = IsTerminal(state) ? DateTimeOffset.UtcNow : null,
-                StartedAt = record.StartedAt ?? (state == DelegatedTaskState.Running ? DateTimeOffset.UtcNow : null) };
-            if (record == previous) return;
-            Save(record, writeChildStatus: previous?.State != record.State);
-            newlySettled = IsTerminal(state) && previous?.IsActive != false;
+            else
+                record = new(id, parentId, null, title ?? selection.ModelId, selection, DelegationIsolation.Shared,
+                    null, state, summary, now, IsTerminal(state) ? now : null, ParentRunId: scope,
+                    IsNative: true, NativeScope: scope, StartedAt: state == DelegatedTaskState.Running ? now : null);
+            Save(record, writeChildStatus: false);
+            newlySettled = IsTerminal(record.State) && previous?.IsActive != false;
         }
         Publish(record, newlySettled);
     }
@@ -352,7 +355,10 @@ public sealed class DelegationCoordinator : IDisposable
     public void InterruptNative(string parentId, string scope)
     {
         foreach (var native in ListByParent(parentId).Where(task => task.IsNative && task.NativeScope == scope && task.IsActive))
-            Finish(native.TaskId, DelegatedTaskState.Interrupted, native.Summary);
+            Update(native.TaskId, task => task.IsNative && task.ParentThreadId == parentId && task.NativeScope == scope
+                ? task with { State = DelegatedTaskState.Interrupted, CompletedAt = DateTimeOffset.UtcNow,
+                    PendingApprovalId = null }
+                : task);
     }
 
     private static bool IsTerminal(DelegatedTaskState state) => state is DelegatedTaskState.Completed or DelegatedTaskState.Failed or

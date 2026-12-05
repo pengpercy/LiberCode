@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -5,15 +6,64 @@ using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
 
-public sealed record TurnProgressViewModel(ChatTurnViewModel Turn, TurnProgressMessage Message, int Index)
+public sealed class TurnProgressViewModel(ChatTurnViewModel turn, TurnProgressMessage message, int index) : ViewModelBase
 {
+    public ChatTurnViewModel Turn { get; } = turn;
+    public TurnProgressMessage Message { get; private set; } = message;
+    public int Index { get; private set; } = index;
     public string Markdown => DemoConversation.TranslateMarkdown(Message.Markdown);
     public string Timestamp => TimelineWorkText.Timestamp(Message.Timestamp);
+
+    internal void Update(TurnProgressMessage next, int index)
+    {
+        Index = index;
+        if (Message == next) return;
+        Message = next;
+        OnPropertyChanged(nameof(Markdown));
+        OnPropertyChanged(nameof(Timestamp));
+    }
+}
+
+internal static class TimelineWorkCollections
+{
+    internal static void Reconcile<T>(ObservableCollection<T> current, IReadOnlyList<T> desired) where T : class
+    {
+        // For the usual append/update path, no retained row is replaced, so
+        // Avalonia keeps its container, keyboard focus, and scroll position.
+        var matching = 0;
+        while (matching < current.Count && matching < desired.Count &&
+               ReferenceEquals(current[matching], desired[matching])) matching++;
+        if (matching < current.Count)
+        {
+            var remaining = new HashSet<T>(desired.Skip(matching), ReferenceEqualityComparer.Instance);
+            for (var index = current.Count - 1; index >= matching; index--)
+                if (!remaining.Contains(current[index])) current.RemoveAt(index);
+        }
+        for (var index = matching; index < desired.Count; index++)
+        {
+            var item = desired[index];
+            if (index < current.Count && ReferenceEquals(current[index], item)) continue;
+            var old = index < current.Count ? current.IndexOf(item) : -1;
+            if (old >= index) current.Move(old, index);
+            else current.Insert(index, item);
+        }
+        while (current.Count > desired.Count) current.RemoveAt(current.Count - 1);
+    }
 }
 
 public sealed partial class TurnActivityGroupViewModel : ViewModelBase
 {
-    public IReadOnlyList<TurnActivityViewModel> Entries { get; private set; } = [];
+    private readonly ObservableCollection<TurnActivityViewModel> _entries = [];
+    private int[] _entryRevisions = [];
+    public IReadOnlyList<TurnActivityViewModel> Entries => _entries;
+    private bool _isLiveTail;
+    public bool IsLiveTail => _isLiveTail;
+    internal void SetLiveTail(bool value)
+    {
+        if (_isLiveTail == value) return;
+        _isLiveTail = value;
+        OnPropertyChanged(nameof(IsLiveTail));
+    }
     public string Timestamp => Entries.Count > 0 ? Entries[0].Timestamp : "";
     public string Label => TimelineWorkText.Summary(Entries);
     public string Icon => Entries.Where(entry => !entry.IsReasoning).Select(entry => entry.Item.Kind)
@@ -34,11 +84,13 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
 
     internal void Update(IReadOnlyList<TurnActivityViewModel> entries)
     {
-        if (Entries.SequenceEqual(entries)) return;
-        Entries = entries;
+        if (_entries.Count == entries.Count &&
+            !entries.Where((entry, index) => !ReferenceEquals(entry, _entries[index]) ||
+                entry.Revision != _entryRevisions[index]).Any()) return;
+        TimelineWorkCollections.Reconcile(_entries, entries);
+        _entryRevisions = entries.Select(entry => entry.Revision).ToArray();
         RefreshLanguage();
         OnPropertyChanged(nameof(Icon));
-        OnPropertyChanged(nameof(PresentedEntries));
     }
 
     internal void RefreshLanguage()

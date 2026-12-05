@@ -40,6 +40,9 @@ public sealed class NativeSteerLease(
     private const int Ready = 0, Sending = 1, Retired = 2;
     private int _state;
 
+    /// <summary>Revoke admission when the owning application run ends or changes.</summary>
+    public void Retire() => Interlocked.Exchange(ref _state, Retired);
+
     /// <summary>Keep the draft on every outcome except a matching acknowledged receipt.</summary>
     public async ValueTask<NativeSteerOutcome> TrySendAsync(
         string text,

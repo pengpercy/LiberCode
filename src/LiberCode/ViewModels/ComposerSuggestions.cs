@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -20,6 +21,7 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null)
 {
     internal IReadOnlyList<MessageAttachment>? PreparedAttachments { get; init; }
+    internal bool FreshContextRequested { get; init; }
 }
 
 internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotStatus status)
@@ -101,7 +103,7 @@ public sealed partial class MainWindowViewModel
             if (query.Length > 0 && (char.IsDigit(query[0]) || query[0] is '.' or ',')) return null;
             prefix = '$';
         }
-        if (prefix is not ('@' or '$' or '/') || prefix == '/' && (query.Contains('/') || query.Contains('\\')) ||
+        if (prefix is not ('@' or '$' or '/') || prefix == '/' && ComposerSlashCommands.IsPathWord(text, start, caret) ||
             prefix == '@' && (query.Contains('@') || query.StartsWith('"')))
             return null;
         return new(prefix, query, start, caret);
@@ -111,7 +113,7 @@ public sealed partial class MainWindowViewModel
     {
         var ct = lookup.Token;
         var directory = ComposerDirectory(ActiveThread);
-        ChangeSuggestions(trigger.Prefix == '/' ? FilterSuggestions(LocalComposerCommands(trigger), trigger.Query) : []);
+        ChangeSuggestions(trigger.Prefix == '/' ? FilterSlashSuggestions(LocalComposerCommands(), trigger) : []);
         ComposerSuggestionStatus = UiText.T("正在查找…");
         IsComposerMenuOpen = true;
         try
@@ -131,16 +133,19 @@ public sealed partial class MainWindowViewModel
                 var capabilities = await ComposerInventoryAsync(provider, directory).WaitAsync(ct);
                 ct.ThrowIfCancellationRequested();
                 _activeComposerCapabilities = capabilities;
-                var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' && trigger.Start == 0 &&
-                    action.Name is not ("model" or "plan" or "compact" or "clear"));
+                var skillNames = capabilities.Actions.Where(action => action.IsSkill).Select(action => action.Name)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' &&
+                    !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name));
                 var providerItems = actions.Select(action => new ComposerSuggestion(
                     action.IsSkill ? (trigger.Prefix == '/' ? "/skill:" : "$") + action.Name : "/" + action.Name,
                     action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
                     (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon"));
-                candidates = trigger.Prefix == '/' ? LocalComposerCommands(trigger).Concat(providerItems) : providerItems;
+                candidates = trigger.Prefix == '/' ? LocalComposerCommands().Concat(providerItems) : providerItems;
             }
             ct.ThrowIfCancellationRequested();
-            ChangeSuggestions(FilterSuggestions(candidates, trigger.Prefix == '@' ? trigger.Query.Replace('\\', '/') : trigger.Query));
+            ChangeSuggestions(trigger.Prefix == '/' ? FilterSlashSuggestions(candidates, trigger)
+                : FilterSuggestions(candidates, trigger.Prefix == '@' ? trigger.Query.Replace('\\', '/') : trigger.Query));
             ComposerSuggestionStatus = UiText.T(trigger.Prefix switch
             {
                 '@' => "未找到匹配的项目文件", '$' => "当前智能体没有匹配的技能", _ => "未找到匹配的命令"
@@ -162,8 +167,20 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private static IEnumerable<ComposerSuggestion> LocalComposerCommands(ComposerTrigger trigger) => trigger.Start == 0
-        ? [new("/model", "切换会话模型", "/model", "BotIcon"), new("/plan", "计划模式", "/plan", "ListIcon")] : [];
+    private IEnumerable<ComposerSuggestion> LocalComposerCommands()
+    {
+        yield return new("/model", "切换会话模型", "/model", "BotIcon");
+        yield return new("/plan", "计划模式", "/plan", "ListIcon");
+        if (CanArmFreshComposerContext)
+            yield return new("/clear", "下条消息使用新会话上下文", "/clear", "RefreshIcon");
+    }
+
+    private static IReadOnlyList<ComposerSuggestion> FilterSlashSuggestions(IEnumerable<ComposerSuggestion> candidates, ComposerTrigger trigger) =>
+        ComposerSlashCommands.Rank(candidates, item => new(item.InsertText[1..], item.Detail,
+            item.InsertText[0] == '$' ? ComposerSlashCandidateKind.Skill
+                : ComposerSlashCommands.IsReservedProviderCommand(item.InsertText[1..])
+                    ? ComposerSlashCandidateKind.Local : ComposerSlashCandidateKind.Provider,
+            LeadingOnly: item.InsertText == "/clear"), trigger.Query, atPromptStart: trigger.Start == 0);
 
     private static IReadOnlyList<ComposerSuggestion> FilterSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) => candidates
         .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -289,7 +306,7 @@ public sealed partial class MainWindowViewModel
         DismissComposerSuggestions();
         if (item.InsertText is "/model" or "/plan")
         {
-            ComposerText = before + after.TrimStart();
+            ComposerText = before + after;
             RunComposerCommand(item.InsertText);
             return before.Length;
         }
@@ -360,16 +377,20 @@ public sealed partial class MainWindowViewModel
         ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct)
     {
         var prompt = submission.Text;
-        if (submission.ProviderId != provider.InstanceId || !prompt.StartsWith('/') && !prompt.Any(IsCurrencyPrefix))
+        var hasCommand = ComposerSlashCommands.TryParseLeading(prompt, out var slash) &&
+            !ComposerSlashCommands.IsReservedProviderCommand(slash.Name);
+        if (submission.ProviderId != provider.InstanceId || !hasCommand && !prompt.Any(IsCurrencyPrefix))
             return (prompt, null, null, null);
-        var actions = submission.Actions;
-        if (actions.Count == 0)
-            actions = (await ComposerInventoryAsync(provider, directory).WaitAsync(ct)).Actions;
+        // Queued drafts retain input, not authority to run a command from an
+        // old provider/workspace catalog. Recheck the admitted route at dispatch.
+        var actions = (await ComposerInventoryAsync(provider, directory).WaitAsync(ct)).Actions;
+
+        if (hasCommand && actions.Any(action => !action.IsSkill && action.Name == slash.Name) &&
+            !actions.Any(action => action.IsSkill && action.Name.Equals(slash.Name, StringComparison.OrdinalIgnoreCase)))
+            return (prompt, slash.Name, slash.Arguments, null);
 
         var separator = prompt.AsSpan().IndexOfAny(" \t\n\r");
         var first = separator < 0 ? prompt : prompt[..separator];
-        if (first.StartsWith('/') && actions.Any(action => !action.IsSkill && first == "/" + action.Name))
-            return (prompt, first[1..], separator < 0 ? "" : prompt[separator..].TrimStart(), null);
 
         if (provider.Driver == ProviderDriverKind.Claude)
         {

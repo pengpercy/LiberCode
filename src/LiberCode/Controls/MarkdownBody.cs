@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -24,7 +26,11 @@ public sealed class MarkdownBody : ContentControl
         AvaloniaProperty.Register<MarkdownBody, string?>(nameof(FindQuery));
 
     private readonly List<FindTextBlock> _findBlocks = [];
+    private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
     private (int First, int Last)? _selectedBlocks;
+    private StackPanel? _renderedBody;
+    private string _renderedSource = "";
+    private IReadOnlyList<InlineFileReference>? _renderedFiles;
 
     internal bool HasBlockSelection => _selectedBlocks is not null;
 
@@ -169,9 +175,7 @@ public sealed class MarkdownBody : ContentControl
         base.OnPropertyChanged(change);
         if (change.Property == TurnProperty || change.Property == SourceTextProperty)
         {
-            ClearBlockSelection();
-            _findBlocks.Clear();
-            Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? []);
+            Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? [], reusePrefix: change.Property == SourceTextProperty);
         }
         else if (change.Property == FindQueryProperty)
         {
@@ -180,11 +184,26 @@ public sealed class MarkdownBody : ContentControl
         }
     }
 
-    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files)
+    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix)
     {
-        var body = new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
+        // On a stream append only the trailing block can change meaning. Keep
+        // the earlier native controls and their find/selection positions alive.
+        var append = reusePrefix && _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
+            source.StartsWith(_renderedSource, StringComparison.Ordinal);
+        var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
+        var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
+        if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
+
+        var body = append ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
+        while (body.Children.Count > keep) body.Children.RemoveAt(body.Children.Count - 1);
+        _findBlocks.RemoveRange(findCount, _findBlocks.Count - findCount);
+        _renderedBlocks.RemoveRange(keep, _renderedBlocks.Count - keep);
+        _renderedBody = body;
+        _renderedSource = source;
+        _renderedFiles = files;
+
         var lines = SplitLines(source);
-        for (var lineIndex = 0; lineIndex < lines.Length;)
+        for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
             if (line.Length == 0)
@@ -193,15 +212,10 @@ public sealed class MarkdownBody : ContentControl
                 continue;
             }
 
-            if (line.StartsWith("```", StringComparison.Ordinal))
+            if (ReadFence(lines[lineIndex]) is { } fence)
             {
-                var language = line[3..].Trim();
-                var code = new List<string>();
-                while (++lineIndex < lines.Length && !lines[lineIndex].TrimStart().StartsWith("```", StringComparison.Ordinal))
-                    code.Add(lines[lineIndex]);
-
-                body.Children.Add(BuildCode(language, string.Join('\n', code)));
-                lineIndex++;
+                var code = ReadFenceBody(lines, fence, ref lineIndex);
+                body.Children.Add(BuildCode(fence.Language, code));
             }
             else if (IsTableStart(lines, lineIndex))
             {
@@ -224,11 +238,12 @@ public sealed class MarkdownBody : ContentControl
             {
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       !lines[lineIndex].TrimStart().StartsWith("```", StringComparison.Ordinal) &&
+                       ReadFence(lines[lineIndex]) is null &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex))
                     paragraph.Add(lines[lineIndex].Trim());
                 body.Children.Add(InlineText(string.Join('\n', paragraph), files));
             }
+            _renderedBlocks.Add((lineIndex, _findBlocks.Count));
         }
 
         return body;
@@ -236,29 +251,48 @@ public sealed class MarkdownBody : ContentControl
 
     private Control BuildCode(string language, string code)
     {
-        var title = new TextBlock { Text = language == "csharp" ? "C#" : language.Length == 0 ? "代码" : language, FontSize = 11 };
+        var title = new TextBlock
+        {
+            Text = language.Equals("csharp", StringComparison.OrdinalIgnoreCase) ? "C#" : language.Length == 0 ? UiText.T("代码") : language,
+            FontSize = 11, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis
+        };
         title.Classes.Add("muted");
         var copyIcon = new SymbolIcon { IconKey = "CopyIcon", Classes = { "icon" }, Width = 10, Height = 10 };
         var copy = new Button { Content = copyIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5) };
         copy.Classes.Add("ghost");
         copy.Classes.Add("tool");
         ToolTip.SetTip(copy, UiText.T("复制代码"));
-        copy.Click += async (_, _) =>
+        AutomationProperties.SetName(copy, UiText.T("复制代码"));
+        var copying = false;
+        copy.Click += async (_, args) =>
         {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            args.Handled = true;
+            if (copying || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+            copying = true;
+            try
             {
                 await clipboard.SetTextAsync(code);
-                copy.Content = "已复制";
+                copyIcon.IconKey = "CheckIcon";
+                await Task.Delay(900);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException)
+            {
+                // Clipboard availability is transient; no content is logged.
+            }
+            finally
+            {
+                copyIcon.IconKey = "CopyIcon";
+                copying = false;
             }
         };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         header.Children.Add(title);
         Grid.SetColumn(copy, 1);
         header.Children.Add(copy);
-        var text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = code, FontSize = 12, LineHeight = 18, TextWrapping = TextWrapping.Wrap };
+        var text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = code, FontSize = 12, LineHeight = 18, TextWrapping = TextWrapping.NoWrap };
         text.Classes.Add("mono");
         _findBlocks.Add(text);
-        var content = new StackPanel { Spacing = 6, Children = { header, text } };
+        var content = new StackPanel { Spacing = 6, Children = { header, HorizontalScroller(text) } };
         var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = content };
         card.Classes.Add("card");
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");
@@ -269,7 +303,7 @@ public sealed class MarkdownBody : ContentControl
     private Control BuildTable(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
     {
         var columns = SplitCells(lines[index]);
-        var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "*"))) };
+        var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         AddRow(columns, isHeader: true);
         index += 2;
         while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
@@ -277,7 +311,7 @@ public sealed class MarkdownBody : ContentControl
             AddRow(cells, isHeader: false);
             index++;
         }
-        return table;
+        return HorizontalScroller(table);
 
         void AddRow(string[] cells, bool isHeader)
         {
@@ -286,6 +320,7 @@ public sealed class MarkdownBody : ContentControl
             for (var column = 0; column < columns.Length; column++)
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files);
+                text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
                 else if (row > 0) text.SelectionSeparator = "\n";
                 if (isHeader)
@@ -293,6 +328,7 @@ public sealed class MarkdownBody : ContentControl
                 var cell = new Border
                 {
                     Child = text,
+                    MinWidth = 72,
                     Padding = new Thickness(8, 6),
                     BorderThickness = new Thickness(0, 0, 0, 1)
                 };
@@ -303,6 +339,13 @@ public sealed class MarkdownBody : ContentControl
             }
         }
     }
+
+    private static ScrollViewer HorizontalScroller(Control content) => new()
+    {
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Content = content
+    };
 
     private Control BuildList(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
     {
@@ -349,13 +392,13 @@ public sealed class MarkdownBody : ContentControl
             var end = index;
             Inline? inline = null;
             string? inlineLabel = null;
-            if (text[index] == '`' && text.IndexOf('`', index + 1) is var codeEnd && codeEnd > index)
+            if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
-                var code = new Run(text[(index + 1)..codeEnd]);
+                var code = new Run(codeText);
                 code[!TextElement.FontFamilyProperty] = new DynamicResourceExtension("CodeFont");
                 code[!TextElement.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
                 inline = code;
-                end = codeEnd + 1;
+                end = codeEnd;
             }
             else if (text.AsSpan(index).StartsWith("**", StringComparison.Ordinal) &&
                      text.IndexOf("**", index + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > index + 2)

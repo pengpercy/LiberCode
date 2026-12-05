@@ -1238,3 +1238,94 @@ Claude 配置目录无效。	The Claude configuration directory is invalid.
 此智能体与所选 ACP 协议版本不兼容。	This agent is incompatible with the selected ACP protocol version.
 ACP v2 预览	ACP v2 Preview
 仅限本地、已登录的智能体。支持全权限文本、智能体声明的图片输入及部分前台工具审批，回复会实时更新。	Local agents already signed in only. Supports text with Full Access, agent-advertised image input, and certain foreground tool approvals. Replies update live.
+已工作 {0}	Working for {0}
+正在启动 {0}…	Starting {0}…
+正在连接 {0}…	Connecting to {0}…
+正在恢复 {0} 会话…	Resuming {0} session…
+正在加载 {0} 插件…	Loading {0} plugins…
+正在启动 {0} MCP 服务器…	Starting {0} MCP servers…
+正在加载 {0} 钩子…	Loading {0} hooks…
+正在加载 {0} 规则和技能…	Loading {0} rules and skills…
+正在思考…	Thinking…
+正在执行工具…	Running tools…
+正在回复…	Responding…
+正在准备工作区…	Preparing the workspace…
+提供方已完成，正在收尾。	Provider finished; finalizing.
+本轮已取消。	This turn was cancelled.
+本地收尾失败。	Could not finalize this turn locally.
+未能准备本轮。	Could not prepare this turn.
+提供方执行失败。	The provider could not complete this turn.
+待交接上下文	Context handoff pending
+正在交接上下文	Handing off context
+上下文交接未完成	Context handoff did not finish
+上下文交接	Context handoff
+工具调用失败	Tool call failed
+正在准备发送…	Preparing to send…
+消息未发送	Message not sent
+已取消发送	Sending cancelled
+找不到被引用的回复。	The referenced reply could not be found.
+无法复制消息，请重试。	Could not copy the message. Try again.
+附件文件已丢失	Attachment file is missing
+附件不在此设备	Attachment is not on this device
+附件不可用	Attachment unavailable
+未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。	Could not save the local draft. Your input was kept and the saved draft was not overwritten.
+提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。	The prompt is {0} characters over the {1}-character limit. Shorten or split it before sending.
+准备排队消息时输入有改动，请再发送一次。	The input changed while preparing a queued message. Send it again.
+请在空闲的已有本机会话中单独输入 /clear，不带附件或引用。	Use /clear alone, without attachments or quotes, in an idle existing local conversation.
+新上下文等待当前轮次结束，请稍后发送或取消。	The new context is waiting for the current turn to finish. Send later or cancel it.
+下一条消息使用新上下文	The next message starts fresh context
+取消新上下文	Cancel fresh context
+新会话上下文	New session
+下条消息使用新会话上下文	Use a fresh context for the next message
+请单独回答当前问题，不带附件或引用。	Answer the current question without attachments or quotes.
+排队消息（{0}）	Queued messages ({0})
+排队消息已变更，未保存编辑。	The queued message changed. Your edit was not saved.
+请检查排队消息内容或长度，编辑尚未保存。	Check the queued message and its length. Your edit was not saved.
+等待手动继续	Waiting for you to resume
+已排队	Queued
+取回核对	Bring back to review
+编辑排队消息	Edit queued message
+下移	Move down
+正在编辑排队消息	Editing queued message
+取消编辑	Cancel editing
+保存编辑	Save edits
+正在停止…	Stopping…
+正在确认原生引导…	Confirming live guidance…
+上次引导结果未知，未重复发送。	The outcome of the previous guidance is unknown. It was not sent again.
+已引导当前回复。	Guidance added to this reply.
+智能体拒绝了本次引导，草稿已保留。	The assistant declined this guidance. Your draft was kept.
+本轮状态已变化，草稿已保留。	This turn changed. Your draft was kept.
+本条已排队，未打断当前回复。	Message queued without interrupting the current reply.
+在新分叉中编辑	Edit in a new fork
+创建新会话并编辑这条消息？只复制此前的对话，不更改原会话或工作区，也不会自动发送。	Create a new conversation to edit this message? Only earlier messages are copied. The original conversation and workspace stay unchanged, and nothing is sent automatically.
+创建编辑分叉	Create edit fork
+无法创建编辑分叉：原消息已变更或不可用。	The edit fork could not be created because the original message changed or is unavailable.
+无法创建编辑分叉：请重试。	Could not create an edit fork. Try again.
+发送后续消息	Send follow-up
+无法提交此回答，问题可能已过期。	This answer could not be sent. The question may have expired.
+已提交回答，等待智能体继续。	Answer submitted. Waiting for the agent to continue.
+请在问题卡片中回答，普通草稿不会发送。	Answer in the question card. Your draft will not be sent.
+等待你的回答	Waiting for your answer
+智能体问题	Agent question
+此问题无法在 LiberCode 中回答。	This question cannot be answered in LiberCode.
+其他回答	Other answer
+上一个问题	Previous question
+下一个问题	Next question
+提交回答	Submit answers
+任务清单	Task list
+实施计划	Proposed plan
+待处理	Pending
+进行中	In progress
+已完成	Completed
+将计划加入草稿	Draft implementation request
+此计划已不是当前会话中最新的计划。	This is no longer the latest plan in this conversation.
+请先完成本轮或保存现有草稿，再加入计划。	Finish this turn or save your existing draft before adding the plan.
+请按以下计划实施：	Please implement the following plan:
+正在检查工作区…	Checking workspace…
+正在恢复会话工作树…	Restoring the conversation worktree…
+正在运行工作树初始化…	Running worktree setup…
+当前会话的工作区不可用。	This conversation's workspace is unavailable.
+会话工作树不在磁盘上，下次发送前会尝试恢复。	The conversation worktree is missing. The next send will try to restore it.
+无法准备当前会话的工作区。	Couldn't prepare this conversation's workspace.
+检查工作区	Check workspace
+此会话不可发送消息。	This conversation cannot send messages.

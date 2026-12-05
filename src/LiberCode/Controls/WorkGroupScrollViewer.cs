@@ -1,57 +1,128 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.VisualTree;
-using LiberCode.ViewModels;
+using Avalonia.Threading;
 
 namespace LiberCode.Controls;
 
 public sealed class WorkGroupScrollViewer : ScrollViewer
 {
-    internal const double CompactStepHeight = 24;
     private const double CompactHeightLimit = 288;
-    private readonly Dictionary<TurnActivityViewModel, double> _detailHeights = [];
+    private const double LiveEdgeTolerance = 4;
+    private const double OffsetEpsilon = 0.01;
+
+    public static readonly StyledProperty<bool> FollowLiveProperty =
+        AvaloniaProperty.Register<WorkGroupScrollViewer, bool>(nameof(FollowLive));
+
+    private TopLevel? _window;
+    private bool _followAtBottom = true;
+    private bool _followQueued;
+    private int _followRevision;
 
     protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
+    public bool FollowLive
+    {
+        get => GetValue(FollowLiveProperty);
+        set => SetValue(FollowLiveProperty, value);
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is { } window)
-            UpdateHeightLimit(window.ClientSize.Height);
-        LayoutUpdated += UpdateHeightLimit;
+        _window = TopLevel.GetTopLevel(this);
+        if (_window is not null)
+            _window.PropertyChanged += OnWindowPropertyChanged;
+        UpdateHeightLimit();
+        ResetFollow();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        LayoutUpdated -= UpdateHeightLimit;
-        _detailHeights.Clear();
+        if (_window is not null)
+            _window.PropertyChanged -= OnWindowPropertyChanged;
+        _window = null;
+        ResetFollow();
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void UpdateHeightLimit(object? sender, EventArgs e)
+    protected override void OnDataContextChanged(EventArgs e)
     {
-        if (IsEffectivelyVisible && TopLevel.GetTopLevel(this) is { } window)
-            UpdateHeightLimit(window.ClientSize.Height);
+        base.OnDataContextChanged(e);
+        ResetFollow();
     }
 
-    private void UpdateHeightLimit(double windowHeight)
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        // Match T3's min(18rem, 50dvh) list cap. Only individually open details add height.
-        if (Content is ItemsControl list)
-        {
-            foreach (var row in list.GetRealizedContainers())
-                if (row.DataContext is TurnActivityViewModel { IsExpanded: true } step)
-                    _detailHeights[step] = Math.Max(0, row.Bounds.Height - CompactStepHeight);
+        base.OnPropertyChanged(change);
+        if (change.Property == FollowLiveProperty)
+            ResetFollow();
+    }
 
-            if (_detailHeights.Count > 0)
-            {
-                var expanded = list.Items.OfType<TurnActivityViewModel>().Where(step => step.IsExpanded).ToHashSet();
-                foreach (var step in _detailHeights.Keys.Where(step => !expanded.Contains(step)).ToArray())
-                    _detailHeights.Remove(step);
-            }
+    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == TopLevel.ClientSizeProperty)
+            UpdateHeightLimit();
+    }
+
+    private void UpdateHeightLimit()
+    {
+        var windowHeight = _window?.ClientSize.Height ?? 0;
+        // Keep the nested scroll surface bounded even with several large expanded
+        // results. Resizing uses only the top-level size; it never walks work rows.
+        MaxHeight = windowHeight > 0 ? Math.Min(CompactHeightLimit, windowHeight / 2) : CompactHeightLimit;
+    }
+
+    private void ResetFollow()
+    {
+        _followRevision++;
+        _followQueued = false;
+        _followAtBottom = Viewport.Height <= 0 || DistanceToBottom() <= LiveEdgeTolerance;
+    }
+
+    private double DistanceToBottom() => Math.Max(0, Extent.Height - Viewport.Height - Offset.Y);
+
+    protected override void OnScrollChanged(ScrollChangedEventArgs e)
+    {
+        base.OnScrollChanged(e);
+        if (!FollowLive || !IsEffectivelyVisible || Viewport.Height <= 0)
+            return;
+
+        var distance = DistanceToBottom();
+        if (distance <= LiveEdgeTolerance)
+        {
+            _followAtBottom = true;
+            return;
         }
-        var compactHeight = windowHeight > 0 ? Math.Min(CompactHeightLimit, windowHeight / 2) : CompactHeightLimit;
-        var limit = compactHeight + _detailHeights.Values.Sum();
-        if (MaxHeight != limit) MaxHeight = limit;
+
+        // Growth can change the scroll offset and extent in the same layout pass.
+        // An offset moving away from the end takes precedence over following it.
+        if (e.OffsetDelta.Y < -OffsetEpsilon)
+        {
+            _followAtBottom = false;
+            return;
+        }
+
+        if (e.ExtentDelta.Y > OffsetEpsilon || e.ViewportDelta.Y < -OffsetEpsilon)
+        {
+            if (_followAtBottom) QueueFollowBottom();
+        }
+        else if (Math.Abs(e.OffsetDelta.Y) > OffsetEpsilon)
+        {
+            _followAtBottom = false;
+        }
+    }
+
+    private void QueueFollowBottom()
+    {
+        if (_followQueued) return;
+        _followQueued = true;
+        var revision = _followRevision;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (revision != _followRevision) return;
+            _followQueued = false;
+            if (_followAtBottom && FollowLive && _window is not null && IsEffectivelyVisible)
+                ScrollToEnd();
+        }, DispatcherPriority.Render);
     }
 }

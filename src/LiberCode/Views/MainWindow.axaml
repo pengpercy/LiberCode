@@ -162,7 +162,7 @@
             </Grid.ColumnDefinitions>
             <Grid RowDefinitions="*,Auto">
                 <views:MessagesTimeline x:Name="Timeline" />
-                <views:Composer Grid.Row="1" x:Name="ChatComposer" />
+                <views:Composer Grid.Row="1" x:Name="ChatComposer" IsVisible="{Binding CanWriteMainConversation}" />
             </Grid>
             <Border x:Name="DetailsPane" Grid.Column="1" ClipToBounds="True">
                 <views:ThreadDetails HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,12,12,0" Width="280" />

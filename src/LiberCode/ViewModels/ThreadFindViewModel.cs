@@ -1,4 +1,8 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using LiberCode.Contracts;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Orchestration;
 
@@ -6,7 +10,12 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    private const int MaxThreadFindHits = 50_000;
     private CancellationTokenSource? _threadFindSearch;
+    private IDisposable? _threadFindLiveRefresh;
+    private ChatTurnViewModel? _observedFindLiveTurn;
+    private bool _observingFindTimeline;
+    private bool _threadFindHasMore;
     private ThreadFindHit[] _threadFindHits = [];
     private int _threadFindIndex;
     private ChatTurnViewModel? _markedFindTurn;
@@ -30,7 +39,7 @@ public sealed partial class MainWindowViewModel
     public bool HasThreadFindMatches => !IsThreadFindPending && _threadFindHits.Length > 0;
     public string ThreadFindCount => string.IsNullOrWhiteSpace(ThreadFindQuery) ? "" :
         IsThreadFindPending ? UiText.T("正在查找…") :
-        _threadFindHits.Length == 0 ? "0/0" : $"{_threadFindIndex + 1}/{_threadFindHits.Length}";
+        _threadFindHits.Length == 0 ? "0/0" : $"{_threadFindIndex + 1}/{_threadFindHits.Length}{(_threadFindHasMore ? "+" : "")}";
 
     [RelayCommand]
     private void OpenThreadFind()
@@ -71,7 +80,9 @@ public sealed partial class MainWindowViewModel
 
     partial void OnThreadFindQueryChanged(string value)
     {
-        if (IsThreadFindOpen) QueueThreadFind();
+        if (!IsThreadFindOpen) return;
+        ClearThreadFindHits();
+        QueueThreadFind();
     }
 
     private void QueueThreadFind(string? startTurn = null, bool? startUser = null, bool preserveSelection = false,
@@ -89,19 +100,12 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var viewport = _historyStart + Math.Clamp(ThreadFindViewportIndex?.Invoke() ?? 0, 0, Math.Max(0, ActiveTurns.Count - 1));
-        var stored = ActiveThread?.Turns ?? [];
-        var turns = stored.Take(_historyStart).Select(turn => (turn.TurnId,
-                User: turn.Execution?.IsAgentWake == true ? "" : UiText.T(turn.UserMessage),
-                Assistant: DemoConversation.TranslateMarkdown(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown),
-                Progress: turn.WorkLog?.ProgressMessages ?? [], IsLive: false, turn.ReferencedFiles,
-                Attachments: turn.Execution?.IsAgentWake == true ? [] : turn.Attachments ?? []))
-            .Concat(ActiveTurns.Select(turn => (turn.Record.TurnId, User: turn.IsAgentWake ? "" : turn.UserMessage,
-                Assistant: turn.IsLive ? turn.StreamingText : turn.AssistantMessage,
-                Progress: turn.IsLive ? turn.ProgressMessages.ToArray() : turn.ProgressMessages, turn.IsLive, turn.Record.ReferencedFiles,
-                Attachments: turn.IsAgentWake ? [] : turn.SentAttachmentRecords))).ToArray();
+        ObserveFindLiveTurn();
+        var viewportId = ActiveTurns.ElementAtOrDefault(ThreadFindViewportIndex?.Invoke() ?? 0)?.Record.TurnId;
+        var turns = EnumerateTimelineHistory().Select(item => Snapshot(item.Record, item.Model)).ToArray();
+        var viewport = Math.Max(0, Array.FindIndex(turns, turn => turn.TurnId == viewportId));
         if (preserveSelection && startTurn is null) startTurn = previous?.TurnId;
-        startTurn ??= turns.ElementAtOrDefault(viewport).TurnId;
+        startTurn ??= turns.ElementAtOrDefault(viewport)?.TurnId;
         var source = new CancellationTokenSource();
         _threadFindSearch = source;
         IsThreadFindPending = true;
@@ -116,43 +120,20 @@ public sealed partial class MainWindowViewModel
                 try
                 {
                     await Task.Delay(100, token);
-                    var hits = await Task.Run(() =>
-                    {
-                        var matches = new List<ThreadFindHit>();
-                        foreach (var turn in turns)
-                        {
-                            token.ThrowIfCancellationRequested();
-                            // Cards appear above prompt text in the user bubble.
-                            matches.AddRange(ThreadFind.AttachmentHits(turn.TurnId, turn.Attachments, query));
-                            Append(turn.TurnId, true, [turn.User]);
-                            for (var progress = 0; progress < turn.Progress.Count; progress++)
-                                Append(turn.TurnId, false,
-                                    ThreadFind.VisibleMarkdownBlocks(DemoConversation.TranslateMarkdown(turn.Progress[progress].Markdown), turn.ReferencedFiles), progress);
-                            Append(turn.TurnId, false, turn.IsLive ? [turn.Assistant] : ThreadFind.VisibleMarkdownBlocks(turn.Assistant, turn.ReferencedFiles));
-                        }
-                        return matches.ToArray();
-
-                        void Append(string id, bool isUser, IEnumerable<string> blocks, int? progress = null)
-                        {
-                            var occurrence = 0;
-                            var blockOffset = 0;
-                            foreach (var block in blocks)
-                            {
-                                token.ThrowIfCancellationRequested();
-                                foreach (var offset in ThreadFind.Occurrences(block, query))
-                                    matches.Add(new(id, isUser, occurrence++, blockOffset + offset, progress));
-                                blockOffset += block.Length + 1;
-                            }
-                        }
-                    }, token);
+                    var hits = await Task.Run(() => turns.SelectMany(turn =>
+                        ThreadFind.TranscriptHits(turn.TurnId, turn.User, turn.Assistant, turn.Progress,
+                            turn.Activities, turn.Files, turn.Attachments, turn.NativeSteerInputs,
+                            DemoConversation.TranslateMarkdown, query, token)).Take(MaxThreadFindHits + 1).ToArray(), token);
                     if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
                     if (hits.Length == 0)
                     {
                         ClearThreadFindHits();
                         return;
                     }
+                    _threadFindHasMore = hits.Length > MaxThreadFindHits;
+                    if (_threadFindHasMore) hits = hits[..MaxThreadFindHits];
                     _threadFindHits = hits;
-                    var index = previous is null ? -1 : Array.IndexOf(hits, previous);
+                    var index = previous is null ? -1 : Array.FindIndex(hits, hit => hit.MatchesSameVisibleOccurrence(previous));
                     if (index < 0)
                         index = Array.FindIndex(hits, hit => hit.TurnId == startTurn &&
                             (startUser is null || (hit.IsUser == startUser && hit.AttachmentIndex == startAttachmentIndex)));
@@ -178,6 +159,65 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private sealed record FindTurnSnapshot(string TurnId, string User, string Assistant,
+        IReadOnlyList<TurnProgressMessage> Progress, IReadOnlyList<TurnActivityItem> Activities,
+        IReadOnlyList<InlineFileReference> Files, IReadOnlyList<MessageAttachment> Attachments,
+        IReadOnlyList<string> NativeSteerInputs);
+
+    private static FindTurnSnapshot Snapshot(ChatTurnRecord record, ChatTurnViewModel? model)
+    {
+        var wake = record.Execution?.IsAgentWake == true;
+        var live = model?.IsLive == true;
+        return new(record.TurnId,
+            wake ? "" : model?.UserMessage ?? UiText.T(record.UserMessage),
+            live ? model!.StreamingText : model?.AssistantMessage ??
+                DemoConversation.TranslateMarkdown(record.WorkLog?.FinalMarkdown ?? record.AssistantMarkdown),
+            live ? model!.ProgressMessages.ToArray() : record.WorkLog?.ProgressMessages ?? [],
+            live ? model!.VisibleActivities.Select(activity => activity.Item).ToArray() : record.Activities,
+            record.ReferencedFiles,
+            wake ? [] : model?.SentAttachmentRecords ?? record.Attachments ?? [],
+            model?.NativeSteerInputs ?? record.Execution?.NativeFollowUps ?? []);
+    }
+
+    private void ObserveFindLiveTurn()
+    {
+        if (!_observingFindTimeline)
+        {
+            ActiveTurns.CollectionChanged += OnFindTimelineChanged;
+            _observingFindTimeline = true;
+        }
+        var next = ActiveTurns.LastOrDefault(turn => turn.IsLive);
+        if (next == _observedFindLiveTurn) return;
+        if (_observedFindLiveTurn is not null) _observedFindLiveTurn.PropertyChanged -= OnFindLiveChanged;
+        _observedFindLiveTurn = next;
+        if (next is not null) next.PropertyChanged += OnFindLiveChanged;
+    }
+
+    private void OnFindTimelineChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        // An unanswered live prompt can be added without replacing the thread's persisted turn list.
+        if (args.NewItems?.OfType<ChatTurnViewModel>().Any(turn => turn.IsLive && turn != _observedFindLiveTurn) == true)
+            ScheduleFindLiveRefresh();
+    }
+
+    private void OnFindLiveChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is not (nameof(ChatTurnViewModel.StreamingText) or nameof(ChatTurnViewModel.PresentedWorkRows) or
+            nameof(ChatTurnViewModel.HasNativeSteerInputs) or nameof(ChatTurnViewModel.IsLive))) return;
+        ScheduleFindLiveRefresh();
+    }
+
+    private void ScheduleFindLiveRefresh()
+    {
+        if (_threadFindLiveRefresh is not null) return;
+        // Throttle rather than resetting debounce on every streamed token.
+        _threadFindLiveRefresh = DispatcherTimer.RunOnce(() =>
+        {
+            _threadFindLiveRefresh = null;
+            QueueThreadFind(preserveSelection: true);
+        }, TimeSpan.FromMilliseconds(350));
+    }
+
     [RelayCommand]
     private void MoveThreadFind(int direction)
     {
@@ -189,20 +229,31 @@ public sealed partial class MainWindowViewModel
     {
         _threadFindIndex = index;
         var active = _threadFindHits[index];
-        UnmarkFindTurn();
+        var keepsWorkOpen = _markedFindTurn?.Record.TurnId == active.TurnId &&
+            (active.ProgressIndex is not null || active.PlanActivityIndex is not null);
+        var keepsUserMessageOpen = _markedFindTurn?.Record.TurnId == active.TurnId &&
+            active.IsUser && active.AttachmentIndex is null && active.NativeSteerIndex is null;
+        var formerWork = keepsWorkOpen ? _markedFindTurn : null;
+        var formerUserMessage = keepsUserMessageOpen ? _markedFindTurn : null;
+        UnmarkFindTurn(keepWorkOpen: keepsWorkOpen, keepUserMessageOpen: keepsUserMessageOpen);
         if (!ActiveTurns.Any(turn => turn.Record.TurnId == active.TurnId))
             LoadEarlierHistory(active.TurnId);
         _markedFindTurn = ActiveTurns.FirstOrDefault(turn => turn.Record.TurnId == active.TurnId);
         FindRevealedWorkTurn = null;
+        if (formerWork != _markedFindTurn) formerWork?.SetFindWorkRevealed(false);
+        if (formerUserMessage != _markedFindTurn) formerUserMessage?.SetFindUserMessageRevealed(false);
         if (_markedFindTurn is not null)
         {
-            _markedFindTurn.IsUserSearchMatch = active.IsUser && active.AttachmentIndex is null;
+            _markedFindTurn.IsUserSearchMatch = active.IsUser && active.AttachmentIndex is null && active.NativeSteerIndex is null;
             _markedFindTurn.MarkAttachmentFindHit(active.AttachmentIndex);
-            _markedFindTurn.IsAssistantSearchMatch = !active.IsUser && active.ProgressIndex is null;
-            if (active.ProgressIndex is not null && !_markedFindTurn.ShowWorkDetails)
+            _markedFindTurn.IsAssistantSearchMatch = !active.IsUser && active.ProgressIndex is null && active.PlanActivityIndex is null;
+            if (active.ProgressIndex is not null || active.PlanActivityIndex is not null)
             {
-                FindRevealedWorkTurn = active.TurnId;
-                _markedFindTurn.IsWorkExpanded = true;
+                if (!_markedFindTurn.ShowWorkDetails)
+                {
+                    FindRevealedWorkTurn = active.TurnId;
+                    _markedFindTurn.SetFindWorkRevealed(true);
+                }
             }
         }
 
@@ -219,11 +270,13 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasThreadFindMatches));
     }
 
-    private void UnmarkFindTurn()
+    private void UnmarkFindTurn(bool keepWorkOpen = false, bool keepUserMessageOpen = false)
     {
         if (_markedFindTurn is null) return;
         _markedFindTurn.IsUserSearchMatch = _markedFindTurn.IsAssistantSearchMatch = false;
         _markedFindTurn.MarkAttachmentFindHit(null);
+        if (!keepWorkOpen) _markedFindTurn.SetFindWorkRevealed(false);
+        if (!keepUserMessageOpen) _markedFindTurn.SetFindUserMessageRevealed(false);
         _markedFindTurn = null;
     }
 
@@ -231,6 +284,7 @@ public sealed partial class MainWindowViewModel
     {
         UnmarkFindTurn();
         _threadFindHits = [];
+        _threadFindHasMore = false;
         _threadFindIndex = 0;
         FindRevealedWorkTurn = null;
         ActiveThreadFindHit = null;
@@ -244,6 +298,12 @@ public sealed partial class MainWindowViewModel
         if (!IsThreadFindOpen) return;
         _threadFindSearch?.Cancel();
         _threadFindSearch = null;
+        _threadFindLiveRefresh?.Dispose();
+        _threadFindLiveRefresh = null;
+        if (_observedFindLiveTurn is not null) _observedFindLiveTurn.PropertyChanged -= OnFindLiveChanged;
+        _observedFindLiveTurn = null;
+        if (_observingFindTimeline) ActiveTurns.CollectionChanged -= OnFindTimelineChanged;
+        _observingFindTimeline = false;
         IsThreadFindOpen = false;
         ThreadFindQuery = "";
         ClearThreadFindHits();

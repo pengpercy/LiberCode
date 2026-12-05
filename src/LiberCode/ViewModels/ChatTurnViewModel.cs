@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using LiberCode.Core.Orchestration;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -7,12 +8,37 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineFileReference? file) : ViewModelBase
 {
-    public TurnActivityItem Item { get; } = item;
-    public InlineFileReference? File { get; } = file;
+    public TurnActivityItem Item { get; private set; } = item;
+    public InlineFileReference? File { get; private set; } = file;
+    internal int Revision { get; private set; }
+
+    internal void UpdateItem(TurnActivityItem nextItem, InlineFileReference? nextFile)
+    {
+        if (Item == nextItem && File == nextFile) return;
+        var itemChanged = Item != nextItem;
+        var fileChanged = File != nextFile;
+        Item = nextItem;
+        File = nextFile;
+        Revision++;
+        if (itemChanged)
+        {
+            foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
+                         nameof(Icon), nameof(RowLabel), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
+                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed) })
+                OnPropertyChanged(property);
+        }
+        if (fileChanged)
+        {
+            OnPropertyChanged(nameof(File));
+            OnPropertyChanged(nameof(HasFile));
+        }
+    }
     public bool HasFile => File is not null;
     public bool HasCommandOutput => !string.IsNullOrWhiteSpace(Item.CommandOutput);
+    public string? CommandOutputPreview => TimelineToolOutput.RetainTail(Item.CommandOutput);
+    public IReadOnlyList<string>? DisplayChangedFiles => TimelineToolOutput.RetainChangedFiles(Item.ChangedFiles);
     public string Title => IsReasoning && !IsExpanded
-        ? Detail.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim().Trim('*', '#', ' ') ?? UiText.T(Item.Title)
+        ? ReasoningActivityProjection.Preview(Item.Detail, UiText.T(Item.Title))
         : UiText.T(Item.Title);
     public string Timestamp => TimelineWorkText.Timestamp(Item.Timestamp);
     public string Icon => IconFor(Item.Kind);
@@ -26,7 +52,17 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         ActivityKind.Search => "WorkSearchIcon",
         _ => "WorkWrenchIcon"
     };
-    internal bool IsStandalone { get; set; }
+    private bool _isStandalone;
+    internal bool IsStandalone
+    {
+        get => _isStandalone;
+        set
+        {
+            if (_isStandalone == value) return;
+            _isStandalone = value;
+            OnPropertyChanged(nameof(RowLabel));
+        }
+    }
     public string RowLabel => IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
     public string Detail => UiText.T(Item.Detail);
     public bool HasDiff => Item.AddedLines is not null || Item.RemovedLines is not null;
@@ -34,7 +70,10 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public string Removed => $"-{Item.RemovedLines ?? 0}";
     public bool IsCommand => Item.Kind == ActivityKind.Command;
     public bool IsReasoning => Item.Kind == ActivityKind.Reasoning;
+    public bool IsProviderPlan => Item.Kind == ActivityKind.Plan;
+    public bool CanDraftPlan => Item.Plan?.HasProposal == true;
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
+    public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
 
     private bool _hasOpenedDetails;
     public TurnActivityViewModel? DetailPresentation => _hasOpenedDetails ? this : null;
@@ -82,6 +121,7 @@ public sealed record TimelineNotice(TurnNotice Notice)
 public sealed partial class ChatTurnViewModel : ViewModelBase
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUserMessageDisclosureOpen))]
     private bool _isUserMessageExpanded;
 
     [ObservableProperty]
@@ -94,10 +134,21 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private bool _isAssistantSearchMatch;
 
     public ChatTurnRecord Record { get; private set; }
-    public IReadOnlyList<AgentRunRow> HistoricalAgents { get; init; } = [];
+    private readonly string? _attachmentSnapshotRoot;
+    private IReadOnlyList<AgentRunRow> _historicalAgents = [];
+    public IReadOnlyList<AgentRunRow> HistoricalAgents
+    {
+        get => _historicalAgents;
+        internal set
+        {
+            if (SetProperty(ref _historicalAgents, value)) OnPropertyChanged(nameof(HasHistoricalAgents));
+        }
+    }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
     public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
     public bool HasTimelineNotices => Record.Notices is { Count: > 0 };
+    public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.NativeFollowUps ?? [];
+    public bool HasNativeSteerInputs => NativeSteerInputs.Count > 0;
     public bool HasUserBubble => !IsAgentWake && (UserMessage.Length > 0 || HasMessageAttachments);
     internal bool HasMinimapPrompt => !IsAgentWake &&
         (!string.IsNullOrWhiteSpace(Record.UserMessage) || HasMessageAttachments || ExpectsAttachments);
@@ -143,14 +194,16 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
     {
         SentAttachmentRecords = attachments ?? [];
-        MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment)).ToArray();
+        MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment, _attachmentSnapshotRoot)).ToArray();
         MarkAttachmentFindHit(_foundAttachmentIndex);
         OnPropertyChanged(nameof(MessageAttachments));
         OnPropertyChanged(nameof(HasMessageAttachments));
         OnPropertyChanged(nameof(HasUserBubble));
+        RefreshUserDelivery();
     }
 
-    public bool CanRefillPrompt => !IsLive && ComposerPromptHistory.CanRecall(Record);
+    public bool IsReadOnlyConversation { get; init; }
+    public bool CanRefillPrompt => !IsReadOnlyConversation && !IsLive && ComposerPromptHistory.CanRecall(Record);
     public string UserMessage => UiText.T(Record.UserMessage);
     public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
     public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
@@ -161,29 +214,26 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         {
             if (Record.Execution is not { Started: true, PreviousSelection: { } previous } execution) return "";
             var current = execution.Selection;
-            if (previous == current) return "";
-            var from = FormatSelection(previous, previous.InstanceId != current.InstanceId);
-            var to = FormatSelection(current, previous.InstanceId != current.InstanceId);
-            var label = execution.Handoff is not null && previous.InstanceId != current.InstanceId ? "已交接会话上下文" : "模型切换";
-            return $"{UiText.T(label)} · {from} → {to}";
+            if (execution.FreshContext || CommittedHandoff is not null) return "";
+            return TimelineModelChange.Resolve(previous, current, ConversationProviders, execution.SharedContinuation) is { } change
+                ? $"{change.FromLabel} → {change.ToLabel}" : "";
         }
-    }
-
-    private static string FormatSelection(ModelSelection selection, bool includeInstance)
-    {
-        var model = includeInstance ? $"{selection.InstanceId} / {selection.ModelId}" : selection.ModelId;
-        return selection.Effort.Length == 0 ? model : $"{model} · {selection.Effort}";
     }
 
     internal void SetExecution(TurnExecutionInfo execution)
     {
         Record = Record with { Execution = execution };
+        RefreshUserDelivery();
         OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(CommittedHandoff));
+        OnPropertyChanged(nameof(ShowFreshSession));
+        OnPropertyChanged(nameof(NativeSteerInputs));
+        OnPropertyChanged(nameof(HasNativeSteerInputs));
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
     public bool HasFinalReply => !IsLive && !string.IsNullOrWhiteSpace(AssistantMessage);
-    public bool CanForkResponse => HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
+    public bool CanForkResponse => !IsReadOnlyConversation && HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
     public string AssistantTimestamp => TimelineWorkText.Timestamp(AssistantTimestampSource);
     public string AssistantTimestampTooltip => TimelineWorkText.TimestampTooltip(AssistantTimestampSource);
@@ -196,7 +246,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             var continuation = Record.WorkLog?.IsContinuation == true;
             // Legacy display labels were not measurement data. Only a
             // structured, nonnegative duration (including zero) is measured.
-            if (Record.WorkLog?.DurationMilliseconds is long duration && duration >= 0)
+            if ((Record.WorkLog?.ActivityDurationMilliseconds ?? Record.WorkLog?.DurationMilliseconds) is long duration && duration >= 0)
                 return TimelineWorkText.Format(continuation ? "继续工作了 {0}" : "工作了 {0}", TimelineWorkText.Duration(duration));
             return UiText.T(continuation ? "继续工作" : "已工作");
         }
@@ -204,7 +254,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
     public bool ShowWorkHeader => HasWorkRows && !IsLive &&
         Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed);
-    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkExpanded);
+    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
@@ -215,8 +265,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private string _streamingText = "";
 
     private IReadOnlyList<TurnActivityViewModel> _visibleActivities;
-    private readonly Dictionary<string, TurnActivityGroupViewModel> _workGroups = new(StringComparer.Ordinal);
-    private IReadOnlyList<object> _workRows = [];
+    private readonly Dictionary<TurnActivityViewModel, TurnActivityGroupViewModel> _workGroups = [];
+    private readonly ObservableCollection<object> _workRows = [];
     private bool _hasPresentedWork;
     private bool HasWorkRows => _workRows.Count > 0;
     public IReadOnlyList<object> PresentedWorkRows => _hasPresentedWork || ShowWorkDetails ? _workRows : [];
@@ -227,8 +277,27 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(PresentedWorkRows))]
     private bool _isWorkExpanded;
 
-    partial void OnIsWorkExpandedChanged(bool value) => _hasPresentedWork |= value;
-    partial void OnIsLiveChanged(bool value) => _hasPresentedWork |= value;
+    partial void OnIsWorkExpandedChanged(bool value)
+    {
+        _hasPresentedWork |= value;
+        OnPropertyChanged(nameof(IsWorkDisclosureOpen));
+    }
+    partial void OnIsLiveChanged(bool value)
+    {
+        _hasPresentedWork |= value;
+        RefreshUserDelivery();
+        RefreshLiveWorkTail();
+    }
+
+    private TurnActivityGroupViewModel? _liveTail;
+    private void RefreshLiveWorkTail()
+    {
+        var tail = IsLive && _workRows.Count > 0 ? _workRows[^1] as TurnActivityGroupViewModel : null;
+        if (ReferenceEquals(_liveTail, tail)) return;
+        _liveTail?.SetLiveTail(false);
+        _liveTail = tail;
+        _liveTail?.SetLiveTail(true);
+    }
 
 
     [ObservableProperty]
@@ -252,33 +321,82 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool IsSecretPending => SecretStatus.Length == 0;
     public bool CanSubmitSecret => IsSecretPending && !string.IsNullOrWhiteSpace(SecretText);
 
-    public ChatTurnViewModel(ChatTurnRecord record)
+    public ChatTurnViewModel(ChatTurnRecord record, string? attachmentSnapshotRoot = null)
     {
+        _attachmentSnapshotRoot = attachmentSnapshotRoot;
         Record = record;
         SetMessageAttachments(record.Attachments);
-        Activities = CreateActivities(record);
+        Activities = ReconcileActivities([], record.Activities, record.ReferencedFiles);
         _visibleActivities = Activities;
         RebuildWorkRows(Record.WorkLog?.ProgressMessages ?? []);
     }
 
-    private static TurnActivityViewModel[] CreateActivities(ChatTurnRecord record) =>
-        record.Activities.Select(item => new TurnActivityViewModel(item,
-            record.ReferencedFiles.FirstOrDefault(file => item.Kind is ActivityKind.FileEdit or ActivityKind.ReadOrSearch &&
-                (file.FileName == item.Title || file.FullPath == item.Title || item.Title.Contains(file.FileName, StringComparison.Ordinal))))).ToArray();
+    private static TurnActivityViewModel[] ReconcileActivities(IReadOnlyList<TurnActivityViewModel> previous,
+        IReadOnlyList<TurnActivityItem> incoming, IReadOnlyList<InlineFileReference> files)
+    {
+        // A restarted/reordered or malformed stream must not inherit the state of
+        // an unrelated row by array index. Only unambiguous IDs can be updated.
+        var existing = new Dictionary<(string Id, ActivityKind Kind), TurnActivityViewModel>();
+        var ambiguous = new HashSet<(string Id, ActivityKind Kind)>();
+        foreach (var vm in previous)
+        {
+            var key = (vm.Item.Id, vm.Item.Kind);
+            if (!existing.TryAdd(key, vm)) ambiguous.Add(key);
+        }
+        var encountered = new HashSet<(string Id, ActivityKind Kind)>();
+        foreach (var item in incoming)
+        {
+            var key = (item.Id, item.Kind);
+            if (!encountered.Add(key)) ambiguous.Add(key);
+        }
+
+        var result = new TurnActivityViewModel[incoming.Count];
+        for (var index = 0; index < incoming.Count; index++)
+        {
+            var item = incoming[index];
+            var key = (item.Id, item.Kind);
+            var file = TimelineToolOutput.MatchReferencedFile(item, files);
+            if (!string.IsNullOrEmpty(item.Id) && !ambiguous.Contains(key) && existing.TryGetValue(key, out var vm))
+            {
+                vm.UpdateItem(item, file);
+                result[index] = vm;
+            }
+            else if (index < previous.Count && previous[index].Item == item && previous[index].File == file)
+                result[index] = previous[index];
+            else result[index] = new(item, file);
+        }
+        return result;
+    }
 
     private void RebuildWorkRows(IReadOnlyList<TurnProgressMessage> progress)
     {
         var rows = new List<object>();
+        var groupsSeen = new HashSet<TurnActivityViewModel>();
+        // Progress keeps its original stream timestamp when a keyed reply is
+        // amended. The queue handles repeated timestamps without aliasing rows.
+        var oldProgress = _workRows.OfType<TurnProgressViewModel>()
+            .GroupBy(item => (item.Message.AfterActivityCount, item.Message.Timestamp))
+            .ToDictionary(group => group.Key, group => new Queue<TurnProgressViewModel>(group));
         var activities = new List<TurnActivityViewModel>();
         var activityIndex = 0;
         for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
         {
             var note = progress[noteIndex];
+            if (string.IsNullOrWhiteSpace(note.Markdown)) continue;
             AddActivities(Math.Clamp(note.AfterActivityCount, activityIndex, VisibleActivities.Count));
-            if (!string.IsNullOrWhiteSpace(note.Markdown)) rows.Add(new TurnProgressViewModel(this, note, noteIndex));
+            if (oldProgress.TryGetValue((note.AfterActivityCount, note.Timestamp), out var previous) &&
+                previous.TryDequeue(out var existing))
+            {
+                existing.Update(note, noteIndex);
+                rows.Add(existing);
+            }
+            else rows.Add(new TurnProgressViewModel(this, note, noteIndex));
         }
         AddActivities(VisibleActivities.Count);
-        _workRows = rows;
+        foreach (var stale in _workGroups.Keys.Where(key => !groupsSeen.Contains(key)).ToArray())
+            _workGroups.Remove(stale);
+        TimelineWorkCollections.Reconcile(_workRows, rows);
+        RefreshLiveWorkTail();
         OnPropertyChanged(nameof(ShowWorkHeader));
         OnPropertyChanged(nameof(ShowWorkDetails));
         OnPropertyChanged(nameof(PresentedWorkRows));
@@ -288,20 +406,36 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             for (; activityIndex < end; activityIndex++)
             {
                 var activity = VisibleActivities[activityIndex];
+                if (activity.IsProviderPlan)
+                {
+                    CommitWorkGroup();
+                    if (activity.Item.Plan is { } plan && (plan.HasSteps || plan.HasProposal))
+                    {
+                        activity.IsStandalone = true;
+                        rows.Add(activity);
+                    }
+                    continue;
+                }
                 if (!activity.IsReasoning || !string.IsNullOrWhiteSpace(activity.Item.Detail)) activities.Add(activity);
             }
-            if (activities.Count == 1 && !activities[0].IsReasoning)
+            CommitWorkGroup();
+        }
+
+        void CommitWorkGroup()
+        {
+            if (activities.Count == 0) return;
+            var anchor = activities[0];
+            if (activities.Count == 1 && !anchor.IsReasoning && !_workGroups.ContainsKey(anchor))
             {
-                var entry = activities[0];
-                entry.IsStandalone = true;
-                rows.Add(entry);
+                anchor.IsStandalone = true;
+                rows.Add(anchor);
             }
-            else if (activities.Count > 0)
+            else
             {
-                var key = activities[0].Item.Id;
-                if (!_workGroups.TryGetValue(key, out var group)) _workGroups[key] = group = new();
+                if (!_workGroups.TryGetValue(anchor, out var group)) _workGroups[anchor] = group = new();
+                groupsSeen.Add(anchor);
                 foreach (var entry in activities) entry.IsStandalone = false;
-                group.Update(activities.ToArray());
+                group.Update(activities);
                 rows.Add(group);
             }
             activities.Clear();
@@ -309,51 +443,39 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     private readonly List<TurnProgressMessage> _liveProgress = [];
-    private string _liveTextTimestamp = "";
     private string? _lastAssistantUpdate;
     internal IReadOnlyList<TurnProgressMessage> ProgressMessages => IsLive ? _liveProgress : Record.WorkLog?.ProgressMessages ?? [];
+    private KeyedReplyProjection _keyedReply = new();
 
     internal void AppendReply(string text, bool startsMessage = false)
     {
-        if (string.IsNullOrEmpty(text)) return;
-        if (startsMessage && MoveReplyToWork()) RebuildWorkRows(_liveProgress);
-        if (StreamingText.Length == 0) _liveTextTimestamp = DateTimeOffset.Now.ToString("O");
-        _lastAssistantUpdate = DateTimeOffset.Now.ToString("O");
-        StreamingText += text;
+        var timestamp = DateTimeOffset.Now.ToString("O");
+        if (_keyedReply.AppendUnkeyed(text, startsMessage, VisibleActivities.Count, timestamp, out var progressChanged))
+            SyncReplyProjection(timestamp, progressChanged);
     }
-
-    private KeyedReplyProjection _keyedReply = new();
 
     internal void ApplyKeyedReply(string messageId, string text, bool replace)
     {
         var timestamp = DateTimeOffset.Now.ToString("O");
-        if (!_keyedReply.Apply(messageId, text, replace, VisibleActivities.Count, timestamp, out var progressChanged)) return;
-        _lastAssistantUpdate = timestamp;
-        _liveTextTimestamp = _keyedReply.FinalTimestamp;
+        if (_keyedReply.Apply(messageId, text, replace, VisibleActivities.Count, timestamp, out var progressChanged))
+            SyncReplyProjection(timestamp, progressChanged);
+    }
+
+    private void SyncReplyProjection(string? timestamp, bool progressChanged, bool rebuild = true)
+    {
+        if (timestamp is not null) _lastAssistantUpdate = timestamp;
         StreamingText = _keyedReply.FinalText;
         if (!progressChanged) return;
         _liveProgress.Clear();
         _liveProgress.AddRange(_keyedReply.Progress);
-        RebuildWorkRows(_liveProgress);
-    }
-
-    private bool MoveReplyToWork()
-    {
-        // Keyed streams update their own progress/final partitions. Moving a
-        // detached text copy here would leave duplicate, unreplaceable replies.
-        if (_keyedReply.HasKeyedMessages || string.IsNullOrWhiteSpace(StreamingText)) return false;
-        _liveProgress.Add(new(VisibleActivities.Count, StreamingText.Trim(), _liveTextTimestamp));
-        StreamingText = "";
-        return true;
+        if (rebuild) RebuildWorkRows(_liveProgress);
     }
 
     internal void SetLiveActivities(IReadOnlyList<TurnActivityItem> items)
     {
-        if (items.Count > VisibleActivities.Count) MoveReplyToWork();
-        var previous = VisibleActivities;
-        _visibleActivities = items.Select((item, index) =>
-            index < previous.Count && previous[index].Item == item ? previous[index] :
-                new TurnActivityViewModel(item, null) { IsExpanded = index < previous.Count && previous[index].IsExpanded }).ToArray();
+        if (items.Count > VisibleActivities.Count && _keyedReply.SealUnkeyedMessage())
+            SyncReplyProjection(null, true, rebuild: false);
+        _visibleActivities = ReconcileActivities(VisibleActivities, items, Record.ReferencedFiles);
         RebuildWorkRows(_liveProgress);
     }
 
@@ -368,21 +490,19 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             progress = progress[..^1];
         }
         return new(start.ToString("O"), measuredDurationMilliseconds, progress, final,
-            AssistantUpdatedAt: _lastAssistantUpdate);
+            AssistantUpdatedAt: _lastAssistantUpdate, ActivityDurationMilliseconds: ActivityDurationMilliseconds);
     }
 
     internal void Complete(ChatTurnRecord record)
     {
         if (!VisibleActivities.Select(activity => activity.Item).SequenceEqual(record.Activities) ||
             !Record.ReferencedFiles.SequenceEqual(record.ReferencedFiles))
-            _visibleActivities = CreateActivities(record);
+            _visibleActivities = ReconcileActivities(VisibleActivities, record.Activities, record.ReferencedFiles);
         Activities = VisibleActivities;
         Record = record;
         SetMessageAttachments(record.Attachments);
-        // Reset each level when the live response settles. The final reply is outside the work fold.
-        foreach (var group in _workGroups.Values) group.IsExpanded = false;
-        foreach (var activity in Activities) activity.IsExpanded = false;
-        IsWorkExpanded = false;
+        // Completed work is folded by default, but an explicitly opened row or
+        // output retains its disclosure state when the user returns to the work log.
         IsLive = false;
         RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
         _liveProgress.Clear();
@@ -397,7 +517,13 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(TerminalStatusLabel));
+        NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(CommittedHandoff));
+        OnPropertyChanged(nameof(ShowFreshSession));
+        OnPropertyChanged(nameof(NativeSteerInputs));
+        OnPropertyChanged(nameof(HasNativeSteerInputs));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
@@ -411,12 +537,20 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void RefreshLanguage()
     {
+        RefreshUserDelivery();
+        RefreshLiveActivityLabels();
         foreach (var group in _workGroups.Values) group.RefreshLanguage();
         RebuildWorkRows(ProgressMessages);
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(TerminalStatusLabel));
+        NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(CommittedHandoff));
+        OnPropertyChanged(nameof(ShowFreshSession));
+        OnPropertyChanged(nameof(NativeSteerInputs));
+        OnPropertyChanged(nameof(HasNativeSteerInputs));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
@@ -425,12 +559,20 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ThreadSenderLabel));
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(MinimapPrompt));
-        foreach (var activity in Activities)
+        foreach (var activity in VisibleActivities)
             activity.RefreshLanguage();
     }
 
     [RelayCommand]
-    private void ToggleWork() => IsWorkExpanded = !IsWorkExpanded;
+    private void ToggleWork()
+    {
+        if (_findWorkRevealed)
+        {
+            SetFindWorkRevealed(false);
+            IsWorkExpanded = false;
+        }
+        else IsWorkExpanded = !IsWorkExpanded;
+    }
 
     [RelayCommand]
     private void ApprovePlan() => PlanStatus = "计划已接受";

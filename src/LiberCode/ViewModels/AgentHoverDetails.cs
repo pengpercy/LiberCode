@@ -44,8 +44,8 @@ public sealed partial class MainWindowViewModel
         var completed = task.State == DelegatedTaskState.Completed;
         var failed = task.State == DelegatedTaskState.Failed;
         var icon = completed ? "CheckIcon" : failed ? "CircleAlertIcon" : "CircleDashedIcon";
-        var elapsed = task.StartedAt is { } started && (task.CompletedAt is not null || task.IsActive)
-            ? FormatAgentElapsed((task.CompletedAt ?? DateTimeOffset.UtcNow) - started) : "";
+        var elapsed = ChildConversationState.Elapsed(task, DateTimeOffset.UtcNow) is { } duration
+            ? FormatAgentElapsed(duration) : "";
         return new(AgentTitle(child?.Title ?? task.Title), selection.Driver, model, row.Status, icon,
             completed, failed, task.IsActive, elapsed, workspace, AgentPreview(task.Summary));
     }

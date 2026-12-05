@@ -1,0 +1,48 @@
+# 对话验收：T3 重放与 macOS 真机
+
+固定参照：[T3 Code dd0bf524](https://github.com/pingdotgg/t3code/commit/dd0bf5244c96b626db95a212415952d7e4a458c2)。本表与 [8 组对话计划](T3CODE_CHAT_PARITY_PLAN.md) 配套。离线回归、macOS 原生界面、已登录提供方分别记录；离线通过不等于真机签收。
+
+## 固定参照与预期顺序
+
+| 场景 | T3 源码、重放样本 | 应保留的行为 |
+|---|---|---|
+| 冷／热启动 | [启动状态](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/packages/client-runtime/src/state/threadExecution.ts)、[两行工作状态](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelineWorkGroupRows.tsx#L346-L480) | 本地受理 → 实時計时与真实智能体 → 准备或实际启动阶段 → 活动/首段答复 → 结算冻结。温启动只展示实际观察到的阶段。 |
+| 选择即预览 | [待交接条件](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/packages/client-runtime/src/handoff.test.ts)、[生命周期分隔行](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/V2LifecycleRow.tsx#L665-L768) | 草稿选择仅产生预览，实际发送才交接；同提供方模型/推理变化使用不同分隔行。 |
+| 步骤与流式正文 | [WorkLog](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/WorkLog.tsx#L54-L84)、[Markdown 分块回归](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/markdownStreamBlocks.test.ts)、[命令输出流](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/command_output_streaming/codex_transcript.ndjson#L55-L58) | 步骤可展开且整行无悬停底色；逐段正文顺序稳定。部分 LiberCode 驱动仅在工具事件时提供输出尾部，不能从最终尾部正确推断所有驱动均支持逐块更新。 |
+| 审批、问题与计划 | [审批请求与响应](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2_approval/codex_transcript.ndjson#L51-L53)、[问题 #0 与定向回答](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/plan_questions/codex_transcript.ndjson#L32-L34)、[检查清单替换](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/todo_list/codex_transcript.ndjson#L29-L33)、[计划提案最终项](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/proposed_plan/codex_transcript.ndjson) | 授权与答案属于原轮，不作为新消息发送；清单快照替换，只有当前轮的最终结构化提案进入正文。 |
+| 停止和历史浏览 | [Codex 停止](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/codex_transcript.ndjson#L26-L34)、[Claude 停止](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/claude_transcript.ndjson)、[位置锚定](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/timelineScrollAnchoring.ts)、[会话查找](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/ThreadFindProvider.tsx) | 停止只影响正在运行的一轮，原历史和已显示部分保留，不重发；上翻与查找不被持续输出拖回到底部。 |
+
+## Linux 离线回归
+
+从仓库根目录运行；继续使用云电脑本地 CI，不改 GitHub Actions：
+
+```sh
+dotnet test tests/LiberCode.Core.Tests/LiberCode.Core.Tests.csproj --filter 'FullyQualifiedName~T3ChatAcceptanceReplayTests|FullyQualifiedName~CodexUserQuestionWireTests|FullyQualifiedName~ProviderApprovalTests'
+```
+
+- `T3ChatAcceptanceReplayTests` 使用 501 轮合成历史，连测交接预览/切回、实际交接、双计时、停止与迟到事件；另一条按序回放计划和长工具输出，再重开 SQLite 检查跟进内容和去重。不是 Avalonia 屏幕或滚动性能测试。
+- `CodexUserQuestionWireTests`／`ProviderApprovalTests` 使用本地假进程重放 RPC：同轮问题、一次答复、取消、拒绝、错误线程和晚帧隔离。模拟输入没有真实账号和会话信息。
+- 记录目标提交、测试数、失败数和运行平台。测试机没有触发的真实提供方行为仍标“未触发”或“未测试”。
+
+## macOS 15 原生 A/B（待验）
+
+使用独立测试资料库、临时工作区，不改日常历史。记录 LiberCode 提交/版本、T3 版本、macOS 小版本、机器架构、主题、语言、缩放。只在实际可用的 Intel 或 Apple Silicon 上签收，不用 Rosetta 代替 Intel 真机。高优先级场景在简体中文、英文和浅色、深色各试一遍，并用鼠标、键盘分别操作。
+
+| ID | 操作 | 通过条件；任一不符即失败 |
+|---|---|---|
+| M01 | 完全退出应用再打开，空闲 5 秒，然后在新会话发送；Codex、Claude Code 各做一次。 | 空闲无计时；本地受理后立即显示「已工作」及实时数字，第二行显示实际智能体图标、名称和对应的准备/启动状态。计时不等首字、不回跳；出现真实输出后状态立即更新；终态冻结。 |
+| M02 | 上一轮完成后紧接着发送、另开会话、恢复旧会话，分别比较。 | 新一轮独立计时；已观察到的热复用/恢复不显示成长时间冷启动；没有观察到的插件、MCP、技能阶段不凭空出现。 |
+| M03 | 有 Codex 历史时选择 Claude，不发送；切回，再切过去并发送；另试同提供方改推理等级。 | 不发送就显示带正确图标和两端名称的交接预览；切回立即消失，且不新增消息或执行。发送后仅有一条正式交接，失败不标成功；同实例不出现跨提供方交接。 |
+| M04 | 悬停工作标题、读/改/执行步骤；用 Tab/Return/Space 展开，点复制等原有动作，试宽表格及未闭合围栏。 | 整行无悬停底色，键盘焦点和展开/折叠不变；模型选择器选中样式不受影响。围栏闭合后不重复渲染，宽代码/表格只在内部横滚。 |
+| M05 | 用安全测试项目触发审批，分别允许一次、拒绝、关闭；Codex Plan 触发澄清题，试选择、允许时手填、取消。 | 权限/问题不串轮，无默认答案自动提交，无伪造的新消息；取消/断开及时清除挂起卡，任务清单和最终提案互不覆盖。无能力的驱动不展示假按钮。 |
+| M06 | 流式回复时连续按停止，再发另一条；重开同一会话。另在接近终态时停止。 | 之前已完成历史和可见的中断部分保留；停止不重复发送，迟到回复/错误不覆盖新轮；已确认的最终回复不被停止降级或重复保存。 |
+| M07 | 至少 500 轮的测试历史；跨页上翻，继续输出时离开底部，改变输入框高度、加载测试图后回底；搜索消息、代码及附件并切会话返回。 | 旧页增加时锚点不跳、不重复；离开底端不被拖回，回底恢复跟随。历史结果可定位，键盘可顺序导航；搜索结束、折叠及切会话后保留合理位置，历史不丢。 |
+| M08 | 比较主聊、侧聊、只读历史与网络断开。 | 已结算内容/计划在各视图一致；只读无提交或变更操作；离线功能受限时提示明确，旧历史仍可正常浏览。 |
+
+## 本机已登录提供方（待验，与 M 项独立）
+
+只在已有授权的测试环境使用已登录的提供方。不新登录，不修改权限，不使用真实业务话题。记录 CLI 版本、架构、启动模式，分别跑冷启动、同 thread 续聊、跨提供方交接；比较可见顺序，不把服务端随机耗时当成 UI 退步。
+
+- **Codex**：本机受支持 App Server，观察首轮和续聊，原位补充应明确成功或进入适用的排队路径。仅在模型实际提出结构化问题后签收 Plan 问答；测试审批时不扩大执行权限。
+- **Claude Code**：观察冷/热启动、恢复、连续两轮与中断；只对实际暴露的问答及审批能力签收，不由 Codex 结果推断 Claude 支持。
+- 判定只用“通过”“失败”“未触发”“未测试”。代理、SSH、其他提供方及另一架构不可自动算通过。录屏从提交前开始，延续到结束与重开历史；只留脱敏画面和必要元数据，不上传账号、问题答案或原始应用日志。

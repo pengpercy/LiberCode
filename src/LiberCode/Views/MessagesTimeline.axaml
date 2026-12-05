@@ -23,7 +23,41 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
+        <Style Selector="TextBlock.handoffFailure, TextBlock.userDeliveryFailure">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
     </UserControl.Styles>
+    <UserControl.Resources>
+        <DataTemplate x:Key="HandoffDividerTemplate" x:DataType="vm:HandoffPresentation">
+            <Grid ColumnDefinitions="*,8*,*" ColumnSpacing="8" Margin="0,1">
+                <Border Classes="rule" VerticalAlignment="Center" />
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Center" ItemsAlignment="Center" ItemSpacing="5" LineSpacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <local:SymbolIcon Classes="icon" IconKey="ArrowRightLeftIcon" Width="12" Height="12"
+                                          VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Label}" Classes="muted" Classes.handoffFailure="{Binding IsFailed}"
+                                   FontSize="11" FontWeight="Medium" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" MaxWidth="188"
+                          ToolTip.Tip="{Binding FromLabel}" VerticalAlignment="Center">
+                        <local:ProviderLogo Driver="{Binding FromDriver}" Width="12" Height="12" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding FromLabel}" Classes="muted" FontSize="11"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <local:SymbolIcon Classes="icon" IconKey="RightIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" MaxWidth="188"
+                              ToolTip.Tip="{Binding ToLabel}" VerticalAlignment="Center">
+                            <local:ProviderLogo Driver="{Binding ToDriver}" Width="12" Height="12" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding ToLabel}" Classes="muted" FontSize="11"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </WrapPanel>
+                <Border Grid.Column="2" Classes="rule" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid RowDefinitions="Auto,*" ColumnDefinitions="37,*">
         <Border Grid.Column="1" IsVisible="{Binding IsThreadFindOpen}" Classes="popup"
                 Width="344" MaxWidth="344" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -85,6 +119,8 @@
                        Margin="12,4,26,0" IsVisible="{Binding !IsImportedPreview}" />
             <ScrollViewer Grid.Row="1" x:Name="MessageScroll" Padding="12,20,26,40" ScrollChanged="OnScrollChanged"
                           VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
+                <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
+                <Grid RowDefinitions="Auto,Auto,Auto" MaxWidth="736">
                 <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.6" /></ItemsPanelTemplate>
@@ -102,12 +138,18 @@
                                     </Grid>
                                 </Button>
                                 <StackPanel x:Name="TurnContent" Classes="turn" Background="Transparent" Spacing="10" Margin="0,0,0,14">
-                                    <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
-                                               Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                                    <Panel IsVisible="{Binding !CommittedHandoff}">
+                                        <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
+                                                   Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                                    </Panel>
+                                    <TextBlock IsVisible="{Binding ShowFreshSession}" Text="{local:UiString '新会话上下文'}"
+                                               Classes="muted" FontSize="11" HorizontalAlignment="Center" />
+                                    <ContentControl Content="{Binding CommittedHandoff}" IsVisible="{Binding !!CommittedHandoff}"
+                                                    ContentTemplate="{StaticResource HandoffDividerTemplate}" />
                                     <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"
                                                Classes="muted" FontSize="11" HorizontalAlignment="Center" />
                                     <Border x:Name="SearchUserMessage" Classes.activeSearchMatch="{Binding IsUserSearchMatch}"
-                                            IsVisible="{Binding HasUserBubble}" HorizontalAlignment="Right" MaxWidth="486" MinWidth="248" Padding="15,10"
+                                            IsVisible="{Binding ShowUserDeliveryBubble}" HorizontalAlignment="Right" MaxWidth="486" MinWidth="248" Padding="15,10"
                                             CornerRadius="12" Background="{DynamicResource SubtleSurfaceBrush}">
                                         <StackPanel Spacing="7">
                                             <Button IsVisible="{Binding !!ReplyTo}" Classes="ghost row" Padding="0,1"
@@ -122,6 +164,13 @@
                                                 <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
                                                            TextWrapping="Wrap" />
                                             </Button>
+                                            <Grid IsVisible="{Binding HasPendingUserAttachments}" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                                                  x:Name="PendingUserAttachments">
+                                                <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" Width="12" Height="12"
+                                                                  VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{local:UiString '正在准备附件，请稍候。'}" Classes="muted"
+                                                           FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                            </Grid>
                                             <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
@@ -131,7 +180,11 @@
                                                             <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}" Width="112" Height="82" Stretch="Uniform" />
                                                             <StackPanel IsVisible="{Binding !Preview}" Orientation="Horizontal" Spacing="5" Margin="3,1">
                                                                 <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
-                                                                <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" IsVisible="{Binding !!StatusLabel}"
+                                                                               FontSize="10" Classes="muted" />
+                                                                </StackPanel>
                                                             </StackPanel>
                                                             <Border IsVisible="{Binding IsActiveFindMatch}" IsHitTestVisible="False"
                                                                     BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
@@ -141,7 +194,7 @@
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                             <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding !!UserMessage}"
-                                                                   IsExpanded="{Binding IsUserMessageExpanded}">
+                                                                   IsExpanded="{Binding IsUserMessageDisclosureOpen}">
                                                 <local:FindTextBlock Text="{Binding UserMessage}"
                                                                      CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
                                                                      FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
@@ -149,16 +202,27 @@
                                             </local:UserMessageFold>
                                             <ToggleButton Classes="ghost quietToggle" Padding="6,2" HorizontalAlignment="Right"
                                                           IsVisible="{Binding #UserMessageFold.CanCollapse}"
-                                                          IsChecked="{Binding IsUserMessageExpanded, Mode=TwoWay}">
+                                                          IsChecked="{Binding IsUserMessageDisclosureOpen, Mode=TwoWay}">
                                                 <Panel>
-                                                    <TextBlock Text="{local:UiString '显示完整消息'}" IsVisible="{Binding !IsUserMessageExpanded}" FontSize="11" />
-                                                    <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageExpanded}" FontSize="11" />
+                                                    <TextBlock Text="{local:UiString '显示完整消息'}" IsVisible="{Binding !IsUserMessageDisclosureOpen}" FontSize="11" />
+                                                    <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageDisclosureOpen}" FontSize="11" />
                                                 </Panel>
                                             </ToggleButton>
+                                            <TextBlock x:Name="UserDeliveryStatus" Text="{Binding UserDeliveryStatus}"
+                                                       IsVisible="{Binding !!UserDeliveryStatus}" Classes="muted"
+                                                       Classes.userDeliveryFailure="{Binding UserDeliveryIsFailure}"
+                                                       FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock Text="{Binding Record.Timestamp}" Classes="muted mono" FontSize="10"
-                                               HorizontalAlignment="Right" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                        <Button Classes="ghost tool" Click="ForkToEditPrompt" IsVisible="{Binding CanRefillPrompt}"
+                                                ToolTip.Tip="{local:UiString '在新分叉中编辑'}"
+                                                AutomationProperties.Name="{local:UiString '在新分叉中编辑'}">
+                                            <local:SymbolIcon Classes="icon" IconKey="WorkSquarePenIcon" Width="12" Height="12" />
+                                        </Button>
+                                        <TextBlock Text="{Binding Record.Timestamp}" Classes="muted mono" FontSize="10"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
                                     <ItemsControl ItemsSource="{Binding TimelineNotices}" IsVisible="{Binding HasTimelineNotices}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:TimelineNotice">
@@ -185,10 +249,23 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding NativeSteerInputs}" IsVisible="{Binding HasNativeSteerInputs}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Border Classes="card" HorizontalAlignment="Right" MaxWidth="486" Padding="8,4" Margin="0,0,0,3">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{local:UiString '已引导当前回复。'}" Classes="muted" FontSize="10"/>
+                                                        <local:FindTextBlock x:Name="SearchNativeSteer" Text="{Binding}" TextWrapping="Wrap" FontSize="12"
+                                                             FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <views:TurnWorkLogView />
-                                    <local:FindTextBlock x:Name="StreamingAssistantMessage" Text="{Binding StreamingText}" IsVisible="{Binding IsLive}" FontSize="14" LineHeight="21"
-                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
-                                                         TextWrapping="Wrap" />
+                                    <local:MarkdownBody x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                                        IsVisible="{Binding IsLive}" FontSize="14"
+                                                        FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
                                     <Border Classes="assistantResponse" Background="Transparent" IsVisible="{Binding HasFinalReply}">
                                         <StackPanel Spacing="6">
@@ -206,7 +283,7 @@
                                                         ToolTip.Tip="{local:UiString '从这条消息分叉'}" AutomationProperties.Name="{local:UiString '从这条消息分叉'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ForkMessageIcon" Width="14" Height="14" />
                                                 </Button>
-                                                <Button Classes="ghost tool metaAction" Click="ReplyToResponse" ToolTip.Tip="{local:UiString '回复这条消息'}"
+                                                <Button Classes="ghost tool metaAction" Click="ReplyToResponse" IsVisible="{Binding !IsReadOnlyConversation}" ToolTip.Tip="{local:UiString '回复这条消息'}"
                                                         AutomationProperties.Name="{local:UiString '回复这条消息'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="14" Height="14" />
                                                 </Button>
@@ -221,6 +298,28 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                    <ContentControl Grid.Row="1" Content="{Binding PendingHandoff}" IsVisible="{Binding !!PendingHandoff}"
+                                    ContentTemplate="{StaticResource HandoffDividerTemplate}" Margin="0,0,0,8" />
+                    <ContentControl Grid.Row="2" Content="{Binding TimelineWorkspaceFooter}" IsVisible="{Binding !!TimelineWorkspaceFooter}"
+                                    Margin="4,0,4,5">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="vm:TimelineWorkspacePresentation">
+                                <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="6" MinHeight="22">
+                                    <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
+                                                      VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" Classes="muted"
+                                               Classes.handoffFailure="{Binding IsWarning}" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               ToolTip.Tip="{Binding Label}" AutomationProperties.LiveSetting="Polite" />
+                                    <Button Grid.Column="2" Classes="ghost" Padding="5,2" FontSize="11"
+                                            Content="{local:UiString '检查工作区'}" IsVisible="{Binding CanRecheck}"
+                                            IsEnabled="{Binding !$parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).IsActiveThreadRunning}"
+                                            Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).RecheckTimelineWorkspaceCommand}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </Grid>
             </ScrollViewer>
         </Grid>
         <Border Grid.Row="1" Grid.Column="1" x:Name="ScrollLatest" Classes="card" IsVisible="False" CornerRadius="14"

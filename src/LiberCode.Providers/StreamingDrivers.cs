@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using ActivityKind = LiberCode.Contracts.ActivityKind;
 
 namespace LiberCode.Providers;
@@ -19,7 +20,13 @@ public enum ProviderStreamEventKind
     ApprovalResolved,
     PermissionNotice,
     Completed,
-    Error
+    Error,
+    // Presentation only. Text is a stable phase token, never provider output.
+    StartupPhase,
+    UserQuestionRequired,
+    UserQuestionResolved,
+    UserQuestionUnavailable,
+    PlanUpdated
 }
 
 public sealed record ProviderStreamEvent(
@@ -34,7 +41,8 @@ public sealed record ProviderStreamEvent(
     IReadOnlyList<string>? ChangedFiles = null,
     ProviderApproval? Approval = null,
     string? MessageId = null,
-    bool ReplacesMessage = false);
+    bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
+    ProviderTurnPlan? Plan = null);
 
 public sealed record ProviderTurnRequest(
     string WorkingDirectory,
@@ -54,7 +62,11 @@ public sealed record ProviderTurnRequest(
     bool IsDelegated = false,
     IReadOnlyList<string>? AdditionalWorkingDirectories = null,
     string? ConversationOwnerId = null,
-    string? CodexThreadReuseScope = null);
+    string? CodexThreadReuseScope = null,
+    Guid? NativeSteerRunId = null,
+    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null);
+
+public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease);
 
 public interface IStreamingProviderDriver : IProviderDriver
 {
@@ -270,6 +282,13 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         string? keepSessionId = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (warm)
+                yield return new(ProviderStreamEventKind.StartupPhase, "ready");
+            else if (request.Launch?.Remote is not null)
+                yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
+            else if (resumeId is not null)
+                yield return new(ProviderStreamEventKind.StartupPhase, "resume");
             var requestedFast = request.Selection.ServiceTier == "fast";
             (bool FastBlocked, string? Error, string? SessionId) startup = warm
                 ? (false, null, resumeId)
@@ -687,14 +706,18 @@ public sealed partial class CodexCliDriver : IStreamingProviderDriver
                 }
                 if (type == "item.completed" && item.TryGetProperty("type", out var reason) &&
                     reason.GetString() == "reasoning" && item.TryGetProperty("text", out var thought))
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, thought.GetString() ?? "", ActivityId: Text(item, "id"));
+                    return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, thought.GetString() ?? "", ActivityId: Text(item, "id"),
+                        ReplacesMessage: true);
                 if (item.TryGetProperty("type", out var it2) && it2.GetString() == "command_execution" &&
                     item.TryGetProperty("command", out var cmd))
                 {
                     return new ProviderStreamEvent(
                         type == "item.started" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
                         cmd.GetString() ?? "", "shell",
-                        Text(item, "aggregated_output"), ActivityId: Text(item, "id"), Activity: ActivityKind.Command);
+                        Text(item, "aggregated_output"), ActivityId: Text(item, "id"), Activity: ActivityKind.Command,
+                        ToolFailed: type == "item.completed" && (Text(item, "status") == "failed" ||
+                            item.TryGetProperty("exit_code", out var exit) && exit.ValueKind == JsonValueKind.Number &&
+                            exit.TryGetInt32(out var code) && code != 0));
                 }
                 if (Text(item, "type") == "file_change" && item.TryGetProperty("changes", out var changes) && changes.ValueKind == JsonValueKind.Array)
                 {

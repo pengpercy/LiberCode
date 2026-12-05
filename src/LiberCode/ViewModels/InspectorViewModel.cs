@@ -153,7 +153,7 @@ public sealed partial class MainWindowViewModel
     private string _terminalCommandInput = "";
 
     public IReadOnlyList<InlineFileReference> InspectorFiles => !IsStaticPreview ? _liveFiles :
-        (ActiveThread?.Turns.Take(_historyStart) ?? []).Concat(ActiveTurns.Select(turn => turn.Record))
+        EnumerateTimelineHistory().Select(turn => turn.Model?.Record ?? turn.Record)
         .SelectMany(turn => turn.ReferencedFiles).DistinctBy(file => file.FullPath).ToArray();
     public IReadOnlyList<InspectorFolder> InspectorFolders => InspectorFiles
         .GroupBy(file => Path.GetDirectoryName(file.FullPath) ?? "")
@@ -163,7 +163,6 @@ public sealed partial class MainWindowViewModel
             ? Path.GetRelativePath(DemoConversation.Root, path) : path;
 
     public ObservableCollection<TerminalTab> Terminals { get; } = [];
-    public ObservableCollection<string> SideReplies { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowThreadHeaderDetails))]
@@ -572,22 +571,10 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SendSideReply()
     {
-        if (IsViewingNativeAgent) return;
-        if (SideThread is { } thread && !string.IsNullOrWhiteSpace(SideReply))
-        {
-            if (!IsStaticPreview && ActiveThread is { } source && source.ThreadId != thread.ThreadId)
-            {
-                var feedback = SendToConversation(source, thread, SideReply.Trim());
-                SideMessageFeedback = feedback ?? "";
-                if (feedback is null) SideReply = "";
-                return;
-            }
-            if (!_sideRepliesByThread.TryGetValue(thread.ThreadId, out var replies))
-                _sideRepliesByThread.Add(thread.ThreadId, replies = []);
-            replies.Add(SideReply.Trim());
-            SideReplies.Add(SideReply.Trim());
-            SideReply = "";
-        }
+        if (!TryGetSideReplyScope(out var source, out var target) || string.IsNullOrWhiteSpace(SideReply)) return;
+        var feedback = SendToConversation(source, target, SideReply.Trim());
+        SideMessageFeedback = feedback ?? "";
+        if (feedback is null) SideReply = "";
     }
 
     partial void OnPreviewAddressChanged(string value)
@@ -667,7 +654,6 @@ public sealed partial class MainWindowViewModel
             OpenFiles.Clear();
             ClearViewedAgent();
             SideThread = null;
-            SideReplies.Clear();
             SideReply = "";
             SideMessageFeedback = "";
             if (IsSideThreadTab && ActiveThread is { } thread)

@@ -53,9 +53,33 @@ public sealed partial class MainWindowViewModel
     public bool HasParentAgent => ActiveThread is { } thread && _delegations.FindByChild(thread.ThreadId) is not null;
     public bool HasAgentLineage => HasPreviousAgents || HasParentAgent || ActiveAgentRuns.Count > 0;
     public bool IsViewingNativeAgent => _viewedAgentId is { } id && _delegations.GetTask(id)?.IsNative == true;
-    public bool IsSideReplyAvailable => !IsViewingNativeAgent && !IsImportedPreview;
-    public bool HasSideApproval => SideThread is { } thread && _pendingActions.ContainsKey(thread.ThreadId);
-    public PendingPreviewAction? SideApproval => SideThread is { } thread ? _pendingActions.GetValueOrDefault(thread.ThreadId) : null;
+    public bool IsSideReplyAvailable => TryGetSideReplyScope(out _, out _);
+    public bool HasSideApproval => SideApproval is not null;
+    public PendingPreviewAction? SideApproval
+    {
+        get
+        {
+            if (IsStaticPreview || IsViewingNativeAgent || CurrentSideThread is not { } thread) return null;
+            var owner = ComposerStopOwner(thread.ThreadId);
+            if (owner is null || owner.IsCancellationRequested ||
+                !_pendingActions.TryGetValue(thread.ThreadId, out var pending)) return null;
+            return _delegations.FindByChild(thread.ThreadId) is { } task
+                ? ProjectChildApproval(task) : pending;
+        }
+    }
+
+    private PendingPreviewAction? ProjectChildApproval(DelegatedTaskRecord task)
+    {
+        if (task.ChildThreadId is not { } childId ||
+            !_pendingActions.TryGetValue(childId, out var pending)) return null;
+        return ChildConversationState.CanProjectApproval(task, childId, pending.Approval?.Id,
+            _liveRuns.GetValueOrDefault(childId) is { IsCancellationRequested: false }) ? pending : null;
+    }
+
+    private ThreadRecord? SideAgentParent => _viewedAgentId is { } id && _delegations.GetTask(id) is { } task &&
+        SideThread?.ThreadId == (task.IsNative ? task.TaskId : task.ChildThreadId) && task.ParentThreadId != ActiveThread?.ThreadId
+            ? Threads.FirstOrDefault(thread => thread.ThreadId == task.ParentThreadId) : null;
+    public bool HasSideAgentParent => SideAgentParent is not null;
 
     internal void CloseOrchestration()
     {
@@ -64,6 +88,7 @@ public sealed partial class MainWindowViewModel
         if (Interlocked.Exchange(ref _closingOrchestration, 1) != 0) return;
         Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
+        FlushDeferredPickerSelections();
         FlushComposerTextDraft();
         FlushNewThreadDraft();
         _delegations.TaskChanged -= AgentTaskChanged;
@@ -114,6 +139,7 @@ public sealed partial class MainWindowViewModel
         using var run = CancellationTokenSource.CreateLinkedTokenSource(ct, _hostLifetime.Token);
         var id = thread.ThreadId;
         _liveRuns.Add(id, run);
+        NotifyComposerStopPresentation(id);
         ThreadStatus result = ThreadStatus.Failed;
         try
         {
@@ -144,6 +170,7 @@ public sealed partial class MainWindowViewModel
             if (OwnsProviderRun(id, run))
             {
                 _liveRuns.Remove(id);
+                CompleteComposerStop(id, run);
                 if (result != ThreadStatus.Completed || run.IsCancellationRequested) _delegations.CancelChildren(id);
                 SetLiveThreadStatus(id, result);
             }
@@ -172,15 +199,20 @@ public sealed partial class MainWindowViewModel
             var task = _delegations.GetTask(changed.TaskId) ?? changed;
             if (task.ChildThreadId is { } childId && _engine.GetThread(childId) is { } child)
             {
-                if (!Threads.Any(item => item.ThreadId == childId)) Threads.Insert(0, child);
-                else if (!_liveRuns.ContainsKey(childId) && !task.IsActive)
-                    SetLiveThreadStatus(childId, task.State switch
-                    {
-                        DelegatedTaskState.Completed => ThreadStatus.Completed, DelegatedTaskState.Cancelled => ThreadStatus.Cancelled,
-                        DelegatedTaskState.Failed => ThreadStatus.Failed, _ => ThreadStatus.Interrupted
-                    });
-                if (!task.IsActive && (task.State == DelegatedTaskState.Completed || _restartAfterSteer.Remove(childId)))
-                    TryRunNextQueuedPrompt(childId);
+                var projected = Threads.FirstOrDefault(item => item.ThreadId == childId);
+                if (projected is null) Threads.Insert(0, child);
+                if (ChildConversationState.CanProjectTerminal(task, childId, projected?.LastActivityAt ?? child.LastActivityAt,
+                        _liveRuns.ContainsKey(childId)))
+                {
+                    if (projected is not null)
+                        SetLiveThreadStatus(childId, task.State switch
+                        {
+                            DelegatedTaskState.Completed => ThreadStatus.Completed, DelegatedTaskState.Cancelled => ThreadStatus.Cancelled,
+                            DelegatedTaskState.Failed => ThreadStatus.Failed, _ => ThreadStatus.Interrupted
+                        });
+                    if (task.State == DelegatedTaskState.Completed || _restartAfterSteer.Remove(childId))
+                        TryRunNextQueuedPrompt(childId);
+                }
             }
             RefreshAgentRuns();
             if (_viewedAgentId == task.TaskId && task.IsNative) SideThread = NativeAgentThread(task);
@@ -259,11 +291,12 @@ public sealed partial class MainWindowViewModel
     {
         var projected = ActiveThread is { } thread
             ? _delegations.ListByParent(thread.ThreadId).Select(task => new AgentRunRow(task,
-                task.ChildThreadId is { } child ? _pendingActions.GetValueOrDefault(child) : null)).ToArray() : [];
+                ProjectChildApproval(task))).ToArray() : [];
         SyncVisibleRows(ActiveAgentRuns, projected.Where(row => row.IsActive));
         SyncVisibleRows(FinishedAgentRuns, projected.Where(row => !row.IsActive));
         RefreshVisibleAgentRuns(refreshLabels);
         OnPropertyChanged(nameof(HasParentAgent));
+        OnPropertyChanged(nameof(HasSideAgentParent));
         OnPropertyChanged(nameof(HasSideApproval));
         OnPropertyChanged(nameof(SideApproval));
     }
@@ -303,7 +336,23 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void StopAgentRun(AgentRunRow row) => _delegations.Cancel(row.Task.TaskId);
+    private void StopAgentRun(AgentRunRow row)
+    {
+        if (FindCurrentAgentRow(row) is { IsActive: true, IsNative: false } task)
+            _delegations.Cancel(task.TaskId);
+    }
+
+    private DelegatedTaskRecord? FindCurrentAgentRow(AgentRunRow row) =>
+        _delegations.GetTask(row.Task.TaskId) is { } task &&
+        task.ParentThreadId == row.Task.ParentThreadId && task.ParentThreadId == ActiveThread?.ThreadId &&
+        task.ParentRunId == row.Task.ParentRunId && task.ChildThreadId == row.Task.ChildThreadId &&
+        task.IsNative == row.Task.IsNative ? task : null;
+
+    [RelayCommand]
+    private void OpenSideAgentParent()
+    {
+        if (SideAgentParent is { } parent) SelectThread(parent);
+    }
 
     [RelayCommand]
     private void OpenParentAgent()
@@ -325,7 +374,7 @@ public sealed partial class MainWindowViewModel
 
     internal void OpenAgentRun(AgentRunRow row, bool inMainPane)
     {
-        var task = _delegations.GetTask(row.Task.TaskId) ?? row.Task;
+        if (FindCurrentAgentRow(row) is not { } task) return;
         var thread = task.IsNative ? NativeAgentThread(task) : Threads.FirstOrDefault(item => item.ThreadId == task.ChildThreadId);
         if (thread is null) return;
         if (inMainPane && !task.IsNative)
@@ -336,24 +385,31 @@ public sealed partial class MainWindowViewModel
         OpenRelatedThread(thread);
         _viewedAgentId = task.TaskId;
         OnPropertyChanged(nameof(IsViewingNativeAgent));
-        OnPropertyChanged(nameof(IsSideReplyAvailable));
-        OnPropertyChanged(nameof(HasSideApproval));
-        OnPropertyChanged(nameof(SideApproval));
+        RefreshSideConversationPresentation();
+        OnPropertyChanged(nameof(HasSideAgentParent));
     }
 
     private void ClearViewedAgent()
     {
         _viewedAgentId = null;
         OnPropertyChanged(nameof(IsViewingNativeAgent));
-        OnPropertyChanged(nameof(IsSideReplyAvailable));
+        RefreshSideConversationPresentation();
+        OnPropertyChanged(nameof(HasSideAgentParent));
     }
 
     private ThreadRecord? NativeAgentThread(DelegatedTaskRecord task)
     {
         var parent = Threads.FirstOrDefault(thread => thread.ThreadId == task.ParentThreadId);
         if (parent is null) return null;
-        var turn = new ChatTurnRecord(task.TaskId, "", task.Summary ?? new AgentRunRow(task, null).Status, task.Selection.Driver.ToString(),
+        var turn = new ChatTurnRecord(task.TaskId, "", task.Summary ?? "", task.Selection.Driver.ToString(),
             task.Selection.ModelId, "", task.CreatedAt.ToLocalTime().ToString("HH:mm"), [], []);
-        return parent with { ThreadId = task.TaskId, Title = task.Title, Selection = task.Selection, Turns = [turn] };
+        var status = task.State switch
+        {
+            DelegatedTaskState.Starting => ThreadStatus.Starting, DelegatedTaskState.Running => ThreadStatus.Running,
+            DelegatedTaskState.Waiting => ThreadStatus.Waiting, DelegatedTaskState.Completed => ThreadStatus.Completed,
+            DelegatedTaskState.Failed => ThreadStatus.Failed, DelegatedTaskState.Cancelled => ThreadStatus.Cancelled,
+            _ => ThreadStatus.Interrupted
+        };
+        return parent with { ThreadId = task.TaskId, Title = task.Title, Selection = task.Selection, Status = status, Turns = [turn] };
     }
 }

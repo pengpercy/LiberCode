@@ -1,0 +1,125 @@
+using System.Diagnostics.CodeAnalysis;
+using LiberCode.Contracts;
+
+namespace LiberCode.Core.Orchestration;
+
+public enum SentAttachmentStatus
+{
+    Available,
+    Missing,
+    Unavailable,
+    NotLocalSnapshot
+}
+
+public sealed record SentAttachmentInfo(SentAttachmentStatus Status, string? LocalPath, long? SizeBytes,
+    string? TypeLabel, bool CanPreviewImage);
+
+/// <summary>Read-only inspection of the app's sent-attachment store. Never resolves network resources.</summary>
+public static class SentAttachmentPresentation
+{
+    public const int MaximumPreviewBytes = 10 * 1024 * 1024;
+
+    public static SentAttachmentInfo Inspect(MessageAttachment attachment, string snapshotRoot)
+    {
+        var extension = Path.GetExtension(attachment.Name ?? "").AsSpan();
+        var label = extension.Length is >= 2 and <= 9 && IsFileType(extension[1..])
+            ? extension[1..].ToString().ToUpperInvariant() : null;
+        SentAttachmentInfo Unavailable(SentAttachmentStatus reason) => new(reason, null, null, label, false);
+
+        if (!IsLocalAbsolutePath(snapshotRoot) || !IsLocalAbsolutePath(attachment.FilePath))
+            return Unavailable(SentAttachmentStatus.NotLocalSnapshot);
+
+        try
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(snapshotRoot));
+            var path = Path.GetFullPath(attachment.FilePath);
+            // PersistAsync stores <root>/<SHA-256>/<safe name>. A history record
+            // can contain a path from another device, but cannot widen this root.
+            var folder = Path.GetDirectoryName(path);
+            if (folder is null || Path.GetDirectoryName(folder) is not { } owner ||
+                !string.Equals(owner, root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
+                Path.GetFileName(folder) is not { Length: 64 } digest || !digest.All(char.IsAsciiHexDigit) ||
+                !string.Equals(path, attachment.FilePath, StringComparison.Ordinal) ||
+                !IsPlainFilename(Path.GetFileName(path)))
+                return Unavailable(SentAttachmentStatus.NotLocalSnapshot);
+            foreach (var directory in new[] { root, folder })
+            {
+                var flags = File.GetAttributes(directory);
+                if ((flags & FileAttributes.ReparsePoint) != 0)
+                    return Unavailable(SentAttachmentStatus.NotLocalSnapshot);
+                if ((flags & FileAttributes.Directory) == 0)
+                    return Unavailable(SentAttachmentStatus.Unavailable);
+            }
+
+            var attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                return Unavailable(SentAttachmentStatus.NotLocalSnapshot);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.Device)) != 0)
+                return Unavailable(SentAttachmentStatus.Unavailable);
+            var size = new FileInfo(path).Length;
+            return new(SentAttachmentStatus.Available, path, size, label, IsRasterMime(attachment.MimeType) &&
+                size is >= 12 and <= MaximumPreviewBytes);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Unavailable(SentAttachmentStatus.Missing);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return Unavailable(SentAttachmentStatus.Unavailable);
+        }
+    }
+
+    /// <summary>Opens the allowlisted image snapshot locally. Caller owns the returned stream.</summary>
+    public static bool TryOpenRaster(MessageAttachment attachment, string snapshotRoot,
+        [NotNullWhen(true)] out FileStream? image)
+    {
+        image = null;
+        if (Inspect(attachment, snapshotRoot) is not { CanPreviewImage: true, LocalPath: { } path })
+            return false;
+        FileStream? opened = null;
+        try
+        {
+            opened = File.OpenRead(path);
+            if (opened.Length is < 12 or > MaximumPreviewBytes) return false;
+            Span<byte> header = stackalloc byte[12];
+            opened.ReadExactly(header);
+            if (!MatchesRasterMime(header, attachment.MimeType)) return false;
+            opened.Position = 0;
+            image = opened;
+            opened = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+        finally { opened?.Dispose(); }
+    }
+
+    private static bool IsLocalAbsolutePath(string? path) => !string.IsNullOrWhiteSpace(path) &&
+        !path.StartsWith("//", StringComparison.Ordinal) && !path.StartsWith("\\\\", StringComparison.Ordinal) &&
+        Path.IsPathFullyQualified(path);
+
+    private static bool IsPlainFilename(string name) => name.Length > 0 && name is not ("." or "..") &&
+        !name.Contains(':') && !name.Contains('\\') && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    private static bool IsFileType(ReadOnlySpan<char> type)
+    {
+        foreach (var character in type)
+            if (!char.IsAsciiLetterOrDigit(character)) return false;
+        return true;
+    }
+
+    private static bool IsRasterMime(string? mime) => mime is "image/png" or "image/jpeg" or "image/gif" or "image/webp";
+
+    private static bool MatchesRasterMime(ReadOnlySpan<byte> header, string? mime) => mime switch
+    {
+        "image/png" => header.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+        "image/jpeg" => header[0] == 0xff && header[1] == 0xd8 && header[2] == 0xff,
+        "image/gif" => header.StartsWith("GIF87a"u8) || header.StartsWith("GIF89a"u8),
+        "image/webp" => header.StartsWith("RIFF"u8) && header[8..].StartsWith("WEBP"u8),
+        _ => false
+    };
+
+}

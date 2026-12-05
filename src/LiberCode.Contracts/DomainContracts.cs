@@ -52,7 +52,8 @@ public enum ActivityKind
     Reasoning,
     FileEdit,
     Tool,
-    Search
+    Search,
+    Plan
 }
 
 public sealed record ModelDescriptor(
@@ -138,6 +139,8 @@ public sealed record InlineFileReference(
     string FileSizeLabel,
     string FileTypeBadge);
 
+public enum TurnActivityLifecycle { Unknown, Running, Completed, Failed }
+
 public sealed record TurnActivityItem(
     string Id,
     ActivityKind Kind,
@@ -147,7 +150,8 @@ public sealed record TurnActivityItem(
     int? AddedLines = null,
     int? RemovedLines = null,
     string? CommandOutput = null,
-    IReadOnlyList<string>? ChangedFiles = null);
+    IReadOnlyList<string>? ChangedFiles = null, TurnActivityLifecycle Lifecycle = TurnActivityLifecycle.Unknown,
+    ProviderTurnPlan? Plan = null);
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {
@@ -159,7 +163,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
     string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false,
     DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null,
-    string? ContinuationScope = null);
+    string? ContinuationScope = null, bool ContextTransferAttached = false, bool SharedContinuation = false,
+    IReadOnlyList<string>? NativeFollowUps = null, string? ApplicationRunId = null);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);
@@ -173,7 +178,7 @@ public sealed record ImportedProviderConversation(string InstanceId, string Sess
 
 public sealed record TurnWorkLog(string StartedAt, long? DurationMilliseconds,
     IReadOnlyList<TurnProgressMessage> ProgressMessages, string FinalMarkdown, bool IsContinuation = false,
-    string? AssistantUpdatedAt = null);
+    string? AssistantUpdatedAt = null, long? ActivityDurationMilliseconds = null);
 
 public sealed record ChatTurnRecord(
     string TurnId,

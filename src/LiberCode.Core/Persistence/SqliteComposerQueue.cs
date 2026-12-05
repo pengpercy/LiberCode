@@ -22,6 +22,58 @@ internal partial class ComposerQueueJson : JsonSerializerContext;
 
 public sealed partial class SqliteOrchestrationEngine
 {
+    private sealed record ComposerQueueReceipt(string? ThreadId, string? TurnId);
+
+    private static void InitializeComposerQueueReceipts(SqliteCommand cmd)
+    {
+        // Receipts contain no prompt, provider input, or attachments. Queue deletes
+        // (cancel, move to draft, project/owner removal) retire their IDs atomically.
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS composer_queue_receipts (
+                prompt_id TEXT PRIMARY KEY,
+                thread_id TEXT,
+                turn_id TEXT
+            );
+            CREATE TRIGGER IF NOT EXISTS retire_composer_queue_prompt AFTER DELETE ON composer_queue
+            BEGIN
+                INSERT OR IGNORE INTO composer_queue_receipts(prompt_id, thread_id, turn_id)
+                VALUES (OLD.prompt_id, OLD.thread_id, NULL);
+            END;
+            CREATE TRIGGER IF NOT EXISTS reject_retired_composer_queue_prompt BEFORE INSERT ON composer_queue
+            WHEN EXISTS (SELECT 1 FROM composer_queue_receipts WHERE prompt_id = NEW.prompt_id)
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END;
+            """;
+        cmd.ExecuteNonQuery();
+        cmd.CommandText = "SELECT 1 FROM app_settings WHERE key = 'migration:composer-queue-receipts-v1';";
+        if (cmd.ExecuteScalar() is not null) return;
+
+        // Older databases have their completed queue IDs only on transcript
+        // turns. Forks can copy those turns, so do not infer original ownership
+        // from the historical seed. Never rewrite an older queue snapshot.
+        cmd.CommandText = """
+            WITH historical(prompt_id, status) AS (
+                SELECT lower(replace(json_extract(CASE WHEN turn.type = 'object' THEN turn.value ELSE '{}' END,
+                        '$.execution.composerQueueId'), '-', '')),
+                    json_extract(CASE WHEN turn.type = 'object' THEN turn.value ELSE '{}' END, '$.execution.status')
+                FROM threads AS t,
+                    json_each(CASE WHEN json_valid(t.payload_json) THEN t.payload_json ELSE '{}' END, '$.turns') AS turn
+            )
+            INSERT OR IGNORE INTO composer_queue_receipts(prompt_id)
+            SELECT prompt_id FROM historical
+            WHERE length(prompt_id) = 32 AND prompt_id NOT GLOB '*[^0-9a-f]*'
+                AND status IN ($completed, $interrupted, $failed, $cancelled);
+            INSERT INTO app_settings(key, value) VALUES ('migration:composer-queue-receipts-v1', '1');
+            """;
+        cmd.Parameters.AddWithValue("$completed", (int)ThreadStatus.Completed);
+        cmd.Parameters.AddWithValue("$interrupted", (int)ThreadStatus.Interrupted);
+        cmd.Parameters.AddWithValue("$failed", (int)ThreadStatus.Failed);
+        cmd.Parameters.AddWithValue("$cancelled", (int)ThreadStatus.Cancelled);
+        cmd.ExecuteNonQuery();
+        cmd.Parameters.Clear();
+    }
+
     public IReadOnlyList<StoredComposerPrompt> ReadComposerQueue()
     {
         using var conn = OpenConnection();
@@ -29,6 +81,7 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.CommandText = """
             SELECT q.payload_json, q.queue_order, q.claimed, q.thread_id, q.prompt_id
             FROM composer_queue q INNER JOIN threads t ON t.thread_id = q.thread_id
+            WHERE NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id)
             ORDER BY q.queue_order, q.prompt_id;
             """;
         using var reader = cmd.ExecuteReader();
@@ -137,7 +190,8 @@ public sealed partial class SqliteOrchestrationEngine
             read.CommandText = """
                 SELECT q.payload_json, d.base_json, d.pick_json
                 FROM composer_queue q LEFT JOIN composer_model_drafts d ON d.thread_id = q.thread_id
-                WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0;
+                WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0
+                    AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
                 """;
             read.Parameters.AddWithValue("$thread", threadId);
             read.Parameters.AddWithValue("$id", id.ToString("N"));
@@ -157,6 +211,49 @@ public sealed partial class SqliteOrchestrationEngine
             modelChanged = updated;
             return true;
         }
+    }
+
+    /// <summary>Edits the expected live queue entry without moving it or mutating submission metadata.</summary>
+    public bool TryEditComposerPromptText(StoredComposerPrompt expected, string text)
+    {
+        if (expected.Claimed || expected.Id == Guid.Empty ||
+            (string.IsNullOrWhiteSpace(text) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }))
+            return false;
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT q.payload_json
+            FROM composer_queue q JOIN threads t ON t.thread_id = q.thread_id
+            WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0
+                AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
+            """;
+        cmd.Parameters.AddWithValue("$thread", expected.ThreadId);
+        cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
+        if (cmd.ExecuteScalar() is not string payload ||
+            DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is not { } stored ||
+            stored.Text != expected.Text || stored.Selection != expected.Selection ||
+            stored.RuntimeCeiling != expected.RuntimeCeiling || stored.InteractionCeiling != expected.InteractionCeiling ||
+            stored.ReplyTurnId != expected.ReplyTurnId ||
+            !(stored.Attachments ?? []).SequenceEqual(expected.Attachments ?? []))
+            return false;
+
+        if (stored.Text == text) return true;
+        var updated = stored with
+        {
+            Text = text,
+            ReviewCommandOnRestart = stored.ReviewCommandOnRestart || StoredComposerPrompt.RequiresCommandReview(text)
+        };
+        cmd.CommandText = """
+            UPDATE composer_queue SET payload_json = $payload
+            WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;
+            """;
+        cmd.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(updated, ComposerQueueJson.Default.StoredComposerPrompt));
+        if (cmd.ExecuteNonQuery() != 1) return false;
+        tx.Commit();
+        return true;
     }
 
     public bool RemoveComposerPrompt(string threadId, Guid id) =>
@@ -231,7 +328,11 @@ public sealed partial class SqliteOrchestrationEngine
         using var tx = conn.BeginTransaction(deferred: false);
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT queue_order, payload_json FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id AND claimed = $claimed;";
+        cmd.CommandText = """
+            SELECT q.queue_order, q.payload_json FROM composer_queue q
+            WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = $claimed
+                AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
+            """;
         cmd.Parameters.AddWithValue("$thread", focused.ThreadId);
         cmd.Parameters.AddWithValue("$id", focused.Id.ToString("N"));
         cmd.Parameters.AddWithValue("$claimed", focused.Claimed);
@@ -276,6 +377,7 @@ public sealed partial class SqliteOrchestrationEngine
 
     private static bool InsertComposerPrompt(SqliteConnection conn, SqliteTransaction tx, StoredComposerPrompt prompt, bool promote)
     {
+        if (prompt.Id == Guid.Empty) return false;
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -302,14 +404,37 @@ public sealed partial class SqliteOrchestrationEngine
         return cmd.ExecuteNonQuery() == 1;
     }
 
-    private static void SettleComposerQueueWithTurn(SqliteConnection conn, SqliteTransaction tx, string threadId, Guid? id)
+    private static ComposerQueueReceipt? ReadComposerQueueReceipt(SqliteConnection conn, SqliteTransaction tx, Guid id)
     {
-        if (id is null) return;
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "DELETE FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id AND claimed = 1;";
+        cmd.CommandText = "SELECT thread_id, turn_id FROM composer_queue_receipts WHERE prompt_id = $id;";
+        cmd.Parameters.AddWithValue("$id", id.ToString("N"));
+        using var row = cmd.ExecuteReader();
+        return row.Read() ? new(row.IsDBNull(0) ? null : row.GetString(0), row.IsDBNull(1) ? null : row.GetString(1)) : null;
+    }
+
+    private static bool OwnsClaimedComposerPrompt(SqliteConnection conn, SqliteTransaction tx, string threadId, Guid id)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT 1 FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id AND claimed = 1;";
         cmd.Parameters.AddWithValue("$thread", threadId);
-        cmd.Parameters.AddWithValue("$id", id.Value.ToString("N"));
+        cmd.Parameters.AddWithValue("$id", id.ToString("N"));
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    private static void SettleComposerQueueWithTurn(SqliteConnection conn, SqliteTransaction tx, string threadId, Guid id, string turnId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO composer_queue_receipts(prompt_id, thread_id, turn_id) VALUES ($id, $thread, $turn);
+            DELETE FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id AND claimed = 1;
+            """;
+        cmd.Parameters.AddWithValue("$thread", threadId);
+        cmd.Parameters.AddWithValue("$id", id.ToString("N"));
+        cmd.Parameters.AddWithValue("$turn", turnId);
         cmd.ExecuteNonQuery();
     }
 }

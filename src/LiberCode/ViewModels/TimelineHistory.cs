@@ -1,60 +1,147 @@
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private const int InitialHistoryUserTurns = 10;
-    private const int EarlierHistoryUserTurns = 20;
-    private const int MaxHistoryEntries = 75;
-    private const int MaxTurnHistoryEntries = 500;
-    private const int InlineActivityLimit = 150;
-    private readonly Dictionary<string, int> _historyStarts = new(StringComparer.Ordinal);
+    private sealed record HistoryWindow(TimelineHistoryPaging.Cursor? First, TimelineHistoryPaging.Cursor? Last);
+    private readonly Dictionary<string, HistoryWindow> _historyWindows = new(StringComparer.Ordinal);
     private int _historyStart;
+    private int _historyEnd;
 
     internal bool HasEarlierHistory => _historyStart > 0;
+    internal bool HasNewerHistory => _historyEnd < (ActiveThread?.Turns.Count ?? 0);
 
     private void ResetTimelineHistory(ThreadRecord? thread)
     {
-        if (ActiveTurns.FirstOrDefault() is { } first) first.ShowEarlierHistory = false;
-        var turns = thread?.Turns ?? [];
-        _historyStart = thread is null ? 0 : Math.Clamp(_historyStarts.TryGetValue(thread.ThreadId, out var start)
-            ? start : FindHistoryPageStart(turns, turns.Count, InitialHistoryUserTurns), 0, turns.Count);
-        _activeTurns.ReplaceWith(turns.Skip(_historyStart).Select(GetTurnModel));
-        UpdateEarlierHistoryButton();
+        if (thread is null)
+        {
+            SetTimelineProjection(null, 0, 0);
+            return;
+        }
+        var turns = thread.Turns;
+        var end = turns.Count;
+        var start = TimelineHistoryPaging.PageStart(turns, end, TimelineHistoryPaging.InitialUserTurns);
+        if (_historyWindows.TryGetValue(thread.ThreadId, out var window))
+        {
+            if (window.First is { } first)
+                start = TimelineHistoryPaging.Resolve(turns, first);
+            if (window.Last is { } last)
+            {
+                // A detached window is identified by its old last row, not its
+                // old numeric end. +1 only when that row actually survived.
+                var position = TimelineHistoryPaging.Resolve(turns, last);
+                end = Math.Clamp(position + (position < turns.Count && TimelineHistoryPaging.IsSameTurn(turns[position], last.Id) ? 1 : 0),
+                    start, Math.Min(turns.Count, start + TimelineHistoryPaging.MaximumDetachedTurns));
+                if (end == start && start < turns.Count) end++;
+            }
+        }
+
+        if (start >= end && turns.Count > 0)
+        {
+            end = turns.Count;
+            start = TimelineHistoryPaging.PageStart(turns, end, TimelineHistoryPaging.InitialUserTurns);
+        }
+        SetTimelineProjection(thread, start, end);
+    }
+
+    private void RefreshTimelineHistoryAfterRevision(ThreadRecord thread) => ResetTimelineHistory(thread);
+
+    internal void RestoreLatestHistory()
+    {
+        if (!HasNewerHistory || ActiveThread is not { } thread) return;
+        var turns = thread.Turns;
+        SetTimelineProjection(thread,
+            TimelineHistoryPaging.PageStart(turns, turns.Count, TimelineHistoryPaging.InitialUserTurns), turns.Count);
+    }
+
+    private void AppendActiveTimelineModel(ChatTurnViewModel model)
+    {
+        if (HasNewerHistory) return;
+        // Preview publishes its record before constructing the live VM. Replace
+        // that placeholder; never render the same durable ID twice.
+        for (var i = ActiveTurns.Count - 1; i >= 0; i--)
+        {
+            if (ActiveTurns[i].Record.TurnId != model.Record.TurnId) continue;
+            if (!ReferenceEquals(ActiveTurns[i], model))
+            {
+                model.ShowEarlierHistory = ActiveTurns[i].ShowEarlierHistory;
+                ActiveTurns[i] = model;
+            }
+            return;
+        }
+        ActiveTurns.Add(model);
     }
 
     internal int LoadEarlierHistory(string? throughTurnId = null)
     {
-        if (!HasEarlierHistory || ActiveThread is not { } thread) return 0;
-        var first = _historyStart;
+        if (ActiveThread is not { } thread) return 0;
         var records = thread.Turns;
-        var start = FindHistoryPageStart(records, first, EarlierHistoryUserTurns);
         if (throughTurnId is not null)
         {
-            var target = FindStoredTurnIndex(records, throughTurnId, first);
+            if (ActiveTurns.Any(turn => TimelineHistoryPaging.IsSameTurn(turn.Record, throughTurnId))) return 0;
+            var target = TimelineHistoryPaging.Find(records, throughTurnId);
             if (target < 0) return 0;
-            start = Math.Min(start, target);
+            var (start, end) = TimelineHistoryPaging.Around(records, target);
+            // If it fits in one adjacent page, preserve the existing rows and
+            // visible anchor. Distant references get a bounded detached window.
+            if (target < _historyStart && end >= _historyStart)
+                return PrependHistory(thread, start);
+            SetTimelineProjection(thread, start, end);
+            return end - start;
         }
 
+        return HasEarlierHistory
+            ? PrependHistory(thread, TimelineHistoryPaging.PageStart(records, _historyStart, TimelineHistoryPaging.EarlierUserTurns))
+            : 0;
+    }
+
+    private int PrependHistory(ThreadRecord thread, int start)
+    {
+        var previous = _historyStart;
+        if (start >= previous) return 0;
         if (ActiveTurns.FirstOrDefault() is { } oldest) oldest.ShowEarlierHistory = false;
-        _historyStart = start;
-        _historyStarts[thread.ThreadId] = start;
-        if (throughTurnId is not null && first - start > EarlierHistoryUserTurns)
-        {
-            // Targeted navigation explicitly reanchors by turn ID. Avoid thousands
-            // of collection notifications before the target can be brought into view.
-            var expanded = records.Skip(start).Take(first - start).Select(GetTurnModel).Concat(ActiveTurns).ToArray();
-            _activeTurns.ReplaceWith(expanded);
-        }
-        else
-        {
-            // Ordinary “load earlier” keeps the panel's existing anchor containers.
-            for (var i = first - 1; i >= start; i--)
-                ActiveTurns.Insert(0, GetTurnModel(records[i]));
-        }
+        var oldEnd = _historyEnd;
+        var end = HasNewerHistory ? Math.Min(oldEnd, start + TimelineHistoryPaging.MaximumDetachedTurns) : oldEnd;
+        RememberHistory(thread, start, end);
+        for (var i = oldEnd; i > end; i--) ActiveTurns.RemoveAt(ActiveTurns.Count - 1);
+        for (var i = previous - 1; i >= start; i--)
+            ActiveTurns.Insert(0, GetTurnModel(thread.Turns[i]));
         UpdateEarlierHistoryButton();
-        return first - start;
+        return previous - start;
+    }
+
+    private void SetTimelineProjection(ThreadRecord? thread, int start, int end)
+    {
+        var oldFirst = ActiveTurns.FirstOrDefault();
+        RememberHistory(thread, start, end);
+        var turns = thread?.Turns ?? [];
+        var models = new ChatTurnViewModel[end - start];
+        for (var i = start; i < end; i++) models[i - start] = GetTurnModel(turns[i]);
+        if (oldFirst is not null && !ReferenceEquals(oldFirst, models.FirstOrDefault()))
+            oldFirst.ShowEarlierHistory = false;
+        var common = 0;
+        while (common < ActiveTurns.Count && common < models.Length && ReferenceEquals(ActiveTurns[common], models[common]))
+            common++;
+        // On an ordinary live append, preserve existing scroll containers and
+        // notify only the new tail; on a reanchor use one layout invalidation.
+        if (common == ActiveTurns.Count)
+        {
+            for (var i = common; i < models.Length; i++) ActiveTurns.Add(models[i]);
+        }
+        else _activeTurns.ReplaceWith(models);
+        UpdateEarlierHistoryButton();
+    }
+
+    private void RememberHistory(ThreadRecord? thread, int start, int end)
+    {
+        _historyStart = start;
+        _historyEnd = end;
+        if (thread is null || end <= start) return;
+        var turns = thread.Turns;
+        _historyWindows[thread.ThreadId] = new(TimelineHistoryPaging.Capture(turns, start),
+            end < turns.Count ? TimelineHistoryPaging.Capture(turns, end - 1) : null);
     }
 
     private void UpdateEarlierHistoryButton()
@@ -62,34 +149,19 @@ public sealed partial class MainWindowViewModel
         if (ActiveTurns.FirstOrDefault() is { } first) first.ShowEarlierHistory = HasEarlierHistory;
     }
 
-    private static int FindStoredTurnIndex(IReadOnlyList<ChatTurnRecord> records, string turnId, int end)
+    private IEnumerable<(ChatTurnRecord Record, ChatTurnViewModel? Model)> EnumerateTimelineHistory()
     {
-        for (var i = end - 1; i >= 0; i--)
-            if (records[i].TurnId == turnId) return i;
-        return -1;
-    }
-
-    private static int FindHistoryPageStart(IReadOnlyList<ChatTurnRecord> turns, int end, int userTurnLimit)
-    {
-        // LiberCode stores whole turns. Cap the initial projection without splitting a turn's tool log.
-        var start = end;
-        var userTurns = 0;
-        var items = 0;
-        var hasUserTurns = turns.Take(end).Any(IsUserHistoryTurn);
-        var itemLimit = hasUserTurns ? MaxTurnHistoryEntries : MaxHistoryEntries;
-        while (start > 0 && userTurns < userTurnLimit && end - start < MaxHistoryEntries)
+        var stored = ActiveThread?.Turns ?? [];
+        var visible = new Dictionary<string, ChatTurnViewModel>(StringComparer.Ordinal);
+        foreach (var turn in ActiveTurns) visible.TryAdd(turn.Record.TurnId, turn);
+        foreach (var record in stored)
         {
-            var turn = turns[start - 1];
-            var count = 1 + Math.Min(turn.Activities.Count, InlineActivityLimit);
-            if (start < end && items + count > itemLimit) break;
-            items += count;
-            if (IsUserHistoryTurn(turn)) userTurns++;
-            start--;
+            visible.Remove(record.TurnId, out var model);
+            if (model is null && _turnModels.TryGetValue(record.TurnId, out var cached) && cached.IsLive)
+                model = cached;
+            yield return (record, model);
         }
-        return start;
+        foreach (var model in visible.Values)
+            yield return (model.Record, model);
     }
-
-    private static bool IsUserHistoryTurn(ChatTurnRecord record) =>
-        record.Execution is not { IsAgentWake: true } && record.Execution?.SenderThreadId is null &&
-        (!string.IsNullOrWhiteSpace(record.UserMessage) || record.Attachments is { Count: > 0 });
 }
