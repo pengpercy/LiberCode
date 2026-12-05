@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.16
+
+### 中文
+
+- 重新设计侧栏的删除会话确认框。单条删除显示会话名称，批量删除显示选中数量，并提示删除后无法撤销。确认框默认聚焦「取消」，支持浅色和深色主题。
+- macOS 官方 ad-hoc 签名安装包支持「安装并重启」，校验安装包和应用签名后在原位置替换。已有 Developer ID 签名的安装继续要求同团队签名的更新。
+- 修复单文件打包时 Codex 启动器的 IL3000 构建警告。
+
+### English
+
+- The sidebar deletion confirmation shows the conversation name or selected count and warns that deletion is permanent. It focuses Cancel by default and follows the light and dark themes.
+- Official ad-hoc-signed macOS builds can install and restart in place after verifying the package and app signatures. Developer ID installations still require updates signed by the same team.
+- Fix the IL3000 build warning for the Codex launcher in single-file packages.
+
 ## 0.1.15
 
 ### 中文
