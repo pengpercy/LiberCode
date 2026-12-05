@@ -18,6 +18,7 @@ public sealed class ScheduledDefinitionEditBaseline
     }
 
     public ScheduledTaskRecord Definition { get; }
+    public string DefinitionVersion => Revision.ToString("N");
     internal string StoreIdentity { get; }
     internal TimeZoneInfo TimeZone { get; }
     internal Guid Revision { get; }

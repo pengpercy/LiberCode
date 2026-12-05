@@ -17,8 +17,8 @@
 | 3 Webhook | 1 接收入口 | 显式开启、默认不监听外部地址，限制方法、大小、并发和超时。 |
 | 3 | 2 认证和密钥 | 随机令牌、签名校验、可撤销／轮换；密钥不出现在任务表、调试输出和共享信息。 |
 | 3 | 3 过滤及去重 | 受限配置匹配允许字段、限制超时事件、持久幂等，杜绝重放或自动拼接执行指令。 |
-| 3 | 4 执行与投递历史 | 只把允许字段和经过校验的事件交给普通调度；不绕过审批；记录结果、脱敏和有界保留。 |
-| 3 | 5 安全验收 | 临时监听或内存请求验证坏签名、重复、超限、轮换、禁用和成功路径，不开放真实端口。 |
+| 3 | 4 执行与投递历史 | 字段只用于精确匹配，正文不交给模型；通过后只启动已保存的任务，不绕过审批；记录结果、脱敏和有界保留。 |
+| 3 | 5 安全验收 | 临时监听或内存请求验证坏签名、重复、超限、轮换、禁用和成功路径，只绑定临时回环端口，不向外部开放。 |
 
 参照 T3 的[设置编辑器](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/settings/ScheduledTasksSettings.tsx)、[任务契约](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/packages/contracts/src/scheduledTask.ts)、[工作树选择](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/packages/client-runtime/src/scheduledTaskWorktree.ts)、[运行服务](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/scheduledTasks/ScheduledTaskService.ts)和[Webhook 路由](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/scheduledTasks/webhookRoute.ts)。不假装实现 T3 Cloud 中继。
 
@@ -26,7 +26,7 @@
 
 - 第 1 组：完成。SQLite 元数据与迁移、同主机模型绑定、工作区验证与定时界面已集成；64 项专项、1726 项核心回归及深浅主题通过，另有 5 项跳过和 1 项命名管道因沙箱未纳入。合成 SSH／Git 验收不等于真实主机、账号或 Mac 验收。
 - 第 2 组：完成。五线集成；70 项定时专项和 1732 项核心回归、深浅主题通过，另有 5 项跳过和 1 项命名管道因沙箱未纳入。模拟注册、独立进程锁、拒绝审批与禁用后不认领通过。macOS 真机 LaunchAgent 和真实 Codex 尚未运行。
-- 第 3 组：等待第 2 组集成验证。
+- 第 3 组：完成本机回环版。Release 零警告，110 项定时专项、1772 项核心回归及深浅主题通过；5 项跳过，另 1 项命名管道测试因沙箱未纳入。真实临时回环与模拟派发验证了拒绝非法请求、并发投递防重、撤销，以及历史不保存正文或密钥；未运行真实模型任务。
 
 ### 第 2 组的权限与运行边界
 
@@ -35,3 +35,11 @@
 未打开桌面时，LaunchAgent 每分钟尝试启动一个无窗口进程，一次运行最多派发一个到期任务。每个资料库区分前台和后台租约，后台不与正在运行的前台竞争新任务；实际领取仍由 SQLite 的定义快照和时段去重保护。进程收到 SIGTERM 或超时会请求取消，再退出。停止授权先封闭新运行，再卸载 LaunchAgent；合成测试不会安装真实系统服务。macOS 登录会话、睡眠、自动登陆以及真实账号环境的行为需实机核验。
 
 桌面关闭时已经在前台执行的请求按原退出流程结束，不会把既有进程或任务重复移交给后台。后台运行针对后续到期且明确允许的任务。
+
+### 第 3 组的 Webhook 接收边界
+
+每次打开应用都默认关闭；在“设置 → 定时任务”显式启动后，只在 `127.0.0.1:18463` 接收本机请求。设置中为明确选定且已启用的本机 Codex 新会话任务生成地址及签名密钥，可轮换或撤销。密钥只展示一次，另存于权限受限的本机文件；不会写入任务库或投递记录。任务定义改变须重新绑定。当前实例不监听公网上的事件，不提供 T3 Cloud 中继，不支持应用退出后的 Webhook 接收或将 payload 插值到提示词里。
+
+请求需为具有 JSON 对象正文的 POST（上限 64 KiB）。`X-LiberCode-Timestamp` 是 Unix 秒，与本机时钟相差不超过 5 分钟；`X-LiberCode-Delivery` 是唯一投递 ID（不超过 128 个 ASCII 字母、数字、下划线或连字符）。`X-LiberCode-Signature` 是 `sha256=<64 位十六进制>`，用显示的密钥文本作为 UTF-8 字节密钥，依次对时间戳、句点、投递 ID、句点、原始正文计算 HMAC-SHA256。可选过滤示例：字段 `event.kind`，JSON 标量 `"complete"`。通过校验后只执行保存的提示词，并保留前台审批；请求正文不持久化，也不发送给模型。
+
+HTTP 202 只表示接收，不表示任务成功；不符合过滤条件为 204，错误签名或过期为 401，重复或任务定义过时为 409。投递记录只显示时间和处理状态；未收到完成结果不报成功。

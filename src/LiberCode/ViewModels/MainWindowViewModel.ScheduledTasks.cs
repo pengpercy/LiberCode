@@ -38,6 +38,10 @@ public sealed partial class MainWindowViewModel
             task => RunLocalScheduledTaskAsync(task.TaskId, null, task),
             OpenScheduledThread, id => _activeScheduledTasks.Contains(id),
             workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath));
+        Settings.ScheduledTasks.WebhookPanel = new ScheduledWebhookPanelViewModel(
+            StartWebhookListeningAsync, StopWebhookListeningAsync, () => IsWebhookListening,
+            EnrollOrRotateScheduledWebhookAsync, RevokeScheduledWebhookAsync,
+            ReadScheduledWebhookEndpointsAsync, ReadScheduledWebhookDeliveriesAsync);
     }
 
     private bool IsRegisteredScheduledHost(string? host) => string.IsNullOrEmpty(host) ||
@@ -137,6 +141,7 @@ public sealed partial class MainWindowViewModel
     internal void StopLocalScheduledTasks()
     {
         CancelScheduledWorkerPass();
+        StopScheduledWebhooksForShutdown();
         if (_schedulePoll is { } timer)
         {
             timer.Stop();
@@ -230,16 +235,19 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<string?> RunLocalScheduledTaskAsync(string taskId, ScheduledOccurrenceExpectation? occurrence,
-        ScheduledTaskRecord? reviewed = null, TaskCompletionSource<bool>? admitted = null, CancellationToken? backgroundToken = null)
+        ScheduledTaskRecord? reviewed = null, TaskCompletionSource<bool>? admitted = null, CancellationToken? backgroundToken = null,
+        ScheduledWebhookRun? webhook = null)
     {
         var background = backgroundToken.HasValue;
-        var lifetime = backgroundToken ?? _hostLifetime.Token;
+        var lifetime = backgroundToken ?? webhook?.Token ?? _hostLifetime.Token;
         if (lifetime.IsCancellationRequested || _hostLifetime.IsCancellationRequested ||
             Volatile.Read(ref _closingOrchestration) != 0) return "应用正在退出。";
         if (PersistentEngine is not { } engine || IsScheduledWorker != background ||
             (background ? !WorkerMayAdmit(engine.DatabasePath) :
                 ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)))
             return "任务执行器当前不可用。";
+        if (webhook is not null && (background || occurrence is not null || !webhook.StillEnrolled()))
+            return "Webhook enrollment is no longer authorized.";
         if (!_activeScheduledTasks.Add(taskId)) return "此任务正在运行。";
         ScheduledTaskService? store = null;
         ThreadRecord? target = null;
@@ -252,6 +260,9 @@ public sealed partial class MainWindowViewModel
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId), lifetime);
             if (baseline is null || lifetime.IsCancellationRequested) return "任务已删除或不可用。";
             var task = baseline.Definition;
+            if (webhook is not null && (baseline.DefinitionVersion != webhook.DefinitionVersion ||
+                !IsScheduledWebhookEligible(task) || !webhook.StillEnrolled()))
+                return "Webhook enrollment is no longer authorized.";
             if (reviewed is not null && !ScheduledTaskService.MatchesDefinition(task, reviewed))
                 return "任务已更改，请刷新后重试。";
             var project = Projects.FirstOrDefault(p => p.Id == task.ProjectId && !p.IsArchived && IsScheduledProjectPath(p));
@@ -277,6 +288,7 @@ public sealed partial class MainWindowViewModel
                 !lifetime.IsCancellationRequested && !_hostLifetime.IsCancellationRequested && Volatile.Read(ref _closingOrchestration) == 0 &&
                 (background ? WorkerMayAdmit(engine.DatabasePath) :
                     !ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)) &&
+                (webhook is null || webhook.StillEnrolled()) &&
                 Projects.Contains(project) && !project.IsArchived && project.Configuration == configuration &&
                 ResolveScheduledRoute(task, project) is { } currentRoute &&
                 initial.Route.IsSameRegistration(currentRoute.Route) && approvedStore.IsCurrentLocalDefinition(baseline);
@@ -357,9 +369,10 @@ public sealed partial class MainWindowViewModel
                 {
                     SuppressAutomaticContinuation = true, SuppressAutomaticWorkspaceRestore = true,
                     IsUnattendedSchedule = background,
-                    ConfirmUnattendedAdmission = background ? RouteRemainsAuthorized : null
+                    IsWebhookSchedule = webhook is not null,
+                    ConfirmUnattendedAdmission = background || webhook is not null ? RouteRemainsAuthorized : null
                 },
-                [selection], externalCancellation: backgroundToken.GetValueOrDefault());
+                [selection], externalCancellation: backgroundToken ?? webhook?.Token ?? default);
             runStatus = result == ThreadStatus.Completed ? "completed" : result == ThreadStatus.Interrupted ? "interrupted" : "failed";
             return runStatus == "failed" ? "执行失败，可打开会话查看。" : null;
         }
@@ -378,6 +391,7 @@ public sealed partial class MainWindowViewModel
                 catch (Exception error) when (ScheduledTasksPageViewModel.IsStorageError(error))
                 { AppDiagnostics.Event("scheduled.record_failed", error); }
             }
+            if (recorded) webhook?.Finished(runStatus);
             if (!_hostLifetime.IsCancellationRequested && Settings.SelectedPage?.IsScheduledTasksSection == true)
                 _ = Settings.ScheduledTasks?.RefreshAsync(quiet: true);
         }

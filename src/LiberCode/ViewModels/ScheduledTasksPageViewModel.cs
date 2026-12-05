@@ -42,6 +42,7 @@ public sealed partial class ScheduledTasksPageViewModel(
     Func<ScheduledTaskRecord, Task<string?>> run,
     Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null) : ViewModelBase
 {
+    public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
     private IReadOnlyList<ScheduledTaskOverview> _overview = [];
     private IReadOnlyList<ScheduledProjectChoice> _allProjects = [];
@@ -246,6 +247,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 RebuildProjectFilters();
             }
             _overview = result;
+            WebhookPanel?.UpdateChoices(result.Select(row => row.Task));
             TimeZoneLabel = store.TimeZoneId;
             _displayZone = TimeZoneInfo.FindSystemTimeZoneById(store.TimeZoneId);
             BuildRows();

@@ -1444,3 +1444,35 @@ macOS 后台调度	macOS background scheduling
 后台任务需要人工确认，已拒绝并结束。	The background task needed a person to respond and was stopped.
 后台任务仅支持本机 Codex 的只读新会话。	Background tasks only support read-only new conversations in local Codex.
 后台任务的提供方不可用，请打开应用检查登录状态和模型。	The background provider is unavailable. Open the app to check sign-in and model availability.
+本机 Webhook	Local Webhook
+监听已开启	Listening
+监听已关闭	Not listening
+停止本机监听	Stop listening
+启动本机监听	Start listening
+默认关闭，仅在应用运行时监听本机地址。只触发已绑定的本机 Codex 任务，不将请求正文发送给智能体。	Off by default. Listens only on this device while the app is running. Triggers only a linked local Codex task and never sends the request body to the agent.
+Webhook 目标任务	Webhook target task
+过滤字段（可选）	Filter field (optional)
+JSON 标量（可选）	JSON scalar (optional)
+Webhook 地址	Webhook URL
+复制地址	Copy URL
+一次性显示的签名密钥	Signing key shown once
+复制密钥	Copy key
+隐藏密钥	Hide key
+撤销地址	Revoke URL
+刷新投递记录	Refresh deliveries
+撤销后，旧地址和密钥将失效。	Revoking makes the old URL and signing key invalid.
+最近投递	Recent deliveries
+暂无投递记录。	No deliveries yet.
+轮换地址和签名密钥	Rotate URL and signing key
+生成地址和签名密钥	Generate URL and signing key
+无法启动本机 Webhook 监听。	Could not start the local Webhook listener.
+无法更改本机 Webhook 监听状态。	Could not change the local Webhook listener state.
+无法设置 Webhook。请确认任务和过滤条件。	Could not set up the Webhook. Check the task and filter.
+签名密钥只显示这一次，请妥善保存。	The signing key is shown only once. Store it securely.
+无法撤销 Webhook，请刷新后重试。	Could not revoke the Webhook. Refresh and try again.
+配置已更改	Configuration changed
+任务已阻止	Task blocked
+已接收，结果未确认	Accepted, outcome unconfirmed
+无法读取本机 Webhook 配置。	Could not read local Webhook settings.
+自动触发任务仅支持本机 Codex 的只读新会话。	Automatically triggered tasks only support new read-only local Codex conversations.
+自动触发任务未获准继续，未发送消息。	The automatically triggered task was not authorized to continue. No message was sent.

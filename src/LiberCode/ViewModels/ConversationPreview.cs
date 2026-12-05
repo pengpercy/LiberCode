@@ -341,26 +341,27 @@ public sealed partial class MainWindowViewModel
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
-            if (submission.IsUnattendedSchedule)
+            var externallyTriggeredSchedule = submission.IsUnattendedSchedule || submission.IsWebhookSchedule;
+            if (externallyTriggeredSchedule)
             {
-                if (!IsScheduledWorker || selection.Driver != ProviderDriverKind.Codex ||
+                if (submission.IsUnattendedSchedule != IsScheduledWorker || selection.Driver != ProviderDriverKind.Codex ||
                     thread.RuntimeMode != RuntimeMode.ApprovalRequired || launch.Remote is not null ||
                     launch.Arguments.Count != 0 || thread.Turns.Count != 0)
-                    throw new InvalidOperationException(UiText.T("后台任务仅支持本机 Codex 的只读新会话。"));
+                    throw new InvalidOperationException(UiText.T("自动触发任务仅支持本机 Codex 的只读新会话。"));
                 launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["MISE_OFFLINE"] = "1" } };
             }
             // Launch preparation can yield. Recheck the exact local or
             // remote registration before any further provider-specific work.
             RequireExecutionRoute(thread, selection, currentRoute.Route);
-            // Incoming and unattended text is a message, not authorization to run a local composer command.
-            var (input, command, arguments, trailingCommandText) = inbound is null && !submission.IsUnattendedSchedule
+            // Incoming and externally triggered text is a message, not authorization to run a local composer command.
+            var (input, command, arguments, trailingCommandText) = inbound is null && !externallyTriggeredSchedule
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
-            if (submission.IsUnattendedSchedule && submission.ConfirmUnattendedAdmission?.Invoke() != true)
-                throw new InvalidOperationException(UiText.T("后台任务未获准继续，未发送消息。"));
+            if (externallyTriggeredSchedule && submission.ConfirmUnattendedAdmission?.Invoke() != true)
+                throw new InvalidOperationException(UiText.T("自动触发任务未获准继续，未发送消息。"));
             if (submission.SuppressAutomaticWorkspaceRestore && (!admission.Provider.IsAvailable ||
                 !admission.Provider.IsAuthenticated ||
                 !admission.Provider.Models.Any(item => item.Id == selection.ModelId)))
@@ -386,7 +387,7 @@ public sealed partial class MainWindowViewModel
             }
             var usingAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry && provider.Configuration?.AcpV2Preview == true;
             OrchestratorPipe? runPipe = null;
-            var orchestrator = usingAcpPreview || submission.IsUnattendedSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
+            var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
             var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk || usingAcpPreview;
@@ -427,7 +428,7 @@ public sealed partial class MainWindowViewModel
             if (!submission.IsAgentWake && deliveredTasks is { Count: > 0 })
                 input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
             var machine = ProviderSetup.ProjectMachineFor(launch.Remote?.Host);
-            var additionalDirectories = !submission.IsUnattendedSchedule &&
+            var additionalDirectories = !externallyTriggeredSchedule &&
                 PersistentEngine?.ReadManagedWorktree(directory) is { } workspace && workspace.Host == machine.Host
                 ? workspace.Checkouts.Select(checkout => checkout.Path)
                     .Where(path => !machine.Contains(directory, path) && machine.Contains(workspace.Root, path)).Distinct().ToArray()
@@ -436,7 +437,7 @@ public sealed partial class MainWindowViewModel
                 input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
                     string.Join('\n', additionalDirectories.Select(path => "- " + path));
             if (selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
-                inbound is null && delegatedTask is null && !submission.IsAgentWake && !submission.IsUnattendedSchedule)
+                inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule)
             {
                 nativeFollowUpOwner = new(run, Guid.ParseExact(turn.TurnId, "N"), model);
                 _nativeFollowUps[id] = nativeFollowUpOwner;
