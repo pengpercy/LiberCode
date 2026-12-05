@@ -22,13 +22,18 @@
                     Content="{local:UiString '新建定时任务'}"/>
         </Grid>
 
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-            <TextBlock Text="{local:UiString '项目'}" Classes="muted" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" ItemsSource="{Binding ProjectFilters}" SelectedItem="{Binding ProjectFilter, Mode=TwoWay}"
-                      AutomationProperties.Name="{local:UiString '按项目筛选'}" MaxWidth="250" HorizontalAlignment="Left" MinWidth="142">
-                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Text="{local:UiString '运行环境'}" Classes="muted" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" x:Name="ScheduledEnvironmentFilter" ItemsSource="{Binding EnvironmentFilters}" SelectedItem="{Binding EnvironmentFilter, Mode=TwoWay}"
+                      AutomationProperties.Name="{local:UiString '按运行环境筛选'}" MaxWidth="250" HorizontalAlignment="Left" MinWidth="142">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledScopeChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
             </ComboBox>
             <Button Grid.Column="2" Classes="ghost" Command="{Binding ReloadCommand}" Content="{local:UiString '刷新'}"/>
+            <TextBlock Grid.Row="1" Text="{local:UiString '项目'}" Classes="muted" VerticalAlignment="Center"/>
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProjectFilters}" SelectedItem="{Binding ProjectFilter, Mode=TwoWay}"
+                      AutomationProperties.Name="{local:UiString '按项目筛选'}" MaxWidth="250" HorizontalAlignment="Left" MinWidth="142">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding DisplayLabel}"/></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
         </Grid>
         <TextBlock Text="{Binding Feedback}" IsVisible="{Binding HasFeedback}" Foreground="{DynamicResource WarningBrush}"
                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -39,20 +44,42 @@
                 <TextBlock Classes="scheduleField" Text="{local:UiString '名称'}"/>
                 <TextBox x:Name="ScheduledTaskName" Text="{Binding TaskName, Mode=TwoWay}" MaxLength="128" AutomationProperties.Name="{local:UiString '名称'}"/>
                 <TextBlock Classes="scheduleField" Text="{local:UiString '项目'}"/>
-                <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
+                <ComboBox x:Name="ScheduledProjectPicker" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
                           AutomationProperties.Name="{local:UiString '项目'}" HorizontalAlignment="Stretch">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding DisplayLabel}"/></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
+                <TextBlock Text="{Binding SelectedEnvironmentLabel}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
                 <TextBlock Classes="scheduleField" Text="{local:UiString '模型'}"/>
-                <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}" IsEnabled="{Binding CanSelectModel}"
+                <ComboBox x:Name="ScheduledModelPicker" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}" IsEnabled="{Binding CanSelectModel}"
                           AutomationProperties.Name="{local:UiString '模型'}" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledModelChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
                 <TextBlock Classes="scheduleField" Text="{local:UiString '目标会话'}"/>
-                <ComboBox ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination, Mode=TwoWay}"
+                <ComboBox x:Name="ScheduledDestinationPicker" ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination, Mode=TwoWay}"
                           AutomationProperties.Name="{local:UiString '目标会话'}" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledThreadChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
+                <StackPanel Spacing="6" IsVisible="{Binding CanSelectWorkspace}">
+                    <TextBlock Classes="scheduleField" Text="{local:UiString '任务工作区'}"/>
+                    <ComboBox x:Name="ScheduledWorkspaceMode" ItemsSource="{Binding WorkspaceModes}" SelectedItem="{Binding SelectedWorkspaceMode, Mode=TwoWay}"
+                              AutomationProperties.Name="{local:UiString '任务工作区'}" HorizontalAlignment="Stretch">
+                        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledWorkspaceChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <StackPanel IsVisible="{Binding UsesWorktree}" Spacing="5">
+                        <TextBlock Classes="scheduleField" Text="{local:UiString '基础分支'}"/>
+                        <TextBox x:Name="ScheduledWorkspaceBaseBranch" Text="{Binding WorkspaceBaseBranch, Mode=TwoWay}" MaxLength="512"
+                                 AutomationProperties.Name="{local:UiString '基础分支'}"/>
+                    </StackPanel>
+                    <StackPanel IsVisible="{Binding UsesCheckout}" Spacing="5">
+                        <TextBlock Classes="scheduleField" Text="{local:UiString '绝对检出路径'}"/>
+                        <TextBox x:Name="ScheduledWorkspaceCheckout" Text="{Binding WorkspaceCheckout, Mode=TwoWay}" MaxLength="4096"
+                                 AutomationProperties.Name="{local:UiString '绝对检出路径'}"/>
+                        <TextBlock Text="{local:UiString '只能在所选环境中使用同一仓库的现有检出。'}"
+                                   Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock IsVisible="{Binding !CanSelectWorkspace}" Text="{local:UiString '已有会话使用原工作区和模型。'}"
+                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
                 <TextBlock Classes="scheduleField" Text="{local:UiString '提示词'}"/>
                 <TextBox x:Name="ScheduledTaskPrompt" Text="{Binding Prompt, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="86" MaxHeight="170"
                          AutomationProperties.Name="{local:UiString '提示词'}"/>
@@ -107,7 +134,7 @@
                         <TextBlock Text="{Binding NextLabel}" FontSize="12"/>
                         <TextBlock Text="{Binding LastLabel}" Classes="muted" FontSize="12"/>
                         <WrapPanel ItemSpacing="5" LineSpacing="5" Margin="0,5,0,0">
-                            <Button Classes="ghost" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                            <Button Classes="ghost" IsEnabled="{Binding CanToggle}" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
                                     Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).ToggleCommand}"/>
                             <Button Classes="ghost" Content="{local:UiString '编辑'}" CommandParameter="{Binding}"
                                     Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).EditCommand}"/>

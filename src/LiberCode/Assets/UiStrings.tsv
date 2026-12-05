@@ -1403,3 +1403,29 @@ ACP v2 预览	ACP v2 Preview
 任务已更改或本次已处理。	The task changed or this occurrence was already handled.
 执行失败，可打开会话查看。	The run failed. Open its conversation for details.
 任务未能完成，可打开会话查看。	The task did not finish. Open its conversation for details.
+运行环境	Execution environment
+按运行环境筛选	Filter by execution environment
+所有运行环境	All environments
+本机环境	Local environment
+远程环境：{0}	Remote environment: {0}
+任务工作区	Task workspace
+项目工作区	Project workspace
+新工作树	New worktree
+指定检出	Specific checkout
+新工作树：{0}	New worktree: {0}
+指定检出：{0}	Checkout: {0}
+基础分支	Base branch
+绝对检出路径	Absolute checkout path
+只能在所选环境中使用同一仓库的现有检出。	Use an existing checkout of the same repository in the selected environment.
+已有会话使用原工作区和模型。	Existing conversations keep their workspace and model.
+原项目不再属于已保存的运行环境；请在同一环境重新选择项目，不会自动切换。	The original project no longer belongs to the saved environment. Choose a project in that same environment; the task will not switch environments.
+目标项目、模型或会话已更改；请刷新后重新确认。	The target project, model, or conversation has changed. Refresh and confirm again.
+请填写有效的基础分支或绝对检出路径。	Enter a valid base branch or absolute checkout path.
+定时任务的提供方或模型在准备期间已不可用。	The scheduled provider or model became unavailable during preparation.
+项目、执行设备、登录状态或模型已不可用，请编辑任务。	The project, execution device, sign-in state or model is unavailable. Edit the task.
+任务工作区配置已不可用，请编辑任务。	The task workspace configuration is no longer available. Edit the task.
+指定工作树或检出目录需要新会话，请编辑任务。	A specific checkout or new worktree needs a new conversation. Edit the task.
+任务或执行设备已更改，请刷新后重试。	The task or execution device changed. Refresh and try again.
+目标会话的工作区已更改或不可用，请编辑任务。	The destination workspace changed or is unavailable. Edit the task.
+项目、执行设备、登录状态或模型已变更，请编辑任务。	The project, execution device, sign-in state or model changed. Edit the task.
+目标会话已变更，请编辑任务。	The destination conversation changed. Edit the task.

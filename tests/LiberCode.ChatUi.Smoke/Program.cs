@@ -16,7 +16,7 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings"))
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -45,4 +45,5 @@ if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface
 if (only is null or "update-dialog-first-open") ChatControlChecks.UpdateDialogFirstOpen();
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
 if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
+if (only is null or "scheduled-targets") ChatControlChecks.ScheduledTargets();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");

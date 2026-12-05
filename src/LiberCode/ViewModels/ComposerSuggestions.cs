@@ -23,6 +23,7 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     internal IReadOnlyList<MessageAttachment>? PreparedAttachments { get; init; }
     internal bool FreshContextRequested { get; init; }
     internal bool SuppressAutomaticContinuation { get; init; }
+    internal bool SuppressAutomaticWorkspaceRestore { get; init; }
 }
 
 internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotStatus status)

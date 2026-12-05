@@ -30,7 +30,11 @@ public sealed record ScheduledTaskRecord(
     string? ProviderDriver = null,
     string? DestinationThreadId = null,
     string? LastThreadId = null,
-    string? LastRunStatus = null);
+    string? LastRunStatus = null,
+    string? EnvironmentHost = null,
+    string? WorkspaceMode = null,
+    string? WorkspaceBaseBranch = null,
+    string? WorkspaceCheckout = null);
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
@@ -224,10 +228,10 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     private static void ValidateLocalDefinition(ScheduledTaskRecord record)
     {
         if (string.IsNullOrWhiteSpace(record.TaskId) || !HasValidLocalDefinition(record))
-            throw new ArgumentException("Only valid non-webhook schedules without secrets can be stored locally.", nameof(record));
+            throw new ArgumentException("Only valid non-webhook schedules with valid workspace metadata and without secrets can be stored locally.", nameof(record));
     }
 
-    private static bool HasValidLocalDefinition(ScheduledTaskRecord record) => record.WebhookSecret is null &&
+    private static bool HasValidLocalDefinition(ScheduledTaskRecord record) => record.WebhookSecret is null && HasValidWorkspaceDefinition(record) &&
         (record.TriggerKind switch
         {
             ScheduleTriggerKind.Interval => record.IntervalMs is > 0,

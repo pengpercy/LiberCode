@@ -303,7 +303,7 @@ public sealed partial class MainWindowViewModel
             RefreshProviderRuntimePicker(id);
             var preparedRoute = RequireExecutionRoute(thread, selection);
             model.SetLivePauseLabel("正在准备工作区…");
-            var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token);
+            var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token, submission.SuppressAutomaticWorkspaceRestore);
             model.SetLivePauseLabel(null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             attachments = await PersistComposerAttachmentsAsync(submission, token);
@@ -333,6 +333,10 @@ public sealed partial class MainWindowViewModel
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
+            if (submission.SuppressAutomaticWorkspaceRestore && (!admission.Provider.IsAvailable ||
+                !admission.Provider.IsAuthenticated ||
+                !admission.Provider.Models.Any(item => item.Id == selection.ModelId)))
+                throw new InvalidOperationException(UiText.T("定时任务的提供方或模型在准备期间已不可用。"));
             RequireTurnWorkspacePath(thread, preparedWorkspace);
             // An unchanged instance registration does not prove its stored credential stayed unchanged.
             if (!string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))

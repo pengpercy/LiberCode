@@ -37,6 +37,25 @@ public sealed partial class ScheduledTaskService
     }
 
     /// <summary>
+    /// Verifies a reviewed definition without claiming, writing, or reserving it.
+    /// Callers must still use an atomic edit or claim operation for subsequent writes.
+    /// </summary>
+    public bool IsCurrentLocalDefinition(ScheduledDefinitionEditBaseline baseline)
+    {
+        ArgumentNullException.ThrowIfNull(baseline);
+        lock (_gate)
+        {
+            if (_store is not { } store || !MatchesLocalDefinitionStore(store, baseline)) return false;
+            return store.Read(baseline.Definition.TaskId) is { } state &&
+                state.DefinitionRevision == baseline.Revision && SameDefinition(state.Record, baseline.Definition);
+        }
+    }
+
+    private bool MatchesLocalDefinitionStore(LocalStore store, ScheduledDefinitionEditBaseline baseline) =>
+        string.Equals(store.Identity, baseline.StoreIdentity, StringComparison.Ordinal) &&
+        baseline.TimeZone.Id == _timeZone.Id && baseline.TimeZone.HasSameRules(_timeZone);
+
+    /// <summary>
     /// Explicitly saves an edit reviewed against a previously captured definition.
     /// A peer definition change, deletion/recreation, or a different store
     /// invalidates the baseline. Runtime claim/completion state is never
@@ -48,8 +67,7 @@ public sealed partial class ScheduledTaskService
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(edited);
         if (_store is not { } store) return ScheduledDefinitionEditStatus.NotLocal;
-        if (!string.Equals(store.Identity, baseline.StoreIdentity, StringComparison.Ordinal) ||
-            baseline.TimeZone.Id != _timeZone.Id || !baseline.TimeZone.HasSameRules(_timeZone))
+        if (!MatchesLocalDefinitionStore(store, baseline))
             return ScheduledDefinitionEditStatus.Stale;
         if (edited.TaskId != baseline.Definition.TaskId || !HasValidLocalDefinition(edited))
             return ScheduledDefinitionEditStatus.Invalid;
