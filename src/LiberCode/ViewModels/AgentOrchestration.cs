@@ -64,6 +64,7 @@ public sealed partial class MainWindowViewModel
         if (Interlocked.Exchange(ref _closingOrchestration, 1) != 0) return;
         Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
+        FlushDeferredPickerSelections();
         FlushComposerTextDraft();
         FlushNewThreadDraft();
         _delegations.TaskChanged -= AgentTaskChanged;

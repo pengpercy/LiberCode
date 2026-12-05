@@ -150,6 +150,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (IsNewThreadOpen) SelectNewThreadProvider();
             Settings.RefreshProjectModels();
             ApplyConfiguredProviders();
+            RefreshPendingHandoffPresentation();
             ResumeQueuedThreadMessages();
         };
         if (PersistentEngine is { } sqlite)
@@ -215,6 +216,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             QueueThreadFind(preserveSelection: true);
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
+        RefreshPendingHandoffPresentation();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)
@@ -240,6 +242,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             _turnModels[record.TurnId] = model = new ChatTurnViewModel(record)
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
+                ConversationProviders = Providers,
                 HistoricalAgents = IsImportedPreview && ActiveThread is { } thread
                     ? _delegations.ListByParent(thread.ThreadId)
                         .Where(task => task.ParentRunId == record.TurnId).Select(task => new AgentRunRow(task, null)).ToArray()

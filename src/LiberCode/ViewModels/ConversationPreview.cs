@@ -262,7 +262,7 @@ public sealed partial class MainWindowViewModel
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle), ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn)
         {
-            IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0
+            IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
         };
         model.BeginActivityClock();
         var startupProvider = Providers.FirstOrDefault(candidate =>
@@ -283,6 +283,8 @@ public sealed partial class MainWindowViewModel
         string? continuationScope = null;
         string? sessionId = null;
         string? handoffStrategy = null;
+        var contextTransferAttached = false;
+        var sharedContinuation = false;
         var started = false;
         try
         {
@@ -346,7 +348,8 @@ public sealed partial class MainWindowViewModel
             // take a current committed transcript at request admission.
             var committed = _engine.GetThread(id) ?? throw new InvalidOperationException("会话已不可用，未发送消息。");
             var history = committed.Turns;
-            previous = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
+            var priorExecution = history.LastOrDefault(item => item.Execution?.Started == true)?.Execution;
+            previous = priorExecution?.Selection;
             var previousFresh = history.LastOrDefault(item => item.Execution is { Started: true, FreshContext: true });
             var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
             var checkpoint = canResume && !fresh
@@ -354,6 +357,9 @@ public sealed partial class MainWindowViewModel
                     (usingAcpPreview ? null : ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope))
                 : null;
             var handoff = ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
+            sharedContinuation = handoff.NativeSessionId is not null && continuationScope is not null &&
+                priorExecution?.ContinuationScope == continuationScope && previous is not null &&
+                previous.Driver == selection.Driver && previous.InstanceId != selection.InstanceId;
             if (inbound is not null)
             {
                 var routeBack = orchestrator is null ? "" : " If a reply is needed, call t3_thread_send with that threadId.";
@@ -361,6 +367,7 @@ public sealed partial class MainWindowViewModel
             }
             if (!usingAcpPreview && handoff.Context is { } context)
             {
+                contextTransferAttached = true;
                 if (command is not null) arguments = (arguments ?? "") + "\n\n" + context;
                 input = input.StartsWith("/skill:", StringComparison.Ordinal)
                     ? input + "\n\n" + context
@@ -390,7 +397,13 @@ public sealed partial class MainWindowViewModel
             sessionId = handoff.NativeSessionId;
             handoffStrategy = handoff.Strategy;
             started = true;
-            model.SetExecution(turn.Execution! with { PreviousSelection = previous, Handoff = handoffStrategy, Started = true });
+            model.SetExecution(turn.Execution! with
+            {
+                PreviousSelection = previous, Handoff = handoffStrategy, Started = true, Status = ThreadStatus.Running,
+                ContinuationScope = continuationScope, ContextTransferAttached = contextTransferAttached, FreshContext = fresh,
+                SharedContinuation = sharedContinuation
+            });
+            if (ActiveThread?.ThreadId == id) RefreshPendingHandoffPresentation();
             if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
             _delegations.ReportRunState(id, DelegatedTaskState.Running);
             _activeProviderExecutions[id] = new(selection, thread.RuntimeMode, thread.InteractionMode,
@@ -523,7 +536,8 @@ public sealed partial class MainWindowViewModel
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
             inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, inbound?.FreshContext == true,
             providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
-            ContinuationScope: continuationScope);
+            ContinuationScope: continuationScope, ContextTransferAttached: contextTransferAttached,
+            SharedContinuation: sharedContinuation);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

@@ -161,24 +161,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         {
             if (Record.Execution is not { Started: true, PreviousSelection: { } previous } execution) return "";
             var current = execution.Selection;
-            if (previous == current) return "";
-            var from = FormatSelection(previous, previous.InstanceId != current.InstanceId);
-            var to = FormatSelection(current, previous.InstanceId != current.InstanceId);
-            var label = execution.Handoff is not null && previous.InstanceId != current.InstanceId ? "已交接会话上下文" : "模型切换";
-            return $"{UiText.T(label)} · {from} → {to}";
+            if (execution.FreshContext || CommittedHandoff is not null) return "";
+            return TimelineModelChange.Resolve(previous, current, ConversationProviders, execution.SharedContinuation) is { } change
+                ? $"{change.FromLabel} → {change.ToLabel}" : "";
         }
-    }
-
-    private static string FormatSelection(ModelSelection selection, bool includeInstance)
-    {
-        var model = includeInstance ? $"{selection.InstanceId} / {selection.ModelId}" : selection.ModelId;
-        return selection.Effort.Length == 0 ? model : $"{model} · {selection.Effort}";
     }
 
     internal void SetExecution(TurnExecutionInfo execution)
     {
         Record = Record with { Execution = execution };
         OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(CommittedHandoff));
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -400,6 +393,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(TerminalStatusLabel));
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
@@ -422,6 +416,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(TerminalStatusLabel));
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
+        OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));

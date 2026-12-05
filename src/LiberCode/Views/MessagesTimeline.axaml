@@ -23,7 +23,41 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
+        <Style Selector="TextBlock.handoffFailure">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
     </UserControl.Styles>
+    <UserControl.Resources>
+        <DataTemplate x:Key="HandoffDividerTemplate" x:DataType="vm:HandoffPresentation">
+            <Grid ColumnDefinitions="*,8*,*" ColumnSpacing="8" Margin="0,1">
+                <Border Classes="rule" VerticalAlignment="Center" />
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Center" ItemsAlignment="Center" ItemSpacing="5" LineSpacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <local:SymbolIcon Classes="icon" IconKey="ArrowRightLeftIcon" Width="12" Height="12"
+                                          VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Label}" Classes="muted" Classes.handoffFailure="{Binding IsFailed}"
+                                   FontSize="11" FontWeight="Medium" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" MaxWidth="188"
+                          ToolTip.Tip="{Binding FromLabel}" VerticalAlignment="Center">
+                        <local:ProviderLogo Driver="{Binding FromDriver}" Width="12" Height="12" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding FromLabel}" Classes="muted" FontSize="11"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <local:SymbolIcon Classes="icon" IconKey="RightIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" MaxWidth="188"
+                              ToolTip.Tip="{Binding ToLabel}" VerticalAlignment="Center">
+                            <local:ProviderLogo Driver="{Binding ToDriver}" Width="12" Height="12" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding ToLabel}" Classes="muted" FontSize="11"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </WrapPanel>
+                <Border Grid.Column="2" Classes="rule" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid RowDefinitions="Auto,*" ColumnDefinitions="37,*">
         <Border Grid.Column="1" IsVisible="{Binding IsThreadFindOpen}" Classes="popup"
                 Width="344" MaxWidth="344" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -85,6 +119,8 @@
                        Margin="12,4,26,0" IsVisible="{Binding !IsImportedPreview}" />
             <ScrollViewer Grid.Row="1" x:Name="MessageScroll" Padding="12,20,26,40" ScrollChanged="OnScrollChanged"
                           VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
+                <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
+                <Grid RowDefinitions="Auto,Auto" MaxWidth="736">
                 <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.6" /></ItemsPanelTemplate>
@@ -102,8 +138,12 @@
                                     </Grid>
                                 </Button>
                                 <StackPanel x:Name="TurnContent" Classes="turn" Background="Transparent" Spacing="10" Margin="0,0,0,14">
-                                    <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
-                                               Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                                    <Panel IsVisible="{Binding !CommittedHandoff}">
+                                        <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
+                                                   Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                                    </Panel>
+                                    <ContentControl Content="{Binding CommittedHandoff}" IsVisible="{Binding !!CommittedHandoff}"
+                                                    ContentTemplate="{StaticResource HandoffDividerTemplate}" />
                                     <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"
                                                Classes="muted" FontSize="11" HorizontalAlignment="Center" />
                                     <Border x:Name="SearchUserMessage" Classes.activeSearchMatch="{Binding IsUserSearchMatch}"
@@ -221,6 +261,9 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                    <ContentControl Grid.Row="1" Content="{Binding PendingHandoff}" IsVisible="{Binding !!PendingHandoff}"
+                                    ContentTemplate="{StaticResource HandoffDividerTemplate}" Margin="0,0,0,8" />
+                </Grid>
             </ScrollViewer>
         </Grid>
         <Border Grid.Row="1" Grid.Column="1" x:Name="ScrollLatest" Classes="card" IsVisible="False" CornerRadius="14"

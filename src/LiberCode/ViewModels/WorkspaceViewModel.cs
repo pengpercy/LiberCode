@@ -971,6 +971,7 @@ public sealed partial class MainWindowViewModel
         RefreshAgentRuns(refreshLabels: true);
         foreach (var turn in ActiveTurns)
             turn.RefreshLanguage();
+        RefreshPendingHandoffPresentation();
         OnPropertyChanged(nameof(ConversationTitle));
         OnPropertyChanged(nameof(OverlayTitle));
         OnPropertyChanged(nameof(ActiveRuntimeModeLabel));

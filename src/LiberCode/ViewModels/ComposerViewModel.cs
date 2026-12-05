@@ -431,6 +431,7 @@ public sealed partial class MainWindowViewModel
             _pickerProviderId = null;
             if (ModelSearch.Length > 0) ModelSearch = "";
             else if (wasBrowsing) RefreshPicker();
+            RefreshPendingHandoffPresentation();
         }
     }
 
@@ -765,10 +766,9 @@ public sealed partial class MainWindowViewModel
 
     private void ApplyPickerSelection()
     {
-        if (ActiveThread is not { } thread || CurrentSelection() is not { } selection) return;
-        if (thread.Selection.InstanceId.Length > 0 && thread.Selection.InstanceId != selection.InstanceId)
-            StagePickerSelection(thread, ToPersistedPickerSelection(thread, selection));
-        else CommitSelection(explicitPick: true);
+        if (ActiveThread is { } thread && CurrentSelection() is { } selection)
+            QueuePickerSelection(thread, selection);
+        RefreshPendingHandoffPresentation();
     }
 
     private bool AreModelOptionsUnknown(ProviderInstanceInfo provider, ModelDescriptor model) =>
