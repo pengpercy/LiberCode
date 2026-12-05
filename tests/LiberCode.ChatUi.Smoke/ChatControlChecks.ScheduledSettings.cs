@@ -38,6 +38,17 @@ internal static partial class ChatControlChecks
             },
             value => opened = value,
             _ => false);
+        var explicitWebhookStarts = 0;
+        var explicitWebhookStops = 0;
+        var webhookListening = false;
+        var webhook = new ScheduledWebhookPanelViewModel(
+            () => { explicitWebhookStarts++; webhookListening = true; return Task.FromResult(true); },
+            () => { explicitWebhookStops++; webhookListening = false; return Task.CompletedTask; },
+            () => webhookListening, (_, _, _, _) => Task.FromResult<ScheduledWebhookEnrollment?>(null),
+            _ => Task.FromResult(false),
+            _ => Task.FromResult<IReadOnlyList<ScheduledWebhookEndpoint>>([]),
+            _ => Task.FromResult<IReadOnlyList<ScheduledWebhookDelivery>>([]));
+        typeof(ScheduledTasksPageViewModel).GetProperty(nameof(ScheduledTasksPageViewModel.WebhookPanel))!.SetValue(page, webhook);
         typeof(SettingsViewModel).GetProperty(nameof(SettingsViewModel.ScheduledTasks))!.SetValue(workspace.Settings, page);
         workspace.Settings.OpenPage("Scheduled Tasks");
         var window = new SettingsWindow { DataContext = workspace.Settings, Width = 920, Height = 700 };
@@ -47,6 +58,15 @@ internal static partial class ChatControlChecks
             Pump(310);
             var settings = window.GetVisualDescendants().OfType<ScheduledTasksSettingsView>().Single(v => v.IsEffectivelyVisible);
             Require(ReferenceEquals(settings.DataContext, page), "the real Settings navigation opens the scheduled task page");
+            var hookPanel = settings.GetVisualDescendants().OfType<ScheduledWebhookPanel>().Single();
+            var hookButton = hookPanel.FindControl<Button>("ToggleWebhookListener")!;
+            Require(hookPanel.IsEffectivelyVisible && !webhook.IsListening && explicitWebhookStarts == 0,
+                "the real settings panel is visible but does not open a listener on navigation");
+            Execute(hookButton.Command);
+            Require(webhook.IsListening && explicitWebhookStarts == 1, "explicit start activates the listener UI");
+            Execute(hookButton.Command);
+            Require(!webhook.IsListening && explicitWebhookStops == 1, "explicit stop returns to inert state");
+
             Require(workspace.Settings.SelectedPage?.Cards.Count == 0, "the former Webhook and default-preferences placebo is gone");
 
             Execute(settings.FindControl<Button>("NewScheduledTask")!.Command);

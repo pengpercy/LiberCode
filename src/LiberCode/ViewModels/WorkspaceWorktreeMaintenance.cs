@@ -38,7 +38,8 @@ public sealed partial class MainWindowViewModel
     private IEnumerable<ThreadRecord> WorktreeThreads(string path) =>
         Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path);
 
-    private async Task<ThreadWorkspaceTarget> RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token)
+    private async Task<ThreadWorkspaceTarget> RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token,
+        bool suppressAutomaticRestore = false)
     {
         var target = CaptureThreadWorkspaceTarget(thread);
         if (target.Path is not { } path || !target.IsWorktree)
@@ -72,6 +73,11 @@ public sealed partial class MainWindowViewModel
                 var manager = await WorktreeManagerForAsync(machine, token);
                 if (!await manager.IsPresentAsync(workspace, token))
                 {
+                    if (suppressAutomaticRestore)
+                    {
+                        SetTimelineWorkspace(target, ThreadWorkspacePhase.WorktreeMissing);
+                        throw new IOException(UiText.T("会话的工作树已不存在。"));
+                    }
                     if (!target.CanContinueAt(CaptureThreadWorkspaceTarget(thread)))
                         throw new IOException(UiText.T("当前会话的工作区不可用。"));
                     SetTimelineWorkspace(target, ThreadWorkspacePhase.Restoring);

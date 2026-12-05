@@ -184,13 +184,13 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<ThreadStatus> RunProviderTurnsAsync(ThreadRecord thread, ComposerSubmission submission,
-        IReadOnlyList<ModelSelection> selections, DelegatedTaskRecord[]? wakeTasks = null)
+        IReadOnlyList<ModelSelection> selections, DelegatedTaskRecord[]? wakeTasks = null, CancellationToken externalCancellation = default)
     {
         var id = thread.ThreadId;
         if (submission.ThreadDelivery is { } delivery)
             thread = BoundDeliveryPermissions(thread, delivery);
         thread = BoundSubmittedPermissions(thread, submission.RuntimeCeiling, submission.InteractionCeiling);
-        using var run = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token, externalCancellation);
         _liveRuns.Add(id, run);
         NotifyComposerStopPresentation(id);
         var status = ThreadStatus.Completed;
@@ -248,6 +248,24 @@ public sealed partial class MainWindowViewModel
         return status;
     }
 
+    private sealed class UnattendedScheduleInteractionException()
+        : InvalidOperationException(UiText.T("后台任务需要人工确认，已拒绝并结束。"));
+
+    internal static bool TryRejectUnattendedProviderInteraction(ProviderStreamEvent evt)
+    {
+        if (evt.Kind == ProviderStreamEventKind.ApprovalRequired)
+        {
+            evt.Approval?.TryDecide(ProviderApprovalDecision.Deny);
+            return true;
+        }
+        if (evt.Kind == ProviderStreamEventKind.UserQuestionRequired)
+        {
+            evt.UserQuestion?.TryCancel();
+            return true;
+        }
+        return evt.Kind == ProviderStreamEventKind.UserQuestionUnavailable;
+    }
+
     private async Task<ThreadStatus> RunProviderTurnAsync(ThreadRecord thread, ComposerSubmission submission,
         ModelSelection selection, CancellationTokenSource run, IReadOnlyList<DelegatedTaskRecord>? deliveredTasks = null)
     {
@@ -303,7 +321,7 @@ public sealed partial class MainWindowViewModel
             RefreshProviderRuntimePicker(id);
             var preparedRoute = RequireExecutionRoute(thread, selection);
             model.SetLivePauseLabel("正在准备工作区…");
-            var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token);
+            var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token, submission.SuppressAutomaticWorkspaceRestore);
             model.SetLivePauseLabel(null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             attachments = await PersistComposerAttachmentsAsync(submission, token);
@@ -323,16 +341,31 @@ public sealed partial class MainWindowViewModel
             var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+            var externallyTriggeredSchedule = submission.IsUnattendedSchedule || submission.IsWebhookSchedule;
+            if (externallyTriggeredSchedule)
+            {
+                if (submission.IsUnattendedSchedule != IsScheduledWorker || selection.Driver != ProviderDriverKind.Codex ||
+                    thread.RuntimeMode != RuntimeMode.ApprovalRequired || launch.Remote is not null ||
+                    launch.Arguments.Count != 0 || thread.Turns.Count != 0)
+                    throw new InvalidOperationException(UiText.T("自动触发任务仅支持本机 Codex 的只读新会话。"));
+                launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["MISE_OFFLINE"] = "1" } };
+            }
             // Launch preparation can yield. Recheck the exact local or
             // remote registration before any further provider-specific work.
             RequireExecutionRoute(thread, selection, currentRoute.Route);
-            // Cross-conversation text is a message, so receiving it cannot dispatch an account or composer command.
-            var (input, command, arguments, trailingCommandText) = inbound is null
+            // Incoming and externally triggered text is a message, not authorization to run a local composer command.
+            var (input, command, arguments, trailingCommandText) = inbound is null && !externallyTriggeredSchedule
                 ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
                 : (submission.Text, null, null, null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
+            if (externallyTriggeredSchedule && submission.ConfirmUnattendedAdmission?.Invoke() != true)
+                throw new InvalidOperationException(UiText.T("自动触发任务未获准继续，未发送消息。"));
+            if (submission.SuppressAutomaticWorkspaceRestore && (!admission.Provider.IsAvailable ||
+                !admission.Provider.IsAuthenticated ||
+                !admission.Provider.Models.Any(item => item.Id == selection.ModelId)))
+                throw new InvalidOperationException(UiText.T("定时任务的提供方或模型在准备期间已不可用。"));
             RequireTurnWorkspacePath(thread, preparedWorkspace);
             // An unchanged instance registration does not prove its stored credential stayed unchanged.
             if (!string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
@@ -354,7 +387,7 @@ public sealed partial class MainWindowViewModel
             }
             var usingAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry && provider.Configuration?.AcpV2Preview == true;
             OrchestratorPipe? runPipe = null;
-            var orchestrator = usingAcpPreview ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
+            var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
             var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk || usingAcpPreview;
@@ -395,7 +428,8 @@ public sealed partial class MainWindowViewModel
             if (!submission.IsAgentWake && deliveredTasks is { Count: > 0 })
                 input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
             var machine = ProviderSetup.ProjectMachineFor(launch.Remote?.Host);
-            var additionalDirectories = PersistentEngine?.ReadManagedWorktree(directory) is { } workspace && workspace.Host == machine.Host
+            var additionalDirectories = !externallyTriggeredSchedule &&
+                PersistentEngine?.ReadManagedWorktree(directory) is { } workspace && workspace.Host == machine.Host
                 ? workspace.Checkouts.Select(checkout => checkout.Path)
                     .Where(path => !machine.Contains(directory, path) && machine.Contains(workspace.Root, path)).Distinct().ToArray()
                 : [];
@@ -403,7 +437,7 @@ public sealed partial class MainWindowViewModel
                 input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
                     string.Join('\n', additionalDirectories.Select(path => "- " + path));
             if (selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
-                inbound is null && delegatedTask is null && !submission.IsAgentWake)
+                inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule)
             {
                 nativeFollowUpOwner = new(run, Guid.ParseExact(turn.TurnId, "N"), model);
                 _nativeFollowUps[id] = nativeFollowUpOwner;
@@ -450,6 +484,8 @@ public sealed partial class MainWindowViewModel
                     if (!ownsRun) return ThreadStatus.Interrupted;
                     continue;
                 }
+                if (submission.IsUnattendedSchedule && TryRejectUnattendedProviderInteraction(evt))
+                    throw new UnattendedScheduleInteractionException();
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.StartupPhase:
@@ -553,6 +589,11 @@ public sealed partial class MainWindowViewModel
         {
             // Confirmed success has already arrived; cancellation during stream
             // teardown does not turn it into an interrupted provider execution.
+        }
+        catch (UnattendedScheduleInteractionException error)
+        {
+            status = ThreadStatus.Failed;
+            AppDiagnostics.Event("scheduled.worker_manual_interaction_required", error);
         }
         catch (Exception) when (!providerClock.ProviderCompleted && token.IsCancellationRequested)
         {

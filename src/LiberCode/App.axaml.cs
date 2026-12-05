@@ -3,6 +3,8 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using LiberCode.Core.Orchestration;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using LiberCode.Core.Automation;
 using LiberCode.Core.Persistence;
 using LiberCode.Helpers;
 using LiberCode.ViewModels;
@@ -15,9 +17,11 @@ public partial class App : Application
     public Win32PlatformOptions? WindowsOptions { get; set; }
 
     internal bool IsPreview { get; init; }
+    internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
 
     public override void Initialize()
     {
+        if (ScheduledWorker is not null) return; // No XAML menu, styling or native window hooks.
         AppDiagnostics.AttachDispatcher();
         AppDiagnostics.Phase("avalonia-resources");
         AvaloniaXamlLoader.Load(this);
@@ -33,6 +37,13 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        if (ScheduledWorker is { } worker)
+        {
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime workerDesktop)
+                Dispatcher.UIThread.Post(() => StartScheduledWorker(workerDesktop, worker), DispatcherPriority.Background);
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.Exit += (_, args) =>
@@ -51,8 +62,9 @@ public partial class App : Application
             var vm = new MainWindowViewModel(engine, IsPreview, snapshot);
             desktop.Exit += (_, _) =>
             {
-                vm.StopLocalScheduledTasks();
-                vm.CloseOrchestration();
+                // Keep the foreground scheduler lease through orchestration shutdown.
+                try { vm.CloseOrchestration(); }
+                finally { vm.StopLocalScheduledTasks(); }
                 vm.DisposeUpdater();
                 sqlite?.Dispose();
                 AppDiagnostics.Event("desktop.cleanup.complete");
@@ -78,5 +90,65 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void StartScheduledWorker(IClassicDesktopStyleApplicationLifetime desktop, ScheduledWorkerBootstrap worker)
+    {
+        if (worker.Stopping.IsCancellationRequested)
+        {
+            desktop.Shutdown(worker.ExitCode);
+            return;
+        }
+        if (!ScheduledWorkerRegistration.IsOptedIn(worker.DatabasePath) ||
+            !File.Exists(worker.DatabasePath) || !File.Exists(worker.DatabasePath + ".schedules.db") ||
+            ScheduledWorkerLease.IsHeld(worker.DatabasePath, ScheduledWorkerRole.Foreground))
+        {
+            desktop.Shutdown();
+            return;
+        }
+
+        SqliteOrchestrationEngine? sqlite = null;
+        MainWindowViewModel? workspace = null;
+        CancellationTokenRegistration stop = default;
+        var ownsExit = false;
+        try
+        {
+            sqlite = new SqliteOrchestrationEngine(worker.DatabasePath);
+            workspace = new MainWindowViewModel(sqlite, false, null, null, null, null, scheduledWorker: true);
+            var owner = workspace;
+            stop = worker.Stopping.Register(() =>
+                Dispatcher.UIThread.Post(owner.CancelScheduledWorkerPass, DispatcherPriority.Send));
+            desktop.Exit += (_, _) => Cleanup();
+            ownsExit = true;
+            if (worker.Stopping.IsCancellationRequested)
+            {
+                desktop.Shutdown(worker.ExitCode);
+                return;
+            }
+            owner.StartLocalScheduledTasks(backgroundWorker: true, workerCompleted: () =>
+                Dispatcher.UIThread.Post(() => desktop.Shutdown(worker.ExitCode), DispatcherPriority.Background),
+                workerLeaseAlreadyHeld: true);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"LiberCode scheduled worker startup failed ({error.GetType().Name}).");
+            if (!ownsExit) Cleanup();
+            desktop.Shutdown(1);
+        }
+
+        void Cleanup()
+        {
+            stop.Dispose();
+            try { workspace?.StopLocalScheduledTasks(); }
+            finally
+            {
+                try { workspace?.CloseScheduledWorkerOrchestration(); }
+                finally
+                {
+                    workspace?.DisposeUpdater();
+                    sqlite?.Dispose();
+                }
+            }
+        }
     }
 }

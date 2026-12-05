@@ -3,11 +3,17 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Orchestration;
+using LiberCode.Helpers;
 
 namespace LiberCode.ViewModels;
 
-public sealed record ScheduledProjectChoice(string Id, string Label);
-public sealed record ScheduledModelChoice(string ProviderId, string Driver, string ModelId, string Label);
+public sealed record ScheduledProjectChoice(string Id, string Label, string? Host = null)
+{
+    public string DisplayLabel => string.IsNullOrEmpty(Host) ? Label : $"{Label} · {Host}";
+}
+public sealed record ScheduledModelChoice(string ProviderId, string Driver, string ModelId, string Label, string? Host = null);
+public sealed record ScheduledScopeChoice(string? Host, string Label, bool All = false);
+public sealed record ScheduledWorkspaceChoice(string Mode, string Label);
 public sealed record ScheduledThreadChoice(string? Id, string Label,
     string? ProviderId = null, string? Driver = null, string? ModelId = null);
 public sealed record ScheduledTriggerChoice(ScheduleTriggerKind Kind, string Label);
@@ -24,6 +30,7 @@ public sealed record ScheduledSettingsRow(ScheduledTaskOverview Overview, string
     public string Title => Overview.Task.Title;
     public bool IsEnabled => Overview.Task.Enabled;
     public bool HasConversation => Overview.Task.LastThreadId is { Length: > 0 };
+    public bool CanToggle => IsEnabled || CanRun;
     public string ToggleLabel => UiText.T(IsEnabled ? "暂停任务" : "启用任务");
 }
 
@@ -33,10 +40,16 @@ public sealed partial class ScheduledTasksPageViewModel(
     Func<IReadOnlyList<ScheduledModelChoice>> modelChoices,
     Func<string, IReadOnlyList<ScheduledThreadChoice>> threadChoices,
     Func<ScheduledTaskRecord, Task<string?>> run,
-    Action<string> openConversation, Func<string, bool> running) : ViewModelBase
+    Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null) : ViewModelBase
 {
+    public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
     private IReadOnlyList<ScheduledTaskOverview> _overview = [];
+    private IReadOnlyList<ScheduledProjectChoice> _allProjects = [];
+    private IReadOnlyList<ScheduledModelChoice> _allModels = [];
+    private const string ProjectMode = "project";
+    private const string WorktreeMode = "worktree";
+    private const string CheckoutMode = "checkout";
     private int _refreshRevision;
     private TimeZoneInfo _displayZone = TimeZoneInfo.Local;
     public IReadOnlyList<ScheduledTriggerChoice> Triggers =>
@@ -51,12 +64,22 @@ public sealed partial class ScheduledTasksPageViewModel(
 
     [ObservableProperty] private IReadOnlyList<ScheduledSettingsRow> _rows = [];
     [ObservableProperty] private IReadOnlyList<ScheduledProjectChoice> _projects = [];
+    [ObservableProperty] private IReadOnlyList<ScheduledScopeChoice> _environmentFilters = [];
+    [ObservableProperty] private ScheduledScopeChoice? _environmentFilter;
+    [ObservableProperty] private IReadOnlyList<ScheduledWorkspaceChoice> _workspaceModes = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesWorktree), nameof(UsesCheckout), nameof(CanAllowBackground))]
+    private ScheduledWorkspaceChoice? _selectedWorkspaceMode;
+    [ObservableProperty] private string _workspaceBaseBranch = "";
+    [ObservableProperty] private string _workspaceCheckout = "";
     [ObservableProperty] private IReadOnlyList<ScheduledProjectChoice> _projectFilters = [];
     [ObservableProperty] private IReadOnlyList<ScheduledModelChoice> _models = [];
     [ObservableProperty] private IReadOnlyList<ScheduledThreadChoice> _destinations = [];
     [ObservableProperty] private ScheduledProjectChoice? _projectFilter;
     [ObservableProperty] private ScheduledProjectChoice? _selectedProject;
-    [ObservableProperty] private ScheduledModelChoice? _selectedModel;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAllowBackground))]
+    private ScheduledModelChoice? _selectedModel;
     [ObservableProperty] private ScheduledThreadChoice? _destination;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCalendar), nameof(IsOnce), nameof(IsInterval))]
@@ -65,6 +88,49 @@ public sealed partial class ScheduledTasksPageViewModel(
     [ObservableProperty] private string _prompt = "";
     [ObservableProperty] private string _scheduleValue = "";
     [ObservableProperty] private bool _enabled;
+    [ObservableProperty] private bool _allowBackground;
+    [ObservableProperty] private bool _changingBackgroundWorker;
+    [ObservableProperty] private string _backgroundWorkerFeedback = "";
+    public bool CanManageBackgroundWorker => workerRegistration?.IsSupported == true;
+    public bool CanEnableBackgroundWorker => CanManageBackgroundWorker && !ChangingBackgroundWorker && workerRegistration?.IsEnabled == false;
+    public bool CanDisableBackgroundWorker => !ChangingBackgroundWorker && workerRegistration?.CanDisable == true;
+    public bool CanAllowBackground => CanManageBackgroundWorker && SelectedProject is { Host: null or "" } &&
+        SelectedModel?.Driver == "Codex" && Destination is { Id: null } && SelectedWorkspaceMode?.Mode == ProjectMode;
+    public string BackgroundWorkerStatus => UiText.T(workerRegistration?.IsEnabled == true
+        ? "已允许本机后台调度。" : "未授权本机后台调度。");
+
+    partial void OnChangingBackgroundWorkerChanged(bool value) => NotifyBackgroundWorkerState();
+
+    private void NotifyBackgroundWorkerState()
+    {
+        OnPropertyChanged(nameof(CanEnableBackgroundWorker));
+        OnPropertyChanged(nameof(CanDisableBackgroundWorker));
+        OnPropertyChanged(nameof(BackgroundWorkerStatus));
+    }
+
+    [RelayCommand]
+    private Task EnableBackgroundWorker() => ChangeBackgroundWorkerAsync(true);
+
+    [RelayCommand]
+    private Task DisableBackgroundWorker() => ChangeBackgroundWorkerAsync(false);
+
+    private async Task ChangeBackgroundWorkerAsync(bool enabled)
+    {
+        if (workerRegistration is null || !(enabled ? CanEnableBackgroundWorker : CanDisableBackgroundWorker)) return;
+        ChangingBackgroundWorker = true;
+        BackgroundWorkerFeedback = "";
+        try { await workerRegistration.SetEnabledAsync(enabled); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or OperationCanceledException or NotSupportedException)
+        {
+            BackgroundWorkerFeedback = UiText.T(enabled
+                ? "未能完成后台调度设置，请重试。"
+                : workerRegistration.IsEnabled ? "无法撤销后台授权，请重试。"
+                    : "后台授权已撤销，但无法确认系统项已移除。请重试。");
+        }
+        finally { ChangingBackgroundWorker = false; }
+    }
+
     [ObservableProperty] private bool _editorOpen;
     [ObservableProperty] private bool _deleteConfirmation;
     [ObservableProperty] private ScheduledSettingsRow? _pendingDeletion;
@@ -76,21 +142,61 @@ public sealed partial class ScheduledTasksPageViewModel(
     public bool IsInterval => Trigger == ScheduleTriggerKind.Interval;
     public bool IsEmpty => Rows.Count == 0 && !Loading;
     public bool HasFeedback => Feedback.Length > 0;
-    public bool CanSelectModel => Destination?.ProviderId is null;
+    public bool CanSelectModel => Destination?.Id is null;
+    public bool CanSelectWorkspace => Destination?.Id is null;
+    public bool UsesWorktree => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == WorktreeMode;
+    public bool UsesCheckout => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == CheckoutMode;
+    public string SelectedEnvironmentLabel => EnvironmentLabel(SelectedProject?.Host ?? _baseline?.Definition.EnvironmentHost);
     public string EditorHeading => UiText.T(_baseline is null ? "新建定时任务" : "编辑定时任务");
 
+    private static string? HostId(string? host) => string.IsNullOrEmpty(host) ? null : host;
+    private static bool SameHost(string? a, string? b) => string.Equals(HostId(a), HostId(b), StringComparison.Ordinal);
+    private static string EnvironmentLabel(string? host) => HostId(host) is { } remote
+        ? Format("远程环境：{0}", remote) : UiText.T("本机环境");
+    private bool IsInFilter(string? host) => EnvironmentFilter is not { All: false } filter || SameHost(filter.Host, host);
+    private static bool IsProject(ScheduledProjectChoice project, string? id, string? host) =>
+        project.Id == id && SameHost(project.Host, host);
+    private static bool IsModel(ScheduledModelChoice model, string? provider, string? driver, string? id, string? host) =>
+        model.ProviderId == provider && model.Driver == driver && model.ModelId == id && SameHost(model.Host, host);
+
+    partial void OnEnvironmentFilterChanged(ScheduledScopeChoice? value) => RebuildProjectFilters();
     partial void OnProjectFilterChanged(ScheduledProjectChoice? value) => BuildRows();
+
+    private void RebuildProjectFilters()
+    {
+        var selected = ProjectFilter;
+        ProjectFilters = [new("", UiText.T("所有项目")), .. _allProjects.Where(project => IsInFilter(project.Host))];
+        ProjectFilter = ProjectFilters.FirstOrDefault(project => IsProject(project, selected?.Id, selected?.Host)) ?? ProjectFilters[0];
+        BuildRows();
+    }
+
     partial void OnSelectedProjectChanged(ScheduledProjectChoice? value)
     {
+        Models = value is null ? [] : _allModels.Where(model => SameHost(model.Host, value.Host)).ToArray();
+        SelectedModel = null;
         Destinations = [new(null, UiText.T("每次新建会话")), .. (value is null ? [] : threadChoices(value.Id))];
         Destination = Destinations[0];
+        SelectedWorkspaceMode = WorkspaceModes.FirstOrDefault(choice => choice.Mode == ProjectMode);
+        WorkspaceBaseBranch = "";
+        WorkspaceCheckout = "";
+        OnPropertyChanged(nameof(SelectedEnvironmentLabel));
+        OnPropertyChanged(nameof(CanAllowBackground));
     }
+
     partial void OnDestinationChanged(ScheduledThreadChoice? value)
     {
-        if (value?.ProviderId is { } providerId)
-            SelectedModel = Models.FirstOrDefault(model => model.ProviderId == providerId &&
-                model.Driver == value.Driver && model.ModelId == value.ModelId);
+        if (value?.Id is not null)
+        {
+            SelectedModel = Models.FirstOrDefault(model => IsModel(model, value.ProviderId, value.Driver, value.ModelId, SelectedProject?.Host));
+            SelectedWorkspaceMode = WorkspaceModes.FirstOrDefault(choice => choice.Mode == ProjectMode);
+            WorkspaceBaseBranch = "";
+            WorkspaceCheckout = "";
+        }
         OnPropertyChanged(nameof(CanSelectModel));
+        OnPropertyChanged(nameof(CanSelectWorkspace));
+        OnPropertyChanged(nameof(UsesWorktree));
+        OnPropertyChanged(nameof(UsesCheckout));
+        OnPropertyChanged(nameof(CanAllowBackground));
         Feedback = "";
     }
     partial void OnTriggerChanged(ScheduleTriggerKind oldValue, ScheduleTriggerKind newValue)
@@ -125,13 +231,23 @@ public sealed partial class ScheduledTasksPageViewModel(
             // Do not replace a live draft's ComboBox sources or selections.
             if (!EditorOpen)
             {
-                var selected = ProjectFilter?.Id;
-                Projects = projectChoices();
-                Models = modelChoices();
-                ProjectFilters = [new("", UiText.T("所有项目")), .. Projects];
-                ProjectFilter = ProjectFilters.FirstOrDefault(p => p.Id == selected) ?? ProjectFilters[0];
+                var selected = EnvironmentFilter;
+                _allProjects = projectChoices();
+                _allModels = modelChoices();
+                EnvironmentFilters =
+                [
+                    new(null, UiText.T("所有运行环境"), All: true),
+                    new(null, EnvironmentLabel(null)),
+                    .. _allProjects.Select(project => HostId(project.Host)).OfType<string>()
+                        .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+                        .Select(host => new ScheduledScopeChoice(host, EnvironmentLabel(host)))
+                ];
+                EnvironmentFilter = EnvironmentFilters.FirstOrDefault(scope =>
+                    scope.All == selected?.All && SameHost(scope.Host, selected?.Host)) ?? EnvironmentFilters[0];
+                RebuildProjectFilters();
             }
             _overview = result;
+            WebhookPanel?.UpdateChoices(result.Select(row => row.Task));
             TimeZoneLabel = store.TimeZoneId;
             _displayZone = TimeZoneInfo.FindSystemTimeZoneById(store.TimeZoneId);
             BuildRows();
@@ -145,13 +261,14 @@ public sealed partial class ScheduledTasksPageViewModel(
 
     private void BuildRows()
     {
-        var filter = ProjectFilter?.Id;
-        Rows = _overview.Where(x => string.IsNullOrEmpty(filter) || x.Task.ProjectId == filter)
+        var filter = ProjectFilter;
+        Rows = _overview.Where(x => IsInFilter(x.Task.EnvironmentHost) &&
+                (filter is not { Id.Length: > 0 } || x.Task.ProjectId == filter.Id && SameHost(x.Task.EnvironmentHost, filter.Host)))
             .Select(x =>
             {
                 var t = x.Task;
-                var project = Projects.FirstOrDefault(p => p.Id == t.ProjectId);
-                var model = Models.FirstOrDefault(m => m.ProviderId == t.ProviderId && m.ModelId == t.ModelId && m.Driver == t.ProviderDriver);
+                var project = _allProjects.FirstOrDefault(p => IsProject(p, t.ProjectId, t.EnvironmentHost));
+                var model = _allModels.FirstOrDefault(m => IsModel(m, t.ProviderId, t.ProviderDriver, t.ModelId, t.EnvironmentHost));
                 var live = running(t.TaskId);
                 var summary = t.TriggerKind switch
                 {
@@ -166,7 +283,14 @@ public sealed partial class ScheduledTasksPageViewModel(
                     "completed" => "已完成", "failed" => "失败", "interrupted" => "已中断", _ => ""
                 };
                 var last = t.LastRunAt is null ? UiText.T("尚未运行") : Format("上次：{0} · {1}", DateLabel(t.LastRunAt), UiText.T(lastStatus));
-                return new ScheduledSettingsRow(x, $"{project?.Label ?? UiText.T("项目不可用")} · {model?.Label ?? t.ModelId ?? UiText.T("模型不可用")} · {summary}",
+                var mode = t.WorkspaceMode switch
+                {
+                    WorktreeMode => Format("新工作树：{0}", t.WorkspaceBaseBranch ?? ""),
+                    CheckoutMode => Format("指定检出：{0}", t.WorkspaceCheckout ?? ""),
+                    _ => UiText.T("项目工作区")
+                };
+                var route = $"{EnvironmentLabel(t.EnvironmentHost)} · {mode}";
+                return new ScheduledSettingsRow(x, $"{project?.Label ?? UiText.T("项目不可用")} · {model?.Label ?? t.ModelId ?? UiText.T("模型不可用")} · {route} · {summary}",
                     next, last, live, project is not null && model is not null && !live);
             }).ToArray();
     }
@@ -194,6 +318,8 @@ public sealed partial class ScheduledTasksPageViewModel(
             var store = await storeFactory();
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(row.Overview.Task.TaskId));
             if (baseline is null) { Feedback = UiText.T("任务已更改，请刷新后重试。"); return; }
+            _allProjects = projectChoices();
+            _allModels = modelChoices();
             Fill(baseline, baseline.Definition, store);
         }
         catch (Exception error) when (IsStorageError(error)) { Feedback = UiText.T("无法读取本机定时任务。"); }
@@ -212,15 +338,32 @@ public sealed partial class ScheduledTasksPageViewModel(
             _ => record.TimeOfDay ?? "09:00"
         };
         foreach (var day in Weekdays) day.Selected = ((record?.WeekdayMask ?? 127) & day.Bit) != 0;
+        WorkspaceModes =
+        [
+            new(ProjectMode, UiText.T("项目工作区")),
+            new(WorktreeMode, UiText.T("新工作树")),
+            new(CheckoutMode, UiText.T("指定检出"))
+        ];
+        Projects = record is null ? _allProjects
+            : _allProjects.Where(project => SameHost(project.Host, record.EnvironmentHost)).ToArray();
         SelectedProject = record is null
-            ? Projects.FirstOrDefault(p => p.Id == ProjectFilter?.Id) ?? Projects.FirstOrDefault()
-            : Projects.FirstOrDefault(p => p.Id == record.ProjectId);
+            ? Projects.FirstOrDefault(project => IsProject(project, ProjectFilter?.Id, ProjectFilter?.Host)) ??
+                Projects.FirstOrDefault(project => IsInFilter(project.Host))
+            : Projects.FirstOrDefault(project => IsProject(project, record.ProjectId, record.EnvironmentHost));
         OnSelectedProjectChanged(SelectedProject);
         SelectedModel = record is null ? Models.FirstOrDefault()
-            : Models.FirstOrDefault(m => m.ProviderId == record.ProviderId && m.ModelId == record.ModelId && m.Driver == record.ProviderDriver);
-        Destination = Destinations.FirstOrDefault(t => t.Id == record?.DestinationThreadId);
+            : Models.FirstOrDefault(model => IsModel(model, record.ProviderId, record.ProviderDriver, record.ModelId, record.EnvironmentHost));
+        Destination = Destinations.FirstOrDefault(target => target.Id == record?.DestinationThreadId);
+        SelectedWorkspaceMode = WorkspaceModes.FirstOrDefault(choice => choice.Mode ==
+            (record?.DestinationThreadId is null ? record?.WorkspaceMode ?? ProjectMode : ProjectMode));
+        WorkspaceBaseBranch = record?.WorkspaceBaseBranch ?? "";
+        WorkspaceCheckout = record?.WorkspaceCheckout ?? "";
         Enabled = record?.Enabled ?? false;
-        Feedback = "";
+        AllowBackground = record?.AllowBackground ?? false;
+        Feedback = record is not null && SelectedProject is null
+            ? UiText.T("原项目不再属于已保存的运行环境；请在同一环境重新选择项目，不会自动切换。")
+            : record is not null && (SelectedModel is null || Destination is null)
+                ? UiText.T("目标项目、模型或会话已更改；请刷新后重新确认。") : "";
         DeleteConfirmation = false;
         EditorOpen = true;
         OnPropertyChanged(nameof(EditorHeading));
@@ -238,13 +381,34 @@ public sealed partial class ScheduledTasksPageViewModel(
     [RelayCommand]
     private async Task Save()
     {
-        if (SelectedProject is not { } project || SelectedModel is not { } model || Destination is null ||
+        if (_baseline is { } editing && (SelectedProject is null || !SameHost(SelectedProject.Host, editing.Definition.EnvironmentHost)))
+        { Feedback = UiText.T("原项目不再属于已保存的运行环境；请在同一环境重新选择项目，不会自动切换。"); return; }
+        if (SelectedProject is not { } project || SelectedModel is not { } model || Destination is not { } destination ||
             string.IsNullOrWhiteSpace(TaskName) || TaskName.Trim().Length > 128 || string.IsNullOrWhiteSpace(Prompt) ||
             !ComposerSubmissionValidator.ValidateProviderTurn(Prompt, null).CanDispatch)
         { Feedback = UiText.T("请填写名称、提示词、项目、模型和目标会话。"); return; }
+        var mode = destination.Id is not null ? ProjectMode : SelectedWorkspaceMode?.Mode;
+        var branch = mode == WorktreeMode ? WorkspaceBaseBranch.Trim() : null;
+        var checkout = mode == CheckoutMode ? WorkspaceCheckout.Trim() : null;
+        if (mode is null || mode == WorktreeMode && string.IsNullOrEmpty(branch) ||
+            mode == CheckoutMode && string.IsNullOrEmpty(checkout))
+        { Feedback = UiText.T("请填写有效的基础分支或绝对检出路径。"); return; }
+        var baseline = _baseline;
+        var allowBackground = AllowBackground && CanAllowBackground;
         try
         {
             var store = await storeFactory();
+            if ((AllowBackground && CanAllowBackground) != allowBackground || !EditorOpen || !ReferenceEquals(_baseline, baseline) || SelectedProject != project || SelectedModel != model ||
+                Destination != destination || (destination.Id is null && SelectedWorkspaceMode?.Mode != mode) ||
+                (mode == WorktreeMode && WorkspaceBaseBranch.Trim() != branch) ||
+                (mode == CheckoutMode && WorkspaceCheckout.Trim() != checkout))
+                return;
+            if (!projectChoices().Any(choice => IsProject(choice, project.Id, project.Host)) ||
+                !modelChoices().Any(choice => IsModel(choice, model.ProviderId, model.Driver, model.ModelId, project.Host)) ||
+                !SameHost(model.Host, project.Host) ||
+                (destination.Id is { } threadId && !threadChoices(project.Id).Any(thread => thread.Id == threadId &&
+                    IsModel(model, thread.ProviderId, thread.Driver, thread.ModelId, project.Host))))
+            { Feedback = UiText.T("目标项目、模型或会话已更改；请刷新后重新确认。"); return; }
             long? interval = null;
             string? time = null;
             DateTimeOffset? once = null;
@@ -268,14 +432,23 @@ public sealed partial class ScheduledTasksPageViewModel(
                     (previous != once || _baseline?.Definition.TriggerKind != ScheduleTriggerKind.Once))
                     once = null;
             }
+            if (Trigger == ScheduleTriggerKind.Interval && interval is null || Trigger == ScheduleTriggerKind.FixedTime &&
+                (time is null || days is null or 0) || Trigger == ScheduleTriggerKind.Once && once is null)
+            { Feedback = UiText.T("请输入有效的运行时间；间隔至少一分钟，固定时间至少选择一天。"); return; }
             var record = new ScheduledTaskRecord(_baseline?.Definition.TaskId ?? "", TaskName.Trim(), Prompt,
                 Trigger, Enabled, interval, time, once, WeekdayMask: days, ProjectId: project.Id,
-                ProviderId: model.ProviderId, ModelId: model.ModelId, ProviderDriver: model.Driver, DestinationThreadId: Destination.Id);
+                ProviderId: model.ProviderId, ModelId: model.ModelId, ProviderDriver: model.Driver, DestinationThreadId: destination.Id,
+                EnvironmentHost: HostId(project.Host), WorkspaceMode: mode == ProjectMode && _baseline?.Definition.WorkspaceMode != ProjectMode ? null : mode,
+                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout, AllowBackground: allowBackground);
             var state = store.PreviewDefinition(record);
             if (state.Status is ScheduledDefinitionStatus.Invalid or ScheduledDefinitionStatus.NoRepresentableOccurrence ||
                 state.Status == ScheduledDefinitionStatus.Expired && _baseline?.Definition.RunAt != once)
-            { Feedback = UiText.T("请输入有效的运行时间；间隔至少一分钟，固定时间至少选择一天。"); return; }
-            var baseline = _baseline;
+            {
+                Feedback = UiText.T(state.Status == ScheduledDefinitionStatus.Invalid && mode is WorktreeMode or CheckoutMode
+                    ? "请填写有效的基础分支或绝对检出路径。"
+                    : "请输入有效的运行时间；间隔至少一分钟，固定时间至少选择一天。");
+                return;
+            }
             if (baseline is null) await Task.Run(() => store.Upsert(record));
             else
             {
@@ -293,7 +466,11 @@ public sealed partial class ScheduledTasksPageViewModel(
     [RelayCommand]
     private async Task Toggle(ScheduledSettingsRow? row)
     {
-        if (row is null) return;
+        if (row is null || !row.CanToggle) return;
+        var task = row.Overview.Task;
+        if (!row.IsEnabled && (!projectChoices().Any(project => IsProject(project, task.ProjectId, task.EnvironmentHost)) ||
+            !modelChoices().Any(model => IsModel(model, task.ProviderId, task.ProviderDriver, task.ModelId, task.EnvironmentHost))))
+        { Feedback = UiText.T("目标项目、模型或会话已更改；请刷新后重新确认。"); return; }
         try
         {
             var store = await storeFactory();
