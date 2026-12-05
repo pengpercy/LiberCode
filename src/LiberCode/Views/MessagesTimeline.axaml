@@ -142,6 +142,8 @@
                                         <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
                                                    Classes="muted" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" />
                                     </Panel>
+                                    <TextBlock IsVisible="{Binding ShowFreshSession}" Text="{local:UiString '新会话上下文'}"
+                                               Classes="muted" FontSize="11" HorizontalAlignment="Center" />
                                     <ContentControl Content="{Binding CommittedHandoff}" IsVisible="{Binding !!CommittedHandoff}"
                                                     ContentTemplate="{StaticResource HandoffDividerTemplate}" />
                                     <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"

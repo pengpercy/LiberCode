@@ -124,6 +124,7 @@ public sealed partial class MainWindowViewModel
                     return;
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
+                ClearPendingStashEdit(thread.ThreadId);
                 var restoredReply = restored.ReplyTurnId is { } turnId &&
                     thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is { } savedTurn
                     ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(savedTurn)) : null;

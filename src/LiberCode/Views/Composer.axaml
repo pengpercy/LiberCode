@@ -98,6 +98,17 @@
                         </Border>
                     </StackPanel>
                 </Panel>
+                <Border IsVisible="{Binding HasFreshComposerContext}" Margin="14,8,14,0" Padding="8,4" CornerRadius="6"
+                        Background="{DynamicResource SubtleSurfaceBrush}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBlock Text="{local:UiString '下一条消息使用新上下文'}" Classes="muted" FontSize="11"
+                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="ghost tool" Command="{Binding CancelFreshComposerContextCommand}"
+                                ToolTip.Tip="{local:UiString '取消新上下文'}" AutomationProperties.Name="{local:UiString '取消新上下文'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                        </Button>
+                    </Grid>
+                </Border>
                 <Border IsVisible="{Binding HasReplyDraft}" Margin="14,8,14,0" Padding="8,4" CornerRadius="6"
                         Background="{DynamicResource SubtleSurfaceBrush}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">

@@ -41,7 +41,7 @@ public sealed partial class MainWindowViewModel
         var live = ActiveTurns.LastOrDefault(item => item.IsLive)?.Record.Execution;
         var providers = Providers;
         var targetProvider = SelectedProvider;
-        var usable = target is not null && targetProvider?.Configuration?.AcpV2Preview != true;
+        var usable = !HasFreshComposerContext && target is not null && targetProvider?.Configuration?.AcpV2Preview != true;
         var pending = thread is null ? null : ConversationContextHandoff.Pending(thread.Turns, target, usable, liveExecution: live);
         var previous = thread?.Turns.LastOrDefault(turn => turn.Execution is { Started: true })?.Execution;
         // For the rare case of two configured instances of the same local harness,

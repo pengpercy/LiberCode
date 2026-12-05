@@ -212,6 +212,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         RefreshUserDelivery();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
+        OnPropertyChanged(nameof(ShowFreshSession));
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -485,6 +486,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
+        OnPropertyChanged(nameof(ShowFreshSession));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
@@ -509,6 +511,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
+        OnPropertyChanged(nameof(ShowFreshSession));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));

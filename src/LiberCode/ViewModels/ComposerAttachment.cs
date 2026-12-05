@@ -174,33 +174,20 @@ public sealed class ComposerAttachment
         return Bitmap.DecodeToWidth(stream, width);
     }
 
+    // The caller should discard only a newly imported attachment that was
+    // never made visible, queued, or given to another owner.
+    internal void DiscardTemporaryImport()
+    {
+        if (_queueFiles is null) DeleteDraft(_draftPath);
+    }
+
     internal async Task<MessageAttachment> PersistAsync(string root, CancellationToken ct)
     {
-        var folder = Path.Combine(root, _fingerprint);
-        Directory.CreateDirectory(folder);
-        var basename = Path.GetFileName(Name);
-        var safeName = string.Concat(basename.Select(c => c == ',' || Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        if (safeName is "" or "." or "..") safeName = "attachment";
-        var path = Path.Combine(folder, safeName);
-        if (_queueFiles is not null || !File.Exists(path))
-        {
-            var staging = Path.Combine(folder, $".{Guid.NewGuid():N}.tmp");
-            try
-            {
-                if (_queueFiles is { } cache)
-                    await cache.CopyVerifiedAsync(Descriptor, staging, ct);
-                else
-                {
-                    await using var source = File.OpenRead(_draftPath);
-                    await using var target = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
-                    await source.CopyToAsync(target, ct);
-                }
-                File.Move(staging, path, overwrite: true);
-            }
-            finally { DeleteDraft(staging); }
-        }
+        if (!SnapshotIsAvailable) throw new InvalidDataException("Queued attachment is missing.");
+        await using var source = File.OpenRead(_draftPath);
+        var saved = await SentAttachmentStore.PersistAsync(root, Descriptor, source, ct);
         GC.KeepAlive(this);
-        return new(Name, MimeType, path);
+        return saved;
     }
 }
 

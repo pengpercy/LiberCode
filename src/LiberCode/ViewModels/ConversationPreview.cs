@@ -189,7 +189,7 @@ public sealed partial class MainWindowViewModel
         var status = ThreadStatus.Completed;
         var hasSettledTurn = false;
         var finishedAsOwner = false;
-        var pending = wakeTasks ?? (submission.ThreadDelivery?.FreshContext == true ? [] : PendingAgentResults(id));
+        var pending = wakeTasks ?? (submission.FreshContextRequested || submission.ThreadDelivery?.FreshContext == true ? [] : PendingAgentResults(id));
         try
         {
             foreach (var selection in selections)
@@ -328,10 +328,17 @@ public sealed partial class MainWindowViewModel
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
-                var quoted = string.Join("\n", reply.Excerpt.Split('\n').Select(line => "> " + line));
-                var reference = "Replying to this earlier assistant response:\n" + quoted;
-                if (command is not null) arguments = (arguments ?? "") + "\n\n" + reference;
-                else input += "\n\n" + reference;
+                if (command is not null) arguments = ComposerSubmissionValidator.AppendReplyReference(arguments ?? "", reply);
+                else input = ComposerSubmissionValidator.AppendReplyReference(input, reply);
+            }
+            var renderedValidation = ComposerSubmissionValidator.ValidateProviderTurn(submission.Text,
+                providerUserInput: command is null ? input : (arguments ?? "") + (trailingCommandText ?? ""));
+            if (!renderedValidation.CanDispatch)
+            {
+                if (ActiveThread?.ThreadId == id)
+                    AttachmentFeedback = TimelineWorkText.Format("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。",
+                        renderedValidation.ExcessCharacters, ComposerSubmissionValidator.ProviderTurnLimit);
+                throw new InvalidOperationException("The rendered user input exceeds the composer limit.");
             }
             var usingAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry && provider.Configuration?.AcpV2Preview == true;
             OrchestratorPipe? runPipe = null;
@@ -342,7 +349,7 @@ public sealed partial class MainWindowViewModel
             var canResume = supportsNative && ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
-            var fresh = inbound?.FreshContext == true;
+            var fresh = submission.FreshContextRequested || inbound?.FreshContext == true;
             // Queue entries store input and the picker choice, not authority
             // to resume a native ID. Preparation can await disk/device work;
             // take a current committed transcript at request admission.
@@ -534,7 +541,7 @@ public sealed partial class MainWindowViewModel
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
             status == ThreadStatus.Completed ? sessionId : null, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
-            inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, inbound?.FreshContext == true,
+            inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, submission.FreshContextRequested || inbound?.FreshContext == true,
             providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
             ContinuationScope: continuationScope, ContextTransferAttached: contextTransferAttached,
             SharedContinuation: sharedContinuation);

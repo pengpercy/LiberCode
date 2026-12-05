@@ -14,8 +14,8 @@ public sealed partial class MainWindowViewModel
     private sealed record ComposerTextDraftRetry(string Text, string? ReplyTurnId,
         ComposerQueueAttachment[] Files, ComposerDraftWriteGuard Guard);
     private (string Id, bool IsProject, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
-    private ComposerDraftWriteGuard? _pendingComposerStashGuard;
-    private bool _pendingComposerStashWriteGuarded;
+    private ComposerDraftWriteGuard? _pendingComposerDraftGuard;
+    private long _composerDraftVisit;
     private readonly Dictionary<string, string> _projectComposerDraftRevisions = new(StringComparer.Ordinal);
     private sealed record ProjectComposerDraftSnapshot(string ProjectId, string Context, string Text, string? Revision);
     private bool _restoringComposerTextDraft;
@@ -42,14 +42,12 @@ public sealed partial class MainWindowViewModel
         // Capture the owner at edit time, not when the callback runs.
         if (ActiveThread is { } thread)
         {
-            if (!persistImmediately && (_pendingComposerTextDraft is not { IsProject: false } pending ||
-                pending.Id != thread.ThreadId))
+            if (_pendingComposerTextDraft is not { IsProject: false } pending || pending.Id != thread.ThreadId)
             {
-                // If the stash shortcut flushes this debounce, it may update only
-                // the committed draft that existed when this local edit started.
-                _pendingComposerStashGuard = null;
-                _pendingComposerStashWriteGuarded = false;
-                try { _pendingComposerStashGuard = PersistentEngine.ReadComposerDraftWriteGuard(thread.ThreadId); }
+                // The delay is part of this local edit. Capture the stored
+                // baseline now, not after another window or a late import writes.
+                _pendingComposerDraftGuard = null;
+                try { _pendingComposerDraftGuard = PersistentEngine.ReadComposerDraftWriteGuard(thread.ThreadId); }
                 catch (DbException) { }
             }
             var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? reply.TurnId : null;
@@ -83,11 +81,8 @@ public sealed partial class MainWindowViewModel
             return;
 
         _pendingComposerTextDraft = null;
-        var stashGuarded = _pendingComposerStashWriteGuarded;
-        var stashBaseline = _pendingComposerStashGuard;
-        _pendingComposerStashGuard = null;
-        _pendingComposerStashWriteGuarded = false;
-        ComposerDraftWriteGuard? guard = null;
+        var guard = draft.IsProject ? null : _pendingComposerDraftGuard;
+        _pendingComposerDraftGuard = null;
         try
         {
             if (draft.IsProject)
@@ -96,18 +91,15 @@ public sealed partial class MainWindowViewModel
                     _projectComposerDraftRevisions.GetValueOrDefault(draft.Id), draft.Files);
                 RememberProjectComposerRevision(draft.Id, revision);
             }
-            else if (stashGuarded)
-            {
-                // A failed stash still leaves an ordinary draft save pending,
-                // including at shutdown, but never replaces a competing edit.
-                guard = stashBaseline;
-                if (guard is not null)
-                    store.TryRetryComposerDraftWrite(draft.Id, guard, draft.Text, draft.ReplyTurnId, draft.Files);
-            }
             else
             {
-                guard = store.ReadComposerDraftWriteGuard(draft.Id);
-                store.WriteComposerDraft(draft.Id, draft.Text, draft.ReplyTurnId, draft.Files);
+                // An empty snapshot against an absent row has nothing to save.
+                if (draft.Text.Length == 0 && draft.ReplyTurnId is null && draft.Files.Length == 0 &&
+                    guard is { Body: null, ReplyTurnId: null, AttachmentsJson: null }) return;
+
+                if ((guard is null || !store.TryRetryComposerDraftWrite(draft.Id, guard, draft.Text, draft.ReplyTurnId, draft.Files)) &&
+                    ActiveThread?.ThreadId == draft.Id)
+                    AttachmentFeedback = UiText.T("未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。");
             }
         }
         catch (DbException exception)
@@ -128,8 +120,7 @@ public sealed partial class MainWindowViewModel
         if (_pendingComposerTextDraft is not { IsProject: false } draft || draft.Id != threadId)
             return true;
 
-        _pendingComposerStashWriteGuarded = true;
-        expected = _pendingComposerStashGuard;
+        expected = _pendingComposerDraftGuard;
         return expected is not null;
     }
 
@@ -139,8 +130,7 @@ public sealed partial class MainWindowViewModel
             return;
         _composerTextDraftTimer?.Stop();
         _pendingComposerTextDraft = null;
-        _pendingComposerStashGuard = null;
-        _pendingComposerStashWriteGuarded = false;
+        _pendingComposerDraftGuard = null;
     }
 
     private void QueueComposerTextDraftRetry(string owner, ComposerTextDraftRetry retry)
@@ -188,6 +178,7 @@ public sealed partial class MainWindowViewModel
     private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission)
     {
         var context = ComposerContextId;
+        var visit = _composerDraftVisit;
         var text = ComposerText;
         _savingComposerQueue = true;
         try
@@ -195,11 +186,11 @@ public sealed partial class MainWindowViewModel
             foreach (var file in submission.Attachments)
                 if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } feedback)
                 {
-                    if (ComposerContextId == context)
+                    if (ComposerContextId == context && _composerDraftVisit == visit)
                         AttachmentFeedback = feedback;
                     return false;
                 }
-            if (_hostLifetime.IsCancellationRequested || ComposerContextId != context) return false;
+            if (_hostLifetime.IsCancellationRequested || ComposerContextId != context || _composerDraftVisit != visit) return false;
             if (ComposerText == text && ReplyDraft == submission.ReplyTo && Attachments.SequenceEqual(submission.Attachments))
                 return true;
             AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
@@ -211,6 +202,9 @@ public sealed partial class MainWindowViewModel
 
     private void RestoreComposerDraftFields(string? context)
     {
+        // An async attachment check for an earlier visit must not send even
+        // after a switch away and back to an identical, restored draft.
+        _composerDraftVisit++;
         if (context is null)
         {
             SetComposerDraftFields("", null, persist: false, files: []);
@@ -219,7 +213,16 @@ public sealed partial class MainWindowViewModel
 
         if (_drafts.TryGetValue(context, out var text))
         {
-            SetComposerDraftFields(text, _replyDrafts.GetValueOrDefault(context), persist: false,
+            var cachedReply = _replyDrafts.GetValueOrDefault(context);
+            if (cachedReply is not null && (ActiveThread is not { } owningThread || owningThread.ThreadId != cachedReply.ThreadId ||
+                !owningThread.Turns.Any(turn => turn.TurnId == cachedReply.TurnId &&
+                    !string.IsNullOrWhiteSpace(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown))))
+            {
+                _replyDrafts.Remove(context);
+                cachedReply = null;
+                AttachmentFeedback = UiText.T("找不到被引用的回复。");
+            }
+            SetComposerDraftFields(text, cachedReply, persist: false,
                 files: _draftAttachments.GetValueOrDefault(context) ?? []);
             _draftAttachments.Remove(context);
             ShowMissingComposerAttachments();

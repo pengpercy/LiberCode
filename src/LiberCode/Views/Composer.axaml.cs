@@ -46,12 +46,19 @@ public partial class Composer : UserControl
         }
     }
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
+
+    internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
+        MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key));
+
+    private bool ImeOwnsEditorKey(Key key) =>
+        key is Key.ImeProcessed or Key.DeadCharProcessed ||
+        MessageInput.GetVisualDescendants().OfType<TextPresenter>().Any(presenter => presenter.PreeditText is { Length: > 0 });
+
     internal bool TryHandleModelPickerShortcut(KeyEventArgs args)
     {
         if (DataContext is not MainWindowViewModel workspace) return false;
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (IsModelSearchComposing || (MessageInput.IsFocused && MessageInput.GetVisualDescendants().OfType<TextPresenter>()
-            .Any(presenter => presenter.PreeditText is { Length: > 0 }))) return false;
+        if (IsModelSearchComposing || (MessageInput.IsKeyboardFocusWithin && ImeOwnsEditorKey(args.Key))) return false;
 
         var action = workspace.Settings.ResolvePickerShortcut(args, workspace.IsModelPickerOpen);
         if (action == ModelPickerShortcuts.Toggle) workspace.ToggleModelPickerCommand.Execute(null);
@@ -94,10 +101,18 @@ public partial class Composer : UserControl
     private void HandleInputKey(object? sender, KeyEventArgs args)
     {
         if (DataContext is not MainWindowViewModel workspace) return;
+        var imeOwnsKey = ImeOwnsEditorKey(args.Key);
+        if (args.Key == Key.Enter)
+        {
+            HandleEditorEnter(workspace, args, imeOwnsKey);
+            return;
+        }
+        // Avalonia's native IME forwards processed keys to the platform only
+        // if the routed event is unhandled. Leave every composition key alone.
+        if (imeOwnsKey) return;
+
         if (args.Key == Key.S && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
         {
-            if (MessageInput.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
-                return;
             workspace.ToggleComposerStashCommand.Execute(null);
             args.Handled = true;
             return;
@@ -124,20 +139,12 @@ public partial class Composer : UserControl
                     args.Handled = true;
                     return;
                 }
-                if (args.Key is Key.Enter or Key.Tab)
+                if (args.Key == Key.Tab)
                 {
                     AcceptSuggestion(workspace, suggestion);
                     args.Handled = true;
                     return;
                 }
-            }
-            if (args.Key == Key.Enter && !workspace.Settings.RequiresComposerSendModifier(MessageInput.Text))
-            {
-                // An empty completion popup must not convert plain Enter to
-                // Send. If configured for a modifier, native Enter may still
-                // insert a newline when there is no completion to accept.
-                args.Handled = true;
-                return;
             }
         }
         if (args.Key is Key.Up or Key.Down && args.KeyModifiers == KeyModifiers.None &&
@@ -154,15 +161,30 @@ public partial class Composer : UserControl
                 return;
             }
         }
-        if (args.Key != Key.Enter) return;
+    }
+
+    private void HandleEditorEnter(MainWindowViewModel workspace, KeyEventArgs args, bool imeOwnsKey)
+    {
         var sendModifiers = workspace.Settings.RequiresComposerSendModifier(MessageInput.Text)
             ? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)
             : KeyModifiers.None;
-        if (args.KeyModifiers == sendModifiers &&
-            (!string.IsNullOrWhiteSpace(workspace.ComposerText) || workspace.Attachments.Count > 0))
+        var suggestion = workspace.IsComposerMenuOpen ? workspace.ActiveComposerSuggestion : null;
+        var action = ComposerEnterPolicy.Decide(imeOwnsKey, args.KeyModifiers == KeyModifiers.None,
+            args.KeyModifiers == sendModifiers, workspace.IsComposerMenuOpen, suggestion is not null,
+            !string.IsNullOrWhiteSpace(workspace.ComposerText) || workspace.Attachments.Count > 0);
+        switch (action)
         {
-            workspace.SendPromptCommand.Execute(null);
-            args.Handled = true;
+            case ComposerEnterAction.AcceptSuggestion when suggestion is not null:
+                AcceptSuggestion(workspace, suggestion);
+                args.Handled = true;
+                break;
+            case ComposerEnterAction.Suppress:
+                args.Handled = true;
+                break;
+            case ComposerEnterAction.Send:
+                workspace.SendPromptCommand.Execute(null);
+                args.Handled = true;
+                break;
         }
     }
 

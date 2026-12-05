@@ -79,7 +79,7 @@ public sealed class ComposerQueueFiles(string directory)
         await CopyVerifiedAsync(item, source, destination, ct);
     }
 
-    private static async Task CopyVerifiedAsync(ComposerQueueAttachment item, Stream source, string destination, CancellationToken ct)
+    internal static async Task CopyVerifiedAsync(ComposerQueueAttachment item, Stream source, string destination, CancellationToken ct)
     {
         await using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

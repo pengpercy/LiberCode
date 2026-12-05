@@ -216,7 +216,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             QueueThreadFind(preserveSelection: true);
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
-        RefreshPendingHandoffPresentation();
+        NotifyFreshComposerContext();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)

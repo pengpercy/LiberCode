@@ -804,51 +804,62 @@ public sealed partial class MainWindowViewModel
 
     internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment)
     {
-        var project = Projects.FirstOrDefault(project => !project.IsArchived && ProjectDraftKey(project.Id) == context);
-        var snapshotFailed = false;
-        if (context is not null && PersistentEngine is { } store &&
-            (project is not null || Threads.Any(thread => thread.ThreadId == context)))
+        var temporaryImport = attachment;
+        var temporaryRetained = false;
+        try
         {
-            try
+            var project = Projects.FirstOrDefault(project => !project.IsArchived && ProjectDraftKey(project.Id) == context);
+            var snapshotFailed = false;
+            if (context is not null && PersistentEngine is { } store &&
+                (project is not null || Threads.Any(thread => thread.ThreadId == context)))
             {
-                attachment = await attachment.SnapshotForQueueAsync(store.QueuedFiles, _hostLifetime.Token);
-            }
-            catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                // Keep a usable temporary attachment if durable storage is unavailable.
-                snapshotFailed = true;
-            }
-        }
-        if (_hostLifetime.IsCancellationRequested) return;
-
-        if (context != ComposerContextId)
-        {
-            if (context is not null && (Threads.Any(thread => thread.ThreadId == context) ||
-                project is { IsArchived: false } && Projects.Contains(project)))
-            {
-                var draft = _draftAttachments.GetValueOrDefault(context) ?? [];
-                if (draft.Length < ComposerAttachment.MaxCount && !draft.Any(attachment.Matches) && !ExceedsImageBudget(draft, attachment))
+                try
                 {
-                    _draftAttachments[context] = [.. draft, attachment];
-                    SaveBackgroundDraftAttachment(context, project, attachment);
+                    attachment = await attachment.SnapshotForQueueAsync(store.QueuedFiles, _hostLifetime.Token);
+                }
+                catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    // Keep a usable temporary attachment if durable storage is unavailable.
+                    snapshotFailed = true;
                 }
             }
-            return;
+            if (_hostLifetime.IsCancellationRequested) return;
+
+            if (context != ComposerContextId)
+            {
+                if (context is not null && (Threads.Any(thread => thread.ThreadId == context) ||
+                    project is { IsArchived: false } && Projects.Contains(project)))
+                {
+                    var draft = _draftAttachments.GetValueOrDefault(context) ?? [];
+                    if (draft.Length < ComposerAttachment.MaxCount && !draft.Any(attachment.Matches) && !ExceedsImageBudget(draft, attachment))
+                    {
+                        temporaryRetained = ReferenceEquals(temporaryImport, attachment);
+                        _draftAttachments[context] = [.. draft, attachment];
+                        SaveBackgroundDraftAttachment(context, project, attachment);
+                    }
+                }
+                return;
+            }
+            if (Attachments.Any(attachment.Matches)) return;
+            if (Attachments.Count >= ComposerAttachment.MaxCount)
+            {
+                AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
+                return;
+            }
+            if (ExceedsImageBudget(Attachments, attachment))
+            {
+                AttachmentFeedback = UiText.T("每条消息中的图片总大小不能超过 80 MB。");
+                return;
+            }
+            temporaryRetained = ReferenceEquals(temporaryImport, attachment);
+            Attachments.Add(attachment);
+            if (snapshotFailed) AttachmentFeedback = UiText.T("附件仅保留在当前运行期间，未能保存到本机草稿。");
         }
-        if (Attachments.Any(attachment.Matches)) return;
-        if (Attachments.Count >= ComposerAttachment.MaxCount)
+        finally
         {
-            AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
-            return;
+            if (!temporaryRetained) temporaryImport.DiscardTemporaryImport();
         }
-        if (ExceedsImageBudget(Attachments, attachment))
-        {
-            AttachmentFeedback = UiText.T("每条消息中的图片总大小不能超过 80 MB。");
-            return;
-        }
-        Attachments.Add(attachment);
-        if (snapshotFailed) AttachmentFeedback = UiText.T("附件仅保留在当前运行期间，未能保存到本机草稿。");
     }
 
     private static bool ExceedsImageBudget(IEnumerable<ComposerAttachment> current, ComposerAttachment added) =>
@@ -895,8 +906,28 @@ public sealed partial class MainWindowViewModel
     private async Task SendPrompt()
     {
         if (_creatingThread || _savingComposerQueue || ComposerImportInProgress()) return;
-        var prompt = ComposerText.Trim();
-        if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt))
+        var originalText = ComposerText;
+        var prompt = ComposerSlashCommands.TextForSubmission(originalText);
+        if (PendingAction is { IsQuestion: true } question)
+        {
+            var owned = ActiveThread is { } owner && _pendingActions.TryGetValue(owner.ThreadId, out var activeQuestion) &&
+                ReferenceEquals(question, activeQuestion);
+            var answer = question.Answer ?? prompt;
+            if (Attachments.Count != 0 || ReplyDraft is not null)
+            {
+                AttachmentFeedback = UiText.T("请单独回答当前问题，不带附件或引用。");
+                return;
+            }
+            if (!ComposerSubmissionValidator.ValidateQuestion(owned, answer).CanDispatch) return;
+            var usedDraftText = question.Answer is null;
+            question.Answer = answer;
+            question.SubmitAnswerCommand.Execute(null);
+            if (usedDraftText && ComposerText == originalText) ComposerText = "";
+            DismissComposerSuggestions();
+            return;
+        }
+        if (TryHandleFreshComposerCommand(prompt)) return;
+        if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
         {
             ComposerText = "";
             DismissComposerSuggestions();
@@ -905,6 +936,8 @@ public sealed partial class MainWindowViewModel
         if (prompt.Length == 0 && Attachments.Count == 0) return;
         // Keep the originating run's token even if teardown removes it from
         // the live map while we are awaiting local attachment preparation.
+        var originatingContext = ComposerContextId;
+        var originatingVisit = _composerDraftVisit;
         var originatingThread = ActiveThread?.ThreadId;
         var originatingRun = originatingThread is null ? null :
             _liveRuns.GetValueOrDefault(originatingThread) ?? _simulatedRuns.GetValueOrDefault(originatingThread);
@@ -921,6 +954,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (CurrentSelection() is not { } selection) return;
+        var validation = ComposerSubmissionValidator.ValidateProviderTurn(prompt, ReplyDraft);
+        if (!validation.CanDispatch)
+        {
+            AttachmentFeedback = TimelineWorkText.Format("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。",
+                validation.ExcessCharacters, ComposerSubmissionValidator.ProviderTurnLimit);
+            return;
+        }
         var submission = SnapshotComposer(prompt, selection);
         var selections = IsActiveThreadRunning ? [selection] : ComposerSelections(selection);
         if (selections.Any(target => !IsPickerProviderAllowed(target.InstanceId, target.Driver)))
@@ -938,10 +978,11 @@ public sealed partial class MainWindowViewModel
         if (submission.Attachments.Any(file => file.QueueSnapshot is not null))
         {
             if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || StoppedFollowUp() || ComposerImportInProgress()) return;
-            if (CurrentSelection() != selection ||
+            if (!DraftStillOwned() || CurrentSelection() != selection ||
                 !(IsActiveThreadRunning ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
             {
-                AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
+                if (ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit)
+                    AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
                 return;
             }
         }
@@ -968,6 +1009,11 @@ public sealed partial class MainWindowViewModel
         }
 
         if (StoppedFollowUp()) return;
+        if (HasFreshComposerContext && !CanArmFreshComposerContext)
+        {
+            AttachmentFeedback = UiText.T("新上下文等待当前轮次结束，请稍后发送或取消。");
+            return;
+        }
         if (CanSteer && ActiveThread?.Selection.InstanceId == selection.InstanceId && TryDispatchSteer(submission, selection))
             return;
 
@@ -975,9 +1021,10 @@ public sealed partial class MainWindowViewModel
         {
             var threadId = running.ThreadId;
             if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved || StoppedFollowUp()) return;
-            if (CurrentSelection() != selection)
+            if (!DraftStillOwned() || CurrentSelection() != selection)
             {
-                AttachmentFeedback = UiText.T("准备排队消息时模型有改动，请再发送一次。");
+                if (ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit)
+                    AttachmentFeedback = UiText.T("准备排队消息时输入有改动，请再发送一次。");
                 return;
             }
             if (!TryEnqueueComposerPrompt(threadId, new QueuedPrompt(Guid.NewGuid(), selection, saved), promote: false)) return;
@@ -988,10 +1035,18 @@ public sealed partial class MainWindowViewModel
         else
         {
             if (!CommitSelection()) return;
+            if (ActiveThread is { } thread && HasFreshComposerContext && CanArmFreshComposerContext)
+            {
+                submission = submission with { FreshContextRequested = true };
+                ConsumeFreshComposerContext(thread.ThreadId);
+            }
             SendPreviewTurn(submission, selections);
         }
         ClearComposer();
         ConsumeProjectComposerDraft(starterDraft, submission);
+
+        bool DraftStillOwned() => ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit &&
+            ComposerText == originalText && Equals(ReplyDraft, submission.ReplyTo) && Attachments.SequenceEqual(submission.Attachments);
 
         bool StoppedFollowUp()
         {
@@ -1053,7 +1108,7 @@ public sealed partial class MainWindowViewModel
                 AttachmentFeedback = UiText.T("未选模型，原草稿未替换。");
                 return;
             }
-            var submission = SnapshotComposer(ComposerText.Trim(), selection);
+            var submission = SnapshotComposer(ComposerSlashCommands.TextForSubmission(ComposerText), selection);
             if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission) is not { } saved) return;
             replacement = new QueuedPrompt(Guid.NewGuid(), selection, saved);
         }
