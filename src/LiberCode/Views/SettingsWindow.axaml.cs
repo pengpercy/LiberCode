@@ -16,6 +16,7 @@ namespace LiberCode.Views;
 public partial class SettingsWindow : Window
 {
     private SettingsViewModel? _settings;
+    private ScheduledTasksPageViewModel? _scheduledEditor;
     private Flyout? _scopeMenu;
     private Control? _returnFocus;
     private Button? _resetInvoker;
@@ -42,6 +43,8 @@ public partial class SettingsWindow : Window
                 _settings.NavigateRequested += ShowSelectedPage;
                 _settings.VisibleGroups.CollectionChanged += OnVisibleGroupsChanged;
                 _settings.PropertyChanged += OnSettingsChanged;
+                _scheduledEditor = _settings.ScheduledTasks;
+                if (_scheduledEditor is not null) _scheduledEditor.PropertyChanged += OnScheduledEditorChanged;
             }
         };
         Opened += (_, _) =>
@@ -54,6 +57,7 @@ public partial class SettingsWindow : Window
             CloseProjectIconOverlay();
             if (_settings is not null)
             {
+                _scheduledEditor?.CancelCommand.Execute(null);
                 UnsubscribeSettings();
                 _settings.CloseOverlaysCommand.Execute(null);
             }
@@ -155,6 +159,8 @@ public partial class SettingsWindow : Window
         _settings.NavigateRequested -= ShowSelectedPage;
         _settings.VisibleGroups.CollectionChanged -= OnVisibleGroupsChanged;
         _settings.PropertyChanged -= OnSettingsChanged;
+        if (_scheduledEditor is not null) _scheduledEditor.PropertyChanged -= OnScheduledEditorChanged;
+        _scheduledEditor = null;
     }
 
     private void OnVisibleGroupsChanged(object? sender, NotifyCollectionChangedEventArgs args)
@@ -170,6 +176,19 @@ public partial class SettingsWindow : Window
             Dispatcher.UIThread.Post(UpdateSheetFocus, DispatcherPriority.Loaded);
     }
 
+    private void OnScheduledEditorChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ScheduledTasksPageViewModel.EditorOpen))
+            Dispatcher.UIThread.Post(UpdateSheetFocus, DispatcherPriority.Loaded);
+    }
+
+    private void DismissScheduledEditor(object? sender, PointerPressedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Source, sender)) return;
+        _scheduledEditor?.CancelCommand.Execute(null);
+        args.Handled = true;
+    }
+
     private void UpdateSheetFocus()
     {
         if (!IsVisible)
@@ -179,6 +198,7 @@ public partial class SettingsWindow : Window
             : _settings?.IsResetConfirmOpen == true ? ResetOverlay
             : _settings?.IsAddEnvironmentOpen == true ? EnvironmentOverlay
             : _settings?.IsProviderInstanceOpen == true ? ProviderInstanceOverlay
+            : _scheduledEditor?.EditorOpen == true ? ScheduledEditorOverlay
             : _settings?.IsAddProviderOpen == true ? ProviderCatalogOverlay
             : null;
         if (previous == _activeSheet)
@@ -203,7 +223,10 @@ public partial class SettingsWindow : Window
         if (_activeSheet == ProjectIconOverlay)
             return;
 
-        var initial = _activeSheet == ResetOverlay ? ResetCancelButton
+        if (_activeSheet == ScheduledEditorOverlay)
+            ScheduledEditorScroll.Offset = default;
+        var initial = _activeSheet == ScheduledEditorOverlay ? ScheduledTaskName
+            : _activeSheet == ResetOverlay ? ResetCancelButton
             : _activeSheet == EnvironmentOverlay ? EnvironmentHostInput
             : _activeSheet == ProviderInstanceOverlay ? ProviderNameInput
             : (Control?)_activeSheet.GetVisualDescendants().OfType<Button>()
@@ -345,7 +368,9 @@ public partial class SettingsWindow : Window
         base.OnKeyDown(args);
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
-            if (HasSettingsOverlay)
+            if (_activeSheet == ScheduledEditorOverlay || _scheduledEditor?.EditorOpen == true)
+                _scheduledEditor?.CancelCommand.Execute(null);
+            else if (HasSettingsOverlay)
                 _settings?.CloseOverlaysCommand.Execute(null);
             else
                 Close();
@@ -354,7 +379,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private bool HasSettingsOverlay => _settings is { IsAddProviderOpen: true } or { IsProviderInstanceOpen: true }
+    private bool HasSettingsOverlay => _scheduledEditor?.EditorOpen == true || _settings is { IsAddProviderOpen: true } or { IsProviderInstanceOpen: true }
         or { IsAddEnvironmentOpen: true } or { IsResetConfirmOpen: true };
 
     private void FocusSection(SettingsPage page)

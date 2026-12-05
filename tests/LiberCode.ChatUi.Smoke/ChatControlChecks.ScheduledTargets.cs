@@ -44,19 +44,20 @@ internal static partial class ChatControlChecks
             var view = window.GetVisualDescendants().OfType<ScheduledTasksSettingsView>().Single(candidate => candidate.IsEffectivelyVisible);
             Require(ReferenceEquals(page, view.DataContext), "advanced schedule uses the native settings view");
 
-            var projectPicker = view.FindControl<ComboBox>("ScheduledProjectPicker")!;
-            var modelPicker = view.FindControl<ComboBox>("ScheduledModelPicker")!;
+            var projectPicker = window.FindControl<ComboBox>("ScheduledProjectPicker")!;
+            var modelPicker = window.FindControl<ComboBox>("ScheduledModelPicker")!;
             var filter = view.FindControl<ComboBox>("ScheduledEnvironmentFilter")!;
-            var mode = view.FindControl<ComboBox>("ScheduledWorkspaceMode")!;
-            var branch = view.FindControl<TextBox>("ScheduledWorkspaceBaseBranch")!;
-            var checkout = view.FindControl<TextBox>("ScheduledWorkspaceCheckout")!;
-            var name = view.FindControl<TextBox>("ScheduledTaskName")!;
-            var prompt = view.FindControl<TextBox>("ScheduledTaskPrompt")!;
-            var save = view.FindControl<Button>("SaveScheduledTask")!;
+            var mode = window.FindControl<ComboBox>("ScheduledWorkspaceMode")!;
+            var branch = window.FindControl<TextBox>("ScheduledWorkspaceBaseBranch")!;
+            var checkout = window.FindControl<TextBox>("ScheduledWorkspaceCheckout")!;
+            var name = window.FindControl<TextBox>("ScheduledTaskName")!;
+            var prompt = window.FindControl<TextBox>("ScheduledTaskPrompt")!;
+            var save = window.FindControl<Button>("SaveScheduledTask")!;
 
             // A local project retains the previous root/project behavior and
             // does not acquire a named host, special checkout or run request.
-            Execute(view.FindControl<Button>("NewScheduledTask")!.Command);
+            view.FindControl<Button>("NewScheduledTask")!.Command!.Execute(null);
+            Pump(90);
             Select(projectPicker, item => item is ScheduledProjectChoice project && project.Id == local.Id);
             Select(modelPicker, item => item is ScheduledModelChoice model && model.ProviderId == localModel.ProviderId);
             name.Text = "Local baseline";
@@ -69,7 +70,8 @@ internal static partial class ChatControlChecks
                 localSaved.ProviderId == localModel.ProviderId, "local default remains paused and uses its project checkout");
 
             Select(filter, item => item is ScheduledScopeChoice { Host: ScheduledFixtureHostA });
-            Execute(view.FindControl<Button>("NewScheduledTask")!.Command);
+            view.FindControl<Button>("NewScheduledTask")!.Command!.Execute(null);
+            Pump(90);
             Select(projectPicker, item => item is ScheduledProjectChoice project &&
                 project.Id == first.Id && project.Host == ScheduledFixtureHostA);
             Require(modelPicker.Items.OfType<ScheduledModelChoice>().Any(choice => choice.Host == ScheduledFixtureHostA) &&
