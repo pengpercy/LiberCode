@@ -170,6 +170,26 @@ internal sealed class ProviderLineReader : IAsyncDisposable
 
 internal static class ProviderWire
 {
+    internal static async Task<bool> SendApprovalReplyOnceAsync(Func<CancellationToken, Task> send,
+        CancellationToken disconnected, CancellationToken cancellationToken, Func<bool>? terminalObserved = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await send(disconnected).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception error) when ((error is IOException or OperationCanceledException) &&
+            !cancellationToken.IsCancellationRequested &&
+            (disconnected.IsCancellationRequested || terminalObserved?.Invoke() == true))
+        {
+            // The peer may finish after reading the reply while the host is still flushing.
+            // Drain the buffered result without resending the reply.
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
+    }
+
     public static string Quote(string value) => JsonSerializer.Serialize(value, LiberCodeJsonContext.Default.String);
 
     public static JsonElement Parse(string line)

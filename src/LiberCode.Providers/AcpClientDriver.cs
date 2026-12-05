@@ -275,7 +275,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         if (output.Approvals.CanReply(rpcId))
                             approvalWriteUncertain = !await SendApprovalReplyOnceAsync(
                                 token => SendAsync(writer, BuildApprovalReply(rpcId, body, decision), token),
-                                output.Disconnected, () => Volatile.Read(ref promptTerminalObserved) != 0, cancellationToken);
+                                output.Disconnected, cancellationToken, () => Volatile.Read(ref promptTerminalObserved) != 0);
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         continue;
                     }
@@ -304,27 +304,6 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             {
                 ProviderProcess.Stop(proc);
             }
-        }
-    }
-
-    internal static async Task<bool> SendApprovalReplyOnceAsync(Func<CancellationToken, Task> send,
-        CancellationToken disconnected, Func<bool> promptTerminalObserved, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            await send(disconnected).ConfigureAwait(false);
-            return true;
-        }
-        catch (Exception error) when ((error is IOException or OperationCanceledException) &&
-            !cancellationToken.IsCancellationRequested &&
-            (disconnected.IsCancellationRequested || promptTerminalObserved()))
-        {
-            // The peer can consume the full reply and finish while our flush
-            // is still in flight. Let the caller see what stdout already queued,
-            // rather than reporting cancellation or issuing a duplicate response.
-            cancellationToken.ThrowIfCancellationRequested();
-            return false;
         }
     }
 

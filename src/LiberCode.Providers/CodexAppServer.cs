@@ -279,7 +279,9 @@ public sealed partial class CodexCliDriver
                     else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                     var decision = await approval.WaitAsync();
                     if (approvals.CanReply(id))
-                        await connection.SendSerializedAsync(BuildApprovalReply(id, method, body, decision), output.Disconnected);
+                        await SendApprovalReplyOnceAsync(
+                            token => connection.SendSerializedAsync(BuildApprovalReply(id, method, body, decision), token),
+                            output.Disconnected, ct);
                     if (matches) steering?.ApprovalHandled(turnId, id);
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;

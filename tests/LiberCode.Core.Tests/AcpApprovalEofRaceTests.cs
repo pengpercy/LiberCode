@@ -19,7 +19,7 @@ public sealed class AcpApprovalEofRaceTests : IDisposable
         await using var output = new ProviderLineReader(NextFrame, limit.Token);
         var sends = 0;
 
-        var sent = await AcpClientDriver.SendApprovalReplyOnceAsync(async transportToken =>
+        var sent = await ProviderWire.SendApprovalReplyOnceAsync(async transportToken =>
         {
             // Peer has consumed the reply, accepted it, written the prompt
             // result and immediately closed stdout. Keep the host flush
@@ -28,7 +28,7 @@ public sealed class AcpApprovalEofRaceTests : IDisposable
             Assert.True(frames.Writer.TryWrite(Terminal));
             frames.Writer.Complete();
             await Task.Delay(Timeout.InfiniteTimeSpan, transportToken);
-        }, output.Disconnected, () => false, limit.Token);
+        }, output.Disconnected, limit.Token);
 
         Assert.False(sent);
         var buffered = await output.ReadAsync(limit.Token);
@@ -52,17 +52,17 @@ public sealed class AcpApprovalEofRaceTests : IDisposable
         using var disconnected = CancellationTokenSource.CreateLinkedTokenSource(user.Token);
         using var notDisconnected = new CancellationTokenSource();
 
-        await Assert.ThrowsAsync<IOException>(() => AcpClientDriver.SendApprovalReplyOnceAsync(
-            _ => throw new IOException("still connected"), notDisconnected.Token, () => false, CancellationToken.None));
-        Assert.False(await AcpClientDriver.SendApprovalReplyOnceAsync(
-            _ => throw new IOException("pipe closed after prompt result"), notDisconnected.Token, () => true, CancellationToken.None));
+        await Assert.ThrowsAsync<IOException>(() => ProviderWire.SendApprovalReplyOnceAsync(
+            _ => throw new IOException("still connected"), notDisconnected.Token, CancellationToken.None));
+        Assert.False(await ProviderWire.SendApprovalReplyOnceAsync(
+            _ => throw new IOException("pipe closed after prompt result"), notDisconnected.Token, CancellationToken.None, () => true));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AcpClientDriver.SendApprovalReplyOnceAsync(token =>
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ProviderWire.SendApprovalReplyOnceAsync(token =>
         {
             user.Cancel();
             token.ThrowIfCancellationRequested();
             return Task.CompletedTask;
-        }, disconnected.Token, () => true, user.Token));
+        }, disconnected.Token, user.Token, () => true));
     }
 
     [Theory]

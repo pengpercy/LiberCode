@@ -61,7 +61,9 @@ public sealed partial class ProviderSetup
                     var response = decision == ProviderApprovalDecision.Cancelled ? "\"cancelled\":true"
                         : decision == ProviderApprovalDecision.AllowOnce ? "\"confirmed\":true" : "\"confirmed\":false";
                     if (output.Approvals.CanReply(approvalId))
-                        await rpc.SendAsync("{\"type\":\"extension_ui_response\",\"id\":" + Quote(approvalId) + "," + response + "}", output.Disconnected);
+                        await ProviderWire.SendApprovalReplyOnceAsync(
+                            token => rpc.SendAsync("{\"type\":\"extension_ui_response\",\"id\":" + Quote(approvalId) + "," + response + "}", token),
+                            output.Disconnected, ct);
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     break;
                 }
@@ -168,9 +170,10 @@ public sealed partial class ProviderSetup
                     if (output.Approvals.CanReply(approvalId))
                     {
                         if (choice is null) throw new InvalidOperationException("Muse 未提供一次性拒绝或取消选项，已停止会话。");
-                        await rpc.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":" + ++nextRequestId + ",\"method\":\"approval/decide\",\"params\":{\"commandId\":" + Quote(Guid.NewGuid().ToString()) +
+                        var reply = "{\"jsonrpc\":\"2.0\",\"id\":" + ++nextRequestId + ",\"method\":\"approval/decide\",\"params\":{\"commandId\":" + Quote(Guid.NewGuid().ToString()) +
                             ",\"sessionId\":" + Quote(sessionId) + ",\"approvalId\":" + Quote(approvalId) + ",\"requirementId\":" + requirement.GetRawText() +
-                            ",\"choiceId\":" + Quote(choice) + "}}", output.Disconnected);
+                            ",\"choiceId\":" + Quote(choice) + "}}";
+                        await ProviderWire.SendApprovalReplyOnceAsync(token => rpc.SendAsync(reply, token), output.Disconnected, ct);
                     }
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     break;

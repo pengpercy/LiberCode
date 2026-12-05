@@ -7,14 +7,14 @@
 - 聊天中实时显示工作时长、提供方启动进度和首段回复。发送前可预览跨提供方的上下文交接。
 - 时间线按顺序展示分段回复、工具步骤和输出。改进流式 Markdown、附件与引用跳转、历史分页、会话内搜索及滚动位置恢复。
 - 改进输入法确认、草稿保存和提交校验。排队消息可单独编辑，编辑已发送消息时可另建会话并保留原历史。
-- 支持在兼容的本机 Codex 会话中补充当前轮次、回答结构化问题和查看计划。停止操作限定在所选轮次，修复 ACP 审批遇到进程退出时的竞态。
+- 支持在兼容的本机 Codex 会话中补充当前轮次、回答结构化问题和查看计划。停止操作限定在所选轮次，修复 ACP、Codex、Pi 和 Muse 的审批回复遇到进程退出时的竞态。
 
 ### English
 
 - Show live elapsed time, provider startup progress, and the first reply in chat. Preview cross-provider context handoffs before sending.
 - Keep multipart replies, tool steps, and their output in order. Improve streaming Markdown, attachment and reply navigation, history paging, conversation search, and scroll restoration.
 - Improve IME handling, draft persistence, and submission validation. Edit queued prompts independently or branch from a sent message while preserving its original conversation.
-- Follow up within an active turn, answer structured questions, and view plans in compatible local Codex sessions. Scope stop actions to the selected run and fix an ACP approval race on process exit.
+- Follow up within an active turn, answer structured questions, and view plans in compatible local Codex sessions. Scope stop actions to the selected run and fix an approval-reply race on process exit in ACP, Codex, Pi, and Muse.
 
 ## 0.1.16
 
