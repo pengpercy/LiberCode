@@ -306,7 +306,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private readonly ObservableCollection<object> _workRows = [];
     private bool _hasPresentedWork;
     private bool HasWorkRows => _workRows.Count > 0;
-    public IReadOnlyList<object> PresentedWorkRows => _hasPresentedWork || ShowWorkDetails ? _workRows : [];
+    public IReadOnlyList<object> PresentedWorkRows => !IsPreparingWorkRows && (_hasPresentedWork || ShowWorkDetails)
+        ? _workRows : [];
     public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
     public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
 
@@ -316,12 +317,19 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     partial void OnIsWorkExpandedChanged(bool value)
     {
-        _hasPresentedWork |= value;
+        if (!value && IsPreparingWorkRows)
+            CancelWorkPreparation();
+        else if (value && !IsPreparingWorkRows)
+            _hasPresentedWork = true;
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
     }
     partial void OnIsLiveChanged(bool value)
     {
-        _hasPresentedWork |= value;
+        if (value)
+        {
+            _hasPresentedWork = true;
+            CancelWorkPreparation();
+        }
         RefreshUserDelivery();
         RefreshLiveWorkTail();
     }

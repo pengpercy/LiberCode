@@ -38,7 +38,11 @@ public partial class TurnWorkLogView : UserControl
             sender is not Button { DataContext: TurnActivityGroupViewModel group } header ||
             !group.ToggleCommand.CanExecute(null)) return;
         this.FindAncestorOfType<MessagesTimeline>()?.OnUserWorkDisclosureToggle(turn, header);
-        group.ToggleCommand.Execute(null);
+        var owner = TopLevel.GetTopLevel(header);
+        if (group.BeginInteractiveToggle(owner is not null) is not { } revision || owner is null)
+            return;
+
+        AfterDisclosureFrame(owner, () => group.FinishInteractiveExpansion(revision));
     }
 
     private void ToggleWorkDisclosure(object? sender, RoutedEventArgs e)
@@ -46,7 +50,17 @@ public partial class TurnWorkLogView : UserControl
         if (DataContext is not ChatTurnViewModel turn || !turn.ToggleWorkCommand.CanExecute(null)) return;
         if (sender is Button header)
             this.FindAncestorOfType<MessagesTimeline>()?.OnUserWorkDisclosureToggle(turn, header);
-        turn.ToggleWorkCommand.Execute(null);
+        var owner = TopLevel.GetTopLevel(this);
+        if (turn.BeginInteractiveWorkToggle(owner is not null) is { } revision && owner is not null)
+            AfterDisclosureFrame(owner, () => turn.FinishInteractiveWorkExpansion(revision));
+    }
+
+    private static void AfterDisclosureFrame(TopLevel owner, Action present)
+    {
+        // The first animation frame can paint the expanded header and skeleton
+        // without realizing rows. A fallback covers hosts that stop drawing.
+        owner.RequestAnimationFrame(_ => owner.RequestAnimationFrame(_ => present()));
+        DispatcherTimer.RunOnce(present, TimeSpan.FromMilliseconds(120), DispatcherPriority.Background);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

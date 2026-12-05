@@ -26,8 +26,8 @@ public partial class MessagesTimeline
         var turn = workspace.ActiveTurns[index];
         // An explicit jump to a citation is allowed to open its containing group.
         // This is not search's temporary reveal and never opens command output.
-        turn.IsWorkExpanded = true;
-        if (FindCitationGroup(turn, activityId) is { } group) group.IsExpanded = true;
+        turn.EnsureWorkExpandedForNavigation();
+        if (FindCitationGroup(turn, activityId) is { } group) group.EnsureExpandedForNavigation();
         JumpToIndex(index, workActivityId: activityId);
     }
 
