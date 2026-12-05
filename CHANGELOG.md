@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.18
+
+### 中文
+
+- 已发送消息显示发送时间，并提供复制原文和复制提示词链接的操作。消息气泡省略末尾空行，复制时保留原文。
+- 展开或收起工作记录时，尽量让被点击的标题留在原来的位置。调整工作记录间距，仅在有结束状态可显示时占用空间。
+
+### English
+
+- Sent messages show their submission time and offer actions to copy the original text or a prompt link. Message bubbles omit trailing blank lines and preserve the original text when copied.
+- Keep the clicked work log header in view when expanding or collapsing it. Tighten work log spacing and show terminal status only when there is a status to display.
+
 ## 0.1.17
 
 ### 中文
