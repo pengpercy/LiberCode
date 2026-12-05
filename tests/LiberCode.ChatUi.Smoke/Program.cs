@@ -8,7 +8,7 @@ using LiberCode.ChatUi.Smoke;
 // Deliberately separate from the solution and release workflow. This exercises
 // compiled controls on the headless desktop, not macOS or signed-in providers.
 AppBuilder.Configure<App>().UseSkia().WithInterFont()
-    .With(new FontManagerOptions { DefaultFamilyName = "DejaVu Sans" })
+    .With(new FontManagerOptions { DefaultFamilyName = OperatingSystem.IsLinux() ? "DejaVu Sans" : "fonts:Inter#Inter" })
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 
