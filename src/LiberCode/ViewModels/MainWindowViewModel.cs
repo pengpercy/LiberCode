@@ -103,6 +103,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _providerSecrets = new ProviderSecrets(Path.Combine(providerData, "provider-credentials"));
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
+        InitializeScheduledTasks();
         var projectOrderStore = PersistentEngine;
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));

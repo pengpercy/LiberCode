@@ -19,12 +19,13 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public IBrush IconBackground => SettingsNavigationIcons.Backgrounds[Name];
     public IReadOnlyList<SettingsCard> Cards { get; } = cards;
     public string Heading => UiText.T(Label);
-    public bool SupportsScope => Name is "Providers" or "Threads" or "Voice" or "Browser" or "Devices" or "Scheduled Tasks" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
+    public bool SupportsScope => Name is "Providers" or "Threads" or "Voice" or "Browser" or "Devices" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
     public bool IsProviderSection => Name == "Providers";
     public bool IsProjectSection => Name == "Projects";
+    public bool IsScheduledTasksSection => Name == "Scheduled Tasks";
     // The worktree page scopes to checkouts instead of projects and environments.
     public bool UsesCheckoutScope => Name is "Worktrees";
-    public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection;
+    public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection && !IsScheduledTasksSection;
 
     internal void RefreshLanguage() => OnPropertyChanged(nameof(Heading));
     public bool IsModified => Cards.SelectMany(card => card.Rows).Any(row => row.IsModified);
@@ -213,6 +214,7 @@ public sealed partial class SettingRowViewModel : ViewModelBase
 
 public sealed partial class SettingsViewModel : ViewModelBase
 {
+    public ScheduledTasksPageViewModel? ScheduledTasks { get; internal set; }
     private const string ChatPage = "Chat";
     private const string SendSetting = "发送消息";
     private const string FollowUpSetting = "跟进消息";
@@ -429,6 +431,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (newValue is not null)
             newValue.IsSelected = true;
         RefreshScopeMenu();
+        if (newValue?.IsScheduledTasksSection == true && ScheduledTasks is { } scheduled)
+            _ = scheduled.RefreshAsync();
         if (newValue?.Name == UsagePage)
             _ = RefreshLocalUsageAsync();
         if (newValue?.Name == "Maintenance")
@@ -762,15 +766,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("agent-device 路径", "设备工具可执行文件的位置。", "")
                     ])
                 ]),
-                new("Scheduled Tasks", "定时任务",
-                [
-                    new("计划与触发",
-                    [
-                        new("任务触发方式", "为新任务预选运行时间类型。", "Interval", "Interval", "Fixed Time", "Once", "Webhook"),
-                        new("验证 Webhook 签名", "检查 HMAC 签名后接受任务。", true),
-                        new("过滤规则", "限制可触发任务的事件。", "")
-                    ])
-                ]),
+                new("Scheduled Tasks", "定时任务", []),
                 new("SnapShot", "截图",
                 [
                     new("捕获",

@@ -196,7 +196,8 @@ public sealed partial class MainWindowViewModel
         var status = ThreadStatus.Completed;
         var hasSettledTurn = false;
         var finishedAsOwner = false;
-        var pending = wakeTasks ?? (submission.FreshContextRequested || submission.ThreadDelivery?.FreshContext == true ? [] : PendingAgentResults(id));
+        var pending = wakeTasks ?? (submission.FreshContextRequested || submission.ThreadDelivery?.FreshContext == true ||
+            submission.SuppressAutomaticContinuation ? [] : PendingAgentResults(id));
         try
         {
             foreach (var selection in selections)
@@ -233,7 +234,7 @@ public sealed partial class MainWindowViewModel
             }
         }
         if (!finishedAsOwner) return ThreadStatus.Interrupted;
-        if (!submission.IsAgentWake && !_hostLifetime.IsCancellationRequested)
+        if (!submission.IsAgentWake && !submission.SuppressAutomaticContinuation && !_hostLifetime.IsCancellationRequested)
         {
             // Stopping after the provider's terminal success preserves that reply,
             // but must still suppress automatic continuation of ordinary backlog.

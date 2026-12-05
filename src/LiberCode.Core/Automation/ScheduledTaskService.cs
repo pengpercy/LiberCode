@@ -22,7 +22,15 @@ public sealed record ScheduledTaskRecord(
     string? TimeOfDay = null,
     DateTimeOffset? RunAt = null,
     string? WebhookSecret = null,
-    DateTimeOffset? LastRunAt = null);
+    DateTimeOffset? LastRunAt = null,
+    int? WeekdayMask = null,
+    string? ProjectId = null,
+    string? ProviderId = null,
+    string? ModelId = null,
+    string? ProviderDriver = null,
+    string? DestinationThreadId = null,
+    string? LastThreadId = null,
+    string? LastRunStatus = null);
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
@@ -223,7 +231,7 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
         (record.TriggerKind switch
         {
             ScheduleTriggerKind.Interval => record.IntervalMs is > 0,
-            ScheduleTriggerKind.FixedTime => ParseTime(record.TimeOfDay) is not null,
+            ScheduleTriggerKind.FixedTime => ParseTime(record.TimeOfDay) is not null && record.WeekdayMask is null or (> 0 and <= 127),
             ScheduleTriggerKind.Once => record.RunAt is not null,
             _ => false
         });
@@ -279,9 +287,11 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
             if (task.TriggerKind != ScheduleTriggerKind.FixedTime || ParseTime(task.TimeOfDay) is not { } time) return null;
 
             var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(after, _timeZone).DateTime);
-            for (var offset = 0; offset <= 1; offset++)
+            for (var offset = 0; offset <= 7; offset++)
             {
-                var candidate = ResolveWallTime(date.AddDays(offset).ToDateTime(time));
+                var day = date.AddDays(offset);
+                if (((task.WeekdayMask ?? 127) & (1 << (int)day.DayOfWeek)) == 0) continue;
+                var candidate = ResolveWallTime(day.ToDateTime(time));
                 if (candidate > after) return candidate;
             }
         }
@@ -317,13 +327,14 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
             DateTimeStyles.None, out var result) ? result : null;
 
     private static bool SameDefinition(ScheduledTaskRecord left, ScheduledTaskRecord right) =>
-        left == right || (left with { LastRunAt = right.LastRunAt }) == right;
+        (left with { LastRunAt = right.LastRunAt, LastThreadId = right.LastThreadId, LastRunStatus = right.LastRunStatus }) == right;
 
     private static bool SameSchedule(ScheduledTaskRecord left, ScheduledTaskRecord right) =>
         left.TriggerKind == right.TriggerKind && (left.TriggerKind switch
         {
             ScheduleTriggerKind.Once => left.RunAt == right.RunAt,
-            ScheduleTriggerKind.FixedTime => ParseTime(left.TimeOfDay) == ParseTime(right.TimeOfDay),
+            ScheduleTriggerKind.FixedTime => ParseTime(left.TimeOfDay) == ParseTime(right.TimeOfDay) &&
+                (left.WeekdayMask ?? 127) == (right.WeekdayMask ?? 127),
             ScheduleTriggerKind.Interval => left.IntervalMs == right.IntervalMs,
             _ => true
         });
