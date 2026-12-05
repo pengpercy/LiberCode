@@ -5,129 +5,36 @@
              xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.ScheduledTasksSettingsView"
              x:DataType="vm:ScheduledTasksPageViewModel">
-    <UserControl.Styles>
-        <Style Selector="TextBlock.scheduleField">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Margin" Value="0,6,0,0"/>
-        </Style>
-    </UserControl.Styles>
-    <StackPanel Spacing="13">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <StackPanel Spacing="3">
-                <TextBlock Text="{local:UiString '本机定时任务'}" Classes="settingsSectionHeading"/>
-                <TextBlock Text="{local:UiString '默认仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。'}"
-                           Classes="muted" FontSize="12" TextWrapping="Wrap"/>
-            </StackPanel>
-            <Button Grid.Column="1" Classes="primary" VerticalAlignment="Top" x:Name="NewScheduledTask" Command="{Binding NewTaskCommand}"
-                    Content="{local:UiString '新建定时任务'}"/>
-        </Grid>
-
-        <Border Classes="setCard" Padding="12" IsVisible="{Binding CanManageBackgroundWorker}">
-            <StackPanel Spacing="6">
-                <TextBlock Text="{local:UiString 'macOS 后台调度'}" FontWeight="SemiBold"/>
-                <TextBlock Text="{local:UiString '开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。'}"
-                           Classes="muted" FontSize="12" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding BackgroundWorkerStatus}" Classes="muted" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
-                <TextBlock Text="{Binding BackgroundWorkerFeedback}" Foreground="{DynamicResource WarningBrush}"
-                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="ScheduledEnableBackgroundWorker" Content="{local:UiString '启用后台调度'}" Command="{Binding EnableBackgroundWorkerCommand}"
-                            IsEnabled="{Binding CanEnableBackgroundWorker}"/>
-                    <Button x:Name="ScheduledDisableBackgroundWorker" Content="{local:UiString '关闭后台调度'}" Command="{Binding DisableBackgroundWorkerCommand}"
-                            IsEnabled="{Binding CanDisableBackgroundWorker}"/>
+    <StackPanel Spacing="12">
+        <WrapPanel ItemSpacing="8" LineSpacing="6">
+            <TextBlock Text="{local:UiString '设置应用于'}" Classes="muted" VerticalAlignment="Center" FontSize="12"/>
+            <ComboBox Classes="compact" Width="138" AutomationProperties.Name="{local:UiString '按项目筛选'}"
+                      ItemsSource="{Binding ProjectFilters}" SelectedItem="{Binding ProjectFilter, Mode=TwoWay}">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice">
+                    <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis"/>
+                </DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{local:UiString '位于'}" Classes="muted" VerticalAlignment="Center" FontSize="12"/>
+            <ComboBox Classes="compact" Width="138" x:Name="ScheduledEnvironmentFilter"
+                      ItemsSource="{Binding EnvironmentFilters}" SelectedItem="{Binding EnvironmentFilter, Mode=TwoWay}"
+                      AutomationProperties.Name="{local:UiString '按运行环境筛选'}">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledScopeChoice">
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                </DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+        </WrapPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,5,0,0">
+            <TextBlock Text="{local:UiString '定时任务'}" Classes="settingsSectionHeading" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="ghost" x:Name="NewScheduledTask" Command="{Binding NewTaskCommand}"
+                    Padding="7,4" AutomationProperties.Name="{local:UiString '新建任务'}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" VerticalAlignment="Center"/>
+                    <TextBlock Text="{local:UiString '新建任务'}" FontSize="12" VerticalAlignment="Center"/>
                 </StackPanel>
-            </StackPanel>
-        </Border>
-
-        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-            <TextBlock Text="{local:UiString '运行环境'}" Classes="muted" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="1" x:Name="ScheduledEnvironmentFilter" ItemsSource="{Binding EnvironmentFilters}" SelectedItem="{Binding EnvironmentFilter, Mode=TwoWay}"
-                      AutomationProperties.Name="{local:UiString '按运行环境筛选'}" MaxWidth="250" HorizontalAlignment="Left" MinWidth="142">
-                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledScopeChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button Grid.Column="2" Classes="ghost" Command="{Binding ReloadCommand}" Content="{local:UiString '刷新'}"/>
-            <TextBlock Grid.Row="1" Text="{local:UiString '项目'}" Classes="muted" VerticalAlignment="Center"/>
-            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProjectFilters}" SelectedItem="{Binding ProjectFilter, Mode=TwoWay}"
-                      AutomationProperties.Name="{local:UiString '按项目筛选'}" MaxWidth="250" HorizontalAlignment="Left" MinWidth="142">
-                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding DisplayLabel}"/></DataTemplate></ComboBox.ItemTemplate>
-            </ComboBox>
+            </Button>
         </Grid>
         <TextBlock Text="{Binding Feedback}" IsVisible="{Binding HasFeedback}" Foreground="{DynamicResource WarningBrush}"
                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-
-        <Border Classes="setCard" Padding="14" IsVisible="{Binding EditorOpen}">
-            <StackPanel Spacing="6">
-                <TextBlock Text="{Binding EditorHeading}" FontSize="15" FontWeight="SemiBold"/>
-                <TextBlock Classes="scheduleField" Text="{local:UiString '名称'}"/>
-                <TextBox x:Name="ScheduledTaskName" Text="{Binding TaskName, Mode=TwoWay}" MaxLength="128" AutomationProperties.Name="{local:UiString '名称'}"/>
-                <TextBlock Classes="scheduleField" Text="{local:UiString '项目'}"/>
-                <ComboBox x:Name="ScheduledProjectPicker" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
-                          AutomationProperties.Name="{local:UiString '项目'}" HorizontalAlignment="Stretch">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding DisplayLabel}"/></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Text="{Binding SelectedEnvironmentLabel}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
-                <TextBlock Classes="scheduleField" Text="{local:UiString '模型'}"/>
-                <ComboBox x:Name="ScheduledModelPicker" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}" IsEnabled="{Binding CanSelectModel}"
-                          AutomationProperties.Name="{local:UiString '模型'}" HorizontalAlignment="Stretch">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledModelChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Classes="scheduleField" Text="{local:UiString '目标会话'}"/>
-                <ComboBox x:Name="ScheduledDestinationPicker" ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination, Mode=TwoWay}"
-                          AutomationProperties.Name="{local:UiString '目标会话'}" HorizontalAlignment="Stretch">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledThreadChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-                <StackPanel Spacing="6" IsVisible="{Binding CanSelectWorkspace}">
-                    <TextBlock Classes="scheduleField" Text="{local:UiString '任务工作区'}"/>
-                    <ComboBox x:Name="ScheduledWorkspaceMode" ItemsSource="{Binding WorkspaceModes}" SelectedItem="{Binding SelectedWorkspaceMode, Mode=TwoWay}"
-                              AutomationProperties.Name="{local:UiString '任务工作区'}" HorizontalAlignment="Stretch">
-                        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledWorkspaceChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <StackPanel IsVisible="{Binding UsesWorktree}" Spacing="5">
-                        <TextBlock Classes="scheduleField" Text="{local:UiString '基础分支'}"/>
-                        <TextBox x:Name="ScheduledWorkspaceBaseBranch" Text="{Binding WorkspaceBaseBranch, Mode=TwoWay}" MaxLength="512"
-                                 AutomationProperties.Name="{local:UiString '基础分支'}"/>
-                    </StackPanel>
-                    <StackPanel IsVisible="{Binding UsesCheckout}" Spacing="5">
-                        <TextBlock Classes="scheduleField" Text="{local:UiString '绝对检出路径'}"/>
-                        <TextBox x:Name="ScheduledWorkspaceCheckout" Text="{Binding WorkspaceCheckout, Mode=TwoWay}" MaxLength="4096"
-                                 AutomationProperties.Name="{local:UiString '绝对检出路径'}"/>
-                        <TextBlock Text="{local:UiString '只能在所选环境中使用同一仓库的现有检出。'}"
-                                   Classes="muted" FontSize="11" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </StackPanel>
-                <TextBlock IsVisible="{Binding !CanSelectWorkspace}" Text="{local:UiString '已有会话使用原工作区和模型。'}"
-                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
-                <TextBlock Classes="scheduleField" Text="{local:UiString '提示词'}"/>
-                <TextBox x:Name="ScheduledTaskPrompt" Text="{Binding Prompt, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="86" MaxHeight="170"
-                         AutomationProperties.Name="{local:UiString '提示词'}"/>
-                <TextBlock Classes="scheduleField" Text="{local:UiString '任务触发方式'}"/>
-                <ComboBox ItemsSource="{Binding Triggers}" x:Name="ScheduledTriggerType" SelectedIndex="{Binding ScheduleTypeIndex, Mode=TwoWay}"
-                          AutomationProperties.Name="{local:UiString '任务触发方式'}" HorizontalAlignment="Stretch">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledTriggerChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-                <ItemsControl ItemsSource="{Binding Weekdays}" IsVisible="{Binding IsCalendar}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScheduledWeekday">
-                        <CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}"/>
-                    </DataTemplate></ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="{local:UiString '当日时间（HH:mm）'}" IsVisible="{Binding IsCalendar}" Classes="muted"/>
-                <TextBlock Text="{local:UiString '本机日期和时间（YYYY-MM-DD HH:mm）'}" IsVisible="{Binding IsOnce}" Classes="muted"/>
-                <TextBlock Text="{local:UiString '间隔分钟数（至少 1 分钟）'}" IsVisible="{Binding IsInterval}" Classes="muted"/>
-                <TextBox x:Name="ScheduledValueInput" Text="{Binding ScheduleValue, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '运行时间'}"/>
-                <TextBlock Text="{Binding TimeZoneLabel}" Classes="muted" FontSize="11"/>
-                <CheckBox Content="{local:UiString '启用定时运行'}" IsChecked="{Binding Enabled, Mode=TwoWay}" />
-                <CheckBox x:Name="ScheduledAllowBackground" Content="{local:UiString '允许此任务在 LiberCode 退出后运行'}"
-                          IsChecked="{Binding AllowBackground, Mode=TwoWay}" IsVisible="{Binding CanAllowBackground}"/>
-                <TextBlock Text="{local:UiString '本机任务不授予额外权限，需审批的操作仍会询问。'}"
-                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
-                <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right" Margin="0,6,0,0">
-                    <Button Classes="ghost" Command="{Binding CancelCommand}" Content="{local:UiString '取消'}"/>
-                    <Button Classes="primary" x:Name="SaveScheduledTask" Command="{Binding SaveCommand}" Content="{local:UiString '保存任务'}"/>
-                </StackPanel>
-            </StackPanel>
-        </Border>
 
         <Border Classes="setCard" Padding="14" IsVisible="{Binding DeleteConfirmation}">
             <StackPanel Spacing="8">
@@ -141,8 +48,12 @@
         </Border>
 
         <TextBlock Text="{local:UiString '正在读取定时任务…'}" Classes="muted" IsVisible="{Binding Loading}"/>
-        <Border Classes="setCard" Padding="16" IsVisible="{Binding IsEmpty}">
-            <TextBlock Text="{local:UiString '当前筛选没有定时任务。'}" Classes="muted" TextWrapping="Wrap"/>
+        <Border Classes="setCard" Padding="13,12" IsVisible="{Binding IsEmpty}">
+            <StackPanel Spacing="3">
+                <TextBlock Text="{local:UiString '没有定时任务'}" FontWeight="SemiBold" FontSize="13"/>
+                <TextBlock Text="{local:UiString '没有符合所选环境和项目的任务。'}"
+                           Classes="muted" TextWrapping="Wrap" FontSize="12"/>
+            </StackPanel>
         </Border>
         <ItemsControl ItemsSource="{Binding Rows}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="9"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -169,8 +80,31 @@
                 </Border>
             </DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border IsVisible="{Binding !!WebhookPanel}">
-            <views:ScheduledWebhookPanel DataContext="{Binding WebhookPanel}"/>
-        </Border>
+        <Grid ColumnDefinitions="*,Auto" Margin="0,5,0,0">
+            <Button x:Name="ScheduledAdvancedButton" Classes="ghost" HorizontalAlignment="Left" Padding="7,4"
+                    Content="{Binding AdvancedLabel}" Command="{Binding ToggleAdvancedCommand}"/>
+            <Button Grid.Column="1" Classes="ghost" Command="{Binding ReloadCommand}" Content="{local:UiString '刷新'}"/>
+        </Grid>
+        <StackPanel Spacing="9" IsVisible="{Binding ShowAdvanced}">
+            <Border Classes="setCard" Padding="12" IsVisible="{Binding CanManageBackgroundWorker}">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{local:UiString 'macOS 后台调度'}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:UiString '开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。'}"
+                               Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding BackgroundWorkerStatus}" Classes="muted" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock Text="{Binding BackgroundWorkerFeedback}" Foreground="{DynamicResource WarningBrush}"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Classes="soft" x:Name="ScheduledEnableBackgroundWorker" Content="{local:UiString '启用后台调度'}" Command="{Binding EnableBackgroundWorkerCommand}"
+                                IsEnabled="{Binding CanEnableBackgroundWorker}"/>
+                        <Button Classes="ghost" x:Name="ScheduledDisableBackgroundWorker" Content="{local:UiString '关闭后台调度'}" Command="{Binding DisableBackgroundWorkerCommand}"
+                                IsEnabled="{Binding CanDisableBackgroundWorker}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border IsVisible="{Binding !!WebhookPanel}">
+                <views:ScheduledWebhookPanel DataContext="{Binding WebhookPanel}"/>
+            </Border>
+        </StackPanel>
     </StackPanel>
 </UserControl>

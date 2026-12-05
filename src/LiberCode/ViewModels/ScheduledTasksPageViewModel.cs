@@ -147,7 +147,7 @@ public sealed partial class ScheduledTasksPageViewModel(
     public bool UsesWorktree => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == WorktreeMode;
     public bool UsesCheckout => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == CheckoutMode;
     public string SelectedEnvironmentLabel => EnvironmentLabel(SelectedProject?.Host ?? _baseline?.Definition.EnvironmentHost);
-    public string EditorHeading => UiText.T(_baseline is null ? "新建定时任务" : "编辑定时任务");
+    public string EditorHeading => UiText.T(_baseline is null ? "新建任务" : "编辑任务");
 
     private static string? HostId(string? host) => string.IsNullOrEmpty(host) ? null : host;
     private static bool SameHost(string? a, string? b) => string.Equals(HostId(a), HostId(b), StringComparison.Ordinal);
@@ -236,7 +236,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 _allModels = modelChoices();
                 EnvironmentFilters =
                 [
-                    new(null, UiText.T("所有运行环境"), All: true),
+                    new(null, UiText.T("所有环境"), All: true),
                     new(null, EnvironmentLabel(null)),
                     .. _allProjects.Select(project => HostId(project.Host)).OfType<string>()
                         .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
@@ -302,10 +302,23 @@ public sealed partial class ScheduledTasksPageViewModel(
         ? TimeZoneInfo.ConvertTime(instant, _displayZone).ToString("g", CultureInfo.CurrentCulture) : "–";
     private static string Format(string key, params object[] args) => string.Format(CultureInfo.CurrentCulture, UiText.T(key), args);
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AdvancedLabel))]
+    private bool _showAdvanced;
+    public string AdvancedLabel => UiText.T(ShowAdvanced ? "隐藏高级设置" : "高级设置");
+    public string EditorSaveLabel => UiText.T(_baseline is null ? "创建任务" : "保存任务");
+
     [RelayCommand]
-    private async Task NewTask()
+    private void ToggleAdvanced() => ShowAdvanced = !ShowAdvanced;
+
+    [RelayCommand]
+    private void NewTask()
     {
-        await RefreshAsync(quiet: true);
+        if (EditorOpen) return;
+        // Project and model choices are already in memory; don't wait on SQLite
+        // before presenting a blank draft. Save revalidates all selections.
+        _allProjects = projectChoices();
+        _allModels = modelChoices();
         Fill(null, null, null);
     }
 
@@ -367,6 +380,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         DeleteConfirmation = false;
         EditorOpen = true;
         OnPropertyChanged(nameof(EditorHeading));
+        OnPropertyChanged(nameof(EditorSaveLabel));
     }
 
     [RelayCommand]

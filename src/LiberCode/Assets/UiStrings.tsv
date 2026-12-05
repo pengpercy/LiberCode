@@ -147,7 +147,6 @@ Esc 关闭	Esc to close
 撤销收尾	Un-settle
 显示所有项目	Show all projects
 检查更新	Check for updates
-检查软件更新…	Check for Updates…
 关于 LiberCode	About LiberCode
 设置…	Settings…
 系统服务	Services
@@ -1353,8 +1352,6 @@ ACP v2 预览	ACP v2 Preview
 正在展开步骤…	Opening steps…
 本机定时任务	Local scheduled tasks
 仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。	Tasks run only while LiberCode is open. New tasks start paused and run on schedule once enabled.
-新建定时任务	New task
-编辑定时任务	Edit task
 按项目筛选	Filter by project
 所有项目	All projects
 按时间运行	At a time
@@ -1405,7 +1402,6 @@ ACP v2 预览	ACP v2 Preview
 任务未能完成，可打开会话查看。	The task did not finish. Open its conversation for details.
 运行环境	Execution environment
 按运行环境筛选	Filter by execution environment
-所有运行环境	All environments
 本机环境	Local environment
 远程环境：{0}	Remote environment: {0}
 任务工作区	Task workspace
@@ -1476,3 +1472,16 @@ Webhook 地址	Webhook URL
 无法读取本机 Webhook 配置。	Could not read local Webhook settings.
 自动触发任务仅支持本机 Codex 的只读新会话。	Automatically triggered tasks only support new read-only local Codex conversations.
 自动触发任务未获准继续，未发送消息。	The automatically triggered task was not authorized to continue. No message was sent.
+设置应用于	Settings apply to
+新建任务	New task
+没有定时任务	No scheduled tasks
+没有符合所选环境和项目的任务。	No tasks match this environment and project selection.
+创建任务	Create task
+隐藏高级设置	Hide advanced settings
+高级设置	Advanced settings
+编辑任务	Edit task
+名称	Name
+提示词	Prompt
+所有环境	All environments
+按间隔、固定时间或指定日期自动运行提示词。	Run a prompt automatically on an interval, at a fixed time, or once at a set date.
+立即运行	Run now

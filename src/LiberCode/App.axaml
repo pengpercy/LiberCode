@@ -9,7 +9,7 @@
     <NativeMenu.Menu>
         <NativeMenu>
             <NativeMenuItem Header="关于 LiberCode" Command="{Binding OpenAboutCommand}" />
-            <NativeMenuItem Header="检查软件更新…" Click="CheckForUpdatesFromMenu" />
+            <NativeMenuItem Header="检查更新" Click="CheckForUpdatesFromMenu" />
             <NativeMenuItemSeparator />
             <NativeMenuItem Header="设置…" Gesture="Cmd+," Command="{Binding ToggleSettingsCommand}" />
         </NativeMenu>

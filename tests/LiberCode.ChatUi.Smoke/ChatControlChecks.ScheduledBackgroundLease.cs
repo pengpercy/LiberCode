@@ -116,6 +116,8 @@ internal static partial class ChatControlChecks
             Pump(300);
             var view = window.GetVisualDescendants().OfType<ScheduledTasksSettingsView>()
                 .Single(control => control.IsEffectivelyVisible);
+            view.FindControl<Button>("ScheduledAdvancedButton")!.Command!.Execute(null);
+            Pump(70);
             var enable = view.FindControl<Button>("ScheduledEnableBackgroundWorker")!;
             var disable = view.FindControl<Button>("ScheduledDisableBackgroundWorker")!;
             Require(enable.IsEffectivelyVisible && enable.IsEnabled &&
@@ -133,18 +135,19 @@ internal static partial class ChatControlChecks
                     !enable.IsEnabled && disable.IsEnabled && string.IsNullOrEmpty(page.BackgroundWorkerFeedback),
                 "a successful injected registration alone marks the application opted in");
 
-            Execute(view.FindControl<Button>("NewScheduledTask")!.Command);
-            Select(view.FindControl<ComboBox>("ScheduledProjectPicker")!,
+            view.FindControl<Button>("NewScheduledTask")!.Command!.Execute(null);
+            Pump(80);
+            Select(window.FindControl<ComboBox>("ScheduledProjectPicker")!,
                 item => item is ScheduledProjectChoice { Id: "fixture-project" });
-            Select(view.FindControl<ComboBox>("ScheduledModelPicker")!,
+            Select(window.FindControl<ComboBox>("ScheduledModelPicker")!,
                 item => item is ScheduledModelChoice { ModelId: "synthetic-model" });
-            var taskOptIn = view.FindControl<CheckBox>("ScheduledAllowBackground")!;
+            var taskOptIn = window.FindControl<CheckBox>("ScheduledAllowBackground")!;
             Require(taskOptIn.IsEffectivelyVisible && taskOptIn.IsChecked == false && !page.AllowBackground,
                 "a globally registered worker does not opt a new task in");
             taskOptIn.IsChecked = true;
-            view.FindControl<TextBox>("ScheduledTaskName")!.Text = "Synthetic per-task opt-in";
-            view.FindControl<TextBox>("ScheduledTaskPrompt")!.Text = "Test only";
-            Execute(view.FindControl<Button>("SaveScheduledTask")!.Command);
+            window.FindControl<TextBox>("ScheduledTaskName")!.Text = "Synthetic per-task opt-in";
+            window.FindControl<TextBox>("ScheduledTaskPrompt")!.Text = "Test only";
+            Execute(window.FindControl<Button>("SaveScheduledTask")!.Command);
             Require(ScheduledTaskService.OpenLocal(database, TimeZoneInfo.Utc).List().Single() is
                     { AllowBackground: true, Enabled: false } && runRequests == 0,
                 "the bound per-task opt-in saves independently and never enables or dispatches the schedule");
