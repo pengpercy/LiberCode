@@ -332,6 +332,9 @@
                                       <views:ProjectSettingsView />
                                     </StackPanel>
                                 </StackPanel>
+                                <StackPanel IsVisible="{Binding IsScheduledTasksSection}">
+                                    <views:ScheduledTasksSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ScheduledTasks}" />
+                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
                                         <StackPanel Spacing="6" Margin="0,0,0,15">

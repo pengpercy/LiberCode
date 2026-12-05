@@ -9,7 +9,8 @@ public sealed partial class ScheduledTaskService
     {
         private const string Fields = """
             task_id, title, prompt, trigger_kind, enabled, interval_ms, time_of_day,
-            run_at, last_run_at, next_at, processed_due_at, zone_id, definition_revision
+            run_at, last_run_at, next_at, processed_due_at, zone_id, definition_revision,
+            weekdays, project_id, provider_id, model_id, provider_driver, destination_thread_id, last_thread_id, last_run_status
             """;
 
         private readonly string _connectionString;
@@ -39,7 +40,9 @@ public sealed partial class ScheduledTaskService
                     next_at TEXT,
                     processed_due_at TEXT,
                     zone_id TEXT NOT NULL,
-                    definition_revision TEXT NOT NULL DEFAULT ''
+                    definition_revision TEXT NOT NULL DEFAULT '',
+                    weekdays INTEGER, project_id TEXT, provider_id TEXT, model_id TEXT, provider_driver TEXT,
+                    destination_thread_id TEXT, last_thread_id TEXT, last_run_status TEXT
                 );
                 """;
             command.ExecuteNonQuery();
@@ -56,6 +59,18 @@ public sealed partial class ScheduledTaskService
             }
             command.CommandText = "UPDATE local_scheduled_tasks SET definition_revision = lower(hex(randomblob(16))) WHERE definition_revision = '';";
             command.ExecuteNonQuery();
+            foreach (var (name, type) in new (string, string)[]
+            {
+                ("weekdays", "INTEGER"), ("project_id", "TEXT"), ("provider_id", "TEXT"), ("model_id", "TEXT"),
+                ("provider_driver", "TEXT"), ("destination_thread_id", "TEXT"), ("last_thread_id", "TEXT"), ("last_run_status", "TEXT")
+            })
+            {
+                // Both identifiers come exclusively from the migration's fixed list.
+                command.CommandText = $"SELECT count(*) FROM pragma_table_info('local_scheduled_tasks') WHERE name = '{name}';";
+                if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 0) continue;
+                command.CommandText = $"ALTER TABLE local_scheduled_tasks ADD COLUMN {name} {type};";
+                command.ExecuteNonQuery();
+            }
             migration.Commit();
         }
 
@@ -114,7 +129,11 @@ public sealed partial class ScheduledTaskService
             var record = new ScheduledTaskRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2),
                 (ScheduleTriggerKind)reader.GetInt32(3), reader.GetBoolean(4),
                 reader.IsDBNull(5) ? null : reader.GetInt64(5),
-                reader.IsDBNull(6) ? null : reader.GetString(6), ReadDate(reader, 7), LastRunAt: ReadDate(reader, 8));
+                reader.IsDBNull(6) ? null : reader.GetString(6), ReadDate(reader, 7), LastRunAt: ReadDate(reader, 8),
+                WeekdayMask: reader.IsDBNull(13) ? null : reader.GetInt32(13), ProjectId: ReadText(14), ProviderId: ReadText(15),
+                ModelId: ReadText(16), ProviderDriver: ReadText(17), DestinationThreadId: ReadText(18),
+                LastThreadId: ReadText(19), LastRunStatus: ReadText(20));
+            string? ReadText(int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
             try { ValidateLocalDefinition(record); }
             catch (ArgumentException error) { throw new InvalidDataException("Invalid stored schedule definition.", error); }
             if (record.TriggerKind == ScheduleTriggerKind.FixedTime && reader.GetString(11) != _zoneId)
@@ -139,12 +158,17 @@ public sealed partial class ScheduledTaskService
             command.Transaction = tx;
             command.CommandText = $"""
                 INSERT INTO local_scheduled_tasks ({Fields})
-                VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone, $revision)
+                VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone, $revision,
+                        $days, $project, $provider, $model, $driver, $destination, $lastThread, $runStatus)
                 ON CONFLICT(task_id) DO UPDATE SET title = excluded.title, prompt = excluded.prompt, trigger_kind = excluded.trigger_kind,
                     enabled = excluded.enabled, interval_ms = excluded.interval_ms, time_of_day = excluded.time_of_day,
                     run_at = excluded.run_at, last_run_at = excluded.last_run_at, next_at = excluded.next_at,
                     processed_due_at = excluded.processed_due_at, zone_id = excluded.zone_id,
-                    definition_revision = excluded.definition_revision;
+                    definition_revision = excluded.definition_revision,
+                    weekdays = excluded.weekdays, project_id = excluded.project_id, provider_id = excluded.provider_id,
+                    model_id = excluded.model_id, provider_driver = excluded.provider_driver,
+                    destination_thread_id = excluded.destination_thread_id, last_thread_id = excluded.last_thread_id,
+                    last_run_status = excluded.last_run_status;
                 """;
             var record = state.Record;
             command.Parameters.AddWithValue("$id", record.TaskId);
@@ -162,6 +186,14 @@ public sealed partial class ScheduledTaskService
             if (state.DefinitionRevision == Guid.Empty)
                 throw new InvalidDataException("A stored schedule requires a definition revision.");
             command.Parameters.AddWithValue("$revision", state.DefinitionRevision.ToString("N"));
+            command.Parameters.AddWithValue("$days", (object?)record.WeekdayMask ?? DBNull.Value);
+            command.Parameters.AddWithValue("$project", (object?)record.ProjectId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$provider", (object?)record.ProviderId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$model", (object?)record.ModelId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$driver", (object?)record.ProviderDriver ?? DBNull.Value);
+            command.Parameters.AddWithValue("$destination", (object?)record.DestinationThreadId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$lastThread", (object?)record.LastThreadId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$runStatus", (object?)record.LastRunStatus ?? DBNull.Value);
             command.ExecuteNonQuery();
         }
 

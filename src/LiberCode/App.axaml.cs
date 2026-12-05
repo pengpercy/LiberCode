@@ -51,6 +51,7 @@ public partial class App : Application
             var vm = new MainWindowViewModel(engine, IsPreview, snapshot);
             desktop.Exit += (_, _) =>
             {
+                vm.StopLocalScheduledTasks();
                 vm.CloseOrchestration();
                 vm.DisposeUpdater();
                 sqlite?.Dispose();
@@ -71,6 +72,7 @@ public partial class App : Application
             {
                 AppDiagnostics.Phase("window-opened");
                 vm.StartBackgroundUpdater();
+                vm.StartLocalScheduledTasks();
             };
             desktop.MainWindow.Closed += (_, _) => AppDiagnostics.Event("window.closed");
         }

@@ -16,12 +16,14 @@ public sealed record ThreadUiState(
 public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
 {
     private readonly string _connectionString;
+    public string DatabasePath { get; }
     public ComposerQueueFiles QueuedFiles { get; }
     private readonly Lock _sync = new();
 
     public SqliteOrchestrationEngine(string dbPath)
     {
-        QueuedFiles = new ComposerQueueFiles(Path.GetFullPath(dbPath) + ".queue-files");
+        DatabasePath = Path.GetFullPath(dbPath);
+        QueuedFiles = new ComposerQueueFiles(DatabasePath + ".queue-files");
         var dir = Path.GetDirectoryName(dbPath);
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);

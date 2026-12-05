@@ -60,7 +60,12 @@ public sealed partial class ScheduledTaskService
                 !SameDefinition(existing.Record, baseline.Definition))
                 return (existing, ScheduledDefinitionEditStatus.Stale);
 
-            var currentRuntime = edited with { LastRunAt = existing.Record.LastRunAt };
+            var currentRuntime = edited with
+            {
+                LastRunAt = existing.Record.LastRunAt,
+                LastThreadId = existing.Record.LastThreadId,
+                LastRunStatus = existing.Record.LastRunStatus
+            };
             if (currentRuntime == existing.Record)
                 return (existing, ScheduledDefinitionEditStatus.Unchanged);
 

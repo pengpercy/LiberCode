@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.20
+
+### 中文
+
+- 聊天中可点击网页链接。展开的工具步骤支持命令语法高亮，推理详情可查看完整原文。
+- 展开大型工作记录时先显示结构和首屏内容，再逐步加载其余步骤，改善展开时的响应。
+- 恢复聊天和侧栏右键菜单的主题边框与阴影，修复更新卡首次打开时尺寸不稳定的问题。
+
+### English
+
+- Open web links from chat. Expanded tool steps show syntax-highlighted commands, and reasoning details show the full original text.
+- When expanding a large work log, show the structure and first visible steps before loading the remaining steps.
+- Restore themed borders and shadows for chat and sidebar context menus, and stabilize the update card layout on first open.
+
+## 0.1.19
+
+### 中文
+
+- 改进窄栏和触摸输入下的消息操作。图片、音频和文件使用不同的附件卡片，回复可引用已完成的工具步骤并跳回原处。
+- 长计划可折叠、复制完整原文或另存为 Markdown。在会话内搜索时，可临时展开命中位置。改进流式洞察区块和嵌套引用的显示。
+- 改进发送按钮、运行中的工具记录和审批反馈。等待回答的提供方问题可以收起再展开，保留已选选项和输入内容。
+
+### English
+
+- Improve message actions in narrow layouts and on touch input. Show distinct cards for images, audio, and files, and let replies cite a completed tool step and jump back to it.
+- Fold long plans, copy the full plan, or save it as a Markdown file. Conversation search reveals matches inside folded plans. Improve streaming insight blocks and nested quotes.
+- Improve send controls, live tool activity, and approval feedback. Collapse and reopen a pending provider question while keeping selections and typed answers.
+
 ## 0.1.18
 
 ### 中文

@@ -1351,3 +1351,55 @@ ACP v2 预览	ACP v2 Preview
 展开问题	Expand question
 思考中	Thinking
 正在展开步骤…	Opening steps…
+本机定时任务	Local scheduled tasks
+仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。	Tasks run only while LiberCode is open. New tasks start paused and run on schedule once enabled.
+新建定时任务	New task
+编辑定时任务	Edit task
+按项目筛选	Filter by project
+所有项目	All projects
+按时间运行	At a time
+仅运行一次	Once
+按间隔运行	Every interval
+每次新建会话	New conversation each run
+目标会话	Destination
+当日时间（HH:mm）	Time of day (HH:mm)
+本机日期和时间（YYYY-MM-DD HH:mm）	Local date and time (YYYY-MM-DD HH:mm)
+间隔分钟数（至少 1 分钟）	Interval in minutes (at least 1 minute)
+运行时间	Run time
+启用定时运行	Enable scheduled runs
+本机任务不授予额外权限，需审批的操作仍会询问。	Scheduled tasks do not grant extra permissions. Approval is still required when applicable.
+保存任务	Save task
+删除此定时任务？已有会话不会删除。	Delete this scheduled task? Existing conversations will not be deleted.
+删除任务	Delete task
+正在读取定时任务…	Loading scheduled tasks…
+当前筛选没有定时任务。	No tasks match this filter.
+打开上次会话	Open last conversation
+暂停任务	Pause task
+启用任务	Enable task
+每 {0} 分钟	Every {0} minutes
+仅一次：{0}	Once: {0}
+无后续计划	Not scheduled
+下次：{0}	Next: {0}
+尚未运行	Never run
+上次：{0} · {1}	Last: {0} · {1}
+结果未确认	Outcome unknown
+项目不可用	Project unavailable
+模型不可用	Model unavailable
+无法读取本机定时任务。	Could not load local scheduled tasks.
+任务已更改，请刷新后重试。	The task changed. Refresh and try again.
+请填写名称、提示词、项目、模型和目标会话。	Enter a name, prompt, project, model and destination.
+请输入有效的运行时间；间隔至少一分钟，固定时间至少选择一天。	Enter a valid time, an interval of at least one minute, or select at least one weekday.
+任务已更改或计划无效，请重新打开确认。	The task changed or its schedule is invalid. Reopen it to review.
+无法保存任务；请检查运行时间。	Could not save the task. Check the scheduled time.
+无法删除任务。	Could not delete the task.
+应用正在退出。	The application is closing.
+此任务正在运行。	This task is running.
+任务已删除或不可用。	The task was deleted or is unavailable.
+项目、登录状态或模型已不可用，请编辑任务。	The project, sign-in state or model is unavailable. Edit the task.
+任务提示词无效。	The task prompt is invalid.
+目标会话已不可用，请编辑任务。	The destination conversation is unavailable. Edit the task.
+目标会话正在运行或已有排队消息，请稍后再试。	The destination is running or has queued messages. Try again later.
+目标会话的模型已更改，请重新确认任务。	The destination model changed. Review the task again.
+任务已更改或本次已处理。	The task changed or this occurrence was already handled.
+执行失败，可打开会话查看。	The run failed. Open its conversation for details.
+任务未能完成，可打开会话查看。	The task did not finish. Open its conversation for details.

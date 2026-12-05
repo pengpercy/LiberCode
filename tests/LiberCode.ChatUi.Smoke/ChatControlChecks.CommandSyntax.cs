@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless;
@@ -55,7 +56,14 @@ internal static partial class ChatControlChecks
             Require(commandBlock.Focus(NavigationMethod.Tab), "command remains selectable with the keyboard");
             commandBlock.SelectionStart = 0;
             commandBlock.SelectionEnd = command.Length;
-            var modifiers = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            // The headless input platform can use Ctrl+C even on a macOS host.
+            var copy = Application.Current!.PlatformSettings!.HotkeyConfiguration.Copy.First(gesture => gesture.Key == Key.C);
+            var modifiers = copy.KeyModifiers switch
+            {
+                KeyModifiers.Control => RawInputModifiers.Control,
+                KeyModifiers.Meta => RawInputModifiers.Meta,
+                _ => throw new InvalidOperationException("Unexpected headless copy shortcut.")
+            };
             window.KeyPress(Key.C, modifiers, PhysicalKey.C, null);
             Pump(75);
             Require(await window.Clipboard!.TryGetTextAsync() == command, "copy returns the full command exactly");

@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:LiberCode.Controls"
+             xmlns:vm="using:LiberCode.ViewModels"
+             x:Class="LiberCode.Views.ScheduledTasksSettingsView"
+             x:DataType="vm:ScheduledTasksPageViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.scheduleField">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Spacing="13">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Spacing="3">
+                <TextBlock Text="{local:UiString '本机定时任务'}" Classes="settingsSectionHeading"/>
+                <TextBlock Text="{local:UiString '仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。'}"
+                           Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="primary" VerticalAlignment="Top" x:Name="NewScheduledTask" Command="{Binding NewTaskCommand}"
+                    Content="{local:UiString '新建定时任务'}"/>
+        </Grid>
+
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{local:UiString '项目'}" Classes="muted" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding ProjectFilters}" SelectedItem="{Binding ProjectFilter, Mode=TwoWay}"
+                      AutomationProperties.Name="{local:UiString '按项目筛选'}" MaxWidth="250" HorizontalAlignment="Left" MinWidth="142">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="2" Classes="ghost" Command="{Binding ReloadCommand}" Content="{local:UiString '刷新'}"/>
+        </Grid>
+        <TextBlock Text="{Binding Feedback}" IsVisible="{Binding HasFeedback}" Foreground="{DynamicResource WarningBrush}"
+                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+
+        <Border Classes="setCard" Padding="14" IsVisible="{Binding EditorOpen}">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{Binding EditorHeading}" FontSize="15" FontWeight="SemiBold"/>
+                <TextBlock Classes="scheduleField" Text="{local:UiString '名称'}"/>
+                <TextBox x:Name="ScheduledTaskName" Text="{Binding TaskName, Mode=TwoWay}" MaxLength="128" AutomationProperties.Name="{local:UiString '名称'}"/>
+                <TextBlock Classes="scheduleField" Text="{local:UiString '项目'}"/>
+                <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
+                          AutomationProperties.Name="{local:UiString '项目'}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledProjectChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Classes="scheduleField" Text="{local:UiString '模型'}"/>
+                <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}" IsEnabled="{Binding CanSelectModel}"
+                          AutomationProperties.Name="{local:UiString '模型'}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledModelChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Classes="scheduleField" Text="{local:UiString '目标会话'}"/>
+                <ComboBox ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination, Mode=TwoWay}"
+                          AutomationProperties.Name="{local:UiString '目标会话'}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledThreadChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Classes="scheduleField" Text="{local:UiString '提示词'}"/>
+                <TextBox x:Name="ScheduledTaskPrompt" Text="{Binding Prompt, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="86" MaxHeight="170"
+                         AutomationProperties.Name="{local:UiString '提示词'}"/>
+                <TextBlock Classes="scheduleField" Text="{local:UiString '任务触发方式'}"/>
+                <ComboBox ItemsSource="{Binding Triggers}" x:Name="ScheduledTriggerType" SelectedIndex="{Binding ScheduleTypeIndex, Mode=TwoWay}"
+                          AutomationProperties.Name="{local:UiString '任务触发方式'}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledTriggerChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <ItemsControl ItemsSource="{Binding Weekdays}" IsVisible="{Binding IsCalendar}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScheduledWeekday">
+                        <CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}"/>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{local:UiString '当日时间（HH:mm）'}" IsVisible="{Binding IsCalendar}" Classes="muted"/>
+                <TextBlock Text="{local:UiString '本机日期和时间（YYYY-MM-DD HH:mm）'}" IsVisible="{Binding IsOnce}" Classes="muted"/>
+                <TextBlock Text="{local:UiString '间隔分钟数（至少 1 分钟）'}" IsVisible="{Binding IsInterval}" Classes="muted"/>
+                <TextBox x:Name="ScheduledValueInput" Text="{Binding ScheduleValue, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '运行时间'}"/>
+                <TextBlock Text="{Binding TimeZoneLabel}" Classes="muted" FontSize="11"/>
+                <CheckBox Content="{local:UiString '启用定时运行'}" IsChecked="{Binding Enabled, Mode=TwoWay}" />
+                <TextBlock Text="{local:UiString '本机任务不授予额外权限，需审批的操作仍会询问。'}"
+                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right" Margin="0,6,0,0">
+                    <Button Classes="ghost" Command="{Binding CancelCommand}" Content="{local:UiString '取消'}"/>
+                    <Button Classes="primary" x:Name="SaveScheduledTask" Command="{Binding SaveCommand}" Content="{local:UiString '保存任务'}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="setCard" Padding="14" IsVisible="{Binding DeleteConfirmation}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding PendingDeletion.Title}" FontWeight="SemiBold"/>
+                <TextBlock Text="{local:UiString '删除此定时任务？已有会话不会删除。'}" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Classes="ghost" Command="{Binding CancelCommand}" Content="{local:UiString '取消'}"/>
+                    <Button Classes="destructive" Command="{Binding DeleteCommand}" Content="{local:UiString '删除任务'}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{local:UiString '正在读取定时任务…'}" Classes="muted" IsVisible="{Binding Loading}"/>
+        <Border Classes="setCard" Padding="16" IsVisible="{Binding IsEmpty}">
+            <TextBlock Text="{local:UiString '当前筛选没有定时任务。'}" Classes="muted" TextWrapping="Wrap"/>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="9"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScheduledSettingsRow">
+                <Border Classes="setCard" Padding="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Metadata}" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding NextLabel}" FontSize="12"/>
+                        <TextBlock Text="{Binding LastLabel}" Classes="muted" FontSize="12"/>
+                        <WrapPanel ItemSpacing="5" LineSpacing="5" Margin="0,5,0,0">
+                            <Button Classes="ghost" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).ToggleCommand}"/>
+                            <Button Classes="ghost" Content="{local:UiString '编辑'}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).EditCommand}"/>
+                            <Button Classes="soft" IsEnabled="{Binding CanRun}" Content="{local:UiString '立即运行'}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).RunNowCommand}"/>
+                            <Button Classes="ghost" IsVisible="{Binding HasConversation}" Content="{local:UiString '打开上次会话'}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).OpenRunCommand}"/>
+                            <Button Classes="ghost" IsEnabled="{Binding !IsRunning}" Content="{local:UiString '删除任务'}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:ScheduledTasksPageViewModel)DataContext).RequestDeleteCommand}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

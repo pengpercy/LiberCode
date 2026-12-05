@@ -8,7 +8,7 @@ using LiberCode.ChatUi.Smoke;
 // Deliberately separate from the solution and release workflow. This exercises
 // compiled controls on the headless desktop, not macOS or signed-in providers.
 AppBuilder.Configure<App>().UseSkia().WithInterFont()
-    .With(new FontManagerOptions { DefaultFamilyName = "DejaVu Sans" })
+    .With(new FontManagerOptions { DefaultFamilyName = OperatingSystem.IsLinux() ? "DejaVu Sans" : "fonts:Inter#Inter" })
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 
@@ -16,7 +16,7 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work"))
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -44,4 +44,5 @@ if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColor
 if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface();
 if (only is null or "update-dialog-first-open") ChatControlChecks.UpdateDialogFirstOpen();
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
+if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
