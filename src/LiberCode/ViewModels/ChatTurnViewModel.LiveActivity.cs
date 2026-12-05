@@ -75,6 +75,7 @@ public sealed partial class ChatTurnViewModel
     {
         if (!HasLiveActivity || _livePauseKey == key) return;
         _livePauseKey = key;
+        RefreshLiveWorkTail();
         OnPropertyChanged(nameof(LiveActivityLabel));
         OnPropertyChanged(nameof(LiveActivityShowsProvider));
     }
@@ -89,6 +90,7 @@ public sealed partial class ChatTurnViewModel
 
     internal void RefreshLiveActivityLabels()
     {
+        RefreshLiveWorkTail();
         OnPropertyChanged(nameof(HasLiveActivity));
         OnPropertyChanged(nameof(LiveActivityLabel));
         OnPropertyChanged(nameof(LiveActivityShowsProvider));

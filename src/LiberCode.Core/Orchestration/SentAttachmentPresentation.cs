@@ -3,6 +3,8 @@ using LiberCode.Contracts;
 
 namespace LiberCode.Core.Orchestration;
 
+public enum SentAttachmentKind { File, Image, Audio }
+
 public enum SentAttachmentStatus
 {
     Available,
@@ -18,6 +20,24 @@ public sealed record SentAttachmentInfo(SentAttachmentStatus Status, string? Loc
 public static class SentAttachmentPresentation
 {
     public const int MaximumPreviewBytes = 10 * 1024 * 1024;
+
+    // Presentation only. The declared MIME neither authorizes reading a path
+    // nor proves that a decoder can open the attachment.
+    public static SentAttachmentKind Classify(string? mime)
+    {
+        if (string.IsNullOrWhiteSpace(mime)) return SentAttachmentKind.File;
+        var type = mime.AsSpan();
+        if (type.IndexOf(';') is var parameters && parameters >= 0) type = type[..parameters];
+        type = type.Trim();
+        var separator = type.IndexOf('/');
+        if (separator < 0 || separator == type.Length - 1) return SentAttachmentKind.File;
+        foreach (var character in type[(separator + 1)..])
+            if (!(char.IsAsciiLetterOrDigit(character) || character is '+' or '.' or '-' or '_'))
+                return SentAttachmentKind.File;
+        var top = type[..separator];
+        return top.Equals("image", StringComparison.OrdinalIgnoreCase) ? SentAttachmentKind.Image
+            : top.Equals("audio", StringComparison.OrdinalIgnoreCase) ? SentAttachmentKind.Audio : SentAttachmentKind.File;
+    }
 
     public static SentAttachmentInfo Inspect(MessageAttachment attachment, string snapshotRoot)
     {

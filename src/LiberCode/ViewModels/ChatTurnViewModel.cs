@@ -17,6 +17,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         if (Item == nextItem && File == nextFile) return;
         var itemChanged = Item != nextItem;
         var fileChanged = File != nextFile;
+        var couldExpand = CanExpand;
         Item = nextItem;
         File = nextFile;
         Revision++;
@@ -24,13 +25,22 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         {
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
-                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed) })
+                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
+                         nameof(HasDetailText), nameof(HasReasoningDetail), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan) })
                 OnPropertyChanged(property);
         }
         if (fileChanged)
         {
             OnPropertyChanged(nameof(File));
             OnPropertyChanged(nameof(HasFile));
+        }
+        if (couldExpand != CanExpand)
+        {
+            // A transient empty payload hides the real body but must not erase
+            // the user's remembered disclosure state for this activity.
+            OnPropertyChanged(nameof(CanExpand));
+            NotifyDetailVisibility();
+            ToggleExpandCommand.NotifyCanExecuteChanged();
         }
     }
     public bool HasFile => File is not null;
@@ -74,6 +84,13 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool CanDraftPlan => Item.Plan?.HasProposal == true;
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
+    public bool HasCommandText => IsCommand && !string.IsNullOrWhiteSpace(Item.Title);
+    public bool HasDetailText => !string.IsNullOrWhiteSpace(Item.Detail);
+    public bool HasReasoningDetail => IsReasoning && HasDetailText;
+    public bool HasChangedFiles => IsEdit && DisplayChangedFiles is { Count: > 0 };
+    public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput);
+    public bool ShowActivityDetails => CanExpand && IsExpanded;
+    public bool ShowCollapsedActivityChevron => CanExpand && !IsExpanded;
 
     private bool _hasOpenedDetails;
     public TurnActivityViewModel? DetailPresentation => _hasOpenedDetails ? this : null;
@@ -81,9 +98,16 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     partial void OnIsExpandedChanged(bool value)
     {
         OnPropertyChanged(nameof(RowLabel));
+        NotifyDetailVisibility();
         if (!value || _hasOpenedDetails) return;
         _hasOpenedDetails = true;
         OnPropertyChanged(nameof(DetailPresentation));
+    }
+
+    private void NotifyDetailVisibility()
+    {
+        OnPropertyChanged(nameof(ShowActivityDetails));
+        OnPropertyChanged(nameof(ShowCollapsedActivityChevron));
     }
 
     [ObservableProperty]
@@ -92,8 +116,11 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     [ObservableProperty]
     private bool _isOutputExpanded = true;
 
-    [RelayCommand]
-    private void ToggleExpand() => IsExpanded = !IsExpanded;
+    [RelayCommand(CanExecute = nameof(CanExpand))]
+    private void ToggleExpand()
+    {
+        if (CanExpand) IsExpanded = !IsExpanded;
+    }
 
     internal void RefreshLanguage()
     {
@@ -206,6 +233,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool CanRefillPrompt => !IsReadOnlyConversation && !IsLive && ComposerPromptHistory.CanRecall(Record);
     public string UserMessage => UiText.T(Record.UserMessage);
     public string UserMessageDisplayText => UserMessagePresentation.WithoutTrailingBlankLines(UserMessage);
+    public bool HasUserMessageDisplayText => !string.IsNullOrWhiteSpace(UserMessageDisplayText);
     public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
     public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
     public bool IsAgentWake => Record.Execution?.IsAgentWake == true;
@@ -291,14 +319,35 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     private TurnActivityGroupViewModel? _liveTail;
+    public bool ShowLiveStatusRow => HasLiveActivity && _liveTail?.HasLiveHeader != true;
+
     private void RefreshLiveWorkTail()
     {
         var tail = IsLive && _workRows.Count > 0 ? _workRows[^1] as TurnActivityGroupViewModel : null;
-        if (ReferenceEquals(_liveTail, tail)) return;
-        _liveTail?.SetLiveTail(false);
-        _liveTail = tail;
-        _liveTail?.SetLiveTail(true);
+        if (!ReferenceEquals(_liveTail, tail))
+        {
+            _liveTail?.SetLiveTail(false);
+            _liveTail?.SetLiveHeader(null);
+            _liveTail = tail;
+            _liveTail?.SetLiveTail(true);
+        }
+
+        if (tail is not null)
+        {
+            var entry = tail.Entries.LastOrDefault();
+            // Only promote a real observed entry matching the current phase. Ready, reply,
+            // approvals, workspace setup and completion retain their status presentation.
+            var matchesPhase = _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
+                entry is not null && !string.IsNullOrWhiteSpace(entry.Title) &&
+                (entry.IsReasoning
+                    ? _liveActivityKey == "正在思考…"
+                    : _liveActivityKey == "正在执行工具…" &&
+                      entry.Item.Lifecycle != TurnActivityLifecycle.Unknown);
+            tail.SetLiveHeader(matchesPhase ? entry : null);
+        }
+        OnPropertyChanged(nameof(ShowLiveStatusRow));
     }
+
 
 
     [ObservableProperty]
@@ -511,6 +560,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(Record));
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(UserMessageDisplayText));
+        OnPropertyChanged(nameof(HasUserMessageDisplayText));
         OnPropertyChanged(nameof(UserMessageTimestamp));
         OnPropertyChanged(nameof(UserMessageTimestampTooltip));
         OnPropertyChanged(nameof(CanCopyUserMessage));
@@ -549,6 +599,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         RebuildWorkRows(ProgressMessages);
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(UserMessageDisplayText));
+        OnPropertyChanged(nameof(HasUserMessageDisplayText));
         OnPropertyChanged(nameof(UserMessageTimestampTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(WorkedDuration));

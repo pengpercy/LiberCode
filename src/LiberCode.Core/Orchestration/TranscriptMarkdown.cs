@@ -3,14 +3,14 @@ using LiberCode.Contracts;
 namespace LiberCode.Core.Orchestration;
 
 /// <summary>Structural rules shared by transcript rendering and search.</summary>
-public static class TranscriptMarkdown
+public static partial class TranscriptMarkdown
 {
     public static string[] SplitLines(string source) =>
         source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
 
     public readonly record struct CodeFence(char Marker, int Count, int Indent, string Language);
 
-    public static CodeFence? ReadFence(string line)
+    public static CodeFence? ReadFence(ReadOnlySpan<char> line)
     {
         var indent = 0;
         while (indent < line.Length && line[indent] == ' ') indent++;
@@ -19,7 +19,7 @@ public static class TranscriptMarkdown
         var marker = line[indent];
         var end = indent;
         while (end < line.Length && line[end] == marker) end++;
-        var info = line.AsSpan(end).Trim();
+        var info = line[end..].Trim();
         if (end - indent < 3 || marker == '`' && info.Contains('`')) return null;
 
         var languageLength = 0;
@@ -39,13 +39,7 @@ public static class TranscriptMarkdown
             // That is a delimiter, not another blank code line.
             if (index == lines.Length - 1 && line.Length == 0) break;
 
-            var candidate = line.AsSpan().TrimStart(' ');
-            if (line.Length - candidate.Length <= 3 && candidate.Length >= fence.Count && candidate[0] == fence.Marker)
-            {
-                var end = 0;
-                while (end < candidate.Length && candidate[end] == fence.Marker) end++;
-                if (end >= fence.Count && candidate[end..].Trim(" \t").IsEmpty) break;
-            }
+            if (IsFenceClosing(line, fence)) break;
 
             var remove = 0;
             while (remove < fence.Indent && remove < line.Length && line[remove] == ' ') remove++;
@@ -55,6 +49,16 @@ public static class TranscriptMarkdown
         }
         if (index < lines.Length) index++;
         return text.ToString();
+    }
+
+    private static bool IsFenceClosing(ReadOnlySpan<char> line, CodeFence fence)
+    {
+        var candidate = line.TrimStart(' ');
+        if (line.Length - candidate.Length > 3 || candidate.Length < fence.Count || candidate[0] != fence.Marker)
+            return false;
+        var end = 0;
+        while (end < candidate.Length && candidate[end] == fence.Marker) end++;
+        return end >= fence.Count && candidate[end..].Trim(" \t").IsEmpty;
     }
 
     public static bool TryReadInlineCode(string text, int start, out string code, out int end)

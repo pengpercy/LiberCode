@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Diagnostics;
 using Avalonia.Threading;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
@@ -50,7 +51,7 @@ public sealed partial class MainWindowViewModel
                 try { _pendingComposerDraftGuard = PersistentEngine.ReadComposerDraftWriteGuard(thread.ThreadId); }
                 catch (DbException) { }
             }
-            var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? reply.TurnId : null;
+            var replyTurnId = ReplyDraft is { } reply && reply.ThreadId == thread.ThreadId ? ToolStepCitation.StorageKey(reply) : null;
             _composerTextDraftRetries.Remove(thread.ThreadId);
             _pendingComposerTextDraft = (thread.ThreadId, false, ComposerText, replyTurnId, CachedDraftAttachments());
         }
@@ -241,8 +242,7 @@ public sealed partial class MainWindowViewModel
                     files = saved.Attachments.Select(item => ComposerAttachment.FromQueue(store.QueuedFiles, item)).ToArray();
                     // Only restore a reference if its original response still exists in
                     // this conversation. Never persist or replay an excerpt by itself.
-                    if (saved.ReplyTurnId is { } turnId && thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is { } turn)
-                        reply = CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(turn));
+                    reply = RestoreComposerReplyReference(thread, saved.ReplyTurnId);
                 }
             }
             catch (DbException exception)

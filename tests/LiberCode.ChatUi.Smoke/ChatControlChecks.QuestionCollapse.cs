@@ -1,0 +1,123 @@
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
+using LiberCode.Providers;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void QuestionCollapse()
+    {
+        var option = new ProviderUserQuestionOption("Primary", "Synthetic first choice");
+        ProviderUserQuestionItem[] prompts =
+        [
+            new("a", "First", "Choose a direction", false, [option, new("Alternate", "Synthetic alternative")]),
+            new("b", "Second", "Add a local note", true, [option])
+        ];
+        var providerCtor = typeof(ProviderUserQuestion).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        var modelCtor = typeof(ComposerProviderQuestion).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        var refresh = typeof(ComposerProviderQuestion).GetMethod("RefreshAvailability", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var request = NewRequest();
+        ProviderUserQuestion? owned = request;
+        var model = NewModel(request);
+        var panel = new ComposerProviderQuestionPanel { DataContext = model };
+        var window = new Window { Width = 530, Height = 450, Content = panel };
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("fixture-project", "Fixture", "Question disclosure", Selection);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true)
+        {
+            ActiveThread = thread, ComposerText = "Unsent ordinary draft", ProviderQuestion = model
+        };
+
+        window.Show();
+        try
+        {
+            Pump(120);
+            var toggle = panel.FindControl<Button>("QuestionDisclosureButton")!;
+            var body = panel.FindControl<StackPanel>("QuestionBody")!;
+            var expandedHeight = panel.DesiredSize.Height;
+            Require(!model.IsCollapsed && body.IsEffectivelyVisible && toggle.Content as string is "收起问题" or "Collapse question",
+                "provider question starts expanded with an explicitly labeled local disclosure");
+            Click(window, ButtonFor(model.ChooseCommand));
+            Click(window, ButtonFor(model.NextCommand));
+            var input = panel.GetVisualDescendants().OfType<TextBox>().Single();
+            input.Text = "Retain only this ephemeral answer";
+            Pump(100);
+            Require(model.CanSubmit && request.IsPending && model.Step.StartsWith("2", StringComparison.Ordinal),
+                "option and custom answer exist as drafts before collapse");
+
+            Click(window, toggle);
+            Require(model.IsCollapsed && !body.IsEffectivelyVisible && !body.IsEffectivelyEnabled &&
+                toggle.Content as string is "展开问题" or "Expand question" && panel.DesiredSize.Height < expandedHeight,
+                "pointer collapse leaves a compact pending-question surface");
+            Require(!model.ChooseCommand.CanExecute(model.Choices[0]) && !model.PreviousCommand.CanExecute(null) &&
+                !model.SubmitCommand.CanExecute(null) && !workspace.CanSendActiveFollowUp,
+                "collapsed choices and submit are disabled without resuming normal composer send");
+            model.CustomAnswer = "Stale edit from hidden editor";
+            model.SubmitCommand.Execute(null);
+            workspace.SendPromptCommand.Execute(null);
+            Require(toggle.Focus(), "keyboard can reach the visible disclosure");
+            window.KeyPress(Key.D1, RawInputModifiers.None, PhysicalKey.Digit1, "1");
+            window.KeyRelease(Key.D1, RawInputModifiers.None, PhysicalKey.Digit1, "1");
+            Pump(110);
+            Require(request.IsPending && model.CustomAnswer == "Retain only this ephemeral answer" &&
+                workspace.ComposerText == "Unsent ordinary draft" && engine.GetThread(thread.ThreadId)?.Turns.Count == 0,
+                "hidden digit, direct submit and ordinary send do not answer, dispatch or alter either draft");
+
+            ActivateToggleByKeyboard();
+            Require(!model.IsCollapsed && body.IsEffectivelyVisible && model.CustomAnswer == "Retain only this ephemeral answer" &&
+                model.CanSubmit && request.IsPending, "keyboard reopen retains exact current question and its previously typed answer");
+            Click(window, ButtonFor(model.PreviousCommand));
+            Require(model.Choices[0].IsSelected && model.Step.StartsWith("1", StringComparison.Ordinal),
+                "reopening and going back retains the earlier choice too");
+
+            Click(window, toggle);
+            owned = null;
+            Require(request.TryCancel(), "fixture retires the old request without the disclosure command doing so");
+            refresh.Invoke(model, null);
+            Pump(100);
+            Require(!toggle.IsEffectivelyEnabled && !model.ToggleQuestionCommand.CanExecute(null), "retired request cannot be reopened");
+            model.ToggleQuestionCommand.Execute(null);
+            Require(model.IsCollapsed, "direct stale disclosure command does not revive old request");
+
+            var next = NewRequest(); // Same transport ID; distinct immutable request object.
+            owned = next;
+            var replacement = NewModel(next);
+            workspace.ProviderQuestion = replacement;
+            panel.DataContext = replacement;
+            Pump(110);
+            model.ToggleQuestionCommand.Execute(null);
+            model.ChooseCommand.Execute(model.Choices[0]);
+            Require(!replacement.IsCollapsed && body.IsEffectivelyVisible && replacement.CustomAnswer.Length == 0 &&
+                replacement.Choices.All(choice => !choice.IsSelected) && next.IsPending,
+                "a replacement with the same wire ID never inherits stale collapse, choices or answers");
+
+            Button ButtonFor(System.Windows.Input.ICommand command) =>
+                panel.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
+
+            void ActivateToggleByKeyboard()
+            {
+                Require(toggle.Focus(), "focus local disclosure");
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Pump(100);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        Console.WriteLine("Question disclosure: pointer collapse / keyboard reopen / retained drafts / stale request blocked");
+        ProviderUserQuestion NewRequest() => (ProviderUserQuestion)providerCtor.Invoke(["same-wire-id", prompts]);
+        ComposerProviderQuestion NewModel(ProviderUserQuestion source) =>
+            (ComposerProviderQuestion)modelCtor.Invoke([source, (Func<bool>)(() => ReferenceEquals(owned, source))]);
+    }
+}

@@ -18,9 +18,12 @@ public partial class MessagesTimeline
         if (sender is not Button { DataContext: ChatTurnViewModel { CanCopyUserMessage: true } turn, Content: SymbolIcon icon } button ||
             _workspace is not { } workspace || workspace.ActiveThread is not { } thread || !workspace.ActiveTurns.Contains(turn))
             return;
+        // Match the assistant action: the copied check also suppresses another
+        // write, while keeping keyboard focus (and thus the rail) in place.
+        args.Handled = true;
+        if (icon.IconKey == "CheckIcon") return;
         var value = link ? turn.GetUserPromptLink() : turn.Record.UserMessage;
         if (value is null || !_copyingResponses.Add(button)) return;
-        args.Handled = true;
         try
         {
             if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)

@@ -173,7 +173,7 @@ public partial class Composer : UserControl
         var suggestion = workspace.IsComposerMenuOpen ? workspace.ActiveComposerSuggestion : null;
         var action = ComposerEnterPolicy.Decide(imeOwnsKey, args.KeyModifiers == KeyModifiers.None,
             args.KeyModifiers == sendModifiers, workspace.IsComposerMenuOpen, suggestion is not null,
-            !string.IsNullOrWhiteSpace(workspace.ComposerText) || workspace.Attachments.Count > 0);
+            ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count));
         switch (action)
         {
             case ComposerEnterAction.AcceptSuggestion when suggestion is not null:
@@ -184,7 +184,9 @@ public partial class Composer : UserControl
                 args.Handled = true;
                 break;
             case ComposerEnterAction.Send:
-                workspace.SendPromptCommand.Execute(null);
+                if (ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
+                    workspace.CanWriteMainConversation, workspace.HasProviderQuestion, workspace.IsActiveThreadStopping, routeEnabled: true))
+                    workspace.SendPromptCommand.Execute(null);
                 args.Handled = true;
                 break;
         }

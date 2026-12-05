@@ -28,11 +28,22 @@
                 </ItemsControl>
             </StackPanel>
             <StackPanel IsVisible="{Binding HasProposal}" Spacing="6">
-                <TextBlock Classes="section" Text="{local:UiString '实施计划'}"/>
+                <WrapPanel>
+                    <TextBlock Classes="section" VerticalAlignment="Center" Margin="0,0,8,0" Text="{local:UiString '实施计划'}"/>
+                    <Button x:Name="CopyPlanButton" Classes="ghost" Padding="5,2" Click="CopyPlan"
+                            Content="{local:UiString '复制计划'}" />
+                    <Button x:Name="SavePlanButton" Classes="ghost" Padding="5,2" Click="SavePlan"
+                            Content="{local:UiString '另存计划为 Markdown…'}" />
+                </WrapPanel>
                 <!-- Keep provider-authored text selectable and inert. This card does not render links
                      or submit the proposal as instructions. -->
-                <local:FindTextBlock x:Name="SearchPlanProposal" Text="{Binding ProposedMarkdown}" FontSize="12" TextWrapping="Wrap"
-                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"/>
+                <local:FindTextBlock x:Name="SearchPlanProposal" FontSize="12" TextWrapping="Wrap"
+                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
+                <TextBlock x:Name="PlanPreviewOmission" Classes="muted" Text="…" IsVisible="False" />
+                <Button x:Name="PlanDisclosureButton" Classes="ghost" HorizontalAlignment="Left"
+                        Click="ToggleProposalDisclosure" IsVisible="False" />
+                <TextBlock x:Name="PlanExportStatus" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" IsVisible="False" />
             </StackPanel>
         </StackPanel>
     </Border>

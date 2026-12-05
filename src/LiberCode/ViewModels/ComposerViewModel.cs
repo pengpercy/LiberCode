@@ -1018,7 +1018,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        if (StoppedFollowUp()) return;
+        if (StoppedFollowUp() || !ValidateActivityReplyForSend(ActiveThread?.ThreadId, submission.ReplyTo)) return;
         if (HasFreshComposerContext && !CanArmFreshComposerContext)
         {
             AttachmentFeedback = UiText.T("新上下文等待当前轮次结束，请稍后发送或取消。");
@@ -1121,9 +1121,7 @@ public sealed partial class MainWindowViewModel
                 _composerTextDraftTimer?.Stop();
             }
             _composerTextDraftRetries.Remove(thread.ThreadId);
-            var reply = captured.ReplyTurnId is { } turnId &&
-                ActiveThread?.Turns.FirstOrDefault(item => item.TurnId == turnId) is { } prior
-                ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(prior)) : null;
+            var reply = RestoreComposerReplyReference(thread, captured.ReplyTurnId);
             var files = (captured.Attachments ?? []).Select(file => ComposerAttachment.FromQueue(store.QueuedFiles, file)).ToArray();
             SetComposerDraftFields(captured.Text, reply, persist: false, files: files);
         }

@@ -172,7 +172,8 @@ public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);
 
 // A note comes after this many activities in the turn's original order.
 public sealed record TurnProgressMessage(int AfterActivityCount, string Markdown, string Timestamp);
-public sealed record TurnReplyReference(string ThreadId, string TurnId, string Excerpt);
+public sealed record TurnReplyReference(string ThreadId, string TurnId, string Excerpt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActivityId = null);
 public sealed record ThreadForkOrigin(string ThreadId, string TurnId);
 public sealed record ImportedProviderConversation(string InstanceId, string SessionId, string Folder, string Host,
     string ConfiguredHome, string LastImportedTurn);

@@ -1330,3 +1330,22 @@ ACP v2 预览	ACP v2 Preview
 检查工作区	Check workspace
 此会话不可发送消息。	This conversation cannot send messages.
 复制提示词链接	Copy prompt link
+查找失败	Search failed
+重试查找	Retry search
+已提交审批决定，等待智能体继续。	Approval decision submitted. Waiting for the agent to continue.
+已选中	Selected
+展开计划	Expand plan
+收起计划	Collapse plan
+附件	Attachment
+图片附件	Image attachment
+音频附件	Audio attachment
+引用此步骤	Quote this step
+找不到被引用的工具步骤。	Could not find the referenced tool step.
+复制计划	Copy plan
+另存计划为 Markdown…	Save plan as Markdown…
+计划已复制	Plan copied
+计划已保存	Plan saved
+无法复制计划	Could not copy plan
+无法保存计划	Could not save plan
+收起问题	Collapse question
+展开问题	Expand question
