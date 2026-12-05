@@ -25,7 +25,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="TextBlock.handoffFailure, TextBlock.userDeliveryFailure">
+        <Style Selector="TextBlock.handoffFailure, TextBlock.userDeliveryFailure, TextBlock.noMatches">
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
         </Style>
     </UserControl.Styles>
@@ -64,21 +64,25 @@
         <Border Grid.Column="1" IsVisible="{Binding IsThreadFindOpen}" Classes="popup"
                 Width="344" MaxWidth="344" HorizontalAlignment="Right" VerticalAlignment="Top"
                 Margin="6,12,12,4" Padding="8,4" CornerRadius="8" ZIndex="20">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                 <TextBox x:Name="ThreadFindField" Classes="flat" MinHeight="25" MaxLength="200" FontSize="12"
                          Text="{Binding ThreadFindQuery, Mode=TwoWay}" VerticalContentAlignment="Center"
                          PlaceholderText="{local:UiString '在会话中查找'}" AutomationProperties.Name="{local:UiString '在会话中查找'}" />
                 <TextBlock Grid.Column="1" Text="{Binding ThreadFindCount}" Classes="muted mono" FontSize="11"
+                           Classes.noMatches="{Binding HasNoThreadFindMatches}" AutomationProperties.LiveSetting="Polite"
                            MinWidth="36" TextAlignment="Center" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Classes="ghost tool" Width="24" Height="24" Click="PreviousSearchMatch"
+                <Button Grid.Column="2" Classes="ghost tool" MinHeight="24" Padding="4,0"
+                        IsVisible="{Binding ThreadFindFailed}" Command="{Binding RetryThreadFindCommand}"
+                        Content="{local:UiString '重试查找'}" AutomationProperties.Name="{local:UiString '重试查找'}" />
+                <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24" Click="PreviousSearchMatch"
                         IsEnabled="{Binding HasThreadFindMatches}" AutomationProperties.Name="{local:UiString '上一处匹配'}">
                     <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
                 </Button>
-                <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24" Click="NextSearchMatch"
+                <Button Grid.Column="4" Classes="ghost tool" Width="24" Height="24" Click="NextSearchMatch"
                         IsEnabled="{Binding HasThreadFindMatches}" AutomationProperties.Name="{local:UiString '下一处匹配'}">
                     <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
                 </Button>
-                <Button Grid.Column="4" Classes="ghost tool" Width="24" Height="24" Command="{Binding CloseThreadFindCommand}"
+                <Button Grid.Column="5" Classes="ghost tool" Width="24" Height="24" Command="{Binding CloseThreadFindCommand}"
                         AutomationProperties.Name="{local:UiString '关闭'}">
                     <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
                 </Button>
@@ -195,11 +199,11 @@
                                                         </Button>
                                                     </DataTemplate></ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding !!UserMessageDisplayText}"
+                                                <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding HasUserMessageDisplayText}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
                                                     <local:FindTextBlock Text="{Binding UserMessageDisplayText}"
                                                                          CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
-                                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
+                                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"
                                                                          FontSize="13" LineHeight="19" TextWrapping="Wrap" />
                                                 </local:UserMessageFold>
                                                 <ToggleButton Classes="ghost quietToggle" Padding="6,2" HorizontalAlignment="Right"
@@ -211,7 +215,7 @@
                                                     </Panel>
                                                 </ToggleButton>
                                                 <TextBlock x:Name="UserDeliveryStatus" Text="{Binding UserDeliveryStatus}"
-                                                           IsVisible="{Binding !!UserDeliveryStatus}" Classes="muted"
+                                                           IsVisible="{Binding HasUserDeliveryStatus}" Classes="muted"
                                                            Classes.userDeliveryFailure="{Binding UserDeliveryIsFailure}"
                                                            FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                             </StackPanel>
@@ -267,7 +271,7 @@
                                                     <StackPanel Spacing="2">
                                                         <TextBlock Text="{local:UiString '已引导当前回复。'}" Classes="muted" FontSize="10"/>
                                                         <local:FindTextBlock x:Name="SearchNativeSteer" Text="{Binding}" TextWrapping="Wrap" FontSize="12"
-                                                             FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"/>
+                                                             FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -276,14 +280,14 @@
                                     <views:TurnWorkLogView />
                                     <local:MarkdownBody x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
                                                         IsVisible="{Binding IsLive}" FontSize="14"
-                                                        FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}" />
+                                                        FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
                                     <Border Classes="assistantResponse" Background="Transparent" IsVisible="{Binding HasFinalReply}">
                                         <StackPanel Spacing="6">
                                             <Border x:Name="SearchAssistantMessage" CornerRadius="5"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
                                                 <local:MarkdownBody Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
-                                                                    FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}" />
+                                                                    FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
                                             <StackPanel Classes="assistantActions" Orientation="Horizontal" Spacing="5">
                                                 <Button Classes="ghost tool metaAction" Click="CopyResponse" ToolTip.Tip="{local:UiString '复制消息'}"

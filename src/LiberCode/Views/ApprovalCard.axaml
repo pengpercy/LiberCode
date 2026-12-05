@@ -44,6 +44,9 @@
                     <TextBlock Text="{local:UiString '允许一次'}" TextAlignment="Center" TextWrapping="Wrap" />
                 </Button>
             </Grid>
+            <TextBlock Text="{local:UiString '已提交审批决定，等待智能体继续。'}"
+                       IsVisible="{Binding DecisionSubmitted}" Classes="muted" FontSize="11"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
     </Border>
 </UserControl>

@@ -36,10 +36,30 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private bool _isThreadFindPending;
 
-    public bool HasThreadFindMatches => !IsThreadFindPending && _threadFindHits.Length > 0;
-    public string ThreadFindCount => string.IsNullOrWhiteSpace(ThreadFindQuery) ? "" :
-        IsThreadFindPending ? UiText.T("正在查找…") :
-        _threadFindHits.Length == 0 ? "0/0" : $"{_threadFindIndex + 1}/{_threadFindHits.Length}{(_threadFindHasMore ? "+" : "")}";
+    private bool _threadFindFailed;
+
+    private ThreadFindFeedbackKind CurrentThreadFindFeedback => ThreadFindFeedback.Describe(
+        IsThreadFindOpen, ThreadFindQuery, IsThreadFindPending, _threadFindFailed, _threadFindHits.Length);
+
+    public bool HasThreadFindMatches => CurrentThreadFindFeedback == ThreadFindFeedbackKind.Matches;
+    public bool HasNoThreadFindMatches => CurrentThreadFindFeedback == ThreadFindFeedbackKind.NoResults;
+    public bool ThreadFindFailed => CurrentThreadFindFeedback == ThreadFindFeedbackKind.Failed;
+    public string ThreadFindHighlightQuery => ThreadFindFeedback.HighlightQuery(
+        IsThreadFindOpen, ThreadFindQuery, ActiveThreadFindHit is not null);
+    public string ThreadFindCount => CurrentThreadFindFeedback switch
+    {
+        ThreadFindFeedbackKind.Searching => UiText.T("正在查找…"),
+        ThreadFindFeedbackKind.Failed => UiText.T("查找失败"),
+        ThreadFindFeedbackKind.NoResults => "0/0",
+        ThreadFindFeedbackKind.Matches => $"{_threadFindIndex + 1}/{_threadFindHits.Length}{(_threadFindHasMore ? "+" : "")}",
+        _ => "",
+    };
+
+    [RelayCommand]
+    private void RetryThreadFind()
+    {
+        if (ThreadFindFailed) QueueThreadFind();
+    }
 
     [RelayCommand]
     private void OpenThreadFind()
@@ -108,6 +128,7 @@ public sealed partial class MainWindowViewModel
         startTurn ??= turns.ElementAtOrDefault(viewport)?.TurnId;
         var source = new CancellationTokenSource();
         _threadFindSearch = source;
+        _threadFindFailed = false;
         IsThreadFindPending = true;
         NotifyFindCount();
         _ = RunThreadFindAsync();
@@ -146,6 +167,12 @@ public sealed partial class MainWindowViewModel
                     SetThreadFindIndex(Math.Max(0, index), scroll: previous is null || index < 0 || hits[index] != previous);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch (Exception)
+                {
+                    if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
+                    // Do not mistake a failure for an empty result or expose search text in the status.
+                    ClearThreadFindHits(failed: true);
+                }
                 finally
                 {
                     if (_threadFindSearch == source)
@@ -222,7 +249,7 @@ public sealed partial class MainWindowViewModel
     private void MoveThreadFind(int direction)
     {
         if (HasThreadFindMatches)
-            SetThreadFindIndex((_threadFindIndex + direction + _threadFindHits.Length) % _threadFindHits.Length);
+            SetThreadFindIndex(ThreadFindFeedback.Step(_threadFindIndex, _threadFindHits.Length, direction));
     }
 
     private void SetThreadFindIndex(int index, bool scroll = true)
@@ -268,6 +295,9 @@ public sealed partial class MainWindowViewModel
     {
         OnPropertyChanged(nameof(ThreadFindCount));
         OnPropertyChanged(nameof(HasThreadFindMatches));
+        OnPropertyChanged(nameof(HasNoThreadFindMatches));
+        OnPropertyChanged(nameof(ThreadFindFailed));
+        OnPropertyChanged(nameof(ThreadFindHighlightQuery));
     }
 
     private void UnmarkFindTurn(bool keepWorkOpen = false, bool keepUserMessageOpen = false)
@@ -280,11 +310,12 @@ public sealed partial class MainWindowViewModel
         _markedFindTurn = null;
     }
 
-    private void ClearThreadFindHits()
+    private void ClearThreadFindHits(bool failed = false)
     {
         UnmarkFindTurn();
         _threadFindHits = [];
         _threadFindHasMore = false;
+        _threadFindFailed = failed;
         _threadFindIndex = 0;
         FindRevealedWorkTurn = null;
         ActiveThreadFindHit = null;

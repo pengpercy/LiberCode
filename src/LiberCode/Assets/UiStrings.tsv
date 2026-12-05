@@ -1330,3 +1330,7 @@ ACP v2 预览	ACP v2 Preview
 检查工作区	Check workspace
 此会话不可发送消息。	This conversation cannot send messages.
 复制提示词链接	Copy prompt link
+查找失败	Search failed
+重试查找	Retry search
+已提交审批决定，等待智能体继续。	Approval decision submitted. Waiting for the agent to continue.
+已选中	Selected

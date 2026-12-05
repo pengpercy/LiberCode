@@ -48,6 +48,7 @@ public partial class MessagesTimeline : UserControl
     private int _findNavigationRevision;
     private IDisposable? _findNavigationTimer;
     private int? _jumpIndex;
+    private bool _jumpIsThreadFind;
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
@@ -225,9 +226,25 @@ public partial class MessagesTimeline : UserControl
         if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
         if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) && _threadId != workspace.ActiveThread?.ThreadId)
             ResetThreadScroll(workspace);
+        else if (args.PropertyName == nameof(MainWindowViewModel.IsThreadFindOpen))
+        {
+            if (workspace.IsThreadFindOpen)
+            {
+                // Opening Find means reading history, not following new output.
+                // Do not interrupt a thread's pending initial restoration.
+                if (_jumpIndex is null && _follow.Mode != TimelineFollowMode.FreeScrolling)
+                    ReleaseForNavigation();
+            }
+            else
+            {
+                CancelFindNavigation();
+                if (_jumpIsThreadFind) CancelScroll();
+            }
+        }
         else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThreadFindHit))
         {
             CancelFindNavigation();
+            if (_jumpIsThreadFind) CancelScroll();
             if (workspace.ActiveThreadFindHit is not { } hit) return;
             var index = FindDisplayedTurn(hit.TurnId);
             if (index >= 0)
@@ -265,7 +282,7 @@ public partial class MessagesTimeline : UserControl
             hit.IsUser ? "SearchUserMessage" : workspace.ActiveTurns[turnIndex].IsLive ? "StreamingAssistantMessage" : "SearchAssistantMessage",
             occurrence: hit.AttachmentIndex is null ? hit.Occurrence : null,
             progressIndex: hit.ProgressIndex, attachmentIndex: hit.AttachmentIndex,
-            planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex);
+            planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex, threadFind: true);
     }
 
     internal bool IsFindFocused => ThreadFindField.IsFocused;
@@ -764,6 +781,7 @@ public partial class MessagesTimeline : UserControl
         _jumpRevision++;
         _scrollAnimating = false;
         _jumpIndex = null;
+        _jumpIsThreadFind = false;
         _inputScrollTarget = null;
         _passiveOffset = null;
     }
@@ -814,7 +832,7 @@ public partial class MessagesTimeline : UserControl
     private void JumpToIndex(int index, string? targetName = null, bool toEnd = false, int? occurrence = null,
         double offset = TimelineFollowPolicy.NewTurnInset, int? progressIndex = null, bool animate = true,
         int? attachmentIndex = null, bool preserveFollowMode = false, bool animatedAnchor = false,
-        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null)
+        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false)
     {
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
@@ -823,6 +841,7 @@ public partial class MessagesTimeline : UserControl
         else ReleaseForNavigation();
         if (toEnd) _follow.FollowEnd();
         _jumpIndex = index;
+        _jumpIsThreadFind = threadFind;
         var revision = _jumpRevision;
         var visit = _follow.Visit;
 
@@ -833,6 +852,7 @@ public partial class MessagesTimeline : UserControl
             if (current < 0)
             {
                 _jumpIndex = null;
+                _jumpIsThreadFind = false;
                 if (_follow.ReleaseAnchor(rowKey, followEnd: false)) ResetAnchor();
                 return -1;
             }
@@ -952,6 +972,7 @@ public partial class MessagesTimeline : UserControl
                 }
 
                 _jumpIndex = null;
+                _jumpIsThreadFind = false;
                 UpdateScrollButton();
                 SyncMinimap();
             }, DispatcherPriority.Loaded);

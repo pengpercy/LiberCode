@@ -1,0 +1,78 @@
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
+using LiberCode.Controls;
+using LiberCode.Core.Orchestration;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void FindFeedback()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("fixture-project", "Fixture", "Find", Selection);
+        engine.AppendTurn(thread.ThreadId, "needle and needle", "Some reply", Selection);
+        var vm = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = vm };
+        var window = new Window { Width = 1000, Height = 600, Content = timeline };
+        window.Show();
+        try
+        {
+            Pump(250);
+            vm.OpenThreadFindCommand.Execute(null);
+            Pump(220);
+            var input = timeline.FindControl<TextBox>("ThreadFindField")!;
+            var bubble = timeline.GetVisualDescendants().OfType<FindTextBlock>()
+                .Single(x => x.Text == "needle and needle");
+            Require(input.IsEffectivelyVisible && input.IsFocused, "opening Find focuses the real query field");
+            Require(vm.ThreadFindCount == "" && vm.ThreadFindHighlightQuery == "", "an empty query has no count or highlight");
+
+            input.Text = "needle";
+            Require(vm.IsThreadFindPending && string.IsNullOrEmpty(bubble.FindQuery), "pending search cannot highlight raw text");
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "first installed match");
+            Require(vm.ThreadFindCount == "1/2" && bubble.FindQuery == "needle", "results drive rendered highlight and count");
+
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(80);
+            Require(vm.ThreadFindCount == "2/2", "Enter moves to the next occurrence");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(80);
+            Require(vm.ThreadFindCount == "1/2", "next wraps at the last occurrence");
+            window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
+            Pump(80);
+            Require(vm.ThreadFindCount == "2/2", "Shift+Enter wraps to the previous occurrence");
+            Require(engine.GetThread(thread.ThreadId)?.Turns.Count == 1, "keyboard Find does not send a prompt");
+
+            input.Text = "not present in the fixture";
+            Require(string.IsNullOrEmpty(bubble.FindQuery), "a new query clears the previous highlight immediately");
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasNoThreadFindMatches, "completed no-result search");
+            Require(vm.ThreadFindCount == "0/0" && string.IsNullOrEmpty(bubble.FindQuery), "no matches remain a distinct state");
+            var marked = timeline.GetVisualDescendants().OfType<TextBlock>()
+                .SingleOrDefault(text => text.Classes.Contains("noMatches"));
+            Require(marked?.Text == "0/0", "the real Find bar marks the no-results count");
+
+            vm.CloseThreadFindCommand.Execute(null);
+            Pump(60);
+            Require(!input.IsEffectivelyVisible && vm.ThreadFindCount == "" && string.IsNullOrEmpty(bubble.FindQuery),
+                "closing Find hides the count and clears highlight");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("Find: focus / pending highlight gate / next and previous / wrapping / no results / close");
+    }
+
+    private static void WaitFor(Func<bool> condition, string description)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (!condition() && elapsed.Elapsed < TimeSpan.FromSeconds(3)) Pump(20);
+        Require(condition(), description);
+    }
+}

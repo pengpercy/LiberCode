@@ -16,6 +16,28 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <!-- Keep the native circle and token colors; disabled must win even if
+             the pointer was already over the active button when the draft changed. -->
+        <Style Selector="Button.composerSend:not(:disabled) /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ComposerSendBrush}" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.composerSend:pointerover:not(:pressed):not(:disabled) /template/ ContentPresenter">
+            <Setter Property="Opacity" Value="0.92" />
+        </Style>
+        <Style Selector="Button.composerSend:pressed:not(:disabled) /template/ ContentPresenter">
+            <Setter Property="Opacity" Value="0.82" />
+        </Style>
+        <Style Selector="Button.composerSend:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ComposerControlBrush}" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.composerSend local|SymbolIcon.icon">
+            <Setter Property="Stroke" Value="{DynamicResource AccentForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.composerSend:disabled local|SymbolIcon.icon, Button.composerFollowUp:disabled local|SymbolIcon.icon">
+            <Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
         <Style Selector="Button.stop">
             <Setter Property="Background" Value="{DynamicResource StopFillBrush}" />
         </Style>
@@ -234,9 +256,19 @@
                             <Button Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
                                     ToolTip.Tip="{local:UiString '语音输入'}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
-                            <Button Classes="ghost tool circleAction" IsVisible="{Binding IsActiveThreadRunning}"
-                                    IsEnabled="{Binding CanSendActiveFollowUp}" Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
+                            <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding IsActiveThreadRunning}"
+                                    Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
+                                <Button.IsEnabled>
+                                    <MultiBinding Converter="{x:Static views:Composer.SendRowEnabled}">
+                                        <Binding Path="ComposerText" />
+                                        <Binding Path="Attachments.Count" />
+                                        <Binding Path="CanWriteMainConversation" />
+                                        <Binding Path="HasProviderQuestion" />
+                                        <Binding Path="IsActiveThreadStopping" />
+                                        <Binding Path="CanSendActiveFollowUp" />
+                                    </MultiBinding>
+                                </Button.IsEnabled>
                                 <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="12" Height="12" />
                             </Button>
                             <Panel Width="32" Height="32" Margin="6,0,0,0">
@@ -249,12 +281,21 @@
                                                    FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Panel>
                                 </Button>
-                                <Button Classes="primary tool circleAction" IsVisible="{Binding !IsActiveThreadRunning}"
-                                        Background="{DynamicResource ComposerSendBrush}" Command="{Binding SendPromptCommand}"
+                                <Button x:Name="PrimarySendButton" Classes="primary tool circleAction composerSend"
+                                        IsVisible="{Binding !IsActiveThreadRunning}" Command="{Binding SendPromptCommand}"
                                         ToolTip.Tip="{local:UiString '发送'}" AutomationProperties.Name="{local:UiString '发送'}">
+                                    <Button.IsEnabled>
+                                        <MultiBinding Converter="{x:Static views:Composer.SendRowEnabled}">
+                                            <Binding Path="ComposerText" />
+                                            <Binding Path="Attachments.Count" />
+                                            <Binding Path="CanWriteMainConversation" />
+                                            <Binding Path="HasProviderQuestion" />
+                                            <Binding Path="IsActiveThreadStopping" />
+                                            <Binding Path="!IsActiveThreadRunning" />
+                                        </MultiBinding>
+                                    </Button.IsEnabled>
                                     <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="13" Height="13"
-                                          HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Stroke="{DynamicResource AccentForegroundBrush}" />
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Button>
                             </Panel>
                         </StackPanel>

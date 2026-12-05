@@ -27,11 +27,14 @@ public sealed partial class ChatTurnViewModel
         : UserDeliveryPreparing && !HasPendingUserAttachments ? UiText.T("正在准备发送…")
         : "";
 
+    public bool HasUserDeliveryStatus => UserDeliveryStatus.Length > 0;
+
     internal void RefreshUserDelivery()
     {
         OnPropertyChanged(nameof(ShowUserDeliveryBubble));
         OnPropertyChanged(nameof(HasPendingUserAttachments));
         OnPropertyChanged(nameof(UserDeliveryIsFailure));
         OnPropertyChanged(nameof(UserDeliveryStatus));
+        OnPropertyChanged(nameof(HasUserDeliveryStatus));
     }
 }

@@ -32,7 +32,7 @@
                 <!-- Keep provider-authored text selectable and inert. This card does not render links
                      or submit the proposal as instructions. -->
                 <local:FindTextBlock x:Name="SearchPlanProposal" Text="{Binding ProposedMarkdown}" FontSize="12" TextWrapping="Wrap"
-                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"/>
+                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
             </StackPanel>
         </StackPanel>
     </Border>

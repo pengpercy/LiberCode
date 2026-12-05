@@ -5,12 +5,24 @@ using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
+public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption option) : ViewModelBase
+{
+    public string Label => option.Label;
+    public string Description => option.Description;
+    public string AccessibilityStatus => IsSelected ? UiText.T("已选中") : "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibilityStatus))]
+    private bool _isSelected;
+}
+
 public sealed partial class ComposerProviderQuestion : ViewModelBase
 {
     private sealed record Response(string Text, bool Custom);
     private readonly Dictionary<string, Response> _answers = new(StringComparer.Ordinal);
     private readonly Func<bool> _ownsActiveRequest;
     private int _index;
+    private IReadOnlyList<ProviderQuestionChoice> _choices;
     private bool _changing;
     private bool _submitted;
 
@@ -18,6 +30,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     {
         Request = request;
         _ownsActiveRequest = ownsActiveRequest;
+        _choices = BuildChoices();
     }
 
     internal ProviderUserQuestion Request { get; }
@@ -26,13 +39,13 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public string Header => Current.Header;
     public bool HasHeader => !string.IsNullOrWhiteSpace(Current.Header);
     public string Prompt => Current.Question;
-    public IReadOnlyList<ProviderUserQuestionOption> Options => Current.Options;
+    public IReadOnlyList<ProviderQuestionChoice> Choices => _choices;
     public bool AllowsOther => Current.AllowsOther;
-    public bool CanGoBack => !_submitted && _index > 0;
-    public bool CanGoNext => !_submitted && _index + 1 < Request.Questions.Count && _answers.ContainsKey(Current.Id);
-    public bool CanSubmit => !_submitted && _index + 1 == Request.Questions.Count && _answers.Count == Request.Questions.Count;
+    public bool CanGoBack => IsEditable && _index > 0;
+    public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && _answers.ContainsKey(Current.Id);
+    public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && _answers.Count == Request.Questions.Count;
     public bool ShowSubmit => _index + 1 == Request.Questions.Count;
-    public bool IsEditable => !_submitted && Request.IsPending;
+    public bool IsEditable => !_submitted && Request.IsPending && _ownsActiveRequest();
 
     [ObservableProperty]
     private string _customAnswer = "";
@@ -43,23 +56,24 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     partial void OnCustomAnswerChanged(string value)
     {
-        if (_changing || !CanAct() || !AllowsOther) return;
+        if (_changing || !IsEditable || !AllowsOther) return;
         if (string.IsNullOrWhiteSpace(value))
         {
             if (_answers.GetValueOrDefault(Current.Id)?.Custom == true) _answers.Remove(Current.Id);
         }
         else _answers[Current.Id] = new(value, true);
-        Selection = "";
+        Selection = _answers.GetValueOrDefault(Current.Id) is { Custom: false } selected ? selected.Text : "";
         Feedback = "";
         Changed();
     }
 
-    private bool CanAct() => IsEditable && _ownsActiveRequest();
+    private bool CanChoose(ProviderQuestionChoice? choice) =>
+        IsEditable && choice is not null && Choices.Any(current => ReferenceEquals(current, choice));
 
-    [RelayCommand]
-    private void Choose(ProviderUserQuestionOption? option)
+    [RelayCommand(CanExecute = nameof(CanChoose))]
+    private void Choose(ProviderQuestionChoice? option)
     {
-        if (!CanAct() || option is null || !Options.Contains(option)) return;
+        if (option is null || !CanChoose(option)) return;
         _answers[Current.Id] = new(option.Label, false);
         _changing = true;
         CustomAnswer = "";
@@ -69,43 +83,44 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         Changed();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
     private void Previous()
     {
-        if (CanAct() && CanGoBack) Move(-1);
+        if (CanGoBack) Move(-1);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
     private void Next()
     {
-        if (CanAct() && CanGoNext) Move(1);
+        if (CanGoNext) Move(1);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
     private void Submit()
     {
-        if (!CanAct() || !CanSubmit) return;
+        if (!CanSubmit) return;
         if (!Request.TryAnswer(_answers.ToDictionary(pair => pair.Key, pair => pair.Value.Text, StringComparer.Ordinal)))
         {
             Feedback = UiText.T("无法提交此回答，问题可能已过期。");
+            Changed();
             return;
         }
         _submitted = true;
         ClearAnswers();
         Feedback = UiText.T("已提交回答，等待智能体继续。");
-        Changed();
     }
 
     private void Move(int increment)
     {
         _index += increment;
+        _choices = BuildChoices();
         var saved = _answers.GetValueOrDefault(Current.Id);
         _changing = true;
         CustomAnswer = saved?.Custom == true ? saved.Text : "";
         Selection = saved?.Custom == false ? saved.Text : "";
         _changing = false;
         Feedback = "";
-        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Options), nameof(AllowsOther), nameof(ShowSubmit) })
+        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit) })
             OnPropertyChanged(name);
         Changed();
     }
@@ -117,10 +132,23 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         CustomAnswer = "";
         Selection = "";
         _changing = false;
+        Changed();
     }
+
+    private IReadOnlyList<ProviderQuestionChoice> BuildChoices() =>
+        Current.Options.Select(option => new ProviderQuestionChoice(option)).ToArray();
+
+    internal void RefreshAvailability() => Changed();
 
     private void Changed()
     {
+        foreach (var choice in Choices)
+            choice.IsSelected = Selection.Length > 0 && choice.Label == Selection;
+
+        ChooseCommand.NotifyCanExecuteChanged();
+        PreviousCommand.NotifyCanExecuteChanged();
+        NextCommand.NotifyCanExecuteChanged();
+        SubmitCommand.NotifyCanExecuteChanged();
         foreach (var name in new[] { nameof(CanGoBack), nameof(CanGoNext), nameof(CanSubmit), nameof(IsEditable) })
             OnPropertyChanged(name);
     }
@@ -137,8 +165,13 @@ public sealed partial class MainWindowViewModel
     public bool HasProviderQuestion => ProviderQuestion is not null;
     public bool CanSendActiveFollowUp => CanRequestActiveRunStop && !HasProviderQuestion;
 
-    private void RefreshProviderQuestion() =>
+    private void RefreshProviderQuestion()
+    {
+        var prior = ProviderQuestion;
         ProviderQuestion = ActiveThread is { } thread ? _providerQuestions.GetValueOrDefault(thread.ThreadId) : null;
+        if (!ReferenceEquals(prior, ProviderQuestion)) prior?.RefreshAvailability();
+        ProviderQuestion?.RefreshAvailability();
+    }
 
     private bool ShowProviderQuestion(string threadId, CancellationTokenSource run, ProviderUserQuestion request)
     {

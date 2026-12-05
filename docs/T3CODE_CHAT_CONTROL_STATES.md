@@ -1,0 +1,44 @@
+# 对话控件逐状态验收
+
+基线：LiberCode `1e47315`（含聊天细节修复 `e0dc115`），T3 Code 固定在 [`dd0bf524`](https://github.com/pingdotgg/t3code/commit/dd0bf5244c96b626db95a212415952d7e4a458c2)。在现有 Avalonia 对话上修正行为，不重做主界面布局，不照搬 Web 的像素与动画。来源于 [8 组对话计划](T3CODE_CHAT_PARITY_PLAN.md)，不替代 [真机验收表](T3CODE_CHAT_ACCEPTANCE.md)。
+
+`S` = 源码对照；`H` = 在真实 Avalonia 控件上跑无头交互；`U` = 单测或协议夹具；`M` = Mac 真机。标记不可互相替代；尤其是 H 不等于系统剪贴板、触控板、中文输入法或真实提供方通过。未授予额外权限，不把 T3 专有服务显示成已支持。
+
+## 第一轮：容易漏验的可见状态
+
+| 控件 / 状态 | T3 参照 | LiberCode 验收点 | 当前证据 |
+| --- | --- | --- | --- |
+| 用户消息 / 静止、悬停、键盘聚焦、鼠标按下 | [TimelineUserMessageRow](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelineUserMessageRow.tsx#L903-L959) | 动作栏不抢正文布局，移入和 Tab 焦点可见，离开恢复。动作位于消息下方，不采用 T3 Web 宽屏浮动位置。 | S / H：悬停、键盘焦点、静止。 |
+| 用户消息 / 复制成功、重复点击、复制提示词链接 | [MessageCopyButton](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/MessageCopyButton.tsx) | 成功反馈期间不重复写剪贴板，结束后可再次复制；原文与链接独立。链接仅写剪贴板，不访问网页，不附带仓库、账号或模型权限。 | S / H / U：原文、链接、重复写入；AppKit 剪贴板待 M。 |
+| 用户消息 / 尾部空行、内部空行、只有附件、无可用正文 | [TimelineUserMessageRow](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelineUserMessageRow.tsx#L968-L1014) | 只去掉显示上的尾部空行，复制仍保留原文；附件单发仍有气泡，不显示无意义的正文复制动作。无固定「今天」。 | S / H / U：实际附件气泡、空行高度和原文。 |
+| 助手消息 / 流式、已完成、只读、引用 | [TimelineAssistantRows](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelineAssistantRows.tsx#L181-L278) | 已完成回复可复制；只读不提供写操作，保留查看来源。流式部分复制、按具体工具条目引用及 T3 窄栏触摸动作仍不是同一实现。 | S / H：已完成、只读与引用；流式部分复制仅 S，见边界。 |
+| 「工作了」行 / 静止、悬停、按下、键盘、收起、展开 | [TurnFoldTimelineRow](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/MessagesTimeline.tsx#L1901-L1937) | 悬停仅提高文字对比度，按下不填背景，键盘焦点保留。底部展开时标题及横线不随自动滚动跳动；无内容不留空状态行。 | S / H：指针、键盘、收展、滚动锚点。 |
+| 单条步骤 / 无详情、有详情、失败、焦点、按下 | [TimelineWorkEntryRow](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L552-L628) | 无可见详情不画假的折叠箭头、不进入 Tab 顺序；真正的详情仍可由鼠标和键盘展开。失败有独立标识，不以隐藏整行解决；内嵌控制不闪按下底色。 | S / H：真实工具列表、输出与失败态；VoiceOver 待 M。 |
+| 正在工作 / 启动、工具、回复、收尾 | [Working / ThinkingTimelineRow](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelineWorkGroupRows.tsx#L346-L480) | 学习真实阶段切换和首段输出，不为没有事件的提供方造动画或计时状态；T3 的可切换实时组头与 LiberCode 的信息行布局仍有区别。 | S / H：空行与合成启动标签；真实阶段需 M / 已登录提供方。 |
+| 普通发送 / 空草稿、只有引用、有文字、仅附件、准备附件 | [ComposerPrimaryActions](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/ComposerPrimaryActions.tsx) | 空和仅引用为灰显禁用，文字或附件可发送，资料准备未完成不能提前提交；不挪动停止按钮。原生快捷键保留现有输入法/候选保护。 | S / H / U：深浅色、禁用与按键路由；原生中文输入法待 M。 |
+| 问题卡 / 同名选项、键盘数字、文本编辑、切题、提交中 | [ComposerPendingUserInputPanel](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx) | 只选当前问题的具体选项；数字仅在问答卡且未编辑文本时选项，不抢普通草稿、输入法或键盘输入；单独确认一次，同轮回答。 | S / H / U：合成请求的选择、切题、提交；已登录提供方待验。 |
+| 工具审批 / 可操作、已提交、过期或拒绝 | [TimelinePendingApprovalRow](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/TimelinePendingApprovalRow.tsx) | 已提交要有可见、可播报状态；按钮禁用且不会再次授予。沿用实际一次性权限，不新增持续许可、静默默认决定或其他提供方不支持的选项。 | S / H / U：合成审批反馈与现有协议回放；真实提供方待验。 |
+| 查找 / 打开、空白、加载、命中、无结果、失败、关闭 | [ThreadFindBar](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/ThreadFindBar.tsx) · [threadFindStore](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/threadFindStore.ts#L77-L106) | 打开聚焦，不因新输出回尾；只在本次查找已有实际命中后着色，无结果 `0/0` 与失败可重试区分。Enter 下一处，Shift+Enter 上一处，循环；清掉查询只撤销查找自己的跳转。继续使用本地扫描，不冒充 T3 服务器递进计数和 DOM 字符坐标。 | S / H / U：实际命中和循环；故障恢复由状态单测覆盖。 |
+
+## 怎样重复验证
+
+在仓库根运行。这个小型可执行测试不加入发布流水线；它加载应用的真实编译控件、注入本地会话和实际鼠标、键盘事件，不使用账号或网络。
+
+```sh
+bash build/scripts/test-chat-controls.sh
+bash build/scripts/test-chat-controls.sh --dark
+# 单独重放一个控件组
+bash build/scripts/test-chat-controls.sh --only find
+```
+
+依赖版本和应用一致。Linux 测试固定 DejaVu 字体配置；可用 `FONTCONFIG_FILE` 为测试进程指定其他配置。仓库默认使用本地 NuGet 缓存；首次准备环境可用明确指定的 NuGet 包源恢复后再离线跑。Headless 剪贴板是测试平台的剪贴板，不是 macOS Pasteboard。
+
+第一轮结果：Release 严格构建无警告；五组控件在深色和浅色模式都通过。全量可运行回归 1,637 通过、5 跳过；另 1 个现有命名管道用例受云沙箱限制不计入。
+
+## 后续边界，不能提前标通过
+
+- Mac 真机验焦点、滚动惯性、输入法、系统剪贴板、颜色和动态效果；首次按[真机验收表](T3CODE_CHAT_ACCEPTANCE.md)录屏，逐项标注。
+- 触摸/无悬停的动作布局、T3 多媒体专用卡及富引用、流式复制和实时工具组头，另列差异，不写成已对齐。
+- T3 多选问题、关闭后恢复、审批的提供方特定附加选项和计划中的额外动作，需要与真实协议和当前原生模型分别比对。不能靠改按钮文字冒充支持。
+
+同时抽查了 T3 上游 `7183ecba`。第一轮留在同一个固定版本上做可重复比对；上游后续的 [流式洞察区块边界](https://github.com/pingdotgg/t3code/commit/9177d94c) 和 [CRLF 长计划折叠](https://github.com/pingdotgg/t3code/commit/5b639a69) 进入下一轮对照，不计入本轮通过。
