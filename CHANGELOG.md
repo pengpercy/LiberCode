@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.21
+
+### 中文
+
+- 在设置中创建、编辑、筛选、启停和删除本机定时任务，可查看下次运行时间、上次结果及对应会话。
+- 支持一次性、按星期定时和间隔运行，可选择新建会话或使用已有本机会话。应用运行期间会检查到期任务，也可手动立即运行。
+
+### English
+
+- Create, edit, filter, enable, pause, and delete local scheduled tasks in Settings. View the next run, last result, and associated conversation.
+- Schedule one-time, weekly, or interval runs in a new or existing local conversation. LiberCode checks for due tasks while the app is open and supports running a task immediately.
+
 ## 0.1.20
 
 ### 中文
