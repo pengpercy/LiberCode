@@ -16,7 +16,7 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax"))
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -41,4 +41,5 @@ if (only is null or "question-collapse") ChatControlChecks.QuestionCollapse();
 if (only is null or "reasoning-details") ChatControlChecks.ReasoningDetails();
 if (only is null or "chat-browser-links") ChatControlChecks.ChatBrowserLinks();
 if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColors();
+if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");

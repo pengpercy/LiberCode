@@ -93,3 +93,10 @@ Mac 实机、触控硬件与系统剪贴板仍单列。
 - **思考详情**：「思考摘要」来自 LiberCode 自带的旧活动名和展开正文的固定小标题，不是提供方额外返回的一行。[T3 的思考行](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L390-L399)收起时预览内容，展开时在行标题显示简短状态，并[直接渲染真实正文](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L268-L292)，不再加一层摘要标题。历史旧标题不显示，不回写旧记录；如果正文里确实有这些字，原样保留。只有条目明确报告运行中才标「思考中」。
 
 验证：`--only command-syntax`、`--only chat-browser-links`、`--only reasoning-details`；深浅主题完整界面回归通过。Release 零警告，30 项专项与 1,699 项云端回归通过；5 项跳过，另 1 项命名管道用例因云沙箱未纳入。浏览器交接由实际控件的点击及键盘触发，通过测试替身验证地址和侧栏状态；未启动系统浏览器。
+
+
+### 右键菜单表面
+
+会话列表和聊天文本都走应用的 `ContextMenu`。[Fluent2 的默认模板](https://github.com/AvaloniaUI/Avalonia/blob/5d9e6d1b0e87337f74f233bead580db186412357/src/Avalonia.Themes.Fluent2/Controls/ContextMenu.axaml#L33-L54)未画阴影，LiberCode 原先只覆盖了背景与文字。共用样式现在给菜单及子菜单补上深浅色细边框和圆角阴影，并留出绘制阴影的空间；不换菜单模板，不改 AppKit 原生菜单或普通下拉框配置。
+
+`--only context-menu-surface` 用真实指针打开聊天与侧栏菜单，验证深浅色边框、阴影空间、子菜单及 Esc；合并后的完整控件回归深浅主题均通过。macOS 原生弹窗的最终外观尚未实机验收。
