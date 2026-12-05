@@ -83,3 +83,26 @@ Mac 实机、触控硬件与系统剪贴板仍单列。
 单独复测用 `--only nested-insight`、`--only plan-export`、`--only question-collapse`。Mac 原生文件选择器和已登录提供方会话仍需单独验收。
 
 本组结果：三项实现的深浅主题控件无头回归均通过，包括看不见的旧请求不能再次启用、计划文件写入必须先确认。两条协议线仅核对能力边界，未新增功能。Release 零警告、50 项专项通过；1,681 项云端回归通过、5 项跳过，另 1 项命名管道用例因沙箱隔离未纳入。
+
+## 真机反馈：命令高亮、网页链接与思考详情
+
+上游复核固定在 [T3 Code 82eacef9](https://github.com/pingdotgg/t3code/commit/82eacef94bbaeb8a6b223e29efa1be3209025984)。
+
+- **展开步骤的命令文本**：[T3 的工具详情](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/V2ItemInspector.tsx#L261-L276)把命令和执行输出分别渲染；[命令控件](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/ShellCommandBlock.tsx#L35-L60)使用 Shell 或 PowerShell 语言高亮。LiberCode 只给展开后的命令正文添加原生、可选择的语法颜色，不改变折叠行和下方终端输出，不执行命令，也不加载 Shiki 或内嵌语言语法。
+- **聊天里的 HTTP(S) 网页链接**：[T3 的默认设置是系统浏览器](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/packages/contracts/src/settings.ts#L319-L325)，[正文中的链接](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/ChatMarkdown.tsx#L1455-L1495)也保留应用内预览这一可选路径。LiberCode 按本次要求只把聊天中的 HTTP(S) 正文链接交给默认浏览器，不改工作区的预览入口和本机文件导航。正文展示不访问网址。
+- **思考详情**：「思考摘要」来自 LiberCode 自带的旧活动名和展开正文的固定小标题，不是提供方额外返回的一行。[T3 的思考行](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L390-L399)收起时预览内容，展开时在行标题显示简短状态，并[直接渲染真实正文](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L268-L292)，不再加一层摘要标题。历史旧标题不显示，不回写旧记录；如果正文里确实有这些字，原样保留。只有条目明确报告运行中才标「思考中」。
+
+验证：`--only command-syntax`、`--only chat-browser-links`、`--only reasoning-details`；深浅主题完整界面回归通过。Release 零警告，30 项专项与 1,699 项云端回归通过；5 项跳过，另 1 项命名管道用例因云沙箱未纳入。浏览器交接由实际控件的点击及键盘触发，通过测试替身验证地址和侧栏状态；未启动系统浏览器。
+
+
+### 右键菜单表面
+
+会话列表和聊天文本都走应用的 `ContextMenu`。[Fluent2 的默认模板](https://github.com/AvaloniaUI/Avalonia/blob/5d9e6d1b0e87337f74f233bead580db186412357/src/Avalonia.Themes.Fluent2/Controls/ContextMenu.axaml#L33-L54)未画阴影，LiberCode 原先只覆盖了背景与文字。共用样式现在给菜单及子菜单补上深浅色细边框和圆角阴影，并留出绘制阴影的空间；不换菜单模板，不改 AppKit 原生菜单或普通下拉框配置。
+
+`--only context-menu-surface` 用真实指针打开聊天与侧栏菜单，验证深浅色边框、阴影空间、子菜单及 Esc；合并后的完整控件回归深浅主题均通过。macOS 原生弹窗的最终外观尚未实机验收。
+
+### 长工作组展开响应
+
+纯命令、文件编辑和混合步骤沿用同一个折叠控件。第一次展开有较多条目的组时，先更新标题箭头、开始原有的向下揭示动画，显示轻量占位，再挂接限高的虚拟列表；占位高度与折叠状态的步骤高度、内层可用高度相配。较小、已打开过的组直接过渡，不重新等待；快速收起会作废旧回调，打开过的组保留滚动位置。外层有较多中间消息或步骤组时也先显示轻量占位；单条详情保留既有过渡。查找结果和精确工具引用可以直接定位真实条目，不经过占位。
+
+`--only progressive-work` 分别覆盖 600 条命令、8 条命令加 3 个文件编辑、4 条命令和 40 条外层中间消息。加载期间可取消、靠后的条目可滚动定位，重复展开保留内层滚动位置；600 条的无头首屏只生成 17–18 条控件。深浅主题完整回归均通过，Release 零警告；1,699 项核心回归通过、5 项跳过，另 1 项现有命名管道用例受沙箱限制未纳入。真实 macOS 滚动和帧率待复测。

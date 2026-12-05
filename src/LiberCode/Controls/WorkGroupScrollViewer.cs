@@ -7,12 +7,20 @@ namespace LiberCode.Controls;
 public sealed class WorkGroupScrollViewer : ScrollViewer
 {
     private const double CompactHeightLimit = 288;
+    private const double CollapsedStepHeight = 24;
     private const double LiveEdgeTolerance = 4;
     private const double OffsetEpsilon = 0.01;
 
     public static readonly StyledProperty<bool> FollowLiveProperty =
         AvaloniaProperty.Register<WorkGroupScrollViewer, bool>(nameof(FollowLive));
 
+    public static readonly StyledProperty<int> EstimatedEntryCountProperty =
+        AvaloniaProperty.Register<WorkGroupScrollViewer, int>(nameof(EstimatedEntryCount));
+
+    public static readonly DirectProperty<WorkGroupScrollViewer, double> PlaceholderHeightProperty =
+        AvaloniaProperty.RegisterDirect<WorkGroupScrollViewer, double>(nameof(PlaceholderHeight), viewer => viewer.PlaceholderHeight);
+
+    private double _placeholderHeight;
     private TopLevel? _window;
     private bool _followAtBottom = true;
     private bool _followQueued;
@@ -25,6 +33,14 @@ public sealed class WorkGroupScrollViewer : ScrollViewer
         get => GetValue(FollowLiveProperty);
         set => SetValue(FollowLiveProperty, value);
     }
+
+    public int EstimatedEntryCount
+    {
+        get => GetValue(EstimatedEntryCountProperty);
+        set => SetValue(EstimatedEntryCountProperty, value);
+    }
+
+    public double PlaceholderHeight => _placeholderHeight;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -56,6 +72,8 @@ public sealed class WorkGroupScrollViewer : ScrollViewer
         base.OnPropertyChanged(change);
         if (change.Property == FollowLiveProperty)
             ResetFollow();
+        else if (change.Property == EstimatedEntryCountProperty || change.Property == MaxHeightProperty)
+            UpdatePlaceholderHeight();
     }
 
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -71,6 +89,10 @@ public sealed class WorkGroupScrollViewer : ScrollViewer
         // results. Resizing uses only the top-level size; it never walks work rows.
         MaxHeight = windowHeight > 0 ? Math.Min(CompactHeightLimit, windowHeight / 2) : CompactHeightLimit;
     }
+
+    private void UpdatePlaceholderHeight() =>
+        SetAndRaise(PlaceholderHeightProperty, ref _placeholderHeight,
+            Math.Min(Math.Min(MaxHeight, CompactHeightLimit), Math.Max(0, EstimatedEntryCount) * CollapsedStepHeight));
 
     private void ResetFollow()
     {

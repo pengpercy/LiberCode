@@ -97,13 +97,73 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
             _ => "WorkHammerIcon"
         };
 
+    private const int DeferredEntryThreshold = 10;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PresentedEntries))]
     private bool _isExpanded;
 
-    private bool _hasExpanded;
-    partial void OnIsExpandedChanged(bool value) => _hasExpanded |= value;
-    public IReadOnlyList<TurnActivityViewModel> PresentedEntries => _hasExpanded ? Entries : [];
+    private int _presentationRevision;
+    private bool _hasPresentedEntries;
+    private bool _isPreparingEntries;
+
+    public bool IsPreparingEntries => _isPreparingEntries;
+    public IReadOnlyList<TurnActivityViewModel> PresentedEntries => _hasPresentedEntries ? Entries : [];
+
+    // A user's first large expansion must paint its response before the virtual
+    // list binds and measures. Programmatic navigation still reveals immediately.
+    internal int? BeginInteractiveToggle(bool canDefer)
+    {
+        int? revision = null;
+        if (!IsExpanded && !_hasPresentedEntries && canDefer && Entries.Count >= DeferredEntryThreshold)
+        {
+            revision = ++_presentationRevision;
+            SetPreparing(true);
+        }
+        IsExpanded = !IsExpanded;
+        return revision;
+    }
+
+    internal void FinishInteractiveExpansion(int revision)
+    {
+        if (revision == _presentationRevision && IsExpanded && _isPreparingEntries)
+            RevealEntries();
+    }
+
+    internal void EnsureExpandedForNavigation()
+    {
+        IsExpanded = true;
+        if (_isPreparingEntries) RevealEntries();
+    }
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            if (!_isPreparingEntries) RevealEntries();
+        }
+        else if (_isPreparingEntries)
+        {
+            _presentationRevision++;
+            SetPreparing(false);
+        }
+    }
+
+    private void RevealEntries()
+    {
+        if (!_hasPresentedEntries)
+        {
+            _hasPresentedEntries = true;
+            OnPropertyChanged(nameof(PresentedEntries));
+        }
+        SetPreparing(false);
+    }
+
+    private void SetPreparing(bool value)
+    {
+        if (_isPreparingEntries == value) return;
+        _isPreparingEntries = value;
+        OnPropertyChanged(nameof(IsPreparingEntries));
+    }
 
     internal void Update(IReadOnlyList<TurnActivityViewModel> entries)
     {

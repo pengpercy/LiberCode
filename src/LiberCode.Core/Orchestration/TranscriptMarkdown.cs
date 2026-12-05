@@ -39,7 +39,7 @@ public static partial class TranscriptMarkdown
             // That is a delimiter, not another blank code line.
             if (index == lines.Length - 1 && line.Length == 0) break;
 
-            if (IsFenceClosing(line, fence)) break;
+            if (IsClosingFence(line, fence)) break;
 
             var remove = 0;
             while (remove < fence.Indent && remove < line.Length && line[remove] == ' ') remove++;
@@ -51,7 +51,7 @@ public static partial class TranscriptMarkdown
         return text.ToString();
     }
 
-    private static bool IsFenceClosing(ReadOnlySpan<char> line, CodeFence fence)
+    public static bool IsClosingFence(ReadOnlySpan<char> line, CodeFence fence)
     {
         var candidate = line.TrimStart(' ');
         if (line.Length - candidate.Length > 3 || candidate.Length < fence.Count || candidate[0] != fence.Marker)

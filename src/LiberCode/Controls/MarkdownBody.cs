@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
@@ -24,6 +25,15 @@ public sealed class MarkdownBody : ContentControl
 
     public static readonly StyledProperty<string?> FindQueryProperty =
         AvaloniaProperty.Register<MarkdownBody, string?>(nameof(FindQuery));
+
+    public static readonly StyledProperty<bool> OpenChatLinksExternallyProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OpenChatLinksExternally));
+
+    public bool OpenChatLinksExternally
+    {
+        get => GetValue(OpenChatLinksExternallyProperty);
+        set => SetValue(OpenChatLinksExternallyProperty, value);
+    }
 
     private readonly List<FindTextBlock> _findBlocks = [];
     private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
@@ -173,7 +183,7 @@ public sealed class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TurnProperty || change.Property == SourceTextProperty)
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty || change.Property == OpenChatLinksExternallyProperty)
         {
             Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? [], reusePrefix: change.Property == SourceTextProperty);
         }
@@ -430,6 +440,12 @@ public sealed class MarkdownBody : ContentControl
             var end = index;
             Inline? inline = null;
             string? inlineLabel = null;
+            if (OpenChatLinksExternally && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
+            {
+                plain.Append(text, index, tagEnd - index);
+                index = tagEnd;
+                continue;
+            }
             if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
                 var code = new Run(codeText);
@@ -451,10 +467,17 @@ public sealed class MarkdownBody : ContentControl
                 var href = text[(labelEnd + 2)..linkEnd];
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
-                    : Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-                        ? new InlineUIContainer(BuildWebLink(block, label, uri)) : new Run(label);
+                    : ChatWebUrls.TryCreate(href, out var uri)
+                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview)) : new Run(label);
                 if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
                 end = linkEnd + 1;
+            }
+
+            else if (OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
+            {
+                inlineLabel = text[index..urlEnd];
+                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare));
+                end = urlEnd;
             }
 
             if (inline is null)
@@ -479,46 +502,11 @@ public sealed class MarkdownBody : ContentControl
         return block;
     }
 
-    private Button BuildWebLink(FindTextBlock paragraph, string label, Uri uri)
+    private void OpenInPreview(Uri uri)
     {
-        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
-        text.Bind(TextBlock.FontFamilyProperty, paragraph.GetObservable(TextBlock.FontFamilyProperty));
-        text.Bind(TextBlock.FontSizeProperty, paragraph.GetObservable(TextBlock.FontSizeProperty));
-        text.Bind(TextBlock.FontWeightProperty, paragraph.GetObservable(TextBlock.FontWeightProperty));
-        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
-        var isPullRequest = label.StartsWith("PR #", StringComparison.OrdinalIgnoreCase);
-        var isIssue = label.StartsWith("Issue #", StringComparison.OrdinalIgnoreCase);
-        Control content = text;
-        if (isPullRequest || isIssue)
-        {
-            var icon = new SymbolIcon
-            {
-                IconKey = isPullRequest ? "GitPullRequestIcon" : "IssueIcon",
-                Classes = { "icon", "accent" },
-                Width = 10,
-                Height = 10,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { icon, text } };
-        }
-        var link = new InlineLinkButton(text)
-        {
-            Content = content, Padding = new Thickness(3, 1), Classes = { "ghost" },
-            VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        link[!Button.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
-        ToolTip.SetTip(link, uri.AbsoluteUri);
-        ToolTip.SetShowDelay(link, 600);
-        link.Click += (_, _) =>
-        {
-            if (TopLevel.GetTopLevel(this)?.DataContext is MainWindowViewModel workspace)
-            {
-                workspace.PreviewAddress = uri.AbsoluteUri;
-                workspace.RefreshPreviewCommand.Execute(null);
-                workspace.SelectInspectorTabCommand.Execute("Preview");
-            }
-        };
-        return link;
+        if (TopLevel.GetTopLevel(this)?.DataContext is not MainWindowViewModel workspace) return;
+        workspace.PreviewAddress = uri.AbsoluteUri;
+        workspace.RefreshPreviewCommand.Execute(null);
+        workspace.SelectInspectorTabCommand.Execute("Preview");
     }
-
 }

@@ -448,6 +448,24 @@
     <Style Selector="ContextMenu">
         <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DropdownBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource Hairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
+        <Setter Property="Margin" Value="{StaticResource DropdownShadowMargin}" />
+        <Setter Property="WindowManagerAddShadowHint" Value="False" />
+    </Style>
+    <!-- Fluent2's ContextMenu surface has no box shadow. Keep its template and
+         use the direct popup child's margin as room for our client shadow. -->
+    <Style Selector="ContextMenu /template/ Border">
+        <Setter Property="BoxShadow" Value="{DynamicResource DropdownShadow}" />
+    </Style>
+    <Style Selector="ContextMenu MenuItem /template/ Popup#PART_Popup[IsOpen=True] > Border">
+        <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DropdownBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource Hairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}" />
+        <Setter Property="Margin" Value="{StaticResource DropdownShadowMargin}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource DropdownShadow}" />
     </Style>
     <Style Selector="ContextMenu MenuItem">
         <Setter Property="Padding" Value="4,3,8,3" />

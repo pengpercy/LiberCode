@@ -427,7 +427,7 @@
                             ToolTip.Tip="{local:UiString '检查更新'}" AutomationProperties.Name="{local:UiString '检查更新'}">
                         <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" />
                         <Button.Flyout>
-                            <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="appUpdatePopup" Opened="CheckForUpdates">
+                            <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="appUpdatePopup" Opening="PrepareUpdateFlyout">
                                 <views:AppUpdateCard />
                             </Flyout>
                         </Button.Flyout>

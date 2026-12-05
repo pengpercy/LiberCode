@@ -121,7 +121,7 @@
                             AutomationProperties.Name="{Binding UpdatePillText}"
                             ToolTip.Tip="{local:UiString '有可用更新，点击查看详情'}">
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="appUpdatePopup" Opened="UpdateFlyoutOpened">
+                            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="appUpdatePopup" Opening="PrepareUpdateFlyout">
                                 <views:AppUpdateCard />
                             </Flyout>
                         </Button.Flyout>

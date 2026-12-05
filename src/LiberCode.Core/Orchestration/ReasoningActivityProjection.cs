@@ -45,7 +45,7 @@ public static partial class ReasoningActivityProjection
         var detail = Prefix(text, MaximumDetailCharacters);
         if (string.IsNullOrWhiteSpace(detail)) return false;
         activities.Add(new(id ?? AnonymousPrefix + Guid.NewGuid().ToString("N"),
-            ActivityKind.Reasoning, "思考摘要", detail, timestamp));
+            ActivityKind.Reasoning, "思考", detail, timestamp));
         return true;
     }
 

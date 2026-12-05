@@ -28,6 +28,7 @@ public sealed partial class ChatTurnViewModel
     {
         if (_findWorkRevealed == value) return;
         _findWorkRevealed = value;
+        if (value && IsPreparingWorkRows) FinishInteractiveWorkExpansion(_workPreparationRevision);
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
         OnPropertyChanged(nameof(ShowWorkDetails));
         OnPropertyChanged(nameof(PresentedWorkRows));

@@ -48,11 +48,11 @@ public partial class WorkspaceSidebar : UserControl
 
     internal bool IsSearchFocused => ThreadSearchField.IsFocused;
 
-    private void CheckForUpdates(object? sender, EventArgs args)
+    private void PrepareUpdateFlyout(object? sender, EventArgs e)
     {
-        if (sender is Flyout { Content: AppUpdateCard card } flyout)
-            card.HostFlyout = flyout;
-        Workspace?.CheckUpdatesOnOpen();
+        var workspace = Workspace;
+        workspace?.CheckUpdatesOnOpen();
+        AppUpdateCard.PrepareFlyout(sender, workspace);
     }
 
     private void FocusThreadSearch() =>

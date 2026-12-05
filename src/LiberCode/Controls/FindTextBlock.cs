@@ -11,7 +11,7 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Controls;
 
-public sealed class FindTextBlock : SelectableTextBlock
+public sealed partial class FindTextBlock : SelectableTextBlock
 {
     public static readonly StyledProperty<string?> FindQueryProperty =
         AvaloniaProperty.Register<FindTextBlock, string?>(nameof(FindQuery));
@@ -53,6 +53,7 @@ public sealed class FindTextBlock : SelectableTextBlock
         if (change.Property == FindQueryProperty || change.Property == TextProperty)
             _findSpans = null;
         base.OnPropertyChanged(change);
+        if (change.Property == ChatPlainTextProperty) RenderChatPlainText(ChatPlainText);
     }
 
     internal (int Offset, int Length)[] FindSpans()
