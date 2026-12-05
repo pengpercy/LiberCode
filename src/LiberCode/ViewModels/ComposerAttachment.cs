@@ -191,14 +191,15 @@ public sealed class ComposerAttachment
     }
 }
 
-public sealed partial class SentAttachmentViewModel(MessageAttachment attachment, string? snapshotRoot = null) : ObservableObject
+public sealed partial class SentAttachmentViewModel(MessageAttachment attachment, string? snapshotRoot = null, bool generated = false) : ObservableObject
 {
     [ObservableProperty]
     private bool _isActiveFindMatch;
 
-    private readonly Lazy<Bitmap?> _preview = new(() => LoadPreview(attachment, snapshotRoot));
+    private readonly Lazy<Bitmap?> _preview = new(() => LoadPreview(attachment, snapshotRoot, generated ? 550 : 140));
     private readonly Lazy<SentAttachmentInfo> _info = new(() => SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? ""));
     public string Name => string.IsNullOrWhiteSpace(attachment.Name) ? UiText.T("附件") : attachment.Name;
+    public bool IsGenerated => generated;
     private SentAttachmentKind Kind => SentAttachmentPresentation.Classify(attachment.MimeType);
     public bool IsImage => Kind == SentAttachmentKind.Image;
     public bool IsAudio => Kind == SentAttachmentKind.Audio;
@@ -225,12 +226,12 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     internal bool TryOpenPreview([NotNullWhen(true)] out FileStream? stream) =>
         SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out stream);
 
-    private static Bitmap? LoadPreview(MessageAttachment attachment, string? snapshotRoot)
+    private static Bitmap? LoadPreview(MessageAttachment attachment, string? snapshotRoot, int maxDimension)
     {
         try
         {
             if (!SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out var stream)) return null;
-            using (stream) return ComposerAttachment.DecodePreview(stream, 140);
+            using (stream) return ComposerAttachment.DecodePreview(stream, maxDimension);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return null; }

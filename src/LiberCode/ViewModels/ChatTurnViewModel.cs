@@ -269,7 +269,23 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
-    public bool HasFinalReply => !IsLive && !string.IsNullOrWhiteSpace(AssistantMessage);
+    public bool HasAssistantText => !string.IsNullOrWhiteSpace(AssistantMessage);
+    public bool HasFinalReply => !IsLive && (HasGeneratedImages || HasAssistantText);
+    public bool HasGeneratedImages => GeneratedImages.Count > 0;
+    public IReadOnlyList<SentAttachmentViewModel> GeneratedImages { get; private set; } = [];
+    private IReadOnlyList<MessageAttachment> _generatedImageRecords = [];
+    private void SetGeneratedImages(IEnumerable<TurnActivityItem> items)
+    {
+        var images = items.Select(item => item.GeneratedImage).OfType<MessageAttachment>()
+            .Where(item => item.MimeType == "image/png").Distinct().Take(8).ToArray();
+        if (_generatedImageRecords.SequenceEqual(images)) return;
+        _generatedImageRecords = images;
+        GeneratedImages = images.Select(image => new SentAttachmentViewModel(image, _attachmentSnapshotRoot, generated: true)).ToArray();
+        OnPropertyChanged(nameof(GeneratedImages));
+        OnPropertyChanged(nameof(HasGeneratedImages));
+        OnPropertyChanged(nameof(HasFinalReply));
+        OnPropertyChanged(nameof(CanForkResponse));
+    }
     public bool CanForkResponse => !IsReadOnlyConversation && HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
     public string AssistantTimestamp => TimelineWorkText.Timestamp(AssistantTimestampSource);
@@ -392,6 +408,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         _attachmentSnapshotRoot = attachmentSnapshotRoot;
         Record = record;
         SetMessageAttachments(record.Attachments);
+        SetGeneratedImages(record.Activities);
         Activities = ReconcileActivities([], record.Activities, record.ReferencedFiles);
         _visibleActivities = Activities;
         RebuildWorkRows(Record.WorkLog?.ProgressMessages ?? []);
@@ -542,6 +559,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         if (items.Count > VisibleActivities.Count && _keyedReply.SealUnkeyedMessage())
             SyncReplyProjection(null, true, rebuild: false);
         _visibleActivities = ReconcileActivities(VisibleActivities, items, Record.ReferencedFiles);
+        SetGeneratedImages(items);
         RebuildWorkRows(_liveProgress);
     }
 
@@ -567,6 +585,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         Activities = VisibleActivities;
         Record = record;
         SetMessageAttachments(record.Attachments);
+        SetGeneratedImages(record.Activities);
         // Completed work is folded by default, but an explicitly opened row or
         // output retains its disclosure state when the user returns to the work log.
         IsLive = false;
@@ -582,6 +601,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanCopyUserMessage));
         OnPropertyChanged(nameof(CanCopyUserPromptLink));
         OnPropertyChanged(nameof(AssistantMessage));
+        OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(HasFinalReply));
         OnPropertyChanged(nameof(CanForkResponse));
         OnPropertyChanged(nameof(AssistantTimestamp));
@@ -618,6 +638,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasUserMessageDisplayText));
         OnPropertyChanged(nameof(UserMessageTimestampTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
+        OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(WorkedDuration));
         NotifyTerminalStatus();
         NotifyLiveElapsed();

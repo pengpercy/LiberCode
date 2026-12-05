@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.MessagesTimeline" x:DataType="vm:MainWindowViewModel"
              local:MessageActionsPointerMode.Enable="True">
@@ -275,15 +276,36 @@
                                                         IsVisible="{Binding IsLive}" FontSize="14"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
-                                    <Border Classes="assistantResponse" Background="Transparent" IsVisible="{Binding HasFinalReply}">
+                                    <Border Classes="assistantResponse" Background="Transparent">
+                                        <Border.IsVisible>
+                                            <MultiBinding Converter="{x:Static conv:BoolConverters.Or}">
+                                                <Binding Path="HasFinalReply" />
+                                                <Binding Path="HasGeneratedImages" />
+                                            </MultiBinding>
+                                        </Border.IsVisible>
                                         <StackPanel Spacing="6">
-                                            <Border x:Name="SearchAssistantMessage" CornerRadius="5"
+                                            <Border x:Name="SearchAssistantMessage" CornerRadius="5" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
                                                 <local:MarkdownBody OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
-                                            <StackPanel Classes="assistantActions" Orientation="Horizontal" Spacing="5">
-                                                <Button Classes="ghost tool metaAction" Click="CopyResponse" ToolTip.Tip="{local:UiString '复制消息'}"
+                                            <ItemsControl ItemsSource="{Binding GeneratedImages}" IsVisible="{Binding HasGeneratedImages}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:SentAttachmentViewModel">
+                                                        <Button Classes="soft assistantImage" HorizontalAlignment="Left" Padding="3" Margin="0,2,0,3"
+                                                                Click="OpenMessageAttachment" AutomationProperties.Name="{local:UiString '打开生成的图片'}">
+                                                            <Panel>
+                                                                <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}"
+                                                                       Stretch="Uniform" MaxWidth="420" MaxHeight="350"/>
+                                                                <TextBlock IsVisible="{Binding !Preview}" Text="{local:UiString '图片不可用'}"
+                                                                           Classes="muted" Margin="6"/>
+                                                            </Panel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel Classes="assistantActions" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasFinalReply}">
+                                                <Button Classes="ghost tool metaAction" IsVisible="{Binding HasAssistantText}" Click="CopyResponse" ToolTip.Tip="{local:UiString '复制消息'}"
                                                         AutomationProperties.Name="{local:UiString '复制消息'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="CopyMessageIcon" Width="14" Height="14" />
                                                 </Button>
