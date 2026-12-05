@@ -1,0 +1,66 @@
+using System.Reflection;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
+using LiberCode.Controls;
+using LiberCode.Core.Orchestration;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void ChatBrowserLinks()
+    {
+        const string user = "User https://example.invalid/user?q=1. Inline `https://example.invalid/inert-user`.\n\n~~~\nhttps://example.invalid/user-fence\n~~~";
+        const string assistant = "[Documentation](https://example.invalid/docs) and http://localhost:8080/health.\n\n" +
+            "`https://example.invalid/inert`\n\n~~~\nhttps://example.invalid/also-inert\n~~~\n\n" +
+            "<a href=\"https://example.invalid/tag\">raw</a> [unsafe](javascript:alert) [open fixture](fixture.md)";
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("fixture-project", "Fixture", "Browser URLs", Selection);
+        engine.AppendTurn(thread.ThreadId, user, assistant, Selection, files:
+            [new InlineFileReference("fixture.md", "/fixture/fixture.md", null, "", "")]);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 1000, Height = 780, Content = timeline, DataContext = workspace };
+        var launched = new List<Uri>();
+        var originalAddress = workspace.PreviewAddress;
+        ChatBrowserLink.SetLauncher(window, launched.Add);
+        window.Show();
+        try
+        {
+            Pump(310);
+            var links = timeline.GetVisualDescendants().OfType<Button>().Where(button =>
+                button.IsEffectivelyVisible && button.Classes.Contains("chatWebLink")).ToArray();
+            Require(links.Length == 3 && launched.Count == 0, "only authored web URL links are realized; rendering launches nothing");
+            Require(timeline.GetVisualDescendants().OfType<InlineFileChip>().Any(x => x.IsEffectivelyVisible),
+                "recognized workspace paths keep the local-file chip and never use browser route");
+            var userLink = Link("https://example.invalid/user?q=1");
+            var markdownLink = Link("Documentation");
+            var assistantBare = Link("http://localhost:8080/health");
+            Click(window, userLink);
+            Click(window, markdownLink);
+            Require(assistantBare.Focus(NavigationMethod.Tab), "chat links accept keyboard focus");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(130);
+            Require(launched.Select(x => x.AbsoluteUri).SequenceEqual(
+                ["https://example.invalid/user?q=1", "https://example.invalid/docs", "http://localhost:8080/health"]),
+                "mouse and keyboard hand off exact HTTP(S) targets and exclude surrounding punctuation");
+            Require(workspace.PreviewAddress == originalAddress, "chat links do not navigate sidebar Preview");
+            var promptText = timeline.GetVisualDescendants().OfType<FindTextBlock>().Single(x => x.ChatPlainText == user);
+            promptText.SelectAll();
+            var copiedSelection = typeof(FindTextBlock).GetMethod("CopyText", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(promptText, []);
+            Require(Equals(copiedSelection, user), "select-all retains exact authored user text across the link");
+            Button Link(string name) => links.Single(x => AutomationProperties.GetName(x) == name);
+        }
+        finally { window.Close(); }
+        Console.WriteLine("Chat web links: user, assistant Markdown and bare URLs use explicit system handoff; inert code and local file selection preserved.");
+    }
+}

@@ -487,9 +487,9 @@
                                 <StackPanel Spacing="6" Margin="0,0,0,14">
                                     <Border IsVisible="{Binding !!UserMessage}" Background="{DynamicResource SubtleSurfaceBrush}"
                                             CornerRadius="7" Padding="8,6">
-                                        <local:FindTextBlock Text="{Binding UserMessage}" TextWrapping="Wrap" FontSize="12" />
+                                        <local:FindTextBlock ChatPlainText="{Binding UserMessage}" TextWrapping="Wrap" FontSize="12" />
                                     </Border>
-                                    <local:MarkdownBody SourceText="{Binding AssistantMarkdown}" IsVisible="{Binding !!AssistantMarkdown}" />
+                                    <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding AssistantMarkdown}" IsVisible="{Binding !!AssistantMarkdown}" />
                                     <TextBlock Classes="muted" FontSize="10" Text="{Binding Timestamp}" HorizontalAlignment="Right" />
                                 </StackPanel>
                             </DataTemplate>

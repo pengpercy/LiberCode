@@ -194,7 +194,7 @@
                                                 </ItemsControl>
                                                 <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding HasUserMessageDisplayText}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
-                                                    <local:FindTextBlock Text="{Binding UserMessageDisplayText}"
+                                                    <local:FindTextBlock ChatPlainText="{Binding UserMessageDisplayText}"
                                                                          CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
                                                                          FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"
                                                                          FontSize="13" LineHeight="19" TextWrapping="Wrap" />
@@ -271,7 +271,7 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <views:TurnWorkLogView />
-                                    <local:MarkdownBody x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                    <local:MarkdownBody OpenChatLinksExternally="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
                                                         IsVisible="{Binding IsLive}" FontSize="14"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
@@ -279,7 +279,7 @@
                                         <StackPanel Spacing="6">
                                             <Border x:Name="SearchAssistantMessage" CornerRadius="5"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
+                                                <local:MarkdownBody OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
                                             <StackPanel Classes="assistantActions" Orientation="Horizontal" Spacing="5">

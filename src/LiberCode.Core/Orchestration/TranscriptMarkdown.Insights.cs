@@ -41,7 +41,7 @@ public static partial class TranscriptMarkdown
                 // > characters belong to the fenced content, not nested rails.
                 if (fenced.Depth == 0 || ReadQuotePrefixes(ref fenceLine, fenced.Depth) == fenced.Depth)
                 {
-                    if (IsFenceClosing(fenceLine, fenced.Fence)) insideFence = null;
+                    if (IsClosingFence(fenceLine, fenced.Fence)) insideFence = null;
                     Append(fenced.Depth, fenceLine);
                     continue;
                 }

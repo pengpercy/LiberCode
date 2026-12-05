@@ -83,3 +83,13 @@ Mac 实机、触控硬件与系统剪贴板仍单列。
 单独复测用 `--only nested-insight`、`--only plan-export`、`--only question-collapse`。Mac 原生文件选择器和已登录提供方会话仍需单独验收。
 
 本组结果：三项实现的深浅主题控件无头回归均通过，包括看不见的旧请求不能再次启用、计划文件写入必须先确认。两条协议线仅核对能力边界，未新增功能。Release 零警告、50 项专项通过；1,681 项云端回归通过、5 项跳过，另 1 项命名管道用例因沙箱隔离未纳入。
+
+## 真机反馈：命令高亮、网页链接与思考详情
+
+上游复核固定在 [T3 Code 82eacef9](https://github.com/pingdotgg/t3code/commit/82eacef94bbaeb8a6b223e29efa1be3209025984)。
+
+- **展开步骤的命令文本**：[T3 的工具详情](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/V2ItemInspector.tsx#L261-L276)把命令和执行输出分别渲染；[命令控件](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/ShellCommandBlock.tsx#L35-L60)使用 Shell 或 PowerShell 语言高亮。LiberCode 只给展开后的命令正文添加原生、可选择的语法颜色，不改变折叠行和下方终端输出，不执行命令，也不加载 Shiki 或内嵌语言语法。
+- **聊天里的 HTTP(S) 网页链接**：[T3 的默认设置是系统浏览器](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/packages/contracts/src/settings.ts#L319-L325)，[正文中的链接](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/ChatMarkdown.tsx#L1455-L1495)也保留应用内预览这一可选路径。LiberCode 按本次要求只把聊天中的 HTTP(S) 正文链接交给默认浏览器，不改工作区的预览入口和本机文件导航。正文展示不访问网址。
+- **思考详情**：「思考摘要」来自 LiberCode 自带的旧活动名和展开正文的固定小标题，不是提供方额外返回的一行。[T3 的思考行](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L390-L399)收起时预览内容，展开时在行标题显示简短状态，并[直接渲染真实正文](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L268-L292)，不再加一层摘要标题。历史旧标题不显示，不回写旧记录；如果正文里确实有这些字，原样保留。只有条目明确报告运行中才标「思考中」。
+
+验证：`--only command-syntax`、`--only chat-browser-links`、`--only reasoning-details`；深浅主题完整界面回归通过。Release 零警告，30 项专项与 1,699 项云端回归通过；5 项跳过，另 1 项命名管道用例因云沙箱未纳入。浏览器交接由实际控件的点击及键盘触发，通过测试替身验证地址和侧栏状态；未启动系统浏览器。

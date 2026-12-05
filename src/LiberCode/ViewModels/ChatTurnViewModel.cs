@@ -26,7 +26,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
-                         nameof(HasDetailText), nameof(HasReasoningDetail), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan) })
+                         nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan) })
                 OnPropertyChanged(property);
         }
         if (fileChanged)
@@ -47,9 +47,18 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool HasCommandOutput => !string.IsNullOrWhiteSpace(Item.CommandOutput);
     public string? CommandOutputPreview => TimelineToolOutput.RetainTail(Item.CommandOutput);
     public IReadOnlyList<string>? DisplayChangedFiles => TimelineToolOutput.RetainChangedFiles(Item.ChangedFiles);
-    public string Title => IsReasoning && !IsExpanded
-        ? ReasoningActivityProjection.Preview(Item.Detail, UiText.T(Item.Title))
-        : UiText.T(Item.Title);
+    public string Title
+    {
+        get
+        {
+            if (!IsReasoning) return UiText.T(Item.Title);
+            // A stored reasoning Title can be an application-generated legacy
+            // label. The collapsed row previews the real provider text; the
+            // expanded row uses a short status without a second body heading.
+            var status = UiText.T(Item.Lifecycle == TurnActivityLifecycle.Running ? "思考中" : "思考");
+            return IsExpanded ? status : ReasoningActivityProjection.Preview(Item.Detail, status);
+        }
+    }
     public string Timestamp => TimelineWorkText.Timestamp(Item.Timestamp);
     public string Icon => IconFor(Item.Kind);
 
@@ -74,7 +83,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         }
     }
     public string RowLabel => IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
-    public string Detail => UiText.T(Item.Detail);
+    public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
     public bool HasDiff => Item.AddedLines is not null || Item.RemovedLines is not null;
     public string Added => $"+{Item.AddedLines ?? 0}";
     public string Removed => $"-{Item.RemovedLines ?? 0}";
@@ -86,7 +95,6 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
     public bool HasCommandText => IsCommand && !string.IsNullOrWhiteSpace(Item.Title);
     public bool HasDetailText => !string.IsNullOrWhiteSpace(Item.Detail);
-    public bool HasReasoningDetail => IsReasoning && HasDetailText;
     public bool HasChangedFiles => IsEdit && DisplayChangedFiles is { Count: > 0 };
     public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput);
     public bool ShowActivityDetails => CanExpand && IsExpanded;
