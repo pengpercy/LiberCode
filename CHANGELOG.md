@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.22
+
+### 中文
+
+- 定时任务可绑定本机或已配置的 SSH 项目，并选择当前检出、新工作树或已有检出。
+- macOS 可显式开启后台运行，让获准的本机 Codex 定时任务在桌面应用关闭后继续按时启动。
+- 桌面应用开启时，可为符合条件的定时任务启用本机回环 Webhook。请求经过签名验证和投递去重，结果可在设置中查看。
+
+### English
+
+- Bind scheduled tasks to local or configured SSH projects and choose the current checkout, a new worktree, or an existing checkout.
+- On macOS, opt in to background execution for eligible local Codex tasks so they can start after the desktop app closes.
+- Enable authenticated loopback webhooks for eligible scheduled tasks while the desktop app is open. View delivery results in Settings.
+
 ## 0.1.21
 
 ### 中文
