@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using LiberCode.Contracts;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Diagnostics;
+using LiberCode.Core.Lifecycle;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -14,12 +15,17 @@ public sealed partial class MainWindowViewModel
 {
     private Task<ScheduledTaskService>? _scheduleStore;
     private DispatcherTimer? _schedulePoll;
+    private IDisposable? _scheduleForegroundLease;
+    private CancellationTokenSource? _scheduledWorkerPass;
+    private bool _scheduleWorkerStarted;
+    private readonly HashSet<string> _workerProviderProbes = new(StringComparer.Ordinal);
+    internal bool IsScheduledWorker { get; private set; }
     private bool _pollingSchedules;
     private readonly HashSet<string> _activeScheduledTasks = new(StringComparer.Ordinal);
 
     private void InitializeScheduledTasks()
     {
-        if (PersistentEngine is null) return;
+        if (PersistentEngine is not { } engine || IsScheduledWorker) return;
         Settings.ScheduledTasks = new ScheduledTasksPageViewModel(GetScheduleStoreAsync,
             () => Projects.Where(p => !p.IsArchived && IsScheduledProjectPath(p) &&
                     IsRegisteredScheduledHost(p.Configuration.RemoteHost))
@@ -30,7 +36,8 @@ public sealed partial class MainWindowViewModel
             project => Threads.Where(t => t.ProjectId == project && IsScheduledThreadAvailable(t))
                 .Select(t => new ScheduledThreadChoice(t.ThreadId, t.Title, t.Selection.InstanceId, t.Selection.Driver.ToString(), t.Selection.ModelId)).ToArray(),
             task => RunLocalScheduledTaskAsync(task.TaskId, null, task),
-            OpenScheduledThread, id => _activeScheduledTasks.Contains(id));
+            OpenScheduledThread, id => _activeScheduledTasks.Contains(id),
+            workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath));
     }
 
     private bool IsRegisteredScheduledHost(string? host) => string.IsNullOrEmpty(host) ||
@@ -84,26 +91,115 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    internal void StartLocalScheduledTasks()
+    internal void StartLocalScheduledTasks(bool backgroundWorker = false, Action? workerCompleted = null,
+        bool workerLeaseAlreadyHeld = false)
     {
-        if (PersistentEngine is null || _schedulePoll is not null) return;
-        _schedulePoll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
-        _schedulePoll.Tick += PollLocalSchedules;
-        _schedulePoll.Start();
+        if (!backgroundWorker)
+        {
+            if (IsScheduledWorker || PersistentEngine is not { } foregroundStore || _schedulePoll is not null ||
+                _hostLifetime.IsCancellationRequested) return;
+            _scheduleForegroundLease = ScheduledWorkerLease.TryAcquire(foregroundStore.DatabasePath, ScheduledWorkerRole.Foreground);
+            if (_scheduleForegroundLease is null) return;
+            _schedulePoll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
+            _schedulePoll.Tick += PollLocalSchedules;
+            _schedulePoll.Start();
+            return;
+        }
+
+        // A worker VM has startup side effects already suppressed by its caller.
+        if (_scheduleWorkerStarted) return;
+        _scheduleWorkerStarted = true;
+        if (!IsScheduledWorker || PersistentEngine is not { } workerStore || !WorkerMayAdmit(workerStore.DatabasePath))
+        {
+            if (workerCompleted is not null) Dispatcher.UIThread.Post(workerCompleted, DispatcherPriority.Background);
+            return;
+        }
+
+        IDisposable? ownedLease = null;
+        if (!workerLeaseAlreadyHeld &&
+            (ownedLease = ScheduledWorkerLease.TryAcquire(workerStore.DatabasePath, ScheduledWorkerRole.Worker)) is null)
+        {
+            if (workerCompleted is not null) Dispatcher.UIThread.Post(workerCompleted, DispatcherPriority.Background);
+            return;
+        }
+
+        _scheduledWorkerPass = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _ = RunScheduledWorkerPassAsync(workerStore.DatabasePath, _scheduledWorkerPass, ownedLease, workerCompleted);
+    }
+
+    internal void CancelScheduledWorkerPass()
+    {
+        if (_scheduledWorkerPass is { IsCancellationRequested: false } pending &&
+            BackgroundCancellation.Request(pending) is var failures && failures != 0)
+            AppDiagnostics.Event("scheduled.worker_cancel_callback_failed", value: failures);
     }
 
     internal void StopLocalScheduledTasks()
     {
-        if (_schedulePoll is not { } timer) return;
-        timer.Stop();
-        timer.Tick -= PollLocalSchedules;
-        _schedulePoll = null;
+        CancelScheduledWorkerPass();
+        if (_schedulePoll is { } timer)
+        {
+            timer.Stop();
+            timer.Tick -= PollLocalSchedules;
+            _schedulePoll = null;
+        }
+        _scheduleForegroundLease?.Dispose();
+        _scheduleForegroundLease = null;
+    }
+
+    private bool WorkerMayAdmit(string databasePath) =>
+        !_hostLifetime.IsCancellationRequested && Volatile.Read(ref _closingOrchestration) == 0 &&
+        ScheduledWorkerRegistration.IsOptedIn(databasePath) &&
+        !ScheduledWorkerLease.IsHeld(databasePath, ScheduledWorkerRole.Foreground);
+
+    internal static bool IsBackgroundScheduleEligible(ScheduledTaskRecord task) =>
+        task.Enabled && task.AllowBackground && string.IsNullOrEmpty(task.EnvironmentHost) &&
+        (task.WorkspaceMode is null or "project") && task.WorkspaceBaseBranch is null && task.WorkspaceCheckout is null &&
+        task.DestinationThreadId is null && task.ProviderDriver == nameof(ProviderDriverKind.Codex) &&
+        !string.IsNullOrWhiteSpace(task.ProjectId) && !string.IsNullOrWhiteSpace(task.ProviderId) &&
+        !string.IsNullOrWhiteSpace(task.ModelId);
+
+    private async Task RunScheduledWorkerPassAsync(string databasePath, CancellationTokenSource pass, IDisposable? ownedLease,
+        Action? completed)
+    {
+        var token = pass.Token;
+        try
+        {
+            if (!File.Exists(databasePath + ".schedules.db") || !WorkerMayAdmit(databasePath)) return;
+            var store = await GetScheduleStoreAsync();
+            var due = await Task.Run(store.PreviewDueForClaim, token);
+            foreach (var occurrence in due)
+            {
+                if (token.IsCancellationRequested || !WorkerMayAdmit(databasePath)) break;
+                var admitted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                await RunLocalScheduledTaskAsync(occurrence.TaskId, occurrence, admitted: admitted, backgroundToken: token);
+                // A background process does not fill a queue, and waits for the
+                // admitted turn and its durable outcome to settle before exiting.
+                if (admitted.Task.IsCompletedSuccessfully && admitted.Task.Result) break;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            if (!token.IsCancellationRequested) AppDiagnostics.Event("scheduled.worker_failed", error);
+        }
+        finally
+        {
+            _scheduledWorkerPass = null;
+            try { ownedLease?.Dispose(); }
+            finally
+            {
+                pass.Dispose();
+                if (completed is not null) Dispatcher.UIThread.Post(completed, DispatcherPriority.Background);
+            }
+        }
     }
 
     private async void PollLocalSchedules(object? sender, EventArgs args)
     {
         if (_pollingSchedules || _hostLifetime.IsCancellationRequested || PersistentEngine is not { } engine ||
-            !File.Exists(engine.DatabasePath + ".schedules.db")) return;
+            !File.Exists(engine.DatabasePath + ".schedules.db") ||
+            ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)) return;
         _pollingSchedules = true;
         try
         {
@@ -134,9 +230,16 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<string?> RunLocalScheduledTaskAsync(string taskId, ScheduledOccurrenceExpectation? occurrence,
-        ScheduledTaskRecord? reviewed = null, TaskCompletionSource<bool>? admitted = null)
+        ScheduledTaskRecord? reviewed = null, TaskCompletionSource<bool>? admitted = null, CancellationToken? backgroundToken = null)
     {
-        if (_hostLifetime.IsCancellationRequested || Volatile.Read(ref _closingOrchestration) != 0) return "应用正在退出。";
+        var background = backgroundToken.HasValue;
+        var lifetime = backgroundToken ?? _hostLifetime.Token;
+        if (lifetime.IsCancellationRequested || _hostLifetime.IsCancellationRequested ||
+            Volatile.Read(ref _closingOrchestration) != 0) return "应用正在退出。";
+        if (PersistentEngine is not { } engine || IsScheduledWorker != background ||
+            (background ? !WorkerMayAdmit(engine.DatabasePath) :
+                ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)))
+            return "任务执行器当前不可用。";
         if (!_activeScheduledTasks.Add(taskId)) return "此任务正在运行。";
         ScheduledTaskService? store = null;
         ThreadRecord? target = null;
@@ -146,21 +249,34 @@ public sealed partial class MainWindowViewModel
         try
         {
             store = await GetScheduleStoreAsync();
-            var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId), _hostLifetime.Token);
-            if (baseline is null || _hostLifetime.IsCancellationRequested) return "任务已删除或不可用。";
+            var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId), lifetime);
+            if (baseline is null || lifetime.IsCancellationRequested) return "任务已删除或不可用。";
             var task = baseline.Definition;
             if (reviewed is not null && !ScheduledTaskService.MatchesDefinition(task, reviewed))
                 return "任务已更改，请刷新后重试。";
             var project = Projects.FirstOrDefault(p => p.Id == task.ProjectId && !p.IsArchived && IsScheduledProjectPath(p));
-            if (project is null || ResolveScheduledRoute(task, project) is not { } initial)
-                return "项目、执行设备、登录状态或模型已不可用，请编辑任务。";
+            if (project is null || !SameScheduledHost(project.Configuration.RemoteHost, task.EnvironmentHost))
+                return "项目或执行设备已不可用，请编辑任务。";
             if (string.IsNullOrWhiteSpace(task.Prompt) || !ComposerSubmissionValidator.ValidateProviderTurn(task.Prompt, null).CanDispatch)
                 return "任务提示词无效。";
+            if (background)
+            {
+                if (occurrence is null || !IsBackgroundScheduleEligible(task) || !WorkerMayAdmit(engine.DatabasePath) ||
+                    !store.IsCurrentPreviewedDue(occurrence))
+                    return "此任务未获准在后台运行。";
+                if (ResolveScheduledRoute(task, project) is null &&
+                    !await RefreshScheduledWorkerProviderAsync(task, lifetime))
+                    return "后台任务的提供方不可用，请打开应用检查登录状态和模型。";
+            }
+            if (ResolveScheduledRoute(task, project) is not { } initial)
+                return "项目、执行设备、登录状态或模型已不可用，请编辑任务。";
 
             var configuration = project.Configuration;
             var approvedStore = store;
             bool RouteRemainsAuthorized() =>
-                !_hostLifetime.IsCancellationRequested && Volatile.Read(ref _closingOrchestration) == 0 &&
+                !lifetime.IsCancellationRequested && !_hostLifetime.IsCancellationRequested && Volatile.Read(ref _closingOrchestration) == 0 &&
+                (background ? WorkerMayAdmit(engine.DatabasePath) :
+                    !ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)) &&
                 Projects.Contains(project) && !project.IsArchived && project.Configuration == configuration &&
                 ResolveScheduledRoute(task, project) is { } currentRoute &&
                 initial.Route.IsSameRegistration(currentRoute.Route) && approvedStore.IsCurrentLocalDefinition(baseline);
@@ -187,7 +303,7 @@ public sealed partial class MainWindowViewModel
             if (!RouteRemainsAuthorized()) return "任务或执行设备已更改，请刷新后重试。";
             if (workspaceMode == "worktree" && occurrence is not null &&
                 store.TryClaimPreviewedDue(occurrence) is null) return "任务已更改或本次已处理。";
-            using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+            using var preparation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             preparation.CancelAfter(TimeSpan.FromMinutes(2));
             var workspace = await PrepareScheduledWorkspaceAsync(task, project, preparation.Token,
                 remainsAuthorized: RouteRemainsAuthorized);
@@ -221,7 +337,7 @@ public sealed partial class MainWindowViewModel
 
             if (workspaceMode != "worktree" && occurrence is not null &&
                 store.TryClaimPreviewedDue(occurrence) is null) return "任务已更改或本次已处理。";
-            if (_hostLifetime.IsCancellationRequested || Volatile.Read(ref _closingOrchestration) != 0) return "应用正在退出。";
+            if (!RouteRemainsAuthorized()) return "任务或执行设备已更改，请刷新后重试。";
             selection = target?.Selection ?? current.Selection;
             if (target is null)
             {
@@ -238,14 +354,18 @@ public sealed partial class MainWindowViewModel
             _ = Settings.ScheduledTasks?.RefreshAsync(quiet: true);
             var result = await RunProviderTurnsAsync(target,
                 new ComposerSubmission(task.Prompt, [], selection.InstanceId, [], RuntimeCeiling: RuntimeMode.ApprovalRequired)
-                { SuppressAutomaticContinuation = true, SuppressAutomaticWorkspaceRestore = true },
-                [selection]);
+                {
+                    SuppressAutomaticContinuation = true, SuppressAutomaticWorkspaceRestore = true,
+                    IsUnattendedSchedule = background,
+                    ConfirmUnattendedAdmission = background ? RouteRemainsAuthorized : null
+                },
+                [selection], externalCancellation: backgroundToken.GetValueOrDefault());
             runStatus = result == ThreadStatus.Completed ? "completed" : result == ThreadStatus.Interrupted ? "interrupted" : "failed";
             return runStatus == "failed" ? "执行失败，可打开会话查看。" : null;
         }
         catch (Exception error)
         {
-            if (_hostLifetime.IsCancellationRequested) runStatus = "interrupted";
+            if (lifetime.IsCancellationRequested || _hostLifetime.IsCancellationRequested) runStatus = "interrupted";
             else AppDiagnostics.Event("scheduled.run_failed", error);
             return recorded ? "任务未能完成，可打开会话查看。" : "无法准备任务，未向提供方发送消息。";
         }
@@ -261,6 +381,23 @@ public sealed partial class MainWindowViewModel
             if (!_hostLifetime.IsCancellationRequested && Settings.SelectedPage?.IsScheduledTasksSection == true)
                 _ = Settings.ScheduledTasks?.RefreshAsync(quiet: true);
         }
+    }
+
+    private async Task<bool> RefreshScheduledWorkerProviderAsync(ScheduledTaskRecord task, CancellationToken token)
+    {
+        if (task.ProviderId is not { Length: > 0 } id || task.ProviderDriver is not { Length: > 0 } driver) return false;
+        var before = Providers;
+        var matches = before.Where(provider => provider.InstanceId == id && provider.Driver.ToString() == driver).Take(2).ToArray();
+        if (matches is not [var configured] || !string.IsNullOrEmpty(configured.Configuration?.RemoteHost) ||
+            !_workerProviderProbes.Add(id)) return false;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        var detected = await Settings.ProbeScheduledWorkerProviderAsync(configured, timeout.Token);
+        if (detected is null || !ReferenceEquals(before, Providers) || timeout.IsCancellationRequested) return false;
+        // No settings event, broad provider scan, model feed, or queued run may
+        // be activated by a worker's readiness check.
+        Providers = before.Select(provider => ReferenceEquals(provider, configured) ? detected : provider).ToArray();
+        return true;
     }
 
     private bool IsScheduledDestinationBusy(ThreadRecord target) => IsRunning(target) ||

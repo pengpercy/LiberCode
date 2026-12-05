@@ -1429,3 +1429,18 @@ ACP v2 预览	ACP v2 Preview
 目标会话的工作区已更改或不可用，请编辑任务。	The destination workspace changed or is unavailable. Edit the task.
 项目、执行设备、登录状态或模型已变更，请编辑任务。	The project, execution device, sign-in state or model changed. Edit the task.
 目标会话已变更，请编辑任务。	The destination conversation changed. Edit the task.
+默认仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。	By default, tasks are scheduled only while LiberCode is running. New tasks start paused.
+macOS 后台调度	macOS background scheduling
+开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。	When enabled, macOS checks every minute for this user. After quitting, only individually authorized local Codex tasks can start a new conversation in the original project checkout.
+启用后台调度	Enable background scheduling
+关闭后台调度	Disable background scheduling
+允许此任务在 LiberCode 退出后运行	Allow this task to run after LiberCode quits
+已允许本机后台调度。	Local background scheduling is authorized.
+未授权本机后台调度。	Local background scheduling is not authorized.
+未能完成后台调度设置，请重试。	Could not finish configuring background scheduling. Try again.
+无法撤销后台授权，请重试。	Could not revoke background permission. Try again.
+后台授权已撤销，但无法确认系统项已移除。请重试。	Background permission was revoked, but the system entry may remain. Try again.
+此任务未获准在后台运行。	This task is not authorized to run in the background.
+后台任务需要人工确认，已拒绝并结束。	The background task needed a person to respond and was stopped.
+后台任务仅支持本机 Codex 的只读新会话。	Background tasks only support read-only new conversations in local Codex.
+后台任务的提供方不可用，请打开应用检查登录状态和模型。	The background provider is unavailable. Open the app to check sign-in and model availability.

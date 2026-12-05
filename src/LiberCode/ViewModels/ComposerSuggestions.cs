@@ -24,6 +24,8 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     internal bool FreshContextRequested { get; init; }
     internal bool SuppressAutomaticContinuation { get; init; }
     internal bool SuppressAutomaticWorkspaceRestore { get; init; }
+    internal bool IsUnattendedSchedule { get; init; }
+    internal Func<bool>? ConfirmUnattendedAdmission { get; init; }
 }
 
 internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotStatus status)

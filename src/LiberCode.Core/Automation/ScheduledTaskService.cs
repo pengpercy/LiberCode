@@ -34,7 +34,8 @@ public sealed record ScheduledTaskRecord(
     string? EnvironmentHost = null,
     string? WorkspaceMode = null,
     string? WorkspaceBaseBranch = null,
-    string? WorkspaceCheckout = null);
+    string? WorkspaceCheckout = null,
+    bool AllowBackground = false);
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
@@ -184,13 +185,33 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     public ScheduledOccurrence? TryClaimPreviewedDue(ScheduledOccurrenceExpectation expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        if (!string.Equals(expected.StoreIdentity, _store?.Identity,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
-            expected.FixedTimeZone is { } zone &&
-            (!string.Equals(zone.Id, _timeZone.Id, StringComparison.Ordinal) || !zone.HasSameRules(_timeZone)))
-            return null;
-        return ClaimDue(expected.TaskId, expected);
+        return MatchesPreviewStore(expected) ? ClaimDue(expected.TaskId, expected) : null;
     }
+
+    /// <summary>Read-only exact preview validation; the slot still needs an atomic claim.</summary>
+    public bool IsCurrentPreviewedDue(ScheduledOccurrenceExpectation expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (!MatchesPreviewStore(expected)) return false;
+        lock (_gate)
+        {
+            var state = _store is { } store ? store.Read(expected.TaskId) : _tasks.GetValueOrDefault(expected.TaskId);
+            var now = _clock.GetUtcNow();
+            return state is not null && DueAt(state, now) is { } due &&
+                MatchesDueSlot(state, expected, due, MissedSlot(state, now, due));
+        }
+    }
+
+    private bool MatchesPreviewStore(ScheduledOccurrenceExpectation expected) =>
+        string.Equals(expected.StoreIdentity, _store?.Identity,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
+        (expected.FixedTimeZone is not { } zone ||
+            (string.Equals(zone.Id, _timeZone.Id, StringComparison.Ordinal) && zone.HasSameRules(_timeZone)));
+
+    private static bool MatchesDueSlot(ScheduleState state, ScheduledOccurrenceExpectation expected,
+        DateTimeOffset due, bool missed) =>
+        !missed && expected.DueAt == due && expected.DefinitionRevision == state.DefinitionRevision &&
+        SameDefinition(expected.Definition, state.Record);
 
     private ScheduledOccurrence? ClaimDue(string taskId, ScheduledOccurrenceExpectation? expected) =>
         Mutate<ScheduledOccurrence?>(taskId, state =>
@@ -199,9 +220,7 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
             var now = _clock.GetUtcNow();
             if (DueAt(state, now) is not { } due) return (state, null);
             var missed = MissedSlot(state, now, due);
-            if (expected is not null &&
-                (missed || expected.DueAt != due || expected.DefinitionRevision != state.DefinitionRevision ||
-                 !SameDefinition(expected.Definition, state.Record)))
+            if (expected is not null && !MatchesDueSlot(state, expected, due, missed))
                 return (state, null);
             var updated = state with { NextAt = NextOccurrence(state.Record, now), ProcessedDueAt = due };
             return (updated, missed ? null : new(taskId, due));

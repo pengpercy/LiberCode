@@ -407,6 +407,24 @@ public sealed partial class SettingsViewModel
 
     internal Task RefreshProviderStatusesForPickerAsync() => RefreshProviderStatusesCoreAsync(interactive: true);
 
+    internal async Task<ProviderInstanceInfo?> ProbeScheduledWorkerProviderAsync(ProviderInstanceInfo provider, CancellationToken token)
+    {
+        if (provider.Driver != ProviderDriverKind.Codex || !string.IsNullOrEmpty(provider.Configuration?.RemoteHost) ||
+            !string.IsNullOrWhiteSpace(provider.Configuration?.LaunchArguments)) return null;
+        try
+        {
+            var result = await Task.Run(() => _providerSetup.DetectAsync(provider,
+                _providerSecrets.Read(provider.InstanceId), token, checkModelUpdateChannel: false,
+                offlineExecutableResolution: true), token);
+            // Cached catalog labels, a signed-out probe, login UI,
+            // or another provider cannot establish authenticated readiness.
+            return result is { Health: ProviderHealth.Ready, Instance: { IsAvailable: true, IsAuthenticated: true } ready }
+                ? ready : null;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     private async Task RefreshProviderStatusesCoreAsync(bool interactive)
     {
         // A picker-triggered refresh must never cancel the initial or explicit

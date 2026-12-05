@@ -5,6 +5,9 @@ using Avalonia.Styling;
 using LiberCode;
 using LiberCode.ChatUi.Smoke;
 
+if (args.FirstOrDefault() == "--scheduled-background-lease-probe")
+    return await ChatControlChecks.ScheduledBackgroundLeaseProbe(args);
+
 // Deliberately separate from the solution and release workflow. This exercises
 // compiled controls on the headless desktop, not macOS or signed-in providers.
 AppBuilder.Configure<App>().UseSkia().WithInterFont()
@@ -16,7 +19,7 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets"))
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -46,4 +49,6 @@ if (only is null or "update-dialog-first-open") ChatControlChecks.UpdateDialogFi
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
 if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
 if (only is null or "scheduled-targets") ChatControlChecks.ScheduledTargets();
+if (only is null or "scheduled-background-lease") ChatControlChecks.ScheduledBackgroundLease();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
+return 0;

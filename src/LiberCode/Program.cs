@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Controls;
+using LiberCode.Core.Automation;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
 using LiberCode.Helpers;
@@ -12,6 +14,13 @@ sealed partial class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Contains(ScheduledWorkerBootstrap.Argument, StringComparer.Ordinal))
+        {
+            // This entry point accepts no path, prompt, credentials or other overrides.
+            Environment.ExitCode = args.Length == 1 ? RunScheduledWorker() : 64;
+            return;
+        }
+
         if (CodexProcessSession.TryRunLauncher(args, out var launcherExit))
         {
             Environment.ExitCode = launcherExit;
@@ -35,16 +44,7 @@ sealed partial class Program
         }
 
         AppDiagnostics.Start();
-        if (OperatingSystem.IsMacOS() && Environment.ProcessPath is { } host)
-        {
-            // When hosted by dotnet, argv[0] is the managed entry path, not the host.
-            // Resolve it now so the launcher can run from a different workspace.
-            var managedEntry = Path.GetFileName(host) == "dotnet"
-                ? Path.GetFullPath(Environment.GetCommandLineArgs()[0])
-                : null;
-            CodexProcessSession.ConfigureDesktop(host, managedEntry,
-                (code, value) => AppDiagnostics.Event(code, value: value));
-        }
+        ConfigureMacProviderLauncher();
         try
         {
             using var hangupRegistration = RegisterDesktopHangupHandler();
@@ -70,6 +70,52 @@ sealed partial class Program
         }
     }
 
+    private static int RunScheduledWorker()
+    {
+        // Unsupported/manual invocations without a registered opt-in are inert.
+        if (!OperatingSystem.IsMacOS()) return 0;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length == 0) return 0;
+        var path = Path.Combine(home, ".libercode", "libercode.db");
+        if (!ScheduledWorkerRegistration.IsInstalledForDatabase(path) || !ScheduledWorkerRegistration.IsOptedIn(path) ||
+            !File.Exists(path) || !File.Exists(path + ".schedules.db") ||
+            ScheduledWorkerLease.IsHeld(path, ScheduledWorkerRole.Foreground)) return 0;
+        using var lease = ScheduledWorkerLease.TryAcquire(path, ScheduledWorkerRole.Worker);
+        if (lease is null || ScheduledWorkerLease.IsHeld(path, ScheduledWorkerRole.Foreground)) return 0;
+
+        using var worker = new ScheduledWorkerBootstrap(path);
+        using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal =>
+        {
+            signal.Cancel = true;
+            worker.RequestStop(143);
+        });
+        try
+        {
+            ConfigureMacProviderLauncher();
+            // No desktop single-instance guard, previous-run log, or window.
+            return BuildAvaloniaApp(false, worker).StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"LiberCode scheduled worker could not start ({error.GetType().Name}).");
+            return 1;
+        }
+    }
+
+    private static void ConfigureMacProviderLauncher()
+    {
+        if (OperatingSystem.IsMacOS() && Environment.ProcessPath is { } host)
+        {
+            // When hosted by dotnet, argv[0] is the managed entry path, not the host.
+            // Resolve it now so the launcher can run from a different workspace.
+            var managedEntry = Path.GetFileName(host) == "dotnet"
+                ? Path.GetFullPath(Environment.GetCommandLineArgs()[0])
+                : null;
+            CodexProcessSession.ConfigureDesktop(host, managedEntry,
+                (code, value) => AppDiagnostics.Event(code, value: value));
+        }
+    }
+
     private static PosixSignalRegistration? RegisterDesktopHangupHandler()
     {
         // A desktop process started by launchd has no terminal lifecycle to follow.
@@ -88,16 +134,18 @@ sealed partial class Program
 
     public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(false);
 
-    private static AppBuilder BuildAvaloniaApp(bool preview)
+    private static AppBuilder BuildAvaloniaApp(bool preview, ScheduledWorkerBootstrap? worker = null)
     {
         var windowsOptions = OperatingSystem.IsWindows() ? new Win32PlatformOptions() : null;
-        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions, IsPreview = preview })
+        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker })
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace()
             .With(new MacOSPlatformOptions
             {
-                DisableDefaultApplicationMenuItems = false,
+                ShowInDock = worker is null,
+                DisableDefaultApplicationMenuItems = worker is not null,
+                DisableNativeMenus = worker is not null,
                 DisableSetProcessName = true,
                 DisableAvaloniaAppDelegate = false
             });

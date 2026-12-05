@@ -15,12 +15,29 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="3">
                 <TextBlock Text="{local:UiString '本机定时任务'}" Classes="settingsSectionHeading"/>
-                <TextBlock Text="{local:UiString '仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。'}"
+                <TextBlock Text="{local:UiString '默认仅在 LiberCode 运行时调度。新任务默认暂停；启用后按计划执行。'}"
                            Classes="muted" FontSize="12" TextWrapping="Wrap"/>
             </StackPanel>
             <Button Grid.Column="1" Classes="primary" VerticalAlignment="Top" x:Name="NewScheduledTask" Command="{Binding NewTaskCommand}"
                     Content="{local:UiString '新建定时任务'}"/>
         </Grid>
+
+        <Border Classes="setCard" Padding="12" IsVisible="{Binding CanManageBackgroundWorker}">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{local:UiString 'macOS 后台调度'}" FontWeight="SemiBold"/>
+                <TextBlock Text="{local:UiString '开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。'}"
+                           Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding BackgroundWorkerStatus}" Classes="muted" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock Text="{Binding BackgroundWorkerFeedback}" Foreground="{DynamicResource WarningBrush}"
+                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="ScheduledEnableBackgroundWorker" Content="{local:UiString '启用后台调度'}" Command="{Binding EnableBackgroundWorkerCommand}"
+                            IsEnabled="{Binding CanEnableBackgroundWorker}"/>
+                    <Button x:Name="ScheduledDisableBackgroundWorker" Content="{local:UiString '关闭后台调度'}" Command="{Binding DisableBackgroundWorkerCommand}"
+                            IsEnabled="{Binding CanDisableBackgroundWorker}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
 
         <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
             <TextBlock Text="{local:UiString '运行环境'}" Classes="muted" VerticalAlignment="Center"/>
@@ -100,6 +117,8 @@
                 <TextBox x:Name="ScheduledValueInput" Text="{Binding ScheduleValue, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '运行时间'}"/>
                 <TextBlock Text="{Binding TimeZoneLabel}" Classes="muted" FontSize="11"/>
                 <CheckBox Content="{local:UiString '启用定时运行'}" IsChecked="{Binding Enabled, Mode=TwoWay}" />
+                <CheckBox x:Name="ScheduledAllowBackground" Content="{local:UiString '允许此任务在 LiberCode 退出后运行'}"
+                          IsChecked="{Binding AllowBackground, Mode=TwoWay}" IsVisible="{Binding CanAllowBackground}"/>
                 <TextBlock Text="{local:UiString '本机任务不授予额外权限，需审批的操作仍会询问。'}"
                            Classes="muted" FontSize="11" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right" Margin="0,6,0,0">

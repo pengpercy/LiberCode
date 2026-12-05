@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Orchestration;
+using LiberCode.Helpers;
 
 namespace LiberCode.ViewModels;
 
@@ -39,7 +40,7 @@ public sealed partial class ScheduledTasksPageViewModel(
     Func<IReadOnlyList<ScheduledModelChoice>> modelChoices,
     Func<string, IReadOnlyList<ScheduledThreadChoice>> threadChoices,
     Func<ScheduledTaskRecord, Task<string?>> run,
-    Action<string> openConversation, Func<string, bool> running) : ViewModelBase
+    Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null) : ViewModelBase
 {
     private ScheduledDefinitionEditBaseline? _baseline;
     private IReadOnlyList<ScheduledTaskOverview> _overview = [];
@@ -66,7 +67,7 @@ public sealed partial class ScheduledTasksPageViewModel(
     [ObservableProperty] private ScheduledScopeChoice? _environmentFilter;
     [ObservableProperty] private IReadOnlyList<ScheduledWorkspaceChoice> _workspaceModes = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UsesWorktree), nameof(UsesCheckout))]
+    [NotifyPropertyChangedFor(nameof(UsesWorktree), nameof(UsesCheckout), nameof(CanAllowBackground))]
     private ScheduledWorkspaceChoice? _selectedWorkspaceMode;
     [ObservableProperty] private string _workspaceBaseBranch = "";
     [ObservableProperty] private string _workspaceCheckout = "";
@@ -75,7 +76,9 @@ public sealed partial class ScheduledTasksPageViewModel(
     [ObservableProperty] private IReadOnlyList<ScheduledThreadChoice> _destinations = [];
     [ObservableProperty] private ScheduledProjectChoice? _projectFilter;
     [ObservableProperty] private ScheduledProjectChoice? _selectedProject;
-    [ObservableProperty] private ScheduledModelChoice? _selectedModel;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAllowBackground))]
+    private ScheduledModelChoice? _selectedModel;
     [ObservableProperty] private ScheduledThreadChoice? _destination;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCalendar), nameof(IsOnce), nameof(IsInterval))]
@@ -84,6 +87,49 @@ public sealed partial class ScheduledTasksPageViewModel(
     [ObservableProperty] private string _prompt = "";
     [ObservableProperty] private string _scheduleValue = "";
     [ObservableProperty] private bool _enabled;
+    [ObservableProperty] private bool _allowBackground;
+    [ObservableProperty] private bool _changingBackgroundWorker;
+    [ObservableProperty] private string _backgroundWorkerFeedback = "";
+    public bool CanManageBackgroundWorker => workerRegistration?.IsSupported == true;
+    public bool CanEnableBackgroundWorker => CanManageBackgroundWorker && !ChangingBackgroundWorker && workerRegistration?.IsEnabled == false;
+    public bool CanDisableBackgroundWorker => !ChangingBackgroundWorker && workerRegistration?.CanDisable == true;
+    public bool CanAllowBackground => CanManageBackgroundWorker && SelectedProject is { Host: null or "" } &&
+        SelectedModel?.Driver == "Codex" && Destination is { Id: null } && SelectedWorkspaceMode?.Mode == ProjectMode;
+    public string BackgroundWorkerStatus => UiText.T(workerRegistration?.IsEnabled == true
+        ? "已允许本机后台调度。" : "未授权本机后台调度。");
+
+    partial void OnChangingBackgroundWorkerChanged(bool value) => NotifyBackgroundWorkerState();
+
+    private void NotifyBackgroundWorkerState()
+    {
+        OnPropertyChanged(nameof(CanEnableBackgroundWorker));
+        OnPropertyChanged(nameof(CanDisableBackgroundWorker));
+        OnPropertyChanged(nameof(BackgroundWorkerStatus));
+    }
+
+    [RelayCommand]
+    private Task EnableBackgroundWorker() => ChangeBackgroundWorkerAsync(true);
+
+    [RelayCommand]
+    private Task DisableBackgroundWorker() => ChangeBackgroundWorkerAsync(false);
+
+    private async Task ChangeBackgroundWorkerAsync(bool enabled)
+    {
+        if (workerRegistration is null || !(enabled ? CanEnableBackgroundWorker : CanDisableBackgroundWorker)) return;
+        ChangingBackgroundWorker = true;
+        BackgroundWorkerFeedback = "";
+        try { await workerRegistration.SetEnabledAsync(enabled); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or OperationCanceledException or NotSupportedException)
+        {
+            BackgroundWorkerFeedback = UiText.T(enabled
+                ? "未能完成后台调度设置，请重试。"
+                : workerRegistration.IsEnabled ? "无法撤销后台授权，请重试。"
+                    : "后台授权已撤销，但无法确认系统项已移除。请重试。");
+        }
+        finally { ChangingBackgroundWorker = false; }
+    }
+
     [ObservableProperty] private bool _editorOpen;
     [ObservableProperty] private bool _deleteConfirmation;
     [ObservableProperty] private ScheduledSettingsRow? _pendingDeletion;
@@ -133,6 +179,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         WorkspaceBaseBranch = "";
         WorkspaceCheckout = "";
         OnPropertyChanged(nameof(SelectedEnvironmentLabel));
+        OnPropertyChanged(nameof(CanAllowBackground));
     }
 
     partial void OnDestinationChanged(ScheduledThreadChoice? value)
@@ -148,6 +195,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         OnPropertyChanged(nameof(CanSelectWorkspace));
         OnPropertyChanged(nameof(UsesWorktree));
         OnPropertyChanged(nameof(UsesCheckout));
+        OnPropertyChanged(nameof(CanAllowBackground));
         Feedback = "";
     }
     partial void OnTriggerChanged(ScheduleTriggerKind oldValue, ScheduleTriggerKind newValue)
@@ -309,6 +357,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         WorkspaceBaseBranch = record?.WorkspaceBaseBranch ?? "";
         WorkspaceCheckout = record?.WorkspaceCheckout ?? "";
         Enabled = record?.Enabled ?? false;
+        AllowBackground = record?.AllowBackground ?? false;
         Feedback = record is not null && SelectedProject is null
             ? UiText.T("原项目不再属于已保存的运行环境；请在同一环境重新选择项目，不会自动切换。")
             : record is not null && (SelectedModel is null || Destination is null)
@@ -343,10 +392,11 @@ public sealed partial class ScheduledTasksPageViewModel(
             mode == CheckoutMode && string.IsNullOrEmpty(checkout))
         { Feedback = UiText.T("请填写有效的基础分支或绝对检出路径。"); return; }
         var baseline = _baseline;
+        var allowBackground = AllowBackground && CanAllowBackground;
         try
         {
             var store = await storeFactory();
-            if (!EditorOpen || !ReferenceEquals(_baseline, baseline) || SelectedProject != project || SelectedModel != model ||
+            if ((AllowBackground && CanAllowBackground) != allowBackground || !EditorOpen || !ReferenceEquals(_baseline, baseline) || SelectedProject != project || SelectedModel != model ||
                 Destination != destination || (destination.Id is null && SelectedWorkspaceMode?.Mode != mode) ||
                 (mode == WorktreeMode && WorkspaceBaseBranch.Trim() != branch) ||
                 (mode == CheckoutMode && WorkspaceCheckout.Trim() != checkout))
@@ -387,7 +437,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 Trigger, Enabled, interval, time, once, WeekdayMask: days, ProjectId: project.Id,
                 ProviderId: model.ProviderId, ModelId: model.ModelId, ProviderDriver: model.Driver, DestinationThreadId: destination.Id,
                 EnvironmentHost: HostId(project.Host), WorkspaceMode: mode == ProjectMode && _baseline?.Definition.WorkspaceMode != ProjectMode ? null : mode,
-                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout);
+                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout, AllowBackground: allowBackground);
             var state = store.PreviewDefinition(record);
             if (state.Status is ScheduledDefinitionStatus.Invalid or ScheduledDefinitionStatus.NoRepresentableOccurrence ||
                 state.Status == ScheduledDefinitionStatus.Expired && _baseline?.Definition.RunAt != once)

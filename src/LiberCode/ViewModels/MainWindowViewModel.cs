@@ -1,4 +1,5 @@
 using LiberCode.Core.Projects;
+using LiberCode.Core.Lifecycle;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -77,8 +78,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     internal MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview, PreviewConversationSnapshot? snapshot,
         LiberCode.Core.Updates.UpdateService? updateService = null, string? updateCacheDirectory = null,
         bool? updateMotionEnabled = null)
+        : this(engine, staticPreview, snapshot, updateService, updateCacheDirectory, updateMotionEnabled, scheduledWorker: false) { }
+
+    internal MainWindowViewModel(IOrchestrationEngine engine, bool staticPreview, PreviewConversationSnapshot? snapshot,
+        LiberCode.Core.Updates.UpdateService? updateService, string? updateCacheDirectory,
+        bool? updateMotionEnabled, bool scheduledWorker)
     {
         _engine = engine;
+        IsScheduledWorker = scheduledWorker;
         _updateService = updateService ?? new();
         _updateMotionEnabled = updateMotionEnabled;
         _updateCacheDirectory = updateCacheDirectory ?? Path.Combine(
@@ -88,9 +95,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ?? [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];
         IsImportedPreview = staticPreview && snapshot is not null;
         if (IsImportedPreview) _previewThreadId = snapshot!.MainThreadId;
-        _threadMailbox = new ThreadMailbox(engine);
-        _delegations = new DelegationCoordinator(engine, ExecuteDelegatedAsync, IsImportedPreview ? snapshot?.Agents : null);
-        _delegations.TaskChanged += AgentTaskChanged;
+        // Constructing either durable helper recovers unrelated execution
+        // records. The worker owns one scheduled attempt, not desktop recovery.
+        var communication = scheduledWorker ? new InMemoryOrchestrationEngine() : engine;
+        _threadMailbox = new ThreadMailbox(communication);
+        _delegations = new DelegationCoordinator(communication, ExecuteDelegatedAsync, IsImportedPreview ? snapshot?.Agents : null);
+        if (!scheduledWorker) _delegations.TaskChanged += AgentTaskChanged;
         var catalog = BuiltInProviderCatalog.GetDefaultInstances();
         var providerData = staticPreview
             ? Path.Combine(Path.GetTempPath(), $"libercode-providers-{Environment.ProcessId}")
@@ -104,6 +114,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
         InitializeScheduledTasks();
+        if (scheduledWorker)
+        {
+            Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
+            LoadScheduledWorkerInventory();
+            return;
+        }
         var projectOrderStore = PersistentEngine;
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
@@ -190,6 +206,43 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             _ = AppDiagnostics.ObserveStartupAsync("startup.adopt-worktrees", AdoptExistingProjectWorktreesAsync);
             _ = AppDiagnostics.ObserveStartupAsync("startup.worktree-maintenance", RunWorktreeMaintenanceAsync);
         }
+    }
+
+    private void LoadScheduledWorkerInventory()
+    {
+        // Read only saved projects and thread workspace identity. The normal
+        // desktop path selects a conversation, restores its draft, probes every
+        // checkout, and may create an unrelated default project/thread.
+        if (PersistentEngine is not { } sqlite) return;
+        var threads = sqlite.ListThreads();
+        foreach (var (id, state) in sqlite.ReadThreadUiStates())
+        {
+            _threadUiStates[id] = state;
+            if (state.IsArchived) _archivedThreads.Add(id);
+            if (!state.AutoSettleEnabled) _autoSettleDisabled.Add(id);
+        }
+        foreach (var thread in threads)
+            Threads.Add(thread);
+        var projects = threads.DistinctBy(thread => thread.ProjectId)
+            .ToDictionary(thread => thread.ProjectId, StringComparer.Ordinal);
+        foreach (var (id, location) in sqlite.ReadProjectLocations())
+        {
+            var configured = ProjectConfiguration.Read(sqlite.ReadSetting(ProjectConfiguration.SettingKey(id)));
+            var existing = projects.GetValueOrDefault(id);
+            Projects.Add(new ProjectOption(id, existing?.ProjectName ?? ProjectNameFromLocation(location),
+                existing?.DeviceLabel ?? "local", location, configuration: configured));
+        }
+    }
+
+    internal void CloseScheduledWorkerOrchestration()
+    {
+        if (!IsScheduledWorker || Interlocked.Exchange(ref _closingOrchestration, 1) != 0) return;
+        Settings.StopProviderBackgroundRefresh();
+        BackgroundCancellation.Request(_hostLifetime);
+        _providerSetup.CloseCodexSkillsAppServer();
+        _providerRouter.Dispose();
+        WaitForStartedTurnWrites();
+        _delegations.Dispose();
     }
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
