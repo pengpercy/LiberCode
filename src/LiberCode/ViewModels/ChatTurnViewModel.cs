@@ -205,6 +205,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool IsReadOnlyConversation { get; init; }
     public bool CanRefillPrompt => !IsReadOnlyConversation && !IsLive && ComposerPromptHistory.CanRecall(Record);
     public string UserMessage => UiText.T(Record.UserMessage);
+    public string UserMessageDisplayText => UserMessagePresentation.WithoutTrailingBlankLines(UserMessage);
     public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
     public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
     public bool IsAgentWake => Record.Execution?.IsAgentWake == true;
@@ -258,7 +259,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
-    [NotifyPropertyChangedFor(nameof(CanRefillPrompt))]
+    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus))]
     private bool _isLive;
 
     [ObservableProperty]
@@ -509,6 +510,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         _keyedReply = new();
         OnPropertyChanged(nameof(Record));
         OnPropertyChanged(nameof(UserMessage));
+        OnPropertyChanged(nameof(UserMessageDisplayText));
+        OnPropertyChanged(nameof(UserMessageTimestamp));
+        OnPropertyChanged(nameof(UserMessageTimestampTooltip));
+        OnPropertyChanged(nameof(CanCopyUserMessage));
+        OnPropertyChanged(nameof(CanCopyUserPromptLink));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(HasFinalReply));
         OnPropertyChanged(nameof(CanForkResponse));
@@ -517,7 +523,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
-        OnPropertyChanged(nameof(TerminalStatusLabel));
+        NotifyTerminalStatus();
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
@@ -542,9 +548,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         foreach (var group in _workGroups.Values) group.RefreshLanguage();
         RebuildWorkRows(ProgressMessages);
         OnPropertyChanged(nameof(UserMessage));
+        OnPropertyChanged(nameof(UserMessageDisplayText));
+        OnPropertyChanged(nameof(UserMessageTimestampTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(WorkedDuration));
-        OnPropertyChanged(nameof(TerminalStatusLabel));
+        NotifyTerminalStatus();
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));

@@ -267,7 +267,7 @@ public sealed partial class MainWindowViewModel
         var turn = new ChatTurnRecord(Guid.NewGuid().ToString("N"), prompt, "", selection.Driver.ToString(),
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
-                SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle), ReplyTo: submission.ReplyTo);
+                SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle, UserMessageAt: workStartedAt), ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {
             IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
@@ -603,7 +603,7 @@ public sealed partial class MainWindowViewModel
             ContinuationScope: continuationScope, ContextTransferAttached: contextTransferAttached,
             SharedContinuation: sharedContinuation,
             NativeFollowUps: nativeFollowUpOwner is { Accepted.Count: > 0 } ? nativeFollowUpOwner.Accepted.ToArray() : null,
-            ApplicationRunId: turn.TurnId);
+            ApplicationRunId: turn.TurnId, UserMessageAt: workStartedAt);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

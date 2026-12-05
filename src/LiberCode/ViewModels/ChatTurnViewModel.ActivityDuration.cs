@@ -22,6 +22,8 @@ public sealed partial class ChatTurnViewModel
         }
     }
 
+    public bool ShowTerminalStatus => !IsLive && !string.IsNullOrWhiteSpace(TerminalStatusLabel);
+
     public string TerminalStatusLabel
     {
         get
@@ -48,6 +50,12 @@ public sealed partial class ChatTurnViewModel
     internal void MarkLocalSaveFailed()
     {
         _localSaveFailed = true;
+        NotifyTerminalStatus();
+    }
+
+    private void NotifyTerminalStatus()
+    {
         OnPropertyChanged(nameof(TerminalStatusLabel));
+        OnPropertyChanged(nameof(ShowTerminalStatus));
     }
 }
