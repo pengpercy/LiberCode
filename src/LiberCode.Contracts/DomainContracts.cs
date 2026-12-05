@@ -173,7 +173,7 @@ public sealed record ImportedProviderConversation(string InstanceId, string Sess
 
 public sealed record TurnWorkLog(string StartedAt, long? DurationMilliseconds,
     IReadOnlyList<TurnProgressMessage> ProgressMessages, string FinalMarkdown, bool IsContinuation = false,
-    string? AssistantUpdatedAt = null);
+    string? AssistantUpdatedAt = null, long? ActivityDurationMilliseconds = null);
 
 public sealed record ChatTurnRecord(
     string TurnId,

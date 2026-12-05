@@ -228,8 +228,12 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
                 {
                     kinds.Add(item.Kind);
                     if (item.Kind == ProviderStreamEventKind.SessionIdentity) Assert.Equal(identity, item.Text);
+                    if (item.Kind == ProviderStreamEventKind.StartupPhase) Assert.Equal("resume", item.Text);
                 }
-                Assert.Equal(new[] { ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.Completed }, kinds);
+                ProviderStreamEventKind[] expected = turn.ResumeSessionId is null
+                    ? [ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.Completed]
+                    : [ProviderStreamEventKind.StartupPhase, ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.Completed];
+                Assert.Equal(expected, kinds);
             }
         });
         var first = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "first-prompt"));

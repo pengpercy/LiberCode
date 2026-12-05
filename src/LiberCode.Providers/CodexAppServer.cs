@@ -146,6 +146,14 @@ public sealed partial class CodexCliDriver
         try
         {
             var policy = ResolvePolicy(request);
+            ct.ThrowIfCancellationRequested();
+            if (request.Launch?.Remote is not null)
+                yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
+            // Only an initialized worker can be observed entering thread/resume
+            // here; a cold worker is still doing the initialize handshake.
+            else if (connection.Initialized && HasCurrentAuth())
+                yield return new(ProviderStreamEventKind.StartupPhase,
+                    ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? "resume" : "ready");
             var earlyFrames = new Queue<string>();
             var startup = await StartTurnAsync(policy, earlyFrames);
             ct.ThrowIfCancellationRequested();

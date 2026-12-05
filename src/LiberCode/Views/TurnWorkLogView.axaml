@@ -14,7 +14,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="4,3" />
         </Style>
-        <Style Selector="Button#TurnWorkHeader:pointerover /template/ ContentPresenter">
+        <Style Selector="Button.ghost.workRow:pointerover:not(:pressed) /template/ ContentPresenter,
+                         Button.ghost.workOutput:pointerover:not(:pressed) /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.workRow.workStep">
@@ -66,7 +67,7 @@
                                                 Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
                                                 CommandParameter="{Binding File}" />
                                         <StackPanel IsVisible="{Binding HasCommandOutput}" Spacing="4">
-                                            <Button Classes="ghost row" Command="{Binding ToggleOutputCommand}">
+                                            <Button Classes="ghost row workOutput" Command="{Binding ToggleOutputCommand}">
                                                 <Grid ColumnDefinitions="*,10" ColumnSpacing="6">
                                                     <TextBlock Classes="muted" Text="{local:UiString '终端输出'}" />
                                                     <Panel Grid.Column="1">
@@ -108,7 +109,28 @@
             </Button>
             <Border Classes="rule" Margin="0,6,0,0" />
         </StackPanel>
-        <TextBlock Text="{local:UiString '正在处理…'}" Classes="muted" IsVisible="{Binding IsLive}" FontSize="12" />
+        <StackPanel IsVisible="{Binding IsLive}" Spacing="4">
+            <TextBlock Text="{Binding LiveWorkedDuration}" Classes="muted" FontSize="13" FontFeatures="tnum"
+                       Margin="4,1,4,2" />
+            <Border Classes="rule" />
+            <Grid IsVisible="{Binding !!LiveActivityLabel}" ColumnDefinitions="16,*" ColumnSpacing="6"
+                  MinHeight="24" Margin="4,0">
+                <Panel VerticalAlignment="Center">
+                    <local:ProviderLogo Driver="{Binding Driver}" Width="14" Height="14"
+                                        IsVisible="{Binding LiveActivityShowsProvider}" />
+                    <local:SymbolIcon Classes="icon" IconKey="WorkBrainIcon" Width="14" Height="14"
+                                      IsVisible="{Binding !LiveActivityShowsProvider}" />
+                </Panel>
+                <TextBlock Grid.Column="1" Text="{Binding LiveActivityLabel}" Classes="muted" FontSize="13"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+        </StackPanel>
+        <Panel IsVisible="{Binding !IsLive}">
+            <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding !!TerminalStatusLabel}"
+                       Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Panel>
         <local:AnimatedDisclosure IsExpanded="{Binding ShowWorkDetails}">
             <ItemsControl ItemsSource="{Binding PresentedWorkRows}">
                 <ItemsControl.ItemsPanel>

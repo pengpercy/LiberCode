@@ -28,6 +28,8 @@ internal static class OpenCodeServerTurn
         using var scopedClient = client is null ? ProviderSetup.CreateOpenCodeServerClient(request.Configuration, url) : null;
         client ??= scopedClient ?? Client;
         var password = request.Launch?.Environment.GetValueOrDefault("OPENCODE_SERVER_PASSWORD") ?? "";
+        ct.ThrowIfCancellationRequested();
+        yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
         setup.CancelAfter(TimeSpan.FromSeconds(30));
         var session = await PostAsync("/session", "{}", setup.Token);

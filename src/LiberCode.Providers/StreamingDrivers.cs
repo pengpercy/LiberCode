@@ -19,7 +19,9 @@ public enum ProviderStreamEventKind
     ApprovalResolved,
     PermissionNotice,
     Completed,
-    Error
+    Error,
+    // Presentation only. Text is a stable phase token, never provider output.
+    StartupPhase
 }
 
 public sealed record ProviderStreamEvent(
@@ -270,6 +272,13 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         string? keepSessionId = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (warm)
+                yield return new(ProviderStreamEventKind.StartupPhase, "ready");
+            else if (request.Launch?.Remote is not null)
+                yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
+            else if (resumeId is not null)
+                yield return new(ProviderStreamEventKind.StartupPhase, "resume");
             var requestedFast = request.Selection.ServiceTier == "fast";
             (bool FastBlocked, string? Error, string? SessionId) startup = warm
                 ? (false, null, resumeId)

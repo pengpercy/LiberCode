@@ -137,6 +137,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             var writer = proc.StandardInput;
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (request.Launch?.Remote is not null)
+                    yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
                 using var setup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 setup.CancelAfter(TimeSpan.FromSeconds(60));
                 await SendAsync(writer, BuildInitializeRequest(1), setup.Token);

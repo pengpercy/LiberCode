@@ -196,7 +196,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             var continuation = Record.WorkLog?.IsContinuation == true;
             // Legacy display labels were not measurement data. Only a
             // structured, nonnegative duration (including zero) is measured.
-            if (Record.WorkLog?.DurationMilliseconds is long duration && duration >= 0)
+            if ((Record.WorkLog?.ActivityDurationMilliseconds ?? Record.WorkLog?.DurationMilliseconds) is long duration && duration >= 0)
                 return TimelineWorkText.Format(continuation ? "继续工作了 {0}" : "工作了 {0}", TimelineWorkText.Duration(duration));
             return UiText.T(continuation ? "继续工作" : "已工作");
         }
@@ -368,7 +368,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             progress = progress[..^1];
         }
         return new(start.ToString("O"), measuredDurationMilliseconds, progress, final,
-            AssistantUpdatedAt: _lastAssistantUpdate);
+            AssistantUpdatedAt: _lastAssistantUpdate, ActivityDurationMilliseconds: ActivityDurationMilliseconds);
     }
 
     internal void Complete(ChatTurnRecord record)
@@ -397,6 +397,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(TerminalStatusLabel));
+        NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
@@ -411,11 +413,14 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void RefreshLanguage()
     {
+        RefreshLiveActivityLabels();
         foreach (var group in _workGroups.Values) group.RefreshLanguage();
         RebuildWorkRows(ProgressMessages);
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(TerminalStatusLabel));
+        NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));

@@ -1,4 +1,5 @@
 using LiberCode.Core.Projects;
+using LiberCode.Helpers;
 using LiberCode.Providers;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -263,6 +264,11 @@ public sealed partial class MainWindowViewModel
         {
             IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0
         };
+        model.BeginActivityClock();
+        var startupProvider = Providers.FirstOrDefault(candidate =>
+            candidate.InstanceId == selection.InstanceId && candidate.Driver == selection.Driver);
+        model.ConfigureLiveActivity(startupProvider?.DisplayName ?? (selection.Driver == ProviderDriverKind.Claude
+            ? "Claude Code" : selection.Driver.ToString()));
         _turnModels[turn.TurnId] = model;
         if (ActiveThread?.ThreadId == id)
             ActiveTurns.Add(model);
@@ -283,7 +289,9 @@ public sealed partial class MainWindowViewModel
             _preparingProviderExecutions[id] = selection;
             RefreshProviderRuntimePicker(id);
             var preparedRoute = RequireExecutionRoute(thread, selection);
+            model.SetLivePauseLabel("正在准备工作区…");
             await RestoreWorktreeBeforeTurnAsync(thread, token);
+            model.SetLivePauseLabel(null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
@@ -402,9 +410,14 @@ public sealed partial class MainWindowViewModel
                 }
                 switch (evt.Kind)
                 {
+                    case ProviderStreamEventKind.StartupPhase:
+                        model.ApplyLiveStartupPhase(evt.Text);
+                        break;
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
                     case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
+                        model.ObserveLiveProviderOutput();
+                        model.SetLivePauseLabel("等待审批");
                         _pendingActions[id] = new PendingPreviewAction(true) { Approval = approval };
                         SetLiveThreadStatus(id, ThreadStatus.Waiting);
                         _delegations.ReportRunState(id, DelegatedTaskState.Waiting, approval.Id);
@@ -413,6 +426,7 @@ public sealed partial class MainWindowViewModel
                         break;
                     case ProviderStreamEventKind.ApprovalResolved when evt.Approval is { } resolved &&
                         TryResolveProviderPendingAction(id, resolved):
+                        model.SetLivePauseLabel(null);
                         SetLiveThreadStatus(id, ThreadStatus.Running);
                         _delegations.ReportRunState(id, DelegatedTaskState.Running);
                         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
@@ -428,17 +442,22 @@ public sealed partial class MainWindowViewModel
                             sessionId = ProviderSessionCheckpoint.IsNativeSessionId(evt.Text) ? evt.Text : null;
                         break;
                     case ProviderStreamEventKind.Subagent when evt.Subagent is { } child:
+                        model.ObserveLiveProviderOutput("正在执行工具…");
                         _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,
                             selection with { ModelId = child.Model ?? selection.ModelId }, ToDelegationState(child.Status), child.Detail,
                             child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
                         break;
                     case ProviderStreamEventKind.TextDelta:
+                        if (!string.IsNullOrWhiteSpace(evt.Text))
+                            model.ObserveLiveProviderOutput("正在回复…");
                         if (evt.MessageId is { } messageId)
                             model.ApplyKeyedReply(messageId, evt.Text, evt.ReplacesMessage);
                         else
                             model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
+                        model.StopActivityClock();
+                        model.SetLivePauseLabel("提供方已完成，正在收尾。");
                         _activeProviderExecutions.Remove(id);
                         RefreshProviderRuntimePicker(id);
                         SetSettlementLabel(id, "提供方已完成，正在收尾。停止只会取消后续工作。");
@@ -446,8 +465,12 @@ public sealed partial class MainWindowViewModel
                         if (model.StreamingText.Length == 0 && model.ProgressMessages.Count == 0) model.AppendReply(evt.Text);
                         break;
                     case ProviderStreamEventKind.ReasoningDelta:
+                        if (!string.IsNullOrWhiteSpace(evt.Text)) model.ObserveLiveProviderOutput();
+                        CaptureActivity(evt);
+                        break;
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
+                        model.ObserveLiveProviderOutput("正在执行工具…");
                         CaptureActivity(evt);
                         break;
                 }
@@ -464,22 +487,25 @@ public sealed partial class MainWindowViewModel
         {
             status = _delegations.FindByChild(id)?.State == DelegatedTaskState.Cancelled
                 ? ThreadStatus.Cancelled : ThreadStatus.Interrupted;
-            model.StreamingText += "\n\n" + UiText.T("本轮已停止。");
+
         }
         catch (ComposerAttachmentPreparationException error)
         {
             status = ThreadStatus.Failed;
-            model.StreamingText += "\n\n" + AttachmentSnapshotFeedback(error.Status, forSend: true);
+            if (ActiveThread?.ThreadId == id)
+                AttachmentFeedback = AttachmentSnapshotFeedback(error.Status, forSend: true) ?? "";
         }
         catch (Exception ex)
         {
             status = ThreadStatus.Failed;
-            model.StreamingText += $"\n\n{selection.Driver} 执行失败：{ex.Message}";
+            AppDiagnostics.Event(started ? "conversation.provider.failed" : "conversation.prepare.failed", ex);
         }
         finally
         {
+            model.StopActivityClock();
             if (OwnsProviderRun(id, run))
             {
+                if (status != ThreadStatus.Completed) model.StopLiveActivity();
                 _preparingProviderExecutions.Remove(id);
                 _activeProviderExecutions.Remove(id);
                 RefreshProviderRuntimePicker(id);
@@ -522,10 +548,12 @@ public sealed partial class MainWindowViewModel
         catch (Exception ex)
         {
             status = ThreadStatus.Failed;
+            model.MarkLocalSaveFailed();
+            AppDiagnostics.Event("conversation.settlement.failed", ex);
             finished = turn with
             {
-                AssistantMarkdown = $"{transcript}\n\n保存失败：{ex.Message}",
-                WorkLog = workLog with { FinalMarkdown = $"{finalReply}\n\n保存失败：{ex.Message}" },
+                AssistantMarkdown = transcript,
+                WorkLog = workLog,
                 Activities = activities.ToArray(),
                 Attachments = attachments,
                 Execution = execution with { Status = status, SessionId = null, DeliveredTaskIds = null }
@@ -539,6 +567,7 @@ public sealed partial class MainWindowViewModel
                 SetSettlementLabel(id, null);
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+        model.StopLiveActivity();
         model.Complete(finished);
         _turnModels.Remove(turn.TurnId);
         _turnModels[finished.TurnId] = model;

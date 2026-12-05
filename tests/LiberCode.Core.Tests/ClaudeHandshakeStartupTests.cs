@@ -122,6 +122,7 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
         var events = await CollectAsync(request with { ResumeSessionId = session });
 
         Assert.Collection(events,
+            item => { Assert.Equal(ProviderStreamEventKind.StartupPhase, item.Kind); Assert.Equal("resume", item.Text); },
             item => { Assert.Equal(ProviderStreamEventKind.SessionIdentity, item.Kind); Assert.Equal(session, item.Text); },
             item => { Assert.Equal(ProviderStreamEventKind.Completed, item.Kind); Assert.Equal("fixture done", item.Text); });
         var argv = await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "argv"));
