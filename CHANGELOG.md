@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.19
+
+### 中文
+
+- 改进窄栏和触摸输入下的消息操作。图片、音频和文件使用不同的附件卡片，回复可引用已完成的工具步骤并跳回原处。
+- 长计划可折叠、复制完整原文或另存为 Markdown。在会话内搜索时，可临时展开命中位置。改进流式洞察区块和嵌套引用的显示。
+- 改进发送按钮、运行中的工具记录和审批反馈。等待回答的提供方问题可以收起再展开，保留已选选项和输入内容。
+
+### English
+
+- Improve message actions in narrow layouts and on touch input. Show distinct cards for images, audio, and files, and let replies cite a completed tool step and jump back to it.
+- Fold long plans, copy the full plan, or save it as a Markdown file. Conversation search reveals matches inside folded plans. Improve streaming insight blocks and nested quotes.
+- Improve send controls, live tool activity, and approval feedback. Collapse and reopen a pending provider question while keeping selections and typed answers.
+
 ## 0.1.18
 
 ### 中文
