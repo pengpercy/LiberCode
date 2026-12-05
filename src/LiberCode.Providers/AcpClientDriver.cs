@@ -568,10 +568,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 }
 
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
-                    status.GetString() == "completed")
+                    status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed")
                 {
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        ActivityId: WorkField("toolCallId"), Activity: WorkKind());
+                        ActivityId: WorkField("toolCallId"), Activity: WorkKind(), ToolFailed: status.GetString() == "failed");
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String

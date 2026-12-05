@@ -23,21 +23,27 @@
             <Setter Property="Padding" Value="4,0" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <Style Selector="TextBlock.workStepFailed">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
     </UserControl.Styles>
     <UserControl.Resources>
         <DataTemplate x:Key="WorkActivityTemplate" x:DataType="vm:TurnActivityViewModel">
             <StackPanel>
                 <Button Classes="ghost row workRow workStep" AutomationProperties.Name="{Binding RowLabel}" Command="{Binding ToggleExpandCommand}">
-                    <Grid ColumnDefinitions="16,*,Auto,Auto,Auto,10" ColumnSpacing="6">
+                    <Grid ColumnDefinitions="16,*,Auto,Auto,Auto,Auto,10" ColumnSpacing="6">
                         <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13" />
-                        <TextBlock Grid.Column="1" Text="{Binding RowLabel}" Classes="muted" FontSize="13" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="1" Text="{Binding RowLabel}" Classes="muted" Classes.workStepFailed="{Binding IsToolFailed}" FontSize="13" VerticalAlignment="Center"
                                    TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2" Text="{Binding Added}" Classes="mono" IsVisible="{Binding HasDiff}"
                                    FontSize="10" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="3" Text="{Binding Removed}" Classes="mono" IsVisible="{Binding HasDiff}"
                                    FontSize="10" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="4" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
-                        <Panel Grid.Column="5">
+                        <local:SymbolIcon Grid.Column="4" Classes="icon" IconKey="CircleAlertIcon" Stroke="{DynamicResource DangerBrush}"
+                                          Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding IsToolFailed}"
+                                          ToolTip.Tip="{local:UiString '工具调用失败'}" AutomationProperties.Name="{local:UiString '工具调用失败'}" />
+                        <TextBlock Grid.Column="5" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
+                        <Panel Grid.Column="6">
                             <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsExpanded}" />
                             <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsExpanded}" />
                         </Panel>
@@ -55,7 +61,7 @@
                                         <local:FindTextBlock Classes="mono" Text="{Binding Item.Title}" IsVisible="{Binding IsCommand}"
                                                              FontSize="11" TextWrapping="Wrap" />
                                         <local:InlineFileChip File="{Binding File}" IsVisible="{Binding HasFile}" HorizontalAlignment="Left" />
-                                        <ItemsControl ItemsSource="{Binding Item.ChangedFiles}" IsVisible="{Binding IsEdit}">
+                                        <ItemsControl ItemsSource="{Binding DisplayChangedFiles}" IsVisible="{Binding IsEdit}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="x:String">
                                                     <local:FindTextBlock Classes="mono" Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
@@ -80,7 +86,7 @@
                                                 <Border Background="{DynamicResource TerminalBackgroundBrush}" CornerRadius="6"
                                                         Padding="10,8">
                                                     <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
-                                                        <local:FindTextBlock Classes="mono" Text="{Binding Item.CommandOutput}" FontSize="11.5" />
+                                                        <local:FindTextBlock Classes="mono" Text="{Binding CommandOutputPreview}" FontSize="11.5" />
                                                     </ScrollViewer>
                                                 </Border>
                                             </local:AnimatedDisclosure>
@@ -162,7 +168,7 @@
                             </Button>
                             <local:AnimatedDisclosure IsExpanded="{Binding IsExpanded}">
                                 <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1,0,0,0" Margin="8,0,0,0" Padding="8,0,0,0">
-                                    <local:WorkGroupScrollViewer MaxHeight="288" ClipToBounds="True" Focusable="True"
+                                    <local:WorkGroupScrollViewer FollowLive="{Binding IsLiveTail}" ClipToBounds="True" Focusable="True"
                                                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                                  AllowAutoHide="False" AutomationProperties.Name="{local:UiString '活动步骤'}">
                                         <ItemsControl ItemsSource="{Binding PresentedEntries}" ItemTemplate="{StaticResource WorkActivityTemplate}">

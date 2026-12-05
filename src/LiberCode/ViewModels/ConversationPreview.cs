@@ -277,7 +277,7 @@ public sealed partial class MainWindowViewModel
 
         var status = ThreadStatus.Completed;
         var activities = new List<TurnActivityItem>();
-        var pendingTools = new Dictionary<string, int>(StringComparer.Ordinal);
+        var toolActivities = new ToolActivityProjection();
         IReadOnlyList<MessageAttachment> attachments = [];
         string? sessionScope = null;
         string? continuationScope = null;
@@ -596,41 +596,28 @@ public sealed partial class MainWindowViewModel
 
         void CaptureActivity(ProviderStreamEvent evt)
         {
-            var reasoning = evt.Kind == ProviderStreamEventKind.ReasoningDelta;
-            if (reasoning && string.IsNullOrWhiteSpace(evt.Text)) return;
-            var kind = reasoning ? ActivityKind.Reasoning : evt.Activity ?? ClassifyTool(evt.ToolName);
             var timestamp = DateTimeOffset.Now.ToString("O");
-            var key = evt.ActivityId ?? evt.ToolName;
-            var title = reasoning ? "思考摘要" : evt.ChangedFiles?.FirstOrDefault() ??
-                (kind == ActivityKind.Command && evt.Text.Length > 0 ? evt.Text : evt.ToolName ?? evt.Text);
-            var detail = reasoning ? evt.Text : evt.ChangedFiles is null && evt.Text == title ? "" : evt.Text;
-            if (evt.Kind == ProviderStreamEventKind.ToolCallCompleted && key is not null && pendingTools.Remove(key, out var index))
+            if (evt.Kind == ProviderStreamEventKind.ReasoningDelta)
             {
-                var old = activities[index];
-                if (evt.ActivityId is not null || old.Kind == kind)
-                {
-                    activities[index] = old with
-                    {
-                        Kind = evt.Activity ?? old.Kind, Title = title.Length > 0 ? title : old.Title,
-                        Detail = detail.Length > 0 ? detail : old.Detail, CommandOutput = evt.Detail ?? old.CommandOutput,
-                        ChangedFiles = evt.ChangedFiles ?? old.ChangedFiles
-                    };
+                if (ReasoningActivityProjection.Apply(activities, evt.MessageId ?? evt.ActivityId, evt.Text,
+                        evt.ReplacesMessage, model.StreamingText.Length == 0, timestamp))
                     model.SetLiveActivities(activities);
-                    return;
-                }
+                return;
             }
-            if (reasoning && evt.ActivityId is null && model.StreamingText.Length == 0 &&
-                     activities.LastOrDefault() is { Kind: ActivityKind.Reasoning } previousThought &&
-                     previousThought.Id.StartsWith("thought:", StringComparison.Ordinal))
-                activities[^1] = previousThought with { Detail = previousThought.Detail + evt.Text };
-            else
-            {
-                if (evt.Kind == ProviderStreamEventKind.ToolCallStarted && key is not null) pendingTools[key] = activities.Count;
-                var activityId = evt.ActivityId ?? (reasoning ? "thought:" : "tool:") + Guid.NewGuid().ToString("N");
-                activities.Add(new(activityId, kind, title, detail, timestamp, CommandOutput: evt.Detail,
-                    ChangedFiles: evt.ChangedFiles));
-            }
-            model.SetLiveActivities(activities);
+
+            var kind = evt.Activity ?? ClassifyTool(evt.ToolName);
+            var changedFiles = TimelineToolOutput.RetainChangedFiles(evt.ChangedFiles);
+            var title = changedFiles?.FirstOrDefault() ??
+                (kind == ActivityKind.Command && evt.Text.Length > 0 ? evt.Text : evt.ToolName ?? evt.Text);
+            var detail = changedFiles is null && evt.Text == title ? "" : TimelineToolOutput.RetainTail(evt.Text) ?? "";
+            var completed = evt.Kind == ProviderStreamEventKind.ToolCallCompleted;
+            var incoming = new TurnActivityItem("tool:" + Guid.NewGuid().ToString("N"), kind,
+                TimelineToolOutput.RetainTail(title, maxCharacters: 4096, maxLines: 50) ?? "", detail, timestamp,
+                CommandOutput: TimelineToolOutput.RetainTail(evt.Detail), ChangedFiles: changedFiles,
+                Lifecycle: !completed ? TurnActivityLifecycle.Running :
+                    evt.ToolFailed ? TurnActivityLifecycle.Failed : TurnActivityLifecycle.Completed);
+            if (toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed))
+                model.SetLiveActivities(activities);
         }
     }
 

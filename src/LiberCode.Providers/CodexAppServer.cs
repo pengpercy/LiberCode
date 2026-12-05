@@ -452,7 +452,7 @@ public sealed partial class CodexCliDriver
     {
         if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
             return new(ProviderStreamEventKind.TextDelta, delta, StartsMessage: streamed.Add(id));
-        if (method is "item/reasoning/summaryTextDelta" or "item/reasoning/textDelta" && body.Text("delta") is { } thought)
+        if (method == "item/reasoning/summaryTextDelta" && body.Text("delta") is { } thought)
             return new(ProviderStreamEventKind.ReasoningDelta, thought, ActivityId: body.Text("itemId"));
         if (method is not ("item/started" or "item/completed")) return null;
         var item = body.Field("item");
@@ -464,7 +464,10 @@ public sealed partial class CodexCliDriver
             case "agentMessage" when complete && (itemId is null || !streamed.Contains(itemId)):
                 return new(ProviderStreamEventKind.TextDelta, item.Text("text") ?? "", StartsMessage: true);
             case "commandExecution":
-                return new(kind, item.Text("command") ?? "", "shell", item.Text("aggregatedOutput"), ActivityId: itemId, Activity: ActivityKind.Command);
+                var exit = item.Field("exitCode");
+                return new(kind, item.Text("command") ?? "", "shell", item.Text("aggregatedOutput"), ActivityId: itemId, Activity: ActivityKind.Command,
+                    ToolFailed: complete && (item.Text("status") == "failed" ||
+                        exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) && code != 0));
             case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:
                 var paths = changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>().ToArray();
                 return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit, ChangedFiles: paths);

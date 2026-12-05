@@ -92,7 +92,7 @@ internal static class OpenCodeServerTurn
                         var state = part.Field("state");
                         var kind = state.Text("status") is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
                         yield return new(kind, state.Text("title") ?? part.Text("tool") ?? "OpenCode tool", part.Text("tool"),
-                            ActivityId: part.Text("id"));
+                            ActivityId: part.Text("id"), ToolFailed: state.Text("status") == "error");
                         break;
                 }
             }
