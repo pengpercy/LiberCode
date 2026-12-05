@@ -310,10 +310,9 @@ public sealed partial class MainWindowViewModel
     private async Task OpenDownloadedUpdateAsync()
     {
         if (!UpdateCanOpenDownload || _openingManualInstaller || _downloadedUpdatePath is not { } path || _hostLifetime.IsCancellationRequested) return;
-        if (InstalledMacTarget is { } target && _pendingUpdate is { MatchedAsset: { } asset } update &&
-            UpdateService.TryReadSha256(asset.Digest, out var digest))
+        if (InstalledMacTarget is { } target && _pendingUpdate is { } update)
         {
-            await InstallAndRestartAsync(target, path, update, digest, asset.Size);
+            await InstallAndRestartAsync(target, path, update);
             return;
         }
         await OpenInstallerManuallyAsync();
@@ -321,7 +320,7 @@ public sealed partial class MainWindowViewModel
 
     private static string InstallAttemptMarker(string verifiedPackage) => verifiedPackage + ".install-attempt";
 
-    private async Task InstallAndRestartAsync(string target, string path, AvailableUpdate update, byte[] digest, long size)
+    private async Task InstallAndRestartAsync(string target, string path, AvailableUpdate update)
     {
         if (HasWorkBlockingUpdate)
         {
@@ -343,8 +342,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var installed = AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
-            using var handoff = await MacAppUpdateInstaller.PrepareAsync(target, path, installed, update.Version,
-                digest, size, preparation.Token);
+            using var handoff = await MacAppUpdateInstaller.PrepareAsync(target, path, installed, update, preparation.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             if (HasWorkBlockingUpdate)
             {
@@ -381,6 +379,8 @@ public sealed partial class MainWindowViewModel
         catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
         catch (Exception exception)
         {
+            if (exception is MacAppUpdateToolException tool)
+                AppDiagnostics.Event("update.install_tool_failed." + tool.Stage, value: tool.ExitCode);
             AppDiagnostics.Event("update.install_prepare_failed", exception);
             SetUpdatePhase(UpdatePhase.Ready);
             _updateInstallNotice = "无法原位安装。更新包已保留，可以重试或手动安装。";
