@@ -96,7 +96,7 @@ public sealed partial class MainWindowViewModel
                 _activeProviderExecutions.GetValueOrDefault(threadId) is not { IsLocal: true, IsDirectComposerTurn: true } active ||
                 active.Selection != selection || active.RuntimeMode != submission.RuntimeCeiling ||
                 active.InteractionMode != submission.InteractionCeiling || IsMultiModel ||
-                _pendingActions.ContainsKey(threadId) || _settlementLabels.ContainsKey(threadId) ||
+                (_pendingActions.ContainsKey(threadId) || _providerQuestions.ContainsKey(threadId)) || _settlementLabels.ContainsKey(threadId) ||
                 _delegations.ListByParent(threadId).Any(task => task.IsActive))
                 return null;
             return new(registration.Identity, new ComposerRunningTurn(active.Selection, active.RuntimeMode, active.InteractionMode),

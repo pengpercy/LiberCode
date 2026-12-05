@@ -911,6 +911,11 @@ public sealed partial class MainWindowViewModel
     {
         if (ShouldSuppressComposerSendAfterStop || IsActiveThreadStopping || _creatingThread ||
             _savingComposerQueue || ComposerImportInProgress()) return;
+        if (HasProviderQuestion)
+        {
+            AttachmentFeedback = UiText.T("请在问题卡片中回答，普通草稿不会发送。");
+            return;
+        }
         var originalText = ComposerText;
         var prompt = ComposerSlashCommands.TextForSubmission(originalText);
         if (PendingAction is { IsQuestion: true } question)

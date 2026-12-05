@@ -153,9 +153,26 @@ public sealed partial class CodexCliDriver
                 () => Volatile.Read(ref activeTurnId), HasCurrentAuth, ct)
             : null;
         var steerRegistered = false;
+        var supportsPlanMode = reuseCandidate;
+        var questionState = new CodexQuestionState();
         connection.Observe(line =>
         {
             steering?.Observe(line);
+            if (line.Contains("serverRequest/resolved", StringComparison.Ordinal) ||
+                line.Contains("turn/completed", StringComparison.Ordinal))
+            {
+                var frame = Parse(line);
+                var body = frame.Field("params");
+                if (Volatile.Read(ref activeThreadId) is { } thread && body.Text("threadId") == thread)
+                {
+                    if (frame.Text("method") == "serverRequest/resolved" &&
+                        (body.Text("turnId") is not { } scoped || scoped == Volatile.Read(ref activeTurnId)) &&
+                        FormatRpcId(body.Field("requestId")) is { } resolved)
+                        questionState.ObserveResolved(resolved);
+                    if (frame.Text("method") == "turn/completed" && body.Field("turn").Text("id") is { } terminal)
+                        questionState.ObserveTerminal(terminal);
+                }
+            }
             ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId));
         });
         try
@@ -203,6 +220,48 @@ public sealed partial class CodexCliDriver
                     var matches = body.Text("threadId") == threadId && body.Text("turnId") == turnId;
                     // Once shared, a late request from a prior conversation is
                     // not ours to deny or resolve: even its wire ID may collide.
+                    if (method == UserInputRequest)
+                    {
+                        // Never send replies for another thread or turn, even on a one-shot connection.
+                        if (!matches) continue;
+                        if (!questionState.TryClaim(turnId, id))
+                        {
+                            steering?.ApprovalHandled(turnId, id);
+                            if (!questionState.IsOverflowed) continue;
+                            yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "invalid");
+                            yield break;
+                        }
+                        var supported = request.Launch?.Remote is null && !request.IsDelegated &&
+                            ProviderOrchestrationEvents.IsSessionId(threadId) && ProviderOrchestrationEvents.IsSessionId(turnId) &&
+                            HasCurrentAuth();
+                        ProviderUserQuestion? question = null;
+                        var reason = "unsupported";
+                        if (!supported || !ProviderUserQuestion.TryParse(id, body, out question, out reason))
+                        {
+                            await ReplyToQuestionAsync(turnId, id, UserInputError(id, -32602, "User input is unavailable."));
+                            steering?.ApprovalHandled(turnId, id);
+                            yield return new(ProviderStreamEventKind.UserQuestionUnavailable, reason);
+                            continue;
+                        }
+                        if (!questionState.TryActivate(turnId, question!)) continue;
+                        // Bind the short-lived card to this RPC, never the conversation message stream.
+                        using var questionDeadline = CancellationTokenSource.CreateLinkedTokenSource(approvalsLifetime.Token);
+                        questionDeadline.CancelAfter(TimeSpan.FromMinutes(5));
+                        using var questionCancellation = questionDeadline.Token.Register(question!.Retire);
+                        if (question.IsPending)
+                            yield return new(ProviderStreamEventKind.UserQuestionRequired, "", UserQuestion: question);
+                        string? answer = null;
+                        try { answer = await question.TakeAnswerAsync(questionDeadline.Token); }
+                        catch (OperationCanceledException) when (questionDeadline.IsCancellationRequested) { }
+                        var replied = await ReplyToQuestionAsync(turnId, id, answer is { } result
+                            ? "{\"id\":" + id + ",\"result\":" + result + "}"
+                            : UserInputError(id, -32800, "User input was cancelled."));
+                        answer = null;
+                        questionState.RetireActive();
+                        steering?.ApprovalHandled(turnId, id);
+                        yield return new(ProviderStreamEventKind.UserQuestionResolved, replied ? "" : "retired", UserQuestion: question);
+                        continue;
+                    }
                     if (reuseCandidate && !matches) continue;
                     if (!IsApproval(method))
                     {
@@ -231,6 +290,11 @@ public sealed partial class CodexCliDriver
                 if (!reuseCandidate || matchesThread)
                     foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
                 if (!matchesThread) continue;
+                if (eventTurn == turnId && ProviderTurnPlanProjection.TryParseCodex(method, body, threadId, turnId, out var plan))
+                {
+                    yield return new(ProviderStreamEventKind.PlanUpdated, "", Plan: plan);
+                    continue;
+                }
                 var changedItem = body.Field("item");
                 if (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange"))
                 {
@@ -247,8 +311,8 @@ public sealed partial class CodexCliDriver
                     var completed = result.Text("status") == "completed";
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "")
-                        : new(ProviderStreamEventKind.Error, result.Field("error").Text("message") ?? "Codex 未正常完成轮次。");
-                    if (completed && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false)
+                        : new(ProviderStreamEventKind.Error, !questionState.HasQuestions ? result.Field("error").Text("message") ?? "Codex 未正常完成轮次。" : "Codex 未正常完成轮次。");
+                    if (completed && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         unloadProof = await TryUnloadCodexThreadAsync(connection, threadId, ct);
                         if (unloadProof != NativeUnloadProof.None) unloadedNativeId = threadId;
@@ -259,11 +323,12 @@ public sealed partial class CodexCliDriver
             }
             RetireSteering();
             await process.WaitForExitAsync(ct);
-            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(await connection.Error.WaitAsync(ct)).Trim()}");
+            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(!questionState.HasQuestions ? (await connection.Error.WaitAsync(ct)).Trim() : "")}");
         }
         finally
         {
             RetireSteering();
+            questionState.RetireActive();
             connection.Observe(null);
             approvals.Close();
             await stop.DisposeAsync();
@@ -277,6 +342,31 @@ public sealed partial class CodexCliDriver
             if (!steerRegistered) return;
             steerRegistered = false;
             request.RegisterNativeSteer!(null);
+        }
+
+        async Task<bool> ReplyToQuestionAsync(string turn, string id, string frame)
+        {
+            if (!questionState.CanReply(turn, id) || !HasCurrentAuth() || approvalsLifetime.IsCancellationRequested)
+                return false;
+            using var writeDeadline = CancellationTokenSource.CreateLinkedTokenSource(approvalsLifetime.Token);
+            writeDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+            var acquired = false;
+            try
+            {
+                await connection.Writes.WaitAsync(writeDeadline.Token);
+                acquired = true;
+                if (!questionState.CanReply(turn, id) || !HasCurrentAuth()) return false;
+                await SendAsync(writer, frame, writeDeadline.Token);
+                return true;
+            }
+            catch (Exception error) when (error is OperationCanceledException or IOException or InvalidOperationException)
+            {
+                // A failed flush is ambiguous. Retire the connection and never replay this frame.
+                questionState.UnprovenWrite();
+                connection.Stop();
+                return false;
+            }
+            finally { if (acquired) connection.Writes.Release(); }
         }
 
         bool HasCurrentAuth() => managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch;
@@ -296,7 +386,8 @@ public sealed partial class CodexCliDriver
                     var initializeId = connection.RequestId();
                     await SendAsync(writer, Request(initializeId, "initialize", CodexAppServerStartup.InitializeParams), initialize.Token);
                     var initialized = await ReadReplyAsync(output, writer, approvals, initializeId, initialize.Token, redactProviderError: reuseCandidate);
-                    if (reuseCandidate && !SupportsScopedCodexTurns(initialized))
+                    supportsPlanMode = SupportsScopedCodexTurns(initialized);
+                    if (reuseCandidate && !supportsPlanMode)
                         throw new CodexScopedAppServerUnavailableException();
                     await SendAsync(writer, "{\"method\":\"initialized\"}", initialize.Token);
                     connection.Initialized = true;
@@ -326,8 +417,12 @@ public sealed partial class CodexCliDriver
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
                 var input = BuildInput(request);
+                var collaboration = supportsPlanMode && request.InteractionMode == InteractionMode.Plan &&
+                    request.Launch?.Remote is null && !request.IsDelegated && model.Length != 0
+                    ? ",\"collaborationMode\":{\"mode\":\"plan\",\"settings\":{" + model[1..] + "}}"
+                    : "";
                 var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
-                    ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + "}";
+                    ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + collaboration + "}";
                 if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
                 stage = "启动轮次";
                 var turnRequestId = connection.RequestId();
@@ -426,6 +521,86 @@ public sealed partial class CodexCliDriver
             }
         }
         throw new EndOfStreamException("Codex App Server 在握手完成前断开。");
+    }
+
+    private const string UserInputRequest = "item/tool/requestUserInput";
+    private static string UserInputError(string id, int code, string message) =>
+        "{\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(message) + "}}";
+
+    private sealed class CodexQuestionState
+    {
+        private const int Limit = 128;
+        private readonly Lock _sync = new();
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _resolved = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _terminals = new(StringComparer.Ordinal);
+        private (string Turn, ProviderUserQuestion Question)? _active;
+        private bool _overflow, _unproven;
+
+        internal bool CanReturnToPool { get { lock (_sync) return !_overflow && !_unproven; } }
+        internal bool IsOverflowed { get { lock (_sync) return _overflow; } }
+        internal bool HasQuestions { get { lock (_sync) return _seen.Count != 0; } }
+
+        internal bool TryClaim(string turn, string id)
+        {
+            lock (_sync)
+            {
+                if (_seen.Count >= Limit) Overflow();
+                return !_overflow && _seen.Add(id) && !_terminals.Contains(turn) && !_resolved.Contains(id);
+            }
+        }
+
+        internal bool TryActivate(string turn, ProviderUserQuestion question)
+        {
+            lock (_sync)
+            {
+                if (!CanReply(turn, question.WireId)) return false;
+                _active = (turn, question);
+                return true;
+            }
+        }
+
+        internal bool CanReply(string turn, string id)
+        {
+            lock (_sync) return !_overflow && !_terminals.Contains(turn) && !_resolved.Contains(id);
+        }
+
+        internal void ObserveResolved(string id)
+        {
+            lock (_sync)
+            {
+                if (_resolved.Count >= Limit) Overflow();
+                else _resolved.Add(id);
+                if (_active?.Question.WireId == id) _active?.Question.Retire();
+            }
+        }
+
+        internal void ObserveTerminal(string turn)
+        {
+            lock (_sync)
+            {
+                if (_terminals.Count >= Limit) Overflow();
+                else _terminals.Add(turn);
+                if (_active?.Turn == turn) _active?.Question.Retire();
+            }
+        }
+
+        internal void RetireActive()
+        {
+            lock (_sync)
+            {
+                _active?.Question.Retire();
+                _active = null;
+            }
+        }
+
+        internal void UnprovenWrite() { lock (_sync) _unproven = true; }
+
+        private void Overflow()
+        {
+            _overflow = true;
+            _active?.Question.Retire();
+        }
     }
 
     private const string CommandApproval = "item/commandExecution/requestApproval";

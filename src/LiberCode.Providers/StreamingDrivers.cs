@@ -22,7 +22,11 @@ public enum ProviderStreamEventKind
     Completed,
     Error,
     // Presentation only. Text is a stable phase token, never provider output.
-    StartupPhase
+    StartupPhase,
+    UserQuestionRequired,
+    UserQuestionResolved,
+    UserQuestionUnavailable,
+    PlanUpdated
 }
 
 public sealed record ProviderStreamEvent(
@@ -37,7 +41,8 @@ public sealed record ProviderStreamEvent(
     IReadOnlyList<string>? ChangedFiles = null,
     ProviderApproval? Approval = null,
     string? MessageId = null,
-    bool ReplacesMessage = false, bool ToolFailed = false);
+    bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
+    ProviderTurnPlan? Plan = null);
 
 public sealed record ProviderTurnRequest(
     string WorkingDirectory,

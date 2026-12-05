@@ -27,7 +27,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta),
-        nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread))]
+        nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent))]
     private ThreadRecord? _sideThread;
 
     [ObservableProperty]

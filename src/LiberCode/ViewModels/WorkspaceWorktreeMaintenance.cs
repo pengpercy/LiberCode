@@ -38,29 +38,68 @@ public sealed partial class MainWindowViewModel
     private IEnumerable<ThreadRecord> WorktreeThreads(string path) =>
         Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path);
 
-    private async Task RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token)
+    private async Task<ThreadWorkspaceTarget> RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token)
     {
-        if (_threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is not { } path) return;
+        var target = CaptureThreadWorkspaceTarget(thread);
+        if (target.Path is not { } path || !target.IsWorktree)
+        {
+            RequireTurnWorkspacePath(thread, target);
+            SetTimelineWorkspace(target, ThreadWorkspacePhase.Unknown);
+            return target;
+        }
+
         await _worktreeMaintenance.WaitAsync(token);
         try
         {
-            var project = Projects.FirstOrDefault(item => item.Id == thread.ProjectId)
+            if (!target.CanContinueAt(CaptureThreadWorkspaceTarget(thread)))
+                throw new IOException(UiText.T("当前会话的工作区不可用。"));
+            var project = Projects.FirstOrDefault(item => item.Id == target.ProjectId && !item.IsArchived)
                 ?? throw new IOException(UiText.T("项目已移除。"));
-            var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+            var machine = ProviderSetup.ProjectMachineFor(target.Host);
             var workspace = PersistentEngine?.ReadManagedWorktree(path);
             if (workspace is null)
             {
                 if (!await machine.DirectoryExistsAsync(path, token))
+                {
+                    SetTimelineWorkspace(target, ThreadWorkspacePhase.WorktreeMissing);
                     throw new IOException(UiText.T("会话的工作树已不存在。"));
-                return;
+                }
             }
-            var manager = await WorktreeManagerForAsync(machine, token);
-            if (await manager.IsPresentAsync(workspace, token)) return;
-            await manager.RestoreAsync(workspace, project.Configuration, token);
-            await RunProjectSetupActionsAsync(project, thread.ThreadId, workspace.ProjectPath);
-            _composerFiles = null;
-            Settings.RefreshManagedWorktrees();
-            if (ActiveThread?.ThreadId == thread.ThreadId) RefreshLiveInspector();
+            else
+            {
+                if (!target.AllowsManagedWorktree(workspace))
+                    throw new IOException(UiText.T("当前会话的工作区不可用。"));
+                var manager = await WorktreeManagerForAsync(machine, token);
+                if (!await manager.IsPresentAsync(workspace, token))
+                {
+                    if (!target.CanContinueAt(CaptureThreadWorkspaceTarget(thread)))
+                        throw new IOException(UiText.T("当前会话的工作区不可用。"));
+                    SetTimelineWorkspace(target, ThreadWorkspacePhase.Restoring);
+                    await manager.RestoreAsync(workspace, project.Configuration, token);
+                    RequireTurnWorkspacePath(thread, target);
+                    SetTimelineWorkspace(target, ThreadWorkspacePhase.Setup);
+                    await RunProjectSetupActionsAsync(project, thread.ThreadId, workspace.ProjectPath);
+                    _composerFiles = null;
+                    Settings.RefreshManagedWorktrees();
+                    if (ActiveThread?.ThreadId == thread.ThreadId) RefreshLiveInspector();
+                }
+            }
+
+            RequireTurnWorkspacePath(thread, target);
+            SetTimelineWorkspace(target, ThreadWorkspacePhase.Unknown);
+            return target;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            SetTimelineWorkspace(target, ThreadWorkspacePhase.Unknown);
+            throw;
+        }
+        catch
+        {
+            if (!_timelineWorkspace.TryGetValue(target.ThreadId, out var status) ||
+                status.Target != target || status.Phase != ThreadWorkspacePhase.WorktreeMissing)
+                SetTimelineWorkspace(target, ThreadWorkspacePhase.RecoveryFailed);
+            throw;
         }
         finally { _worktreeMaintenance.Release(); }
     }

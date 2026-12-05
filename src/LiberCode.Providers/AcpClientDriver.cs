@@ -130,9 +130,12 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         {
             using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
             var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
+            var promptTerminalObserved = 0;
             await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, (line, approvals) =>
             {
-                if (Parse(line).IsResponse(3)) approvals.Close();
+                if (!Parse(line).IsResponse(3)) return;
+                approvals.Close();
+                Volatile.Write(ref promptTerminalObserved, 1);
             });
             var writer = proc.StandardInput;
             try
@@ -239,11 +242,16 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 await SendAsync(writer, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
                 setup.CancelAfter(Timeout.InfiniteTimeSpan);
 
+                var approvalWriteUncertain = false;
                 while (await output.ReadAsync(cancellationToken) is { } line)
                 {
+                    if (approvalWriteUncertain) cancellationToken.ThrowIfCancellationRequested();
                     var root = Parse(line);
                     if (root.RpcId() is { } rpcId && root.Text("method") is { } method)
                     {
+                        // Once delivery is uncertain, read only; there is no
+                        // authority to replay the reply or start another approval.
+                        if (approvalWriteUncertain) continue;
                         if (method != "session/request_permission")
                         {
                             await SendAsync(writer, RpcUnsupported(rpcId), cancellationToken);
@@ -265,7 +273,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                         var decision = await approval.WaitAsync();
                         if (output.Approvals.CanReply(rpcId))
-                            await SendAsync(writer, BuildApprovalReply(rpcId, body, decision), output.Disconnected);
+                            approvalWriteUncertain = !await SendApprovalReplyOnceAsync(
+                                token => SendAsync(writer, BuildApprovalReply(rpcId, body, decision), token),
+                                output.Disconnected, () => Volatile.Read(ref promptTerminalObserved) != 0, cancellationToken);
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         continue;
                     }
@@ -278,7 +288,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         var responseError = root.Field("error");
                         yield return responseError.ValueKind != JsonValueKind.Undefined
                             ? new(ProviderStreamEventKind.Error, responseError.Text("message") ?? "ACP 未正常完成轮次。")
-                            : new(ProviderStreamEventKind.Completed, "");
+                            : approvalWriteUncertain && !IsSuccessfulPromptTerminalAfterUncertainApproval(root)
+                                ? new(ProviderStreamEventKind.Error, "ACP 审批传输中断，未确认本轮完成。")
+                                : new(ProviderStreamEventKind.Completed, "");
                         yield break;
                     }
                 }
@@ -294,6 +306,32 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             }
         }
     }
+
+    internal static async Task<bool> SendApprovalReplyOnceAsync(Func<CancellationToken, Task> send,
+        CancellationToken disconnected, Func<bool> promptTerminalObserved, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await send(disconnected).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception error) when ((error is IOException or OperationCanceledException) &&
+            !cancellationToken.IsCancellationRequested &&
+            (disconnected.IsCancellationRequested || promptTerminalObserved()))
+        {
+            // The peer can consume the full reply and finish while our flush
+            // is still in flight. Let the caller see what stdout already queued,
+            // rather than reporting cancellation or issuing a duplicate response.
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
+    }
+
+    internal static bool IsSuccessfulPromptTerminalAfterUncertainApproval(JsonElement frame) =>
+        frame.Text("jsonrpc") == "2.0" && frame.IsResponse(3) &&
+        frame.Field("error").ValueKind == JsonValueKind.Undefined &&
+        frame.Field("result").Text("stopReason") == "end_turn";
 
     internal static string WrapModelRequest(int id, string body) => "{\"id\":" +
         id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + body + "}";

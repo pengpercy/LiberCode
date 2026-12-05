@@ -204,6 +204,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             foreach (var turn in ActiveTurns)
                 turn.SecretText = "";
             ResetTimelineHistory(newValue);
+            RefreshTimelineWorkspaceForThread();
 
             SyncThreadSelection(newValue);
             if (newValue is null && IsModelPickerOpen) RefreshPicker();
@@ -247,12 +248,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
                 ConversationProviders = Providers,
-                HistoricalAgents = IsImportedPreview && ActiveThread is { } thread
-                    ? _delegations.ListByParent(thread.ThreadId)
-                        .Where(task => task.ParentRunId == record.TurnId).Select(task => new AgentRunRow(task, null)).ToArray()
-                    : []
+                HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []
             };
         return model;
+    }
+
+    private IReadOnlyList<AgentRunRow> HistoricalTurnAgents(string threadId, ChatTurnRecord record)
+    {
+        var owner = record.Execution?.ApplicationRunId ?? (IsImportedPreview ? record.TurnId : null);
+        return owner is null ? [] : _delegations.ListByParent(threadId)
+            .Where(task => string.Equals(task.ParentRunId, owner, StringComparison.Ordinal))
+            .Select(task => new AgentRunRow(task, null)).ToArray();
     }
 
     private static IReadOnlyList<ProviderInstanceInfo> LoadConfiguredProviders(

@@ -107,6 +107,9 @@
         <Border x:Name="InputCard" Classes="card" Background="{DynamicResource SurfaceCardBrush}"
                 BorderThickness="1" CornerRadius="12">
             <StackPanel>
+                <Panel IsVisible="{Binding HasProviderQuestion}">
+                    <views:ComposerProviderQuestionPanel Margin="8,8,8,0" DataContext="{Binding ProviderQuestion}" />
+                </Panel>
                 <Panel IsVisible="{Binding HasPendingPreviewAction}">
                     <StackPanel DataContext="{Binding PendingAction}" x:DataType="vm:PendingPreviewAction">
                         <views:ApprovalCard IsVisible="{Binding IsApproval}" Margin="8,8,8,0" />
@@ -232,7 +235,7 @@
                                     ToolTip.Tip="{local:UiString '语音输入'}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
                             <Button Classes="ghost tool circleAction" IsVisible="{Binding IsActiveThreadRunning}"
-                                    IsEnabled="{Binding CanRequestActiveRunStop}" Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
+                                    IsEnabled="{Binding CanSendActiveFollowUp}" Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
                                 <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="12" Height="12" />
                             </Button>

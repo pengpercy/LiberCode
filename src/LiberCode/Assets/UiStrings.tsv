@@ -1302,3 +1302,29 @@ ACP v2 预览	ACP v2 Preview
 无法创建编辑分叉：原消息已变更或不可用。	The edit fork could not be created because the original message changed or is unavailable.
 无法创建编辑分叉：请重试。	Could not create an edit fork. Try again.
 发送后续消息	Send follow-up
+无法提交此回答，问题可能已过期。	This answer could not be sent. The question may have expired.
+已提交回答，等待智能体继续。	Answer submitted. Waiting for the agent to continue.
+请在问题卡片中回答，普通草稿不会发送。	Answer in the question card. Your draft will not be sent.
+等待你的回答	Waiting for your answer
+智能体问题	Agent question
+此问题无法在 LiberCode 中回答。	This question cannot be answered in LiberCode.
+其他回答	Other answer
+上一个问题	Previous question
+下一个问题	Next question
+提交回答	Submit answers
+任务清单	Task list
+实施计划	Proposed plan
+待处理	Pending
+进行中	In progress
+已完成	Completed
+将计划加入草稿	Draft implementation request
+此计划已不是当前会话中最新的计划。	This is no longer the latest plan in this conversation.
+请先完成本轮或保存现有草稿，再加入计划。	Finish this turn or save your existing draft before adding the plan.
+请按以下计划实施：	Please implement the following plan:
+正在检查工作区…	Checking workspace…
+正在恢复会话工作树…	Restoring the conversation worktree…
+正在运行工作树初始化…	Running worktree setup…
+当前会话的工作区不可用。	This conversation's workspace is unavailable.
+会话工作树不在磁盘上，下次发送前会尝试恢复。	The conversation worktree is missing. The next send will try to restore it.
+无法准备当前会话的工作区。	Couldn't prepare this conversation's workspace.
+检查工作区	Check workspace

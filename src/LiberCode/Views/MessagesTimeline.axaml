@@ -120,7 +120,7 @@
             <ScrollViewer Grid.Row="1" x:Name="MessageScroll" Padding="12,20,26,40" ScrollChanged="OnScrollChanged"
                           VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
                 <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
-                <Grid RowDefinitions="Auto,Auto" MaxWidth="736">
+                <Grid RowDefinitions="Auto,Auto,Auto" MaxWidth="736">
                 <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.6" /></ItemsPanelTemplate>
@@ -299,6 +299,25 @@
                 </ItemsControl>
                     <ContentControl Grid.Row="1" Content="{Binding PendingHandoff}" IsVisible="{Binding !!PendingHandoff}"
                                     ContentTemplate="{StaticResource HandoffDividerTemplate}" Margin="0,0,0,8" />
+                    <ContentControl Grid.Row="2" Content="{Binding TimelineWorkspaceFooter}" IsVisible="{Binding !!TimelineWorkspaceFooter}"
+                                    Margin="4,0,4,5">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="vm:TimelineWorkspacePresentation">
+                                <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="6" MinHeight="22">
+                                    <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13"
+                                                      VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" Classes="muted"
+                                               Classes.handoffFailure="{Binding IsWarning}" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               ToolTip.Tip="{Binding Label}" AutomationProperties.LiveSetting="Polite" />
+                                    <Button Grid.Column="2" Classes="ghost" Padding="5,2" FontSize="11"
+                                            Content="{local:UiString '检查工作区'}" IsVisible="{Binding CanRecheck}"
+                                            IsEnabled="{Binding !$parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).IsActiveThreadRunning}"
+                                            Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).RecheckTimelineWorkspaceCommand}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
                 </Grid>
             </ScrollViewer>
         </Grid>

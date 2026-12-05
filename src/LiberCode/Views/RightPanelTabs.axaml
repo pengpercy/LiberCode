@@ -508,6 +508,8 @@
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel Grid.Row="3" Spacing="8">
+                    <Button Classes="ghost row" IsVisible="{Binding HasSideAgentParent}"
+                            Content="{local:UiString '打开父会话'}" Command="{Binding OpenSideAgentParentCommand}" />
                     <Panel IsVisible="{Binding HasSideApproval}">
                         <views:ApprovalCard DataContext="{Binding SideApproval}" />
                     </Panel>

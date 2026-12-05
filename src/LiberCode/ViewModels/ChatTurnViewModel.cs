@@ -70,6 +70,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public string Removed => $"-{Item.RemovedLines ?? 0}";
     public bool IsCommand => Item.Kind == ActivityKind.Command;
     public bool IsReasoning => Item.Kind == ActivityKind.Reasoning;
+    public bool IsProviderPlan => Item.Kind == ActivityKind.Plan;
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
 
@@ -132,7 +133,15 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     public ChatTurnRecord Record { get; private set; }
     private readonly string? _attachmentSnapshotRoot;
-    public IReadOnlyList<AgentRunRow> HistoricalAgents { get; init; } = [];
+    private IReadOnlyList<AgentRunRow> _historicalAgents = [];
+    public IReadOnlyList<AgentRunRow> HistoricalAgents
+    {
+        get => _historicalAgents;
+        internal set
+        {
+            if (SetProperty(ref _historicalAgents, value)) OnPropertyChanged(nameof(HasHistoricalAgents));
+        }
+    }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
     public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
     public bool HasTimelineNotices => Record.Notices is { Count: > 0 };
@@ -390,8 +399,23 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             for (; activityIndex < end; activityIndex++)
             {
                 var activity = VisibleActivities[activityIndex];
+                if (activity.IsProviderPlan)
+                {
+                    CommitWorkGroup();
+                    if (activity.Item.Plan is { } plan && (plan.HasSteps || plan.HasProposal))
+                    {
+                        activity.IsStandalone = true;
+                        rows.Add(activity);
+                    }
+                    continue;
+                }
                 if (!activity.IsReasoning || !string.IsNullOrWhiteSpace(activity.Item.Detail)) activities.Add(activity);
             }
+            CommitWorkGroup();
+        }
+
+        void CommitWorkGroup()
+        {
             if (activities.Count == 0) return;
             var anchor = activities[0];
             if (activities.Count == 1 && !anchor.IsReasoning && !_workGroups.ContainsKey(anchor))

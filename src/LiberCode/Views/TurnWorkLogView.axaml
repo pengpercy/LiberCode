@@ -30,6 +30,7 @@
     <UserControl.Resources>
         <DataTemplate x:Key="WorkActivityTemplate" x:DataType="vm:TurnActivityViewModel">
             <StackPanel>
+                <StackPanel IsVisible="{Binding !IsProviderPlan}">
                 <Button Classes="ghost row workRow workStep" AutomationProperties.Name="{Binding RowLabel}" Command="{Binding ToggleExpandCommand}">
                     <Grid ColumnDefinitions="16,*,Auto,Auto,Auto,Auto,10" ColumnSpacing="6">
                         <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13" />
@@ -97,6 +98,15 @@
                         </ContentControl.ContentTemplate>
                     </ContentControl>
                 </local:AnimatedDisclosure>
+
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsProviderPlan}">
+                    <views:ProviderTurnPlanView DataContext="{Binding Item.Plan}" />
+                    <Button IsVisible="{Binding Item.Plan?.HasProposal}" HorizontalAlignment="Right" Classes="soft" Margin="0,1,0,5"
+                            Content="{local:UiString '将计划加入草稿'}"
+                            Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).PrepareProviderPlanImplementationCommand}"
+                            CommandParameter="{Binding}" />
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

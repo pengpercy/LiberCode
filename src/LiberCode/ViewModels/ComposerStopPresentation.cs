@@ -53,6 +53,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ActiveComposerStopTarget));
         OnPropertyChanged(nameof(IsActiveThreadStopping));
         OnPropertyChanged(nameof(CanRequestActiveRunStop));
+        OnPropertyChanged(nameof(CanSendActiveFollowUp));
         OnPropertyChanged(nameof(ActiveTurnStopLabel));
         OnPropertyChanged(nameof(CanSteer));
     }

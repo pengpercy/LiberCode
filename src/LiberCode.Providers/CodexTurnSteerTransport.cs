@@ -61,7 +61,7 @@ public sealed partial class CodexCliDriver
                     if (_pending is { } sent && sent.ExpectedTurnId == terminal)
                         sent.Receipt.TrySetResult(new(null));
                 }
-                else if (IsApproval(method) && frame.RpcId() is { } id && body.Text("turnId") is { Length: > 0 } turn)
+                else if ((IsApproval(method) || method == UserInputRequest) && frame.RpcId() is { } id && body.Text("turnId") is { Length: > 0 } turn)
                 {
                     var active = readTurnId();
                     if (active is not null && active != turn) return;

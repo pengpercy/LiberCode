@@ -52,7 +52,8 @@ public enum ActivityKind
     Reasoning,
     FileEdit,
     Tool,
-    Search
+    Search,
+    Plan
 }
 
 public sealed record ModelDescriptor(
@@ -149,7 +150,8 @@ public sealed record TurnActivityItem(
     int? AddedLines = null,
     int? RemovedLines = null,
     string? CommandOutput = null,
-    IReadOnlyList<string>? ChangedFiles = null, TurnActivityLifecycle Lifecycle = TurnActivityLifecycle.Unknown);
+    IReadOnlyList<string>? ChangedFiles = null, TurnActivityLifecycle Lifecycle = TurnActivityLifecycle.Unknown,
+    ProviderTurnPlan? Plan = null);
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {
@@ -162,7 +164,7 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false,
     DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null,
     string? ContinuationScope = null, bool ContextTransferAttached = false, bool SharedContinuation = false,
-    IReadOnlyList<string>? NativeFollowUps = null);
+    IReadOnlyList<string>? NativeFollowUps = null, string? ApplicationRunId = null);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

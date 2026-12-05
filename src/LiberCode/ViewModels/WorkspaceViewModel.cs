@@ -963,6 +963,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLanguage()
     {
+        RefreshTimelineWorkspaceForThread();
         UpdateThreadRows();
         RefreshPicker();
         RefreshSidebarSearch(reset: true);
