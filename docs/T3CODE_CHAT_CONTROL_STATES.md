@@ -69,3 +69,17 @@ bash build/scripts/test-chat-controls.sh --only find
 Mac 实机、触控硬件与系统剪贴板仍单列。
 
 本组结果：五条线均完成云端验证，其中第 1 线为确认与加固既有行为，不新增流式复制。深浅主题真实控件无头通过（含合成触摸输入、附件图像解码、精确引用跳转和实时组展开）；Release 零警告，55 项专项、1,669 项云端回归通过，5 项跳过，另 1 项命名管道用例因沙箱隔离未纳入。
+
+## 剩余差异执行：第二组（计划与提供方边界）
+
+| 线 | 本轮范围与验收 |
+| --- | --- |
+| 1. 洞察块内嵌套引用 | 对照 [T3 的流式边界修复](https://github.com/pingdotgg/t3code/commit/9177d94cc5d05da262e815034ba86e82462e4040)。只在已识别的独立洞察块内渲染至三层显式引用。渲染、增量收束与 Find 共用解析，引用里的代码围栏不会吞掉外层内容；不支持惰性续行，不激活内嵌 HTML 或链接，也不把引用里的洞察标记当外层新块。 |
+| 2. 实施计划复制和另存 | 收起也能复制完整原文，保留换行和空格。Markdown 另存由用户选择本机目标并确认覆盖，保留点击时的原文，取消不写文件，不推断工作区路径或执行计划。这是原生操作；对照 [T3 计划动作菜单](https://github.com/pingdotgg/t3code/blob/7183ecbaaae1597f3f8d9cdc2b16e586864224d2/apps/web/src/components/chat/ProposedPlanCard.tsx#L197-L222)，不复刻网页下载或隐式指定工作区。 |
+| 3. 多选问题 | 仅源码和现有协议回归。T3 [问题面板](https://github.com/pingdotgg/t3code/blob/7183ecbaaae1597f3f8d9cdc2b16e586864224d2/apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx) 遇到提供方明确声明 `multiSelect` 才显示多选。LiberCode 当前的本地 Codex 问答每题序列化一个答案，可有多题但不等于一题多选；其他接入尚无已验证的多选问答路由。本轮不展示假复选框或拼接答案。 |
+| 4. 收起和恢复原问题 | 对照 T3 问题面板的本地折叠与协议 dismiss 的区别。LiberCode 仅可收起和重新展开同一仍在等待的请求，保留已有选项和自定义答案；不答复、不取消、不重置超时。收起时隐藏快捷键不执行，普通发送仍不会覆盖问题；已过期和替换请求不能恢复旧状态。 |
+| 5. 提供方审批选项 | 仅源码和现有协议回归。对照 T3 [Codex 持续权限](https://github.com/pingdotgg/t3code/blob/7183ecbaaae1597f3f8d9cdc2b16e586864224d2/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L6640-L6714) 与 Claude、ACP 的提供方特定能力。保留本项目已验证的一次性批准、拒绝及取消映射，不把拒绝与批准混用，不新增会话级或永久权限。 |
+
+单独复测用 `--only nested-insight`、`--only plan-export`、`--only question-collapse`。Mac 原生文件选择器和已登录提供方会话仍需单独验收。
+
+本组结果：三项实现的深浅主题控件无头回归均通过，包括看不见的旧请求不能再次启用、计划文件写入必须先确认。两条协议线仅核对能力边界，未新增功能。Release 零警告、50 项专项通过；1,681 项云端回归通过、5 项跳过，另 1 项命名管道用例因沙箱隔离未纳入。

@@ -253,17 +253,34 @@ public sealed class MarkdownBody : ContentControl
         return body;
     }
 
-    private Control BuildInsight(string insight)
+    private Control BuildInsight(IReadOnlyList<InsightParagraph> insight)
     {
-        var text = new FindTextBlock
+        var paragraphs = new StackPanel { Spacing = 3 };
+        foreach (var paragraph in insight)
         {
-            SelectionOwner = this, FindQuery = FindQuery, Text = insight, TextWrapping = TextWrapping.Wrap
-        };
-        _findBlocks.Add(text);
+            var text = new FindTextBlock
+            {
+                SelectionOwner = this, FindQuery = FindQuery, Text = paragraph.Text, TextWrapping = TextWrapping.Wrap
+            };
+            if (paragraphs.Children.Count > 0) text.SelectionSeparator = "\n";
+            _findBlocks.Add(text);
+            Control node = text;
+            for (var level = 0; level < paragraph.QuoteDepth; level++)
+            {
+                var quote = new Border
+                {
+                    Padding = new Thickness(9, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0),
+                    Child = node, Classes = { "transcriptInsightQuote" }
+                };
+                quote[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
+                node = quote;
+            }
+            paragraphs.Children.Add(node);
+        }
         var card = new Border
         {
             Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(2, 0, 0, 0), Child = text, Classes = { "transcriptInsight" }
+            BorderThickness = new Thickness(2, 0, 0, 0), Child = paragraphs, Classes = { "transcriptInsight" }
         };
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
         card[!Border.BorderBrushProperty] = new DynamicResourceExtension("AccentBrush");

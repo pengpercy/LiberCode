@@ -16,7 +16,7 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation"))
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -35,4 +35,7 @@ if (only is null or "plan-find")
     ChatControlChecks.PlanFind();
 }
 if (only is null or "markdown") ChatControlChecks.StreamedInsights();
+if (only is null or "nested-insight") ChatControlChecks.NestedInsights();
+if (only is null or "plan-export") await ChatControlChecks.PlanExport();
+if (only is null or "question-collapse") ChatControlChecks.QuestionCollapse();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");

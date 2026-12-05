@@ -19,36 +19,77 @@ public static partial class TranscriptMarkdown
         return indentation <= 3 && IsInsightRule(trimmed, opening: true);
     }
 
+    public readonly record struct InsightParagraph(int QuoteDepth, string Text);
+
     /// <summary>Reads a conservative, inert native insight block, shared by render and find.</summary>
-    public static string? ReadInsight(string[] lines, ref int index, CancellationToken cancellation = default)
+    public static IReadOnlyList<InsightParagraph>? ReadInsight(string[] lines, ref int index, CancellationToken cancellation = default)
     {
         if (!TryInsightStart(lines, index, out var indentation)) return null;
+        var paragraphs = new List<InsightParagraph>();
         var text = new StringBuilder(InsightTitle);
-        CodeFence? insideFence = null;
+        var paragraphDepth = 0;
+        (int Depth, CodeFence Fence)? insideFence = null;
         while (++index < lines.Length)
         {
             cancellation.ThrowIfCancellationRequested();
-            var line = lines[index];
-            if (index == lines.Length - 1 && line.Length == 0) break; // trailing newline delimiter
-            if (insideFence is { } fence)
+            var raw = lines[index].AsSpan();
+            if (index == lines.Length - 1 && raw.IsEmpty) break; // trailing newline delimiter
+            if (insideFence is { } fenced)
             {
-                if (IsFenceClosing(line, fence)) insideFence = null;
-            }
-            else if (ReadFence(line) is { } opener)
-                insideFence = opener;
-            else
-            {
-                var trimmed = line.AsSpan().TrimStart(' ');
-                if (line.Length - trimmed.Length == indentation && IsInsightRule(trimmed, opening: false))
+                var fenceLine = raw;
+                // Only peel the fence's own quote prefix. Literal additional
+                // > characters belong to the fenced content, not nested rails.
+                if (fenced.Depth == 0 || ReadQuotePrefixes(ref fenceLine, fenced.Depth) == fenced.Depth)
                 {
-                    index++;
-                    break;
+                    if (IsFenceClosing(fenceLine, fenced.Fence)) insideFence = null;
+                    Append(fenced.Depth, fenceLine);
+                    continue;
                 }
+                // Explicit quote ended, so its fence cannot consume the outer rule.
+                insideFence = null;
             }
-            // Do not interpret Markdown, links or raw HTML inside this native callout.
-            text.Append('\n').Append(line);
+
+            var trimmed = raw.TrimStart(' ');
+            if (raw.Length - trimmed.Length == indentation && IsInsightRule(trimmed, opening: false))
+            {
+                index++;
+                break;
+            }
+            var content = raw;
+            var depth = ReadQuotePrefixes(ref content, maximumDepth: 3);
+            if (ReadFence(content) is { } opener) insideFence = (depth, opener);
+            Append(depth, content);
         }
-        return text.ToString();
+        paragraphs.Add(new(paragraphDepth, text.ToString()));
+        return paragraphs;
+
+        void Append(int depth, ReadOnlySpan<char> line)
+        {
+            if (paragraphDepth != depth)
+            {
+                paragraphs.Add(new(paragraphDepth, text.ToString()));
+                paragraphDepth = depth;
+                text.Clear();
+            }
+            else text.Append('\n');
+
+            // Do not interpret other Markdown, links or raw HTML inside this native callout.
+            text.Append(line);
+        }
+    }
+
+    private static int ReadQuotePrefixes(ref ReadOnlySpan<char> line, int maximumDepth)
+    {
+        var depth = 0;
+        while (depth < maximumDepth)
+        {
+            var trimmed = line.TrimStart(' ');
+            if (line.Length - trimmed.Length > 3 || trimmed.IsEmpty || trimmed[0] != '>') break;
+            line = trimmed[1..];
+            if (!line.IsEmpty && line[0] is ' ' or '\t') line = line[1..];
+            depth++;
+        }
+        return depth;
     }
 
     private static bool IsInsightRule(ReadOnlySpan<char> line, bool opening)

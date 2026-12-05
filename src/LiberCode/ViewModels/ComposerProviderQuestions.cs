@@ -25,6 +25,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private IReadOnlyList<ProviderQuestionChoice> _choices;
     private bool _changing;
     private bool _submitted;
+    private bool _isCollapsed;
 
     internal ComposerProviderQuestion(ProviderUserQuestion request, Func<bool> ownsActiveRequest)
     {
@@ -45,18 +46,42 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && _answers.ContainsKey(Current.Id);
     public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && _answers.Count == Request.Questions.Count;
     public bool ShowSubmit => _index + 1 == Request.Questions.Count;
-    public bool IsEditable => !_submitted && Request.IsPending && _ownsActiveRequest();
+    public bool IsCollapsed => _isCollapsed;
+    public string DisclosureLabel => UiText.T(IsCollapsed ? "展开问题" : "收起问题");
+    public bool CanToggleQuestion => !_submitted && Request.IsPending && _ownsActiveRequest();
+    public bool IsEditable => !IsCollapsed && CanToggleQuestion;
 
-    [ObservableProperty]
     private string _customAnswer = "";
+    public string CustomAnswer
+    {
+        get => _customAnswer;
+        set
+        {
+            // Rendering a hidden/recycled input must not replace the visible
+            // response or desynchronise it from the in-memory answer map.
+            if (!_changing && (!IsEditable || !AllowsOther)) return;
+            if (SetProperty(ref _customAnswer, value) && !_changing) UpdateCustomResponse(value);
+        }
+    }
     [ObservableProperty]
     private string _selection = "";
     [ObservableProperty]
     private string _feedback = "";
 
-    partial void OnCustomAnswerChanged(string value)
+    [RelayCommand(CanExecute = nameof(CanToggleQuestion))]
+    private void ToggleQuestion()
     {
-        if (_changing || !IsEditable || !AllowsOther) return;
+        if (!CanToggleQuestion) return;
+        // Disclosure belongs to this exact pending card. It never answers,
+        // dismisses, or changes the provider request's existing timeout.
+        _isCollapsed = !_isCollapsed;
+        OnPropertyChanged(nameof(IsCollapsed));
+        OnPropertyChanged(nameof(DisclosureLabel));
+        Changed();
+    }
+
+    private void UpdateCustomResponse(string value)
+    {
         if (string.IsNullOrWhiteSpace(value))
         {
             if (_answers.GetValueOrDefault(Current.Id)?.Custom == true) _answers.Remove(Current.Id);
@@ -145,11 +170,12 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         foreach (var choice in Choices)
             choice.IsSelected = Selection.Length > 0 && choice.Label == Selection;
 
+        ToggleQuestionCommand.NotifyCanExecuteChanged();
         ChooseCommand.NotifyCanExecuteChanged();
         PreviousCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
         SubmitCommand.NotifyCanExecuteChanged();
-        foreach (var name in new[] { nameof(CanGoBack), nameof(CanGoNext), nameof(CanSubmit), nameof(IsEditable) })
+        foreach (var name in new[] { nameof(CanGoBack), nameof(CanGoNext), nameof(CanSubmit), nameof(IsEditable), nameof(CanToggleQuestion) })
             OnPropertyChanged(name);
     }
 }

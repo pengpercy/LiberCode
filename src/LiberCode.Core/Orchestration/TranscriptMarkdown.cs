@@ -10,7 +10,7 @@ public static partial class TranscriptMarkdown
 
     public readonly record struct CodeFence(char Marker, int Count, int Indent, string Language);
 
-    public static CodeFence? ReadFence(string line)
+    public static CodeFence? ReadFence(ReadOnlySpan<char> line)
     {
         var indent = 0;
         while (indent < line.Length && line[indent] == ' ') indent++;
@@ -19,7 +19,7 @@ public static partial class TranscriptMarkdown
         var marker = line[indent];
         var end = indent;
         while (end < line.Length && line[end] == marker) end++;
-        var info = line.AsSpan(end).Trim();
+        var info = line[end..].Trim();
         if (end - indent < 3 || marker == '`' && info.Contains('`')) return null;
 
         var languageLength = 0;
@@ -51,9 +51,9 @@ public static partial class TranscriptMarkdown
         return text.ToString();
     }
 
-    private static bool IsFenceClosing(string line, CodeFence fence)
+    private static bool IsFenceClosing(ReadOnlySpan<char> line, CodeFence fence)
     {
-        var candidate = line.AsSpan().TrimStart(' ');
+        var candidate = line.TrimStart(' ');
         if (line.Length - candidate.Length > 3 || candidate.Length < fence.Count || candidate[0] != fence.Marker)
             return false;
         var end = 0;

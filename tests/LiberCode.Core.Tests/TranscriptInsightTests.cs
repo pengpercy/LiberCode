@@ -40,4 +40,30 @@ public sealed class TranscriptInsightTests
         var row = 0;
         Assert.Throws<OperationCanceledException>(() => TranscriptMarkdown.ReadInsight(lines, ref row, cancelled.Token));
     }
+
+    [Fact]
+    public void ExplicitInnerQuotesStayWithTheirCalloutAndFindOnlyTheirVisiblePayload()
+    {
+        const string source = "★ Insight ───\nIntro\n> first\n>> [x](https://example.invalid/)\n> last\nDone\n───\nOutside";
+        Assert.Equal(["Insight\nIntro", "first", "[x](https://example.invalid/)", "last", "Done", "Outside"],
+            ThreadFind.VisibleMarkdownBlocks(source).ToArray());
+        var index = 0;
+        Assert.Equal([0, 1, 2, 1, 0],
+            TranscriptMarkdown.ReadInsight(TranscriptMarkdown.SplitLines(source), ref index)!.Select(part => part.QuoteDepth));
+    }
+
+    [Fact]
+    public void AQuotedFenceDoesNotTurnMoreQuoteCharactersOrTheOuterRuleIntoContent()
+    {
+        const string source = "★ Insight ───\n> ````txt\n> > this stays code\n> ───\n> ```\n───\nAfter";
+        Assert.Equal(["Insight", "````txt\n> this stays code\n───\n```", "After"],
+            ThreadFind.VisibleMarkdownBlocks(source).ToArray());
+    }
+
+    [Fact]
+    public void AQuotedInsightLikeMarkerOutsideAnInsightIsOrdinaryText()
+    {
+        const string source = "> ★ Insight ───\n> Body\n> ───\n\nAfter";
+        Assert.Equal(["> ★ Insight ───\n> Body\n> ───", "After"], ThreadFind.VisibleMarkdownBlocks(source).ToArray());
+    }
 }

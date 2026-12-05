@@ -12,7 +12,7 @@ public partial class ComposerProviderQuestionPanel : UserControl
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || e.KeyModifiers != KeyModifiers.None || DataContext is not ComposerProviderQuestion question ||
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None || DataContext is not ComposerProviderQuestion { IsEditable: true } question ||
             e.Source is not Control source || (!ReferenceEquals(source, this) && !this.IsVisualAncestorOf(source)) ||
             source is TextBox || source.FindAncestorOfType<TextBox>() is not null)
             return;

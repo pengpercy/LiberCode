@@ -29,7 +29,8 @@ internal static partial class ChatControlChecks
             }
             Pump(80);
             var card = streamed.GetVisualDescendants().OfType<Border>().Single(x => x.Classes.Contains("transcriptInsight"));
-            Require(!card.GetVisualDescendants().OfType<Button>().Any() && card.Child is FindTextBlock { Text: { } text } textBlock &&
+            var textBlock = card.GetVisualDescendants().OfType<FindTextBlock>().Single();
+            Require(!card.GetVisualDescendants().OfType<Button>().Any() && textBlock.Text is { } text &&
                 (textBlock.Inlines?.Count ?? 0) == 0 && text.Contains("[link](https://example.invalid/)", StringComparison.Ordinal) &&
                 text.Contains("<script>untouched</script>", StringComparison.Ordinal) &&
                 !text.Contains("After", StringComparison.Ordinal), "callout body is text-only and closes before following prose");
@@ -41,6 +42,48 @@ internal static partial class ChatControlChecks
     private static IEnumerable<string> CalloutText(MarkdownBody control) =>
         control.Content is StackPanel panel
             ? panel.Children.OfType<Border>().Where(border => border.Classes.Contains("transcriptInsight"))
-                .Select(border => ((FindTextBlock)border.Child!).Text!)
+                .SelectMany(border => InsightTextBlocks(border).Select(text => text.Text!))
             : [];
+
+    internal static void NestedInsights()
+    {
+        const string source = "> quote and lazy opener\n★ Insight ───\n\n  ★ Insight ───\nIntro\n" +
+            "> quoted link [x](https://example.invalid/)\n>> nested <script>literal</script>\n" +
+            "> ````txt\n> > not a deeper quote\n>   ───\n> ````\n> still in quote\n" +
+            "Unquoted\n  ───\n\nAfter";
+        var streamed = new MarkdownBody();
+        var cold = new MarkdownBody();
+        var window = new Window { Width = 740, Height = 530, Content = streamed };
+        window.Show();
+        try
+        {
+            for (var end = 0; end <= source.Length; end++)
+            {
+                streamed.SourceText = cold.SourceText = source[..end];
+                Require(CalloutText(streamed).SequenceEqual(CalloutText(cold)), $"nested quote prefix {end} matches cold rendering");
+            }
+            Pump(90);
+            var card = streamed.GetVisualDescendants().OfType<Border>().Single(x => x.Classes.Contains("transcriptInsight"));
+            var blocks = InsightTextBlocks(card).ToArray();
+            Require(blocks.Select(block => block.Text).SequenceEqual(
+                ThreadFind.VisibleMarkdownBlocks(source).Skip(1).SkipLast(1)), "nested native selectable rows match find projection");
+            Require(blocks.Length == 5 && card.GetVisualDescendants().OfType<Border>()
+                .Count(x => x.Classes.Contains("transcriptInsightQuote")) == 4,
+                "explicit conversation quote depths render as native nested rails, including a quoted fenced block");
+            Require(blocks[1].Text!.Contains("[x](https://example.invalid/)", StringComparison.Ordinal) &&
+                blocks[2].Text!.Contains("<script>literal</script>", StringComparison.Ordinal) &&
+                blocks[3].Text!.Contains("> not a deeper quote", StringComparison.Ordinal) &&
+                !card.GetVisualDescendants().OfType<Button>().Any(), "nested Markdown links/HTML/fence content stay inert");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("Nested insight: explicit quote rail depths, fence boundaries, inert link/HTML and prefix parity.");
+    }
+
+    private static IEnumerable<FindTextBlock> InsightTextBlocks(Control? node) => node switch
+    {
+        FindTextBlock text => [text],
+        Border border => InsightTextBlocks(border.Child),
+        StackPanel panel => panel.Children.SelectMany(InsightTextBlocks),
+        _ => []
+    };
 }

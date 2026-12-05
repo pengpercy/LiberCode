@@ -118,7 +118,8 @@ public static class ThreadFind
             }
             else if (ReadInsight(lines, ref row, cancellation) is { } insight)
             {
-                yield return insight;
+                foreach (var paragraph in insight)
+                    yield return paragraph.Text;
             }
             else if (IsTableStart(lines, row))
             {
