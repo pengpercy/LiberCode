@@ -71,6 +71,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool IsCommand => Item.Kind == ActivityKind.Command;
     public bool IsReasoning => Item.Kind == ActivityKind.Reasoning;
     public bool IsProviderPlan => Item.Kind == ActivityKind.Plan;
+    public bool CanDraftPlan => Item.Plan?.HasProposal == true;
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
 
@@ -120,6 +121,7 @@ public sealed record TimelineNotice(TurnNotice Notice)
 public sealed partial class ChatTurnViewModel : ViewModelBase
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUserMessageDisclosureOpen))]
     private bool _isUserMessageExpanded;
 
     [ObservableProperty]
@@ -200,7 +202,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         RefreshUserDelivery();
     }
 
-    public bool CanRefillPrompt => !IsLive && ComposerPromptHistory.CanRecall(Record);
+    public bool IsReadOnlyConversation { get; init; }
+    public bool CanRefillPrompt => !IsReadOnlyConversation && !IsLive && ComposerPromptHistory.CanRecall(Record);
     public string UserMessage => UiText.T(Record.UserMessage);
     public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
     public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
@@ -230,7 +233,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
     public bool HasFinalReply => !IsLive && !string.IsNullOrWhiteSpace(AssistantMessage);
-    public bool CanForkResponse => HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
+    public bool CanForkResponse => !IsReadOnlyConversation && HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
     public string AssistantTimestamp => TimelineWorkText.Timestamp(AssistantTimestampSource);
     public string AssistantTimestampTooltip => TimelineWorkText.TimestampTooltip(AssistantTimestampSource);
@@ -251,7 +254,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
     public bool ShowWorkHeader => HasWorkRows && !IsLive &&
         Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed);
-    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkExpanded);
+    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
@@ -274,7 +277,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(PresentedWorkRows))]
     private bool _isWorkExpanded;
 
-    partial void OnIsWorkExpandedChanged(bool value) => _hasPresentedWork |= value;
+    partial void OnIsWorkExpandedChanged(bool value)
+    {
+        _hasPresentedWork |= value;
+        OnPropertyChanged(nameof(IsWorkDisclosureOpen));
+    }
     partial void OnIsLiveChanged(bool value)
     {
         _hasPresentedWork |= value;
@@ -557,7 +564,15 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ToggleWork() => IsWorkExpanded = !IsWorkExpanded;
+    private void ToggleWork()
+    {
+        if (_findWorkRevealed)
+        {
+            SetFindWorkRevealed(false);
+            IsWorkExpanded = false;
+        }
+        else IsWorkExpanded = !IsWorkExpanded;
+    }
 
     [RelayCommand]
     private void ApprovePlan() => PlanStatus = "计划已接受";

@@ -8,7 +8,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void PrepareProviderPlanImplementation(TurnActivityViewModel? source)
     {
-        if (source?.Item.Plan is not { HasProposal: true } plan || ActiveThread is not { } owner)
+        if (!CanWriteMainConversation || source?.Item.Plan is not { HasProposal: true } plan || ActiveThread is not { } owner)
             return;
         if (IsActiveThreadRunning || HasProviderQuestion || HasPendingPreviewAction ||
             !string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null)

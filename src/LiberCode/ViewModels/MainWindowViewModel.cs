@@ -213,10 +213,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ResetAgentPages();
             RefreshAgentRuns();
         }
+        if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && newValue is not null)
+            RefreshTimelineHistoryAfterRevision(newValue);
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
             QueueThreadFind(preserveSelection: true);
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
+        RefreshSideConversationPresentation();
         NotifyFreshComposerContext();
         RefreshQueuedPromptEditor();
         NotifyComposerStopPresentation();
@@ -237,17 +240,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RestoreComposerDraftFields(next);
     }
 
-    private void AddTurnModel(ChatTurnRecord record) => ActiveTurns.Add(GetTurnModel(record));
+    private void AddTurnModel(ChatTurnRecord record) => AppendActiveTimelineModel(GetTurnModel(record));
 
     private ChatTurnViewModel GetTurnModel(ChatTurnRecord record)
     {
-        if (!_turnModels.TryGetValue(record.TurnId, out var model) || !model.IsLive && model.Record != record)
-            _turnModels[record.TurnId] = model = new ChatTurnViewModel(record, IsImportedPreview
+        if (_turnModels.TryGetValue(record.TurnId, out var model))
+        {
+            if (!model.IsLive && model.Record != record)
+            {
+                model.Complete(record);
+                model.HistoricalAgents = ActiveThread is { } current ? HistoricalTurnAgents(current.ThreadId, record) : [];
+            }
+            return model;
+        }
+
+        _turnModels[record.TurnId] = model = new ChatTurnViewModel(record, IsImportedPreview
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments")
                 : ComposerAttachmentRoot)
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
                 ConversationProviders = Providers,
+                IsReadOnlyConversation = !CanWriteMainConversation,
                 HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []
             };
         return model;

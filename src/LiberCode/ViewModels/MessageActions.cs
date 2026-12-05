@@ -31,7 +31,7 @@ public sealed partial class MainWindowViewModel
 
     internal bool BeginReply(ChatTurnViewModel turn)
     {
-        if (ActiveThread is not { } thread || IsImportedPreview || PendingAction?.IsQuestion == true ||
+        if (ActiveThread is not { } thread || !CanWriteMainConversation || HasProviderQuestion || PendingAction?.IsQuestion == true ||
             !ActiveTurns.Contains(turn) || CreateComposerReplyReference(thread.ThreadId, turn) is not { } reply) return false;
 
         ReplyDraft = reply;
@@ -40,7 +40,7 @@ public sealed partial class MainWindowViewModel
 
     internal bool BeginEditingPastPrompt(ChatTurnViewModel turn)
     {
-        if (ActiveThread is not { } thread || IsImportedPreview || IsOverlayOpen || IsModelPickerOpen ||
+        if (ActiveThread is not { } thread || !CanWriteMainConversation || HasProviderQuestion || IsOverlayOpen || IsModelPickerOpen ||
             HasPendingPreviewAction || _composerImports > 0 || _creatingThread || _savingComposerQueue ||
             turn.IsLive || !ActiveTurns.Contains(turn) || !ComposerPromptHistory.CanRecall(turn.Record))
             return false;
@@ -75,7 +75,7 @@ public sealed partial class MainWindowViewModel
     }
 
     internal bool CanForkForPromptEdit(ChatTurnViewModel turn) =>
-        PersistentEngine is not null && ActiveThread is not null && !IsImportedPreview && !IsOverlayOpen &&
+        PersistentEngine is not null && ActiveThread is not null && CanWriteMainConversation && !HasProviderQuestion && !IsOverlayOpen &&
         !IsModelPickerOpen && !HasPendingPreviewAction && !_creatingThread && !_savingComposerQueue &&
         !turn.IsLive && ActiveTurns.Contains(turn) && ComposerPromptHistory.CanRecall(turn.Record);
 
@@ -160,7 +160,7 @@ public sealed partial class MainWindowViewModel
 
     internal void ForkFromResponse(ChatTurnViewModel turn)
     {
-        if (ActiveThread is not { } source || !ActiveTurns.Contains(turn) || !turn.CanForkResponse) return;
+        if (!CanWriteMainConversation || HasProviderQuestion || ActiveThread is not { } source || !ActiveTurns.Contains(turn) || !turn.CanForkResponse) return;
 
         try
         {

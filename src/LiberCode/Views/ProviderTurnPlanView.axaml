@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:contracts="using:LiberCode.Contracts" xmlns:local="using:LiberCode.Controls"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.ProviderTurnPlanView" x:DataType="contracts:ProviderTurnPlan">
     <Border Margin="18,2,0,4" Padding="8,6" CornerRadius="6" BorderThickness="1"
             BorderBrush="{DynamicResource BorderHairlineBrush}">
@@ -30,7 +31,8 @@
                 <TextBlock Classes="section" Text="{local:UiString '实施计划'}"/>
                 <!-- Keep provider-authored text selectable and inert. This card does not render links
                      or submit the proposal as instructions. -->
-                <SelectableTextBlock Text="{Binding ProposedMarkdown}" FontSize="12" TextWrapping="Wrap"/>
+                <local:FindTextBlock x:Name="SearchPlanProposal" Text="{Binding ProposedMarkdown}" FontSize="12" TextWrapping="Wrap"
+                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"/>
             </StackPanel>
         </StackPanel>
     </Border>

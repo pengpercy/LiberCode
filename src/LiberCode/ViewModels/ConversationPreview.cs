@@ -118,7 +118,7 @@ public sealed partial class MainWindowViewModel
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot) { IsLive = true };
         _turnModels[turn.TurnId] = model;
         if (ActiveThread?.ThreadId == thread.ThreadId)
-            ActiveTurns.Add(model);
+            AppendActiveTimelineModel(model);
         model.ShowLiveStage(1);
         var wasStopped = false;
         try
@@ -279,9 +279,10 @@ public sealed partial class MainWindowViewModel
             ? "Claude Code" : selection.Driver.ToString()));
         _turnModels[turn.TurnId] = model;
         if (ActiveThread?.ThreadId == id)
-            ActiveTurns.Add(model);
+            AppendActiveTimelineModel(model);
         if (Threads.FirstOrDefault(item => item.ThreadId == id) is { } current)
             ReplaceSidebarThread(current with { Status = ThreadStatus.Running, Turns = [.. current.Turns, turn] });
+        RefreshSideConversationPresentation(id);
 
         var status = ThreadStatus.Completed;
         var activities = new List<TurnActivityItem>();
@@ -543,7 +544,7 @@ public sealed partial class MainWindowViewModel
                         CaptureActivity(evt);
                         break;
                 }
-                if (SideThread?.ThreadId == id) OnPropertyChanged(nameof(SideThreadPreview));
+                RefreshSideConversationPresentation(id);
             }
             if (!providerClock.ProviderCompleted) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
         }
@@ -657,6 +658,7 @@ public sealed partial class MainWindowViewModel
                 LastActivityAt = completedAt,
                 Turns = latest.Turns.Select(item => item.TurnId == turn.TurnId ? finished : item).ToArray()
             });
+        RefreshSideConversationPresentation(id);
         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, status);
         return status;
 

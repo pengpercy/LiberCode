@@ -1328,3 +1328,4 @@ ACP v2 预览	ACP v2 Preview
 会话工作树不在磁盘上，下次发送前会尝试恢复。	The conversation worktree is missing. The next send will try to restore it.
 无法准备当前会话的工作区。	Couldn't prepare this conversation's workspace.
 检查工作区	Check workspace
+此会话不可发送消息。	This conversation cannot send messages.

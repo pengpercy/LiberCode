@@ -909,7 +909,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task SendPrompt()
     {
-        if (ShouldSuppressComposerSendAfterStop || IsActiveThreadStopping || _creatingThread ||
+        if (!CanWriteMainConversation || ShouldSuppressComposerSendAfterStop || IsActiveThreadStopping || _creatingThread ||
             _savingComposerQueue || ComposerImportInProgress()) return;
         if (HasProviderQuestion)
         {

@@ -21,13 +21,13 @@ public sealed partial class MainWindowViewModel
     ];
 
     private readonly List<string> _panelOrder = [];
-    private readonly Dictionary<string, List<string>> _sideRepliesByThread = [];
     public ObservableCollection<InspectorTab> InspectorTabs { get; } = [];
     public ObservableCollection<InlineFileReference> OpenFiles { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta),
-        nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent))]
+        nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent),
+        nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable))]
     private ThreadRecord? _sideThread;
 
     [ObservableProperty]
@@ -128,19 +128,17 @@ public sealed partial class MainWindowViewModel
 
     public IReadOnlyList<ChatTurnRecord> PreviewSideTurns => IsImportedPreview ? SideThread?.Turns ?? [] : [];
 
-    public string SideThreadTitle => UiText.T(SideThread?.Title ?? "侧聊");
+    public string SideThreadTitle => UiText.T(CurrentSideThread?.Title ?? "侧聊");
     public string SideThreadPreview
     {
         get
         {
-            var turn = SideThread?.Turns.LastOrDefault();
-            if (turn is not null && _turnModels.TryGetValue(turn.TurnId, out var model) && model.IsLive)
-                return model.StreamingText.Length > 0 ? model.StreamingText : UiText.T("等待回复…");
-            return turn is null ? "" : UiText.T(turn.AssistantMarkdown);
+            if (SideLiveTurn is { } live) return live.StreamingText;
+            return CurrentSideThread?.Turns.LastOrDefault()?.AssistantMarkdown ?? "";
         }
     }
-    public ProviderDriverKind? SideThreadProvider => SideThread?.Selection.Driver;
-    public string SideThreadMeta => SideThread is { } thread ? $"{thread.ProjectName} · {thread.Selection.ModelId}" : "";
+    public ProviderDriverKind? SideThreadProvider => CurrentSideThread?.Selection.Driver;
+    public string SideThreadMeta => CurrentSideThread is { } thread ? $"{thread.ProjectName} · {thread.Selection.ModelId}" : "";
 
     public IReadOnlyList<InspectorFileLine> InspectorFileLines
     {
@@ -227,9 +225,6 @@ public sealed partial class MainWindowViewModel
         SideThread = thread;
         SideReply = "";
         SideMessageFeedback = "";
-        SideReplies.Clear();
-        foreach (var message in _sideRepliesByThread.GetValueOrDefault(thread.ThreadId) ?? [])
-            SideReplies.Add(message);
     }
 
     public void ShowInspectorFeedback(string message) => PreviewFeedback = UiText.T(message);

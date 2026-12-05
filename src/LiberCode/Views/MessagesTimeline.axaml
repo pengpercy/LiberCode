@@ -194,7 +194,7 @@
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                             <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding !!UserMessage}"
-                                                                   IsExpanded="{Binding IsUserMessageExpanded}">
+                                                                   IsExpanded="{Binding IsUserMessageDisclosureOpen}">
                                                 <local:FindTextBlock Text="{Binding UserMessage}"
                                                                      CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
                                                                      FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
@@ -202,10 +202,10 @@
                                             </local:UserMessageFold>
                                             <ToggleButton Classes="ghost quietToggle" Padding="6,2" HorizontalAlignment="Right"
                                                           IsVisible="{Binding #UserMessageFold.CanCollapse}"
-                                                          IsChecked="{Binding IsUserMessageExpanded, Mode=TwoWay}">
+                                                          IsChecked="{Binding IsUserMessageDisclosureOpen, Mode=TwoWay}">
                                                 <Panel>
-                                                    <TextBlock Text="{local:UiString '显示完整消息'}" IsVisible="{Binding !IsUserMessageExpanded}" FontSize="11" />
-                                                    <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageExpanded}" FontSize="11" />
+                                                    <TextBlock Text="{local:UiString '显示完整消息'}" IsVisible="{Binding !IsUserMessageDisclosureOpen}" FontSize="11" />
+                                                    <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageDisclosureOpen}" FontSize="11" />
                                                 </Panel>
                                             </ToggleButton>
                                             <TextBlock x:Name="UserDeliveryStatus" Text="{Binding UserDeliveryStatus}"
@@ -255,7 +255,8 @@
                                                 <Border Classes="card" HorizontalAlignment="Right" MaxWidth="486" Padding="8,4" Margin="0,0,0,3">
                                                     <StackPanel Spacing="2">
                                                         <TextBlock Text="{local:UiString '已引导当前回复。'}" Classes="muted" FontSize="10"/>
-                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12"/>
+                                                        <local:FindTextBlock x:Name="SearchNativeSteer" Text="{Binding}" TextWrapping="Wrap" FontSize="12"
+                                                             FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"/>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -282,7 +283,7 @@
                                                         ToolTip.Tip="{local:UiString '从这条消息分叉'}" AutomationProperties.Name="{local:UiString '从这条消息分叉'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ForkMessageIcon" Width="14" Height="14" />
                                                 </Button>
-                                                <Button Classes="ghost tool metaAction" Click="ReplyToResponse" ToolTip.Tip="{local:UiString '回复这条消息'}"
+                                                <Button Classes="ghost tool metaAction" Click="ReplyToResponse" IsVisible="{Binding !IsReadOnlyConversation}" ToolTip.Tip="{local:UiString '回复这条消息'}"
                                                         AutomationProperties.Name="{local:UiString '回复这条消息'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="14" Height="14" />
                                                 </Button>

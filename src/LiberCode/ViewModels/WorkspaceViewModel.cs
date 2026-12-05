@@ -982,7 +982,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(PickerEffortHeading));
         OnPropertyChanged(nameof(PickerEffortEmptyMessage));
         OnPropertyChanged(nameof(SideThreadTitle));
-        OnPropertyChanged(nameof(SideThreadPreview));
+        RefreshSideConversationPresentation();
         OnPropertyChanged(nameof(DetailsEditorLabel));
     }
 }

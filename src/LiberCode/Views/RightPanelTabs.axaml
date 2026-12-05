@@ -470,6 +470,11 @@
                     <Button Classes="soft" HorizontalAlignment="Left" IsVisible="{Binding CanOpenPreviewSideThread}"
                             Content="{local:UiString '在主会话区打开'}" Command="{Binding OpenPreviewSideThreadInMainCommand}" />
                     <TextBlock Text="{Binding SideThreadTitle}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !!SideConversationStatus}">
+                        <local:ProviderLogo Driver="{Binding SideConversationStatusDriver}" Width="15" Height="15"
+                                            IsVisible="{Binding !!SideConversationStatusDriver}" />
+                        <TextBlock Text="{Binding SideConversationStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
                 </StackPanel>
                 <Border Grid.Row="1" Classes="rule" Margin="0,10" />
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsImportedPreview}">
@@ -493,18 +498,14 @@
                 </ScrollViewer>
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsImportedPreview}">
                     <StackPanel Spacing="10">
-                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="9" Padding="12,9">
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="9" Padding="12,9"
+                                IsVisible="{Binding !!SideThreadPreview}">
                             <local:FindTextBlock Text="{Binding SideThreadPreview}" FontSize="12" TextWrapping="Wrap" />
                         </Border>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <local:ProviderLogo Driver="{Binding SideThreadProvider}" Width="15" Height="15" />
                             <TextBlock Text="{Binding SideThreadMeta}" Classes="muted" />
                         </StackPanel>
-                        <ItemsControl ItemsSource="{Binding SideReplies}">
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
-                                <local:FindTextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,6" />
-                            </DataTemplate></ItemsControl.ItemTemplate>
-                        </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel Grid.Row="3" Spacing="8">

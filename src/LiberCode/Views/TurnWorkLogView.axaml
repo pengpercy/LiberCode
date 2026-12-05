@@ -102,10 +102,12 @@
                 </StackPanel>
                 <StackPanel IsVisible="{Binding IsProviderPlan}">
                     <views:ProviderTurnPlanView DataContext="{Binding Item.Plan}" />
-                    <Button IsVisible="{Binding Item.Plan?.HasProposal}" HorizontalAlignment="Right" Classes="soft" Margin="0,1,0,5"
+                    <Panel IsVisible="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).CanWriteMainConversation}">
+                    <Button IsVisible="{Binding CanDraftPlan}" HorizontalAlignment="Right" Classes="soft" Margin="0,1,0,5"
                             Content="{local:UiString '将计划加入草稿'}"
                             Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).PrepareProviderPlanImplementationCommand}"
                             CommandParameter="{Binding}" />
+                    </Panel>
                 </StackPanel>
             </StackPanel>
         </DataTemplate>
@@ -117,8 +119,8 @@
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
                     <TextBlock Text="{Binding WorkedDuration}" Classes="muted" FontSize="13" />
                     <Panel Grid.Column="1" Width="12">
-                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkExpanded}" />
-                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkExpanded}" />
+                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkDisclosureOpen}" />
+                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkDisclosureOpen}" />
                     </Panel>
                     <TextBlock Grid.Column="3" Text="{Binding WorkTimestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
                 </Grid>

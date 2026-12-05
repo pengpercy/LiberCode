@@ -53,13 +53,13 @@ public sealed partial class MainWindowViewModel
     public bool HasParentAgent => ActiveThread is { } thread && _delegations.FindByChild(thread.ThreadId) is not null;
     public bool HasAgentLineage => HasPreviousAgents || HasParentAgent || ActiveAgentRuns.Count > 0;
     public bool IsViewingNativeAgent => _viewedAgentId is { } id && _delegations.GetTask(id)?.IsNative == true;
-    public bool IsSideReplyAvailable => !IsViewingNativeAgent && !IsImportedPreview;
+    public bool IsSideReplyAvailable => TryGetSideReplyScope(out _, out _);
     public bool HasSideApproval => SideApproval is not null;
     public PendingPreviewAction? SideApproval
     {
         get
         {
-            if (IsImportedPreview || IsViewingNativeAgent || SideThread is not { } thread) return null;
+            if (IsStaticPreview || IsViewingNativeAgent || CurrentSideThread is not { } thread) return null;
             var owner = ComposerStopOwner(thread.ThreadId);
             if (owner is null || owner.IsCancellationRequested ||
                 !_pendingActions.TryGetValue(thread.ThreadId, out var pending)) return null;
@@ -385,17 +385,15 @@ public sealed partial class MainWindowViewModel
         OpenRelatedThread(thread);
         _viewedAgentId = task.TaskId;
         OnPropertyChanged(nameof(IsViewingNativeAgent));
-        OnPropertyChanged(nameof(IsSideReplyAvailable));
+        RefreshSideConversationPresentation();
         OnPropertyChanged(nameof(HasSideAgentParent));
-        OnPropertyChanged(nameof(HasSideApproval));
-        OnPropertyChanged(nameof(SideApproval));
     }
 
     private void ClearViewedAgent()
     {
         _viewedAgentId = null;
         OnPropertyChanged(nameof(IsViewingNativeAgent));
-        OnPropertyChanged(nameof(IsSideReplyAvailable));
+        RefreshSideConversationPresentation();
         OnPropertyChanged(nameof(HasSideAgentParent));
     }
 

@@ -27,6 +27,7 @@ public sealed class TimelineMinimapRail : Control
     private int? _keyboardIndex;
     private ChatTurnViewModel? _previewTurn;
     private IPointer? _pressedPointer;
+    private ChatTurnViewModel? _pressedTurn;
 
     static TimelineMinimapRail() => AffectsRender<TimelineMinimapRail>(MarkBrushProperty);
 
@@ -41,13 +42,42 @@ public sealed class TimelineMinimapRail : Control
     private int? ActiveIndex => _pointerIndex ?? _keyboardIndex;
     internal event Action<int>? TurnSelected;
 
-    internal void SetTurns(IReadOnlyList<ChatTurnViewModel> turns)
+    internal void ResetInteraction()
     {
-        _turns = turns;
         _pointerIndex = null;
         _keyboardIndex = null;
+        _pressedPointer = null;
+        _pressedTurn = null;
+        ToolTip.SetIsOpen(this, false);
+        UpdatePreview();
+    }
+
+    internal void SetTurns(IReadOnlyList<ChatTurnViewModel> turns)
+    {
+        var pointer = TurnAt(_pointerIndex);
+        var focused = TurnAt(_keyboardIndex);
+        _turns = turns;
+        _pointerIndex = IndexOf(pointer);
+        _keyboardIndex = IndexOf(focused);
         SetViewport(-1, -1, -1);
         UpdatePreview();
+        InvalidateVisual();
+    }
+
+    private ChatTurnViewModel? TurnAt(int? index) =>
+        index is { } i && i >= 0 && i < _turns.Count ? _turns[i] : null;
+
+    private int? IndexOf(ChatTurnViewModel? turn)
+    {
+        if (turn is null) return null;
+        var key = turn.Record.Execution?.ApplicationRunId ?? turn.Record.TurnId;
+        for (var i = 0; i < _turns.Count; i++)
+        {
+            var item = _turns[i];
+            if (ReferenceEquals(item, turn) || string.Equals(item.Record.Execution?.ApplicationRunId ?? item.Record.TurnId,
+                    key, StringComparison.Ordinal)) return i;
+        }
+        return null;
     }
 
     internal void SetViewport(int current, int firstVisible, int lastVisible)
@@ -95,7 +125,11 @@ public sealed class TimelineMinimapRail : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) _pressedPointer = e.Pointer;
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            _pressedPointer = e.Pointer;
+            _pressedTurn = TurnAt(IndexFromPointer(e.GetPosition(this)));
+        }
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -103,15 +137,19 @@ public sealed class TimelineMinimapRail : Control
         base.OnPointerExited(e);
         _pointerIndex = null;
         _pressedPointer = null;
+        _pressedTurn = null;
         UpdatePreview();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_pressedPointer != e.Pointer || e.InitialPressMouseButton != MouseButton.Left || _turns.Count < 2) return;
+        if (_pressedPointer != e.Pointer || e.InitialPressMouseButton != MouseButton.Left) return;
+        var target = IndexOf(_pressedTurn);
         _pressedPointer = null;
-        TurnSelected?.Invoke(IndexFromPointer(e.GetPosition(this)));
+        _pressedTurn = null;
+        if (target is not { } index || _turns.Count < 2) return;
+        TurnSelected?.Invoke(index);
         e.Handled = true;
     }
 
