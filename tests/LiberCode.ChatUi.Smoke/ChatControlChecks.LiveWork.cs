@@ -1,0 +1,89 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void LiveWorkDisclosure()
+    {
+        var turn = new ChatTurnViewModel(new ChatTurnRecord("live-work-fixture", "Prompt", "", "Codex", "Offline",
+            "", Time, [], [], Execution: new(Selection, null, null))) { IsLive = true };
+        var log = new TurnWorkLogView { DataContext = turn };
+        var window = new Window { Width = 600, Height = 450, Content = new StackPanel { Children = { log } } };
+        var previous = new TurnActivityItem("previous", ActivityKind.Command, "Read fixture", "", Time,
+            Lifecycle: TurnActivityLifecycle.Completed);
+        var latest = new TurnActivityItem("latest", ActivityKind.Command, "Check fixture", "", Time,
+            Lifecycle: TurnActivityLifecycle.Running);
+        var status = log.FindControl<Grid>("LiveWorkStatusRow")!;
+        window.Show();
+        try
+        {
+            Apply("ConfigureLiveActivity", "Fixture provider", false);
+            Pump(100);
+            Require(status.IsEffectivelyVisible && HeaderOrNull() is null, "startup does not fabricate a group");
+            Apply("ApplyLiveStartupPhase", "ready");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && HeaderOrNull() is null, "ready without work is still a static status");
+            Apply("ObserveLiveProviderOutput", "正在执行工具…");
+            Apply("SetLiveActivities", (object)new[] { previous, latest });
+            Pump(80);
+
+            var header = HeaderOrNull()!;
+            var group = (TurnActivityGroupViewModel)header.DataContext!;
+            Require(!status.IsEffectivelyVisible && group.HeaderLabel == latest.Title && !group.IsExpanded,
+                "the actual active entry is the collapsed group disclosure, not a duplicate generic status");
+            var presenter = header.GetVisualDescendants().OfType<ContentPresenter>().First();
+            var point = Center(header, window);
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            Pump(60);
+            Require(header.Classes.Contains(":pressed") && Transparent(presenter.Background),
+                "pointer press does not tint the live work header");
+            window.MouseUp(point, MouseButton.Left);
+            Pump(260);
+            Require(group.IsExpanded, "clicking the active title reveals actual tool rows");
+
+            Apply("SetLiveActivities", (object)new[] { previous, latest with { Lifecycle = TurnActivityLifecycle.Failed } });
+            Pump(80);
+            Require(ReferenceEquals(HeaderOrNull()!.DataContext, group) && group.IsExpanded && group.HeaderFailed,
+                "same-id failure updates the real label without resetting the user's disclosure");
+            Apply("SetLivePauseLabel", "等待审批");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && !group.HasLiveHeader && group.IsExpanded,
+                "explicit provider pause stays visible without changing the manual group state");
+            Apply("SetLivePauseLabel", (object?)null);
+            Pump(80);
+            Require(!status.IsEffectivelyVisible && group.HasLiveHeader, "resuming reveals the current tool header again");
+
+            Require(header.Focus(NavigationMethod.Tab), "live group heading is keyboard-focusable");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(245);
+            Require(!group.IsExpanded, "Enter collapses the actual group");
+            Apply("ObserveLiveProviderOutput", "正在回复…");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && !group.HasLiveHeader && !group.IsExpanded,
+                "reply phase preserves the collapsed selection without pretending the tool is active");
+            turn.IsLive = false;
+            Pump(80);
+            Require(!group.HasLiveHeader && !group.IsLiveTail && !group.IsExpanded,
+                "settlement stops live group following and preserves manual selection");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("Live work: real phase / actual tool group / mouse+keyboard / manual fold preserved / pause and settlement");
+
+        Button? HeaderOrNull() => log.GetVisualDescendants().OfType<Button>()
+            .SingleOrDefault(button => button.Classes.Contains("workGroupHeader") && button.IsEffectivelyVisible);
+
+        void Apply(string method, params object?[] values) => typeof(ChatTurnViewModel)
+            .GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(turn, values);
+    }
+}

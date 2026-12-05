@@ -24,6 +24,23 @@ public partial class TurnWorkLogView : UserControl
         _liveElapsed.Tick += (_, _) => _turn?.NotifyLiveElapsed();
     }
 
+    private void CiteWorkActivity(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ChatTurnViewModel turn ||
+            sender is not Button { DataContext: TurnActivityViewModel activity }) return;
+        if (this.FindAncestorOfType<MessagesTimeline>()?.QuoteWorkActivity(turn, activity) == true)
+            e.Handled = true;
+    }
+
+    private void ToggleGroupDisclosure(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ChatTurnViewModel turn ||
+            sender is not Button { DataContext: TurnActivityGroupViewModel group } header ||
+            !group.ToggleCommand.CanExecute(null)) return;
+        this.FindAncestorOfType<MessagesTimeline>()?.OnUserWorkDisclosureToggle(turn, header);
+        group.ToggleCommand.Execute(null);
+    }
+
     private void ToggleWorkDisclosure(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not ChatTurnViewModel turn || !turn.ToggleWorkCommand.CanExecute(null)) return;

@@ -198,7 +198,18 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
 
     private readonly Lazy<Bitmap?> _preview = new(() => LoadPreview(attachment, snapshotRoot));
     private readonly Lazy<SentAttachmentInfo> _info = new(() => SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? ""));
-    public string Name => attachment.Name;
+    public string Name => string.IsNullOrWhiteSpace(attachment.Name) ? UiText.T("附件") : attachment.Name;
+    private SentAttachmentKind Kind => SentAttachmentPresentation.Classify(attachment.MimeType);
+    public bool IsImage => Kind == SentAttachmentKind.Image;
+    public bool IsAudio => Kind == SentAttachmentKind.Audio;
+    public bool IsFile => Kind == SentAttachmentKind.File;
+    public string KindLabel => UiText.T(Kind switch
+    {
+        SentAttachmentKind.Image => "图片附件",
+        SentAttachmentKind.Audio => "音频附件",
+        _ => "附件",
+    });
+    public string AccessibleName => $"{KindLabel}: {Name}";
     public Bitmap? Preview => _preview.Value;
     public string StatusLabel => _info.Value.Status switch
     {

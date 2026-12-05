@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:LiberCode.Controls"
+             xmlns:vm="using:LiberCode.ViewModels"
+             x:Class="LiberCode.Views.SentAttachmentCard"
+             x:DataType="vm:SentAttachmentViewModel" Focusable="False">
+    <Grid>
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="3,1">
+            <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}" Width="112" Height="82" Stretch="Uniform" />
+            <Grid IsVisible="{Binding !Preview}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0">
+                <local:SymbolIcon IsVisible="{Binding IsFile}" Classes="icon" IconKey="FileIcon" Width="14" Height="14" />
+                <PathIcon IsVisible="{Binding IsImage}" Data="M2,3 H14 V13 H2 Z M3,4 V12 H13 V4 Z M4,11 L7,8 L9,10 L11,7 L13,11 Z M5,5 H7 V7 H5 Z"
+                          Width="14" Height="14" Foreground="{DynamicResource SecondaryTextBrush}" />
+                <PathIcon IsVisible="{Binding IsAudio}" Data="M1,7 H3 V9 H1 Z M4,5 H6 V11 H4 Z M7,2 H9 V14 H7 Z M10,5 H12 V11 H10 Z M13,7 H15 V9 H13 Z"
+                          Width="14" Height="14" Foreground="{DynamicResource SecondaryTextBrush}" />
+            </Grid>
+            <StackPanel Spacing="1">
+                <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="242" TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <TextBlock Text="{Binding KindLabel}" FontSize="10" Classes="muted" />
+                    <TextBlock Text="{Binding StatusLabel}" IsVisible="{Binding !!StatusLabel}" FontSize="10" Classes="muted"
+                               MaxWidth="210" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+        <Border IsVisible="{Binding IsActiveFindMatch}" IsHitTestVisible="False"
+                BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="4" Margin="-3" />
+    </Grid>
+</UserControl>

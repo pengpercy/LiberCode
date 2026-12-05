@@ -64,6 +64,29 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
         _isLiveTail = value;
         OnPropertyChanged(nameof(IsLiveTail));
     }
+    private TurnActivityViewModel? _liveHeader;
+    public bool HasLiveHeader => _liveHeader is not null;
+    public bool HeaderFailed => _liveHeader?.IsToolFailed == true;
+    public string HeaderLabel => _liveHeader?.Title ?? Label;
+    public string HeaderTimestamp => _liveHeader?.Timestamp ?? Timestamp;
+    public string HeaderIcon => _liveHeader?.Icon ?? Icon;
+
+    internal void SetLiveHeader(TurnActivityViewModel? entry)
+    {
+        if (entry is null && _liveHeader is null) return;
+        _liveHeader = entry;
+        NotifyHeader();
+    }
+
+    private void NotifyHeader()
+    {
+        OnPropertyChanged(nameof(HasLiveHeader));
+        OnPropertyChanged(nameof(HeaderFailed));
+        OnPropertyChanged(nameof(HeaderLabel));
+        OnPropertyChanged(nameof(HeaderTimestamp));
+        OnPropertyChanged(nameof(HeaderIcon));
+    }
+
     public string Timestamp => Entries.Count > 0 ? Entries[0].Timestamp : "";
     public string Label => TimelineWorkText.Summary(Entries);
     public string Icon => Entries.Where(entry => !entry.IsReasoning).Select(entry => entry.Item.Kind)
@@ -97,6 +120,7 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(Label));
         OnPropertyChanged(nameof(Timestamp));
+        NotifyHeader();
     }
 
     [RelayCommand]

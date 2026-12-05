@@ -319,14 +319,35 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     private TurnActivityGroupViewModel? _liveTail;
+    public bool ShowLiveStatusRow => HasLiveActivity && _liveTail?.HasLiveHeader != true;
+
     private void RefreshLiveWorkTail()
     {
         var tail = IsLive && _workRows.Count > 0 ? _workRows[^1] as TurnActivityGroupViewModel : null;
-        if (ReferenceEquals(_liveTail, tail)) return;
-        _liveTail?.SetLiveTail(false);
-        _liveTail = tail;
-        _liveTail?.SetLiveTail(true);
+        if (!ReferenceEquals(_liveTail, tail))
+        {
+            _liveTail?.SetLiveTail(false);
+            _liveTail?.SetLiveHeader(null);
+            _liveTail = tail;
+            _liveTail?.SetLiveTail(true);
+        }
+
+        if (tail is not null)
+        {
+            var entry = tail.Entries.LastOrDefault();
+            // Only promote a real observed entry matching the current phase. Ready, reply,
+            // approvals, workspace setup and completion retain their status presentation.
+            var matchesPhase = _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
+                entry is not null && !string.IsNullOrWhiteSpace(entry.Title) &&
+                (entry.IsReasoning
+                    ? _liveActivityKey == "正在思考…"
+                    : _liveActivityKey == "正在执行工具…" &&
+                      entry.Item.Lifecycle != TurnActivityLifecycle.Unknown);
+            tail.SetLiveHeader(matchesPhase ? entry : null);
+        }
+        OnPropertyChanged(nameof(ShowLiveStatusRow));
     }
+
 
 
     [ObservableProperty]

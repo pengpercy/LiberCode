@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Persistence;
 
@@ -197,7 +198,10 @@ public sealed partial class SqliteOrchestrationEngine
         // Replies only belong to their original thread. Keep the draft if
         // the referenced turn no longer exists, but never attach a stale reference.
         if (reply is not null &&
-            (LoadThreadInternal(conn, tx, threadId) is not { } thread || !thread.Turns.Any(turn => turn.TurnId == reply)))
+            (LoadThreadInternal(conn, tx, threadId) is not { } thread ||
+             !ToolStepCitation.TryGetStorageSource(reply, out var sourceTurnId, out var sourceActivityId) ||
+             thread.Turns.FirstOrDefault(turn => turn.TurnId == sourceTurnId) is not { } replySource ||
+             (sourceActivityId is not null && ToolStepCitation.Create(threadId, replySource, sourceActivityId) is null)))
             reply = null;
         if (body.Length == 0 && files.Length == 0 && reply is null)
             return null;

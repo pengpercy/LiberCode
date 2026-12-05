@@ -1,9 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views"
-             x:Class="LiberCode.Views.MessagesTimeline" x:DataType="vm:MainWindowViewModel">
+             x:Class="LiberCode.Views.MessagesTimeline" x:DataType="vm:MainWindowViewModel"
+             local:MessageActionsPointerMode.Enable="True">
     <UserControl.Styles>
         <Style Selector="StackPanel.assistantActions, StackPanel.userMessageActions">
             <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
             <Setter Property="Transitions">
                 <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.2" /></Transitions>
             </Setter>
@@ -11,8 +13,11 @@
         <Style Selector="Border.assistantResponse:pointerover StackPanel.assistantActions,
                          Border.assistantResponse:focus-within StackPanel.assistantActions,
                          StackPanel.userMessageGroup:pointerover StackPanel.userMessageActions,
-                         StackPanel.userMessageGroup:focus-within StackPanel.userMessageActions">
+                         StackPanel.userMessageGroup:focus-within StackPanel.userMessageActions,
+                         .touchMessageActions StackPanel.assistantActions,
+                         .touchMessageActions StackPanel.userMessageActions">
             <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
         </Style>
         <Style Selector="Button.metaAction">
             <Setter Property="Width" Value="24" />
@@ -181,21 +186,9 @@
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
                                                         <Button Classes="soft sentAttachment" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
-                                                                AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}">
-                                                            <Grid>
-                                                                <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}" Width="112" Height="82" Stretch="Uniform" />
-                                                                <StackPanel IsVisible="{Binding !Preview}" Orientation="Horizontal" Spacing="5" Margin="3,1">
-                                                                    <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
-                                                                    <StackPanel>
-                                                                        <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Text="{Binding StatusLabel}" IsVisible="{Binding !!StatusLabel}"
-                                                                                   FontSize="10" Classes="muted" />
-                                                                    </StackPanel>
-                                                                </StackPanel>
-                                                                <Border IsVisible="{Binding IsActiveFindMatch}" IsHitTestVisible="False"
-                                                                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
-                                                                        CornerRadius="4" Margin="-3" />
-                                                            </Grid>
+                                                                AutomationProperties.Name="{Binding AccessibleName}"
+                                                                AutomationProperties.HelpText="{Binding StatusLabel}" ToolTip.Tip="{Binding Name}">
+                                                            <views:SentAttachmentCard />
                                                         </Button>
                                                     </DataTemplate></ItemsControl.ItemTemplate>
                                                 </ItemsControl>

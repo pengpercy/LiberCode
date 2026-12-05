@@ -1,5 +1,6 @@
 using System.Data.Common;
 using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
@@ -90,7 +91,7 @@ public sealed partial class MainWindowViewModel
             return;
 
         var files = CachedDraftAttachments();
-        var replyTurnId = ReplyDraft?.TurnId;
+        var replyTurnId = ToolStepCitation.StorageKey(ReplyDraft);
         if (files.Length != Attachments.Count || (ReplyDraft is { } reply && reply.ThreadId != thread.ThreadId))
         {
             AttachmentFeedback = UiText.T("附件或回复还不能暂存；当前草稿没有改动。");
@@ -125,9 +126,7 @@ public sealed partial class MainWindowViewModel
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
                 ClearPendingStashEdit(thread.ThreadId);
-                var restoredReply = restored.ReplyTurnId is { } turnId &&
-                    thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is { } savedTurn
-                    ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(savedTurn)) : null;
+                var restoredReply = RestoreComposerReplyReference(thread, restored.ReplyTurnId);
                 var restoredFiles = restored.Attachments.Select(item => ComposerAttachment.FromQueue(store.QueuedFiles, item)).ToArray();
                 AttachmentFeedback = "";
                 SetComposerDraftFields(restored.Body, restoredReply, persist: false, files: restoredFiles);

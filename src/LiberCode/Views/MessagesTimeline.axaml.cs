@@ -55,7 +55,7 @@ public partial class MessagesTimeline : UserControl
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
-    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY, string? HeaderName, string? PlanItemId);
+    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY, string? HeaderName, string? PlanItemId, TurnActivityGroupViewModel? Group);
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
     private bool _repairingWorkDisclosure;
@@ -203,6 +203,7 @@ public partial class MessagesTimeline : UserControl
             _workspace.ActiveTurns.CollectionChanged -= TurnsChanged;
             _workspace.ThreadFindFocusRequested -= FocusFind;
             _workspace.AssistantMessageRequested -= ScrollToResponse;
+            _workspace.ActivityReplySourceRequested -= ScrollToActivityReply;
             _workspace.ThreadFindViewportIndex = null;
         }
         if (!ReferenceEquals(_workspace, workspace))
@@ -224,6 +225,7 @@ public partial class MessagesTimeline : UserControl
             workspace.ActiveTurns.CollectionChanged += TurnsChanged;
             workspace.ThreadFindFocusRequested += FocusFind;
             workspace.AssistantMessageRequested += ScrollToResponse;
+            workspace.ActivityReplySourceRequested += ScrollToActivityReply;
             workspace.ThreadFindViewportIndex = () => _viewportIndex;
             ResetThreadScroll(workspace);
         }
@@ -519,47 +521,6 @@ public partial class MessagesTimeline : UserControl
         }
     }
 
-    private async void CopyResponse(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { DataContext: ChatTurnViewModel { HasFinalReply: true } turn, Content: SymbolIcon icon } button)
-            return;
-
-        args.Handled = true;
-        // Copy only the settled body, never its status, time, or adjacent work log.
-        // The visible check on a previous copy also guards rapid repeated presses.
-        if (icon.IconKey == "CheckIcon" || !_copyingResponses.Add(button)) return;
-        var workspace = _workspace;
-        var threadId = workspace?.ActiveThread?.ThreadId;
-        var text = turn.AssistantMessage;
-        try
-        {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
-            {
-                if (StillCurrent()) workspace?.ReportResponseCopyResult(successful: false);
-                return;
-            }
-
-            await clipboard.SetTextAsync(text);
-            if (!StillCurrent() || !ReferenceEquals(button.DataContext, turn)) return;
-            workspace?.ReportResponseCopyResult(successful: true);
-            icon.IconKey = "CheckIcon";
-            DispatcherTimer.RunOnce(() => icon.IconKey = "CopyMessageIcon", TimeSpan.FromSeconds(1.2));
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException or
-            System.Runtime.InteropServices.ExternalException or NotSupportedException)
-        {
-            Trace.TraceWarning("Unable to copy a chat response: {0}", exception.GetType().Name);
-            if (StillCurrent()) workspace?.ReportResponseCopyResult(successful: false);
-        }
-        finally
-        {
-            _copyingResponses.Remove(button);
-        }
-
-        bool StillCurrent() => workspace is not null && ReferenceEquals(workspace, _workspace) &&
-            workspace.ActiveThread?.ThreadId == threadId;
-    }
-
     private bool _confirmingPromptFork;
 
     private async void ForkToEditPrompt(object? sender, RoutedEventArgs args)
@@ -747,7 +708,7 @@ public partial class MessagesTimeline : UserControl
     }
 
     internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header) =>
-        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null);
+        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null, group: header.DataContext as TurnActivityGroupViewModel);
 
     internal void OnUserPlanDisclosureToggle(ProviderTurnPlanView planView, Button header)
     {
@@ -759,16 +720,17 @@ public partial class MessagesTimeline : UserControl
             AnchorTranscriptDisclosure(owner, planView, headerName: null, plan.ItemId);
     }
 
-    private void AnchorTranscriptDisclosure(ChatTurnViewModel turn, Visual header, string? headerName, string? planItemId)
+    private void AnchorTranscriptDisclosure(ChatTurnViewModel turn, Visual header, string? headerName, string? planItemId,
+        TurnActivityGroupViewModel? group = null)
     {
         var visit = _follow.Visit;
-        if (!OwnsViewport(visit) || (string.IsNullOrEmpty(headerName) && planItemId is null) ||
+        if (!OwnsViewport(visit) || (string.IsNullOrEmpty(headerName) && planItemId is null && group is null) ||
             header.TranslatePoint(default, MessageScroll) is not { } point) return;
 
         // Keep the clicked header, not the first visible row. The virtual
         // list may recycle the actual button as it estimates new heights.
         ReleaseForNavigation();
-        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, headerName, planItemId);
+        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, headerName, planItemId, group);
         _workDisclosureAnchor = anchor;
         _workDisclosureEnd = DispatcherTimer.RunOnce(() =>
         {
@@ -788,7 +750,9 @@ public partial class MessagesTimeline : UserControl
             ? container.GetVisualDescendants().OfType<ProviderTurnPlanView>()
                 .FirstOrDefault(card => card.IsEffectivelyVisible && card.DataContext is ProviderTurnPlan plan && plan.ItemId == planId)
             : container.GetVisualDescendants().OfType<Button>()
-                .FirstOrDefault(button => button.Name == anchor.HeaderName && button.IsEffectivelyVisible);
+                .FirstOrDefault(button => button.IsEffectivelyVisible && (anchor.Group is { } owner
+                    ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
+                    : button.Name == anchor.HeaderName));
         if (header?.TranslatePoint(default, MessageScroll) is not { } current) return;
         _repairingWorkDisclosure = true;
         try { ApplyPassiveOffset(MessageScroll.Offset.Y + current.Y - anchor.HeaderY); }
@@ -869,7 +833,7 @@ public partial class MessagesTimeline : UserControl
     private void JumpToIndex(int index, string? targetName = null, bool toEnd = false, int? occurrence = null,
         double offset = TimelineFollowPolicy.NewTurnInset, int? progressIndex = null, bool animate = true,
         int? attachmentIndex = null, bool preserveFollowMode = false, bool animatedAnchor = false,
-        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false)
+        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false, string? workActivityId = null)
     {
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
@@ -927,7 +891,9 @@ public partial class MessagesTimeline : UserControl
                 ? vm.VisibleActivities[plan] : null;
             if (planItemId is not null && planOwner?.Item.Id != planItemId)
                 planOwner = vm.VisibleActivities.FirstOrDefault(item => item.Item.Id == planItemId);
-            var target = attachmentIndex is { } card && card >= 0 && card < vm.MessageAttachments.Count
+            var target = workActivityId is { } stepId
+                ? LocateWorkCitationTarget(vm, row, stepId)
+                : attachmentIndex is { } card && card >= 0 && card < vm.MessageAttachments.Count
                 ? row?.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
                     button.Classes.Contains("sentAttachment") && ReferenceEquals(button.DataContext, vm.MessageAttachments[card]))
                 : progressIndex is { } note
@@ -1002,11 +968,13 @@ public partial class MessagesTimeline : UserControl
                 else
                 {
                     var destination = RealizedOffset(current, out var unfolding);
-                    if ((unfolding || destination is null && (planActivityIndex is not null || nativeSteerIndex is not null)) && retry < 3)
+                    if ((unfolding || destination is null && (planActivityIndex is not null || nativeSteerIndex is not null || workActivityId is not null)) && retry < 5)
                     {
                         CompleteJump(retry + 1);
                         return;
                     }
+                    if (destination is null && workActivityId is not null)
+                        workspace.AttachmentFeedback = UiText.T("找不到被引用的工具步骤。");
                     if (destination is { } y)
                     {
                         SetScrollOffset(y);

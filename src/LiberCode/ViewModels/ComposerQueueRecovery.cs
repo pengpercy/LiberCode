@@ -1,5 +1,6 @@
 using System.Data.Common;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
@@ -18,8 +19,7 @@ public sealed partial class MainWindowViewModel
             if (!_queues.TryGetValue(row.ThreadId, out var queue))
                 _queues.Add(row.ThreadId, queue = []);
             var files = (row.Attachments ?? []).Select(file => ComposerAttachment.FromQueue(store.QueuedFiles, file)).ToArray();
-            var prior = row.ReplyTurnId is null ? null : thread.Turns.FirstOrDefault(turn => turn.TurnId == row.ReplyTurnId);
-            var reply = prior is null ? null : CreateComposerReplyReference(row.ThreadId, new ChatTurnViewModel(prior));
+            var reply = RestoreComposerReplyReference(thread, row.ReplyTurnId);
             var submission = new ComposerSubmission(row.Text, files, row.Selection.InstanceId, [], ReplyTo: reply,
                 RuntimeCeiling: row.RuntimeCeiling, InteractionCeiling: row.InteractionCeiling, ComposerQueueId: row.Id);
             queue.Add(new QueuedPrompt(row.Id, row.Selection, submission)
@@ -56,7 +56,7 @@ public sealed partial class MainWindowViewModel
     private static StoredComposerPrompt ToStoredPrompt(string threadId, QueuedPrompt prompt) =>
         new(prompt.Id, threadId, prompt.Text, prompt.Selection, prompt.Submission.RuntimeCeiling,
             prompt.Submission.InteractionCeiling, DateTime.UtcNow.Ticks, prompt.NeedsReview,
-            prompt.Submission.ReplyTo is { } reply && reply.ThreadId == threadId ? reply.TurnId : null,
+            prompt.Submission.ReplyTo is { } reply && reply.ThreadId == threadId ? ToolStepCitation.StorageKey(reply) : null,
             prompt.Submission.Attachments.Select(item => item.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray(),
             StoredComposerPrompt.RequiresCommandReview(prompt.Text));
 
@@ -131,6 +131,11 @@ public sealed partial class MainWindowViewModel
     {
         deferred = false;
         modelChanged = null;
+        if (!ValidateActivityReplyForSend(threadId, prompt.Submission.ReplyTo))
+        {
+            deferred = true;
+            return false;
+        }
         if (prompt.Submission.ComposerQueueId is not { } id || PersistentEngine is not { } store)
             return true;
         if (prompt.Submission.Attachments.Any(file => !file.SnapshotIsAvailable))

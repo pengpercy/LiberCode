@@ -98,6 +98,34 @@ public sealed class SentAttachmentPresentationTests : IDisposable
         Assert.False(SentAttachmentPresentation.TryOpenRaster(valid, Store, out _));
     }
 
+    [Theory]
+    [InlineData("image/png", SentAttachmentKind.Image)]
+    [InlineData("image/svg+xml", SentAttachmentKind.Image)]
+    [InlineData(" Audio/OGG; codecs=opus ", SentAttachmentKind.Audio)]
+    [InlineData("audio/", SentAttachmentKind.File)]
+    [InlineData("audio/mpeg/extra", SentAttachmentKind.File)]
+    [InlineData("application/pdf", SentAttachmentKind.File)]
+    [InlineData(null, SentAttachmentKind.File)]
+    public void MediaKindsDescribeOnlyDeclaredMetadata(string? mime, SentAttachmentKind expected) =>
+        Assert.Equal(expected, SentAttachmentPresentation.Classify(mime));
+
+    [Fact]
+    public void AudioMetadataNeverAddsRasterCapabilityAndMissingAudioStillHasAnAudioKind()
+    {
+        var audio = Save("voice.wav", "audio/wav", Pixel);
+        Assert.Equal(SentAttachmentKind.Audio, SentAttachmentPresentation.Classify(audio.MimeType));
+        var local = SentAttachmentPresentation.Inspect(audio, Store);
+        Assert.Equal(SentAttachmentStatus.Available, local.Status);
+        Assert.False(local.CanPreviewImage);
+        Assert.False(SentAttachmentPresentation.TryOpenRaster(audio, Store, out _));
+
+        File.Delete(audio.FilePath);
+        Assert.Equal(SentAttachmentStatus.Missing, SentAttachmentPresentation.Inspect(audio, Store).Status);
+        Assert.Equal(SentAttachmentKind.Audio, SentAttachmentPresentation.Classify(audio.MimeType));
+        var foreign = audio with { FilePath = "https://example.invalid/voice.wav" };
+        Assert.Null(SentAttachmentPresentation.Inspect(foreign, Store).LocalPath);
+    }
+
     private MessageAttachment Save(string name, string mime, byte[] bytes)
     {
         var hash = Convert.ToHexString(SHA256.HashData(bytes));

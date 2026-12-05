@@ -16,11 +16,16 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find"))
-    throw new ArgumentException("--only expects messages, work, composer, provider, find, plan-find, or markdown.");
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation"))
+    throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
 if (only is null or "work") ChatControlChecks.WorkDisclosure();
+if (only is null or "live-work") ChatControlChecks.LiveWorkDisclosure();
+if (only is null or "streaming-copy") await ChatControlChecks.StreamingCopyBoundary();
+if (only is null or "touch-actions") await ChatControlChecks.MessageActionsTouch();
+if (only is null or "attachments") ChatControlChecks.SentAttachmentCards();
+if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
 if (only is null or "composer") ChatControlChecks.ComposerSend();
 if (only is null or "provider") ChatControlChecks.ProviderPanels();
 if (only is null or "find") ChatControlChecks.FindFeedback();

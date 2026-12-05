@@ -18,8 +18,10 @@ public sealed partial class MainWindowViewModel
 
     public bool HasReplyDraft => ReplyDraft is not null;
     internal event Action<string>? AssistantMessageRequested;
+    internal event Action<string, string>? ActivityReplySourceRequested;
 
     private const string MissingReplySourceFeedback = "找不到被引用的回复。";
+    private const string MissingActivityReplySourceFeedback = "找不到被引用的工具步骤。";
     private const string ResponseCopyFailedFeedback = "无法复制消息，请重试。";
 
     internal void ReportResponseCopyResult(bool successful)
@@ -35,6 +37,22 @@ public sealed partial class MainWindowViewModel
             !ActiveTurns.Contains(turn) || CreateComposerReplyReference(thread.ThreadId, turn) is not { } reply) return false;
 
         ReplyDraft = reply;
+        return true;
+    }
+
+    internal bool CanBeginActivityReply(ChatTurnViewModel turn, TurnActivityViewModel activity) =>
+        ActiveThread is not null && CanWriteMainConversation && !HasProviderQuestion && !HasPendingPreviewAction &&
+        !IsOverlayOpen && !IsModelPickerOpen && !turn.IsLive && !turn.IsReadOnlyConversation && ActiveTurns.Contains(turn) &&
+        turn.VisibleActivities.Contains(activity) && ToolStepCitation.CanCite(activity.Item.Kind);
+
+    internal bool BeginActivityReply(ChatTurnViewModel turn, TurnActivityViewModel activity)
+    {
+        if (!CanBeginActivityReply(turn, activity) || ActiveThread is not { } thread ||
+            ToolStepCitation.Create(thread.ThreadId, turn.Record, activity.Item.Id) is not { } reply)
+            return false;
+
+        ReplyDraft = reply; // Existing text and attachments are not changed or submitted.
+        if (AttachmentFeedback == UiText.T(MissingActivityReplySourceFeedback)) AttachmentFeedback = "";
         return true;
     }
 
@@ -128,6 +146,68 @@ public sealed partial class MainWindowViewModel
         return new(threadId, turn.Record.TurnId, opening);
     }
 
+    private static TurnReplyReference? RestoreComposerReplyReference(ThreadRecord thread, string? sourceKey)
+    {
+        if (!ToolStepCitation.TryGetStorageSource(sourceKey, out var turnId, out var activityId) ||
+            thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is not { } origin) return null;
+        return activityId is null ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(origin))
+            : ToolStepCitation.Create(thread.ThreadId, origin, activityId);
+    }
+
+    private bool ValidateActivityReplyForSend(string? threadId, TurnReplyReference? reply)
+    {
+        if (reply?.ActivityId is not { } activityId) return true;
+        if (threadId == reply.ThreadId)
+        {
+            try
+            {
+                var owner = PersistentEngine is { } store ? store.GetThread(reply.ThreadId)
+                    : Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId);
+                if (owner?.Turns.FirstOrDefault(turn => turn.TurnId == reply.TurnId) is { } origin &&
+                    ToolStepCitation.Create(reply.ThreadId, origin, activityId) == reply)
+                    return true;
+            }
+            catch (DbException) { }
+        }
+        if (ActiveThread?.ThreadId == threadId) AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+        return false;
+    }
+
+    private void OpenActivityReplySource(TurnReplyReference reply, string activityId)
+    {
+        if (ActiveThread is not { } owner || owner.ThreadId != reply.ThreadId)
+        {
+            AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+            return;
+        }
+        try
+        {
+            var source = PersistentEngine is { } store ? store.GetThread(owner.ThreadId) : owner;
+            if (source?.Turns.FirstOrDefault(turn => turn.TurnId == reply.TurnId) is not { } origin ||
+                ToolStepCitation.Create(owner.ThreadId, origin, activityId) is null)
+            {
+                AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+                return;
+            }
+
+            bool SourceIsVisible() => ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId &&
+                turn.VisibleActivities.Count(row => row.Item.Id == activityId && ToolStepCitation.CanCite(row.Item.Kind)) == 1);
+            if (!SourceIsVisible()) LoadEarlierHistory(reply.TurnId);
+            if (ActiveThread?.ThreadId != owner.ThreadId || !SourceIsVisible())
+            {
+                AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+                return;
+            }
+
+            if (AttachmentFeedback == UiText.T(MissingActivityReplySourceFeedback)) AttachmentFeedback = "";
+            ActivityReplySourceRequested?.Invoke(reply.TurnId, activityId);
+        }
+        catch (DbException)
+        {
+            AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+        }
+    }
+
     [RelayCommand]
     private void CancelReply() => ReplyDraft = null;
 
@@ -135,6 +215,11 @@ public sealed partial class MainWindowViewModel
     private void OpenReplySource(TurnReplyReference? reply)
     {
         if (reply is null) return;
+        if (reply.ActivityId is { } activityId)
+        {
+            OpenActivityReplySource(reply, activityId);
+            return;
+        }
         if (Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId) is not { } source ||
             !source.Turns.Any(turn => turn.TurnId == reply.TurnId &&
                 !string.IsNullOrWhiteSpace(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown)))
