@@ -1223,7 +1223,6 @@ PDF 或工作区已更改，请重新选择文件。	The PDF or workspace change
 更新内容	Release notes
 正在准备安装…	Preparing to install…
 下载已验证。安装时会退出并重新打开 LiberCode。	Download verified. LiberCode will quit and reopen to install the update.
-此版本无法验证 Developer ID 签名。请打开已下载的安装包，按 macOS 提示完成安装。	A Developer ID signature could not be verified. Open the downloaded installer and follow the macOS prompts.
 下载已验证。请打开安装包，按 macOS 提示完成安装。	Download verified. Open the installer and follow the macOS prompts.
 正在准备安装。验证完成后将正常退出并重新打开 LiberCode。	Preparing the update. After verification, LiberCode will quit normally and reopen.
 有工作正在进行，请结束后再安装。已下载的更新会保留。	Finish the work in progress before installing. The downloaded update is kept.

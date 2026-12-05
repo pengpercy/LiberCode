@@ -34,24 +34,25 @@ public static class MacAppUpdateInstaller
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    // Read-only UI preflight; preparation and handoff still verify the signatures in full.
-    public static async Task<bool> HasDeveloperIdAsync(string target, CancellationToken ct)
+    internal static bool TryGetOfficialMacDmg(AvailableUpdate update, Architecture architecture, out byte[] digest)
     {
-        if (!OperatingSystem.IsMacOS() || target != FindInstalledTarget(Environment.ProcessPath,
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))) return false;
-        return await ReadBundleDeveloperTeamAsync(target, "read-installed-signature", ct).ConfigureAwait(false) is not null;
+        digest = [];
+        var platform = architecture switch { Architecture.Arm64 => "osx-arm64", Architecture.X64 => "osx-x64", _ => null };
+        return platform is not null && UpdateService.AllowsOfficialAsset(update) && update.MatchedAsset is { } asset &&
+            asset.Name == $"LiberCode_{update.Version}.{platform}.dmg" && UpdateService.TryReadSha256(asset.Digest, out digest);
     }
 
-    private static async Task<string?> ReadBundleDeveloperTeamAsync(string app, string stage, CancellationToken ct) =>
-        ReadDeveloperTeam(await RunAsync("/usr/bin/codesign", stage, ct, "-dv", "--verbose=4", app).ConfigureAwait(false));
-
     public static async Task<PreparedMacAppUpdate> PrepareAsync(string target, string package,
-        Version installedVersion, Version expectedVersion, byte[] digest, long expectedSize, CancellationToken ct)
+        Version installedVersion, AvailableUpdate update, CancellationToken ct)
     {
+        var architecture = RuntimeInformation.ProcessArchitecture;
+        var expectedVersion = update.Version;
         if (!OperatingSystem.IsMacOS() || target != FindInstalledTarget(Environment.ProcessPath,
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) ||
-            expectedVersion <= installedVersion || digest.Length != 32 || expectedSize <= 0)
+            expectedVersion <= installedVersion || !TryGetOfficialMacDmg(update, architecture, out var digest) ||
+            update.MatchedAsset is not { } asset || !IsPlainEntry(package))
             throw new IOException("The installed bundle cannot be updated in place.");
+        var expectedSize = asset.Size;
 
         var directory = Path.Combine(Path.GetDirectoryName(target)!, ".libercode-update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -62,10 +63,9 @@ public static class MacAppUpdateInstaller
         var prepared = false;
         try
         {
-            var team = await ReadBundleDeveloperTeamAsync(target, "read-installed-signature", ct).ConfigureAwait(false) ??
-                throw new MacAppUpdateManualInstallException();
-            var requirement = CreateInlineDeveloperIdRequirement(team);
-            await VerifyBundleAsync(target, installedVersion, requirement, "installed", ct).ConfigureAwait(false);
+            var installedSignature = await ReadBundleSignatureAsync(target, "installed", ct).ConfigureAwait(false);
+            var installedRequirement = CreateBundleRequirement(installedSignature);
+            await VerifyBundleAsync(target, installedVersion, installedRequirement, "installed", ct).ConfigureAwait(false);
 
             await using (var source = File.OpenRead(package))
             await using (var destination = new FileStream(copiedPackage, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
@@ -86,19 +86,20 @@ public static class MacAppUpdateInstaller
             var contained = Path.Combine(mount, "LiberCode.app");
             if (!IsPlainEntry(contained)) throw new IOException("The package does not contain the expected app.");
             await RunAsync("/usr/bin/ditto", "stage-bundle", ct, contained, staged).ConfigureAwait(false);
-            var stagedTeam = await ReadBundleDeveloperTeamAsync(staged, "read-staged-signature", ct).ConfigureAwait(false);
-            if (stagedTeam is null) throw new MacAppUpdateManualInstallException();
-            if (stagedTeam != team) throw new IOException("The update bundle was not signed by the installed developer.");
-            await VerifyBundleAsync(staged, expectedVersion, requirement, "staged", ct).ConfigureAwait(false);
+            var stagedSignature = await ReadBundleSignatureAsync(staged, "staged", ct).ConfigureAwait(false);
+            if (!CanReplaceSignature(installedSignature, stagedSignature))
+                throw new IOException("The update bundle was not signed by the installed developer.");
+            var stagedRequirement = CreateBundleRequirement(stagedSignature);
+            await VerifyBundleAsync(staged, expectedVersion, stagedRequirement, "staged", ct).ConfigureAwait(false);
             await using (var executable = File.OpenRead(Path.Combine(staged, "Contents", "MacOS", BundleExecutable)))
             {
                 var header = new byte[8];
                 await executable.ReadExactlyAsync(header, ct).ConfigureAwait(false);
-                if (!MatchesThinMachO(header, RuntimeInformation.ProcessArchitecture))
+                if (!MatchesThinMachO(header, architecture))
                     throw new IOException("The update bundle has an unexpected architecture.");
             }
-            await RunAsync("/usr/bin/xattr", "quarantine-staged", ct, "-w", "com.apple.quarantine",
-                $"0081;{DateTimeOffset.UtcNow.ToUnixTimeSeconds():x};LiberCode;", staged).ConfigureAwait(false);
+            // Preserve bundle attributes copied by ditto. This is a verified in-app
+            // update, not a browser download: do not add or strip quarantine here.
             await RunAsync("/usr/bin/hdiutil", "unmount-dmg", ct, "detach", mount).ConfigureAwait(false);
             mountAttempted = false;
             File.Delete(copiedPackage);
@@ -106,7 +107,7 @@ public static class MacAppUpdateInstaller
             var script = Path.Combine(directory, "apply.sh");
             await File.WriteAllTextAsync(script, SwapScript, ct).ConfigureAwait(false);
             prepared = true;
-            return new(directory, target, requirement, installedVersion.ToString(), expectedVersion.ToString());
+            return new(directory, target, installedRequirement, stagedRequirement, installedVersion.ToString(), expectedVersion.ToString());
         }
         finally
         {
@@ -124,18 +125,45 @@ public static class MacAppUpdateInstaller
         }
     }
 
-    // codesign -R treats its argument as a filename unless it starts with '='.
-    // Pass this complete argument unchanged during preparation and the final shell verification.
-    internal static string CreateInlineDeveloperIdRequirement(string team) =>
-        $"=anchor apple generic and identifier \"{BundleIdentifier}\" and certificate leaf[subject.OU] = \"{team}\"";
+    internal readonly record struct BundleSignature(string CdHash, string? DeveloperTeam);
 
-    internal static string? ReadDeveloperTeam(string metadata)
+    private static async Task<BundleSignature> ReadBundleSignatureAsync(string app, string stage, CancellationToken ct) =>
+        ReadBundleSignature(await RunAsync("/usr/bin/codesign", "read-" + stage + "-signature", ct,
+            "-dv", "--verbose=4", app).ConfigureAwait(false))
+        ?? throw new IOException("The app has no supported code signature.");
+
+    internal static BundleSignature? ReadBundleSignature(string metadata)
     {
         var lines = metadata.Split('\n', StringSplitOptions.TrimEntries);
-        var teams = lines.Where(l => l.StartsWith("TeamIdentifier=", StringComparison.Ordinal)).ToArray();
-        var team = teams.Length == 1 ? teams[0]["TeamIdentifier=".Length..] : null;
+        string? Field(string prefix)
+        {
+            var fields = lines.Where(l => l.StartsWith(prefix, StringComparison.Ordinal)).Take(2).ToArray();
+            return fields.Length == 1 ? fields[0][prefix.Length..] : null;
+        }
+
+        if (Field("Identifier=") != BundleIdentifier || Field("CDHash=") is not { Length: 40 } hash ||
+            !hash.All(char.IsAsciiHexDigit)) return null;
+        var team = Field("TeamIdentifier=");
+        if (Field("Signature=") == "adhoc")
+            return team is null or "not set" ? new(hash, null) : null;
         return team is { Length: 10 } && team.All(c => char.IsAsciiDigit(c) || char.IsAsciiLetterUpper(c)) &&
-            lines.Any(l => l.StartsWith("Authority=Developer ID Application:", StringComparison.Ordinal)) ? team : null;
+            lines.Any(l => l.StartsWith("Authority=Developer ID Application:", StringComparison.Ordinal))
+            ? new(hash, team) : null;
+    }
+
+    // The official release DMG digest is the provenance check for ad-hoc builds.
+    // A Developer ID baseline never silently accepts weaker or different signing.
+    internal static bool CanReplaceSignature(BundleSignature installed, BundleSignature staged) =>
+        installed.DeveloperTeam is null || installed.DeveloperTeam == staged.DeveloperTeam;
+
+    // "=" selects inline codesign syntax. Separate requirements pin the exact
+    // code directory validated at preparation instead of re-trusting any same-ID bundle.
+    internal static string CreateBundleRequirement(BundleSignature signature)
+    {
+        var requirement = $"=identifier \"{BundleIdentifier}\" and cdhash H\"{signature.CdHash}\"";
+        return signature.DeveloperTeam is { } team
+            ? requirement + $" and anchor apple generic and certificate leaf[subject.OU] = \"{team}\""
+            : requirement;
     }
 
     internal static bool MatchesThinMachO(ReadOnlySpan<byte> header, Architecture architecture) =>
@@ -149,7 +177,8 @@ public static class MacAppUpdateInstaller
     {
         if (!IsPlainEntry(app) || !IsPlainEntry(Path.Combine(app, "Contents", "MacOS", BundleExecutable)))
             throw new IOException("Missing executable in the update bundle.");
-        await RunAsync("/usr/bin/codesign", "verify-" + stage + "-signature", ct, "--verify", "--deep", "--strict", "-R", requirement, app).ConfigureAwait(false);
+        await RunAsync("/usr/bin/codesign", "verify-" + stage + "-signature", ct, "--verify", "--deep", "--strict", app).ConfigureAwait(false);
+        await RunAsync("/usr/bin/codesign", "verify-" + stage + "-identity", ct, "--verify", "--strict", "-R", requirement, app).ConfigureAwait(false);
         var actual = await RunAsync("/usr/libexec/PlistBuddy", "read-" + stage + "-version", ct, "-c", "Print :CFBundleShortVersionString",
             Path.Combine(app, "Contents", "Info.plist")).ConfigureAwait(false);
         if (actual.Trim() != version.ToString()) throw new IOException("The bundle version does not match the release.");
@@ -192,10 +221,11 @@ public static class MacAppUpdateInstaller
         dir=$1
         target=$2
         pid=$3
-        requirement=$4
-        old_version=$5
-        new_version=$6
-        opener=$7
+        old_requirement=$4
+        new_requirement=$5
+        old_version=$6
+        new_version=$7
+        opener=$8
         staged="$dir/new.app"
         backup="$dir/old.app"
         failed="$dir/failed.app"
@@ -208,16 +238,18 @@ public static class MacAppUpdateInstaller
         done
         [ -f "$dir/approved" ] && [ ! -e "$dir/cancel" ] || exit 1
         [ -d "$target" ] && [ ! -L "$target" ] && [ -d "$staged" ] && [ ! -L "$staged" ] || exit 1
-        check_codesign=$8
-        check_plist=$9
+        check_codesign=$9
+        check_plist=${10}
         verify_bundle() {
-            "$check_codesign" --verify --deep --strict -R "$requirement" "$1" &&
+            "$check_codesign" --verify --deep --strict "$1" &&
+                "$check_codesign" --verify --strict -R "$3" "$1" &&
                 [ "$("$check_plist" -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist")" = "$2" ]
         }
         reopen_old() { "$opener" -n "$target" >/dev/null 2>&1 || :; }
         clean_transaction() { /bin/rm -rf "$dir"; }
         [ ! -e "$backup" ] && [ ! -L "$backup" ] && [ ! -e "$failed" ] && [ ! -L "$failed" ] || exit 1
-        if ! verify_bundle "$target" "$old_version" || ! verify_bundle "$staged" "$new_version"; then
+        if ! verify_bundle "$target" "$old_version" "$old_requirement" ||
+            ! verify_bundle "$staged" "$new_version" "$new_requirement"; then
             reopen_old; clean_transaction; exit 1
         fi
         if ! /bin/mv "$target" "$backup"; then reopen_old; clean_transaction; exit 1; fi
@@ -231,12 +263,6 @@ public static class MacAppUpdateInstaller
         fi
         clean_transaction
         """;
-}
-
-/// <summary>At least one bundle has no Developer ID; do not perform an in-place swap.</summary>
-public sealed class MacAppUpdateManualInstallException : IOException
-{
-    internal MacAppUpdateManualInstallException() : base("Developer ID is required for in-place updates.") { }
 }
 
 /// <summary>Safe diagnostic context without command output or local paths.</summary>
@@ -253,15 +279,18 @@ public sealed class PreparedMacAppUpdate : IDisposable
 {
     private readonly string _directory;
     private readonly string _target;
-    private readonly string _requirement;
+    private readonly string _installedRequirement;
+    private readonly string _stagedRequirement;
     private readonly string _oldVersion;
     private readonly string _newVersion;
     private bool _launched;
     private bool _approved;
     private Process? _process;
 
-    internal PreparedMacAppUpdate(string directory, string target, string requirement, string oldVersion, string newVersion) =>
-        (_directory, _target, _requirement, _oldVersion, _newVersion) = (directory, target, requirement, oldVersion, newVersion);
+    internal PreparedMacAppUpdate(string directory, string target, string installedRequirement, string stagedRequirement,
+        string oldVersion, string newVersion) =>
+        (_directory, _target, _installedRequirement, _stagedRequirement, _oldVersion, _newVersion) =
+            (directory, target, installedRequirement, stagedRequirement, oldVersion, newVersion);
 
     public void Start()
     {
@@ -269,7 +298,7 @@ public sealed class PreparedMacAppUpdate : IDisposable
         var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = _directory };
         foreach (var arg in new[] { Path.Combine(_directory, "apply.sh"), _directory, _target,
                      Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                     _requirement, _oldVersion, _newVersion, "/usr/bin/open", "/usr/bin/codesign", "/usr/libexec/PlistBuddy" })
+                     _installedRequirement, _stagedRequirement, _oldVersion, _newVersion, "/usr/bin/open", "/usr/bin/codesign", "/usr/libexec/PlistBuddy" })
             start.ArgumentList.Add(arg);
         _process = Process.Start(start) ?? throw new IOException("Could not start the update handoff.");
         _launched = true;
