@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.20
+
+### 中文
+
+- 聊天中可点击网页链接。展开的工具步骤支持命令语法高亮，推理详情可查看完整原文。
+- 展开大型工作记录时先显示结构和首屏内容，再逐步加载其余步骤，改善展开时的响应。
+- 恢复聊天和侧栏右键菜单的主题边框与阴影，修复更新卡首次打开时尺寸不稳定的问题。
+
+### English
+
+- Open web links from chat. Expanded tool steps show syntax-highlighted commands, and reasoning details show the full original text.
+- When expanding a large work log, show the structure and first visible steps before loading the remaining steps.
+- Restore themed borders and shadows for chat and sidebar context menus, and stabilize the update card layout on first open.
+
 ## 0.1.19
 
 ### 中文
