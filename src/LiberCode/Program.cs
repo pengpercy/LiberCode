@@ -37,7 +37,11 @@ sealed partial class Program
         AppDiagnostics.Start();
         if (OperatingSystem.IsMacOS() && Environment.ProcessPath is { } host)
         {
-            var managedEntry = Path.GetFileName(host) == "dotnet" ? typeof(Program).Assembly.Location : null;
+            // When hosted by dotnet, argv[0] is the managed entry path, not the host.
+            // Resolve it now so the launcher can run from a different workspace.
+            var managedEntry = Path.GetFileName(host) == "dotnet"
+                ? Path.GetFullPath(Environment.GetCommandLineArgs()[0])
+                : null;
             CodexProcessSession.ConfigureDesktop(host, managedEntry,
                 (code, value) => AppDiagnostics.Event(code, value: value));
         }
