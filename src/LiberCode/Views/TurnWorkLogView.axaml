@@ -18,6 +18,13 @@
                          Button.ghost.workOutput:pointerover:not(:pressed) /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
+        <Style Selector="Button.ghost.workHeader:pointerover /template/ ContentPresenter,
+                         Button.ghost.workHeader:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.workHeader:pointerover TextBlock.workDuration">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
         <Style Selector="Button.workRow.workStep">
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="4,0" />
@@ -112,12 +119,12 @@
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
-    <StackPanel Spacing="4">
+    <StackPanel Spacing="2">
         <StackPanel IsVisible="{Binding ShowWorkHeader}">
-            <Button x:Name="TurnWorkHeader" Classes="ghost row workRow" Command="{Binding ToggleWorkCommand}" Cursor="Hand"
+            <Button x:Name="TurnWorkHeader" Classes="ghost row workRow workHeader" Click="ToggleWorkDisclosure" Cursor="Hand"
                     AutomationProperties.Name="{Binding WorkedDuration}">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
-                    <TextBlock Text="{Binding WorkedDuration}" Classes="muted" FontSize="13" />
+                    <TextBlock Text="{Binding WorkedDuration}" Classes="muted workDuration" FontSize="13" />
                     <Panel Grid.Column="1" Width="12">
                         <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkDisclosureOpen}" />
                         <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkDisclosureOpen}" />
@@ -125,7 +132,7 @@
                     <TextBlock Grid.Column="3" Text="{Binding WorkTimestamp}" Classes="muted workTime" FontSize="11" VerticalAlignment="Center" />
                 </Grid>
             </Button>
-            <Border Classes="rule" Margin="0,6,0,0" />
+            <Border Classes="rule" Margin="0,2,0,0" />
         </StackPanel>
         <StackPanel IsVisible="{Binding IsLive}" Spacing="4">
             <TextBlock Text="{Binding LiveWorkedDuration}" Classes="muted" FontSize="13" FontFeatures="tnum"
@@ -144,11 +151,9 @@
                            AutomationProperties.LiveSetting="Polite" />
             </Grid>
         </StackPanel>
-        <Panel IsVisible="{Binding !IsLive}">
-            <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding !!TerminalStatusLabel}"
-                       Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
-                       AutomationProperties.LiveSetting="Polite" />
-        </Panel>
+        <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding ShowTerminalStatus}"
+                   Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
+                   AutomationProperties.LiveSetting="Polite" />
         <local:AnimatedDisclosure IsExpanded="{Binding ShowWorkDetails}">
             <ItemsControl ItemsSource="{Binding PresentedWorkRows}">
                 <ItemsControl.ItemsPanel>

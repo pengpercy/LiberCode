@@ -51,6 +51,10 @@ public partial class MessagesTimeline : UserControl
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
+    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY);
+    private WorkDisclosureAnchor? _workDisclosureAnchor;
+    private IDisposable? _workDisclosureEnd;
+    private bool _repairingWorkDisclosure;
     private readonly HashSet<Button> _copyingResponses = [];
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
@@ -160,6 +164,7 @@ public partial class MessagesTimeline : UserControl
         DataContextChanged += (_, _) => SetWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) => UpdateMinimapHeight();
         MessageScroll.SizeChanged += (_, _) => UpdateMinimapHeight();
+        MessageScroll.LayoutUpdated += (_, _) => KeepWorkDisclosureHeader();
         MessageScroll.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(PointerPressedEvent, InterruptScrollOnPress, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(PointerWheelChangedEvent, AnimateWheel, RoutingStrategies.Tunnel);
@@ -355,6 +360,12 @@ public partial class MessagesTimeline : UserControl
         var passive = _passiveOffset is { } expected && Math.Abs(expected - MessageScroll.Offset.Y) <= 1;
         if (offsetChanged) _passiveOffset = null;
         if (!_hasMeasuredTimeline) _hasMeasuredTimeline = MessageScroll.Viewport.Height > 0;
+        else if (_workDisclosureAnchor is not null)
+        {
+            // Reflow and virtualization can alter offset independently of a
+            // wheel gesture. The manual click owns the viewport briefly.
+            if (layoutChanged || !passive && offsetChanged) KeepWorkDisclosureHeader();
+        }
         else if (!_scrollAnimating && _jumpIndex is null && !passive)
         {
             if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
@@ -698,6 +709,45 @@ public partial class MessagesTimeline : UserControl
         return true;
     }
 
+    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header)
+    {
+        var visit = _follow.Visit;
+        if (!OwnsViewport(visit) || header.TranslatePoint(default, MessageScroll) is not { } point) return;
+
+        // Keep the clicked header, not the first visible row. The virtual
+        // list may recycle the actual button as it estimates new heights.
+        ReleaseForNavigation();
+        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y);
+        _workDisclosureAnchor = anchor;
+        _workDisclosureEnd = DispatcherTimer.RunOnce(() =>
+        {
+            if (!ReferenceEquals(anchor, _workDisclosureAnchor)) return;
+            KeepWorkDisclosureHeader();
+            ClearWorkDisclosureAnchor();
+            if (OwnsViewport(visit)) SyncMinimap();
+        }, TimeSpan.FromMilliseconds(450));
+    }
+
+    private void KeepWorkDisclosureHeader()
+    {
+        if (_repairingWorkDisclosure || _workDisclosureAnchor is not { } anchor || !OwnsViewport(anchor.Visit)) return;
+        var index = FindRowKey(anchor.RowKey);
+        if (index < 0 || TurnList.ContainerFromIndex(index) is not { } container) return;
+        var header = container.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(button => button.Name == "TurnWorkHeader" && button.IsEffectivelyVisible);
+        if (header?.TranslatePoint(default, MessageScroll) is not { } current) return;
+        _repairingWorkDisclosure = true;
+        try { ApplyPassiveOffset(MessageScroll.Offset.Y + current.Y - anchor.HeaderY); }
+        finally { _repairingWorkDisclosure = false; }
+    }
+
+    private void ClearWorkDisclosureAnchor()
+    {
+        _workDisclosureAnchor = null;
+        _workDisclosureEnd?.Dispose();
+        _workDisclosureEnd = null;
+    }
+
     private void ReleaseForNavigation()
     {
         CancelFindNavigation();
@@ -709,6 +759,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelScroll()
     {
+        ClearWorkDisclosureAnchor();
         _scrollRevision++;
         _jumpRevision++;
         _scrollAnimating = false;

@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using LiberCode.ViewModels;
 
@@ -20,6 +22,14 @@ public partial class TurnWorkLogView : UserControl
     {
         InitializeComponent();
         _liveElapsed.Tick += (_, _) => _turn?.NotifyLiveElapsed();
+    }
+
+    private void ToggleWorkDisclosure(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ChatTurnViewModel turn || !turn.ToggleWorkCommand.CanExecute(null)) return;
+        if (sender is Button header)
+            this.FindAncestorOfType<MessagesTimeline>()?.OnUserWorkDisclosureToggle(turn, header);
+        turn.ToggleWorkCommand.Execute(null);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
