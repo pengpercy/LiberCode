@@ -593,7 +593,7 @@ public partial class MessagesTimeline : UserControl
                     await Composer.ShowAttachmentImageAsync(owner, attachment.Name, image);
                 return;
             }
-            if (attachment.ValidatedLocalPath is { } path &&
+            if (!attachment.IsGenerated && attachment.ValidatedLocalPath is { } path &&
                 await owner.StorageProvider.TryGetFileFromPathAsync(new Uri(path)) is { } file)
             {
                 using (file)

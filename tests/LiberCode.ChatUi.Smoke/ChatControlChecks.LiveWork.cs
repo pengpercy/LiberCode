@@ -21,7 +21,8 @@ internal static partial class ChatControlChecks
         var window = new Window { Width = 600, Height = 450, Content = new StackPanel { Children = { log } } };
         var previous = new TurnActivityItem("previous", ActivityKind.Command, "Read fixture", "", Time,
             Lifecycle: TurnActivityLifecycle.Completed);
-        var latest = new TurnActivityItem("latest", ActivityKind.Command, "Check fixture", "", Time,
+        const string script = "printf fixture\r\nprintf details\nprintf final";
+        var latest = new TurnActivityItem("latest", ActivityKind.Command, script, "", Time,
             Lifecycle: TurnActivityLifecycle.Running);
         var status = log.FindControl<Grid>("LiveWorkStatusRow")!;
         window.Show();
@@ -39,7 +40,8 @@ internal static partial class ChatControlChecks
 
             var header = HeaderOrNull()!;
             var group = (TurnActivityGroupViewModel)header.DataContext!;
-            Require(!status.IsEffectivelyVisible && group.HeaderLabel == latest.Title && !group.IsExpanded,
+            Require(header.Bounds.Height <= 30, "a collapsed live command group must occupy one visual row");
+            Require(!status.IsEffectivelyVisible && group.HeaderLabel == "printf fixture printf details printf final" && !group.IsExpanded,
                 "the actual active entry is the collapsed group disclosure, not a duplicate generic status");
             var presenter = header.GetVisualDescendants().OfType<ContentPresenter>().First();
             var point = Center(header, window);

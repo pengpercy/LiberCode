@@ -67,7 +67,10 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
     private TurnActivityViewModel? _liveHeader;
     public bool HasLiveHeader => _liveHeader is not null;
     public bool HeaderFailed => _liveHeader?.IsToolFailed == true;
-    public string HeaderLabel => _liveHeader?.Title ?? Label;
+    // This label is a single-line preview. Only expanded steps bind the original command.
+    public string HeaderLabel => _liveHeader is { IsCommand: true } command
+        ? command.Title.ReplaceLineEndings(" ")
+        : _liveHeader?.Title ?? Label;
     public string HeaderTimestamp => _liveHeader?.Timestamp ?? Timestamp;
     public string HeaderIcon => _liveHeader?.Icon ?? Icon;
 

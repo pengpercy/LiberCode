@@ -12,6 +12,7 @@ namespace LiberCode.Providers;
 
 public sealed partial class CodexCliDriver
 {
+    private const int MaximumInlineImageBase64 = (SentAttachmentPresentation.MaximumPreviewBytes + 2) / 3 * 4;
     private static readonly TimeSpan InitializeLimit = TimeSpan.FromSeconds(30);
     private readonly TimeSpan _startupDeadline;
 
@@ -208,6 +209,44 @@ public sealed partial class CodexCliDriver
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
+            var runningImages = new HashSet<string>(StringComparer.Ordinal);
+            var emittedImages = new HashSet<string>(StringComparer.Ordinal);
+            var codexHome = request.Launch?.Remote is null
+                ? (start.Environment.TryGetValue("CODEX_HOME", out var configuredHome) && !string.IsNullOrWhiteSpace(configuredHome)
+                    ? configuredHome : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"))
+                : null;
+
+            ProviderStreamEvent? ObserveImage(string? imageMethod, JsonElement imageBody)
+            {
+                if (codexHome is null || imageMethod is not ("item/started" or "item/completed") ||
+                    imageBody.Text("threadId") != threadId || imageBody.Text("turnId") != turnId) return null;
+                var image = imageBody.Field("item");
+                if (image.Text("type") != "imageGeneration" || image.Text("id") is not { Length: > 0 and <= 200 } imageId)
+                    return null;
+                if (imageMethod == "item/started")
+                {
+                    if (runningImages.Count < 32 && !emittedImages.Contains(imageId)) runningImages.Add(imageId);
+                    return null;
+                }
+                runningImages.Remove(imageId);
+                if (image.Text("status") != "completed" ||
+                    image.Field("failure").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                    emittedImages.Count >= 8 || emittedImages.Contains(imageId)) return null;
+                var path = image.Text("savedPath") is { Length: > 0 and <= 4096 } saved ? saved : null;
+                var inline = path is null && image.Text("result") is { Length: > 0 and <= MaximumInlineImageBase64 } result ? result : null;
+                if (path is null && inline is null) return null;
+                emittedImages.Add(imageId);
+                return new(ProviderStreamEventKind.GeneratedImage, "", ActivityId: imageId,
+                    Image: new(codexHome, threadId, path, inline));
+            }
+
+            async Task<string?> ReadLateImageFrameAsync(CancellationToken token)
+            {
+                try { return earlyFrames.TryDequeue(out var queued) ? queued : await output.ReadAsync(token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested)
+                { return null; }
+            }
             var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
             while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
             {
@@ -311,16 +350,31 @@ public sealed partial class CodexCliDriver
                     if (result.Text("id") != turnId) continue;
                     RetireSteering();
                     var completed = result.Text("status") == "completed";
+                    if (completed && runningImages.Count > 0)
+                    {
+                        // An image item can finish just after turn/completed.
+                        // Keep the UI stream open briefly, but never hang settlement.
+                        using var imageDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        imageDeadline.CancelAfter(TimeSpan.FromSeconds(4));
+                        while (runningImages.Count > 0 && !imageDeadline.IsCancellationRequested &&
+                               await ReadLateImageFrameAsync(imageDeadline.Token) is { } imageLine)
+                        {
+                            var imageFrame = Parse(imageLine);
+                            if (ObserveImage(imageFrame.Text("method"), imageFrame.Field("params")) is { } late)
+                                yield return late;
+                        }
+                    }
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "")
                         : new(ProviderStreamEventKind.Error, !questionState.HasQuestions ? result.Field("error").Text("message") ?? "Codex 未正常完成轮次。" : "Codex 未正常完成轮次。");
-                    if (completed && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
+                    if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         unloadProof = await TryUnloadCodexThreadAsync(connection, threadId, ct);
                         if (unloadProof != NativeUnloadProof.None) unloadedNativeId = threadId;
                     }
                     yield break;
                 }
+                if (ObserveImage(method, body) is { } generated) yield return generated;
                 if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
             }
             RetireSteering();

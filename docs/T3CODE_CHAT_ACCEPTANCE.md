@@ -11,6 +11,9 @@
 | 步骤与流式正文 | [WorkLog](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/WorkLog.tsx#L54-L84)、[Markdown 分块回归](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/markdownStreamBlocks.test.ts)、[命令输出流](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/command_output_streaming/codex_transcript.ndjson#L55-L58) | 步骤可展开且整行无悬停底色；逐段正文顺序稳定。部分 LiberCode 驱动仅在工具事件时提供输出尾部，不能从最终尾部正确推断所有驱动均支持逐块更新。 |
 | 审批、问题与计划 | [审批请求与响应](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2_approval/codex_transcript.ndjson#L51-L53)、[问题 #0 与定向回答](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/plan_questions/codex_transcript.ndjson#L32-L34)、[检查清单替换](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/todo_list/codex_transcript.ndjson#L29-L33)、[计划提案最终项](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/proposed_plan/codex_transcript.ndjson) | 授权与答案属于原轮，不作为新消息发送；清单快照替换，只有当前轮的最终结构化提案进入正文。 |
 | 停止和历史浏览 | [Codex 停止](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/codex_transcript.ndjson#L26-L34)、[Claude 停止](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/claude_transcript.ndjson)、[位置锚定](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/timelineScrollAnchoring.ts)、[会话查找](https://github.com/pingdotgg/t3code/blob/dd0bf5244c96b626db95a212415952d7e4a458c2/apps/web/src/components/chat/ThreadFindProvider.tsx) | 停止只影响正在运行的一轮，原历史和已显示部分保留，不重发；上翻与查找不被持续输出拖回到底部。 |
+| 用户上传图片 | [用户消息缩略图](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineUserMessageRow.tsx#L523-L544) | 上传后在已发送的用户消息显示缩略图；只有图片也成条，点击放大。 |
+| 助手生成图片 | [Codex 生成事件](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L6437-L6453)、[最终答复收录图片](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L7480-L7507) | 成功生成的图片出现在助手回复，不藏在工具折叠里；没有正文也显示；另一轮生成结果不能串入。 |
+| 重开会话查看图片 | [T3 图片预览](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/ExpandedImagePreview.tsx) | 重开会话后，用户上传与助手生成的图片仍归属各自消息，能点开；缺失时明确提示。 |
 
 ## Linux 离线回归
 
@@ -22,6 +25,7 @@ dotnet test tests/LiberCode.Core.Tests/LiberCode.Core.Tests.csproj --filter 'Ful
 
 - `T3ChatAcceptanceReplayTests` 使用 501 轮合成历史，连测交接预览/切回、实际交接、双计时、停止与迟到事件；另一条按序回放计划和长工具输出，再重开 SQLite 检查跟进内容和去重。不是 Avalonia 屏幕或滚动性能测试。
 - `CodexUserQuestionWireTests`／`ProviderApprovalTests` 使用本地假进程重放 RPC：同轮问题、一次答复、取消、拒绝、错误线程和晚帧隔离。模拟输入没有真实账号和会话信息。
+- 图片：`--only attachments` 用无头 Avalonia 对 SQLite 重开后的两类图片真实点击，检查放大和纯图片回复；`CodexGeneratedImageTests` 重放晚到的生成事件、串轮、失败与路径边界。先接本机 Codex App Server 返回的有效 PNG，可用该会话生成目录里的文件或正式事件的内联数据。未接 SSH 图片转运、其他提供方结构化图片、任意 Markdown 远程图片，也不追溯旧版本未保存的生成事件。
 - 记录目标提交、测试数、失败数和运行平台。测试机没有触发的真实提供方行为仍标“未触发”或“未测试”。
 
 ## macOS 15 原生 A/B（待验）
@@ -44,6 +48,8 @@ dotnet test tests/LiberCode.Core.Tests/LiberCode.Core.Tests.csproj --filter 'Ful
 | M12 | 展开实际命令步骤（含引号、变量、管道和选项），切换深浅色，复制命令；点聊天里的裸 URL、Markdown 链接；展开一条思考。 | 高亮只在展开的命令正文中出现，命令可完整复制，终端输出仍原样；HTTP(S) 用系统浏览器，应用预览栏保持原有状态；思考正文没有应用生成的「思考摘要」。 |
 | M13 | 在侧栏会话和聊天文本上分别右键；浅色、深色各试一次，再打开会话菜单的子项，用 Esc 关闭。 | 圆角边框和阴影完整可见，菜单不因给阴影留白而偏离指针，子菜单同样清晰；键盘与点击外部的关闭行为不变。AppKit 菜单栏不受影响。 |
 | M14 | 在对话底部展开一组长命令、混合的 8 条命令＋3 个文件编辑，再试短组；打开后滚到组尾，快速收起／再展开，最后点击历史引用跳到靠后的步骤。 | 长组点击后箭头和下展开场立即响应，短组不闪占位；真实条目出现后不跳离标题，重复展开不重载且保留内层滚动位置，快速关闭不重开旧状态，引用仍准确。外层中间消息很多时也先给反馈。 |
+| M15 | 发一条只含图片的消息，再试带文字和图片的消息；重开同一会话。 | 用户消息各自显示图片，点击放大，不混进助手回复；重开后仍可见。 |
+| M16 | 本机 Codex 生成 PNG：分别请求带正文、只返回图片、两张图片，重启应用再开历史。 | 图片出现在助手消息正文位置，能放大，纯图片也显示；同项重复事件不重复插入。仍需已登录 Codex 实机验收。 |
 
 ## 本机已登录提供方（待验，与 M 项独立）
 

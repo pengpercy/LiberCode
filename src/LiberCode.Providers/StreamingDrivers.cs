@@ -26,7 +26,8 @@ public enum ProviderStreamEventKind
     UserQuestionRequired,
     UserQuestionResolved,
     UserQuestionUnavailable,
-    PlanUpdated
+    PlanUpdated,
+    GeneratedImage
 }
 
 public sealed record ProviderStreamEvent(
@@ -42,7 +43,16 @@ public sealed record ProviderStreamEvent(
     ProviderApproval? Approval = null,
     string? MessageId = null,
     bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
-    ProviderTurnPlan? Plan = null);
+    ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null);
+
+public sealed class ProviderGeneratedImage(string codexHome, string threadId, string? savedPath, string? inlineBase64 = null)
+{
+    public string CodexHome { get; } = codexHome;
+    public string ThreadId { get; } = threadId;
+    public string? SavedPath { get; } = savedPath;
+    // Do not format generated payloads into record debug strings.
+    public string? InlineBase64 { get; } = inlineBase64;
+}
 
 public sealed record ProviderTurnRequest(
     string WorkingDirectory,

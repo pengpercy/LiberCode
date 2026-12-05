@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Mcp;
+using LiberCode.Core.Persistence;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -553,6 +554,21 @@ public sealed partial class MainWindowViewModel
                         _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,
                             selection with { ModelId = child.Model ?? selection.ModelId }, ToDelegationState(child.Status), child.Detail,
                             child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
+                        break;
+                    case ProviderStreamEventKind.GeneratedImage when evt.Image is { } image && selection.Driver == ProviderDriverKind.Codex:
+                        var snapshot = image.SavedPath is { } savedImage
+                            ? await GeneratedImageStore.SnapshotCodexPngAsync(image.CodexHome, image.ThreadId, savedImage,
+                                ComposerAttachmentRoot, token)
+                            : image.InlineBase64 is { } encodedImage
+                                ? await GeneratedImageStore.SnapshotInlinePngAsync(encodedImage, ComposerAttachmentRoot, token)
+                                : null;
+                        if (snapshot is { } generated && OwnsProviderRun(id, run) &&
+                            !activities.Any(activity => activity.GeneratedImage == generated))
+                        {
+                            activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool, "生成图片", "", DateTimeOffset.UtcNow.ToString("O"),
+                                Lifecycle: TurnActivityLifecycle.Completed, GeneratedImage: generated));
+                            model.SetLiveActivities(activities);
+                        }
                         break;
                     case ProviderStreamEventKind.TextDelta:
                         if (!string.IsNullOrWhiteSpace(evt.Text))

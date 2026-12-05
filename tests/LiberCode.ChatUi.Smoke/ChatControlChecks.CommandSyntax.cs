@@ -19,7 +19,7 @@ internal static partial class ChatControlChecks
 {
     internal static async Task CommandSyntaxColors()
     {
-        const string command = "printf --format '%s' $NAME | grep -n 12 # comment";
+        const string command = "printf --format '%s' $NAME | grep -n 12 # comment\nprintf second-line";
         var item = new TurnActivityItem("command-fixture", ActivityKind.Command, command, "", Time,
             CommandOutput: "terminal output stays untouched", Lifecycle: TurnActivityLifecycle.Completed);
         var vm = new ChatTurnViewModel(new ChatTurnRecord("command-turn", "Request", "Answer",
@@ -42,7 +42,11 @@ internal static partial class ChatControlChecks
             Require(!work.GetVisualDescendants().OfType<FindTextBlock>().Any(block =>
                     block.IsEffectivelyVisible && ShellCommandAppearance.GetSource(block) is not null),
                 "a collapsed tool step does not display the command syntax block");
-            Click(window, work.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Classes.Contains("workStep")));
+            var step = work.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.IsEffectivelyVisible && b.Classes.Contains("workStep"));
+            Require(step.Bounds.Height <= 30,
+                "the individual collapsed step exposes a single-line preview");
+            Click(window, step);
             Pump(210);
             var commandBlock = work.GetVisualDescendants().OfType<FindTextBlock>()
                 .Single(block => block.IsEffectivelyVisible && ShellCommandAppearance.GetSource(block) == command);

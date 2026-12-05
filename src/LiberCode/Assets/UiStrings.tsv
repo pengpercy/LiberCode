@@ -1485,3 +1485,6 @@ Webhook 地址	Webhook URL
 所有环境	All environments
 按间隔、固定时间或指定日期自动运行提示词。	Run a prompt automatically on an interval, at a fixed time, or once at a set date.
 立即运行	Run now
+生成图片	Generate image
+打开生成的图片	Open generated image
+图片不可用	Image unavailable
