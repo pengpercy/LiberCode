@@ -42,3 +42,16 @@ bash build/scripts/test-chat-controls.sh --only find
 - T3 多选问题、关闭后恢复、审批的提供方特定附加选项和计划中的额外动作，需要与真实协议和当前原生模型分别比对。不能靠改按钮文字冒充支持。
 
 同时抽查了 T3 上游 `7183ecba`。第一轮留在同一个固定版本上做可重复比对；上游后续的 [流式洞察区块边界](https://github.com/pingdotgg/t3code/commit/9177d94c) 和 [CRLF 长计划折叠](https://github.com/pingdotgg/t3code/commit/5b639a69) 进入下一轮对照，不计入本轮通过。
+
+## 第二轮：长计划和流式洞察
+
+| 状态 | 源码差异 | LiberCode 对照方案 |
+| --- | --- | --- |
+| 短计划、长计划、原文换行 | [T3 5b639a69](https://github.com/pingdotgg/t3code/commit/5b639a69fcf8684f4d1ef824bbbd3e72159adf3b) | 短计划不产生无意义按钮；超过 900 个 UTF-16 码元或 20 个逻辑行时有折叠预览。LF、CRLF、CR 均计为一个换行。保留原文、保留内嵌换行；不把预览截断写回草稿或数据库。 |
+| 长计划手动展开、收起、在底部点击 | [T3 ProposedPlanCard](https://github.com/pingdotgg/t3code/blob/7183ecbaaae1597f3f8d9cdc2b16e586864224d2/apps/web/src/components/chat/ProposedPlanCard.tsx) | 控件按钮能用鼠标或键盘；本地用同一行/同一计划身份维持视口锚点，不因为折叠操作跳到会话结尾。计划保持可选择的惰性文本，不从计划卡自动执行。 |
+| Find 命中计划的预览内、隐藏尾部和清除查询 | [T3 ProposedPlanCard](https://github.com/pingdotgg/t3code/blob/7183ecbaaae1597f3f8d9cdc2b16e586864224d2/apps/web/src/components/chat/ProposedPlanCard.tsx) | Find 扫描完整计划；只有目标被截掉时临时展开那一张，改查别处和关闭时还原，保持独立手动状态。 |
+| Claude 洞察开头、分段输出、代码围栏、结束 | [T3 9177d94c](https://github.com/pingdotgg/t3code/commit/9177d94cc5d05da262e815034ba86e82462e4040) | T3 修的是其现成解析器的分块歧义；LiberCode 原先没有洞察块。现在只为独立的受限 `★ Insight` 标记提供原生块，流式和最终渲染与 Find 共用解析；引用内不明确的标记仍为文本，内部 Markdown/HTML/链接保持惰性，不增加网页渲染或网络。 |
+
+复测可分别运行 `bash build/scripts/test-chat-controls.sh --only plan-find` 与 `bash build/scripts/test-chat-controls.sh --only markdown`。T3 的嵌套引用语义和 Web 样式不冒充已移植。
+
+第二轮结果（S/H/U，M 待验）：真实时间线在会话底部手动展开时卡片顶端保持锚定；裸 CR 长计划的隐藏匹配可揭示，关闭查找恢复原收起状态。洞察块逐增量重放与一次性渲染、查找文字一致；深色和浅色的完整控件组通过。Release 零警告，1,651 项云端回归通过、5 跳过；另有一项命名管道用例受云沙箱限制未纳入。

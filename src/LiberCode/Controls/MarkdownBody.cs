@@ -217,6 +217,10 @@ public sealed class MarkdownBody : ContentControl
                 var code = ReadFenceBody(lines, fence, ref lineIndex);
                 body.Children.Add(BuildCode(fence.Language, code));
             }
+            else if (ReadInsight(lines, ref lineIndex) is { } insight)
+            {
+                body.Children.Add(BuildInsight(insight));
+            }
             else if (IsTableStart(lines, lineIndex))
             {
                 body.Children.Add(BuildTable(lines, ref lineIndex, files));
@@ -247,6 +251,23 @@ public sealed class MarkdownBody : ContentControl
         }
 
         return body;
+    }
+
+    private Control BuildInsight(string insight)
+    {
+        var text = new FindTextBlock
+        {
+            SelectionOwner = this, FindQuery = FindQuery, Text = insight, TextWrapping = TextWrapping.Wrap
+        };
+        _findBlocks.Add(text);
+        var card = new Border
+        {
+            Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(2, 0, 0, 0), Child = text, Classes = { "transcriptInsight" }
+        };
+        card[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
+        card[!Border.BorderBrushProperty] = new DynamicResourceExtension("AccentBrush");
+        return card;
     }
 
     private Control BuildCode(string language, string code)

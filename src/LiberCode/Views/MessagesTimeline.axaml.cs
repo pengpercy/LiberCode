@@ -12,6 +12,7 @@ using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 
@@ -47,12 +48,14 @@ public partial class MessagesTimeline : UserControl
     private int _jumpRevision;
     private int _findNavigationRevision;
     private IDisposable? _findNavigationTimer;
+    private ProviderTurnPlanView? _findRevealedPlan;
+    private (string TurnId, string? PlanItemId)? _findRevealedPlanKey;
     private int? _jumpIndex;
     private bool _jumpIsThreadFind;
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
-    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY);
+    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY, string? HeaderName, string? PlanItemId);
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
     private bool _repairingWorkDisclosure;
@@ -185,6 +188,7 @@ public partial class MessagesTimeline : UserControl
     {
         _attachedView = false;
         _follow.Open(null);
+        ClearFindPlanReveal();
         CancelFindNavigation();
         CancelScroll();
         ResetAnchor();
@@ -201,7 +205,11 @@ public partial class MessagesTimeline : UserControl
             _workspace.AssistantMessageRequested -= ScrollToResponse;
             _workspace.ThreadFindViewportIndex = null;
         }
-        if (!ReferenceEquals(_workspace, workspace)) _follow.Clear();
+        if (!ReferenceEquals(_workspace, workspace))
+        {
+            ClearFindPlanReveal();
+            _follow.Clear();
+        }
         _workspace = workspace;
         if (workspace is null)
         {
@@ -237,6 +245,7 @@ public partial class MessagesTimeline : UserControl
             }
             else
             {
+                ClearFindPlanReveal();
                 CancelFindNavigation();
                 if (_jumpIsThreadFind) CancelScroll();
             }
@@ -245,11 +254,21 @@ public partial class MessagesTimeline : UserControl
         {
             CancelFindNavigation();
             if (_jumpIsThreadFind) CancelScroll();
-            if (workspace.ActiveThreadFindHit is not { } hit) return;
+            var hit = workspace.ActiveThreadFindHit;
+            if (hit?.PlanActivityIndex is null || _findRevealedPlanKey != (hit.TurnId, hit.PlanItemId))
+                ClearFindPlanReveal();
+            if (hit is null) return;
             var index = FindDisplayedTurn(hit.TurnId);
             if (index >= 0)
                 NavigateToFindHit(workspace, index, hit);
         }
+    }
+
+    private void ClearFindPlanReveal()
+    {
+        _findRevealedPlan?.ClearFindReveal();
+        _findRevealedPlan = null;
+        _findRevealedPlanKey = null;
     }
 
     private void CancelFindNavigation()
@@ -313,6 +332,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetThreadScroll(MainWindowViewModel workspace)
     {
+        ClearFindPlanReveal();
         CancelFindNavigation();
         CancelScroll();
         _threadId = workspace.ActiveThread?.ThreadId;
@@ -726,15 +746,29 @@ public partial class MessagesTimeline : UserControl
         return true;
     }
 
-    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header)
+    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header) =>
+        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null);
+
+    internal void OnUserPlanDisclosureToggle(ProviderTurnPlanView planView, Button header)
+    {
+        if (planView.DataContext is not ProviderTurnPlan plan) return;
+        var owner = planView.GetVisualAncestors().OfType<TurnWorkLogView>().FirstOrDefault()?.DataContext as ChatTurnViewModel;
+        // The plan button is below its body and moves when the body unfolds.
+        // Pin the card top, not that moving button, so expansion grows downward.
+        if (owner is not null && header.IsEffectivelyVisible)
+            AnchorTranscriptDisclosure(owner, planView, headerName: null, plan.ItemId);
+    }
+
+    private void AnchorTranscriptDisclosure(ChatTurnViewModel turn, Visual header, string? headerName, string? planItemId)
     {
         var visit = _follow.Visit;
-        if (!OwnsViewport(visit) || header.TranslatePoint(default, MessageScroll) is not { } point) return;
+        if (!OwnsViewport(visit) || (string.IsNullOrEmpty(headerName) && planItemId is null) ||
+            header.TranslatePoint(default, MessageScroll) is not { } point) return;
 
         // Keep the clicked header, not the first visible row. The virtual
         // list may recycle the actual button as it estimates new heights.
         ReleaseForNavigation();
-        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y);
+        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, headerName, planItemId);
         _workDisclosureAnchor = anchor;
         _workDisclosureEnd = DispatcherTimer.RunOnce(() =>
         {
@@ -750,8 +784,11 @@ public partial class MessagesTimeline : UserControl
         if (_repairingWorkDisclosure || _workDisclosureAnchor is not { } anchor || !OwnsViewport(anchor.Visit)) return;
         var index = FindRowKey(anchor.RowKey);
         if (index < 0 || TurnList.ContainerFromIndex(index) is not { } container) return;
-        var header = container.GetVisualDescendants().OfType<Button>()
-            .FirstOrDefault(button => button.Name == "TurnWorkHeader" && button.IsEffectivelyVisible);
+        Visual? header = anchor.PlanItemId is { } planId
+            ? container.GetVisualDescendants().OfType<ProviderTurnPlanView>()
+                .FirstOrDefault(card => card.IsEffectivelyVisible && card.DataContext is ProviderTurnPlan plan && plan.ItemId == planId)
+            : container.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Name == anchor.HeaderName && button.IsEffectivelyVisible);
         if (header?.TranslatePoint(default, MessageScroll) is not { } current) return;
         _repairingWorkDisclosure = true;
         try { ApplyPassiveOffset(MessageScroll.Offset.Y + current.Y - anchor.HeaderY); }
@@ -918,7 +955,17 @@ public partial class MessagesTimeline : UserControl
                         ? target.GetVisualDescendants().OfType<UserMessageFold>().FirstOrDefault() : null;
                     var text = userFold is not null ? userFold.Child as FindTextBlock :
                         target as FindTextBlock ?? target.GetVisualDescendants().OfType<FindTextBlock>().FirstOrDefault();
-                    if (text is not null && text.FindSpans() is var spans && indexInMessage >= 0 && indexInMessage < spans.Length)
+                    if (text?.Name == "SearchPlanProposal" &&
+                        text.FindAncestorOfType<ProviderTurnPlanView>() is { } planView &&
+                        planView.RevealFindOccurrence(indexInMessage))
+                    {
+                        if (!ReferenceEquals(_findRevealedPlan, planView))
+                            ClearFindPlanReveal();
+                        _findRevealedPlan = planView;
+                        _findRevealedPlanKey = (vm.Record.TurnId, planItemId);
+                        unfolding = true;
+                    }
+                    else if (text is not null && text.FindSpans() is var spans && indexInMessage >= 0 && indexInMessage < spans.Length)
                     {
                         var matchBounds = text.BoundsForOffset(spans[indexInMessage].Offset);
                         if (userFold is { IsCollapsed: true } && matchBounds.Bottom > userFold.Bounds.Height)

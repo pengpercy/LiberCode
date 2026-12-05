@@ -116,6 +116,10 @@ public static class ThreadFind
             {
                 yield return ReadFenceBody(lines, fence, ref row);
             }
+            else if (ReadInsight(lines, ref row, cancellation) is { } insight)
+            {
+                yield return insight;
+            }
             else if (IsTableStart(lines, row))
             {
                 var header = SplitCells(lines[row]);

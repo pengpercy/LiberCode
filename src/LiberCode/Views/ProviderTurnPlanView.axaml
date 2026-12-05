@@ -31,8 +31,11 @@
                 <TextBlock Classes="section" Text="{local:UiString '实施计划'}"/>
                 <!-- Keep provider-authored text selectable and inert. This card does not render links
                      or submit the proposal as instructions. -->
-                <local:FindTextBlock x:Name="SearchPlanProposal" Text="{Binding ProposedMarkdown}" FontSize="12" TextWrapping="Wrap"
+                <local:FindTextBlock x:Name="SearchPlanProposal" FontSize="12" TextWrapping="Wrap"
                      FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
+                <TextBlock x:Name="PlanPreviewOmission" Classes="muted" Text="…" IsVisible="False" />
+                <Button x:Name="PlanDisclosureButton" Classes="ghost" HorizontalAlignment="Left"
+                        Click="ToggleProposalDisclosure" IsVisible="False" />
             </StackPanel>
         </StackPanel>
     </Border>
