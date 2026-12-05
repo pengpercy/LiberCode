@@ -1,0 +1,166 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Updates;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void UpdateDialogFirstOpen()
+    {
+        var workspace = UpdateFixture(motion: true);
+        var release = new AvailableUpdate(new Version(9, 9, 9), "v9.9.9",
+            string.Join('\n', Enumerable.Repeat("Offline release notes fixture that wraps and scrolls.", 18)),
+            "https://github.com/pengpercy/LiberCode/releases/tag/v9.9.9", null);
+        SetRelease(workspace, release);
+        SetUpdatePhase(workspace, "Available");
+        var window = new MainWindow { DataContext = workspace, Width = 960, Height = 590 };
+        window.Show();
+        try
+        {
+            Pump(260);
+            var pill = window.FindControl<Button>("AppUpdatePill")!;
+            var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+            var sidebarCheck = sidebar.FindControl<Button>("CheckUpdatesButton")!;
+            AssertOpensAtStableSize(window, workspace, (Flyout)pill.Flyout!, pill, OpenByClick, "toolbar");
+
+            SetRelease(workspace, null);
+            SetUpdatePhase(workspace, "Checking");
+            Pump(95);
+            var sidebarFlyout = (Flyout)sidebarCheck.Flyout!;
+            AssertOpensAtStableSize(window, workspace, sidebarFlyout, sidebarCheck, OpenByClick, "sidebar");
+            Require(!workspace.UpdateHasVersion && workspace.ShowUpdatePulse, "checking is stable and still shows its progress pulse");
+
+            SetUpdatePhase(workspace, "Current");
+            Pump(95);
+            // A new MainWindow verifies the native menu path is not merely reusing the toolbar's warm presenter.
+            var reducedWorkspace = UpdateFixture(motion: false);
+            SetUpdatePhase(reducedWorkspace, "Current");
+            var menuWindow = new MainWindow { DataContext = reducedWorkspace, Width = 960, Height = 590 };
+            menuWindow.Show();
+            try
+            {
+                Pump(160);
+                var freshAnchor = menuWindow.FindControl<Grid>("AppUpdateToolbarAnchor")!;
+                var hiddenPill = menuWindow.FindControl<Button>("AppUpdatePill")!;
+                Require(!hiddenPill.IsEffectivelyVisible, "native menu fixture has no pill shown");
+                AssertOpensAtStableSize(menuWindow, reducedWorkspace, (Flyout)hiddenPill.Flyout!, freshAnchor,
+                    () => typeof(MainWindow).GetMethod("ShowApplicationUpdateFromMenu", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .Invoke(menuWindow, []), "native menu");
+            }
+            finally { menuWindow.Close(); }
+
+            void OpenByClick(Button button) => Click(window, button, settleMs: 0);
+        }
+        finally { window.Close(); }
+        Console.WriteLine("Application update: toolbar, sidebar and native menu use the same first/reopen geometry and close via Escape.");
+    }
+
+    private static void AssertOpensAtStableSize(MainWindow window, MainWindowViewModel workspace, Flyout flyout,
+        Control anchor, Action open, string label)
+    {
+        var card = (AppUpdateCard)flyout.Content!;
+        var surface = card.FindControl<Border>("UpdateCardSurface")!;
+        var status = card.FindControl<TextBlock>("UpdateStatusLabel")!;
+        var bounds = new List<Rect>();
+        var opacity = new List<double>();
+        var prepared = 0;
+        void OnOpening(object? sender, EventArgs args)
+        {
+            Require(ReferenceEquals(card.DataContext, workspace) && flyout.Popup.ShouldUseOverlayLayer,
+                $"{label} prepares bound state and the in-window host before initial placement");
+            prepared++;
+        }
+        void OnLayout(object? sender, EventArgs args)
+        {
+            if (!flyout.Popup.IsOpen || !ReferenceEquals(TopLevel.GetTopLevel(surface), window) ||
+                surface.Bounds.Width <= 0 || surface.Bounds.Height <= 0 ||
+                surface.TranslatePoint(default, window) is not { } point) return;
+            bounds.Add(new Rect(point, surface.Bounds.Size));
+            opacity.Add(surface.Opacity);
+        }
+
+        flyout.Opening += OnOpening;
+        surface.LayoutUpdated += OnLayout;
+        try
+        {
+            open();
+            Pump(310);
+            OnLayout(null, EventArgs.Empty);
+            Require(flyout.IsOpen && flyout.Popup.IsUsingOverlayLayer && ReferenceEquals(flyout.Target, anchor) &&
+                bounds.Count > 1 && status.Text == workspace.UpdateStatusText, $"{label} first open has its real anchor and complete content");
+            var first = bounds[0];
+            var firstSettled = bounds[^1];
+            foreach (var sample in bounds)
+            {
+                Near(sample.Width, firstSettled.Width, $"{label}: no width stretch during first open");
+                Near(sample.Height, firstSettled.Height, $"{label}: no height stretch during first open");
+            }
+            Near(first.Width, 348, $"{label}: fixed card width");
+            Require(firstSettled.X >= -1 && firstSettled.Y >= -1 && firstSettled.Right <= window.Bounds.Width + 1 &&
+                firstSettled.Bottom <= window.Bounds.Height + 1, $"{label} card fits in narrow main window");
+            Require(workspace.UpdateMotionEnabled || opacity.All(alpha => alpha >= .99),
+                $"{label} reduced motion shows fully opaque content immediately");
+            CloseByEscape();
+
+            bounds.Clear();
+            open();
+            Pump(305);
+            OnLayout(null, EventArgs.Empty);
+            Require(prepared == 2 && bounds.Count > 1, $"{label} reopened the same presenter");
+            Near(bounds[0].Width, first.Width, $"{label} first/reopen width");
+            Near(bounds[0].Height, first.Height, $"{label} first/reopen height");
+            Near(bounds[^1].X, firstSettled.X, $"{label} first/reopen x placement");
+            Near(bounds[^1].Y, firstSettled.Y, $"{label} first/reopen y placement");
+            Console.WriteLine($"{label}: first {first.Width:F0}×{first.Height:F0}, reopen {bounds[0].Width:F0}×{bounds[0].Height:F0}");
+            CloseByEscape();
+        }
+        finally
+        {
+            flyout.Hide();
+            surface.LayoutUpdated -= OnLayout;
+            flyout.Opening -= OnOpening;
+        }
+
+        void CloseByEscape()
+        {
+            var focus = surface.GetVisualDescendants().OfType<CheckBox>().Single();
+            Require(focus.Focus(NavigationMethod.Tab), $"{label} keyboard can focus the real popup");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Pump(100);
+            Require(!flyout.IsOpen, $"{label} Escape closes the popup");
+        }
+    }
+
+    private static void AssertOpensAtStableSize(MainWindow window, MainWindowViewModel workspace, Flyout flyout,
+        Button anchor, Action<Button> open, string label) =>
+        AssertOpensAtStableSize(window, workspace, flyout, anchor, () => open(anchor), label);
+
+    private static MainWindowViewModel UpdateFixture(bool motion)
+    {
+        var constructor = typeof(MainWindowViewModel).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single(x => x.GetParameters().Length == 6);
+        return (MainWindowViewModel)constructor.Invoke([new InMemoryOrchestrationEngine(), true, null, null, null, motion]);
+    }
+
+    private static void SetRelease(MainWindowViewModel workspace, AvailableUpdate? release)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(MainWindowViewModel).GetField("_pendingUpdate", flags)!.SetValue(workspace, release);
+        typeof(MainWindowViewModel).GetField("_showUpdateIndicator", flags)!.SetValue(workspace, release is not null);
+    }
+
+    private static void SetUpdatePhase(MainWindowViewModel workspace, string phase)
+    {
+        var method = typeof(MainWindowViewModel).GetMethod("SetUpdatePhase", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        method.Invoke(workspace, [Enum.Parse(method.GetParameters()[0].ParameterType, phase)]);
+    }
+}

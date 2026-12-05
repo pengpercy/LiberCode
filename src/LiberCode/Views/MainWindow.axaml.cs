@@ -20,11 +20,7 @@ namespace LiberCode.Views;
 
 public partial class MainWindow : Window
 {
-    private void UpdateFlyoutOpened(object? sender, EventArgs e)
-    {
-        if (sender is Avalonia.Controls.Flyout { Content: AppUpdateCard card } flyout)
-            card.HostFlyout = flyout;
-    }
+    private void PrepareUpdateFlyout(object? sender, EventArgs e) => AppUpdateCard.PrepareFlyout(sender, _workspace);
 
     internal void ShowApplicationUpdateFromMenu()
     {
@@ -38,10 +34,12 @@ public partial class MainWindow : Window
         Dispatcher.UIThread.Post(() =>
         {
             if (!IsVisible || _workspace is not { } workspace || AppUpdatePill.Flyout is not Flyout flyout) return;
-            if (!flyout.IsOpen)
-                flyout.ShowAt(AppUpdatePill.IsVisible ? AppUpdatePill : AppUpdateToolbarAnchor);
+            // Starting a check changes the card's actions synchronously. Let
+            // its first layout already reflect that phase before revealing it.
             if (workspace.CheckForUpdateCommand.CanExecute(null))
                 workspace.CheckForUpdateCommand.Execute(null);
+            if (!flyout.IsOpen)
+                flyout.ShowAt(AppUpdatePill.IsVisible ? AppUpdatePill : AppUpdateToolbarAnchor);
         }, DispatcherPriority.Background);
     }
 
