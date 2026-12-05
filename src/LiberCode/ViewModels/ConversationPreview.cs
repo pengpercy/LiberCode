@@ -1,4 +1,5 @@
 using LiberCode.Core.Projects;
+using LiberCode.Core.Lifecycle;
 using LiberCode.Helpers;
 using LiberCode.Providers;
 using CommunityToolkit.Mvvm.Input;
@@ -43,7 +44,7 @@ public sealed partial class MainWindowViewModel
 
     public bool IsActiveThreadSettling => ActiveThread is { } thread && _settlementLabels.ContainsKey(thread.ThreadId);
     public string ActiveTurnStopLabel => ActiveThread is { } thread && _settlementLabels.TryGetValue(thread.ThreadId, out var label)
-        ? UiText.T(label) : UiText.T("停止生成");
+        ? UiText.T(label) : UiText.T(IsActiveThreadStopping ? "正在停止…" : "停止生成");
 
     private void SetSettlementLabel(string threadId, string? label)
     {
@@ -53,6 +54,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsActiveThreadSettling));
         OnPropertyChanged(nameof(ActiveTurnStopLabel));
         OnPropertyChanged(nameof(CanSteer));
+        NotifyComposerStopPresentation(threadId);
     }
 
     private void WaitForStartedTurnWrites()
@@ -90,12 +92,14 @@ public sealed partial class MainWindowViewModel
     {
         var tokenSource = new CancellationTokenSource();
         _simulatedRuns.Add(thread.ThreadId, tokenSource);
+        NotifyComposerStopPresentation(thread.ThreadId);
         SetLiveThreadStatus(thread.ThreadId, ThreadStatus.Running);
         IReadOnlyList<MessageAttachment> attachments;
         try { attachments = await PersistComposerAttachmentsAsync(submission, tokenSource.Token); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             _simulatedRuns.Remove(thread.ThreadId);
+            CompleteComposerStop(thread.ThreadId, tokenSource);
             SetLiveThreadStatus(thread.ThreadId, tokenSource.IsCancellationRequested ? ThreadStatus.Interrupted : ThreadStatus.Failed);
             tokenSource.Dispose();
             if (ActiveThread?.ThreadId == thread.ThreadId && ex is not OperationCanceledException)
@@ -150,6 +154,7 @@ public sealed partial class MainWindowViewModel
         finally
         {
             _simulatedRuns.Remove(thread.ThreadId);
+            CompleteComposerStop(thread.ThreadId, tokenSource);
             _pendingActions.Remove(thread.ThreadId);
             RefreshPendingAction();
             tokenSource.Dispose();
@@ -186,6 +191,7 @@ public sealed partial class MainWindowViewModel
         thread = BoundSubmittedPermissions(thread, submission.RuntimeCeiling, submission.InteractionCeiling);
         using var run = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _liveRuns.Add(id, run);
+        NotifyComposerStopPresentation(id);
         var status = ThreadStatus.Completed;
         var hasSettledTurn = false;
         var finishedAsOwner = false;
@@ -219,6 +225,7 @@ public sealed partial class MainWindowViewModel
             if (finishedAsOwner)
             {
                 _liveRuns.Remove(id);
+                CompleteComposerStop(id, run);
                 SetLiveThreadStatus(id, status == ThreadStatus.Completed && !run.IsCancellationRequested && HasRunningAgentChildren(id)
                     ? ThreadStatus.Waiting : status);
                 if (status == ThreadStatus.Interrupted || run.IsCancellationRequested) _delegations.CancelChildren(id);
@@ -285,6 +292,7 @@ public sealed partial class MainWindowViewModel
         string? handoffStrategy = null;
         var contextTransferAttached = false;
         var sharedContinuation = false;
+        NativeFollowUpOwner? nativeFollowUpOwner = null;
         var started = false;
         try
         {
@@ -390,6 +398,12 @@ public sealed partial class MainWindowViewModel
             if (additionalDirectories.Length > 0)
                 input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
                     string.Join('\n', additionalDirectories.Select(path => "- " + path));
+            if (selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
+                inbound is null && delegatedTask is null && !submission.IsAgentWake)
+            {
+                nativeFollowUpOwner = new(run, Guid.ParseExact(turn.TurnId, "N"), model);
+                _nativeFollowUps[id] = nativeFollowUpOwner;
+            }
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
@@ -397,7 +411,9 @@ public sealed partial class MainWindowViewModel
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
                 AdditionalWorkingDirectories: additionalDirectories,
                 ConversationOwnerId: id,
-                CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null);
+                CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null,
+                NativeSteerRunId: nativeFollowUpOwner?.TurnId,
+                RegisterNativeSteer: nativeFollowUpOwner is null ? null : nativeFollowUpOwner.Register);
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;
@@ -523,6 +539,12 @@ public sealed partial class MainWindowViewModel
         finally
         {
             model.StopActivityClock();
+            if (nativeFollowUpOwner is not null)
+            {
+                nativeFollowUpOwner.Register(null);
+                if (ReferenceEquals(_nativeFollowUps.GetValueOrDefault(id), nativeFollowUpOwner))
+                    _nativeFollowUps.Remove(id);
+            }
             if (OwnsProviderRun(id, run))
             {
                 if (status != ThreadStatus.Completed) model.StopLiveActivity();
@@ -544,7 +566,8 @@ public sealed partial class MainWindowViewModel
             inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, submission.FreshContextRequested || inbound?.FreshContext == true,
             providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
             ContinuationScope: continuationScope, ContextTransferAttached: contextTransferAttached,
-            SharedContinuation: sharedContinuation);
+            SharedContinuation: sharedContinuation,
+            NativeFollowUps: nativeFollowUpOwner is { Accepted.Count: > 0 } ? nativeFollowUpOwner.Accepted.ToArray() : null);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
@@ -691,6 +714,7 @@ public sealed partial class MainWindowViewModel
     private void TryRunNextQueuedPrompt(string threadId, bool manualStart = false)
     {
         if (IsOrchestrationClosing || _archivedThreads.Contains(threadId) || _liveRuns.ContainsKey(threadId) || _simulatedRuns.ContainsKey(threadId) ||
+            _pendingActions.ContainsKey(threadId) || _settlementLabels.ContainsKey(threadId) || _queueEdit?.ThreadId == threadId ||
             !_queues.TryGetValue(threadId, out var queue) ||
             Threads.FirstOrDefault(thread => thread.ThreadId == threadId) is not { } nextThread)
             return;
@@ -732,20 +756,17 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void StopPreviewTurn()
+    private void StopPreviewTurn(ComposerStopTarget? target)
     {
-        if (ActiveThread is not { } thread)
-            return;
-        _restartAfterSteer.Remove(thread.ThreadId);
-        // The run's completion path cancels children after saving. Avoid
-        // competing for the reply transaction on the UI thread.
-        if (!IsStaticPreview && !_turnWrites.ContainsKey(thread.ThreadId))
-            _delegations.CancelChildren(thread.ThreadId);
-        if (_liveRuns.TryGetValue(thread.ThreadId, out var liveRun))
-            liveRun.Cancel();
-        else if (_simulatedRuns.TryGetValue(thread.ThreadId, out var run))
-            run.Cancel();
-        else if (IsStaticPreview && IsRunning(thread))
-            ReplaceSidebarThread(thread with { Status = ThreadStatus.Interrupted });
+        if (target is null || !TryLatchComposerStop(target, out var run)) return;
+        var threadId = target.ThreadId;
+        _restartAfterSteer.Remove(threadId);
+        // If a provider already finished, cancelling only suppresses subsequent
+        // work; the write path retains its authoritative terminal reply.
+        var failures = BackgroundCancellation.Request(run);
+        if (failures != 0) AppDiagnostics.Event("conversation.stop.cancel-callback-faults", value: failures);
+        if (!IsStaticPreview && !_turnWrites.ContainsKey(threadId))
+            _delegations.CancelChildren(threadId);
+        NotifyComposerStopPresentation(threadId);
     }
 }

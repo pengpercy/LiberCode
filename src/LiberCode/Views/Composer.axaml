@@ -33,7 +33,7 @@
                               Height="42" Padding="13,0" IsChecked="{Binding IsQueueExpanded}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                         <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
-                        <TextBlock Grid.Column="1" Text="{Binding QueuedPrompts.Count, StringFormat='{}{0} 条排队消息'}" FontSize="13" />
+                        <TextBlock Grid.Column="1" Text="{Binding QueueHeaderLabel}" FontSize="13" TextTrimming="CharacterEllipsis" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
                             <TextBlock Text="{local:UiString '管理'}" Foreground="{DynamicResource AccentBrush}" FontSize="12" />
                             <local:SymbolIcon Classes="icon xs accent" IconKey="UpIcon" IsVisible="{Binding IsQueueExpanded}" />
@@ -48,18 +48,32 @@
                             <ItemsControl ItemsSource="{Binding QueuedPrompts}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueuedPrompt">
-                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                                            <TextBlock IsVisible="{Binding !CanEdit}" Text="{Binding DisplayText}" Classes="muted"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <Button Classes="ghost row" IsVisible="{Binding CanEdit}" Content="{Binding DisplayText}"
-                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).EditQueuedPromptCommand}"
-                                                    CommandParameter="{Binding}" />
-                                            <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="1" ToolTip.Tip="{local:UiString '上移'}" AutomationProperties.Name="{local:UiString '上移'}"
+                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4" MinHeight="30">
+                                            <StackPanel Spacing="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding QueuePreviewText}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding QueuePreviewText}" />
+                                                <TextBlock Text="{Binding QueueStatusLabel}" Classes="muted" FontSize="10"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="1"
+                                                    IsVisible="{Binding CanEdit}"
+                                                    IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsEditingQueuedPrompt}"
+                                                    ToolTip.Tip="{Binding QueueEditButtonLabel}"
+                                                    AutomationProperties.Name="{Binding QueueEditButtonLabel}" Click="EditQueueItem">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="WorkSquarePenIcon" />
+                                            </Button>
+                                            <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="2" ToolTip.Tip="{local:UiString '上移'}" AutomationProperties.Name="{local:UiString '上移'}"
                                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PromoteQueuedPromptCommand}"
                                                     CommandParameter="{Binding}">
                                                 <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
                                             </Button>
-                                            <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="2" ToolTip.Tip="{local:UiString '移出队列'}" AutomationProperties.Name="{local:UiString '移出队列'}"
+                                            <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="3"
+                                                    ToolTip.Tip="{local:UiString '下移'}" AutomationProperties.Name="{local:UiString '下移'}"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).DemoteQueuedPromptCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+                                            </Button>
+                                            <Button Classes="ghost tool" Width="22" Height="22" Grid.Column="4" ToolTip.Tip="{local:UiString '移出队列'}" AutomationProperties.Name="{local:UiString '移出队列'}"
                                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CancelQueuedPromptCommand}"
                                                     CommandParameter="{Binding}">
                                                 <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
@@ -69,8 +83,23 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                        <Button Classes="soft" Content="{local:UiString '发送下一条'}" HorizontalAlignment="Right" IsVisible="{Binding !IsActiveThreadRunning}"
-                                Command="{Binding RunQueuedPromptCommand}" />
+                        <StackPanel x:Name="QueueEditPanel" IsVisible="{Binding IsEditingQueuedPrompt}" Spacing="5">
+                            <TextBlock Text="{local:UiString '正在编辑排队消息'}" Classes="muted" FontSize="11"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                            <TextBox x:Name="QueuedEditInput" Text="{Binding QueuedEditText, Mode=TwoWay}"
+                                     FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="46" MaxHeight="100"
+                                     AutomationProperties.Name="{local:UiString '编辑排队消息'}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button Classes="ghost" Content="{local:UiString '取消编辑'}"
+                                        Command="{Binding CancelQueuedPromptEditCommand}" />
+                                <Button Classes="soft" Content="{local:UiString '保存编辑'}"
+                                        Command="{Binding SaveQueuedPromptEditCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Panel IsVisible="{Binding !IsEditingQueuedPrompt}">
+                            <Button Classes="soft" Content="{local:UiString '发送下一条'}" HorizontalAlignment="Right"
+                                    IsVisible="{Binding !IsActiveThreadRunning}" Command="{Binding RunQueuedPromptCommand}" />
+                        </Panel>
                     </StackPanel>
                 </local:AnimatedDisclosure>
             </StackPanel>
@@ -202,12 +231,18 @@
                             <Button Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
                                     ToolTip.Tip="{local:UiString '语音输入'}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
+                            <Button Classes="ghost tool circleAction" IsVisible="{Binding IsActiveThreadRunning}"
+                                    IsEnabled="{Binding CanRequestActiveRunStop}" Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
+                                    ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
+                                <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="12" Height="12" />
+                            </Button>
                             <Panel Width="32" Height="32" Margin="6,0,0,0">
                                 <Button Classes="ghost tool circleAction stop" IsVisible="{Binding IsActiveThreadRunning}" Command="{Binding StopPreviewTurnCommand}"
+                                        IsEnabled="{Binding CanRequestActiveRunStop}" CommandParameter="{Binding ActiveComposerStopTarget}"
                                         ToolTip.Tip="{Binding ActiveTurnStopLabel}" AutomationProperties.Name="{Binding ActiveTurnStopLabel}">
                                     <Panel Width="12" Height="12">
-                                        <Rectangle IsVisible="{Binding !IsActiveThreadSettling}" Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="#FFFFFF" />
-                                        <TextBlock IsVisible="{Binding IsActiveThreadSettling}" Text="…" Foreground="White"
+                                        <Rectangle IsVisible="{Binding CanRequestActiveRunStop}" Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="#FFFFFF" />
+                                        <TextBlock IsVisible="{Binding !CanRequestActiveRunStop}" Text="…" Foreground="White"
                                                    FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Panel>
                                 </Button>

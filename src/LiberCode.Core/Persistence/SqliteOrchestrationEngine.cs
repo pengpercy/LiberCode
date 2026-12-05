@@ -165,6 +165,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.ExecuteNonQuery();
         cmd.CommandText = ThreadGoalSchema;
         cmd.ExecuteNonQuery();
+        InitializeComposerQueueReceipts(cmd);
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'settled_at';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
@@ -563,6 +564,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 return settled;
             }
 
+            var queueId = execution is not null && ThreadMailbox.IsTerminal(execution.Status) ? execution.ComposerQueueId : null;
+            if (queueId is { } promptId)
+            {
+                var receipt = ReadComposerQueueReceipt(conn, tx, promptId);
+                if (receipt?.ThreadId is { } owner && owner != threadId)
+                    throw new InvalidOperationException("The queued prompt belongs to a different conversation.");
+                if (existing.Turns.LastOrDefault(turn => turn.Execution is { } saved &&
+                    saved.ComposerQueueId == promptId && ThreadMailbox.IsTerminal(saved.Status) &&
+                    (receipt?.TurnId is not { } savedTurnId || turn.TurnId == savedTurnId)) is { } prior)
+                    return prior;
+                if (receipt is not null || !OwnsClaimedComposerPrompt(conn, tx, threadId, promptId))
+                    throw new InvalidOperationException("The queued prompt is no longer available for settlement.");
+            }
+
             var turn = new ChatTurnRecord(
                 TurnId: $"turn:{Guid.NewGuid():N}",
                 UserMessage: userPrompt,
@@ -595,8 +610,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             UpsertThreadInternal(conn, tx, updated, threadJson);
             AppendEventInternal(conn, tx, threadId, "turn.completed", turnJson);
             SettleDeliveryWithTurn(conn, tx, threadId, execution);
-            if (execution is not null && ThreadMailbox.IsTerminal(execution.Status))
-                SettleComposerQueueWithTurn(conn, tx, threadId, execution.ComposerQueueId);
+            if (queueId is { } settledPrompt)
+                SettleComposerQueueWithTurn(conn, tx, threadId, settledPrompt, turn.TurnId);
             RebuildFtsInternal(conn, tx, updated);
             tx.Commit();
             return turn;

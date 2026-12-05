@@ -74,6 +74,39 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal bool CanForkForPromptEdit(ChatTurnViewModel turn) =>
+        PersistentEngine is not null && ActiveThread is not null && !IsImportedPreview && !IsOverlayOpen &&
+        !IsModelPickerOpen && !HasPendingPreviewAction && !_creatingThread && !_savingComposerQueue &&
+        !turn.IsLive && ActiveTurns.Contains(turn) && ComposerPromptHistory.CanRecall(turn.Record);
+
+    internal bool ForkForPromptEdit(ChatTurnViewModel turn, string originalThreadId)
+    {
+        if (!CanForkForPromptEdit(turn) || ActiveThread is not { } source || source.ThreadId != originalThreadId ||
+            PersistentEngine is not { } store || IsOrchestrationClosing)
+            return false;
+
+        try
+        {
+            var title = string.Format(UiText.T("{0} 的分叉"), source.Title);
+            if (store.TryCreateComposerEditFork(source.ThreadId, turn.Record.TurnId, turn.Record.UserMessage, title) is not { } fork)
+            {
+                AttachmentFeedback = UiText.T("无法创建编辑分叉：原消息已变更或不可用。");
+                return false;
+            }
+
+            // Deliberately do not copy the source's worktree/branch UI state.
+            // Selecting the new thread restores its atomically saved unsent draft.
+            Threads.Insert(0, fork);
+            SelectThread(fork);
+            return ActiveThread?.ThreadId == fork.ThreadId;
+        }
+        catch (DbException)
+        {
+            AttachmentFeedback = UiText.T("无法创建编辑分叉：请重试。");
+            return false;
+        }
+    }
+
     private static TurnReplyReference? CreateComposerReplyReference(string threadId, ChatTurnViewModel turn)
     {
         if (!turn.HasFinalReply) return null;

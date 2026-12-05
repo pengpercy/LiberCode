@@ -216,7 +216,7 @@ public sealed partial class CodexCliDriver : IDisposable
         var requestId = connection.RequestId();
         try
         {
-            await SendAsync(connection.Process.StandardInput, Request(requestId, "thread/unsubscribe",
+            await connection.SendSerializedAsync(Request(requestId, "thread/unsubscribe",
                 "{\"threadId\":" + Quote(threadId) + "}"), token);
             var acknowledged = false;
             var closed = false;
@@ -297,7 +297,16 @@ public sealed partial class CodexCliDriver : IDisposable
         public bool Initialized { get; set; }
         public bool CanReuse => Initialized && !Process.HasExited && !Output.Disconnected.IsCancellationRequested &&
             Stopwatch.GetElapsedTime(Opened) < LiveAgeLimit;
-        public int RequestId() => ++_requestId;
+        public SemaphoreSlim Writes { get; } = new(1, 1);
+        public int RequestId() => Interlocked.Increment(ref _requestId);
+
+        public async Task SendSerializedAsync(string frame, CancellationToken ct)
+        {
+            await Writes.WaitAsync(ct).ConfigureAwait(false);
+            try { await SendAsync(Process.StandardInput, frame, ct).ConfigureAwait(false); }
+            finally { Writes.Release(); }
+        }
+
         public void Observe(Action<string>? observer) => Volatile.Write(ref _observer, observer);
         public void Stop() => ProviderProcess.Stop(Process);
 

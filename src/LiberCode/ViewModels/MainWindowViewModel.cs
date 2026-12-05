@@ -217,6 +217,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
         NotifyFreshComposerContext();
+        RefreshQueuedPromptEditor();
+        NotifyComposerStopPresentation();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using ActivityKind = LiberCode.Contracts.ActivityKind;
 
 namespace LiberCode.Providers;
@@ -56,7 +57,11 @@ public sealed record ProviderTurnRequest(
     bool IsDelegated = false,
     IReadOnlyList<string>? AdditionalWorkingDirectories = null,
     string? ConversationOwnerId = null,
-    string? CodexThreadReuseScope = null);
+    string? CodexThreadReuseScope = null,
+    Guid? NativeSteerRunId = null,
+    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null);
+
+public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease);
 
 public interface IStreamingProviderDriver : IProviderDriver
 {

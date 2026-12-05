@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using static LiberCode.Providers.ProviderWire;
 using ActivityKind = LiberCode.Contracts.ActivityKind;
 
@@ -142,7 +143,21 @@ public sealed partial class CodexCliDriver
         var approvals = new ProviderApprovals(approvalsLifetime.Token);
         string? activeThreadId = null, activeTurnId = null, unloadedNativeId = null;
         var unloadProof = NativeUnloadProof.None;
-        connection.Observe(line => ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId)));
+        // Only the scoped route has positively verified the stable app-server
+        // handshake plus the turn's native-owner/account boundary. A legacy or
+        // SSH transport keeps its existing non-native follow-up behavior.
+        var steering = reuseCandidate && !request.IsDelegated && request.InteractionMode != InteractionMode.Plan &&
+            request.Command is null && !request.Prompt.AsSpan().TrimStart().StartsWith("/", StringComparison.Ordinal) &&
+            request.NativeSteerRunId is { } runId && runId != Guid.Empty && request.RegisterNativeSteer is not null
+            ? new CodexTurnSteerTransport(connection, () => Volatile.Read(ref activeThreadId),
+                () => Volatile.Read(ref activeTurnId), HasCurrentAuth, ct)
+            : null;
+        var steerRegistered = false;
+        connection.Observe(line =>
+        {
+            steering?.Observe(line);
+            ObserveResolved(line, approvals, Volatile.Read(ref activeThreadId), Volatile.Read(ref activeTurnId));
+        });
         try
         {
             var policy = ResolvePolicy(request);
@@ -164,6 +179,14 @@ public sealed partial class CodexCliDriver
             }
             var threadId = startup.ThreadId!;
             var turnId = startup.TurnId!;
+            if (steering is not null && HasCurrentAuth() && !output.Disconnected.IsCancellationRequested &&
+                ProviderOrchestrationEvents.IsSessionId(turnId) && steering.CanRegister(turnId))
+            {
+                var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, threadId, turnId);
+                var running = new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode);
+                steerRegistered = true;
+                request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync)));
+            }
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
@@ -183,17 +206,22 @@ public sealed partial class CodexCliDriver
                     if (reuseCandidate && !matches) continue;
                     if (!IsApproval(method))
                     {
-                        await SendAsync(writer, RpcUnsupported(id), ct);
+                        await connection.SendSerializedAsync(RpcUnsupported(id), ct);
                         continue;
                     }
                     var paths = matches && body.Text("itemId") is { } itemId ? fileChanges.GetValueOrDefault(itemId) : null;
                     var approval = approvals.Begin(id, ToolName(method, body), DescribeApproval(method, body, paths));
-                    if (approval is null) continue;
+                    if (approval is null)
+                    {
+                        if (matches) steering?.ApprovalHandled(turnId, id);
+                        continue;
+                    }
                     if (!matches || request.InteractionMode == InteractionMode.Plan || !CanApprove(method, body)) approval.Cancel();
                     else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                     var decision = await approval.WaitAsync();
                     if (approvals.CanReply(id))
-                        await SendAsync(writer, BuildApprovalReply(id, method, body, decision), output.Disconnected);
+                        await connection.SendSerializedAsync(BuildApprovalReply(id, method, body, decision), output.Disconnected);
+                    if (matches) steering?.ApprovalHandled(turnId, id);
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
@@ -215,11 +243,12 @@ public sealed partial class CodexCliDriver
                 {
                     var result = body.Field("turn");
                     if (result.Text("id") != turnId) continue;
+                    RetireSteering();
                     var completed = result.Text("status") == "completed";
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "")
                         : new(ProviderStreamEventKind.Error, result.Field("error").Text("message") ?? "Codex 未正常完成轮次。");
-                    if (completed && reuseCandidate && HasCurrentAuth())
+                    if (completed && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false)
                     {
                         unloadProof = await TryUnloadCodexThreadAsync(connection, threadId, ct);
                         if (unloadProof != NativeUnloadProof.None) unloadedNativeId = threadId;
@@ -228,16 +257,26 @@ public sealed partial class CodexCliDriver
                 }
                 if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
             }
+            RetireSteering();
             await process.WaitForExitAsync(ct);
             yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(await connection.Error.WaitAsync(ct)).Trim()}");
         }
         finally
         {
+            RetireSteering();
             connection.Observe(null);
             approvals.Close();
             await stop.DisposeAsync();
             await ReleaseLiveAsync(connection, scope, request.ConversationOwnerId,
                 ct.IsCancellationRequested || !HasCurrentAuth() ? null : unloadedNativeId, unloadProof);
+        }
+
+        void RetireSteering()
+        {
+            steering?.Retire();
+            if (!steerRegistered) return;
+            steerRegistered = false;
+            request.RegisterNativeSteer!(null);
         }
 
         bool HasCurrentAuth() => managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch;

@@ -355,6 +355,28 @@ public partial class MessagesTimeline : UserControl
             workspace.ActiveThread?.ThreadId == threadId;
     }
 
+    private bool _confirmingPromptFork;
+
+    private async void ForkToEditPrompt(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatTurnViewModel turn } || _confirmingPromptFork ||
+            _workspace is not { } workspace || workspace.ActiveThread is not { } source ||
+            !workspace.CanForkForPromptEdit(turn) || TopLevel.GetTopLevel(this) is not MainWindow window)
+            return;
+
+        args.Handled = true;
+        _confirmingPromptFork = true;
+        try
+        {
+            if (await PreviewDialog.ConfirmAsync(window,
+                    "创建新会话并编辑这条消息？只复制此前的对话，不更改原会话或工作区，也不会自动发送。", "创建编辑分叉") &&
+                ReferenceEquals(workspace, _workspace) && workspace.ForkForPromptEdit(turn, source.ThreadId) &&
+                window.FindControl<Composer>("ChatComposer") is { } editor)
+                Dispatcher.UIThread.Post(editor.FocusEditorAtEnd, DispatcherPriority.Input);
+        }
+        finally { _confirmingPromptFork = false; }
+    }
+
     private void ForkResponse(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;

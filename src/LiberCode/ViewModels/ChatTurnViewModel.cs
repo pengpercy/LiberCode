@@ -136,6 +136,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
     public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
     public bool HasTimelineNotices => Record.Notices is { Count: > 0 };
+    public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.NativeFollowUps ?? [];
+    public bool HasNativeSteerInputs => NativeSteerInputs.Count > 0;
     public bool HasUserBubble => !IsAgentWake && (UserMessage.Length > 0 || HasMessageAttachments);
     internal bool HasMinimapPrompt => !IsAgentWake &&
         (!string.IsNullOrWhiteSpace(Record.UserMessage) || HasMessageAttachments || ExpectsAttachments);
@@ -213,6 +215,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(ShowFreshSession));
+        OnPropertyChanged(nameof(NativeSteerInputs));
+        OnPropertyChanged(nameof(HasNativeSteerInputs));
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -487,6 +491,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(ShowFreshSession));
+        OnPropertyChanged(nameof(NativeSteerInputs));
+        OnPropertyChanged(nameof(HasNativeSteerInputs));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
@@ -512,6 +518,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(ShowFreshSession));
+        OnPropertyChanged(nameof(NativeSteerInputs));
+        OnPropertyChanged(nameof(HasNativeSteerInputs));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));

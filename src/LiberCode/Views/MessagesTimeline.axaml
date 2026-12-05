@@ -214,8 +214,15 @@
                                                        FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock Text="{Binding Record.Timestamp}" Classes="muted mono" FontSize="10"
-                                               HorizontalAlignment="Right" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                        <Button Classes="ghost tool" Click="ForkToEditPrompt" IsVisible="{Binding CanRefillPrompt}"
+                                                ToolTip.Tip="{local:UiString '在新分叉中编辑'}"
+                                                AutomationProperties.Name="{local:UiString '在新分叉中编辑'}">
+                                            <local:SymbolIcon Classes="icon" IconKey="WorkSquarePenIcon" Width="12" Height="12" />
+                                        </Button>
+                                        <TextBlock Text="{Binding Record.Timestamp}" Classes="muted mono" FontSize="10"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
                                     <ItemsControl ItemsSource="{Binding TimelineNotices}" IsVisible="{Binding HasTimelineNotices}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:TimelineNotice">
@@ -239,6 +246,18 @@
                                                         <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Classes="muted" />
                                                     </Grid>
                                                 </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding NativeSteerInputs}" IsVisible="{Binding HasNativeSteerInputs}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Border Classes="card" HorizontalAlignment="Right" MaxWidth="486" Padding="8,4" Margin="0,0,0,3">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{local:UiString '已引导当前回复。'}" Classes="muted" FontSize="10"/>
+                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12"/>
+                                                    </StackPanel>
+                                                </Border>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

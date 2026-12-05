@@ -161,7 +161,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
     string? DeliveryRunId = null, string? SenderThreadId = null, string? SenderTitle = null, bool FreshContext = false,
     DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null,
-    string? ContinuationScope = null, bool ContextTransferAttached = false, bool SharedContinuation = false);
+    string? ContinuationScope = null, bool ContextTransferAttached = false, bool SharedContinuation = false,
+    IReadOnlyList<string>? NativeFollowUps = null);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

@@ -23,6 +23,7 @@ public partial class Composer : UserControl
         InitializeComponent();
         ObserveDraftUndoScope();
         ConfigureCodeFenceMenu();
+        ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
@@ -48,6 +49,7 @@ public partial class Composer : UserControl
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
 
     internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
+        DeferQueuedEditKey(args) ||
         MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key));
 
     private bool ImeOwnsEditorKey(Key key) =>

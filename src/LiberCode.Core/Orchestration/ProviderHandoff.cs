@@ -131,6 +131,11 @@ public static class ProviderHandoffPlanner
                 entry.Append("\nAttachments: ").Append(AttachmentLabels(attachments));
         }
 
+        if (turn.Execution is { Started: true, NativeFollowUps: { Count: > 0 } guidance })
+            foreach (var text in guidance.TakeLast(4))
+                if (!string.IsNullOrWhiteSpace(text))
+                    entry.Append("\nUser follow-up:\n").Append(Tail(text, 500));
+
         var answer = VisibleAssistantText(turn);
         if (!string.IsNullOrWhiteSpace(answer))
         {

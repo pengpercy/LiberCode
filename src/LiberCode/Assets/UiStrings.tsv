@@ -1278,3 +1278,27 @@ ACP v2 预览	ACP v2 Preview
 新会话上下文	New session
 下条消息使用新会话上下文	Use a fresh context for the next message
 请单独回答当前问题，不带附件或引用。	Answer the current question without attachments or quotes.
+排队消息（{0}）	Queued messages ({0})
+排队消息已变更，未保存编辑。	The queued message changed. Your edit was not saved.
+请检查排队消息内容或长度，编辑尚未保存。	Check the queued message and its length. Your edit was not saved.
+等待手动继续	Waiting for you to resume
+已排队	Queued
+取回核对	Bring back to review
+编辑排队消息	Edit queued message
+下移	Move down
+正在编辑排队消息	Editing queued message
+取消编辑	Cancel editing
+保存编辑	Save edits
+正在停止…	Stopping…
+正在确认原生引导…	Confirming live guidance…
+上次引导结果未知，未重复发送。	The outcome of the previous guidance is unknown. It was not sent again.
+已引导当前回复。	Guidance added to this reply.
+智能体拒绝了本次引导，草稿已保留。	The assistant declined this guidance. Your draft was kept.
+本轮状态已变化，草稿已保留。	This turn changed. Your draft was kept.
+本条已排队，未打断当前回复。	Message queued without interrupting the current reply.
+在新分叉中编辑	Edit in a new fork
+创建新会话并编辑这条消息？只复制此前的对话，不更改原会话或工作区，也不会自动发送。	Create a new conversation to edit this message? Only earlier messages are copied. The original conversation and workspace stay unchanged, and nothing is sent automatically.
+创建编辑分叉	Create edit fork
+无法创建编辑分叉：原消息已变更或不可用。	The edit fork could not be created because the original message changed or is unavailable.
+无法创建编辑分叉：请重试。	Could not create an edit fork. Try again.
+发送后续消息	Send follow-up
