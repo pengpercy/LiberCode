@@ -131,6 +131,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private bool _isAssistantSearchMatch;
 
     public ChatTurnRecord Record { get; private set; }
+    private readonly string? _attachmentSnapshotRoot;
     public IReadOnlyList<AgentRunRow> HistoricalAgents { get; init; } = [];
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
     public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
@@ -180,11 +181,12 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
     {
         SentAttachmentRecords = attachments ?? [];
-        MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment)).ToArray();
+        MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment, _attachmentSnapshotRoot)).ToArray();
         MarkAttachmentFindHit(_foundAttachmentIndex);
         OnPropertyChanged(nameof(MessageAttachments));
         OnPropertyChanged(nameof(HasMessageAttachments));
         OnPropertyChanged(nameof(HasUserBubble));
+        RefreshUserDelivery();
     }
 
     public bool CanRefillPrompt => !IsLive && ComposerPromptHistory.CanRecall(Record);
@@ -207,6 +209,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     internal void SetExecution(TurnExecutionInfo execution)
     {
         Record = Record with { Execution = execution };
+        RefreshUserDelivery();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
     }
@@ -261,6 +264,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     partial void OnIsLiveChanged(bool value)
     {
         _hasPresentedWork |= value;
+        RefreshUserDelivery();
         RefreshLiveWorkTail();
     }
 
@@ -296,8 +300,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool IsSecretPending => SecretStatus.Length == 0;
     public bool CanSubmitSecret => IsSecretPending && !string.IsNullOrWhiteSpace(SecretText);
 
-    public ChatTurnViewModel(ChatTurnRecord record)
+    public ChatTurnViewModel(ChatTurnRecord record, string? attachmentSnapshotRoot = null)
     {
+        _attachmentSnapshotRoot = attachmentSnapshotRoot;
         Record = record;
         SetMessageAttachments(record.Attachments);
         Activities = ReconcileActivities([], record.Activities, record.ReferencedFiles);
@@ -402,47 +407,38 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     private readonly List<TurnProgressMessage> _liveProgress = [];
-    private string _liveTextTimestamp = "";
     private string? _lastAssistantUpdate;
     internal IReadOnlyList<TurnProgressMessage> ProgressMessages => IsLive ? _liveProgress : Record.WorkLog?.ProgressMessages ?? [];
+    private KeyedReplyProjection _keyedReply = new();
 
     internal void AppendReply(string text, bool startsMessage = false)
     {
-        if (string.IsNullOrEmpty(text)) return;
-        if (startsMessage && MoveReplyToWork()) RebuildWorkRows(_liveProgress);
-        if (StreamingText.Length == 0) _liveTextTimestamp = DateTimeOffset.Now.ToString("O");
-        _lastAssistantUpdate = DateTimeOffset.Now.ToString("O");
-        StreamingText += text;
+        var timestamp = DateTimeOffset.Now.ToString("O");
+        if (_keyedReply.AppendUnkeyed(text, startsMessage, VisibleActivities.Count, timestamp, out var progressChanged))
+            SyncReplyProjection(timestamp, progressChanged);
     }
-
-    private KeyedReplyProjection _keyedReply = new();
 
     internal void ApplyKeyedReply(string messageId, string text, bool replace)
     {
         var timestamp = DateTimeOffset.Now.ToString("O");
-        if (!_keyedReply.Apply(messageId, text, replace, VisibleActivities.Count, timestamp, out var progressChanged)) return;
-        _lastAssistantUpdate = timestamp;
-        _liveTextTimestamp = _keyedReply.FinalTimestamp;
+        if (_keyedReply.Apply(messageId, text, replace, VisibleActivities.Count, timestamp, out var progressChanged))
+            SyncReplyProjection(timestamp, progressChanged);
+    }
+
+    private void SyncReplyProjection(string? timestamp, bool progressChanged, bool rebuild = true)
+    {
+        if (timestamp is not null) _lastAssistantUpdate = timestamp;
         StreamingText = _keyedReply.FinalText;
         if (!progressChanged) return;
         _liveProgress.Clear();
         _liveProgress.AddRange(_keyedReply.Progress);
-        RebuildWorkRows(_liveProgress);
-    }
-
-    private bool MoveReplyToWork()
-    {
-        // Keyed streams update their own progress/final partitions. Moving a
-        // detached text copy here would leave duplicate, unreplaceable replies.
-        if (_keyedReply.HasKeyedMessages || string.IsNullOrWhiteSpace(StreamingText)) return false;
-        _liveProgress.Add(new(VisibleActivities.Count, StreamingText.Trim(), _liveTextTimestamp));
-        StreamingText = "";
-        return true;
+        if (rebuild) RebuildWorkRows(_liveProgress);
     }
 
     internal void SetLiveActivities(IReadOnlyList<TurnActivityItem> items)
     {
-        if (items.Count > VisibleActivities.Count) MoveReplyToWork();
+        if (items.Count > VisibleActivities.Count && _keyedReply.SealUnkeyedMessage())
+            SyncReplyProjection(null, true, rebuild: false);
         _visibleActivities = ReconcileActivities(VisibleActivities, items, Record.ReferencedFiles);
         RebuildWorkRows(_liveProgress);
     }
@@ -502,6 +498,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void RefreshLanguage()
     {
+        RefreshUserDelivery();
         RefreshLiveActivityLabels();
         foreach (var group in _workGroups.Values) group.RefreshLanguage();
         RebuildWorkRows(ProgressMessages);

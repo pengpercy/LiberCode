@@ -3,6 +3,8 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
+using System.Diagnostics.CodeAnalysis;
 using SkiaSharp;
 
 namespace LiberCode.ViewModels;
@@ -202,24 +204,37 @@ public sealed class ComposerAttachment
     }
 }
 
-public sealed partial class SentAttachmentViewModel(MessageAttachment attachment) : ObservableObject
+public sealed partial class SentAttachmentViewModel(MessageAttachment attachment, string? snapshotRoot = null) : ObservableObject
 {
     [ObservableProperty]
     private bool _isActiveFindMatch;
 
-    private readonly Lazy<Bitmap?> _preview = new(() => LoadPreview(attachment));
+    private readonly Lazy<Bitmap?> _preview = new(() => LoadPreview(attachment, snapshotRoot));
+    private readonly Lazy<SentAttachmentInfo> _info = new(() => SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? ""));
     public string Name => attachment.Name;
-    public string FilePath => attachment.FilePath;
     public Bitmap? Preview => _preview.Value;
-
-    private static Bitmap? LoadPreview(MessageAttachment attachment)
+    public string StatusLabel => _info.Value.Status switch
     {
-        if (!attachment.IsImage) return null;
+        SentAttachmentStatus.Missing => UiText.T("附件文件已丢失"),
+        SentAttachmentStatus.NotLocalSnapshot => UiText.T("附件不在此设备"),
+        SentAttachmentStatus.Unavailable => UiText.T("附件不可用"),
+        _ => _info.Value.TypeLabel ?? ""
+    };
+
+    internal string? ValidatedLocalPath =>
+        SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? "").LocalPath;
+
+    internal bool TryOpenPreview([NotNullWhen(true)] out FileStream? stream) =>
+        SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out stream);
+
+    private static Bitmap? LoadPreview(MessageAttachment attachment, string? snapshotRoot)
+    {
         try
         {
-            using var stream = File.OpenRead(attachment.FilePath);
-            return ComposerAttachment.DecodePreview(stream, 140);
+            if (!SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out var stream)) return null;
+            using (stream) return ComposerAttachment.DecodePreview(stream, 140);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        { return null; }
     }
 }

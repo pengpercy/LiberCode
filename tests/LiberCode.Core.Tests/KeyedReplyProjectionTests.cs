@@ -45,6 +45,63 @@ public class KeyedReplyProjectionTests
     }
 
     [Fact]
+    public void AnonymousProgressAndKeyedAnswersShareChronologyWithoutCollidingIds()
+    {
+        var model = new KeyedReplyProjection();
+        Assert.True(model.AppendUnkeyed("getting started", false, 1, "legacy-start", out var progressChanged));
+        Assert.False(progressChanged);
+        Assert.True(model.SealUnkeyedMessage());
+        Assert.Empty(model.FinalText);
+        Assert.False(model.SealUnkeyedMessage());
+
+        Assert.True(model.Apply("legacy:1", "tool result", true, 3, "keyed-start", out _));
+        Assert.True(model.AppendUnkeyed("actual final", false, 7, "final-start", out _));
+        Assert.True(model.Apply("legacy:1", "amended tool result", true, 8, "later", out _));
+        Assert.True(model.AppendUnkeyed(" text", false, 8, "chunk", out _));
+
+        Assert.Equal("actual final text", model.FinalText);
+        Assert.Equal("final-start", model.FinalTimestamp);
+        Assert.Collection(model.Progress,
+            note =>
+            {
+                Assert.Equal(1, note.AfterActivityCount);
+                Assert.Equal("getting started", note.Markdown);
+            },
+            note =>
+            {
+                Assert.Equal(3, note.AfterActivityCount);
+                Assert.Equal("amended tool result", note.Markdown);
+                Assert.Equal("keyed-start", note.Timestamp);
+            });
+    }
+
+    [Fact]
+    public void ClearingNewKeyedAnswerDoesNotPromoteTextSealedBeforeTool()
+    {
+        var model = new KeyedReplyProjection();
+        Assert.True(model.AppendUnkeyed("prior", false, 0, "before tool", out _));
+        Assert.True(model.SealUnkeyedMessage());
+        Assert.True(model.Apply("new", "draft", true, 1, "after tool", out _));
+        Assert.True(model.Apply("new", "", true, 2, "clear", out _));
+        Assert.Empty(model.FinalText);
+        Assert.Equal("prior", Assert.Single(model.Progress).Markdown);
+        Assert.True(model.Apply("new", "re-amended", true, 3, "amend", out _));
+        Assert.Equal("re-amended", model.FinalText);
+        Assert.Equal("after tool", model.FinalTimestamp);
+    }
+
+    [Fact]
+    public void ExplicitAnonymousMessageBoundaryKeepsEarlierMessageInProgress()
+    {
+        var model = new KeyedReplyProjection();
+        Assert.True(model.AppendUnkeyed("first", false, 0, "first", out _));
+        Assert.True(model.AppendUnkeyed("second", true, 0, "second", out var changed));
+        Assert.True(changed);
+        Assert.Equal("first", Assert.Single(model.Progress).Markdown);
+        Assert.Equal("second", model.FinalText);
+    }
+
+    [Fact]
     public void RefusesUnboundedInputBeforeReplacingExistingText()
     {
         var model = new KeyedReplyProjection();

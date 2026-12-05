@@ -8,6 +8,79 @@ public static class TranscriptMarkdown
     public static string[] SplitLines(string source) =>
         source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
 
+    public readonly record struct CodeFence(char Marker, int Count, int Indent, string Language);
+
+    public static CodeFence? ReadFence(string line)
+    {
+        var indent = 0;
+        while (indent < line.Length && line[indent] == ' ') indent++;
+        if (indent > 3 || indent == line.Length || line[indent] is not ('`' or '~')) return null;
+
+        var marker = line[indent];
+        var end = indent;
+        while (end < line.Length && line[end] == marker) end++;
+        var info = line.AsSpan(end).Trim();
+        if (end - indent < 3 || marker == '`' && info.Contains('`')) return null;
+
+        var languageLength = 0;
+        while (languageLength < info.Length && !char.IsWhiteSpace(info[languageLength])) languageLength++;
+        return new(marker, end - indent, indent, info[..languageLength].ToString());
+    }
+
+    /// <summary>Reads an open or completed fence without treating streamed decoration as its closing line.</summary>
+    public static string ReadFenceBody(string[] lines, CodeFence fence, ref int index)
+    {
+        var text = new System.Text.StringBuilder();
+        var hasLine = false;
+        while (++index < lines.Length)
+        {
+            var line = lines[index];
+            // SplitLines exposes a final empty slot for a source ending in LF.
+            // That is a delimiter, not another blank code line.
+            if (index == lines.Length - 1 && line.Length == 0) break;
+
+            var candidate = line.AsSpan().TrimStart(' ');
+            if (line.Length - candidate.Length <= 3 && candidate.Length >= fence.Count && candidate[0] == fence.Marker)
+            {
+                var end = 0;
+                while (end < candidate.Length && candidate[end] == fence.Marker) end++;
+                if (end >= fence.Count && candidate[end..].Trim(" \t").IsEmpty) break;
+            }
+
+            var remove = 0;
+            while (remove < fence.Indent && remove < line.Length && line[remove] == ' ') remove++;
+            if (hasLine) text.Append('\n');
+            text.Append(line.AsSpan(remove));
+            hasLine = true;
+        }
+        if (index < lines.Length) index++;
+        return text.ToString();
+    }
+
+    public static bool TryReadInlineCode(string text, int start, out string code, out int end)
+    {
+        code = "";
+        end = start;
+        if (text[start] != '`' || start > 0 && text[start - 1] == '`') return false;
+        var body = start;
+        while (body < text.Length && text[body] == '`') body++;
+        var width = body - start;
+        for (var i = body; i < text.Length;)
+        {
+            var tick = text.IndexOf('`', i);
+            if (tick < 0) break;
+            i = tick;
+            while (i < text.Length && text[i] == '`') i++;
+            if (i - tick != width) continue;
+            code = text[body..tick].Replace('\n', ' ');
+            if (code.Length >= 2 && code[0] == ' ' && code[^1] == ' ' && code.Any(c => c != ' '))
+                code = code[1..^1];
+            end = i;
+            return true;
+        }
+        return false;
+    }
+
     public static int HeadingLevel(string line)
     {
         var count = line.TakeWhile(character => character == '#').Count();

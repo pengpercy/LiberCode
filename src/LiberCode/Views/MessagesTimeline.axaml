@@ -23,7 +23,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="TextBlock.handoffFailure">
+        <Style Selector="TextBlock.handoffFailure, TextBlock.userDeliveryFailure">
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
         </Style>
     </UserControl.Styles>
@@ -147,7 +147,7 @@
                                     <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"
                                                Classes="muted" FontSize="11" HorizontalAlignment="Center" />
                                     <Border x:Name="SearchUserMessage" Classes.activeSearchMatch="{Binding IsUserSearchMatch}"
-                                            IsVisible="{Binding HasUserBubble}" HorizontalAlignment="Right" MaxWidth="486" MinWidth="248" Padding="15,10"
+                                            IsVisible="{Binding ShowUserDeliveryBubble}" HorizontalAlignment="Right" MaxWidth="486" MinWidth="248" Padding="15,10"
                                             CornerRadius="12" Background="{DynamicResource SubtleSurfaceBrush}">
                                         <StackPanel Spacing="7">
                                             <Button IsVisible="{Binding !!ReplyTo}" Classes="ghost row" Padding="0,1"
@@ -162,6 +162,13 @@
                                                 <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
                                                            TextWrapping="Wrap" />
                                             </Button>
+                                            <Grid IsVisible="{Binding HasPendingUserAttachments}" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                                                  x:Name="PendingUserAttachments">
+                                                <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" Width="12" Height="12"
+                                                                  VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{local:UiString '正在准备附件，请稍候。'}" Classes="muted"
+                                                           FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                            </Grid>
                                             <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
                                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
@@ -171,7 +178,11 @@
                                                             <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}" Width="112" Height="82" Stretch="Uniform" />
                                                             <StackPanel IsVisible="{Binding !Preview}" Orientation="Horizontal" Spacing="5" Margin="3,1">
                                                                 <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
-                                                                <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="270" TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Text="{Binding StatusLabel}" IsVisible="{Binding !!StatusLabel}"
+                                                                               FontSize="10" Classes="muted" />
+                                                                </StackPanel>
                                                             </StackPanel>
                                                             <Border IsVisible="{Binding IsActiveFindMatch}" IsHitTestVisible="False"
                                                                     BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2"
@@ -195,6 +206,10 @@
                                                     <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageExpanded}" FontSize="11" />
                                                 </Panel>
                                             </ToggleButton>
+                                            <TextBlock x:Name="UserDeliveryStatus" Text="{Binding UserDeliveryStatus}"
+                                                       IsVisible="{Binding !!UserDeliveryStatus}" Classes="muted"
+                                                       Classes.userDeliveryFailure="{Binding UserDeliveryIsFailure}"
+                                                       FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                         </StackPanel>
                                     </Border>
                                     <TextBlock Text="{Binding Record.Timestamp}" Classes="muted mono" FontSize="10"
@@ -226,9 +241,9 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <views:TurnWorkLogView />
-                                    <local:FindTextBlock x:Name="StreamingAssistantMessage" Text="{Binding StreamingText}" IsVisible="{Binding IsLive}" FontSize="14" LineHeight="21"
-                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}"
-                                                         TextWrapping="Wrap" />
+                                    <local:MarkdownBody x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                                        IsVisible="{Binding IsLive}" FontSize="14"
+                                                        FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
                                     <Border Classes="assistantResponse" Background="Transparent" IsVisible="{Binding HasFinalReply}">
                                         <StackPanel Spacing="6">

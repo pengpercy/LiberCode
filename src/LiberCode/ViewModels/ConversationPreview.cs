@@ -110,7 +110,7 @@ public sealed partial class MainWindowViewModel
         // The eventual adapter will feed these same transitions from provider events.
         // The sample stages are isolated by thread ID so switching conversations during a run is safe.
         ReplaceSidebarThread(thread with { Status = ThreadStatus.Running, Turns = [.. thread.Turns, turn] });
-        var model = new ChatTurnViewModel(turn) { IsLive = true };
+        var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot) { IsLive = true };
         _turnModels[turn.TurnId] = model;
         if (ActiveThread?.ThreadId == thread.ThreadId)
             ActiveTurns.Add(model);
@@ -260,7 +260,7 @@ public sealed partial class MainWindowViewModel
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle), ReplyTo: submission.ReplyTo);
-        var model = new ChatTurnViewModel(turn)
+        var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {
             IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
         };

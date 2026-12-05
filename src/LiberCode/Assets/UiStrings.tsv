@@ -1260,3 +1260,11 @@ ACP v2 预览	ACP v2 Preview
 上下文交接未完成	Context handoff did not finish
 上下文交接	Context handoff
 工具调用失败	Tool call failed
+正在准备发送…	Preparing to send…
+消息未发送	Message not sent
+已取消发送	Sending cancelled
+找不到被引用的回复。	The referenced reply could not be found.
+无法复制消息，请重试。	Could not copy the message. Try again.
+附件文件已丢失	Attachment file is missing
+附件不在此设备	Attachment is not on this device
+附件不可用	Attachment unavailable

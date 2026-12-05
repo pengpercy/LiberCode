@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -18,10 +19,20 @@ public sealed partial class MainWindowViewModel
     public bool HasReplyDraft => ReplyDraft is not null;
     internal event Action<string>? AssistantMessageRequested;
 
+    private const string MissingReplySourceFeedback = "找不到被引用的回复。";
+    private const string ResponseCopyFailedFeedback = "无法复制消息，请重试。";
+
+    internal void ReportResponseCopyResult(bool successful)
+    {
+        var message = UiText.T(ResponseCopyFailedFeedback);
+        if (!successful) AttachmentFeedback = message;
+        else if (AttachmentFeedback == message) AttachmentFeedback = "";
+    }
+
     internal bool BeginReply(ChatTurnViewModel turn)
     {
-        if (ActiveThread is not { } thread || PendingAction?.IsQuestion == true ||
-            CreateComposerReplyReference(thread.ThreadId, turn) is not { } reply) return false;
+        if (ActiveThread is not { } thread || IsImportedPreview || PendingAction?.IsQuestion == true ||
+            !ActiveTurns.Contains(turn) || CreateComposerReplyReference(thread.ThreadId, turn) is not { } reply) return false;
 
         ReplyDraft = reply;
         return true;
@@ -72,7 +83,13 @@ public sealed partial class MainWindowViewModel
         const int maxExcerpt = 800;
         if (opening.Length > maxExcerpt)
         {
-            var end = char.IsHighSurrogate(opening[maxExcerpt - 1]) ? maxExcerpt - 1 : maxExcerpt;
+            var end = 0;
+            while (end < maxExcerpt)
+            {
+                var length = StringInfo.GetNextTextElementLength(opening.AsSpan(end));
+                if (end + length > maxExcerpt) break;
+                end += length;
+            }
             opening = opening[..end].TrimEnd() + "…";
         }
         return new(threadId, turn.Record.TurnId, opening);
@@ -84,15 +101,33 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenReplySource(TurnReplyReference? reply)
     {
-        if (reply is null || Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId) is not { } source) return;
+        if (reply is null) return;
+        if (Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId) is not { } source ||
+            !source.Turns.Any(turn => turn.TurnId == reply.TurnId &&
+                !string.IsNullOrWhiteSpace(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown)))
+        {
+            // Do not select a different conversation and swap the current
+            // composer draft merely to discover that its source was removed.
+            AttachmentFeedback = UiText.T(MissingReplySourceFeedback);
+            return;
+        }
+
         if (ActiveThread?.ThreadId != source.ThreadId) SelectThread(source);
-        if (!ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId)) LoadEarlierHistory(reply.TurnId);
+        bool SourceIsVisible() => ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId && turn.HasFinalReply);
+        if (!SourceIsVisible()) LoadEarlierHistory(reply.TurnId);
+        if (ActiveThread?.ThreadId != source.ThreadId || !SourceIsVisible())
+        {
+            AttachmentFeedback = UiText.T(MissingReplySourceFeedback);
+            return;
+        }
+
+        if (AttachmentFeedback == UiText.T(MissingReplySourceFeedback)) AttachmentFeedback = "";
         AssistantMessageRequested?.Invoke(reply.TurnId);
     }
 
     internal void ForkFromResponse(ChatTurnViewModel turn)
     {
-        if (ActiveThread is not { } source || !turn.CanForkResponse) return;
+        if (ActiveThread is not { } source || !ActiveTurns.Contains(turn) || !turn.CanForkResponse) return;
 
         try
         {

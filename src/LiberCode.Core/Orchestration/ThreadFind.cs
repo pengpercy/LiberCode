@@ -35,12 +35,9 @@ public static class ThreadFind
                 continue;
             }
 
-            if (IsFence(line))
+            if (ReadFence(lines[row]) is { } fence)
             {
-                var start = ++row;
-                while (row < lines.Length && !IsFence(lines[row])) row++;
-                yield return string.Join('\n', lines, start, row - start);
-                row++;
+                yield return ReadFenceBody(lines, fence, ref row);
             }
             else if (IsTableStart(lines, row))
             {
@@ -70,15 +67,13 @@ public static class ThreadFind
             else
             {
                 var block = new StringBuilder(line);
-                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && !IsFence(lines[row]) &&
+                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row))
                     block.Append('\n').Append(lines[row].Trim());
                 yield return VisibleInline(block.ToString(), files);
             }
         }
     }
-
-    private static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);
 
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files)
     {
@@ -94,10 +89,10 @@ public static class ThreadFind
         {
             // Match the order used by the timeline renderer: never parse
             // nested Markdown inside displayed code, bold, or a link label.
-            if (line[i] == '`' && line.IndexOf('`', i + 1) is var codeEnd && codeEnd > i)
+            if (TryReadInlineCode(line, i, out var code, out var codeEnd))
             {
-                text.Append(line, i + 1, codeEnd - i - 1);
-                i = codeEnd + 1;
+                text.Append(code);
+                i = codeEnd;
             }
             else if (line.AsSpan(i).StartsWith("**", StringComparison.Ordinal) &&
                      line.IndexOf("**", i + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > i + 2)

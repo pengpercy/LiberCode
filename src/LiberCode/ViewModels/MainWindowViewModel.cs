@@ -239,7 +239,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private ChatTurnViewModel GetTurnModel(ChatTurnRecord record)
     {
         if (!_turnModels.TryGetValue(record.TurnId, out var model) || !model.IsLive && model.Record != record)
-            _turnModels[record.TurnId] = model = new ChatTurnViewModel(record)
+            _turnModels[record.TurnId] = model = new ChatTurnViewModel(record, IsImportedPreview
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments")
+                : ComposerAttachmentRoot)
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
                 ConversationProviders = Providers,

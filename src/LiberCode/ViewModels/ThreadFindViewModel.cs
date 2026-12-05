@@ -128,7 +128,7 @@ public sealed partial class MainWindowViewModel
                             for (var progress = 0; progress < turn.Progress.Count; progress++)
                                 Append(turn.TurnId, false,
                                     ThreadFind.VisibleMarkdownBlocks(DemoConversation.TranslateMarkdown(turn.Progress[progress].Markdown), turn.ReferencedFiles), progress);
-                            Append(turn.TurnId, false, turn.IsLive ? [turn.Assistant] : ThreadFind.VisibleMarkdownBlocks(turn.Assistant, turn.ReferencedFiles));
+                            Append(turn.TurnId, false, ThreadFind.VisibleMarkdownBlocks(turn.Assistant, turn.ReferencedFiles));
                         }
                         return matches.ToArray();
 

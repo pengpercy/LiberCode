@@ -42,6 +42,7 @@ public partial class MessagesTimeline : UserControl
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
+    private readonly HashSet<Button> _copyingResponses = [];
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
@@ -315,22 +316,57 @@ public partial class MessagesTimeline : UserControl
 
     private async void CopyResponse(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: ChatTurnViewModel turn, Content: SymbolIcon icon } ||
-            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        await clipboard.SetTextAsync(turn.AssistantMessage);
-        icon.IconKey = "CheckIcon";
-        DispatcherTimer.RunOnce(() => icon.IconKey = "CopyMessageIcon", TimeSpan.FromSeconds(1.2));
+        if (sender is not Button { DataContext: ChatTurnViewModel { HasFinalReply: true } turn, Content: SymbolIcon icon } button)
+            return;
+
+        args.Handled = true;
+        // Copy only the settled body, never its status, time, or adjacent work log.
+        // The visible check on a previous copy also guards rapid repeated presses.
+        if (icon.IconKey == "CheckIcon" || !_copyingResponses.Add(button)) return;
+        var workspace = _workspace;
+        var threadId = workspace?.ActiveThread?.ThreadId;
+        var text = turn.AssistantMessage;
+        try
+        {
+            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+            {
+                if (StillCurrent()) workspace?.ReportResponseCopyResult(successful: false);
+                return;
+            }
+
+            await clipboard.SetTextAsync(text);
+            if (!StillCurrent() || !ReferenceEquals(button.DataContext, turn)) return;
+            workspace?.ReportResponseCopyResult(successful: true);
+            icon.IconKey = "CheckIcon";
+            DispatcherTimer.RunOnce(() => icon.IconKey = "CopyMessageIcon", TimeSpan.FromSeconds(1.2));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or
+            System.Runtime.InteropServices.ExternalException or NotSupportedException)
+        {
+            Trace.TraceWarning("Unable to copy a chat response: {0}", exception.GetType().Name);
+            if (StillCurrent()) workspace?.ReportResponseCopyResult(successful: false);
+        }
+        finally
+        {
+            _copyingResponses.Remove(button);
+        }
+
+        bool StillCurrent() => workspace is not null && ReferenceEquals(workspace, _workspace) &&
+            workspace.ActiveThread?.ThreadId == threadId;
     }
 
     private void ForkResponse(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: ChatTurnViewModel turn }) _workspace?.ForkFromResponse(turn);
+        if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;
+        args.Handled = true;
+        _workspace?.ForkFromResponse(turn);
     }
 
     private void ReplyToResponse(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: ChatTurnViewModel turn } && _workspace?.BeginReply(turn) == true &&
-            TopLevel.GetTopLevel(this) is MainWindow window)
+        if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;
+        args.Handled = true;
+        if (_workspace?.BeginReply(turn) == true && TopLevel.GetTopLevel(this) is MainWindow window)
             window.FindControl<Composer>("ChatComposer")?.FocusEditor();
     }
 
@@ -344,7 +380,9 @@ public partial class MessagesTimeline : UserControl
 
     private void OpenSentReplySource(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: ChatTurnViewModel turn }) _workspace?.OpenReplySourceCommand.Execute(turn.ReplyTo);
+        if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;
+        args.Handled = true;
+        _workspace?.OpenReplySourceCommand.Execute(turn.ReplyTo);
     }
 
     private void ScrollToResponse(string turnId)
@@ -357,19 +395,23 @@ public partial class MessagesTimeline : UserControl
     {
         if (sender is not Button { DataContext: SentAttachmentViewModel attachment } || TopLevel.GetTopLevel(this) is not Window owner)
             return;
+        args.Handled = true;
         try
         {
-            if (attachment.Preview is not null)
+            if (attachment.Preview is not null && attachment.TryOpenPreview(out var stream))
             {
-                using var stream = File.OpenRead(attachment.FilePath);
-                using var image = ComposerAttachment.DecodePreview(stream, 960);
-                await Composer.ShowAttachmentImageAsync(owner, attachment.Name, image);
+                using (stream)
+                using (var image = ComposerAttachment.DecodePreview(stream, 960))
+                    await Composer.ShowAttachmentImageAsync(owner, attachment.Name, image);
+                return;
             }
-            else if (await owner.StorageProvider.TryGetFileFromPathAsync(new Uri(attachment.FilePath)) is { } file)
+            if (attachment.ValidatedLocalPath is { } path &&
+                await owner.StorageProvider.TryGetFileFromPathAsync(new Uri(path)) is { } file)
             {
                 using (file)
-                    await owner.Launcher.LaunchFileAsync(file);
+                    if (await owner.Launcher.LaunchFileAsync(file)) return;
             }
+            _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
