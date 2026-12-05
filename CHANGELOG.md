@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.23
+
+### 中文
+
+- 调整定时任务设置布局，可按项目和运行环境筛选任务。后台调度和 Webhook 选项收在「高级设置」中。
+- 点击「新建任务」立即打开弹层并聚焦名称输入框。新建和编辑表单可独立滚动，底部的保存和取消按钮始终可见。
+
+### English
+
+- Filter scheduled tasks by project and execution environment. Find background scheduling and webhook options under Advanced settings.
+- New task opens the editor immediately and focuses the name field. Create and edit forms scroll independently, keeping Save and Cancel in view.
+
 ## 0.1.22
 
 ### 中文
