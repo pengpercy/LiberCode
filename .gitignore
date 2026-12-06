@@ -15,3 +15,4 @@ build/*.deb
 build/*.rpm
 build/appimagetool
 .nuget/
+.alma-snapshots
