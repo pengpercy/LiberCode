@@ -25,6 +25,7 @@ public partial class TerminalDrawer : UserControl
         {
             _fillAvailableSpace = value;
             SetAndRaise(ContentHeightProperty, ref _contentHeight, value ? double.NaN : DrawerHeight);
+            SetAndRaise(TopBorderThicknessProperty, ref _topBorderThickness, value ? new Thickness(0) : new Thickness(0, 1, 0, 0));
         }
     }
 
@@ -32,6 +33,13 @@ public partial class TerminalDrawer : UserControl
         AvaloniaProperty.RegisterDirect<TerminalDrawer, double>(nameof(ContentHeight), drawer => drawer.ContentHeight);
     private double _contentHeight = 220;
     public double ContentHeight => _contentHeight;
+
+    public static readonly DirectProperty<TerminalDrawer, Thickness> TopBorderThicknessProperty =
+        AvaloniaProperty.RegisterDirect<TerminalDrawer, Thickness>(nameof(TopBorderThickness), drawer => drawer.TopBorderThickness);
+    private Thickness _topBorderThickness = new(0, 1, 0, 0);
+    public Thickness TopBorderThickness => _topBorderThickness;
+
+    public void FocusTerminal() => PrimaryTerminalCanvas.Focus();
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

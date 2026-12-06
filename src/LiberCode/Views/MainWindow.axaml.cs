@@ -52,7 +52,7 @@ public partial class MainWindow : Window
     private const double MainMinimum = 360;
     private const double DetailsMinimum = 1004; // 640 px chat lane + 280 px card + gaps and padding.
     private const double DetailsExtent = 292;
-    private const double TerminalHeaderExtent = 41;
+    private const double TerminalHeaderExtent = 0;
     private const double PaneAnimationMilliseconds = 220;
     private double _sidebarWidth = 256;
     private double _inspectorWidth = 540;
@@ -318,7 +318,8 @@ public partial class MainWindow : Window
         // Toolbar targets keep their intrinsic width when the body columns collapse.
         LeadingToolbar.MinWidth = layout.Left;
         TrailingToolbar.MinWidth = layout.InspectorHeader;
-        TerminalPane.Margin = TerminalGrip.Margin = new Thickness(0, 0, layout.TerminalInset, 0);
+        TerminalPane.Margin = new Thickness(0, 0, layout.TerminalInset, 0);
+        TerminalGrip.Margin = new Thickness(0, -5, layout.TerminalInset, 0);
 
         // When the drawer extends under an expanding inspector, keep its content above the drawer.
         var drawerOverlap = layout.Right > 0 ? 1 - Math.Min(1, layout.TerminalInset / layout.Right) : 0;
@@ -492,12 +493,37 @@ public partial class MainWindow : Window
         UpdatePaneLayout(workspace, animate: true);
     }
 
-    private void ResizeTerminal(object? sender, VectorEventArgs args)
+    private bool _terminalResizeActive;
+    private double _terminalResizeStartY;
+    private double _terminalResizeStartHeight;
+
+    private void BeginTerminalResize(object? sender, PointerPressedEventArgs args)
     {
-        if (_workspace is not { } workspace)
+        if (_workspace is null || !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
-        _terminalHeight = ClampTerminalHeight(_paneLayout.Terminal - TerminalHeaderExtent - args.Vector.Y);
+        _terminalResizeActive = true;
+        _terminalResizeStartY = args.GetPosition(this).Y;
+        _terminalResizeStartHeight = _paneLayout.Terminal - TerminalHeaderExtent;
+        args.Pointer.Capture(TerminalGrip);
+        args.Handled = true;
+    }
+
+    private void MoveTerminalResize(object? sender, PointerEventArgs args)
+    {
+        if (!_terminalResizeActive || _workspace is not { } workspace)
+            return;
+        var deltaY = args.GetPosition(this).Y - _terminalResizeStartY;
+        _terminalHeight = ClampTerminalHeight(_terminalResizeStartHeight - deltaY);
         UpdatePaneLayout(workspace);
+        args.Handled = true;
+    }
+
+    private void EndTerminalResize(object? sender, RoutedEventArgs args)
+    {
+        if (!_terminalResizeActive) return;
+        _terminalResizeActive = false;
+        if (args is PointerReleasedEventArgs released)
+            released.Pointer.Capture(null);
     }
 
     private void ToggleDetails(object? sender, RoutedEventArgs args)

@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -46,8 +48,25 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     }
 }
 
-public sealed class PullRequestItemViewModel
+public sealed partial class PullRequestItemViewModel : ObservableObject
 {
+    private static readonly HttpClient AvatarHttp = CreateAvatarHttpClient();
+    private static readonly ConcurrentDictionary<string, Bitmap> AvatarCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static HttpClient CreateAvatarHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            UseProxy = true,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+        };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("LiberCode/1.0");
+        client.DefaultRequestHeaders.Accept.ParseAdd("image/*");
+        return client;
+    }
+
     public PullRequestDetail Model { get; }
     public int Number => Model.Number;
     public string NumberLabel => $"#{Model.Number}";
@@ -61,6 +80,7 @@ public sealed class PullRequestItemViewModel
     public string BranchFlow => $"{Model.HeadRefName} → {Model.BaseRefName}";
     public string ReverseBranchFlow => $"{Model.BaseRefName} ← {Model.HeadRefName}";
     public string Author => string.IsNullOrEmpty(Model.Author) ? "GitHub" : Model.Author;
+    public string AuthorInitial => Author.Length > 0 ? Author[..1].ToUpperInvariant() : "G";
     public string CheckoutCommand => $"gh pr checkout {Model.Number}";
     public string AdditionsLabel => $"+{Model.Additions:N0}";
     public string DeletionsLabel => $"-{Model.Deletions:N0}";
@@ -77,8 +97,104 @@ public sealed class PullRequestItemViewModel
         : IsClosed ? SolidColorBrush.Parse("#18DC2626") : SolidColorBrush.Parse("#1816A34A");
     public string RelativeUpdatedLabel => FormatRelativeTime(Model.UpdatedAt);
     public string UpdatedPrefixLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("更新于 {0}"), RelativeUpdatedLabel);
+    public IReadOnlyList<string> Reviewers => Model.Reviewers ?? [];
+    public IReadOnlyList<string> Labels => Model.Labels ?? [];
+    public IReadOnlyList<PullRequestCheckItem> Checks => Model.Checks ?? [];
+    public IReadOnlyList<PullRequestCommentItem> Comments => Model.Comments ?? [];
+    public string ReviewersSummary => Reviewers.Count == 0 ? UiText.T("无") : string.Join(", ", Reviewers);
+    public string LabelsSummary => Labels.Count == 0 ? UiText.T("无") : string.Join(", ", Labels);
+    public bool HasChecks => Checks.Count > 0;
+    public bool HasComments => Comments.Count > 0;
+    public string ChecksStatusSummary => Checks.Count == 0
+        ? UiText.T("未报告任何检查")
+        : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查"), Checks.Count);
+    public string CommentsHeaderLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("评论（{0}）"), Comments.Count);
+    public IReadOnlyList<PullRequestCommentItem> CommentsNewestFirst =>
+        Comments.OrderByDescending(c => c.CreatedAt ?? DateTimeOffset.MinValue).ToArray();
+    public IReadOnlyList<PullRequestCommentItem> CommentsOldestFirst =>
+        Comments.OrderBy(c => c.CreatedAt ?? DateTimeOffset.MinValue).ToArray();
 
-    public PullRequestItemViewModel(PullRequestDetail model) => Model = model;
+    [ObservableProperty]
+    private Bitmap? _authorAvatar;
+
+    public PullRequestItemViewModel(PullRequestDetail model)
+    {
+        Model = model;
+        if (!string.IsNullOrWhiteSpace(model.Author))
+            _ = LoadAuthorAvatarAsync(model.Author);
+    }
+
+    private async Task LoadAuthorAvatarAsync(string login)
+    {
+        if (AvatarCache.TryGetValue(login, out var cached))
+        {
+            Dispatcher.UIThread.Post(() => AuthorAvatar = cached);
+            return;
+        }
+
+        var bytes = await FetchAvatarBytesAsync(login).ConfigureAwait(false);
+        if (bytes is not { Length: > 0 }) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                if (!AvatarCache.TryGetValue(login, out var bitmap))
+                {
+                    using var stream = new MemoryStream(bytes);
+                    bitmap = new Bitmap(stream);
+                    AvatarCache[login] = bitmap;
+                }
+                AuthorAvatar = bitmap;
+            }
+            catch { }
+        });
+    }
+
+    private static async Task<byte[]?> FetchAvatarBytesAsync(string login)
+    {
+        var url = $"https://github.com/{Uri.EscapeDataString(login)}.png?size=48";
+        try
+        {
+            using var response = await AvatarHttp.GetAsync(url).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                var data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                if (data.Length > 0) return data;
+            }
+        }
+        catch { }
+
+        // Fallback via system curl (respects macOS/Linux Surge/Clash/system proxy settings cleanly).
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("curl")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                psi.ArgumentList.Add("-fsSL");
+                psi.ArgumentList.Add("--max-time");
+                psi.ArgumentList.Add("10");
+                psi.ArgumentList.Add(url);
+                using var proc = Process.Start(psi);
+                if (proc is not null)
+                {
+                    using var ms = new MemoryStream();
+                    await proc.StandardOutput.BaseStream.CopyToAsync(ms).ConfigureAwait(false);
+                    await proc.WaitForExitAsync().ConfigureAwait(false);
+                    if (proc.ExitCode == 0 && ms.Length > 0)
+                        return ms.ToArray();
+                }
+            }
+            catch { }
+        }
+        return null;
+    }
 
     private static string FormatRelativeTime(DateTimeOffset? timestamp)
     {
@@ -115,11 +231,28 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _activePullRequestSubTab = "Summary";
 
+    [ObservableProperty]
+    private bool _isPrDescriptionExpanded = true;
+
+    [ObservableProperty]
+    private bool _isPrChecksExpanded;
+
+    [ObservableProperty]
+    private bool _isPrCommentsExpanded = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments))]
+    private bool _isPrCommentsNewestFirst = true;
+
     public bool IsPullRequestDetailVisible => SelectedPullRequest is not null;
     public bool IsPullRequestListVisible => SelectedPullRequest is null;
     public bool IsPrSummarySubTab => ActivePullRequestSubTab == "Summary";
     public bool IsPrActivitySubTab => ActivePullRequestSubTab == "Activity";
     public bool IsPrCodeSubTab => ActivePullRequestSubTab == "Code";
+    public string PrCommentsSortLabel => IsPrCommentsNewestFirst ? UiText.T("最新在前") : UiText.T("最早在前");
+    public IReadOnlyList<PullRequestCommentItem> VisiblePrComments => SelectedPullRequest is null
+        ? []
+        : IsPrCommentsNewestFirst ? SelectedPullRequest.CommentsNewestFirst : SelectedPullRequest.CommentsOldestFirst;
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
@@ -130,8 +263,21 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        OnPropertyChanged(nameof(VisiblePrComments));
         RefreshInspectorTabs();
     }
+
+    [RelayCommand]
+    private void TogglePrDescriptionExpanded() => IsPrDescriptionExpanded = !IsPrDescriptionExpanded;
+
+    [RelayCommand]
+    private void TogglePrChecksExpanded() => IsPrChecksExpanded = !IsPrChecksExpanded;
+
+    [RelayCommand]
+    private void TogglePrCommentsExpanded() => IsPrCommentsExpanded = !IsPrCommentsExpanded;
+
+    [RelayCommand]
+    private void TogglePrCommentsSort() => IsPrCommentsNewestFirst = !IsPrCommentsNewestFirst;
 
     public string SideChatContextTitle => ActiveThread?.Title is { Length: > 0 } title ? title : UiText.T("当前会话");
 

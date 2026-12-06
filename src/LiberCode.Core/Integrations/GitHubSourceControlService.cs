@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 namespace LiberCode.Core.Integrations;
 
 public sealed record PullRequestSummary(int Number, string Title, string State, string Url, string HeadRefName);
+public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion);
+public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt);
 public sealed record PullRequestDetail(
     int Number,
     string Title,
@@ -18,7 +20,11 @@ public sealed record PullRequestDetail(
     int Deletions,
     int ChangedFiles,
     string Body,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    IReadOnlyList<string>? Reviewers = null,
+    IReadOnlyList<string>? Labels = null,
+    IReadOnlyList<PullRequestCheckItem>? Checks = null,
+    IReadOnlyList<PullRequestCommentItem>? Comments = null);
 public sealed record IssueSummary(int Number, string Title, string State, string Url);
 
 /// <summary>
@@ -61,7 +67,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         string[] args =
         [
             "pr", "list", "--state", "all",
-            "--json", "number,title,state,url,headRefName,baseRefName,author,additions,deletions,changedFiles,body,updatedAt",
+            "--json", "number,title,state,url,headRefName,baseRefName,author,additions,deletions,changedFiles,body,updatedAt,reviewRequests,labels,statusCheckRollup,comments",
             "--limit", "20"
         ];
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
@@ -98,7 +104,53 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     var segs = uri.AbsolutePath.Trim('/').Split('/');
                     if (segs.Length >= 2) repo = $"{segs[0]}/{segs[1]}";
                 }
-                items.Add(new PullRequestDetail(number, title, state, url, repo, head, @base, author, additions, deletions, changedFiles, body, updatedAt));
+
+                var reviewers = new List<string>();
+                if (Property(pr, "reviewRequests") is { ValueKind: JsonValueKind.Array } rrArr)
+                {
+                    foreach (var rr in rrArr.EnumerateArray())
+                    {
+                        var login = Value(rr, "login") ?? Value(rr, "name");
+                        if (!string.IsNullOrWhiteSpace(login)) reviewers.Add(login);
+                    }
+                }
+
+                var labels = new List<string>();
+                if (Property(pr, "labels") is { ValueKind: JsonValueKind.Array } lblArr)
+                {
+                    foreach (var lbl in lblArr.EnumerateArray())
+                    {
+                        var name = Value(lbl, "name");
+                        if (!string.IsNullOrWhiteSpace(name)) labels.Add(name);
+                    }
+                }
+
+                var checks = new List<PullRequestCheckItem>();
+                if (Property(pr, "statusCheckRollup") is { ValueKind: JsonValueKind.Array } chkArr)
+                {
+                    foreach (var chk in chkArr.EnumerateArray())
+                    {
+                        var name = Value(chk, "name") ?? Value(chk, "context") ?? "Check";
+                        var st = Value(chk, "status") ?? Value(chk, "state") ?? "";
+                        var conc = Value(chk, "conclusion") ?? "";
+                        checks.Add(new PullRequestCheckItem(name, st, conc));
+                    }
+                }
+
+                var comments = new List<PullRequestCommentItem>();
+                if (Property(pr, "comments") is { ValueKind: JsonValueKind.Array } cmtArr)
+                {
+                    foreach (var cmt in cmtArr.EnumerateArray())
+                    {
+                        var cAuthor = Value(Property(cmt, "author"), "login") ?? "GitHub";
+                        var cBody = Value(cmt, "body") ?? "";
+                        DateTimeOffset? cTime = Value(cmt, "createdAt") is { } cts && DateTimeOffset.TryParse(cts, out var cp) ? cp : null;
+                        comments.Add(new PullRequestCommentItem(cAuthor, cBody, cTime));
+                    }
+                }
+
+                items.Add(new PullRequestDetail(number, title, state, url, repo, head, @base, author,
+                    additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments));
             }
             return items;
         }

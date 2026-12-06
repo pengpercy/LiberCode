@@ -296,8 +296,14 @@
         <Border Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TerminalPane" ClipToBounds="True">
             <views:TerminalDrawer x:Name="Terminal" VerticalAlignment="Top" />
         </Border>
-        <Thumb Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TerminalGrip" Height="6" VerticalAlignment="Top"
-               Background="Transparent" Cursor="SizeNorthSouth" DragDelta="ResizeTerminal" />
+        <Border Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TerminalGrip" Height="10" VerticalAlignment="Top"
+                Margin="0,-5,0,0" ZIndex="30" Background="Transparent" Cursor="SizeNorthSouth"
+                PointerPressed="BeginTerminalResize" PointerMoved="MoveTerminalResize"
+                PointerReleased="EndTerminalResize" PointerCaptureLost="EndTerminalResize"
+                AutomationProperties.Name="{local:UiString '调整终端高度'}">
+            <Border Classes="resizeLine" Height="1" VerticalAlignment="Center"
+                    Background="{DynamicResource AccentBrush}" IsHitTestVisible="False" />
+        </Border>
         <Popup x:Name="DetailsPopup" ShouldUseOverlayLayer="True" Placement="BottomEdgeAlignedRight" VerticalOffset="6" IsLightDismissEnabled="True">
             <views:ThreadDetails Width="280" MaxHeight="580" />
         </Popup>

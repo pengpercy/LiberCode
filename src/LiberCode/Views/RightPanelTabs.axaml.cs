@@ -36,7 +36,7 @@ public partial class RightPanelTabs : UserControl
     {
         if (args.PropertyName == nameof(MainWindowViewModel.IsInspectorTerminal) && _workspace?.IsInspectorTerminal == true)
         {
-            Dispatcher.UIThread.Post(() => InspectorTerminalCanvas.Focus(), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => InspectorTerminalView.FocusTerminal(), DispatcherPriority.Loaded);
             return;
         }
         if (args.PropertyName is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsFilesTab)) ||

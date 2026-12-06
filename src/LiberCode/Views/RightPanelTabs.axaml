@@ -377,127 +377,230 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Terminal: T3-aligned full-bleed native PTY canvas (single or split) + floating top-right 4-action pill. -->
-            <Panel Grid.Row="1" IsVisible="{Binding IsInspectorTerminal}">
-                <local:TerminalCanvas x:Name="InspectorTerminalCanvas" Session="{Binding ActiveTerminal}"
-                                      IsVisible="{Binding IsTerminalSinglePane}" />
-                <Grid ColumnDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitHorizontalView}">
-                    <local:TerminalCanvas Grid.Column="0" Session="{Binding ActiveTerminal}" />
-                    <Border Grid.Column="1" Background="{DynamicResource WindowDividerBrush}" />
-                    <local:TerminalCanvas Grid.Column="2" Session="{Binding SecondaryTerminal}" />
-                </Grid>
-                <Grid RowDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitVerticalView}">
-                    <local:TerminalCanvas Grid.Row="0" Session="{Binding ActiveTerminal}" />
-                    <Border Grid.Row="1" Background="{DynamicResource WindowDividerBrush}" />
-                    <local:TerminalCanvas Grid.Row="2" Session="{Binding SecondaryTerminal}" />
-                </Grid>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
-                        Background="{DynamicResource SurfaceCardBrush}"
-                        BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
-                        CornerRadius="8" BoxShadow="0 1 3 0 #1A000000, 0 1 2 -1 #1A000000" Padding="2">
-                    <StackPanel Orientation="Horizontal" Spacing="0">
-                        <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
-                                ToolTip.Tip="{local:UiString '左右分屏终端'}" AutomationProperties.Name="{local:UiString '左右分屏终端'}"
-                                Command="{Binding SplitTerminalRightCommand}">
-                            <local:SymbolIcon Classes="icon" IconKey="SplitRightIcon" Width="13" Height="13" />
-                        </Button>
-                        <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
-                        <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
-                                ToolTip.Tip="{local:UiString '上下分屏终端'}" AutomationProperties.Name="{local:UiString '上下分屏终端'}"
-                                Command="{Binding SplitTerminalDownCommand}">
-                            <local:SymbolIcon Classes="icon" IconKey="SplitDownIcon" Width="13" Height="13" />
-                        </Button>
-                        <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
-                        <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
-                                ToolTip.Tip="{local:UiString '新终端'}" AutomationProperties.Name="{local:UiString '新终端'}"
-                                Command="{Binding AddTerminalCommand}">
-                            <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
-                        </Button>
-                        <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
-                        <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
-                                ToolTip.Tip="{local:UiString '关闭活动终端'}" AutomationProperties.Name="{local:UiString '关闭活动终端'}"
-                                Command="{Binding CloseTerminalCommand}">
-                            <local:SymbolIcon Classes="icon" IconKey="TrashIcon" Width="13" Height="13" />
-                        </Button>
-                    </StackPanel>
-                </Border>
-            </Panel>
+            <!-- Terminal: reuses unified frameless TerminalDrawer (single/split PTY + floating 4-action pill). -->
+            <views:TerminalDrawer x:Name="InspectorTerminalView" Grid.Row="1" FillAvailableSpace="True"
+                                  IsVisible="{Binding IsInspectorTerminal}" />
 
             <!-- Pull request: T3-aligned PR detail view (with Markdown description) + clean PR list. -->
             <Grid Grid.Row="1" IsVisible="{Binding IsPullRequestTab}">
-                <!-- PR Detail view -->
+                <!-- PR Detail view (exact T3 CDP metrics: segmented 28px sub-tabs, reviewers/labels, collapsible description/checks/comments) -->
                 <ScrollViewer IsVisible="{Binding IsPullRequestDetailVisible}" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16,12,16,20" Spacing="12" DataContext="{Binding SelectedPullRequest}">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                            <Button Classes="ghost tool" Width="26" Height="26"
-                                    ToolTip.Tip="{local:UiString '返回 PR 列表'}"
-                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).BackToPullRequestListCommand}">
-                                <local:SymbolIcon Classes="icon" IconKey="LeftIcon" Width="11" Height="11" />
-                            </Button>
-                            <Button Grid.Column="1" Classes="ghost" Padding="4,2" HorizontalAlignment="Left"
-                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPullRequestExternalCommand}"
-                                    CommandParameter="{Binding Url}">
-                                <TextBlock Text="{Binding RepoAndNumber}" FontSize="12.5" Foreground="{DynamicResource InlineFileLinkBrush}" />
-                            </Button>
-                            <Border Grid.Column="2" CornerRadius="999" Padding="10,4"
-                                    Background="{Binding StateBackground}" BorderBrush="{Binding StateForeground}" BorderThickness="1">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="12" Height="12" Stroke="{Binding StateForeground}" />
-                                    <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium" Foreground="{Binding StateForeground}" />
+                    <StackPanel Spacing="0" Margin="0,0,0,24">
+                        <!-- Header block -->
+                        <StackPanel Margin="16,12,16,12" Spacing="10" DataContext="{Binding SelectedPullRequest}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                <Button Classes="ghost tool" Width="26" Height="26"
+                                        ToolTip.Tip="{local:UiString '返回 PR 列表'}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).BackToPullRequestListCommand}">
+                                    <local:SymbolIcon Classes="icon" IconKey="LeftIcon" Width="11" Height="11" />
+                                </Button>
+                                <Button Grid.Column="1" Classes="ghost" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPullRequestExternalCommand}"
+                                        CommandParameter="{Binding Url}">
+                                    <TextBlock Text="{Binding RepoAndNumber}" FontSize="12.5" Foreground="{DynamicResource InlineFileLinkBrush}" />
+                                </Button>
+                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4"
+                                        Background="{Binding StateBackground}" BorderBrush="{Binding StateForeground}" BorderThickness="1">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="12" Height="12" Stroke="{Binding StateForeground}" />
+                                        <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium" Foreground="{Binding StateForeground}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="24" />
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                    <Border Width="16" Height="16" CornerRadius="8" Background="{DynamicResource SubtleSurfaceBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                        <Panel>
+                                            <TextBlock Text="{Binding AuthorInitial}" FontSize="9" FontWeight="SemiBold" Classes="muted"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding AuthorAvatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                                            <Image Source="{Binding AuthorAvatar}" Width="16" Height="16" Stretch="UniformToFill" />
+                                        </Panel>
+                                    </Border>
+                                    <TextBlock Text="{Binding Author}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                                    <TextBlock Text="·" Classes="muted" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding UpdatedPrefixLabel}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
                                 </StackPanel>
-                            </Border>
-                        </Grid>
+                                <Button Grid.Column="1" Classes="ghost" Padding="6,2"
+                                        ToolTip.Tip="{local:UiString '复制检出命令'}" Click="CopyPrCheckoutClick" Tag="{Binding CheckoutCommand}">
+                                    <TextBlock Text="{Binding CheckoutCommand}" Classes="muted mono" FontSize="11.5" />
+                                </Button>
+                            </Grid>
 
-                        <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="24" />
-
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                <Border Width="16" Height="16" CornerRadius="8" Background="#22C55E" />
-                                <TextBlock Text="{Binding Author}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
-                                <TextBlock Text="·" Classes="muted" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding UpdatedPrefixLabel}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Classes="ghost" Padding="6,2"
-                                    ToolTip.Tip="{local:UiString '复制检出命令'}" Click="CopyPrCheckoutClick" Tag="{Binding CheckoutCommand}">
-                                <TextBlock Text="{Binding CheckoutCommand}" Classes="muted mono" FontSize="11.5" />
-                            </Button>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock Text="{Binding ReverseBranchFlow}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <local:SymbolIcon Classes="icon" IconKey="FileDiffIcon" Width="12" Height="12" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding ChangedFilesLabel}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12" Foreground="#16A34A" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12" Foreground="#DC2626" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Classes="rule" />
-
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="3">
-                                <StackPanel Orientation="Horizontal" Spacing="2">
-                                    <Button Classes="ghost" Height="26" Padding="10,0" CornerRadius="6"
-                                            Content="{local:UiString '摘要'}" FontSize="12"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestSubTabCommand}" CommandParameter="Summary" />
-                                    <Button Classes="ghost" Height="26" Padding="10,0" CornerRadius="6"
-                                            Content="{local:UiString '动态'}" FontSize="12"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestSubTabCommand}" CommandParameter="Activity" />
-                                    <Button Classes="ghost" Height="26" Padding="10,0" CornerRadius="6"
-                                            Content="{local:UiString '代码'}" FontSize="12"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestSubTabCommand}" CommandParameter="Code" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="{Binding ReverseBranchFlow}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <local:SymbolIcon Classes="icon" IconKey="FileDiffIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ChangedFilesLabel}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12" Foreground="#047857" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12" Foreground="#DC2626" VerticalAlignment="Center" />
                                 </StackPanel>
-                            </Border>
-                            <TextBlock Grid.Column="2" Text="{local:UiString '未报告任何检查'}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                        </Grid>
-
-                        <Border Classes="rule" />
-
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{local:UiString '描述'}" Classes="muted" FontSize="12.5" FontWeight="Medium" />
-                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                            </Grid>
                         </StackPanel>
+
+                        <Border Classes="rule" />
+
+                        <!-- Segmented sub-tabs (28px container, 24px vertically-centered buttons) + checks status -->
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,10">
+                            <Border Background="{DynamicResource SubtleSurfaceBrush}" Height="28" CornerRadius="8" Padding="2" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                    <Button Classes="ghost prSubTab" Classes.active="{Binding IsPrSummarySubTab}"
+                                            Content="{local:UiString '摘要'}"
+                                            Command="{Binding SelectPullRequestSubTabCommand}" CommandParameter="Summary" />
+                                    <Button Classes="ghost prSubTab" Classes.active="{Binding IsPrActivitySubTab}"
+                                            Content="{local:UiString '动态'}"
+                                            Command="{Binding SelectPullRequestSubTabCommand}" CommandParameter="Activity" />
+                                    <Button Classes="ghost prSubTab" Classes.active="{Binding IsPrCodeSubTab}"
+                                            Content="{local:UiString '代码'}"
+                                            Command="{Binding SelectPullRequestSubTabCommand}" CommandParameter="Code" />
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <local:SymbolIcon Classes="icon" IconKey="ClockIcon" Width="13" Height="13" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SelectedPullRequest?.ChecksStatusSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Classes="rule" />
+
+                        <!-- Summary sub-tab -->
+                        <StackPanel IsVisible="{Binding IsPrSummarySubTab}" Spacing="0">
+                            <!-- Reviewers & Labels (T3 96px label column, 24px rows) -->
+                            <StackPanel Margin="16,12" Spacing="8" DataContext="{Binding SelectedPullRequest}">
+                                <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <local:SymbolIcon Classes="icon" IconKey="BotIcon" Width="13" Height="13" VerticalAlignment="Center" />
+                                        <TextBlock Text="{local:UiString '审查者'}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding ReviewersSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <local:SymbolIcon Classes="icon" IconKey="StarIcon" Width="13" Height="13" VerticalAlignment="Center" />
+                                        <TextBlock Text="{local:UiString '标签'}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding LabelsSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </StackPanel>
+
+                            <Border Classes="rule" />
+
+                            <!-- Collapsible Description -->
+                            <Button Classes="ghost" Height="40" Padding="16,0" CornerRadius="0"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Command="{Binding TogglePrDescriptionExpandedCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="{local:UiString '描述'}" Classes="muted" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                                    <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsPrDescriptionExpanded}"
+                                                      IconKey="ChevronIcon" Width="8" Height="8" RenderTransformOrigin="50%,50%" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Border Padding="16,0,16,16" IsVisible="{Binding IsPrDescriptionExpanded}">
+                                <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding SelectedPullRequest?.Body}" />
+                            </Border>
+
+                            <Border Classes="rule" />
+
+                            <!-- Collapsible Checks -->
+                            <Button Classes="ghost" Height="40" Padding="16,0" CornerRadius="0"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Command="{Binding TogglePrChecksExpandedCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="{local:UiString '检查'}" Classes="muted" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                                    <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsPrChecksExpanded}"
+                                                      IconKey="ChevronIcon" Width="8" Height="8" RenderTransformOrigin="50%,50%" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Panel IsVisible="{Binding IsPrChecksExpanded}">
+                                <StackPanel Margin="16,0,16,14" Spacing="6" DataContext="{Binding SelectedPullRequest}">
+                                    <TextBlock Text="{local:UiString '未报告任何检查。'}" Classes="muted" FontSize="12"
+                                               IsVisible="{Binding !HasChecks}" Margin="0,4" />
+                                    <ItemsControl ItemsSource="{Binding Checks}" IsVisible="{Binding HasChecks}">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCheckItem">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
+                                                <local:SymbolIcon Classes="icon" IconKey="CheckIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Conclusion}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Panel>
+
+                            <Border Classes="rule" />
+
+                            <!-- Collapsible Comments (N) with Filter + Sort (最新在前) -->
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,12,0">
+                                <Button Classes="ghost" Height="40" Padding="16,0" CornerRadius="0"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Command="{Binding TogglePrCommentsExpandedCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedPullRequest?.CommentsHeaderLabel}" Classes="muted" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                                        <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsPrCommentsExpanded}"
+                                                          IconKey="ChevronIcon" Width="8" Height="8" RenderTransformOrigin="50%,50%" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Classes="ghost" Height="24" Padding="7,0" CornerRadius="6" VerticalContentAlignment="Center"
+                                            ToolTip.Tip="{local:UiString '筛选评论'}">
+                                        <TextBlock Text="{local:UiString '筛选'}" Classes="muted" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                                    </Button>
+                                    <Button Classes="ghost" Height="24" Padding="7,0" CornerRadius="6" VerticalContentAlignment="Center"
+                                            Command="{Binding TogglePrCommentsSortCommand}">
+                                        <TextBlock Text="{Binding PrCommentsSortLabel}" Classes="muted" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Margin="16,0,16,16" Spacing="10" IsVisible="{Binding IsPrCommentsExpanded}">
+                                <TextBlock Text="{local:UiString '还没有评论。'}" Classes="muted" FontSize="12" Margin="0,4"
+                                           IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
+                                <ItemsControl ItemsSource="{Binding VisiblePrComments}">
+                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
+                                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
+                                                <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Activity sub-tab -->
+                        <StackPanel IsVisible="{Binding IsPrActivitySubTab}" Margin="16,14" Spacing="10">
+                            <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
+                                       IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
+                            <ItemsControl ItemsSource="{Binding VisiblePrComments}">
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
+                                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Code sub-tab -->
+                        <Panel IsVisible="{Binding IsPrCodeSubTab}">
+                            <StackPanel Margin="16,14" Spacing="10" DataContext="{Binding SelectedPullRequest}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding ChangedFilesLabel}" FontSize="13" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12.5" Foreground="#047857" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12.5" Foreground="#DC2626" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="soft" Content="{local:UiString '在差异面板查看'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectInspectorTabCommand}" CommandParameter="Diff" />
+                                    <Button Classes="ghost" Content="{local:UiString '在 GitHub 查看代码'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPullRequestExternalCommand}" CommandParameter="{Binding Url}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Panel>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -526,7 +629,13 @@
                                                 </StackPanel>
                                             </Grid>
                                             <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
-                                                <Border Grid.Column="0" Width="14" Height="14" CornerRadius="7" Background="#22C55E" VerticalAlignment="Center" />
+                                                <Border Grid.Column="0" Width="14" Height="14" CornerRadius="7" Background="{DynamicResource SubtleSurfaceBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                                    <Panel>
+                                                        <TextBlock Text="{Binding AuthorInitial}" FontSize="8.5" FontWeight="SemiBold" Classes="muted"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding AuthorAvatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                        <Image Source="{Binding AuthorAvatar}" Width="14" Height="14" Stretch="UniformToFill" />
+                                                    </Panel>
+                                                </Border>
                                                 <TextBlock Grid.Column="1" Text="{Binding Author}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="2" Text="{Binding Repository}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="3" Text="{Binding BranchFlow}" Classes="muted mono" FontSize="11"
@@ -567,7 +676,13 @@
                                             </StackPanel>
                                         </Grid>
                                         <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
-                                            <Border Grid.Column="0" Width="14" Height="14" CornerRadius="7" Background="#22C55E" VerticalAlignment="Center" />
+                                            <Border Grid.Column="0" Width="14" Height="14" CornerRadius="7" Background="{DynamicResource SubtleSurfaceBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                                <Panel>
+                                                    <TextBlock Text="{Binding AuthorInitial}" FontSize="8.5" FontWeight="SemiBold" Classes="muted"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding AuthorAvatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                    <Image Source="{Binding AuthorAvatar}" Width="14" Height="14" Stretch="UniformToFill" />
+                                                </Panel>
+                                            </Border>
                                             <TextBlock Grid.Column="1" Text="{Binding Author}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="2" Text="{Binding Repository}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="3" Text="{Binding BranchFlow}" Classes="muted mono" FontSize="11"

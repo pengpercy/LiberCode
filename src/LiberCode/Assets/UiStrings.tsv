@@ -1547,3 +1547,17 @@ Webhook 地址	Webhook URL
 推送到远端	Push to Remote
 拉取远端	Pull from Remote
 收起	Show less
+审查者	Reviewers
+标签	Labels
+无	None
+检查	Checks
+未报告任何检查。	No checks reported.
+筛选	Filter
+筛选评论	Filter comments
+最新在前	Newest first
+最早在前	Oldest first
+还没有评论。	No comments yet.
+还没有动态记录。	No activity yet.
+在差异面板查看	View in Diff
+在 GitHub 查看代码	View on GitHub
+调整终端高度	Resize Terminal Height

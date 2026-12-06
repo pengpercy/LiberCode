@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.27
+
+### 中文
+
+- 底部终端抽屉去掉冗余标题栏，与右侧终端复用同一套无框交互式 PTY 画布与右上角 4 按钮悬浮胶囊，并修复底部终端分隔线 `10px` 跨线拖拽调整高度与悬停高亮细线。
+- PR 详情页全面对齐 T3 Code：修复 `摘要 / 动态 / 代码` 分段选项卡垂直居中与激活态胶囊，补齐 `审查者` 与 `标签` 元数据栏，新增可折叠 `描述`、`检查`、`评论（N）` 区块（含 `筛选`、`最新在前 / 最早在前` 排序与空态提示）并接通 `动态` / `代码` 子页签。
+- 「已关联项」与 PR 列表/详情接入真实 GitHub 作者头像异步拉取与缓存（兼容本机代理并支持 `curl` 兜底与离线首字母回退）。
+
+### English
+
+- Remove the redundant header bar from the bottom terminal drawer so it shares the same frameless interactive PTY canvas and 4-action floating pill as the right-panel terminal, and fix the `10px` bottom terminal resize handle with hover highlight line.
+- Align the PR detail page with T3 Code: vertically center the `Summary / Activity / Code` segmented tabs with active pill styling, add `Reviewers` and `Labels` metadata rows, add collapsible `Description`, `Checks`, and `Comments (N)` sections with `Filter`, `Newest first / Oldest first` sorting, and empty states, and wire the `Activity` and `Code` sub-tabs.
+- Load and cache real GitHub author avatars across Linked Items, PR list, and PR detail views with proxy-aware `HttpClient` + `curl` fallback and offline initial badges.
+
 ## 0.1.26
 
 ### 中文

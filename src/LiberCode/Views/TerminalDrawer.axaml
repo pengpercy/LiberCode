@@ -1,54 +1,52 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:local="using:LiberCode.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:LiberCode.ViewModels" x:Name="DrawerRoot" x:Class="LiberCode.Views.TerminalDrawer"
              x:DataType="vm:MainWindowViewModel">
-    <UserControl.Styles>
-        <!-- 105 × 27 terminal tabs, 28 × 27 header actions (design: header 40 px). -->
-        <Style Selector="Button.terminal-tab">
-            <Setter Property="Height" Value="27" /><Setter Property="MinWidth" Value="105" /><Setter Property="Padding" Value="10,0" />
-            <Setter Property="FontSize" Value="11" /><Setter Property="CornerRadius" Value="7" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
-        <Style Selector="Button.terminal-tab local|SymbolIcon.icon"><Setter Property="Width" Value="13" /><Setter Property="Height" Value="11" /></Style>
-        <Style Selector="Button.terminal-action">
-            <Setter Property="Width" Value="28" /><Setter Property="Height" Value="27" /><Setter Property="Padding" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-    </UserControl.Styles>
-    <Border Background="{DynamicResource TerminalDrawerBackgroundBrush}" BorderBrush="{DynamicResource WindowDividerBrush}" BorderThickness="0,1,0,0">
-        <Grid RowDefinitions="40,*">
-            <Border Background="{DynamicResource AccessoryToolbarBackgroundBrush}"
-                    BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" Margin="7,0">
-                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
-                        <ItemsControl ItemsSource="{Binding Terminals}">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TerminalTab">
-                                <Button Classes="ghost terminal-tab"
-                                        ToolTip.Tip="{Binding TransportDescription}"
-                                        AutomationProperties.HelpText="{Binding TransportDescription}"
-                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectTerminalCommand}"
-                                        CommandParameter="{Binding}">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                        <local:SymbolIcon Classes="icon" IconKey="TerminalIcon" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    </Grid>
-                                </Button>
-                            </DataTemplate></ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                    <Button x:Name="TerminalAddButton" Grid.Column="1" Classes="ghost terminal-action" ToolTip.Tip="{local:UiString '新终端'}" AutomationProperties.Name="{local:UiString '新终端'}"
-                            Command="{Binding AddTerminalCommand}" VerticalAlignment="Center">
-                        <local:SymbolIcon Classes="icon xs" IconKey="PlusIcon" />
+    <Border Background="{DynamicResource TerminalDrawerBackgroundBrush}"
+            BorderBrush="{DynamicResource WindowDividerBrush}"
+            BorderThickness="{Binding #DrawerRoot.TopBorderThickness}">
+        <Panel Height="{Binding #DrawerRoot.ContentHeight}">
+            <local:TerminalCanvas x:Name="PrimaryTerminalCanvas" Session="{Binding ActiveTerminal}"
+                                  IsVisible="{Binding IsTerminalSinglePane}" />
+            <Grid ColumnDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitHorizontalView}">
+                <local:TerminalCanvas Grid.Column="0" Session="{Binding ActiveTerminal}" />
+                <Border Grid.Column="1" Background="{DynamicResource WindowDividerBrush}" />
+                <local:TerminalCanvas Grid.Column="2" Session="{Binding SecondaryTerminal}" />
+            </Grid>
+            <Grid RowDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitVerticalView}">
+                <local:TerminalCanvas Grid.Row="0" Session="{Binding ActiveTerminal}" />
+                <Border Grid.Row="1" Background="{DynamicResource WindowDividerBrush}" />
+                <local:TerminalCanvas Grid.Row="2" Session="{Binding SecondaryTerminal}" />
+            </Grid>
+            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
+                    Background="{DynamicResource SurfaceCardBrush}"
+                    BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                    CornerRadius="8" BoxShadow="0 1 3 0 #1A000000, 0 1 2 -1 #1A000000" Padding="2">
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                    <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
+                            ToolTip.Tip="{local:UiString '左右分屏终端'}" AutomationProperties.Name="{local:UiString '左右分屏终端'}"
+                            Command="{Binding SplitTerminalRightCommand}">
+                        <local:SymbolIcon Classes="icon" IconKey="SplitRightIcon" Width="13" Height="13" />
                     </Button>
-                    <Button Grid.Column="2" Classes="ghost terminal-action" ToolTip.Tip="{local:UiString '关闭活动终端'}" AutomationProperties.Name="{local:UiString '关闭活动终端'}"
-                            Command="{Binding CloseTerminalCommand}" VerticalAlignment="Center" Margin="0,0,7,0">
-                        <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                    <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
+                    <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
+                            ToolTip.Tip="{local:UiString '上下分屏终端'}" AutomationProperties.Name="{local:UiString '上下分屏终端'}"
+                            Command="{Binding SplitTerminalDownCommand}">
+                        <local:SymbolIcon Classes="icon" IconKey="SplitDownIcon" Width="13" Height="13" />
                     </Button>
-                </Grid>
+                    <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
+                    <Button x:Name="TerminalAddButton" Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
+                            ToolTip.Tip="{local:UiString '新终端'}" AutomationProperties.Name="{local:UiString '新终端'}"
+                            Command="{Binding AddTerminalCommand}">
+                        <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
+                    </Button>
+                    <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
+                    <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
+                            ToolTip.Tip="{local:UiString '关闭活动终端'}" AutomationProperties.Name="{local:UiString '关闭活动终端'}"
+                            Command="{Binding CloseTerminalCommand}">
+                        <local:SymbolIcon Classes="icon" IconKey="TrashIcon" Width="13" Height="13" />
+                    </Button>
+                </StackPanel>
             </Border>
-            <Border Grid.Row="1" Height="{Binding #DrawerRoot.ContentHeight}">
-                <local:TerminalCanvas Session="{Binding ActiveTerminal}" />
-            </Border>
-        </Grid>
+        </Panel>
     </Border>
 </UserControl>
