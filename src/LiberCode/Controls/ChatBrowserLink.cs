@@ -27,25 +27,25 @@ public static class ChatBrowserLink
         text.Bind(TextBlock.FontFamilyProperty, paragraph.GetObservable(TextBlock.FontFamilyProperty));
         text.Bind(TextBlock.FontSizeProperty, paragraph.GetObservable(TextBlock.FontSizeProperty));
         text.Bind(TextBlock.FontWeightProperty, paragraph.GetObservable(TextBlock.FontWeightProperty));
-        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
+        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         var isPullRequest = label.StartsWith("PR #", StringComparison.OrdinalIgnoreCase);
         var isIssue = label.StartsWith("Issue #", StringComparison.OrdinalIgnoreCase);
-        Control content = text;
-        if (isPullRequest || isIssue)
+        var iconKey = isPullRequest ? "GitPullRequestIcon"
+            : isIssue ? "IssueIcon"
+            : "GlobeIcon";
+        var icon = new SymbolIcon
         {
-            var icon = new SymbolIcon
-            {
-                IconKey = isPullRequest ? "GitPullRequestIcon" : "IssueIcon", Classes = { "icon", "accent" },
-                Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center
-            };
-            content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { icon, text } };
-        }
+            IconKey = iconKey, Classes = { "icon" },
+            Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center
+        };
+        icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
+        Control content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, text } };
         var link = new InlineLinkButton(text)
         {
             Content = content, Padding = new Thickness(3, 1), Classes = { "ghost", "chatWebLink" },
             VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand)
         };
-        link[!Button.ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
+        link[!Button.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         AutomationProperties.SetName(link, label);
         ToolTip.SetTip(link, uri.AbsoluteUri);
         ToolTip.SetShowDelay(link, 600);

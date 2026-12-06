@@ -135,15 +135,113 @@
                     <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '会话详情'}" AutomationProperties.Name="{local:UiString '会话详情'}" Click="ToggleDetails" x:Name="SplitPanelDetailsButton" Classes.selected="{Binding ShowInlineThreadDetails}" IsVisible="{Binding ShowThreadHeaderDetails}"><local:SymbolIcon Classes="icon" IconKey="DetailsIcon" /></Button>
                 </StackPanel>
             </Grid>
-            <Grid x:Name="TrailingToolbar" Grid.Column="2" ColumnDefinitions="*,Auto">
-                <StackPanel Classes="windowControls" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" Margin="0,0,8,0"
+            <Grid x:Name="TrailingToolbar" Grid.Column="2" ColumnDefinitions="*,Auto,Auto">
+                <StackPanel Grid.Column="0" Classes="windowControls" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="8,0,6,0"
+                            IsVisible="{Binding IsRightPanelOpen}" chrome:WindowDecorationProperties.ElementRole="User">
+                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxWidth="460">
+                        <ItemsControl ItemsSource="{Binding InspectorTabs}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorTab">
+                                <Border Classes="inspectorTabChip" Classes.selected="{Binding IsSelected}" Height="24" CornerRadius="6"
+                                        ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                                        PointerPressed="HandleInspectorTabPointerPressed">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{local:UiString '关闭标签'}"
+                                                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseInspectorTabCommand}" CommandParameter="{Binding}" />
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <Grid ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" Margin="6,0,8,0" ColumnSpacing="5">
+                                        <Panel Width="14" Height="14" VerticalAlignment="Center">
+                                            <local:SymbolIcon Classes="icon tabIcon" IconKey="{Binding Icon}" Width="13" Height="13" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                            <Button Classes="ghost tabCloseBtn" Width="14" Height="14" Padding="0" CornerRadius="3"
+                                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                    ToolTip.Tip="{local:UiString '关闭标签'}" AutomationProperties.Name="{local:UiString '关闭标签'}"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseInspectorTabCommand}" CommandParameter="{Binding}">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" Width="8" Height="8" />
+                                            </Button>
+                                        </Panel>
+                                        <TextBlock Grid.Column="1" Classes="tabLabel" Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <Button x:Name="AddPanelButton" Classes="ghost tool" Width="26" Height="26"
+                            ToolTip.Tip="{local:UiString '打开面板'}" AutomationProperties.Name="{local:UiString '打开面板'}">
+                        <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
+                                <StackPanel Width="168" Spacing="1">
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Preview">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="GlobeIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '浏览器'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="B" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Terminal">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="TerminalIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '终端'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="T" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Files">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="SettingsFilesIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '文件'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="F" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Diff">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="FileDiffIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '差异'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="D" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="PR">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="PR" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="P" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Linked">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="LinkIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '已关联项'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="L" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Devices">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="SettingsDevicesIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '设备'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="M" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Side Thread">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="ChatIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '侧聊'}" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="S" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Classes="windowControls" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" Margin="0,0,8,0"
                             HorizontalAlignment="Right" chrome:WindowDecorationProperties.ElementRole="User">
                     <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '最大化检查器'}" AutomationProperties.Name="{local:UiString '最大化检查器'}" Command="{Binding ToggleRightPanelMaximizedCommand}" IsVisible="{Binding ShowThreadHeaderDetails}"><local:SymbolIcon Classes="icon" IconKey="MaximizeIcon" /></Button>
                     <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '还原检查器'}" AutomationProperties.Name="{local:UiString '还原检查器'}" Command="{Binding ToggleRightPanelMaximizedCommand}" IsVisible="{Binding IsRightPanelMaximized}"><local:SymbolIcon Classes="icon" IconKey="RestoreIcon" /></Button>
                     <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '终端'}" AutomationProperties.Name="{local:UiString '终端'}" Command="{Binding ToggleTerminalCommand}" Classes.selected="{Binding IsTerminalOpen}" IsVisible="{Binding IsRightPanelOpen}"><local:SymbolIcon Classes="icon" IconKey="TerminalPanelIcon" /></Button>
                     <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '关闭右侧检查器'}" AutomationProperties.Name="{local:UiString '关闭右侧检查器'}" Command="{Binding ToggleRightPanelCommand}" Classes.selected="{Binding IsRightPanelOpen}" IsVisible="{Binding IsRightPanelOpen}"><local:SymbolIcon Classes="icon" IconKey="InspectorIcon" /></Button>
                 </StackPanel>
-                <Border x:Name="RightCaptionSpace" Grid.Column="1" IsHitTestVisible="False" />
+                <Border x:Name="RightCaptionSpace" Grid.Column="2" IsHitTestVisible="False" />
             </Grid>
         </Grid>
 

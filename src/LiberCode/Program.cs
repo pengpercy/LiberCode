@@ -164,7 +164,7 @@ sealed partial class Program
         if (DesktopWindowChrome.LinuxButtonSide is not null)
         {
 #pragma warning disable AVALONIA_X11_CSD
-            builder.With(new X11PlatformOptions { EnableDrawnDecorations = true });
+            builder.With(new X11PlatformOptions { EnableDrawnDecorations = true, WmClass = "libercode" });
 #pragma warning restore AVALONIA_X11_CSD
         }
 

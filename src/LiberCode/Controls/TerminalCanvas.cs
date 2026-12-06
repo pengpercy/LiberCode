@@ -1,0 +1,511 @@
+using System.Globalization;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using LiberCode.Core.Terminal;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Controls;
+
+/// <summary>
+/// Interactive VT100 / xterm-256color terminal canvas bound to a <see cref="TerminalTab"/>.
+/// Supports direct PTY keyboard input (Tab completion, zsh-autosuggestions, arrows, Ctrl+C),
+/// full ANSI 16/256/truecolor rendering tuned for Light and Dark themes, scrollback, and copy/paste.
+/// </summary>
+public sealed class TerminalCanvas : Control
+{
+    public static readonly StyledProperty<TerminalTab?> SessionProperty =
+        AvaloniaProperty.Register<TerminalCanvas, TerminalTab?>(nameof(Session));
+
+    private static readonly FontFamily MonoFont = new("SF Mono, Menlo, JetBrains Mono, Consolas, monospace");
+    private const double FontSize = 13.0;
+    private const double PaddingX = 14.0;
+    private const double PaddingY = 10.0;
+
+    // Light theme palette (tuned to match T3 Code's clean light terminal)
+    private static readonly Color[] LightAnsi16 =
+    [
+        Color.Parse("#1F2328"), // 0 Black
+        Color.Parse("#C92A2A"), // 1 Red
+        Color.Parse("#1B8A3D"), // 2 Green
+        Color.Parse("#9A6700"), // 3 Yellow / Olive
+        Color.Parse("#0969DA"), // 4 Blue
+        Color.Parse("#8250DF"), // 5 Magenta
+        Color.Parse("#0284A8"), // 6 Cyan
+        Color.Parse("#57606A"), // 7 White
+        Color.Parse("#6E7781"), // 8 Bright Black (dim / autosuggestions)
+        Color.Parse("#E03131"), // 9 Bright Red
+        Color.Parse("#2B8A3E"), // 10 Bright Green
+        Color.Parse("#B08800"), // 11 Bright Yellow
+        Color.Parse("#1D4ED8"), // 12 Bright Blue
+        Color.Parse("#A855F7"), // 13 Bright Magenta
+        Color.Parse("#0891B2"), // 14 Bright Cyan
+        Color.Parse("#1F2328")  // 15 Bright White
+    ];
+
+    // Dark theme palette
+    private static readonly Color[] DarkAnsi16 =
+    [
+        Color.Parse("#2B2F36"), // 0 Black
+        Color.Parse("#F87171"), // 1 Red
+        Color.Parse("#4ADE80"), // 2 Green
+        Color.Parse("#FACC15"), // 3 Yellow
+        Color.Parse("#60A5FA"), // 4 Blue
+        Color.Parse("#C084FC"), // 5 Magenta
+        Color.Parse("#22D3EE"), // 6 Cyan
+        Color.Parse("#D4D4D8"), // 7 White
+        Color.Parse("#71717A"), // 8 Bright Black (dim / autosuggestions)
+        Color.Parse("#FCA5A5"), // 9 Bright Red
+        Color.Parse("#86EFAC"), // 10 Bright Green
+        Color.Parse("#FDE047"), // 11 Bright Yellow
+        Color.Parse("#93C5FD"), // 12 Bright Blue
+        Color.Parse("#D8B4FE"), // 13 Bright Magenta
+        Color.Parse("#67E8F9"), // 14 Bright Cyan
+        Color.Parse("#FAFAFA")  // 15 Bright White
+    ];
+
+    private TerminalTab? _boundSession;
+    private int _scrollOffset;
+    private int _invalidatePending;
+    private double _cellWidth = 7.8;
+    private double _cellHeight = 20.0;
+
+    private bool _selecting;
+    private (int Row, int Col)? _selStart;
+    private (int Row, int Col)? _selEnd;
+
+    public TerminalTab? Session
+    {
+        get => GetValue(SessionProperty);
+        set => SetValue(SessionProperty, value);
+    }
+
+    static TerminalCanvas()
+    {
+        SessionProperty.Changed.AddClassHandler<TerminalCanvas>((canvas, _) => canvas.RebindSession());
+        AffectsRender<TerminalCanvas>(SessionProperty);
+    }
+
+    public TerminalCanvas()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        Cursor = new Cursor(StandardCursorType.Ibeam);
+        MeasureCellMetrics();
+    }
+
+    private void MeasureCellMetrics()
+    {
+        var ft = new FormattedText("M", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(MonoFont), FontSize, Brushes.Black);
+        _cellWidth = Math.Max(6.5, ft.WidthIncludingTrailingWhitespace);
+        _cellHeight = Math.Max(18.0, Math.Ceiling(ft.Height + 3.0));
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        RebindSession();
+        ActualThemeVariantChanged += OnThemeChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ActualThemeVariantChanged -= OnThemeChanged;
+        DetachSession();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => InvalidateVisual();
+
+    private void RebindSession()
+    {
+        DetachSession();
+        _boundSession = Session;
+        _scrollOffset = 0;
+        _selStart = _selEnd = null;
+        if (_boundSession is not null)
+        {
+            _boundSession.ScreenBuffer.Changed += OnScreenChanged;
+            SyncViewportSize();
+        }
+        InvalidateVisual();
+    }
+
+    private void DetachSession()
+    {
+        if (_boundSession is not null)
+        {
+            _boundSession.ScreenBuffer.Changed -= OnScreenChanged;
+            _boundSession = null;
+        }
+    }
+
+    private void OnScreenChanged()
+    {
+        if (Interlocked.Exchange(ref _invalidatePending, 1) != 0) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            Interlocked.Exchange(ref _invalidatePending, 0);
+            InvalidateVisual();
+        }, DispatcherPriority.Render);
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        SyncViewportSize();
+    }
+
+    private void SyncViewportSize()
+    {
+        if (_boundSession is null) return;
+        var usableW = Math.Max(0, Bounds.Width - PaddingX * 2);
+        var usableH = Math.Max(0, Bounds.Height - PaddingY * 2);
+        if (usableW < 40 || usableH < 20) return;
+        var cols = Math.Clamp((int)(usableW / _cellWidth), 20, 240);
+        var rows = Math.Clamp((int)(usableH / _cellHeight), 5, 120);
+        _boundSession.Resize(cols, rows);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        var isDark = ActualThemeVariant == ThemeVariant.Dark;
+        var bgBrush = isDark ? SolidColorBrush.Parse("#171719") : SolidColorBrush.Parse("#FCFCFC");
+        var defaultFg = isDark ? Color.Parse("#E4E4E7") : Color.Parse("#18181B");
+        var selectionColor = isDark ? Color.FromArgb(95, 56, 189, 248) : Color.FromArgb(51, 37, 63, 99);
+        var cursorColor = isDark ? Color.FromArgb(200, 228, 228, 231) : Color.Parse("#26384E");
+
+        context.FillRectangle(bgBrush, new Rect(Bounds.Size));
+        if (_boundSession is null) return;
+
+        var snap = _boundSession.ScreenBuffer.GetSnapshot(_scrollOffset);
+        var palette = isDark ? DarkAnsi16 : LightAnsi16;
+        var hasSelection = TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec);
+
+        for (var r = 0; r < snap.Rows; r++)
+        {
+            var y = PaddingY + r * _cellHeight;
+            if (y > Bounds.Height) break;
+            var row = snap.Lines[r];
+
+            // 1. Backgrounds & selection highlights
+            for (var c = 0; c < snap.Columns; c++)
+            {
+                var cell = row[c];
+                var x = PaddingX + c * _cellWidth;
+                var selected = hasSelection && IsCellSelected(r, c, sr, sc, er, ec);
+
+                Color? cellBg = null;
+                if ((cell.Flags & TerminalCellFlags.Inverse) != 0)
+                    cellBg = ResolveColor(cell.Fg, defaultFg, palette, isDark, (cell.Flags & TerminalCellFlags.Bold) != 0);
+                else if (cell.Bg != 0)
+                    cellBg = ResolveColor(cell.Bg, Colors.Transparent, palette, isDark, false);
+
+                if (cellBg is { A: > 0 } bg)
+                    context.FillRectangle(new SolidColorBrush(bg), new Rect(x, y, _cellWidth + 0.5, _cellHeight));
+                if (selected)
+                    context.FillRectangle(new SolidColorBrush(selectionColor), new Rect(x, y, _cellWidth + 0.5, _cellHeight));
+            }
+
+            // 2. Batched text runs by style for crisp rendering & high performance
+            var cIdx = 0;
+            while (cIdx < snap.Columns)
+            {
+                var cell = row[cIdx];
+                if ((cell.Flags & TerminalCellFlags.WideContinuation) != 0 || cell.Char == ' ' || cell.Char == '\0')
+                {
+                    if ((cell.Flags & TerminalCellFlags.Underline) != 0)
+                    {
+                        var fg = ResolveCellForeground(cell, defaultFg, isDark ? Color.Parse("#171719") : Colors.White, palette, isDark);
+                        context.DrawLine(new Pen(new SolidColorBrush(fg), 1),
+                            new Point(PaddingX + cIdx * _cellWidth, y + _cellHeight - 2),
+                            new Point(PaddingX + (cIdx + 1) * _cellWidth, y + _cellHeight - 2));
+                    }
+                    cIdx++;
+                    continue;
+                }
+
+                var startCol = cIdx;
+                var fgVal = cell.Fg;
+                var bgVal = cell.Bg;
+                var flags = cell.Flags & ~TerminalCellFlags.WideContinuation;
+                var sb = new StringBuilder();
+                var spanCols = 0;
+
+                while (cIdx < snap.Columns)
+                {
+                    var cur = row[cIdx];
+                    if ((cur.Flags & TerminalCellFlags.WideContinuation) != 0)
+                    {
+                        cIdx++;
+                        spanCols++;
+                        continue;
+                    }
+                    var curFlags = cur.Flags & ~TerminalCellFlags.WideContinuation;
+                    if (cur.Fg != fgVal || cur.Bg != bgVal || curFlags != flags || cur.Char == '\0')
+                        break;
+                    sb.Append(cur.Char);
+                    cIdx++;
+                    spanCols++;
+                }
+
+                var text = sb.ToString();
+                if (text.Length == 0) continue;
+
+                var fgColor = ResolveCellForeground(cell, defaultFg, isDark ? Color.Parse("#171719") : Colors.White, palette, isDark);
+                var weight = (flags & TerminalCellFlags.Bold) != 0 ? FontWeight.SemiBold : FontWeight.Normal;
+                var style = (flags & TerminalCellFlags.Italic) != 0 ? FontStyle.Italic : FontStyle.Normal;
+                var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    new Typeface(MonoFont, style, weight), FontSize, new SolidColorBrush(fgColor));
+
+                var drawX = PaddingX + startCol * _cellWidth;
+                context.DrawText(ft, new Point(drawX, y + 1));
+
+                if ((flags & TerminalCellFlags.Underline) != 0)
+                {
+                    context.DrawLine(new Pen(new SolidColorBrush(fgColor), 1),
+                        new Point(drawX, y + _cellHeight - 2),
+                        new Point(drawX + spanCols * _cellWidth, y + _cellHeight - 2));
+                }
+            }
+
+            // 3. Cursor
+            if (snap.CursorVisible && r == snap.CursorRow && snap.CursorCol >= 0 && snap.CursorCol < snap.Columns)
+            {
+                var cx = PaddingX + snap.CursorCol * _cellWidth;
+                if (IsFocused)
+                    context.FillRectangle(new SolidColorBrush(cursorColor), new Rect(cx, y + 1, 2, _cellHeight - 2));
+                else
+                    context.DrawRectangle(new Pen(new SolidColorBrush(cursorColor), 1), new Rect(cx, y + 1, _cellWidth, _cellHeight - 2));
+            }
+        }
+    }
+
+    private static Color ResolveCellForeground(TerminalCell cell, Color defaultFg, Color defaultBg, Color[] palette, bool isDark)
+    {
+        Color color;
+        if ((cell.Flags & TerminalCellFlags.Inverse) != 0)
+            color = cell.Bg == 0 ? defaultBg : ResolveColor(cell.Bg, defaultBg, palette, isDark, false);
+        else
+            color = ResolveColor(cell.Fg, defaultFg, palette, isDark, (cell.Flags & TerminalCellFlags.Bold) != 0);
+
+        if ((cell.Flags & TerminalCellFlags.Dim) != 0)
+            color = Color.FromArgb((byte)(color.A * 0.55), color.R, color.G, color.B);
+        return color;
+    }
+
+    private static Color ResolveColor(uint encoded, Color fallback, Color[] palette, bool isDark, bool boldBright)
+    {
+        if (encoded == 0) return fallback;
+        var kind = encoded >> 24;
+        if (kind == 2)
+            return Color.FromRgb((byte)((encoded >> 16) & 0xFF), (byte)((encoded >> 8) & 0xFF), (byte)(encoded & 0xFF));
+
+        var idx = (int)(encoded & 0xFF);
+        if (idx < 16)
+        {
+            if (boldBright && idx < 8) idx += 8;
+            return palette[idx];
+        }
+        if (idx < 232)
+        {
+            var n = idx - 16;
+            var r = (n / 36) % 6;
+            var g = (n / 6) % 6;
+            var b = n % 6;
+            static byte Level(int v) => v == 0 ? (byte)0 : (byte)(55 + v * 40);
+            var c = Color.FromRgb(Level(r), Level(g), Level(b));
+            if (!isDark && c.R > 205 && c.G > 205 && c.B > 205)
+                return Color.FromRgb(120, 126, 135);
+            return c;
+        }
+        var gray = (byte)(8 + (idx - 232) * 10);
+        if (!isDark && gray > 195) gray = 135;
+        return Color.FromRgb(gray, gray, gray);
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            var cell = PointToCell(e.GetPosition(this));
+            _selecting = true;
+            _selStart = cell;
+            _selEnd = cell;
+            e.Pointer.Capture(this);
+            InvalidateVisual();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_selecting) return;
+        _selEnd = PointToCell(e.GetPosition(this));
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_selecting) return;
+        _selecting = false;
+        e.Pointer.Capture(null);
+        if (_selStart == _selEnd)
+            _selStart = _selEnd = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (_boundSession is null) return;
+        var delta = (int)Math.Round(e.Delta.Y * 3);
+        if (delta == 0) return;
+        var maxScroll = _boundSession.ScreenBuffer.GetSnapshot(0).ScrollbackCount;
+        _scrollOffset = Math.Clamp(_scrollOffset + delta, 0, maxScroll);
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+        if (_boundSession is null || string.IsNullOrEmpty(e.Text)) return;
+        _scrollOffset = 0;
+        _selStart = _selEnd = null;
+        _boundSession.SendText(e.Text);
+        e.Handled = true;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_boundSession is null) return;
+
+        var mods = e.KeyModifiers;
+        var cmdOrCtrlShift = OperatingSystem.IsMacOS()
+            ? mods.HasFlag(KeyModifiers.Meta)
+            : mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Shift);
+
+        if (cmdOrCtrlShift && e.Key == Key.C)
+        {
+            _ = CopySelectionAsync();
+            e.Handled = true;
+            return;
+        }
+        if (cmdOrCtrlShift && e.Key == Key.V)
+        {
+            _ = PasteClipboardAsync();
+            e.Handled = true;
+            return;
+        }
+        if (OperatingSystem.IsMacOS() && mods.HasFlag(KeyModifiers.Meta) && e.Key == Key.K)
+        {
+            _boundSession.ScreenBuffer.ClearAll();
+            _scrollOffset = 0;
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+A..Z control codes (Ctrl+C, Ctrl+D, Ctrl+L, Ctrl+R, Ctrl+U, Ctrl+W, etc.)
+        if (mods == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z)
+        {
+            var ctrlByte = (byte)(e.Key - Key.A + 1);
+            _scrollOffset = 0;
+            _selStart = _selEnd = null;
+            _boundSession.SendBytes([ctrlByte]);
+            e.Handled = true;
+            return;
+        }
+
+        var appCursor = _boundSession.ScreenBuffer.ApplicationCursorKeys;
+        string? seq = e.Key switch
+        {
+            Key.Enter => "\r",
+            Key.Back => "\x7F",
+            Key.Tab => "\t",
+            Key.Escape => "\x1B",
+            Key.Up => appCursor ? "\x1BOA" : "\x1B[A",
+            Key.Down => appCursor ? "\x1BOB" : "\x1B[B",
+            Key.Right => appCursor ? "\x1BOC" : "\x1B[C",
+            Key.Left => appCursor ? "\x1BOD" : "\x1B[D",
+            Key.Home => "\x1B[H",
+            Key.End => "\x1B[F",
+            Key.Delete => "\x1B[3~",
+            Key.PageUp => "\x1B[5~",
+            Key.PageDown => "\x1B[6~",
+            _ => null
+        };
+
+        if (seq is not null)
+        {
+            _scrollOffset = 0;
+            _selStart = _selEnd = null;
+            _boundSession.SendText(seq);
+            e.Handled = true;
+        }
+    }
+
+    private async Task CopySelectionAsync()
+    {
+        if (_boundSession is null || !TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec))
+            return;
+        var text = _boundSession.ScreenBuffer.ExtractText(sr, sc, er, ec, _scrollOffset);
+        if (string.IsNullOrEmpty(text)) return;
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(text);
+    }
+
+    private async Task PasteClipboardAsync()
+    {
+        if (_boundSession is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var text = await clipboard.TryGetTextAsync();
+        if (string.IsNullOrEmpty(text)) return;
+        _scrollOffset = 0;
+        var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
+        if (_boundSession.ScreenBuffer.BracketedPasteMode)
+            _boundSession.SendText($"\x1B[200~{normalized}\x1B[201~");
+        else
+            _boundSession.SendText(normalized);
+    }
+
+    private (int Row, int Col) PointToCell(Point p)
+    {
+        var row = Math.Max(0, (int)((p.Y - PaddingY) / _cellHeight));
+        var col = Math.Max(0, (int)((p.X - PaddingX) / _cellWidth));
+        return (row, col);
+    }
+
+    private bool TryGetOrderedSelection(out int sr, out int sc, out int er, out int ec)
+    {
+        if (_selStart is not { } a || _selEnd is not { } b || a == b)
+        {
+            sr = sc = er = ec = 0;
+            return false;
+        }
+        if (a.Row < b.Row || (a.Row == b.Row && a.Col <= b.Col))
+            (sr, sc, er, ec) = (a.Row, a.Col, b.Row, b.Col);
+        else
+            (sr, sc, er, ec) = (b.Row, b.Col, a.Row, a.Col);
+        return true;
+    }
+
+    private static bool IsCellSelected(int r, int c, int sr, int sc, int er, int ec)
+    {
+        if (r < sr || r > er) return false;
+        if (r == sr && c < sc) return false;
+        if (r == er && c > ec) return false;
+        return true;
+    }
+}

@@ -16,6 +16,7 @@ public sealed record InspectorFolder(string Path, IReadOnlyList<InlineFileRefere
 
 public sealed partial class TerminalTab : ObservableObject, IDisposable
 {
+    private readonly Task<InteractivePtySession>? _ptySession;
     private readonly Task<TerminalSession>? _session;
     private readonly bool _isLocalLinuxPty;
     private volatile bool _disposed;
@@ -28,18 +29,14 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public string Title { get; }
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
+    public VtScreenBuffer ScreenBuffer { get; } = new(110, 32);
 
     public string? TransportDescription => string.IsNullOrWhiteSpace(WorkingDirectory)
         ? UiText.T("静态终端预览")
-        : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。不支持完整屏幕渲染或调整终端尺寸。")
-        : TerminalSession.Transport switch
-        {
-            TerminalTransport.RedirectedStandardStreams when RemoteHost is not null =>
-                UiText.T("SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY 或 ConPTY。"),
-            TerminalTransport.RedirectedStandardStreams =>
-                UiText.T("此终端使用重定向输入和输出，不提供 PTY 或 ConPTY。需要完整终端界面的程序可能无法正常运行。"),
-            _ => null
-        };
+        : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。")
+        : RemoteHost is not null
+            ? UiText.T("SSH 远程终端会话。")
+            : UiText.T("本机交互式 PTY 终端（支持 Tab 补全与彩色输出）。");
 
     [ObservableProperty]
     private string _output;
@@ -62,17 +59,90 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _transcript.Append(initialOutput);
         _output = _transcript.ReadForPublication();
 
-        if (!string.IsNullOrWhiteSpace(workingDirectory))
+        if (string.IsNullOrWhiteSpace(workingDirectory))
         {
-            _session = Task.Run(() =>
-            {
-                if (localPty is not null) return TerminalSession.StartLocalLinuxPty(id, localPty, AppendLine);
-                return new TerminalSession(id, workingDirectory, remoteHost is null ? null :
-                    ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory),
-                    AppendLine);
-            });
+            if (!string.IsNullOrWhiteSpace(initialOutput))
+                ScreenBuffer.FeedText(initialOutput + "\r\n");
+            return;
+        }
+
+        if (localPty is not null)
+        {
+            _session = Task.Run(() => TerminalSession.StartLocalLinuxPty(id, localPty, AppendLine));
             _ = ReportLifecycleAsync(_session);
         }
+        else
+        {
+            var customLaunch = remoteHost is null ? null : ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory);
+            _ptySession = Task.Run(() => new InteractivePtySession(id, workingDirectory, customLaunch, 110, 32, ScreenBuffer));
+            _ = AttachPtyAsync(_ptySession);
+        }
+    }
+
+    private async Task AttachPtyAsync(Task<InteractivePtySession> startup)
+    {
+        InteractivePtySession pty;
+        try { pty = await startup; }
+        catch (Exception)
+        {
+            var msg = UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。");
+            AppendLine(msg);
+            ScreenBuffer.FeedText(msg + "\r\n");
+            return;
+        }
+
+        if (_disposed)
+        {
+            pty.Dispose();
+            return;
+        }
+
+        // Mirror PTY screen updates into this tab's ScreenBuffer reference.
+        try
+        {
+            if (await pty.Completion is { } exitCode)
+            {
+                var msg = string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode);
+                AppendLine(msg);
+                pty.Buffer.FeedText("\r\n" + msg + "\r\n");
+            }
+        }
+        catch (Exception)
+        {
+            var msg = UiText.T("无法确认终端的退出状态。");
+            AppendLine(msg);
+            pty.Buffer.FeedText("\r\n" + msg + "\r\n");
+        }
+    }
+
+    public void SendText(string text)
+    {
+        if (_disposed || string.IsNullOrEmpty(text)) return;
+        if (_ptySession is { } ptyTask)
+            _ = Task.Run(async () =>
+            {
+                try { await (await ptyTask).WriteTextAsync(text); }
+                catch { }
+            });
+    }
+
+    public void SendBytes(byte[] bytes)
+    {
+        if (_disposed || bytes.Length == 0) return;
+        if (_ptySession is { } ptyTask)
+            _ = Task.Run(async () =>
+            {
+                try { await (await ptyTask).WriteBytesAsync(bytes); }
+                catch { }
+            });
+    }
+
+    public void Resize(int cols, int rows)
+    {
+        ScreenBuffer.Resize(cols, rows);
+        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
+            ptyTask.Result.Resize(cols, rows);
     }
 
     private async Task ReportLifecycleAsync(Task<TerminalSession> startup)
@@ -100,6 +170,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public async Task RunCommandAsync(string command)
     {
         if (string.IsNullOrWhiteSpace(command) || _disposed) return;
+        if (_ptySession is { } ptyTask)
+        {
+            try { await (await ptyTask).WriteCommandAsync(command); }
+            catch (Exception error) { AppendLine(error.Message); }
+            return;
+        }
         if (_session is null)
         {
             AppendLine($"› {command}");
@@ -109,7 +185,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
         TerminalSession session;
         try { session = await _session; }
-        catch (Exception) { return; } // The lifecycle observer reports launch failures once.
+        catch (Exception) { return; }
         if (_disposed) return;
 
         AppendLine($"› {command}");
@@ -123,6 +199,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     private void AppendLine(string line)
     {
         if (_disposed) return;
+        ScreenBuffer.FeedText(line + "\r\n");
         if (_transcript.Append(line))
             Dispatcher.UIThread.Post(() =>
             {
@@ -134,11 +211,17 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_ptySession is { } ptyStartup)
+            _ = Task.Run(async () =>
+            {
+                try { (await ptyStartup).Dispose(); }
+                catch { }
+            });
         if (_session is { } startup)
             _ = Task.Run(async () =>
             {
                 try { (await startup).Dispose(); }
-                catch { /* Startup failures are reported by the lifecycle observer. */ }
+                catch { }
             });
     }
 }
@@ -186,6 +269,22 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private TerminalTab? _activeTerminal;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTerminalSinglePane), nameof(IsTerminalSplitHorizontalView), nameof(IsTerminalSplitVerticalView))]
+    private TerminalTab? _secondaryTerminal;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTerminalSinglePane), nameof(IsTerminalSplitHorizontalView), nameof(IsTerminalSplitVerticalView))]
+    private bool _isTerminalSplitHorizontal;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTerminalSinglePane), nameof(IsTerminalSplitHorizontalView), nameof(IsTerminalSplitVerticalView))]
+    private bool _isTerminalSplitVertical;
+
+    public bool IsTerminalSinglePane => SecondaryTerminal is null || (!IsTerminalSplitHorizontal && !IsTerminalSplitVertical);
+    public bool IsTerminalSplitHorizontalView => SecondaryTerminal is not null && IsTerminalSplitHorizontal;
+    public bool IsTerminalSplitVerticalView => SecondaryTerminal is not null && IsTerminalSplitVertical;
 
     [ObservableProperty]
     private string _sideReply = "";
@@ -359,7 +458,8 @@ public sealed partial class MainWindowViewModel
         _liveFileText = "";
         var previous = InspectorImage;
         InspectorImage = null;
-        previous?.Dispose();
+        if (previous is not null)
+            Dispatcher.UIThread.Post(previous.Dispose, DispatcherPriority.Background);
         if (value is not null)
         {
             if (LocalPdfPreviewSource.IsPdfCandidate(value.FullPath))
@@ -454,12 +554,15 @@ public sealed partial class MainWindowViewModel
         if (tab == "Preview") SyncPreviewProject();
         ActiveRightPanelTab = tab;
         IsRightPanelOpen = true;
-        if (IsStaticPreview && tab is ("Diff" or "Files"))
+        if (tab == "Files")
+            EnsureFileTreeLoaded();
+        if (IsStaticPreview && tab == "Diff")
             ActiveInspectorFile ??= InspectorFiles.FirstOrDefault();
         if (tab == "Terminal")
         {
             IsTerminalOpen = false;
             EnsureTerminal();
+            RefreshInspectorTabs();
         }
         if (tab == "Side Thread" && SideThread is null && ActiveThread is { } thread)
             SelectSideThread(thread);
@@ -475,6 +578,7 @@ public sealed partial class MainWindowViewModel
         else if (previous != file)
             OpenFiles[OpenFiles.IndexOf(previous)] = file;
         ActiveInspectorFile = file;
+        IsViewingInspectorFile = true;
         SelectInspectorTab("Files");
     }
 
@@ -501,7 +605,27 @@ public sealed partial class MainWindowViewModel
             IsTerminalOpen = true;
     }
 
-    private void CreateTerminal()
+    [RelayCommand]
+    private void SplitTerminalRight()
+    {
+        EnsureTerminal();
+        if (SecondaryTerminal is null)
+            SecondaryTerminal = CreateDetachedTerminal();
+        IsTerminalSplitHorizontal = true;
+        IsTerminalSplitVertical = false;
+    }
+
+    [RelayCommand]
+    private void SplitTerminalDown()
+    {
+        EnsureTerminal();
+        if (SecondaryTerminal is null)
+            SecondaryTerminal = CreateDetachedTerminal();
+        IsTerminalSplitHorizontal = false;
+        IsTerminalSplitVertical = true;
+    }
+
+    private TerminalTab CreateDetachedTerminal()
     {
         var number = _nextTerminal++;
         var cwd = IsStaticPreview ? DemoConversation.Root : InspectorWorkingDirectory;
@@ -509,7 +633,12 @@ public sealed partial class MainWindowViewModel
         var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial,
             IsStaticPreview ? null : cwd, CurrentProject?.Configuration.RemoteHost);
         Terminals.Add(terminal);
-        ActiveTerminal = terminal;
+        return terminal;
+    }
+
+    private void CreateTerminal()
+    {
+        ActiveTerminal = CreateDetachedTerminal();
     }
 
     [RelayCommand]
@@ -540,6 +669,7 @@ public sealed partial class MainWindowViewModel
     {
         if (oldValue is not null) oldValue.IsSelected = false;
         if (newValue is not null) newValue.IsSelected = true;
+        RefreshInspectorTabs();
     }
 
     [RelayCommand]
@@ -548,6 +678,16 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CloseTerminal()
     {
+        if (SecondaryTerminal is { } secondary)
+        {
+            SecondaryTerminal = null;
+            IsTerminalSplitHorizontal = false;
+            IsTerminalSplitVertical = false;
+            Terminals.Remove(secondary);
+            secondary.Dispose();
+            RefreshInspectorTabs();
+            return;
+        }
         if (ActiveTerminal is null)
             return;
         var closing = ActiveTerminal;
@@ -651,6 +791,9 @@ public sealed partial class MainWindowViewModel
         if (switchedThread)
         {
             ActiveInspectorFile = null;
+            IsViewingInspectorFile = false;
+            FileTreeSearchQuery = "";
+            _fileTreeLoadedRoot = "";
             OpenFiles.Clear();
             ClearViewedAgent();
             SideThread = null;

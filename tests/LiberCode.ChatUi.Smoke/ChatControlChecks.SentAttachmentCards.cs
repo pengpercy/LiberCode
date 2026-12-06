@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
+using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -85,8 +86,9 @@ internal static partial class ChatControlChecks
             foreach (var imageButton in new[] { userImage, assistantImage })
             {
                 Click(window, imageButton, 100);
-                var preview = window.OwnedWindows.OfType<Window>().SingleOrDefault(item => item.IsVisible);
-                Require(preview?.Content is Image { Source: not null }, "mouse click opens image preview for both roles");
+                var preview = window.OwnedWindows.OfType<ImagePreviewWindow>().SingleOrDefault(item => item.IsVisible);
+                Require(preview?.GetVisualDescendants().OfType<ZoomImageCanvas>().Any(canvas => canvas.Source is not null) == true,
+                    "mouse click opens image preview for both roles");
                 preview!.Close();
                 Pump(100);
             }

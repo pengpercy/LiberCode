@@ -9,7 +9,15 @@ namespace LiberCode.Views;
 
 public partial class ThreadDetails : UserControl
 {
-    public ThreadDetails() => InitializeComponent();
+    public ThreadDetails()
+    {
+        InitializeComponent();
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (DataContext is MainWindowViewModel workspace)
+                workspace.RefreshThreadDetails();
+        };
+    }
 
     private void AttachAgentHoverCard(object? sender, RoutedEventArgs args)
     {
@@ -27,6 +35,28 @@ public partial class ThreadDetails : UserControl
     {
         if (sender is Button { Content: string editor } && DataContext is MainWindowViewModel workspace)
             workspace.DetailsEditor = editor;
+        EditorDropdownButton.Flyout?.Hide();
+    }
+
+    private void SelectBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Content: string branch } && DataContext is MainWindowViewModel workspace)
+            workspace.SwitchDetailsBranchCommand.Execute(branch);
+        BranchDropdownButton.Flyout?.Hide();
+    }
+
+    private void RunGitPushClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace)
+            workspace.GitPushDetailsCommand.Execute(null);
+        GitActionsDropdownButton.Flyout?.Hide();
+    }
+
+    private void RunGitPullClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace)
+            workspace.GitPullDetailsCommand.Execute(null);
+        GitActionsDropdownButton.Flyout?.Hide();
     }
 
     private void OpenAgentRun(object? sender, RoutedEventArgs args)

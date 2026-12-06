@@ -16,7 +16,7 @@
             <!-- Pane backgrounds follow the content, navigation, and accessory roles. -->
             <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#ECECEE" />
-            <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#F5F5F7" />
+            <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#FCFCFC" />
             <SolidColorBrush x:Key="SettingsBackgroundBrush" Color="#F5F5F7" />
             <SolidColorBrush x:Key="TerminalDrawerBackgroundBrush" Color="#FAFAFB" />
             <SolidColorBrush x:Key="WorkspaceToolbarBackgroundBrush" Color="#F8F8FA" />
@@ -40,14 +40,25 @@
             <SolidColorBrush x:Key="ComposerTextBrush" Color="#1C1C1E" />
             <SolidColorBrush x:Key="DetailsBorderBrush" Color="#D1D1D6" />
             <SolidColorBrush x:Key="DetailsDividerBrush" Color="#E5E5EA" />
-            <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#005EC4" />
+            <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#016D80" />
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="HoverBrush" Color="#E8E8EB" />
             <SolidColorBrush x:Key="DropdownBorderBrush" Color="#C9C9CF" />
             <BoxShadows x:Key="DropdownShadow">0 6 18 0 #3A000000, 0 1 4 0 #24000000</BoxShadows>
             <SolidColorBrush x:Key="DropdownHoverBrush" Color="#0D000000" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#EAEAED" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#D9D9DD" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#D9D9DD" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#D1D1D6" />
+            <!-- Flatten Fluent2 3D bottom-bevel elevation borders globally to crisp flat hairlines. -->
+            <SolidColorBrush x:Key="ButtonBorderBrush" Color="#D9D9DD" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#D1D1D6" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#C9C9CF" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#D9D9DD" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#D1D1D6" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="#C9C9CF" />
+            <SolidColorBrush x:Key="TextControlBorderBrush" Color="#D9D9DD" />
+            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#C9C9CF" />
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#0A7AFF" />
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#0063D1" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
@@ -109,14 +120,25 @@
             <SolidColorBrush x:Key="ComposerTextBrush" Color="#F5F5F7" />
             <SolidColorBrush x:Key="DetailsBorderBrush" Color="#47474A" />
             <SolidColorBrush x:Key="DetailsDividerBrush" Color="#414144" />
-            <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#6AB1FF" />
+            <SolidColorBrush x:Key="InlineFileLinkBrush" Color="#38BFD6" />
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#263C55" />
             <SolidColorBrush x:Key="HoverBrush" Color="#373739" />
             <SolidColorBrush x:Key="DropdownBorderBrush" Color="#515155" />
             <BoxShadows x:Key="DropdownShadow">0 8 24 0 #99000000, 0 2 6 0 #66000000</BoxShadows>
             <SolidColorBrush x:Key="DropdownHoverBrush" Color="#12FFFFFF" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#3B3B3D" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#3A3A3F" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#444447" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#4A4A4F" />
+            <!-- Flatten Fluent2 3D bottom-bevel elevation borders globally to crisp flat hairlines. -->
+            <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3A3A3F" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#444447" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#4A4A4F" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#3A3A3F" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="#444447" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="#4A4A4F" />
+            <SolidColorBrush x:Key="TextControlBorderBrush" Color="#3A3A3F" />
+            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#444447" />
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#0A84FF" />
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#0068D6" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />

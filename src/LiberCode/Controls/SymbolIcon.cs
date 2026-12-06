@@ -17,7 +17,12 @@ public sealed class SymbolIcon : Decorator
     public static readonly StyledProperty<PenLineCap> StrokeLineCapProperty = Shape.StrokeLineCapProperty.AddOwner<SymbolIcon>();
     public static readonly StyledProperty<PenLineJoin> StrokeJoinProperty = Shape.StrokeJoinProperty.AddOwner<SymbolIcon>();
 
-    private readonly Path _outline = new() { Stretch = Stretch.Uniform };
+    private readonly Path _outline = new()
+    {
+        Stretch = Stretch.Uniform,
+        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+    };
 
     public SymbolIcon() => Child = _outline;
 

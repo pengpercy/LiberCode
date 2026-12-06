@@ -47,26 +47,7 @@
                 </Grid>
             </Border>
             <Border Grid.Row="1" Height="{Binding #DrawerRoot.ContentHeight}">
-                <Grid RowDefinitions="*,Auto">
-                    <ScrollViewer Grid.Row="0" Padding="22,18">
-                        <SelectableTextBlock Classes="mono" Text="{Binding ActiveTerminal?.Output}" FontSize="12" LineHeight="20" TextWrapping="Wrap" />
-                    </ScrollViewer>
-                    <Border Grid.Row="1" BorderBrush="{DynamicResource ContentDividerBrush}" BorderThickness="0,1,0,0" Padding="22,5">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                            <TextBlock Grid.Column="0" Classes="mono" Text="›" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
-                            <TextBox Grid.Column="1" Classes="flat" FontFamily="{StaticResource CodeFont}" BorderThickness="0" Background="Transparent" FontSize="12"
-                                     VerticalContentAlignment="Center" MinHeight="26"
-                                     PlaceholderText="{local:UiString '输入命令并按回车执行...'}"
-                                     Text="{Binding TerminalCommandInput}">
-                                <TextBox.KeyBindings>
-                                    <KeyBinding Gesture="Enter" Command="{Binding ExecuteTerminalCommandCommand}" />
-                                </TextBox.KeyBindings>
-                            </TextBox>
-                            <Button Grid.Column="2" Classes="ghost" Content="{local:UiString '运行'}" FontSize="11" Padding="8,2" Height="24"
-                                    Command="{Binding ExecuteTerminalCommandCommand}" />
-                        </Grid>
-                    </Border>
-                </Grid>
+                <local:TerminalCanvas Session="{Binding ActiveTerminal}" />
             </Border>
         </Grid>
     </Border>

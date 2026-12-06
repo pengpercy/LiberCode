@@ -504,6 +504,7 @@ public partial class MainWindow : Window
     {
         if (_workspace is not { } workspace || sender is not Button button)
             return;
+        workspace.RefreshThreadDetails();
         var available = Bounds.Width - _paneTarget.Left - _paneTarget.Right;
         if (available >= DetailsMinimum)
         {
@@ -528,6 +529,33 @@ public partial class MainWindow : Window
     }
 
     private void TitleBarPointerPressed(object? sender, PointerPressedEventArgs args) => MoveTitleBar(this, args);
+
+    private void OpenInspectorPanelFromMenu(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: string panelId } && DataContext is MainWindowViewModel workspace)
+            workspace.SelectInspectorTabCommand.Execute(panelId);
+        AddPanelButton.Flyout?.Hide();
+    }
+
+    private void HandleInspectorTabPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not Control { DataContext: InspectorTab tab } || DataContext is not MainWindowViewModel workspace)
+            return;
+        if (args.Source is Visual v && (v is Button || v.GetVisualAncestors().OfType<Button>().Any()))
+            return;
+
+        var props = args.GetCurrentPoint(this).Properties;
+        if (props.IsMiddleButtonPressed)
+        {
+            workspace.CloseInspectorTabCommand.Execute(tab);
+            args.Handled = true;
+        }
+        else if (props.IsLeftButtonPressed)
+        {
+            workspace.SelectInspectorTabCommand.Execute(tab.Id);
+            args.Handled = true;
+        }
+    }
     private void PreviousThread(object? sender, RoutedEventArgs args) => StepThread(-1);
     private void NextThread(object? sender, RoutedEventArgs args) => StepThread(1);
 
@@ -649,8 +677,9 @@ public partial class MainWindow : Window
         void TryProjectActionShortcut()
         {
             var origin = args.Source as Visual;
-            var terminalFocused = origin is TerminalDrawer ||
-                                  origin?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true;
+            var terminalFocused = origin is TerminalDrawer or LiberCode.Controls.TerminalCanvas ||
+                                  origin?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true ||
+                                  origin?.GetVisualAncestors().OfType<LiberCode.Controls.TerminalCanvas>().Any() == true;
             var input = origin as TextBox ?? origin?.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
             var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
                 input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;

@@ -37,26 +37,41 @@ public sealed class InlineFileChip : ContentControl
         return size;
     }
 
+    internal static string ResolveFileIconKey(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "FileIcon";
+        var trimmed = path.TrimEnd();
+        if (trimmed.EndsWith('/') || trimmed.EndsWith('\\')) return "FolderIcon";
+        var ext = Path.GetExtension(trimmed).ToLowerInvariant();
+        return ext switch
+        {
+            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" or ".svg" or ".ico" or ".icns" => "ImageFileIcon",
+            ".sh" or ".bash" or ".zsh" or ".fish" or ".ps1" or ".bat" or ".cmd" => "TerminalIcon",
+            ".cs" or ".fs" or ".vb" or ".ts" or ".tsx" or ".js" or ".jsx" or ".mjs" or ".cjs"
+                or ".py" or ".rs" or ".go" or ".java" or ".kt" or ".swift" or ".rb" or ".php"
+                or ".c" or ".cc" or ".cpp" or ".h" or ".hpp" or ".axaml" or ".xaml" or ".xml"
+                or ".html" or ".htm" or ".css" or ".scss" or ".less" or ".sql"
+                or ".json" or ".yaml" or ".yml" or ".toml" or ".csproj" or ".sln" or ".slnx" or ".props" => "CodeIcon",
+            _ => "FileIcon"
+        };
+    }
+
     private Button Create(InlineFileReference file)
     {
-        var name = new TextBlock { Text = TranscriptMarkdown.FileReferenceLabel(file), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        var icon = new SymbolIcon { IconKey = "FileIcon", Classes = { "icon", "xs" }, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { Text = TranscriptMarkdown.FileReferenceLabel(file), FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center };
+        name[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
+        var icon = new SymbolIcon { IconKey = ResolveFileIconKey(file.FullPath), Classes = { "icon", "xs" }, Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
         icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         var link = new InlineLinkButton(name)
         {
-            Classes = { "soft" },
-            Height = 23,
+            Classes = { "ghost", "inlineFileLink" },
             MinHeight = 0,
-            Padding = new Thickness(6, 1),
-            Margin = new Thickness(2, 0),
-            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(2, 0),
+            Margin = new Thickness(1, 0),
             VerticalContentAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand),
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { icon, name } }
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, name } }
         };
-        link[!Button.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");
-        link[!Button.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
-        link.BorderThickness = new Thickness(1);
         var tip = new TextBlock
         {
             Classes = { "mono" }, TextWrapping = TextWrapping.Wrap, MaxWidth = 490, FontSize = 11,
@@ -69,14 +84,7 @@ public sealed class InlineFileChip : ContentControl
         link.ContextRequested += (_, args) =>
         {
             ToolTip.SetIsOpen(link, false);
-            var menu = new ContextMenu
-            {
-                MinWidth = 292,
-                Padding = new Thickness(4)
-            };
-            menu[!ContextMenu.BackgroundProperty] = new DynamicResourceExtension("SurfaceCardBrush");
-            menu[!ContextMenu.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
-            menu.BorderThickness = new Thickness(1);
+            var menu = new ContextMenu();
             if (file.FileTypeBadge == "PNG")
                 Add(menu, "预览媒体", () => OpenFile(file));
             Add(menu, "在首选编辑器中打开", () => ShowFileAction(file, "编辑器打开预览"));

@@ -49,12 +49,12 @@
                                        Height="{TemplateBinding TitleBarHeight}" IsVisible="{TemplateBinding HasTitleBar}"
                                        Margin="{x:Static helpers:DesktopWindowChrome.LinuxCaptionMargin}"
                                        HorizontalSpacing="{x:Static helpers:DesktopWindowChrome.LinuxCaptionButtonSpacing}">
-                                <Button x:Name="PART_CloseButton" Theme="{StaticResource LinuxCaptionButton}"
+                                <Button x:Name="PART_CloseButton" Classes="linuxCaption" Theme="{StaticResource LinuxCaptionButton}"
                                         chrome:WindowDecorationProperties.ElementRole="CloseButton"
                                         AutomationProperties.Name="{local:UiString '关闭'}" ToolTip.Tip="{local:UiString '关闭'}">
                                     <Path Data="M 1.5,1.5 L 8.5,8.5 M 8.5,1.5 L 1.5,8.5" />
                                 </Button>
-                                <Button x:Name="PART_MinimizeButton" DockPanel.Dock="Left" Theme="{StaticResource LinuxCaptionButton}"
+                                <Button x:Name="PART_MinimizeButton" Classes="linuxCaption" DockPanel.Dock="Left" Theme="{StaticResource LinuxCaptionButton}"
                                         IsVisible="{Binding $parent[Window].CanMinimize, FallbackValue=True}"
                                         chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
                                         AutomationProperties.Name="{local:UiString '最小化'}" ToolTip.Tip="{local:UiString '最小化'}">

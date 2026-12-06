@@ -15,9 +15,9 @@ public sealed partial class MainWindowViewModel
     public static readonly (string Id, string Label, string Icon)[] Surfaces =
     [
         ("Preview", "浏览器", "GlobeIcon"), ("Terminal", "终端", "TerminalIcon"),
-        ("Files", "文件", "FolderIcon"), ("Diff", "差异", "CodeIcon"),
-        ("PR", "拉取请求", "BranchIcon"), ("Linked", "已关联项", "LinkIcon"),
-        ("Devices", "设备", "DeviceIcon"), ("Side Thread", "侧聊", "ChatIcon")
+        ("Files", "文件", "SettingsFilesIcon"), ("Diff", "差异", "FileDiffIcon"),
+        ("PR", "PR", "GitPullRequestIcon"), ("Linked", "已关联项", "LinkIcon"),
+        ("Devices", "设备", "SettingsDevicesIcon"), ("Side Thread", "侧聊", "ChatIcon")
     ];
 
     private readonly List<string> _panelOrder = [];
@@ -78,19 +78,19 @@ public sealed partial class MainWindowViewModel
         }
         var surface = ActiveRightPanelTab;
         var root = InspectorWorkingDirectory;
-        if (surface is "Files" or "Diff")
+        if (surface == "Files")
         {
-            InspectorWorkspaceStatus = "正在读取工作区…";
-            var settings = LocalCheckoutSettings(root);
-            var workspace = PersistentEngine?.ReadManagedWorktree(root);
-            _ = Task.Run(() => LoadWorkspaceInspectorAsync(root, surface, request, settings, workspace));
+            EnsureFileTreeLoaded();
+        }
+        else if (surface == "Diff")
+        {
+            InspectorWorkspaceStatus = "正在读取工作区改动…";
+            _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
         }
         else if (surface is "PR" or "Linked")
         {
-            InspectorPullRequests = [];
-            InspectorLinkedIssues = [];
             InspectorGitHubStatus = "正在读取 GitHub…";
-            _ = Task.Run(() => LoadGitHubInspectorAsync(root, surface, request));
+            _ = Task.Run(() => LoadRichGitHubInspectorAsync(root, surface, request));
         }
     }
 
@@ -175,7 +175,12 @@ public sealed partial class MainWindowViewModel
         foreach (var id in _panelOrder)
         {
             var surface = Surfaces.First(item => item.Id == id);
-            InspectorTabs.Add(new InspectorTab(id, UiText.T(surface.Label), surface.Icon, id == ActiveRightPanelTab));
+            var label = id == "Terminal" && Terminals.Count > 0
+                ? $"{UiText.T(surface.Label)} {Math.Max(1, Terminals.IndexOf(ActiveTerminal!) + 1)}"
+                : id == "PR" && SelectedPullRequest is { } pr
+                    ? pr.NumberLabel
+                    : UiText.T(surface.Label);
+            InspectorTabs.Add(new InspectorTab(id, label, surface.Icon, id == ActiveRightPanelTab));
         }
     }
 
@@ -210,6 +215,8 @@ public sealed partial class MainWindowViewModel
         OpenFiles.RemoveAt(index);
         if (ActiveInspectorFile?.FullPath == file.FullPath)
             ActiveInspectorFile = OpenFiles.Count == 0 ? null : OpenFiles[Math.Max(0, index - 1)];
+        if (ActiveInspectorFile is null)
+            IsViewingInspectorFile = false;
     }
 
     [RelayCommand]

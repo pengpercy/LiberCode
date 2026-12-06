@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
@@ -33,6 +34,11 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MainWindowViewModel.IsInspectorTerminal) && _workspace?.IsInspectorTerminal == true)
+        {
+            Dispatcher.UIThread.Post(() => InspectorTerminalCanvas.Focus(), DispatcherPriority.Loaded);
+            return;
+        }
         if (args.PropertyName is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsFilesTab)) ||
             _workspace?.IsFilesTab != true)
             return;
@@ -150,5 +156,92 @@ public partial class RightPanelTabs : UserControl
             workspace.Settings.OpenPage("Issues");
             workspace.IsSettingsOpen = true;
         }
+    }
+
+    private async void CopyDiffPathClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Control { Tag: string path } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(path);
+    }
+
+    private async void CopyPrCheckoutClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Control { Tag: string cmd } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(cmd);
+    }
+
+    private Control? _contextHighlightedRow;
+
+    private void FileTreeRowContextRequested(object? sender, ContextRequestedEventArgs args)
+    {
+        _contextHighlightedRow?.Classes.Remove("contextOpen");
+        if (sender is Control row)
+        {
+            _contextHighlightedRow = row;
+            row.Classes.Add("contextOpen");
+        }
+    }
+
+    private void FileTreeContextMenuClosed(object? sender, RoutedEventArgs args)
+    {
+        _contextHighlightedRow?.Classes.Remove("contextOpen");
+        _contextHighlightedRow = null;
+    }
+
+    private void FileTreeOpenClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
+            workspace.ActivateFileTreeNodeCommand.Execute(node);
+    }
+
+    private void FileTreeOpenWithEditorClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node, Header: string editor } && DataContext is MainWindowViewModel workspace)
+        {
+            workspace.DetailsEditor = editor;
+            workspace.OpenPathInConfiguredEditor(node.FullPath);
+        }
+    }
+
+    private async void FileTreeCopyMentionClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync($"@{node.RelativePath}");
+    }
+
+    private void FileTreeOpenInEditorClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
+            workspace.OpenPathInConfiguredEditor(node.FullPath);
+    }
+
+    private void FileTreeRevealInFinderClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
+            workspace.RevealPathInSystemFileManager(node.FullPath);
+    }
+
+    private async void FileTreeCopyRelativePathClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(node.RelativePath);
+    }
+
+    private async void FileTreeCopyFullPathClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(node.FullPath);
+    }
+
+    private void FileTreeMentionInChatClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
+            workspace.MentionRelativePathInComposer(node.RelativePath);
+    }
+
+    private void FileTreeDeleteClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
+            workspace.DeleteFileTreePath(node);
     }
 }

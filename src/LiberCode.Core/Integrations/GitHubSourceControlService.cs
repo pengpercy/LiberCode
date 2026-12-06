@@ -5,6 +5,20 @@ using System.Text.RegularExpressions;
 namespace LiberCode.Core.Integrations;
 
 public sealed record PullRequestSummary(int Number, string Title, string State, string Url, string HeadRefName);
+public sealed record PullRequestDetail(
+    int Number,
+    string Title,
+    string State,
+    string Url,
+    string Repository,
+    string HeadRefName,
+    string BaseRefName,
+    string Author,
+    int Additions,
+    int Deletions,
+    int ChangedFiles,
+    string Body,
+    DateTimeOffset? UpdatedAt);
 public sealed record IssueSummary(int Number, string Title, string State, string Url);
 
 /// <summary>
@@ -37,6 +51,61 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         string[] args = ["pr", "list", "--state", "open", "--json", "number,title,state,url,headRefName", "--limit", "20"];
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
         return (error is null ? ParsePullRequestsJson(stdout) : [], error);
+    }
+
+    public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error)> GetRecentPullRequestsAsync(
+        string workingDirectory, CancellationToken ct = default)
+    {
+        var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
+        if (targetError is not null) return ([], targetError);
+        string[] args =
+        [
+            "pr", "list", "--state", "all",
+            "--json", "number,title,state,url,headRefName,baseRefName,author,additions,deletions,changedFiles,body,updatedAt",
+            "--limit", "20"
+        ];
+        var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
+        if (error is not null) return ([], error);
+        var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
+        return (ParsePullRequestDetailsJson(stdout, repoDisplay), null);
+    }
+
+    private static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+            var items = new List<PullRequestDetail>();
+            foreach (var pr in doc.RootElement.EnumerateArray())
+            {
+                var number = pr.TryGetProperty("number", out var numEl) && numEl.TryGetInt32(out var n) ? n : 0;
+                var title = Value(pr, "title") ?? "";
+                var state = Value(pr, "state") ?? "OPEN";
+                var url = Value(pr, "url") ?? "";
+                var head = Value(pr, "headRefName") ?? "";
+                var @base = Value(pr, "baseRefName") ?? "main";
+                var author = Value(Property(pr, "author"), "login") ?? "";
+                var additions = pr.TryGetProperty("additions", out var addEl) && addEl.TryGetInt32(out var a) ? a : 0;
+                var deletions = pr.TryGetProperty("deletions", out var delEl) && delEl.TryGetInt32(out var d) ? d : 0;
+                var changedFiles = pr.TryGetProperty("changedFiles", out var cfEl) && cfEl.TryGetInt32(out var cf) ? cf : 0;
+                var body = Value(pr, "body") ?? "";
+                DateTimeOffset? updatedAt = Value(pr, "updatedAt") is { } ts && DateTimeOffset.TryParse(ts, out var parsed) ? parsed : null;
+                var repo = fallbackRepo;
+                if (string.IsNullOrEmpty(repo) && Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                {
+                    var segs = uri.AbsolutePath.Trim('/').Split('/');
+                    if (segs.Length >= 2) repo = $"{segs[0]}/{segs[1]}";
+                }
+                items.Add(new PullRequestDetail(number, title, state, url, repo, head, @base, author, additions, deletions, changedFiles, body, updatedAt));
+            }
+            return items;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     public async Task<(IReadOnlyList<IssueSummary> Items, string? Error)> GetOpenIssuesAsync(

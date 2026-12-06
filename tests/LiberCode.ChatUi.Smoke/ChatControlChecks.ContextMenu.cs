@@ -77,7 +77,9 @@ internal static partial class ChatControlChecks
         static void CheckChrome(ContextMenu menu, Color expected)
         {
             var border = menu.GetVisualChildren().OfType<Border>().Single();
-            Require(menu.IsOpen && menu.Margin.Left >= 12 && menu.Margin.Bottom >= 12 &&
+            var reservedLeft = Math.Max(menu.Margin.Left, border.Margin.Left);
+            var reservedBottom = Math.Max(menu.Margin.Bottom, border.Margin.Bottom);
+            Require(menu.IsOpen && reservedLeft >= 12 && reservedBottom >= 12 &&
                     border.BorderThickness == new Thickness(1) && border.BoxShadow.Count > 0 &&
                     (border.BorderBrush as ISolidColorBrush)?.Color == expected,
                 "actual Fluent2 popup has the theme's one-pixel border, shadow and enough unclipped client margin");

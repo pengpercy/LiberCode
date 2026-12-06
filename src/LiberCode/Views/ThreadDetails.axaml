@@ -60,71 +60,183 @@
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
-    <Border Classes="card" Padding="0,0,0,6" CornerRadius="13"
+    <Border Classes="card" Padding="0,6" CornerRadius="16"
             BorderBrush="{DynamicResource DetailsBorderBrush}" BorderThickness="1"
-            Background="{DynamicResource SurfaceCardBrush}" ClipToBounds="True">
+            Background="{DynamicResource SurfaceCardBrush}"
+            BoxShadow="0 6 20 0 #1A000000, 0 1 4 0 #0F000000" ClipToBounds="True">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-            <Grid Height="36" Margin="18,9,22,0" ColumnDefinitions="12.5,10,*,Auto">
-                <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="12.5" Height="11.25"
-                      StrokeThickness="1.125" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding ActiveThread?.DeviceLabel, TargetNullValue=local}"
-                           FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
-                <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
-                        ToolTip.Tip="{local:UiString '打开项目文件'}" AutomationProperties.Name="{local:UiString '打开项目文件'}"
-                        Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
-                    <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12.5" Height="10.63" />
-                </Button>
-            </Grid>
+        <StackPanel Spacing="0">
+            <!-- Section 1: Workspace (matches T3 32px rows, 13px medium, 10px horizontal padding) -->
+            <StackPanel Margin="6,0" Spacing="0">
+                <Grid Height="32" Margin="10,0,4,0" ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
+                    <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding DetailsHostName}" FontSize="13" FontWeight="Medium"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Classes="ghost tool" Width="26" Height="26" CornerRadius="6"
+                            ToolTip.Tip="{local:UiString '打开工作区文件夹'}" AutomationProperties.Name="{local:UiString '打开工作区文件夹'}"
+                            Command="{Binding OpenWorkspaceInFinderCommand}">
+                        <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="14" Height="14" />
+                    </Button>
+                </Grid>
 
-            <Grid Height="27" Margin="10,2,10,0" ColumnDefinitions="*,39">
-                <Button Classes="ghost row" Padding="8,0" CornerRadius="6"
-                        ToolTip.Tip="{local:UiString '在文件检查器中打开项目'}"
-                        Command="{Binding SelectInspectorTabCommand}" CommandParameter="Files">
-                    <Grid ColumnDefinitions="12.5,10,*">
-                        <local:SymbolIcon Classes="icon accent" IconKey="CodeIcon" Width="12.5" Height="10"
-                              StrokeThickness="1.125" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding DetailsEditorLabel}" FontSize="12"
-                                   FontWeight="Medium" VerticalAlignment="Center" />
+                <Grid Height="32" ColumnDefinitions="*,32">
+                    <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            ToolTip.Tip="{Binding DetailsEditorLabel}"
+                            Command="{Binding OpenWorkspaceInEditorCommand}">
+                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                            <local:SymbolIcon Classes="icon accent" IconKey="CodeIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding DetailsEditorLabel}" FontSize="13" FontWeight="Medium"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="EditorDropdownButton" Grid.Column="1" Classes="ghost" Width="32" Height="32" Padding="0" CornerRadius="8"
+                            ToolTip.Tip="{local:UiString '选择编辑器'}" AutomationProperties.Name="{local:UiString '选择编辑器'}">
+                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="5" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
+                                <StackPanel Width="136" Spacing="1">
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="VS Code" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Rider" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Finder" Click="SelectEditor" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+
+                <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Command="{Binding OpenProjectActionsCommand}">
+                    <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                        <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{local:UiString '添加项目脚本'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                     </Grid>
                 </Button>
-                <Button x:Name="EditorDropdownButton" Grid.Column="1" Classes="ghost" Width="39" Height="28" Padding="0"
-                        ToolTip.Tip="{local:UiString '选择编辑器'}" AutomationProperties.Name="{local:UiString '选择编辑器'}">
-                    <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="7" Height="3.5" />
-                    <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="dropdown">
-                            <StackPanel Spacing="3">
-                                <Button Classes="ghost row" Content="VS Code" Click="SelectEditor" />
-                                <Button Classes="ghost row" Content="Rider" Click="SelectEditor" />
-                                <Button Classes="ghost row" Content="Finder" Click="SelectEditor" />
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-            </Grid>
 
-            <Button Classes="ghost row" Height="27" Margin="10,5,10,0" Padding="10,0"
-                    Command="{Binding OpenProjectActionsCommand}">
-                <Grid ColumnDefinitions="12.5,10,*">
-                    <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="8.75" Height="8.75"
-                          StrokeThickness="1.125" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{local:UiString '添加项目脚本'}" FontSize="12"
-                               FontWeight="Medium" VerticalAlignment="Center" />
-                </Grid>
-            </Button>
-            <ItemsControl Margin="10,0" ItemsSource="{Binding CurrentProjectActions}">
-                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScopedProjectAction">
-                    <Button Classes="ghost row" ToolTip.Tip="{Binding Command}"
-                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RunCurrentProjectActionCommand}"
-                            CommandParameter="{Binding}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <local:ProjectBadge Appearance="{Binding Icon, Converter={x:Static vm:ProjectActionIcon.Badge}}"
-                                                Width="13" Height="13" />
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                <ItemsControl ItemsSource="{Binding CurrentProjectActions}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ScopedProjectAction">
+                        <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                ToolTip.Tip="{Binding Command}"
+                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RunCurrentProjectActionCommand}"
+                                CommandParameter="{Binding}">
+                            <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                <local:ProjectBadge Appearance="{Binding Icon, Converter={x:Static vm:ProjectActionIcon.Badge}}"
+                                                    Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- Section 2: Version Control (live Git branch, recent PRs, Commit & Push, Diff stats) -->
+            <StackPanel IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
+                <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />
+                <StackPanel Margin="6,0" Spacing="0">
+                    <!-- Branch switcher -->
+                    <Button x:Name="BranchDropdownButton" Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
+                            <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding DetailsBranchName}" FontSize="13" FontWeight="Medium"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="DownIcon" Width="9" Height="5" VerticalAlignment="Center" />
+                        </Grid>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
+                                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding DetailsBranches}" Width="210">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                                            <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                    Content="{Binding}" Click="SelectBranchClick" />
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Flyout>
+                        </Button.Flyout>
                     </Button>
-                </DataTemplate></ItemsControl.ItemTemplate>
-            </ItemsControl>
+
+                    <!-- Recent PRs -->
+                    <ItemsControl ItemsSource="{Binding VisibleDetailsPullRequests}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
+                            <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    ToolTip.Tip="{Binding Title}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestCommand}"
+                                    CommandParameter="{Binding}">
+                                <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                    <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14"
+                                                      Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" FontSize="13" FontWeight="Medium"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                        <Run Text="{Binding NumberLabel}" /><Run Text=": " /><Run Text="{Binding Title}" />
+                                    </TextBlock>
+                                </Grid>
+                            </Button>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Show N more PRs -->
+                    <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                            IsVisible="{Binding HasMoreDetailsPullRequests}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Command="{Binding ToggleMoreDetailsPullRequestsCommand}">
+                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                            <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="5" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding DetailsMorePullRequestsLabel}" Classes="muted"
+                                       FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <!-- Commit & Push split row -->
+                    <Grid Height="32" ColumnDefinitions="*,32">
+                        <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Command="{Binding CommitAndPushDetailsCommand}">
+                            <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                <local:SymbolIcon Classes="icon" IconKey="CloudUploadIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{local:UiString '提交并推送'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button x:Name="GitActionsDropdownButton" Grid.Column="1" Classes="ghost" Width="32" Height="32" Padding="0" CornerRadius="8">
+                            <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="5" />
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
+                                    <StackPanel Width="140" Spacing="1">
+                                        <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
+                                        <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '拉取远端'}" Click="RunGitPullClick" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+
+                    <!-- Diff changes row -->
+                    <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="Diff">
+                        <Grid ColumnDefinitions="16,Auto,*,Auto" ColumnSpacing="6">
+                            <local:SymbolIcon Classes="icon" IconKey="FileDiffIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{local:UiString '改动'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Margin="2,0,0,0" />
+                            <TextBlock Grid.Column="2" Text="{Binding DetailsCompareRefLabel}" Classes="muted" FontSize="12"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DetailsAddedLabel}" Classes="mono" FontSize="12" Foreground="#047857" />
+                                <TextBlock Text="{Binding DetailsRemovedLabel}" Classes="mono" FontSize="12" Foreground="#B91C1C" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
+                    <TextBlock Text="{Binding DetailsGitFeedback}" Classes="muted" FontSize="11.5" Margin="10,4,10,2"
+                               TextWrapping="Wrap" IsVisible="{Binding !!DetailsGitFeedback}" />
+                </StackPanel>
+            </StackPanel>
 
             <StackPanel IsVisible="{Binding HasAgentLineage}">
                 <Border Height="1" Margin="0,4,0,0" Background="{DynamicResource DetailsDividerBrush}" />

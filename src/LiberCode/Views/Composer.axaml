@@ -194,25 +194,45 @@
                     <ItemsControl ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ComposerAttachment">
-                            <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="7" Margin="0,0,6,4">
-                                <Grid ColumnDefinitions="Auto,Auto" VerticalAlignment="Center">
-                                    <Button Classes="ghost" Padding="4" IsVisible="{Binding IsImage}" Loaded="InitializeDraftImage"
-                                            Click="PreviewDraftImage" ToolTip.Tip="{Binding Name}"
-                                            AutomationProperties.Name="{Binding Name}">
-                                        <Image Source="{Binding Preview}" Width="56" Height="50" Stretch="Uniform" />
-                                    </Button>
-                                    <StackPanel IsVisible="{Binding !IsImage}" Orientation="Horizontal" Spacing="6" Margin="8,4,3,4" VerticalAlignment="Center">
-                                        <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
-                                        <TextBlock Text="{Binding Name}" MaxWidth="168" TextTrimming="CharacterEllipsis" FontSize="12" ToolTip.Tip="{Binding Name}" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Classes="ghost tool" Width="23" Height="23" VerticalAlignment="Top"
-                                            ToolTip.Tip="{local:UiString '移除附件'}" AutomationProperties.Name="{local:UiString '移除附件'}"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveAttachmentCommand}"
-                                            CommandParameter="{Binding}">
-                                        <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
-                                    </Button>
-                                </Grid>
-                            </Border>
+                            <Panel Margin="0,0,8,6">
+                                <!-- Image attachment: T3-aligned 64×64 rounded thumbnail with inner top-right dark close pill -->
+                                <Border IsVisible="{Binding IsImage}" Width="64" Height="64" CornerRadius="10"
+                                        Background="{DynamicResource SurfaceCardBrush}"
+                                        BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                        ClipToBounds="True">
+                                    <Panel>
+                                        <Button Classes="ghost" Padding="0" Width="64" Height="64" CornerRadius="9"
+                                                Loaded="InitializeDraftImage" Click="PreviewDraftImage"
+                                                ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                                            <Image Source="{Binding Preview}" Width="64" Height="64" Stretch="UniformToFill" />
+                                        </Button>
+                                        <Button Classes="attachmentClose" Width="20" Height="20" CornerRadius="6"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0"
+                                                ToolTip.Tip="{local:UiString '移除附件'}" AutomationProperties.Name="{local:UiString '移除附件'}"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveAttachmentCommand}"
+                                                CommandParameter="{Binding}">
+                                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" Width="9" Height="9" Stroke="#FFFFFF" />
+                                        </Button>
+                                    </Panel>
+                                </Border>
+                                <!-- Non-image file attachment chip -->
+                                <Border IsVisible="{Binding !IsImage}" Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                        CornerRadius="8" Padding="8,4,4,4">
+                                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
+                                            <TextBlock Text="{Binding Name}" MaxWidth="168" TextTrimming="CharacterEllipsis" FontSize="12" ToolTip.Tip="{Binding Name}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="ghost tool" Width="20" Height="20" VerticalAlignment="Center"
+                                                ToolTip.Tip="{local:UiString '移除附件'}" AutomationProperties.Name="{local:UiString '移除附件'}"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveAttachmentCommand}"
+                                                CommandParameter="{Binding}">
+                                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Panel>
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </ScrollViewer>

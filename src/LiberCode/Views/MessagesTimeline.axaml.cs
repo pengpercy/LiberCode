@@ -782,7 +782,7 @@ public partial class MessagesTimeline : UserControl
             KeepWorkDisclosureHeader();
             ClearWorkDisclosureAnchor();
             if (OwnsViewport(visit)) SyncMinimap();
-        }, TimeSpan.FromMilliseconds(450));
+        }, TimeSpan.FromMilliseconds(90));
     }
 
     private void KeepWorkDisclosureHeader()
@@ -798,8 +798,10 @@ public partial class MessagesTimeline : UserControl
                     ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
                     : button.Name == anchor.HeaderName));
         if (header?.TranslatePoint(default, MessageScroll) is not { } current) return;
+        var delta = current.Y - anchor.HeaderY;
+        if (Math.Abs(delta) < 0.5) return;
         _repairingWorkDisclosure = true;
-        try { ApplyPassiveOffset(MessageScroll.Offset.Y + current.Y - anchor.HeaderY); }
+        try { ApplyPassiveOffset(MessageScroll.Offset.Y + delta); }
         finally { _repairingWorkDisclosure = false; }
     }
 

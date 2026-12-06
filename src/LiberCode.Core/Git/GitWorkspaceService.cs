@@ -6,6 +6,15 @@ public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyL
 
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
 
+public sealed record GitFileDiffLine(string LineNumber, string Marker, string Content);
+
+public sealed record GitFileDiffEntry(
+    string Status,
+    string RelativePath,
+    int AddedLines,
+    int RemovedLines,
+    IReadOnlyList<GitFileDiffLine> Lines);
+
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
@@ -119,6 +128,138 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var (_, stdout, _) = await _machine.RunAsync(workingDirectory, "git", args, ct,
             environment: new Dictionary<string, string> { ["LC_ALL"] = "C" });
         return stdout;
+    }
+
+    public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default)
+    {
+        var entries = new List<GitFileDiffEntry>();
+        var rawDiff = await GetUnifiedDiffAsync(workingDirectory, null, ct);
+        ParseMultiFileUnifiedDiff(rawDiff, entries);
+
+        // Also include untracked workspace files (matching T3 Diff's green [+] files).
+        var (untrackedCode, untrackedOut, _) = await RunGitAsync(workingDirectory,
+            ["ls-files", "--others", "--exclude-standard"], ct);
+        if (untrackedCode == 0 && !string.IsNullOrWhiteSpace(untrackedOut))
+        {
+            var existing = new HashSet<string>(entries.Select(e => e.RelativePath), StringComparer.Ordinal);
+            foreach (var rel in untrackedOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (existing.Contains(rel) || entries.Count >= 120) continue;
+                var full = Path.Combine(workingDirectory, rel);
+                var lines = new List<GitFileDiffLine>();
+                var added = 0;
+                try
+                {
+                    var fi = new FileInfo(full);
+                    if (fi.Exists && fi.Length <= 256 * 1024)
+                    {
+                        var text = await File.ReadAllTextAsync(full, ct);
+                        if (!text.Contains('\0'))
+                        {
+                            var split = text.ReplaceLineEndings("\n").Split('\n');
+                            var count = split.Length > 0 && split[^1].Length == 0 ? split.Length - 1 : split.Length;
+                            added = count;
+                            for (var i = 0; i < Math.Min(count, 200); i++)
+                                lines.Add(new((i + 1).ToString(), "+", split[i]));
+                            if (count > 200)
+                                lines.Add(new("", " ", $"… 其余 {count - 200} 行已省略"));
+                        }
+                    }
+                }
+                catch { }
+                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines));
+            }
+        }
+
+        return entries;
+    }
+
+    private static void ParseMultiFileUnifiedDiff(string rawDiff, List<GitFileDiffEntry> entries)
+    {
+        if (string.IsNullOrEmpty(rawDiff)) return;
+        var rawLines = rawDiff.ReplaceLineEndings("\n").Split('\n');
+        string? currentPath = null;
+        var currentStatus = "M";
+        var currentLines = new List<GitFileDiffLine>();
+        var added = 0;
+        var removed = 0;
+        var oldLine = 0;
+        var newLine = 0;
+
+        void Flush()
+        {
+            if (currentPath is null) return;
+            entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray()));
+            currentPath = null;
+            currentStatus = "M";
+            currentLines.Clear();
+            added = 0;
+            removed = 0;
+        }
+
+        foreach (var line in rawLines)
+        {
+            if (line.StartsWith("diff --git ", StringComparison.Ordinal))
+            {
+                Flush();
+                var bIdx = line.IndexOf(" b/", StringComparison.Ordinal);
+                currentPath = bIdx >= 0 ? line[(bIdx + 3)..] : line[11..];
+                currentStatus = "M";
+                continue;
+            }
+            if (currentPath is null) continue;
+            if (line.StartsWith("new file mode ", StringComparison.Ordinal)) { currentStatus = "A"; continue; }
+            if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) { currentStatus = "D"; continue; }
+            if (line.StartsWith("rename from ", StringComparison.Ordinal)) { currentStatus = "R"; continue; }
+            if (line.StartsWith("index ", StringComparison.Ordinal) ||
+                line.StartsWith("--- ", StringComparison.Ordinal) ||
+                line.StartsWith("+++ ", StringComparison.Ordinal) ||
+                line.StartsWith("rename to ", StringComparison.Ordinal) ||
+                line.StartsWith("similarity index ", StringComparison.Ordinal))
+                continue;
+
+            if (line.StartsWith("@@ ", StringComparison.Ordinal))
+            {
+                var parts = line.Split(' ');
+                if (parts.Length >= 3)
+                {
+                    oldLine = ParseHunkStart(parts[1]);
+                    newLine = ParseHunkStart(parts[2]);
+                }
+                continue;
+            }
+
+            if (line.StartsWith("+", StringComparison.Ordinal))
+            {
+                added++;
+                if (currentLines.Count < 250)
+                    currentLines.Add(new(newLine.ToString(), "+", line[1..]));
+                newLine++;
+            }
+            else if (line.StartsWith("-", StringComparison.Ordinal))
+            {
+                removed++;
+                if (currentLines.Count < 250)
+                    currentLines.Add(new(oldLine.ToString(), "-", line[1..]));
+                oldLine++;
+            }
+            else if (line.StartsWith(" ", StringComparison.Ordinal))
+            {
+                if (currentLines.Count < 250)
+                    currentLines.Add(new(newLine.ToString(), " ", line[1..]));
+                oldLine++;
+                newLine++;
+            }
+        }
+        Flush();
+    }
+
+    private static int ParseHunkStart(string token)
+    {
+        var span = token.AsSpan().TrimStart(['-', '+']);
+        var comma = span.IndexOf(',');
+        if (comma >= 0) span = span[..comma];
+        return int.TryParse(span, out var value) ? value : 1;
     }
 
     public async Task<IReadOnlyList<GitWorktreeEntry>> ListWorktreesAsync(string workingDirectory, CancellationToken ct = default)

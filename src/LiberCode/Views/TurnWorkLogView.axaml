@@ -100,7 +100,7 @@
                         <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="12" Height="12" />
                     </Button>
                 </Grid>
-                <local:AnimatedDisclosure IsExpanded="{Binding ShowActivityDetails}">
+                <local:SmoothDisclosure IsExpanded="{Binding ShowActivityDetails}">
                     <ContentControl Content="{Binding DetailPresentation}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate x:DataType="vm:TurnActivityViewModel">
@@ -131,21 +131,21 @@
                                                     </Panel>
                                                 </Grid>
                                             </Button>
-                                            <local:AnimatedDisclosure IsExpanded="{Binding IsOutputExpanded}">
+                                            <local:SmoothDisclosure IsExpanded="{Binding IsOutputExpanded}">
                                                 <Border Background="{DynamicResource TerminalBackgroundBrush}" CornerRadius="6"
                                                         Padding="10,8">
                                                     <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
                                                         <local:FindTextBlock Classes="mono" Text="{Binding CommandOutputPreview}" FontSize="11.5" />
                                                     </ScrollViewer>
                                                 </Border>
-                                            </local:AnimatedDisclosure>
+                                            </local:SmoothDisclosure>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ContentControl.ContentTemplate>
                     </ContentControl>
-                </local:AnimatedDisclosure>
+                </local:SmoothDisclosure>
 
                 </StackPanel>
                 <StackPanel IsVisible="{Binding IsProviderPlan}">
@@ -195,7 +195,7 @@
         <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding ShowTerminalStatus}"
                    Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
                    AutomationProperties.LiveSetting="Polite" />
-        <local:AnimatedDisclosure IsExpanded="{Binding ShowWorkDetails}">
+        <local:SmoothDisclosure IsExpanded="{Binding ShowWorkDetails}">
             <Grid>
                 <Border Classes="workOuterPlaceholder" IsVisible="{Binding IsPreparingWorkRows}" Height="118"
                         IsHitTestVisible="False" Padding="12,5">
@@ -232,7 +232,7 @@
                                         </Panel>
                                     </Grid>
                                 </Button>
-                                <local:AnimatedDisclosure IsExpanded="{Binding IsExpanded}">
+                                <local:SmoothDisclosure IsExpanded="{Binding IsExpanded}">
                                     <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1,0,0,0" Margin="8,0,0,0" Padding="8,0,0,0">
                                         <Grid>
                                             <Border Classes="workGroupPlaceholder"
@@ -253,12 +253,12 @@
                                             </local:WorkGroupScrollViewer>
                                         </Grid>
                                     </Border>
-                                </local:AnimatedDisclosure>
+                                </local:SmoothDisclosure>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.DataTemplates>
                 </ItemsControl>
             </Grid>
-        </local:AnimatedDisclosure>
+        </local:SmoothDisclosure>
     </StackPanel>
 </UserControl>

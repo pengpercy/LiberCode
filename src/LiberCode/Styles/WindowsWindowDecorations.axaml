@@ -1,6 +1,53 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:chrome="using:Avalonia.Controls.Chrome">
+    <!-- Windows 11 Fluent2 drawn title bar & caption buttons (aligned with avalonia-12-desktop-chrome / PostDesk) -->
+    <Style Selector="chrome|WindowDrawnDecorations:has-titlebar /template/ StackPanel#PART_OverlayPanel">
+        <Setter Property="Spacing" Value="0" />
+        <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MinimizeButton:not(.linuxCaption),
+                     chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton:not(.linuxCaption),
+                     chrome|WindowDrawnDecorations /template/ Button#PART_CloseButton:not(.linuxCaption)">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="MinWidth" Value="46" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_CloseButton:not(.linuxCaption)">
+        <Setter Property="Width" Value="47" />
+        <Setter Property="MinWidth" Value="47" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_CloseButton:not(.linuxCaption):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#C42B1C" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_CloseButton:not(.linuxCaption):pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#A4261E" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_CloseButton:not(.linuxCaption):pointerover Path,
+                     chrome|WindowDrawnDecorations /template/ Button#PART_CloseButton:not(.linuxCaption):pressed Path">
+        <Setter Property="Fill" Value="White" />
+    </Style>
+
+    <!-- Hide Avalonia's duplicated drawn title text & extra full-screen button on Windows -->
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Panel#PART_TitleTextPanel > TextBlock">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_FullScreenButton,
+                     chrome|WindowDrawnDecorations /template/ Button#PART_PopoverFullScreenButton">
+        <Setter Property="IsVisible" Value="False" />
+        <Setter Property="Width" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MaxWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+    </Style>
+
     <!-- Windows 11 Fluent2 PART_MaximizeButton template override (avoids LocalValue Path lock & AVLN2207) -->
     <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton:not(.linuxCaption)">
         <Setter Property="Height" Value="40" />
@@ -27,13 +74,19 @@
             </ControlTemplate>
         </Setter>
     </Style>
-    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton /template/ Path#RestoreDoubleSquareGlyph">
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton:not(.linuxCaption):pointerover /template/ Border#ChromeMaximizeSurface">
+        <Setter Property="Background" Value="#14808080" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton:not(.linuxCaption):pressed /template/ Border#ChromeMaximizeSurface">
+        <Setter Property="Background" Value="#24808080" />
+    </Style>
+    <Style Selector="chrome|WindowDrawnDecorations /template/ Button#PART_MaximizeButton:not(.linuxCaption) /template/ Path#RestoreDoubleSquareGlyph">
         <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="chrome|WindowDrawnDecorations:maximized /template/ Button#PART_MaximizeButton /template/ Path#MaximizeSquareGlyph">
+    <Style Selector="chrome|WindowDrawnDecorations:maximized /template/ Button#PART_MaximizeButton:not(.linuxCaption) /template/ Path#MaximizeSquareGlyph">
         <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="chrome|WindowDrawnDecorations:maximized /template/ Button#PART_MaximizeButton /template/ Path#RestoreDoubleSquareGlyph">
+    <Style Selector="chrome|WindowDrawnDecorations:maximized /template/ Button#PART_MaximizeButton:not(.linuxCaption) /template/ Path#RestoreDoubleSquareGlyph">
         <Setter Property="IsVisible" Value="True" />
     </Style>
 </Styles>

@@ -16,12 +16,20 @@ public partial class TurnWorkLogView : UserControl
     };
     private ChatTurnViewModel? _turn;
     private bool _attached;
-    private bool _watchingLayout;
 
     public TurnWorkLogView()
     {
         InitializeComponent();
-        _liveElapsed.Tick += (_, _) => _turn?.NotifyLiveElapsed();
+        _liveElapsed.Tick += (_, _) =>
+        {
+            if (!_attached || _turn is not { IsLive: true })
+            {
+                _liveElapsed.Stop();
+                return;
+            }
+            if (IsEffectivelyVisible)
+                _turn.NotifyLiveElapsed();
+        };
     }
 
     private void CiteWorkActivity(object? sender, RoutedEventArgs e)
@@ -57,10 +65,10 @@ public partial class TurnWorkLogView : UserControl
 
     private static void AfterDisclosureFrame(TopLevel owner, Action present)
     {
-        // The first animation frame can paint the expanded header and skeleton
-        // without realizing rows. A fallback covers hosts that stop drawing.
-        owner.RequestAnimationFrame(_ => owner.RequestAnimationFrame(_ => present()));
-        DispatcherTimer.RunOnce(present, TimeSpan.FromMilliseconds(120), DispatcherPriority.Background);
+        // Paint the expanded header and lightweight placeholder on this frame, then
+        // realize the virtualized rows immediately on the very next frame (matching T3).
+        owner.RequestAnimationFrame(_ => present());
+        DispatcherTimer.RunOnce(present, TimeSpan.FromMilliseconds(32), DispatcherPriority.Loaded);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -103,24 +111,15 @@ public partial class TurnWorkLogView : UserControl
     private void UpdateTimer()
     {
         var active = _attached && _turn is { IsLive: true };
-        // Avalonia does not expose an effective-visibility event to controls.
-        // Visibility changes invalidate layout; subscribe only while a turn is live.
-        if (active != _watchingLayout)
-        {
-            if (active) LayoutUpdated += OnLiveLayoutUpdated;
-            else LayoutUpdated -= OnLiveLayoutUpdated;
-            _watchingLayout = active;
-        }
-        if (!active || !IsEffectivelyVisible)
+        if (!active)
         {
             _liveElapsed.Stop();
             return;
         }
 
         if (_liveElapsed.IsEnabled) return;
-        _turn!.NotifyLiveElapsed();
+        if (IsEffectivelyVisible)
+            _turn!.NotifyLiveElapsed();
         _liveElapsed.Start();
     }
-
-    private void OnLiveLayoutUpdated(object? sender, EventArgs e) => UpdateTimer();
 }

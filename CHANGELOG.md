@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.26
+
+### 中文
+
+- 右侧检查器全面对齐 T3 Code：合并顶部标签栏与 `+` 面板菜单、悬停切换左侧关闭按钮，新增毫秒级懒加载文件树（含右键菜单与三态高亮）、原生交互式 PTY + VT100 彩色终端（支持 Tab 补全、分屏与去空白首行）、可折叠文件差异视图、PR 列表/详情与已关联项、以及带常驻输入框与「添加到对话」的侧聊面板。
+- 「会话详情」面板全面升级：实时读取 Git 当前分支与本地分支切换、最近 PR 展开与跳转、提交并推送/拉取、实时改动行数统计，以及直接用 VS Code / Rider / Finder 打开工作区。
+- 聊天消息与输入体验打磨：对齐链接色与按文件/网页类型显示前导图标、行内代码圆角居中胶囊、无卡顿 GPU 折叠展开动画、更新卡片 Markdown 渲染，以及输入框 `64×64` 圆角图片缩略图与内置右上角深色关闭按钮。
+- 跨平台与稳定性修复：修复 Windows 11 标题栏重复文字与多余按钮并补齐 Linux X11 `WmClass`、全局平化 Fluent2 悬停底边立体描边、修复全局右键菜单阴影与定位偏移，并修复切换图片预览与缩放终端时的闪退问题。
+
+### English
+
+- Overhaul the right-hand inspector to match T3 Code: unified top tab strip with hover-to-close pills and `+` panel launcher, instant lazy-loaded file tree with context menu and three-state row highlights, native interactive PTY + VT100 color terminal (Tab completion, split panes, clean prompt), collapsible per-file Diff viewer, rich PR & Linked views, and Side Chat with persistent composer and Add-to-Conversation.
+- Upgrade the Thread Details panel with live Git branch switching, expandable recent PRs, Commit & Push / Pull actions, live diff line counters, and direct open-in-editor / Finder launch.
+- Polish chat and composer UX: T3-aligned link color with type-specific leading icons, vertically centered rounded inline code pills, GPU-only smooth work-disclosure animations, Markdown changelog rendering in update cards, and `64×64` rounded image attachment thumbnails with inner top-right close pills.
+- Cross-platform and stability fixes: clean up Windows 11 titlebar text and caption buttons, set Linux X11 `WmClass`, flatten Fluent2 hover bevel borders globally, restore crisp context menu shadows and cursor alignment, and fix image preview disposal and terminal resize crashes.
+
 ## 0.1.25
 
 ### 中文

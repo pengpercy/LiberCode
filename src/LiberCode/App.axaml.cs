@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Chrome;
 using Avalonia.Markup.Xaml;
 using LiberCode.Core.Orchestration;
 using Avalonia.Styling;
@@ -31,6 +32,22 @@ public partial class App : Application
         {
             Styles.Add((Styles)this.FindResource("LinuxWindowChromeStyles")!);
             DesktopWindowChrome.AttachLinuxWindowChrome();
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            Control.LoadedEvent.AddClassHandler<Panel>((panel, _) =>
+            {
+                if (panel.TemplatedParent is not WindowDrawnDecorations) return;
+                if (panel.Name == "PART_OverlayPanel")
+                {
+                    if (panel is StackPanel stack) stack.Spacing = 0;
+                    panel.Margin = default;
+                }
+                else if (panel.Name == "PART_OverlayWrapper")
+                {
+                    panel.Margin = default;
+                }
+            });
         }
     }
 

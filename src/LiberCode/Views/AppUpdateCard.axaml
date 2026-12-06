@@ -87,8 +87,7 @@
                 <TextBlock Text="{local:UiString '更新内容'}" Classes="muted" FontSize="11" FontWeight="SemiBold" />
                 <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="12,8">
                     <ScrollViewer MaxHeight="104" HorizontalScrollBarVisibility="Disabled">
-                        <SelectableTextBlock Text="{Binding UpdateReleaseNotes}" FontSize="11.5" LineHeight="17"
-                                             TextWrapping="Wrap" />
+                        <local:MarkdownBody SourceText="{Binding UpdateReleaseNotes}" OpenChatLinksExternally="True" FontSize="11.5" />
                     </ScrollViewer>
                 </Border>
             </StackPanel>

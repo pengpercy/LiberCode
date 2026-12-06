@@ -459,10 +459,11 @@ public sealed class MarkdownBody : ContentControl
             }
             if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
-                var code = new Run(codeText);
-                code[!TextElement.FontFamilyProperty] = new DynamicResourceExtension("CodeFont");
-                code[!TextElement.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
-                inline = code;
+                inline = new InlineUIContainer(BuildInlineCodePill(block, codeText))
+                {
+                    BaselineAlignment = BaselineAlignment.Center
+                };
+                inlineLabel = codeText;
                 end = codeEnd;
             }
             else if (text.AsSpan(index).StartsWith("**", StringComparison.Ordinal) &&
@@ -629,15 +630,22 @@ public sealed class MarkdownBody : ContentControl
         probe.Dispose();
 
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
+        var icon = new SymbolIcon
+        {
+            IconKey = "ImageFileIcon", Classes = { "icon" },
+            Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center
+        };
+        icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         var link = new InlineLinkButton(text)
         {
             Classes = { "inlineWebLink" },
-            Content = text,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, text } },
             Padding = new Thickness(0),
             Cursor = new Cursor(StandardCursorType.Hand),
             VerticalAlignment = VerticalAlignment.Center
         };
-        link[!ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
+        link[!ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         ToolTip.SetTip(link, href);
         AutomationProperties.SetName(link, label);
         link.Click += async (_, args) =>
@@ -649,5 +657,26 @@ public sealed class MarkdownBody : ContentControl
                 label);
         };
         return link;
+    }
+
+    private static Control BuildInlineCodePill(FindTextBlock paragraph, string codeText)
+    {
+        var label = new TextBlock
+        {
+            Text = codeText,
+            FontSize = Math.Max(10.5, paragraph.FontSize * 0.88),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        label[!TextBlock.FontFamilyProperty] = new DynamicResourceExtension("CodeFont");
+        var pill = new Border
+        {
+            Child = label,
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 1),
+            Margin = new Thickness(2, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        pill[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
+        return pill;
     }
 }

@@ -1,0 +1,375 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Git;
+using LiberCode.Core.Integrations;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class DiffFileGroupViewModel : ObservableObject
+{
+    public string Status { get; }
+    public string RelativePath { get; }
+    public int AddedLines { get; }
+    public int RemovedLines { get; }
+    public IReadOnlyList<DiffLine> Lines { get; }
+
+    public string AddedLabel => $"+{AddedLines}";
+    public string RemovedLabel => $"-{RemovedLines}";
+    public string StatusIconKey => Status switch
+    {
+        "A" => "PlusIcon",
+        "D" => "CloseIcon",
+        _ => "FileDiffIcon"
+    };
+    public IBrush StatusBrush => Status switch
+    {
+        "A" => SolidColorBrush.Parse("#16A34A"),
+        "D" => SolidColorBrush.Parse("#DC2626"),
+        _ => SolidColorBrush.Parse("#D97706")
+    };
+
+    [ObservableProperty]
+    private bool _isExpanded;
+
+    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded)
+    {
+        Status = entry.Status;
+        RelativePath = entry.RelativePath;
+        AddedLines = entry.AddedLines;
+        RemovedLines = entry.RemovedLines;
+        Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
+        _isExpanded = expanded;
+    }
+}
+
+public sealed class PullRequestItemViewModel
+{
+    public PullRequestDetail Model { get; }
+    public int Number => Model.Number;
+    public string NumberLabel => $"#{Model.Number}";
+    public string Title => Model.Title;
+    public string State => Model.State;
+    public string Url => Model.Url;
+    public string Repository => Model.Repository;
+    public string RepoAndNumber => string.IsNullOrEmpty(Model.Repository) ? $"#{Model.Number}" : $"{Model.Repository} #{Model.Number}";
+    public string HeadRefName => Model.HeadRefName;
+    public string BaseRefName => Model.BaseRefName;
+    public string BranchFlow => $"{Model.HeadRefName} → {Model.BaseRefName}";
+    public string ReverseBranchFlow => $"{Model.BaseRefName} ← {Model.HeadRefName}";
+    public string Author => string.IsNullOrEmpty(Model.Author) ? "GitHub" : Model.Author;
+    public string CheckoutCommand => $"gh pr checkout {Model.Number}";
+    public string AdditionsLabel => $"+{Model.Additions:N0}";
+    public string DeletionsLabel => $"-{Model.Deletions:N0}";
+    public string ChangedFilesLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 个文件"), Model.ChangedFiles);
+    public string Body => string.IsNullOrWhiteSpace(Model.Body) ? UiText.T("暂无描述。") : Model.Body;
+    public bool IsMerged => string.Equals(Model.State, "MERGED", StringComparison.OrdinalIgnoreCase);
+    public bool IsClosed => string.Equals(Model.State, "CLOSED", StringComparison.OrdinalIgnoreCase);
+    public string StateLabel => IsMerged ? UiText.T("已合并") : IsClosed ? UiText.T("已关闭") : UiText.T("开启中");
+    public IBrush StateForeground => IsMerged
+        ? SolidColorBrush.Parse("#7C3AED")
+        : IsClosed ? SolidColorBrush.Parse("#DC2626") : SolidColorBrush.Parse("#16A34A");
+    public IBrush StateBackground => IsMerged
+        ? SolidColorBrush.Parse("#187C3AED")
+        : IsClosed ? SolidColorBrush.Parse("#18DC2626") : SolidColorBrush.Parse("#1816A34A");
+    public string RelativeUpdatedLabel => FormatRelativeTime(Model.UpdatedAt);
+    public string UpdatedPrefixLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("更新于 {0}"), RelativeUpdatedLabel);
+
+    public PullRequestItemViewModel(PullRequestDetail model) => Model = model;
+
+    private static string FormatRelativeTime(DateTimeOffset? timestamp)
+    {
+        if (timestamp is not { } ts) return "";
+        var span = DateTimeOffset.UtcNow - ts.ToUniversalTime();
+        if (span.TotalMinutes < 1) return UiText.T("刚刚");
+        if (span.TotalHours < 1) return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 分钟前"), Math.Max(1, (int)span.TotalMinutes));
+        if (span.TotalDays < 1) return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 小时前"), (int)span.TotalHours);
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 天前"), (int)span.TotalDays);
+    }
+}
+
+public sealed partial class MainWindowViewModel
+{
+    public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
+    public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
+
+    [ObservableProperty]
+    private string _diffCompareRef = "HEAD";
+
+    [ObservableProperty]
+    private string _diffTotalAddedLabel = "+0";
+
+    [ObservableProperty]
+    private string _diffTotalRemovedLabel = "-0";
+
+    [ObservableProperty]
+    private bool _isDiffLoading;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPullRequestDetailVisible), nameof(IsPullRequestListVisible))]
+    private PullRequestItemViewModel? _selectedPullRequest;
+
+    [ObservableProperty]
+    private string _activePullRequestSubTab = "Summary";
+
+    public bool IsPullRequestDetailVisible => SelectedPullRequest is not null;
+    public bool IsPullRequestListVisible => SelectedPullRequest is null;
+    public bool IsPrSummarySubTab => ActivePullRequestSubTab == "Summary";
+    public bool IsPrActivitySubTab => ActivePullRequestSubTab == "Activity";
+    public bool IsPrCodeSubTab => ActivePullRequestSubTab == "Code";
+
+    partial void OnActivePullRequestSubTabChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsPrSummarySubTab));
+        OnPropertyChanged(nameof(IsPrActivitySubTab));
+        OnPropertyChanged(nameof(IsPrCodeSubTab));
+    }
+
+    partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
+    {
+        RefreshInspectorTabs();
+    }
+
+    public string SideChatContextTitle => ActiveThread?.Title is { Length: > 0 } title ? title : UiText.T("当前会话");
+
+    [RelayCommand]
+    private void ToggleDiffFileExpanded(DiffFileGroupViewModel? group)
+    {
+        if (group is not null)
+            group.IsExpanded = !group.IsExpanded;
+    }
+
+    [RelayCommand]
+    private void CollapseAllDiffFiles()
+    {
+        var anyExpanded = InspectorDiffFiles.Any(f => f.IsExpanded);
+        foreach (var file in InspectorDiffFiles)
+            file.IsExpanded = !anyExpanded;
+    }
+
+    [RelayCommand]
+    private void RefreshDiffFiles()
+    {
+        if (IsStaticPreview) return;
+        var request = ++_workspaceRequest;
+        var root = InspectorWorkingDirectory;
+        _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
+    }
+
+    [RelayCommand]
+    private void SelectPullRequest(PullRequestItemViewModel? pr)
+    {
+        if (pr is null) return;
+        SelectedPullRequest = pr;
+        ActivePullRequestSubTab = "Summary";
+        if (ActiveRightPanelTab != "PR")
+            SelectInspectorTab("PR");
+    }
+
+    [RelayCommand]
+    private void BackToPullRequestList()
+    {
+        SelectedPullRequest = null;
+    }
+
+    [RelayCommand]
+    private void SelectPullRequestSubTab(string tab)
+    {
+        if (!string.IsNullOrWhiteSpace(tab))
+            ActivePullRequestSubTab = tab;
+    }
+
+    [RelayCommand]
+    private void OpenPullRequestExternal(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void ClearSideChat()
+    {
+        SideReply = "";
+        SideMessageFeedback = "";
+    }
+
+    [RelayCommand]
+    private void AddSideChatToConversation()
+    {
+        if (CanOpenPreviewSideThread)
+        {
+            OpenPreviewSideThreadInMainCommand.Execute(null);
+            return;
+        }
+
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(SideThreadPreview))
+            parts.Add(SideThreadPreview.Trim());
+        if (!string.IsNullOrWhiteSpace(SideReply))
+            parts.Add(SideReply.Trim());
+
+        if (parts.Count == 0)
+        {
+            SideMessageFeedback = UiText.T("侧聊暂无可添加到主对话的内容。");
+            return;
+        }
+
+        var addition = string.Join("\n\n", parts);
+        ComposerText = string.IsNullOrWhiteSpace(ComposerText)
+            ? addition
+            : ComposerText.TrimEnd() + "\n\n" + addition;
+        SideReply = "";
+        SideMessageFeedback = UiText.T("已添加到主对话输入框。");
+    }
+
+    [RelayCommand]
+    private void CloseSideChatTab()
+    {
+        if (InspectorTabs.FirstOrDefault(t => t.Id == "Side Thread") is { } tab)
+            CloseInspectorTab(tab);
+    }
+
+    private async Task LoadStructuredDiffAsync(string root, int request)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (request == _workspaceRequest) IsDiffLoading = true;
+        });
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
+            var entries = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var totalAdded = entries.Sum(e => e.AddedLines);
+            var totalRemoved = entries.Sum(e => e.RemovedLines);
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (request != _workspaceRequest) return;
+                IsDiffLoading = false;
+                DiffCompareRef = string.IsNullOrWhiteSpace(branch) ? "HEAD" : $"origin/{branch}";
+                DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
+                DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
+                InspectorDiffFiles.Clear();
+                for (var i = 0; i < entries.Count; i++)
+                    InspectorDiffFiles.Add(new DiffFileGroupViewModel(entries[i], expanded: i == 0));
+                InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
+            });
+        }
+        catch (Exception error)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (request != _workspaceRequest) return;
+                IsDiffLoading = false;
+                InspectorWorkspaceStatus = error.Message;
+            });
+        }
+    }
+
+    private static string FormatDiffCount(string prefix, int count) =>
+        count >= 1000 ? $"{prefix}{count / 1000.0:0.#}k" : $"{prefix}{count}";
+
+    private async Task LoadRichGitHubInspectorAsync(string root, string surface, int request)
+    {
+        try
+        {
+            var (prs, error) = await _inspectorGitHub.GetRecentPullRequestsAsync(root);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (request != _workspaceRequest) return;
+                InspectorRecentPullRequests.Clear();
+                foreach (var pr in prs)
+                    InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
+                InspectorGitHubStatus = error is not null
+                    ? UiText.T(error)
+                    : prs.Count == 0 ? UiText.T("此仓库暂无拉取请求。") : "";
+                if (surface == "PR" && SelectedPullRequest is null && InspectorRecentPullRequests.Count > 0)
+                    SelectedPullRequest = InspectorRecentPullRequests[0];
+            });
+        }
+        catch (Exception error)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (request == _workspaceRequest)
+                    InspectorGitHubStatus = error.Message;
+            });
+        }
+    }
+
+    public void RevealPathInSystemFileManager(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return;
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+                Process.Start(new ProcessStartInfo("open", $"-R \"{fullPath}\"") { UseShellExecute = false });
+            else if (OperatingSystem.IsWindows())
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{fullPath}\"") { UseShellExecute = false });
+            else
+                Process.Start(new ProcessStartInfo("xdg-open", Path.GetDirectoryName(fullPath) ?? fullPath) { UseShellExecute = false });
+        }
+        catch { }
+    }
+
+    public void OpenPathInConfiguredEditor(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return;
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                var app = DetailsEditor switch
+                {
+                    "Rider" => "Rider",
+                    "Finder" => "Finder",
+                    _ => "Visual Studio Code"
+                };
+                Process.Start(new ProcessStartInfo("open", $"-a \"{app}\" \"{fullPath}\"") { UseShellExecute = false });
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true });
+            }
+        }
+        catch { }
+    }
+
+    public void MentionRelativePathInComposer(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return;
+        var token = $"@{relativePath} ";
+        if (string.IsNullOrEmpty(ComposerText))
+            ComposerText = token;
+        else if (ComposerText.EndsWith(' ') || ComposerText.EndsWith('\n'))
+            ComposerText += token;
+        else
+            ComposerText += " " + token;
+    }
+
+    public void DeleteFileTreePath(FileTreeNode node)
+    {
+        if (node is null || string.IsNullOrWhiteSpace(node.FullPath)) return;
+        try
+        {
+            if (node.IsDirectory && Directory.Exists(node.FullPath))
+                Directory.Delete(node.FullPath, recursive: true);
+            else if (!node.IsDirectory && File.Exists(node.FullPath))
+                File.Delete(node.FullPath);
+            EnsureFileTreeLoaded(forceRefresh: true);
+        }
+        catch (Exception error)
+        {
+            ShowInspectorFeedback(error.Message);
+        }
+    }
+}
