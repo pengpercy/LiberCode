@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.30
+
+### 中文
+
+- 时间线新增提供方重试提示：Codex 原生轮次重试时显示尝试次数（如 3/5）、错误简述和开始时间，原生轮次结束才给出恢复或失败结论。重开会话仍可见，不会主动重试或重发提示词。
+- 用量限制提示保持原有样式，与重试提示分开显示。
+
+### English
+
+- Show provider retry progress in the timeline: attempt counts (e.g. 3/5), a short error summary, and when it started, resolved to recovered or failed only when the native turn ends. The progress survives reopening the conversation; the app never retries on its own or resends the prompt.
+- Usage-limit notices keep their existing style and stay separate from retry notices.
+
 ## 0.1.29
 
 ### 中文
