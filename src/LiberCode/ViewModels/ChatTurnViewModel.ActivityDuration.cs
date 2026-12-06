@@ -53,7 +53,7 @@ public sealed partial class ChatTurnViewModel
         get
         {
             if (_localSaveFailed) return UiText.T("本地收尾失败。");
-            if (IsUsageLimitFailure || RunInterruption is not null || HasTimelineNotices || Record.Execution is not { } execution) return "";
+            if (ShowProviderRetry || IsUsageLimitFailure || RunInterruption is not null || HasTimelineNotices || Record.Execution is not { } execution) return "";
             return ProviderTurnPresentation.Label(execution.Status, execution.Started,
                 execution.ProviderCompletedAt is not null) is { } key ? UiText.T(key) : "";
         }
@@ -82,5 +82,13 @@ public sealed partial class ChatTurnViewModel
         OnPropertyChanged(nameof(TerminalStatusLabel));
         OnPropertyChanged(nameof(ShowTerminalStatus));
         OnPropertyChanged(nameof(RunInterruption));
+        OnPropertyChanged(nameof(ShowProviderRetry));
+        OnPropertyChanged(nameof(ProviderRetryFailed));
+        OnPropertyChanged(nameof(ProviderRetryLabel));
+        OnPropertyChanged(nameof(ProviderRetryDetail));
+        OnPropertyChanged(nameof(HasProviderRetryDetail));
+        OnPropertyChanged(nameof(ProviderRetryTimestamp));
+        OnPropertyChanged(nameof(ProviderRetryTimestampTooltip));
+        OnPropertyChanged(nameof(HasTimelineNotices));
     }
 }

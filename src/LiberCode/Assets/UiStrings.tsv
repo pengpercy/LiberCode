@@ -1582,3 +1582,7 @@ Webhook 地址	Webhook URL
 正在运行	Running
 正在运行 {0}	Running {0}
 正在运行命令	Running command
+正在重试提供方（{0}）	Retrying provider ({0})
+提供方已恢复（{0} 次重试）	Provider recovered ({0} retries)
+重试 {0} 次后提供方出错	Provider error after {0} retries
+已停止重试提供方（{0}）	Provider retry stopped ({0})

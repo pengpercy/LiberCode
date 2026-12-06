@@ -69,3 +69,9 @@ dotnet test tests/LiberCode.Core.Tests/LiberCode.Core.Tests.csproj --filter 'Ful
 - [命令活动摘要](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/packages/client-runtime/src/work-log/threadFeed.ts#L2733-L2749)在运行期间显示「正在运行 程序名」，终端展开仍读原命令和输出；无法安全辨识时仅显示「正在运行命令」。
 - [主机压力](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/apps/web/src/components/sidebar/SidebarHostPressureWarning.tsx#L140-L171)在侧栏底部报告严重主机压力。采样本机及已经登记且当前执行对话的 SSH 主机；断连/无读数不当作过载。Linux 读取 PSI 和 CPU 计数，macOS 读取系统负载、空闲及内存，Windows 本机目前仅磁盘。离线测试使用模拟采样，不涉及真实远端；没有 T3 的 cgroup/后台智能体资源归因。
 - [主界面前景色角色](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/apps/web/src/index.css#L1208-L1219)按正文、次要信息、占位、链接、运行状态、增删行数分别对齐；只修改主窗口文字，不把样式传播到设置窗口，也不替换背景、布局或交互。自定义主题不在本次默认配色对照范围。
+
+### 提供方重试提示
+
+- 对照 T3 `80526eb` 的 [Codex 通知适配](https://github.com/pingdotgg/t3code/blob/80526ebf1c3539bb0d8fc80a23be769b01622aef/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L5891-L5970)、[文案映射](https://github.com/pingdotgg/t3code/blob/80526ebf1c3539bb0d8fc80a23be769b01622aef/apps/web/src/session-logic.ts#L334-L397)和[失败行](https://github.com/pingdotgg/t3code/blob/80526ebf1c3539bb0d8fc80a23be769b01622aef/apps/web/src/components/chat/TimelineWorkEntryRow.tsx#L478-L528)。
+- Codex App Server 的同线程、同原生轮次 `error(willRetry: true)` 更新一条提示；原生轮次结束才显示恢复或失败。503 失败保留真实计数（例如 3/5）、错误简述和时间，重开会话仍可见。不主动重试，不重发提示词，不把其他线程的错误写进当前轮。无重试通知时不编造次数；用量限制继续显示原有橙色重置时间提示。
+- 离线验收：模拟 App Server 的 1/5 → 3/5 → 503、外来线程/轮次、无上限等待；Avalonia 深浅主题检查真实消息列表和 SQLite 历史。此项不声称其他智能体已接入其各自的重试协议。

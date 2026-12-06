@@ -189,7 +189,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         .Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
     public bool HasTimelineNotices => Record.Notices?.Any(ShowLegacyNotice) == true;
     private bool ShowLegacyNotice(TurnNotice notice) =>
-        (!IsUsageLimitFailure || notice.Kind != TurnNoticeKind.Failed) &&
+        (!(IsUsageLimitFailure || ShowProviderRetry) || notice.Kind != TurnNoticeKind.Failed) &&
         (notice.Kind != TurnNoticeKind.Interrupted || RunInterruption is null);
     public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.SteerTexts() ?? [];
     internal IReadOnlyList<TurnSteerMessage> OrderedSteers => Record.Execution?.NativeSteerMessages ??
@@ -338,7 +338,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
-    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning))]
+    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning), nameof(ShowProviderRetry),
+        nameof(ProviderRetryLabel), nameof(ProviderRetryFailed), nameof(ProviderRetryDetail),
+        nameof(HasProviderRetryDetail))]
     private bool _isLive;
 
     [ObservableProperty]

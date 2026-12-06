@@ -16,6 +16,7 @@ public sealed class CodexUsageLimitWireTests
     [InlineData("foreign", null, false)]
     [InlineData("retrying", null, false)]
     [InlineData("capacity", null, false)]
+    [InlineData("retry-503", null, false)]
     [InlineData("overridden", null, false)]
     [InlineData("interrupted", null, false)]
     public async Task StreamsOnlyScopedTerminalQuota(string scenario, long? reset, bool readsAccount)
@@ -37,6 +38,17 @@ public sealed class CodexUsageLimitWireTests
             var events = new List<ProviderStreamEvent>();
             await foreach (var item in driver.ExecuteTurnAsync(request, timeout.Token)) events.Add(item);
             var error = Assert.Single(events, e => e.Kind == ProviderStreamEventKind.Error);
+            if (scenario == "retry-503")
+            {
+                var retries = events.Where(e => e.Kind == ProviderStreamEventKind.ProviderRetryUpdated)
+                    .Select(e => e.ProviderRetry!).ToArray();
+                Assert.Equal(new[] { 1, 3, 3 }, retries.Select(item => item.Attempt));
+                Assert.All(retries, item => Assert.Equal(5, item.MaxAttempts));
+                Assert.Equal("stream disconnected: 503 Service Unavailable (Unable to connect)", retries[^1].Detail);
+                Assert.Equal(ProviderStreamEventKind.Error, events[^1].Kind);
+            }
+            if (scenario is "capacity" or "foreign")
+                Assert.DoesNotContain(events, e => e.Kind == ProviderStreamEventKind.ProviderRetryUpdated);
             Assert.Equal(readsAccount, File.Exists(Path.Combine(root.FullName, "account-read")));
             if (reset is not null || scenario is "managed" or "window-missing")
             {
@@ -101,6 +113,13 @@ public sealed class CodexUsageLimitWireTests
                 managed) error='{"message":"Quota reached","code":"subscription_sharing_workplace_individual_usage_limit_exceeded"}' ;;
                 foreign) notification foreign-turn false ;;
                 retrying) notification turn-fixture true ;;
+                retry-503)
+                  printf '%s\n' '{"method":"error","params":{"threadId":"foreign-thread","turnId":"turn-fixture","willRetry":true,"error":{"message":"Reconnecting... 8/8"}}}'
+                  printf '%s\n' '{"method":"error","params":{"threadId":"native-fixture","turnId":"foreign-turn","willRetry":true,"error":{"message":"Reconnecting... 7/7"}}}'
+                  printf '%s\n' '{"method":"error","params":{"threadId":"native-fixture","turnId":"turn-fixture","willRetry":true,"error":{"message":"Reconnecting... 1/5"}}}'
+                  printf '%s\n' '{"method":"error","params":{"threadId":"native-fixture","turnId":"turn-fixture","willRetry":true,"error":{"message":"Reconnecting... 3/5"}}}'
+                  printf '%s\n' '{"method":"error","params":{"threadId":"native-fixture","turnId":"turn-fixture","willRetry":false,"error":{"message":"provider failed","additionalDetails":"stream disconnected: 503 Service Unavailable (Unable to connect)"}}}'
+                  error='{"message":"turn failed","codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":503}}}' ;;
                 capacity) error='{"message":"Service overloaded","codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":503}}}' ;;
                 overridden) notification turn-fixture false; error='{"message":"Quota reached","codexErrorInfo":"serverOverloaded"}' ;;
                 interrupted) notification turn-fixture false; status=interrupted ;;

@@ -85,6 +85,7 @@
             <SolidColorBrush x:Key="WarningBrush" Color="#8F5000" />
             <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FFF2DC" />
             <SolidColorBrush x:Key="DangerBrush" Color="#B32226" />
+            <SolidColorBrush x:Key="ProviderRetryErrorBrush" Color="#FB2C36" />
             <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FDEBEC" />
             <SolidColorBrush x:Key="PurpleBrush" Color="#7A3DAF" />
             <SolidColorBrush x:Key="PurpleSurfaceBrush" Color="#F1E8F8" />
@@ -168,6 +169,7 @@
             <SolidColorBrush x:Key="WarningBrush" Color="#FFBD66" />
             <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#443322" />
             <SolidColorBrush x:Key="DangerBrush" Color="#FF9792" />
+            <SolidColorBrush x:Key="ProviderRetryErrorBrush" Color="#FB414A" />
             <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#47292A" />
             <SolidColorBrush x:Key="PurpleBrush" Color="#D5A6FA" />
             <SolidColorBrush x:Key="PurpleSurfaceBrush" Color="#3C2E49" />

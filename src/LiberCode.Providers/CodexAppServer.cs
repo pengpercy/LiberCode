@@ -282,6 +282,7 @@ public sealed partial class CodexCliDriver
                 catch (IOException) when (!ct.IsCancellationRequested) { }
                 catch (InvalidOperationException) when (!ct.IsCancellationRequested) { }
             }
+            var retry = new CodexProviderRetry();
             var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
             while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
             {
@@ -372,7 +373,11 @@ public sealed partial class CodexCliDriver
                     foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
                 if (!matchesThread) continue;
                 if (method == "error" && eventTurn == turnId)
+                {
                     limitEvidence.ObserveError(body);
+                    if (retry.Observe(body, DateTimeOffset.UtcNow) is { } progress)
+                        yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "", ProviderRetry: progress);
+                }
                 if (eventTurn == turnId && ProviderTurnPlanProjection.TryParseCodex(method, body, threadId, turnId, out var plan))
                 {
                     yield return new(ProviderStreamEventKind.PlanUpdated, "", Plan: plan);
@@ -415,6 +420,8 @@ public sealed partial class CodexCliDriver
                         await ReadUsageLimitResetAsync();
                         usageLimit = HasCurrentAuth() ? limitEvidence.AtTerminal(turnError, failedAt) : null;
                     }
+                    if (result.Text("status") == "failed" && retry.Fail(turnError) is { } failedRetry)
+                        yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "", ProviderRetry: failedRetry);
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "")
                         : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ??

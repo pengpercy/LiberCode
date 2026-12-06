@@ -518,6 +518,10 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.StartupPhase:
                         model.ApplyLiveStartupPhase(evt.Text);
                         break;
+                    case ProviderStreamEventKind.ProviderRetryUpdated when evt.ProviderRetry is { } retry:
+                        model.ObserveLiveProviderOutput();
+                        model.SetExecution(model.Record.Execution! with { ProviderRetry = retry });
+                        break;
                     case ProviderStreamEventKind.Error when evt.UsageLimit is { } quota:
                         var observedAt = quota.ObservedAt ?? DateTimeOffset.UtcNow;
                         usageLimit = quota with { ObservedAt = observedAt };
@@ -729,7 +733,8 @@ public sealed partial class MainWindowViewModel
             ApplicationRunId: turn.TurnId, UserMessageAt: workStartedAt,
             UsageLimit: status == ThreadStatus.Failed ? usageLimit : null,
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
-            UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId);
+            UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
+            ProviderRetry: model.Record.Execution?.ProviderRetry);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

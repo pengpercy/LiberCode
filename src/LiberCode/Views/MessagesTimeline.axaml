@@ -34,6 +34,15 @@
         <Style Selector="TextBlock.handoffFailure, TextBlock.userDeliveryFailure, TextBlock.noMatches">
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
         </Style>
+        <Style Selector="local|SymbolIcon.retryIcon">
+            <Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="Grid.providerRetry.failed TextBlock.retryLabel">
+            <Setter Property="Foreground" Value="{DynamicResource ProviderRetryErrorBrush}" />
+        </Style>
+        <Style Selector="Grid.providerRetry.failed local|SymbolIcon.retryIcon">
+            <Setter Property="Stroke" Value="{DynamicResource ProviderRetryErrorBrush}" />
+        </Style>
         <Style Selector="TextBlock.handoffEndpoint">
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
         </Style>
@@ -302,6 +311,7 @@
                                                 <Binding Path="HasFinalReply" />
                                                 <Binding Path="HasGeneratedImages" />
                                                 <Binding Path="ShowUsageLimitWarning" />
+                                                <Binding Path="ShowProviderRetry" />
                                             </MultiBinding>
                                         </Border.IsVisible>
                                         <StackPanel Spacing="6">
@@ -337,6 +347,23 @@
                                                 <TextBlock x:Name="UsageLimitWarningTime" Grid.Column="2" Classes="muted" FontSize="11"
                                                            Text="{Binding UsageLimitWarningTimestamp}" VerticalAlignment="Top"
                                                            ToolTip.Tip="{Binding UsageLimitWarningTimestampTooltip}" />
+                                            </Grid>
+                                            <Grid x:Name="ProviderRetryRow" IsVisible="{Binding ShowProviderRetry}"
+                                                  Classes="providerRetry" Classes.failed="{Binding ProviderRetryFailed}"
+                                                  ColumnDefinitions="16,*,Auto"
+                                                  RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="2,6,2,2">
+                                                <local:SymbolIcon Classes="retryIcon" IconKey="CircleAlertIcon" Width="14" Height="14"
+                                                                  StrokeThickness="1.3" StrokeLineCap="Round"
+                                                                  IsHitTestVisible="False" VerticalAlignment="Top" Margin="0,3,0,0" />
+                                                <TextBlock x:Name="ProviderRetryLabel" Grid.Column="1" Classes="retryLabel" Text="{Binding ProviderRetryLabel}"
+                                                           FontSize="13" FontWeight="Medium" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                                <TextBlock x:Name="ProviderRetryTime" Grid.Column="2" Classes="muted" FontSize="11"
+                                                           Text="{Binding ProviderRetryTimestamp}" VerticalAlignment="Top"
+                                                           ToolTip.Tip="{Binding ProviderRetryTimestampTooltip}" />
+                                                <TextBlock x:Name="ProviderRetryDetail" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                                                           Text="{Binding ProviderRetryDetail}" IsVisible="{Binding HasProviderRetryDetail}"
+                                                           TextWrapping="Wrap" FontSize="13" Opacity="0.8" Margin="0,4,0,0" />
                                             </Grid>
                                             <StackPanel Classes="assistantActions" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasFinalReply}">
                                                 <Button Classes="ghost tool metaAction" IsVisible="{Binding HasAssistantText}" Click="CopyResponse" ToolTip.Tip="{local:UiString '复制消息'}"
