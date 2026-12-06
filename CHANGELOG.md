@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.25
+
+### 中文
+
+- 聊天消息支持直接渲染 Markdown 本机图片与本地图片链接，统一全应用暗黑模式图片预览窗口，支持触摸板双指捏合缩放、滚轮缩放、旋转、抓手平移以及右键复制路径、保存图片和复制图片。
+- 修复折叠或展开 AI 执行步骤时可能触发的布局循环崩溃。
+- 统一 macOS、Windows 与 Linux 三端圆角矢量图标，优化 Linux 窗口圆角、自绘圆形窗口按钮与左右布局适配。
+- 全项目右键菜单悬停高亮改为系统原生蓝色并增强立体阴影，优化模型选择按钮常态样式与弹框圆角阴影显示。
+
+### English
+
+- Render local Markdown images and local image links directly in chat, backed by a unified darkroom image viewer with trackpad pinch-to-zoom, wheel zoom, rotation, hand panning, and right-click copy path, save image, and copy image actions.
+- Fix a layout loop crash that could occur when collapsing or expanding AI execution steps.
+- Unify rounded cross-platform vector icons across macOS, Windows, and Linux, and polish Linux rounded window corners, circular caption buttons, and left/right caption layouts.
+- Update context menu hover highlights to native system blue with deeper shadows, and refine the model picker trigger and popup rounded shadow framing.
+
 ## 0.1.24
 
 ### 中文
