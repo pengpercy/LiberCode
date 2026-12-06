@@ -55,8 +55,8 @@
         <Style Selector="Button.threadRow.selectionSlideTarget /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
-        <Style Selector="Button.threadRow.running TextBlock.threadTitle">
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        <Style Selector="TextBlock.threadTitle">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
         </Style>
         <Style Selector="Button.threadRow.running local|SymbolIcon.runningStatusIcon">
             <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
