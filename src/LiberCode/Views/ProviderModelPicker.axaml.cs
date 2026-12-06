@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
@@ -22,6 +23,18 @@ public partial class ProviderModelPicker : UserControl
         InitializeComponent();
         AddHandler(KeyDownEvent, HandlePickerKey, RoutingStrategies.Tunnel);
         ModelSearchField.TextChanged += (_, _) => ResetHighlight(preferCurrent: false);
+        PickerContentSurface.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == BoundsProperty)
+                UpdateRoundedClip();
+        };
+    }
+
+    private void UpdateRoundedClip()
+    {
+        var bounds = PickerContentSurface.Bounds;
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        PickerContentSurface.Clip = new RectangleGeometry(new Rect(bounds.Size), 10, 10);
     }
 
     public void FocusSearch() => Dispatcher.UIThread.Post(() =>

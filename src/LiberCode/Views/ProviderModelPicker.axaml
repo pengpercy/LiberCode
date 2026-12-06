@@ -30,13 +30,15 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
     </UserControl.Styles>
-    <Border Classes="dropdownSurface" Width="552" CornerRadius="10">
-        <Grid RowDefinitions="Auto,Auto">
-          <Border CornerRadius="9,9,0,0" ClipToBounds="True">
-            <Grid ColumnDefinitions="Auto,*,1,215" Height="344">
-                <local:AnimatedDisclosure x:Name="ProviderRail" Orientation="Horizontal" IsExpanded="{Binding ShowPickerProviders}">
-                    <Border Width="44" Background="{DynamicResource SidebarBackgroundBrush}"
-                            BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,1,0">
+    <Panel Width="552" Margin="{StaticResource DropdownShadowMargin}">
+        <Border CornerRadius="10" Background="{DynamicResource SurfaceCardBrush}"
+                BoxShadow="{DynamicResource DropdownShadow}" IsHitTestVisible="False" />
+        <Border x:Name="PickerContentSurface" CornerRadius="10" ClipToBounds="True" Background="{DynamicResource SurfaceCardBrush}">
+            <Grid RowDefinitions="Auto,Auto">
+                <Grid ColumnDefinitions="Auto,*,1,215" Height="344">
+                    <local:AnimatedDisclosure x:Name="ProviderRail" Orientation="Horizontal" IsExpanded="{Binding ShowPickerProviders}">
+                        <Border Width="44" CornerRadius="10,0,0,0" Background="{DynamicResource SidebarBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,1,0">
                         <Grid RowDefinitions="*,Auto" Margin="4,7,4,6">
                             <ScrollViewer VerticalScrollBarVisibility="Hidden">
                                 <local:SelectionSlide x:Name="ProviderSelectionSlide" HighlightBrush="{DynamicResource AccentSelectionBrush}">
@@ -209,9 +211,8 @@
                     </Grid>
                 </Border>
             </Grid>
-          </Border>
-            <Border Grid.Row="1" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
-                    BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="10,7">
+            <Border Grid.Row="1" CornerRadius="0,0,10,10" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                    BorderThickness="0,1,0,0" Padding="10,7">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                     <Border Background="{DynamicResource ComposerControlBrush}" CornerRadius="6" Padding="2"
                             VerticalAlignment="Center" IsVisible="{Binding HasPickerSpeeds}">
@@ -244,10 +245,14 @@
                     </Button>
                 </Grid>
             </Border>
-            <!-- Align with the footer inset and keep the shadow outside the clipped model list. -->
-            <Border x:Name="PermissionsPanel" Classes="dropdownSurface" Width="287" Padding="9,4" CornerRadius="9"
-                    Margin="0,0,10,-3" ZIndex="1"
-                    HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding IsPermissionsPopoverOpen}">
+            </Grid>
+        </Border>
+        <Border CornerRadius="10" BorderBrush="{DynamicResource DropdownBorderBrush}"
+                BorderThickness="1" IsHitTestVisible="False" />
+        <!-- Align with the footer inset and keep the shadow outside the clipped model list. -->
+        <Border x:Name="PermissionsPanel" Classes="dropdownSurface" Width="287" Padding="9,4" CornerRadius="9"
+                Margin="0,0,10,-3" ZIndex="1"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding IsPermissionsPopoverOpen}">
                 <StackPanel Spacing="3">
                     <TextBlock Text="{local:UiString '权限'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
                     <Border Background="{DynamicResource ComposerControlBrush}" Padding="2" CornerRadius="7">
@@ -284,6 +289,5 @@
                                LineHeight="14" MinHeight="28" VerticalAlignment="Top" />
                 </StackPanel>
             </Border>
-        </Grid>
-    </Border>
+    </Panel>
 </UserControl>

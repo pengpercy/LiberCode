@@ -2,12 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
-using LiberCode.Helpers;
 using Path = Avalonia.Controls.Shapes.Path;
 
 namespace LiberCode.Controls;
 
-/// <summary>Uses the macOS system glyph in the same layout slot as the portable outline.</summary>
+/// <summary>Renders one unified cross-platform vector glyph across macOS, Windows, and Linux.</summary>
 public sealed class SymbolIcon : Decorator
 {
     public static readonly StyledProperty<string?> IconKeyProperty =
@@ -19,9 +18,6 @@ public sealed class SymbolIcon : Decorator
     public static readonly StyledProperty<PenLineJoin> StrokeJoinProperty = Shape.StrokeJoinProperty.AddOwner<SymbolIcon>();
 
     private readonly Path _outline = new() { Stretch = Stretch.Uniform };
-    private IBrush? _symbolMask;
-
-    static SymbolIcon() => AffectsRender<SymbolIcon>(StrokeProperty);
 
     public SymbolIcon() => Child = _outline;
 
@@ -61,15 +57,9 @@ public sealed class SymbolIcon : Decorator
         if (change.Property == IconKeyProperty)
         {
             var key = IconKey;
-            _outline.Data = key is not null && Application.Current?.TryFindResource(key, out var fallback) == true
-                ? fallback as Geometry
+            _outline.Data = key is not null && Application.Current?.TryFindResource(key, out var glyph) == true
+                ? glyph as Geometry
                 : null;
-            _symbolMask = OperatingSystem.IsMacOSVersionAtLeast(11) && key is not null
-                ? MacSymbols.GetMask(key)
-                : null;
-            // Keep measuring the original outline where an icon has only one explicit dimension.
-            _outline.Opacity = _symbolMask is null ? 1 : 0;
-            InvalidateVisual();
         }
         else if (change.Property == StrokeProperty)
             _outline.Stroke = Stroke;
@@ -79,15 +69,5 @@ public sealed class SymbolIcon : Decorator
             _outline.StrokeLineCap = StrokeLineCap;
         else if (change.Property == StrokeJoinProperty)
             _outline.StrokeJoin = StrokeJoin;
-    }
-
-    public override void Render(DrawingContext context)
-    {
-        if (_symbolMask is null || Stroke is null || Bounds.Width <= 0 || Bounds.Height <= 0)
-            return;
-
-        var target = new Rect(Bounds.Size);
-        using (context.PushOpacityMask(_symbolMask, target))
-            context.DrawRectangle(Stroke, null, target);
     }
 }
