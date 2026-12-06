@@ -261,20 +261,10 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <ItemsControl ItemsSource="{Binding NativeSteerInputs}" IsVisible="{Binding HasNativeSteerInputs}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="x:String">
-                                                <Border Classes="card" HorizontalAlignment="Right" MaxWidth="486" Padding="8,4" Margin="0,0,0,3">
-                                                    <StackPanel Spacing="2">
-                                                        <TextBlock Text="{local:UiString '已引导当前回复。'}" Classes="muted" FontSize="10"/>
-                                                        <local:FindTextBlock x:Name="SearchNativeSteer" Text="{Binding}" TextWrapping="Wrap" FontSize="12"
-                                                             FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
                                     <views:TurnWorkLogView />
+                                    <ItemsControl ItemsSource="{Binding CollapsedSteers}" IsVisible="{Binding ShowCollapsedSteers}">
+                                        <ItemsControl.ItemTemplate><DataTemplate><views:SteeredMessageRow /></DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <local:MarkdownBody OpenChatLinksExternally="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
                                                         IsVisible="{Binding IsLive}" FontSize="14"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />

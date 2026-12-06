@@ -149,10 +149,11 @@ public sealed partial class CodexCliDriver
         var approvals = new ProviderApprovals(approvalsLifetime.Token);
         string? activeThreadId = null, activeTurnId = null, unloadedNativeId = null;
         var unloadProof = NativeUnloadProof.None;
-        // Only the scoped route has positively verified the stable app-server
-        // handshake plus the turn's native-owner/account boundary. A legacy or
-        // SSH transport keeps its existing non-native follow-up behavior.
-        var steering = reuseCandidate && !request.IsDelegated && request.InteractionMode != InteractionMode.Plan &&
+        // Process pooling is not a prerequisite for native steering. A modern
+        // standalone local worker still owns one exact thread and turn.
+        var hasLocalAuthority = request.Launch?.Remote is null &&
+            request.ConversationOwnerId is { Length: > 0 } && request.CodexThreadReuseScope is { Length: > 0 };
+        var steering = hasLocalAuthority && !request.IsDelegated && request.InteractionMode != InteractionMode.Plan &&
             request.Command is null && !request.Prompt.AsSpan().TrimStart().StartsWith("/", StringComparison.Ordinal) &&
             request.NativeSteerRunId is { } runId && runId != Guid.Empty && request.RegisterNativeSteer is not null
             ? new CodexTurnSteerTransport(connection, () => Volatile.Read(ref activeThreadId),
@@ -202,13 +203,13 @@ public sealed partial class CodexCliDriver
             }
             var threadId = startup.ThreadId!;
             var turnId = startup.TurnId!;
-            if (steering is not null && HasCurrentAuth() && !output.Disconnected.IsCancellationRequested &&
+            if (steering is not null && supportsPlanMode && HasCurrentAuth() && !output.Disconnected.IsCancellationRequested &&
                 ProviderOrchestrationEvents.IsSessionId(turnId) && steering.CanRegister(turnId))
             {
                 var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, threadId, turnId);
                 var running = new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode);
                 steerRegistered = true;
-                request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync)));
+                request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync, retainCorrelatedReceiptOnTerminal: true)));
             }
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
@@ -516,8 +517,6 @@ public sealed partial class CodexCliDriver
                 await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
                 var result = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
                 var threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
-                var hasLocalAuthority = request.Launch?.Remote is null &&
-                    request.ConversationOwnerId is { Length: > 0 } && request.CodexThreadReuseScope is { Length: > 0 };
                 if (hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
                     resume && threadId != request.ResumeSessionId || !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
                     throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");

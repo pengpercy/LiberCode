@@ -907,7 +907,7 @@ public sealed partial class MainWindowViewModel
         : [selection];
 
     [RelayCommand]
-    private async Task SendPrompt()
+    private async Task SendPrompt(string? action)
     {
         if (!CanWriteMainConversation || ShouldSuppressComposerSendAfterStop || IsActiveThreadStopping || _creatingThread ||
             _savingComposerQueue || ComposerImportInProgress()) return;
@@ -949,6 +949,7 @@ public sealed partial class MainWindowViewModel
         var originatingContext = ComposerContextId;
         var originatingVisit = _composerDraftVisit;
         var originatingThread = ActiveThread?.ThreadId;
+        var originatedDuringRun = IsActiveThreadRunning;
         var originatingRun = originatingThread is null ? null :
             _liveRuns.GetValueOrDefault(originatingThread) ?? _simulatedRuns.GetValueOrDefault(originatingThread);
         var followUpStop = originatingRun?.Token ?? CancellationToken.None;
@@ -1024,9 +1025,26 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("新上下文等待当前轮次结束，请稍后发送或取消。");
             return;
         }
-        var queueWithoutSteer = CanSteer && Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer;
-        if (queueWithoutSteer && await TryDispatchSteerAsync(submission, selection, DraftStillOwned))
+        var mode = action switch
+        {
+            "queue" => ComposerFollowUp.Queue,
+            "steer" => ComposerFollowUp.Steer,
+            _ => Settings.ReadComposerPreferences().FollowUp
+        };
+        if (originatingThread is not null && _nativeFollowUps.GetValueOrDefault(originatingThread) is { } liveOwner &&
+            (liveOwner.AwaitingReceipt || liveOwner.UncertainText == submission.Text))
+        {
+            if (DraftStillOwned()) AttachmentFeedback = UiText.T(liveOwner.AwaitingReceipt
+                ? "正在确认原生引导…" : "上次引导结果未知，未重复发送。");
             return;
+        }
+        if ((originatedDuringRun || originatingRun is not null) && mode == ComposerFollowUp.Steer)
+        {
+            if (CanSteer && await TryDispatchSteerAsync(submission, selection, DraftStillOwned)) return;
+            if (DraftStillOwned())
+                AttachmentFeedback = UiText.T("当前不能引导，草稿已保留。可选择排队。");
+            return;
+        }
         if (!DraftStillOwned() && originatingThread is not null) return;
 
         var wasQueued = false;
@@ -1057,7 +1075,7 @@ public sealed partial class MainWindowViewModel
             SendPreviewTurn(submission, selections);
         }
         ClearComposer();
-        if (queueWithoutSteer && wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
+        if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);
 
         bool DraftStillOwned() => ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit &&

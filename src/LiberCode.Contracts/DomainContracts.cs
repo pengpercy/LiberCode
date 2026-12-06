@@ -169,7 +169,13 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     DateTimeOffset? UserMessageAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderUsageLimit? UsageLimit = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UsageLimitResumeAnchor? UsageLimitAnchor = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageLimitRecoveryOf = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageLimitRecoveryOf = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TurnSteerMessage>? NativeSteerMessages = null)
+{
+    public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
+}
+
+public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int AfterProgressCount, string Timestamp);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

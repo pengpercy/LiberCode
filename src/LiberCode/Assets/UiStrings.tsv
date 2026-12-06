@@ -1576,3 +1576,5 @@ Webhook 地址	Webhook URL
 立即唤醒	Wake now
 已达到用量限制。提供方未报告恢复时间。	Usage limit reached. Reset time unavailable; retry manually.
 未确认续跑消息已发送。为避免重复，请手动继续。	Could not confirm the continuation was sent. Continue manually to avoid sending it twice.
+引导	Steer
+当前不能引导，草稿已保留。可选择排队。	Steering is unavailable. Your draft was kept; you can choose Queue.

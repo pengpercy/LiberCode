@@ -166,11 +166,32 @@ public partial class Composer : UserControl
         }
     }
 
+    private void SendFollowUpAsSteer(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel { CanSendActiveFollowUp: true } workspace)
+            workspace.SendPromptCommand.Execute("steer");
+    }
+
+    private void SendFollowUpAsQueue(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel { CanSendActiveFollowUp: true } workspace)
+            workspace.SendPromptCommand.Execute("queue");
+    }
+
     private void HandleEditorEnter(MainWindowViewModel workspace, KeyEventArgs args, bool imeOwnsKey)
     {
         var sendModifiers = workspace.Settings.RequiresComposerSendModifier(MessageInput.Text)
             ? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)
             : KeyModifiers.None;
+        var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (!imeOwnsKey && sendModifiers == KeyModifiers.None && args.KeyModifiers == modifier &&
+            workspace.CanSendActiveFollowUp && !workspace.IsComposerMenuOpen &&
+            ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count))
+        {
+            workspace.SendPromptCommand.Execute(workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer");
+            args.Handled = true;
+            return;
+        }
         var suggestion = workspace.IsComposerMenuOpen ? workspace.ActiveComposerSuggestion : null;
         var action = ComposerEnterPolicy.Decide(imeOwnsKey, args.KeyModifiers == KeyModifiers.None,
             args.KeyModifiers == sendModifiers, workspace.IsComposerMenuOpen, suggestion is not null,

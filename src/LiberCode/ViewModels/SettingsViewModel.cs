@@ -694,7 +694,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new("",
                     [
                         new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
-                        new(FollowUpSetting, "选择运行期间新消息的处理方式。", "排队", "排队", "中途引导"),
+                        new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
                         new(EffortSetting, "在模型按钮上显示推理强度。", true),
                         new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开")
                     ])

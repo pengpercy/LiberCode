@@ -679,6 +679,9 @@ public sealed partial class MainWindowViewModel
             if (nativeFollowUpOwner is not null)
             {
                 nativeFollowUpOwner.Register(null);
+                // The native receiver can acknowledge immediately before completion.
+                // Let the UI publish that exact receipt before snapshotting the turn.
+                if (nativeFollowUpOwner.PendingReceipt is { } receipt) await receipt.Task;
                 if (ReferenceEquals(_nativeFollowUps.GetValueOrDefault(id), nativeFollowUpOwner))
                     _nativeFollowUps.Remove(id);
             }
@@ -722,7 +725,7 @@ public sealed partial class MainWindowViewModel
             providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
             ContinuationScope: continuationScope, ContextTransferAttached: contextTransferAttached,
             SharedContinuation: sharedContinuation,
-            NativeFollowUps: nativeFollowUpOwner is { Accepted.Count: > 0 } ? nativeFollowUpOwner.Accepted.ToArray() : null,
+            NativeSteerMessages: model.Record.Execution?.NativeSteerMessages,
             ApplicationRunId: turn.TurnId, UserMessageAt: workStartedAt,
             UsageLimit: status == ThreadStatus.Failed ? usageLimit : null,
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,

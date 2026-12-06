@@ -35,7 +35,8 @@ public sealed class NativeSteerLease(
     NativeSteerTurnIdentity turn,
     ComposerRunningTurn expected,
     bool advertised,
-    Func<NativeSteerRequest, CancellationToken, ValueTask<NativeSteerReceipt>> send)
+    Func<NativeSteerRequest, CancellationToken, ValueTask<NativeSteerReceipt>> send,
+    bool retainCorrelatedReceiptOnTerminal = false)
 {
     private const int Ready = 0, Sending = 1, Retired = 2;
     private int _state;
@@ -76,6 +77,11 @@ public sealed class NativeSteerLease(
 
             // A changed route, cancellation, stale/malformed result, or uncertain transport must
             // not be converted into a second send. The caller still owns the original draft.
+            // An exact receipt still belongs to its original run if the wire
+            // retired after acknowledging it. It never authorizes a repeat send.
+            if (!ct.IsCancellationRequested && retainCorrelatedReceiptOnTerminal && Volatile.Read(ref _state) == Retired &&
+                !receipt.Rejected && string.Equals(receipt.AcknowledgedTurnId, turn.NativeTurnId, StringComparison.Ordinal))
+                return NativeSteerOutcome.Acknowledged;
             if (ct.IsCancellationRequested || current() != admission)
                 return RetireUncertain();
             if (receipt.Rejected && receipt.AcknowledgedTurnId is null)

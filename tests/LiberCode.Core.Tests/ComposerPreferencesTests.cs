@@ -36,6 +36,9 @@ public sealed class ComposerPreferencesTests
     {
         Assert.Equal(new ComposerPreferences(), ComposerPreferences.Read(_ => null));
         Assert.Equal(new ComposerPreferences(), ComposerPreferences.Read(_ => "unknown-future-value"));
+        Assert.Equal(ComposerFollowUp.Steer, ComposerPreferences.Read(_ => null).FollowUp);
+        Assert.Equal(ComposerFollowUp.Queue,
+            ComposerPreferences.Read(key => key == "client.composer.followUp" ? "queue" : null).FollowUp);
     }
 
     [Fact]

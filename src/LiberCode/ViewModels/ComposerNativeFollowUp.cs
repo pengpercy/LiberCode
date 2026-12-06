@@ -13,7 +13,8 @@ public sealed partial class MainWindowViewModel
         internal Guid TurnId { get; } = turnId;
         internal ChatTurnViewModel Model { get; } = model;
         internal ProviderNativeSteerRegistration? Registration => Volatile.Read(ref _registration);
-        internal List<string> Accepted { get; } = [];
+        internal int AcceptedCount { get; set; }
+        internal TaskCompletionSource? PendingReceipt { get; set; }
         internal string? UncertainText { get; set; }
         internal bool AwaitingReceipt { get; set; }
 
@@ -29,7 +30,7 @@ public sealed partial class MainWindowViewModel
     private async Task<bool> TryDispatchSteerAsync(ComposerSubmission submission, ModelSelection selection,
         Func<bool> ownsDraft)
     {
-        if (ActiveThread is not { } thread || Settings.ReadComposerPreferences().FollowUp != ComposerFollowUp.Steer)
+        if (ActiveThread is not { } thread)
             return false;
         if (IsStaticPreview)
         {
@@ -45,7 +46,7 @@ public sealed partial class MainWindowViewModel
             if (ownsDraft()) AttachmentFeedback = UiText.T(owner.AwaitingReceipt ? "正在确认原生引导…" : "上次引导结果未知，未重复发送。");
             return true;
         }
-        if (owner.Registration is not { } registration || owner.Accepted.Count >= 8 || submission.Text.Length > 32_000)
+        if (owner.Registration is not { } registration || owner.AcceptedCount >= 8 || submission.Text.Length > 32_000)
             return false;
         var plain = submission.Attachments.Count == 0 && submission.ReplyTo is null &&
             !string.IsNullOrWhiteSpace(submission.Text) && !submission.Text.AsSpan().TrimStart().StartsWith("/") &&
@@ -53,40 +54,45 @@ public sealed partial class MainWindowViewModel
         if (CurrentAdmission() is null || !plain) return false;
 
         owner.AwaitingReceipt = true;
-        NativeSteerOutcome outcome;
+        var receipt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.PendingReceipt = receipt;
         try
         {
-            outcome = await registration.Lease.TrySendAsync(submission.Text, plain, CurrentAdmission, run.Token);
-        }
-        finally { owner.AwaitingReceipt = false; }
+            var outcome = await registration.Lease.TrySendAsync(submission.Text, plain, CurrentAdmission, run.Token);
 
-        if (outcome == NativeSteerOutcome.Unavailable && ownsDraft() && OwnsProviderRun(threadId, run) &&
-            !run.IsCancellationRequested && !IsActiveThreadSettling)
-            return false;
+            if (outcome == NativeSteerOutcome.Unavailable && ownsDraft() && OwnsProviderRun(threadId, run) &&
+                !run.IsCancellationRequested && !IsActiveThreadSettling)
+                return false;
 
-        if (outcome == NativeSteerOutcome.Acknowledged)
-        {
-            owner.Accepted.Add(submission.Text);
-            if (OwnsProviderRun(threadId, run) && ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner) &&
-                owner.Model.Record.Execution is { } execution)
-                owner.Model.SetExecution(execution with { NativeFollowUps = owner.Accepted.ToArray() });
-            if (ownsDraft())
+            if (outcome == NativeSteerOutcome.Acknowledged)
             {
-                ClearComposer();
-                AttachmentFeedback = UiText.T("已引导当前回复。");
+                owner.AcceptedCount++;
+                if (OwnsProviderRun(threadId, run) && ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner))
+                    owner.Model.RecordNativeSteer(submission.Text);
+                if (ownsDraft())
+                {
+                    ClearComposer();
+                    AttachmentFeedback = UiText.T("已引导当前回复。");
+                }
+                return true;
             }
+
+            if (outcome == NativeSteerOutcome.OutcomeUnknown) owner.UncertainText = submission.Text;
+            if (ownsDraft())
+                AttachmentFeedback = UiText.T(outcome switch
+                {
+                    NativeSteerOutcome.Rejected => "智能体拒绝了本次引导，草稿已保留。",
+                    NativeSteerOutcome.OutcomeUnknown => "上次引导结果未知，未重复发送。",
+                    _ => "本轮状态已变化，草稿已保留。"
+                });
             return true;
         }
-
-        if (outcome == NativeSteerOutcome.OutcomeUnknown) owner.UncertainText = submission.Text;
-        if (ownsDraft())
-            AttachmentFeedback = UiText.T(outcome switch
-            {
-                NativeSteerOutcome.Rejected => "智能体拒绝了本次引导，草稿已保留。",
-                NativeSteerOutcome.OutcomeUnknown => "上次引导结果未知，未重复发送。",
-                _ => "本轮状态已变化，草稿已保留。"
-            });
-        return true;
+        finally
+        {
+            owner.AwaitingReceipt = false;
+            owner.PendingReceipt = null;
+            receipt.TrySetResult();
+        }
 
         NativeSteerAdmission? CurrentAdmission()
         {

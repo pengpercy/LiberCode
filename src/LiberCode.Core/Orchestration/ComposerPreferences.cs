@@ -16,7 +16,7 @@ public enum ComposerFollowUp
 /// <summary>Device-local preferences; keys and stored values do not depend on the UI language.</summary>
 public sealed record ComposerPreferences(
     ComposerSendShortcut SendShortcut = ComposerSendShortcut.Enter,
-    ComposerFollowUp FollowUp = ComposerFollowUp.Queue,
+    ComposerFollowUp FollowUp = ComposerFollowUp.Steer,
     bool ShowEffort = true,
     bool ExpandToolDetails = false)
 {
@@ -42,7 +42,7 @@ public sealed record ComposerPreferences(
             "mod-enter-multiline" => ComposerSendShortcut.ModifierForMultiline,
             _ => ComposerSendShortcut.Enter
         },
-        read(FollowUpKey) == "steer" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
+        read(FollowUpKey) == "queue" ? ComposerFollowUp.Queue : ComposerFollowUp.Steer,
         bool.TryParse(read(EffortKey), out var effort) ? effort : true,
         bool.TryParse(read(DetailsKey), out var details) && details);
 

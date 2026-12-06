@@ -327,6 +327,12 @@
                             <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding IsActiveThreadRunning}"
                                     Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{local:UiString '引导'}" Click="SendFollowUpAsSteer" />
+                                        <MenuItem Header="{local:UiString '排队'}" Click="SendFollowUpAsQueue" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
                                 <Button.IsEnabled>
                                     <MultiBinding Converter="{x:Static views:Composer.SendRowEnabled}">
                                         <Binding Path="ComposerText" />

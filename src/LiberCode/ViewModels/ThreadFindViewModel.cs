@@ -203,7 +203,7 @@ public sealed partial class MainWindowViewModel
             live ? model!.VisibleActivities.Select(activity => activity.Item).ToArray() : record.Activities,
             record.ReferencedFiles,
             wake ? [] : model?.SentAttachmentRecords ?? record.Attachments ?? [],
-            model?.NativeSteerInputs ?? record.Execution?.NativeFollowUps ?? []);
+            model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? []);
     }
 
     private void ObserveFindLiveTurn()

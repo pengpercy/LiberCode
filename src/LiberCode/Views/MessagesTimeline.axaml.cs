@@ -950,7 +950,7 @@ public partial class MessagesTimeline : UserControl
                     block.Name == "SearchPlanProposal" && (ReferenceEquals(block.DataContext, planOwner.Item.Plan) ||
                     block.GetVisualAncestors().OfType<Control>().Any(parent => ReferenceEquals(parent.DataContext, planOwner)))) : null
                 : nativeSteerIndex is { } steer && steer >= 0
-                ? row?.GetVisualDescendants().OfType<FindTextBlock>().Where(block => block.Name == "SearchNativeSteer").Skip(steer).FirstOrDefault()
+                ? row?.GetVisualDescendants().OfType<FindTextBlock>().Where(block => block.Name == "SearchNativeSteer" && block.IsEffectivelyVisible).Skip(steer).FirstOrDefault()
                 : targetName is null ? row : row?.GetVisualDescendants().OfType<Control>()
                     .FirstOrDefault(control => control.Name == targetName) ?? row;
             if (target is null) return null;

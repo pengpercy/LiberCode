@@ -12,7 +12,8 @@ public sealed class CodexLiveNativeSteerTests
     [InlineData("accepted", NativeSteerOutcome.Acknowledged)]
     [InlineData("rejected", NativeSteerOutcome.Rejected)]
     [InlineData("ambiguous", NativeSteerOutcome.OutcomeUnknown)]
-    public async Task PinExpectedThreadAndTurnAndWriteOnlyOnce(string scenario, NativeSteerOutcome expected)
+    [InlineData("accepted", NativeSteerOutcome.Acknowledged, true)]
+    public async Task PinExpectedThreadAndTurnAndWriteOnlyOnce(string scenario, NativeSteerOutcome expected, bool standalone = false)
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = await Fixture.CreateAsync(scenario);
@@ -20,6 +21,7 @@ public sealed class CodexLiveNativeSteerTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         ProviderNativeSteerRegistration? current = null;
         var request = fixture.Request(registration => current = registration);
+        if (standalone) request = request with { Orchestrator = null };
         await using var events = driver.ExecuteTurnAsync(request, timeout.Token).GetAsyncEnumerator();
         Assert.True(await events.MoveNextAsync());
         Assert.Equal(ProviderStreamEventKind.SessionIdentity, events.Current.Kind);

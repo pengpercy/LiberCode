@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:contracts="using:LiberCode.Contracts" xmlns:local="using:LiberCode.Controls"
+             xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels"
+             x:Class="LiberCode.Views.SteeredMessageRow" x:DataType="contracts:TurnSteerMessage">
+    <StackPanel HorizontalAlignment="Right" MaxWidth="486" Spacing="4" Margin="0,3,0,3">
+        <StackPanel x:Name="SteerBadge" Orientation="Horizontal" Spacing="5" Margin="0,0,4,0"
+                    HorizontalAlignment="Right" AutomationProperties.Name="{local:UiString '引导'}">
+            <local:SymbolIcon Classes="icon" IconKey="SteerIcon" Width="12" Height="12" VerticalAlignment="Center" />
+            <TextBlock Classes="muted" Text="{local:UiString '引导'}" FontSize="11" />
+        </StackPanel>
+        <Border HorizontalAlignment="Right" Padding="15,10" CornerRadius="12"
+                Background="{DynamicResource SubtleSurfaceBrush}">
+            <local:FindTextBlock x:Name="SearchNativeSteer" ChatPlainText="{Binding Text}" TextWrapping="Wrap"
+                                 FontSize="13" LineHeight="19"
+                                 FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
+        </Border>
+    </StackPanel>
+</UserControl>

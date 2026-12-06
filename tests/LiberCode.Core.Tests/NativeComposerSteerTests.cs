@@ -14,6 +14,21 @@ public sealed class NativeComposerSteerTests
     private static readonly NativeSteerTurnIdentity Turn = new(Guid.NewGuid(), "active-thread", "active-turn");
     private static readonly NativeSteerAdmission Ready = new(Turn, Running, true, false, false, false);
 
+    [Fact]
+    public async Task CorrelatedReceiptStillBelongsToItsTurnWhenTerminalArrivesImmediatelyAfterIt()
+    {
+        var result = new TaskCompletionSource<NativeSteerReceipt>(TaskCreationOptions.RunContinuationsAsynchronously);
+        NativeSteerAdmission? admission = Ready;
+        var lease = new NativeSteerLease(Turn, Running, true, (_, _) => new(result.Task),
+            retainCorrelatedReceiptOnTerminal: true);
+        var send = lease.TrySendAsync("same active turn", true, () => admission).AsTask();
+        lease.Retire();
+        admission = null;
+        result.SetResult(new(Turn.NativeTurnId));
+        Assert.Equal(NativeSteerOutcome.Acknowledged, await send);
+        Assert.Equal(NativeSteerOutcome.Unavailable, await lease.TrySendAsync("no second write", true, () => Ready));
+    }
+
     [Theory]
     [InlineData("""{"id":14,"result":{"turnId":"active-turn"}}""", NativeSteerOutcome.Acknowledged)]
     [InlineData("""{"id":14,"error":{"code":-32602,"message":"current turn not steerable"}}""", NativeSteerOutcome.Rejected)]

@@ -77,6 +77,15 @@ public sealed class KeyedReplyProjection
         return Reproject(entry, out _);
     }
 
+    /// <summary>Place the last assistant block before a user steer, preserving its content and key.</summary>
+    public bool SealForUserInput()
+    {
+        if (_final is not { } entry) return false;
+        _openUnkeyed = null;
+        entry.SealAsProgress = true;
+        return Reproject(entry, out _);
+    }
+
     private bool Reproject(Entry changed, out bool progressChanged)
     {
         progressChanged = false;

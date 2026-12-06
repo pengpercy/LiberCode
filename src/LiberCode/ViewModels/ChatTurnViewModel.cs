@@ -185,7 +185,21 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         .Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
     public bool HasTimelineNotices => Record.Notices is { Count: > 0 } notices &&
         (!IsUsageLimitFailure || notices.Any(notice => notice.Kind != TurnNoticeKind.Failed));
-    public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.NativeFollowUps ?? [];
+    public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.SteerTexts() ?? [];
+    internal IReadOnlyList<TurnSteerMessage> OrderedSteers => Record.Execution?.NativeSteerMessages ??
+        (Record.Execution?.NativeFollowUps?.Select(text => new TurnSteerMessage(text, 0, 0, "")).ToArray() ?? []);
+    public IReadOnlyList<TurnSteerMessage> CollapsedSteers => OrderedSteers;
+    public bool ShowCollapsedSteers => !ShowWorkDetails && OrderedSteers.Count != 0;
+
+    internal void RecordNativeSteer(string text)
+    {
+        if (Record.Execution is not { } execution) return;
+        if (_keyedReply.SealForUserInput())
+            SyncReplyProjection(null, true, rebuild: false);
+        var marker = new TurnSteerMessage(text, VisibleActivities.Count, _liveProgress.Count, DateTimeOffset.Now.ToString("O"));
+        SetExecution(execution with { NativeSteerMessages = [.. OrderedSteers, marker] });
+        RebuildWorkRows(_liveProgress);
+    }
     public bool HasNativeSteerInputs => NativeSteerInputs.Count > 0;
     public bool HasUserBubble => !IsAgentWake && (UserMessage.Length > 0 || HasMessageAttachments);
     internal bool HasMinimapPrompt => !IsAgentWake &&
@@ -269,6 +283,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowFreshSession));
         OnPropertyChanged(nameof(NativeSteerInputs));
         OnPropertyChanged(nameof(HasNativeSteerInputs));
+        OnPropertyChanged(nameof(CollapsedSteers));
+        OnPropertyChanged(nameof(ShowCollapsedSteers));
         NotifyUsageLimitPresentation();
     }
 
@@ -314,7 +330,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
     [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(ShowUsageLimitWarning))]
     private bool _isLive;
 
@@ -332,7 +348,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(PresentedWorkRows))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers))]
     private bool _isWorkExpanded;
 
     partial void OnIsWorkExpandedChanged(bool value)
@@ -466,8 +482,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             .ToDictionary(group => group.Key, group => new Queue<TurnProgressViewModel>(group));
         var activities = new List<TurnActivityViewModel>();
         var activityIndex = 0;
+        var steerIndex = 0;
+        var steers = OrderedSteers;
         for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
         {
+            AddSteers(noteIndex);
             var note = progress[noteIndex];
             if (string.IsNullOrWhiteSpace(note.Markdown)) continue;
             AddActivities(Math.Clamp(note.AfterActivityCount, activityIndex, VisibleActivities.Count));
@@ -479,6 +498,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             }
             else rows.Add(new TurnProgressViewModel(this, note, noteIndex));
         }
+        AddSteers(int.MaxValue);
         AddActivities(VisibleActivities.Count);
         foreach (var stale in _workGroups.Keys.Where(key => !groupsSeen.Contains(key)).ToArray())
             _workGroups.Remove(stale);
@@ -487,6 +507,16 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowWorkHeader));
         OnPropertyChanged(nameof(ShowWorkDetails));
         OnPropertyChanged(nameof(PresentedWorkRows));
+
+        void AddSteers(int upToProgress)
+        {
+            while (steerIndex < steers.Count && steers[steerIndex].AfterProgressCount <= upToProgress)
+            {
+                var steer = steers[steerIndex++];
+                AddActivities(Math.Clamp(steer.AfterActivityCount, activityIndex, VisibleActivities.Count));
+                rows.Add(steer);
+            }
+        }
 
         void AddActivities(int end)
         {
@@ -572,7 +602,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         var final = StreamingText.Trim();
         var progress = _liveProgress.ToArray();
         // A tool can finish after the last assistant message. Keep that terminal message outside the fold.
-        if (final.Length == 0 && progress.Length > 0)
+        if (final.Length == 0 && progress.Length > 0 && OrderedSteers.Count == 0)
         {
             final = progress[^1].Markdown;
             progress = progress[..^1];
@@ -621,6 +651,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowFreshSession));
         OnPropertyChanged(nameof(NativeSteerInputs));
         OnPropertyChanged(nameof(HasNativeSteerInputs));
+        OnPropertyChanged(nameof(CollapsedSteers));
+        OnPropertyChanged(nameof(ShowCollapsedSteers));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
@@ -653,6 +685,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowFreshSession));
         OnPropertyChanged(nameof(NativeSteerInputs));
         OnPropertyChanged(nameof(HasNativeSteerInputs));
+        OnPropertyChanged(nameof(CollapsedSteers));
+        OnPropertyChanged(nameof(ShowCollapsedSteers));
         OnPropertyChanged(nameof(IsAgentWake));
         OnPropertyChanged(nameof(HasUserBubble));
         OnPropertyChanged(nameof(TimelineNotices));
