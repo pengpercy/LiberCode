@@ -56,7 +56,14 @@
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="TextBlock.threadTitle">
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SidebarSessionTitleBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.titleReceded TextBlock.threadTitle">
+            <Setter Property="Foreground" Value="{DynamicResource SidebarSessionTitleRecededBrush}" />
+        </Style>
+        <Style Selector="Button.threadRow.titleReceded:pointerover TextBlock.threadTitle,
+                         Button.threadRow.titleReceded:focus-visible TextBlock.threadTitle">
+            <Setter Property="Foreground" Value="{DynamicResource SidebarSessionTitleBrush}" />
         </Style>
         <Style Selector="Button.threadRow.running local|SymbolIcon.runningStatusIcon">
             <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
@@ -141,7 +148,7 @@
         <DataTemplate x:Key="SessionRow" x:DataType="vm:ThreadRow">
             <Grid>
             <Button Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
-                    Classes.pinned="{Binding Thread.IsPinned}" Classes.running="{Binding IsRunning}"
+                    Classes.pinned="{Binding Thread.IsPinned}" Classes.running="{Binding IsRunning}" Classes.titleReceded="{Binding IsTitleReceded}"
                     Height="74" Margin="0,0,0,4" Click="OpenThread" Loaded="InitializeRow">
                 <Grid>
                     <Grid Height="20" Margin="10,8,10,0" VerticalAlignment="Top"

@@ -16,6 +16,8 @@
             <!-- Pane backgrounds follow the content, navigation, and accessory roles. -->
             <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#ECECEE" />
+            <SolidColorBrush x:Key="SidebarSessionTitleBrush" Color="#18181B" />
+            <SolidColorBrush x:Key="SidebarSessionTitleRecededBrush" Color="#BF18181B" />
             <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#FCFCFC" />
             <SolidColorBrush x:Key="SettingsBackgroundBrush" Color="#F5F5F7" />
             <SolidColorBrush x:Key="TerminalDrawerBackgroundBrush" Color="#FAFAFB" />
@@ -96,6 +98,8 @@
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#1E1E1E" />
             <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#2D2D2F" />
+            <SolidColorBrush x:Key="SidebarSessionTitleBrush" Color="#F1F3F7" />
+            <SolidColorBrush x:Key="SidebarSessionTitleRecededBrush" Color="#BFF1F3F7" />
             <SolidColorBrush x:Key="InspectorBackgroundBrush" Color="#262628" />
             <SolidColorBrush x:Key="SettingsBackgroundBrush" Color="#242426" />
             <SolidColorBrush x:Key="TerminalDrawerBackgroundBrush" Color="#171719" />

@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
+using Avalonia.Styling;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
@@ -26,33 +28,35 @@ internal static partial class ChatControlChecks
             var unselected = Row(prior.ThreadId);
             Require(selected.Classes.Contains("selected") && !unselected.Classes.Contains("selected"),
                 "the sidebar contains one active and one inactive conversation");
-            Require(Title(selected).Foreground is ISolidColorBrush selectedTitle &&
-                Title(unselected).Foreground is ISolidColorBrush unselectedTitle && selectedTitle.Color == unselectedTitle.Color,
-                "selected and unselected session titles use the same foreground");
+            var foreground = window.ActualThemeVariant == ThemeVariant.Dark ? Color.Parse("#F1F3F7") : Color.Parse("#18181B");
+            var receded = Color.FromArgb(191, foreground.R, foreground.G, foreground.B);
+            Require(TitleColor(selected) == foreground && TitleColor(unselected) == receded,
+                "active cards use the T3 sidebar foreground, read inactive cards use that same color at 75%");
             var selectedBackground = ((ISolidColorBrush)Surface(selected).Background!).Color;
             Require(Surface(unselected).Background is not ISolidColorBrush other || other.Color != selectedBackground,
-                "the current conversation retains distinct selected background");
+                "the current conversation retains its existing selected background");
 
-            // Exercise the actual running selector without launching a provider.
-            selected.Classes.Add("running");
-            Pump(40);
-            Require(Title(selected).Foreground is ISolidColorBrush busy &&
-                Title(unselected).Foreground is ISolidColorBrush idle && busy.Color == idle.Color,
-                "working state does not override the session title foreground");
-            selected.Classes.Remove("running");
-            Click(window, unselected, 380);
+            window.MouseMove(Center(unselected, window));
+            Pump(100);
+            Require(TitleColor(unselected) == foreground, "hover restores the full T3 foreground on an inactive card");
+            window.MouseMove(default);
+            Pump(100);
+            Require(TitleColor(unselected) == receded, "leaving the row restores the read inactive foreground");
+            vm.MarkUnread(prior);
+            Pump(100);
+            Require(TitleColor(Row(prior.ThreadId)) == foreground, "an unread inactive card stays bright like T3");
+            Click(window, Row(prior.ThreadId), 380);
             Require(vm.ActiveThread?.ThreadId == prior.ThreadId &&
-                Title(Row(prior.ThreadId)).Foreground is ISolidColorBrush newSelected &&
-                Title(Row(current.ThreadId)).Foreground is ISolidColorBrush previous && newSelected.Color == previous.Color,
-                "clicking a different row transfers selection without changing the title palette");
+                TitleColor(Row(prior.ThreadId)) == foreground && TitleColor(Row(current.ThreadId)) == receded,
+                "clicking a different row transfers the active title color and dims the previous read title");
         }
         finally { window.Close(); }
-        Console.WriteLine("Sidebar titles: identical active/inactive/working foreground and distinct selection");
+        Console.WriteLine("Sidebar titles: T3 active/read/unread/hover foregrounds and existing selection");
         Button Row(string id) => sidebar.GetVisualDescendants().OfType<Button>().Single(x =>
             x.IsEffectivelyVisible && x.Classes.Contains("threadRow") &&
             x.DataContext is ThreadRow row && row.Thread.ThreadId == id);
-        static TextBlock Title(Button button) => button.GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => text.Classes.Contains("threadTitle"));
+        static Color TitleColor(Button button) => ((ISolidColorBrush)button.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => text.Classes.Contains("threadTitle")).Foreground!).Color;
         static ContentPresenter Surface(Button button) => button.GetVisualChildren().OfType<ContentPresenter>().Single();
     }
 }

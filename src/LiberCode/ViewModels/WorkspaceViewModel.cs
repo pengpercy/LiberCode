@@ -53,6 +53,12 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
     public bool IsUnread { get; init; }
     public bool IsBatchSelected { get; init; }
+    public bool HasPendingTitleInput { get; init; }
+    // T3 card rows keep active/selected/actionable titles at full foreground.
+    public bool IsTitleReceded => !IsSelected && !IsBatchSelected && !HasPendingTitleInput &&
+        (Thread.Status == ThreadStatus.Waiting ? !IsUnread :
+            IsRunning || !IsUnread && (Thread.Status != ThreadStatus.Failed ||
+                Thread.Turns.LastOrDefault()?.Execution?.UsageLimit is null));
     public string? GroupName { get; init; }
     public string ProjectLabel => GroupName ?? Project.Name;
 }
@@ -799,7 +805,9 @@ public sealed partial class MainWindowViewModel
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = _unreadThreads.Contains(thread.ThreadId),
-            IsBatchSelected = _batchSelection.Contains(thread.ThreadId)
+            IsBatchSelected = _batchSelection.Contains(thread.ThreadId),
+            HasPendingTitleInput = _providerQuestions.ContainsKey(thread.ThreadId) ||
+                _pendingActions.GetValueOrDefault(thread.ThreadId)?.IsQuestion == true
         };
     }
 
