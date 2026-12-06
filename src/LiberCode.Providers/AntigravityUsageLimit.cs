@@ -11,12 +11,13 @@ internal sealed partial class AntigravityUsageLimit : IDisposable
 {
     private const int MaxFailureBytes = 16_384;
     private const int ErrorStepType = 17;
+    private readonly string _root;
     private readonly string _path;
     private readonly SqliteConnection? _connection;
     private readonly long _lastStep;
 
-    private AntigravityUsageLimit(string path, SqliteConnection? connection, long lastStep)
-        => (_path, _connection, _lastStep) = (path, connection, lastStep);
+    private AntigravityUsageLimit(string root, string path, SqliteConnection? connection, long lastStep)
+        => (_root, _path, _connection, _lastStep) = (root, path, connection, lastStep);
 
     internal static string? ManagedProfile(ProviderLaunch? launch)
     {
@@ -38,13 +39,13 @@ internal sealed partial class AntigravityUsageLimit : IDisposable
         SqliteConnection? db = null;
         try
         {
-            if (!IsSafePath(path, allowAbsent: true)) return null;
-            if (!File.Exists(path)) return new(path, null, -1);
+            if (!IsSafePath(root, path, allowAbsent: true)) return null;
+            if (!File.Exists(path)) return new(root, path, null, -1);
             db = Open(path);
             using var cmd = db.CreateCommand();
             cmd.CommandText = "SELECT max(idx) FROM steps";
             var idx = cmd.ExecuteScalar();
-            var watcher = new AntigravityUsageLimit(path, db, idx is long value ? value : -1);
+            var watcher = new AntigravityUsageLimit(root, path, db, idx is long value ? value : -1);
             db = null;
             return watcher;
         }
@@ -66,7 +67,7 @@ internal sealed partial class AntigravityUsageLimit : IDisposable
     {
         try
         {
-            if (!IsSafePath(_path, allowAbsent: false)) return null;
+            if (!IsSafePath(_root, _path, allowAbsent: false)) return null;
             using var opened = _connection is null ? Open(_path) : null;
             using var cmd = (_connection ?? opened!).CreateCommand();
             cmd.CommandText = """
@@ -104,11 +105,16 @@ internal sealed partial class AntigravityUsageLimit : IDisposable
     private static bool IsReadFailure(Exception error)
         => error is IOException or UnauthorizedAccessException or SqliteException or ArgumentException or NotSupportedException or InvalidDataException;
 
-    private static bool IsSafePath(string file, bool allowAbsent)
+    private static bool IsSafePath(string root, string file, bool allowAbsent)
     {
-        // Protect both the database and SQLite's sidecars; never follow a link
-        // to another session or another account. Allow a not-yet-created log.
+        // Protect both the database and SQLite's sidecars inside the managed profile root;
+        // stop at root so macOS system ancestors like /var -> /private/var are allowed.
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var path = Path.GetFullPath(file);
+        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!path.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparer))
+            return false;
         for (var current = Path.GetDirectoryName(path); current is not null; current = Path.GetDirectoryName(current))
         {
             try
@@ -119,6 +125,8 @@ internal sealed partial class AntigravityUsageLimit : IDisposable
             }
             catch (FileNotFoundException) when (allowAbsent) { }
             catch (DirectoryNotFoundException) when (allowAbsent) { }
+            if (string.Equals(Path.TrimEndingDirectorySeparator(current), fullRoot, comparer))
+                break;
         }
         return IsSafeFile(path, allowAbsent) && IsSafeFile(path + "-wal", true) &&
             IsSafeFile(path + "-shm", true) && IsSafeFile(path + "-journal", true);

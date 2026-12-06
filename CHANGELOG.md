@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.28
+
+### 中文
+
+- 对齐 T3 Code 用量限制与配额恢复机制：支持 Antigravity、Claude、Codex、Cursor、OpenCode 与 ACP 提供方的配额超限识别、重置时间提示、SQLite 持久化恢复策略，并在时间线与输入框增加限额恢复引导条与设置项。
+
+### English
+
+- Align usage-limit detection and recovery with T3 Code across Antigravity, Claude, Codex, Cursor, OpenCode, and ACP providers, including reset-time parsing, SQLite-backed recovery state, timeline/composer recovery banners, and recovery settings.
+
 ## 0.1.27
 
 ### 中文
