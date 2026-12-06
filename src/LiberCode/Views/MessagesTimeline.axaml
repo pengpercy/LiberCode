@@ -186,7 +186,7 @@
                                                 <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
-                                                        <Button Classes="soft sentAttachment" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
+                                                        <Button Classes="soft sentAttachment" Loaded="InitializeSentAttachment" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
                                                                 AutomationProperties.Name="{Binding AccessibleName}"
                                                                 AutomationProperties.HelpText="{Binding StatusLabel}" ToolTip.Tip="{Binding Name}">
                                                             <views:SentAttachmentCard />
@@ -293,6 +293,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:SentAttachmentViewModel">
                                                         <Button Classes="soft assistantImage" HorizontalAlignment="Left" Padding="3" Margin="0,2,0,3"
+                                                                Loaded="InitializeGeneratedImage"
                                                                 Click="OpenMessageAttachment" AutomationProperties.Name="{local:UiString '打开生成的图片'}">
                                                             <Panel>
                                                                 <Image Source="{Binding Preview}" IsVisible="{Binding !!Preview}"

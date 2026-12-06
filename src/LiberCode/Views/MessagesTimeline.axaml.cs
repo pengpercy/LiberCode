@@ -9,6 +9,7 @@ using LiberCode.Controls;
 using LiberCode.Helpers;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -59,6 +60,9 @@ public partial class MessagesTimeline : UserControl
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
     private bool _repairingWorkDisclosure;
+    private const int MaxPassiveOffsetsPerFrame = 3;
+    private int _passiveOffsetsInFrame;
+    private bool _passiveOffsetResetPosted;
     private readonly HashSet<Button> _copyingResponses = [];
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
@@ -436,8 +440,25 @@ public partial class MessagesTimeline : UserControl
 
     private void ApplyPassiveOffset(double target)
     {
-        var y = Math.Clamp(target, 0, MessageScroll.ScrollBarMaximum.Y);
+        if (!double.IsFinite(target)) return;
+        var max = MessageScroll.ScrollBarMaximum.Y;
+        var y = Math.Clamp(target, 0, double.IsFinite(max) && max > 0 ? max : 0);
         if (Math.Abs(y - MessageScroll.Offset.Y) <= 0.5) return;
+        // VirtualizingStackPanel can oscillate between realized and estimated
+        // heights across a viewport boundary. Bound synchronous scroll repairs
+        // within one render cycle so LayoutUpdated cannot trigger Avalonia's
+        // infinite-layout-loop crash.
+        if (_passiveOffsetsInFrame >= MaxPassiveOffsetsPerFrame) return;
+        _passiveOffsetsInFrame++;
+        if (!_passiveOffsetResetPosted)
+        {
+            _passiveOffsetResetPosted = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                _passiveOffsetsInFrame = 0;
+                _passiveOffsetResetPosted = false;
+            }, DispatcherPriority.Background);
+        }
         _passiveOffset = y;
         SetScrollOffset(y);
     }
@@ -579,6 +600,27 @@ public partial class MessagesTimeline : UserControl
         if (index >= 0) JumpToIndex(index, "SearchAssistantMessage");
     }
 
+    private void InitializeSentAttachment(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
+            attachment.Preview is null || button.ContextMenu is not null)
+            return;
+        ChatImageInteraction.Attach(button,
+            () => attachment.TryOpenPreview(out var stream) ? stream : null,
+            () => attachment.ValidatedLocalPath,
+            () => attachment.Name);
+    }
+
+    private void InitializeGeneratedImage(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button || button.ContextMenu is not null)
+            return;
+        ChatImageInteraction.Attach(button,
+            () => attachment.TryOpenPreview(out var stream) ? stream : null,
+            () => attachment.ValidatedLocalPath,
+            () => attachment.Name);
+    }
+
     private async void OpenMessageAttachment(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: SentAttachmentViewModel attachment } || TopLevel.GetTopLevel(this) is not Window owner)
@@ -589,8 +631,10 @@ public partial class MessagesTimeline : UserControl
             if (attachment.Preview is not null && attachment.TryOpenPreview(out var stream))
             {
                 using (stream)
-                using (var image = ComposerAttachment.DecodePreview(stream, 960))
-                    await Composer.ShowAttachmentImageAsync(owner, attachment.Name, image);
+                using (var image = new Bitmap(stream))
+                    await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
+                        () => attachment.TryOpenPreview(out var s) ? s : null,
+                        () => attachment.ValidatedLocalPath);
                 return;
             }
             if (!attachment.IsGenerated && attachment.ValidatedLocalPath is { } path &&

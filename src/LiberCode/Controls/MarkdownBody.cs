@@ -8,9 +8,12 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
+using LiberCode.Views;
 using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Controls;
@@ -37,6 +40,7 @@ public sealed class MarkdownBody : ContentControl
 
     private readonly List<FindTextBlock> _findBlocks = [];
     private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
+    private readonly List<Bitmap> _ownedBitmaps = [];
     private (int First, int Last)? _selectedBlocks;
     private StackPanel? _renderedBody;
     private string _renderedSource = "";
@@ -205,6 +209,7 @@ public sealed class MarkdownBody : ContentControl
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
         var body = append ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
+        if (!append) DisposeOwnedBitmaps();
         while (body.Children.Count > keep) body.Children.RemoveAt(body.Children.Count - 1);
         _findBlocks.RemoveRange(findCount, _findBlocks.Count - findCount);
         _renderedBlocks.RemoveRange(keep, _renderedBlocks.Count - keep);
@@ -248,12 +253,18 @@ public sealed class MarkdownBody : ContentControl
                 body.Children.Add(heading);
                 lineIndex++;
             }
+            else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
+            {
+                body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                lineIndex++;
+            }
             else
             {
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
                        ReadFence(lines[lineIndex]) is null &&
-                       HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex))
+                       HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
+                       !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
                 body.Children.Add(InlineText(string.Join('\n', paragraph), files));
             }
@@ -460,6 +471,12 @@ public sealed class MarkdownBody : ContentControl
                 inline = new Run(text[(index + 2)..boldEnd]) { FontWeight = FontWeight.SemiBold };
                 end = boldEnd + 2;
             }
+            else if (TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
+            {
+                inline = new InlineUIContainer(BuildImageCard(imageAlt, imageTarget, maxWidth: 320, maxHeight: 240));
+                inlineLabel = imageAlt;
+                end = imageEnd;
+            }
             else if (text[index] == '[' && text.IndexOf("](", index + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > index &&
                      text.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)
             {
@@ -468,7 +485,10 @@ public sealed class MarkdownBody : ContentControl
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
-                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview)) : new Run(label);
+                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview))
+                        : TryBuildLocalImageLink(block, label, href) is { } imageLink
+                            ? new InlineUIContainer(imageLink)
+                            : new Run(label);
                 if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
                 end = linkEnd + 1;
             }
@@ -508,5 +528,126 @@ public sealed class MarkdownBody : ContentControl
         workspace.PreviewAddress = uri.AbsoluteUri;
         workspace.RefreshPreviewCommand.Execute(null);
         workspace.SelectInspectorTabCommand.Execute("Preview");
+    }
+
+    private string? ResolveWorkspaceDirectory() =>
+        this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
+            ? workspace.ComposerDirectory(workspace.ActiveThread) : null;
+
+    private void DisposeOwnedBitmaps()
+    {
+        foreach (var bitmap in _ownedBitmaps) bitmap.Dispose();
+        _ownedBitmaps.Clear();
+    }
+
+    private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
+    {
+        var workspaceDir = ResolveWorkspaceDirectory();
+        Bitmap? preview = null;
+        string? resolvedPath = null;
+        if (LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
+        {
+            try
+            {
+                using (stream) preview = ComposerAttachment.DecodePreview(stream, 550);
+                if (preview is not null) _ownedBitmaps.Add(preview);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            {
+                preview = null;
+            }
+        }
+
+        var fallbackName = string.IsNullOrWhiteSpace(alt)
+            ? (resolvedPath is not null ? Path.GetFileName(resolvedPath) : UiText.T("图片"))
+            : alt;
+
+        if (preview is null)
+        {
+            var unavailable = new TextBlock
+            {
+                Text = $"{fallbackName}（{UiText.T("图片不可用")}）",
+                FontSize = 12,
+                Margin = new Thickness(8, 5),
+                TextWrapping = TextWrapping.Wrap
+            };
+            unavailable.Classes.Add("muted");
+            var placeholder = new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Left,
+                CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(1),
+                Child = unavailable
+            };
+            placeholder[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
+            placeholder[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
+            return placeholder;
+        }
+
+        var image = new Image
+        {
+            Source = preview,
+            Stretch = Stretch.Uniform,
+            MaxWidth = maxWidth,
+            MaxHeight = maxHeight
+        };
+        var frame = new Border
+        {
+            CornerRadius = new CornerRadius(7),
+            ClipToBounds = true,
+            Child = image
+        };
+        var button = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(3),
+            Margin = new Thickness(0, 2, 0, 3),
+            Content = frame
+        };
+        button.Classes.Add("soft");
+        button.Classes.Add("assistantImage");
+        ToolTip.SetTip(button, fallbackName);
+        AutomationProperties.SetName(button, fallbackName);
+        FileStream? OpenRaster() =>
+            LocalMarkdownImage.TryOpenRaster(target, ResolveWorkspaceDirectory(), out var raster, out _) ? raster : null;
+        string? ResolveFullPath() =>
+            LocalMarkdownImage.ResolveLocalPath(target, ResolveWorkspaceDirectory());
+        ChatImageInteraction.Attach(button, OpenRaster, ResolveFullPath, () => fallbackName);
+        button.Click += async (_, args) =>
+        {
+            args.Handled = true;
+            await ChatImageInteraction.PreviewImageAsync(button, OpenRaster, ResolveFullPath, fallbackName);
+        };
+        return button;
+    }
+
+    private Control? TryBuildLocalImageLink(FindTextBlock paragraph, string label, string href)
+    {
+        var workspaceDir = ResolveWorkspaceDirectory();
+        if (!LocalMarkdownImage.TryOpenRaster(href, workspaceDir, out var probe, out _))
+            return null;
+        probe.Dispose();
+
+        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+        var link = new InlineLinkButton(text)
+        {
+            Classes = { "inlineWebLink" },
+            Content = text,
+            Padding = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        link[!ForegroundProperty] = new DynamicResourceExtension("AccentBrush");
+        ToolTip.SetTip(link, href);
+        AutomationProperties.SetName(link, label);
+        link.Click += async (_, args) =>
+        {
+            args.Handled = true;
+            await ChatImageInteraction.PreviewImageAsync(link,
+                () => LocalMarkdownImage.TryOpenRaster(href, ResolveWorkspaceDirectory(), out var raster, out string? _) ? raster : null,
+                () => LocalMarkdownImage.ResolveLocalPath(href, ResolveWorkspaceDirectory()),
+                label);
+        };
+        return link;
     }
 }

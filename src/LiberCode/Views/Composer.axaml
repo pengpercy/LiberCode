@@ -196,7 +196,8 @@
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ComposerAttachment">
                             <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="7" Margin="0,0,6,4">
                                 <Grid ColumnDefinitions="Auto,Auto" VerticalAlignment="Center">
-                                    <Button Classes="ghost" Padding="4" IsVisible="{Binding IsImage}" Click="PreviewDraftImage" ToolTip.Tip="{Binding Name}"
+                                    <Button Classes="ghost" Padding="4" IsVisible="{Binding IsImage}" Loaded="InitializeDraftImage"
+                                            Click="PreviewDraftImage" ToolTip.Tip="{Binding Name}"
                                             AutomationProperties.Name="{Binding Name}">
                                         <Image Source="{Binding Preview}" Width="56" Height="50" Stretch="Uniform" />
                                     </Button>

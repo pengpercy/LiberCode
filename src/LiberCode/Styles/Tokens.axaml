@@ -5,7 +5,7 @@
     <CornerRadius x:Key="CardRadius">11</CornerRadius>
     <CornerRadius x:Key="ControlRadius">7</CornerRadius>
     <Thickness x:Key="Hairline">1</Thickness>
-    <Thickness x:Key="DropdownShadowMargin">18,18,18,21</Thickness>
+    <Thickness x:Key="DropdownShadowMargin">22,22,22,28</Thickness>
     <Thickness x:Key="CompactPadding">8,4</Thickness>
     <Thickness x:Key="CardPadding">12,9</Thickness>
     <GridLength x:Key="MainWindowToolbarHeight">44</GridLength>
@@ -44,11 +44,19 @@
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="HoverBrush" Color="#E8E8EB" />
             <SolidColorBrush x:Key="DropdownBorderBrush" Color="#C9C9CF" />
-            <BoxShadows x:Key="DropdownShadow">0 3 12 0 #2E000000</BoxShadows>
+            <BoxShadows x:Key="DropdownShadow">0 6 18 0 #3A000000, 0 1 4 0 #24000000</BoxShadows>
             <SolidColorBrush x:Key="DropdownHoverBrush" Color="#0D000000" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#EAEAED" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#D9D9DD" />
-            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#0D000000" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#0A7AFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#0063D1" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutSubItemChevronForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutSubItemChevronForegroundPressed" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutSubItemChevronForegroundSubMenuOpened" Color="#FFFFFF" />
             <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#EBF4FF" />
             <SolidColorBrush x:Key="AccentSelectionBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="SessionRowHoverBrush" Color="#E7E7EA" />
@@ -105,11 +113,19 @@
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#263C55" />
             <SolidColorBrush x:Key="HoverBrush" Color="#373739" />
             <SolidColorBrush x:Key="DropdownBorderBrush" Color="#515155" />
-            <BoxShadows x:Key="DropdownShadow">0 3 12 0 #59000000</BoxShadows>
+            <BoxShadows x:Key="DropdownShadow">0 8 24 0 #99000000, 0 2 6 0 #66000000</BoxShadows>
             <SolidColorBrush x:Key="DropdownHoverBrush" Color="#12FFFFFF" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#3B3B3D" />
             <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#444447" />
-            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#0A84FF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#0068D6" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutSubItemChevronForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutSubItemChevronForegroundPressed" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutSubItemChevronForegroundSubMenuOpened" Color="#FFFFFF" />
             <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#283546" />
             <SolidColorBrush x:Key="AccentSelectionBrush" Color="#263C55" />
             <SolidColorBrush x:Key="SessionRowHoverBrush" Color="#343436" />

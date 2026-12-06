@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 
@@ -370,6 +371,16 @@ public partial class Composer : UserControl
         } : "无法读取附件或图片。");
     }
 
+    private void InitializeDraftImage(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ComposerAttachment attachment } button || !attachment.IsImage || button.ContextMenu is not null)
+            return;
+        ChatImageInteraction.Attach(button,
+            () => attachment.TryOpenImageStream(out var stream) ? stream : null,
+            () => attachment.LocalPath,
+            () => attachment.Name);
+    }
+
     private async void PreviewDraftImage(object? sender, RoutedEventArgs args)
     {
         if (DataContext is MainWindowViewModel workspace && sender is Button { DataContext: ComposerAttachment attachment } && attachment.IsImage &&
@@ -378,21 +389,15 @@ public partial class Composer : UserControl
             var threadId = workspace.ComposerContextId;
             try
             {
-                using var image = attachment.LoadImagePreview();
-                await ShowAttachmentImageAsync(owner, attachment.Name, image);
+                if (!attachment.TryOpenImageStream(out var stream))
+                    throw new FileNotFoundException("draft", attachment.Name);
+                using (stream)
+                using (var image = new Bitmap(stream))
+                    await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
+                        () => attachment.TryOpenImageStream(out var s) ? s : null,
+                        () => attachment.LocalPath);
             }
             catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
         }
-    }
-
-    internal static Task ShowAttachmentImageAsync(Window owner, string title, Bitmap image)
-    {
-        var dialog = new Window
-        {
-            Title = title, Width = 720, Height = 530, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new Image { Source = image, Stretch = Stretch.Uniform, Margin = new Thickness(12) }
-        };
-        dialog.KeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.Close(); };
-        return dialog.ShowDialog(owner);
     }
 }

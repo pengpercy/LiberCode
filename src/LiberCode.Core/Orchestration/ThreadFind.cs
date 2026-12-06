@@ -150,11 +150,16 @@ public static class ThreadFind
                 yield return VisibleInline(line[(level + 1)..], files, cancellation);
                 row++;
             }
+            else if (TryReadStandaloneImage(line, out _, out _))
+            {
+                row++;
+            }
             else
             {
                 var block = new StringBuilder(line);
                 while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
-                       HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row))
+                       HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row) &&
+                       !TryReadStandaloneImage(lines[row].Trim(), out _, out _))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     block.Append('\n').Append(lines[row].Trim());
@@ -190,6 +195,11 @@ public static class ThreadFind
             {
                 text.Append(line, i + 2, boldEnd - i - 2);
                 i = boldEnd + 2;
+            }
+            else if (TryReadInlineImage(line, i, out var imageAlt, out _, out var imageEnd))
+            {
+                text.Append(imageAlt);
+                i = imageEnd;
             }
             else if (line[i] == '[' && line.IndexOf("](", i + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > i &&
                      line.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)

@@ -154,4 +154,55 @@ public static partial class TranscriptMarkdown
         return string.IsNullOrEmpty(range) ? file.FileName : $"{file.FileName}:{range}";
     }
 
+    public static bool TryReadStandaloneImage(string trimmedLine, out string alt, out string target)
+    {
+        if (TryReadInlineImage(trimmedLine, 0, out alt, out target, out var end) && end == trimmedLine.Length)
+            return true;
+        alt = "";
+        target = "";
+        return false;
+    }
+
+    public static bool TryReadInlineImage(string text, int start, out string alt, out string target, out int end)
+    {
+        alt = "";
+        target = "";
+        end = start;
+        if (start + 4 >= text.Length || text[start] != '!' || text[start + 1] != '[') return false;
+        var labelEnd = text.IndexOf("](", start + 2, StringComparison.Ordinal);
+        if (labelEnd < 0) return false;
+        var destStart = labelEnd + 2;
+        var linkEnd = FindLinkDestinationEnd(text, destStart);
+        if (linkEnd <= destStart) return false;
+        alt = text[(start + 2)..labelEnd];
+        target = text[destStart..linkEnd].Trim();
+        if (target.Length == 0) return false;
+        end = linkEnd + 1;
+        return true;
+    }
+
+    private static int FindLinkDestinationEnd(string text, int start)
+    {
+        var depth = 0;
+        var angle = start < text.Length && text[start] == '<';
+        for (var i = start; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch is '\r' or '\n') return -1;
+            if (angle)
+            {
+                if (ch == '>') angle = false;
+                continue;
+            }
+            if (ch == '\\' && i + 1 < text.Length) { i++; continue; }
+            if (ch == '(') depth++;
+            else if (ch == ')')
+            {
+                if (depth == 0) return i;
+                depth--;
+            }
+        }
+        return -1;
+    }
+
 }

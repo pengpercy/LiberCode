@@ -94,4 +94,8 @@
     <StreamGeometry x:Key="FavoriteIcon">M8,1 L10,6 L15,6 L11,10 L13,15 L8,12 L3,15 L5,10 L1,6 L6,6 Z</StreamGeometry>
     <StreamGeometry x:Key="UltrafastIcon">M9,1 L3,9 H7 L6,15 L13,6 H9 Z M14,2 V5 M12.5,3.5 H15.5</StreamGeometry>
     <StreamGeometry x:Key="UndoIcon">M5,2 L1,6 L5,10 M1,6 H10 A4,4 0 0 1 10,14 H7</StreamGeometry>
+    <StreamGeometry x:Key="MinusIcon">M3,8 H13</StreamGeometry>
+    <StreamGeometry x:Key="RotateLeftIcon">M3,8 A5,5 0 1 0 5,4 M3,4 V8 H7</StreamGeometry>
+    <StreamGeometry x:Key="RotateRightIcon">M13,8 A5,5 0 1 1 11,4 M13,4 V8 H9</StreamGeometry>
+    <StreamGeometry x:Key="DownloadIcon">M8,2 V11 M4.5,7.5 L8,11 L11.5,7.5 M2.5,13.5 H13.5</StreamGeometry>
 </ResourceDictionary>

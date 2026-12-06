@@ -1491,3 +1491,25 @@ Webhook 地址	Webhook URL
 生成图片	Generate image
 打开生成的图片	Open generated image
 图片不可用	Image unavailable
+复制完整路径	Copy full path
+保存图片	Save image
+复制图片	Copy image
+缩小	Zoom out
+放大	Zoom in
+缩放比例	Zoom level
+切换适应窗口与原始大小	Toggle fit to window and actual size
+适应	Fit
+适应窗口	Fit to window
+原始大小 (100%)	Actual size (100%)
+逆时针旋转 90°	Rotate left 90°
+顺时针旋转 90°	Rotate right 90°
+已复制路径	Path copied
+已复制图片	Image copied
+已保存图片	Image saved
+抓手模式	Hand tool
+缩放模式	Zoom tool
+抓手工具 (H / 按住空格)	Hand tool (H / Hold Space)
+缩小 (-)	Zoom out (-)
+放大 (+)	Zoom in (+)
+逆时针旋转 90° (R)	Rotate left 90° (R)
+顺时针旋转 90° (Shift+R)	Rotate right 90° (Shift+R)

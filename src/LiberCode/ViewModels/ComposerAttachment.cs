@@ -149,6 +149,23 @@ public sealed class ComposerAttachment
 
     internal bool Matches(ComposerAttachment other) => Name == other.Name && _fingerprint == other._fingerprint;
 
+    internal string? LocalPath => !string.IsNullOrWhiteSpace(_draftPath) && File.Exists(_draftPath) ? _draftPath : null;
+
+    internal bool TryOpenImageStream([NotNullWhen(true)] out FileStream? stream)
+    {
+        stream = null;
+        if (!IsImage || !SnapshotIsAvailable || string.IsNullOrWhiteSpace(_draftPath)) return false;
+        try
+        {
+            stream = File.OpenRead(_draftPath);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     internal Bitmap LoadImagePreview()
     {
         using var stream = File.OpenRead(_draftPath);
