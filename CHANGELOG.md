@@ -6,11 +6,15 @@
 
 - 回复进行中默认尝试引导当前轮次，仍可手动选择排队。兼容的本机 Codex 会话在未启用进程复用时也支持引导，已确认的引导消息会在时间线中单独标记。
 - 调整侧栏会话标题配色，让不同会话状态更容易区分。
+- 运行中显示命令名称。中断和上下文交接在时间线中独立提示，侧栏会提醒严重的主机资源压力。
+- 更新主窗口的正文、辅助文字、链接和状态配色。
 
 ### English
 
 - Follow-up messages default to steering the active turn, with an option to queue instead. Compatible local Codex sessions support steering without process reuse, and confirmed steering messages are marked in the timeline.
 - Adjust sidebar conversation title colors to make conversation states easier to distinguish.
+- Show the command name while it runs. Display interruptions and context handoffs as separate timeline entries, and alert users to severe host resource pressure in the sidebar.
+- Update main-window colors for text, secondary information, links, and status indicators.
 
 ## 0.1.28
 

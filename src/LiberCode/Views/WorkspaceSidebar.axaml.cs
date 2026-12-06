@@ -34,6 +34,7 @@ public partial class WorkspaceSidebar : UserControl
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        InitializeHostPressure();
         SelectionHighlight.RenderTransform = _selectionOffset;
         DataContextChanged += (_, _) =>
         {

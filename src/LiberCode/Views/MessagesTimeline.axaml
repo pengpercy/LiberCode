@@ -34,8 +34,31 @@
         <Style Selector="TextBlock.handoffFailure, TextBlock.userDeliveryFailure, TextBlock.noMatches">
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
         </Style>
+        <Style Selector="TextBlock.handoffEndpoint">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.handoffEndpoint.handoffAntigravity">
+            <Setter Property="Foreground" Value="#5B87BF" />
+        </Style>
+        <Style Selector="TextBlock.handoffEndpoint.handoffClaude">
+            <Setter Property="Foreground" Value="#D97757" />
+        </Style>
     </UserControl.Styles>
     <UserControl.Resources>
+        <DataTemplate x:Key="RunInterruptionTemplate" x:DataType="vm:RunInterruptionPresentation">
+            <Grid ColumnDefinitions="*,8*,*" ColumnSpacing="9" Margin="0,2">
+                <Border Classes="rule" VerticalAlignment="Center" />
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Center" ItemsAlignment="Center" ItemSpacing="5" LineSpacing="4">
+                    <local:SymbolIcon Classes="icon" IconKey="CircleStopIcon" Width="12" Height="12" />
+                    <TextBlock x:Name="RunInterruptedLabel" Text="{Binding Label}" Classes="muted" FontSize="11"
+                               FontWeight="Medium" VerticalAlignment="Center" />
+                    <TextBlock x:Name="RunInterruptedReason" IsVisible="{Binding HasDetail}" Classes="muted"
+                               Text="{Binding Detail, StringFormat='· {0}'}" Opacity="0.74" FontSize="11" TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </WrapPanel>
+                <Border Grid.Column="2" Classes="rule" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
         <DataTemplate x:Key="HandoffDividerTemplate" x:DataType="vm:HandoffPresentation">
             <Grid ColumnDefinitions="*,8*,*" ColumnSpacing="8" Margin="0,1">
                 <Border Classes="rule" VerticalAlignment="Center" />
@@ -49,7 +72,9 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" MaxWidth="188"
                           ToolTip.Tip="{Binding FromLabel}" VerticalAlignment="Center">
                         <local:ProviderLogo Driver="{Binding FromDriver}" Width="12" Height="12" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding FromLabel}" Classes="muted" FontSize="11"
+                        <TextBlock Grid.Column="1" Text="{Binding FromLabel}" Classes="handoffEndpoint"
+                                   Classes.handoffAntigravity="{Binding FromAntigravity}" Classes.handoffClaude="{Binding FromClaude}"
+                                   FontWeight="Medium" FontSize="11"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -57,7 +82,9 @@
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" MaxWidth="188"
                               ToolTip.Tip="{Binding ToLabel}" VerticalAlignment="Center">
                             <local:ProviderLogo Driver="{Binding ToDriver}" Width="12" Height="12" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding ToLabel}" Classes="muted" FontSize="11"
+                            <TextBlock Grid.Column="1" Text="{Binding ToLabel}" Classes="handoffEndpoint"
+                                   Classes.handoffAntigravity="{Binding ToAntigravity}" Classes.handoffClaude="{Binding ToClaude}"
+                                   FontWeight="Medium" FontSize="11"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </Grid>
                     </StackPanel>
@@ -154,7 +181,7 @@
                                     </Panel>
                                     <TextBlock IsVisible="{Binding ShowFreshSession}" Text="{local:UiString '新会话上下文'}"
                                                Classes="muted" FontSize="11" HorizontalAlignment="Center" />
-                                    <ContentControl Content="{Binding CommittedHandoff}" IsVisible="{Binding !!CommittedHandoff}"
+                                    <ContentControl x:Name="CommittedHandoffDivider" Content="{Binding CommittedHandoff}" IsVisible="{Binding !!CommittedHandoff}"
                                                     ContentTemplate="{StaticResource HandoffDividerTemplate}" />
                                     <TextBlock IsVisible="{Binding IsAgentWake}" Text="{Binding UserMessage}"
                                                Classes="muted" FontSize="11" HorizontalAlignment="Center" />
@@ -329,7 +356,8 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
-
+                                    <ContentControl x:Name="RunInterruptionDivider" Content="{Binding RunInterruption}"
+                                                    IsVisible="{Binding !!RunInterruption}" ContentTemplate="{StaticResource RunInterruptionTemplate}" />
                                 </StackPanel>
                             </StackPanel>
                         </DataTemplate>

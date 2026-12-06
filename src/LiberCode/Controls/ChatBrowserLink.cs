@@ -27,7 +27,7 @@ public static class ChatBrowserLink
         text.Bind(TextBlock.FontFamilyProperty, paragraph.GetObservable(TextBlock.FontFamilyProperty));
         text.Bind(TextBlock.FontSizeProperty, paragraph.GetObservable(TextBlock.FontSizeProperty));
         text.Bind(TextBlock.FontWeightProperty, paragraph.GetObservable(TextBlock.FontWeightProperty));
-        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
+        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("MainInfoTextBrush");
         var isPullRequest = label.StartsWith("PR #", StringComparison.OrdinalIgnoreCase);
         var isIssue = label.StartsWith("Issue #", StringComparison.OrdinalIgnoreCase);
         var iconKey = isPullRequest ? "GitPullRequestIcon"
@@ -45,7 +45,7 @@ public static class ChatBrowserLink
             Content = content, Padding = new Thickness(3, 1), Classes = { "ghost", "chatWebLink" },
             VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand)
         };
-        link[!Button.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
+        link[!Button.ForegroundProperty] = new DynamicResourceExtension("MainInfoTextBrush");
         AutomationProperties.SetName(link, label);
         ToolTip.SetTip(link, uri.AbsoluteUri);
         ToolTip.SetShowDelay(link, 600);

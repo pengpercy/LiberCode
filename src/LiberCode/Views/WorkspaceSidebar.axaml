@@ -69,7 +69,7 @@
             <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
         </Style>
         <Style Selector="Button.threadRow.running TextBlock.runningStatus">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MainInfoTextBrush}" />
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style Selector="Button.threadRow:pointerover StackPanel.rowIdle, Button.threadRow.snoozeOpen StackPanel.rowIdle">
@@ -247,9 +247,10 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="40" />
             </Grid.RowDefinitions>
-            <Canvas x:Name="SelectionLayer" Grid.RowSpan="4" IsHitTestVisible="False" IsVisible="False">
+            <Canvas x:Name="SelectionLayer" Grid.RowSpan="5" IsHitTestVisible="False" IsVisible="False">
                 <Border x:Name="SelectionHighlight" Background="{DynamicResource ActiveSessionRowBrush}" CornerRadius="6" />
             </Canvas>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="11,10,11,8">
@@ -401,7 +402,21 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
 
-            <Border Grid.Row="3" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="8,0,7,0">
+            <Button x:Name="HostPressureButton" Grid.Row="3" IsVisible="False"
+                    Classes="ghost hostPressure" HorizontalAlignment="Stretch"
+                    Margin="10,4,10,7" Padding="7,4" Click="OpenHostPressure"
+                    BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
+                    Background="{DynamicResource WarningSurfaceBrush}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                    <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.4"
+                          Stroke="{DynamicResource WarningBrush}"
+                          Data="M7,1.5 L13,12 H1 Z M7,5 V8 M7,9.5 V10.5" />
+                    <TextBlock x:Name="HostPressureLabel" Grid.Column="1" FontSize="12"
+                               Foreground="{DynamicResource WarningBrush}" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Button>
+
+            <Border Grid.Row="4" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="8,0,7,0">
                 <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <Button Classes="ghost tool" Width="27" Height="30"

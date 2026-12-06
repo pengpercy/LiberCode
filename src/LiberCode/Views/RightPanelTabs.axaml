@@ -128,8 +128,8 @@
                             <TextBlock Text="{Binding DiffCompareRef}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="#047857" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="#B91C1C" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新改动'}" AutomationProperties.Name="{local:UiString '刷新改动'}"
                                     Command="{Binding RefreshDiffFilesCommand}">
@@ -173,8 +173,8 @@
                                                 <local:SymbolIcon Classes="icon xs" IconKey="CopyIcon" Width="11" Height="11" />
                                             </Button>
                                             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding AddedLabel}" Classes="mono" FontSize="12" Foreground="#047857" />
-                                                <TextBlock Text="{Binding RemovedLabel}" Classes="mono" FontSize="12" Foreground="#B91C1C" />
+                                                <TextBlock Text="{Binding AddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" />
+                                                <TextBlock Text="{Binding RemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" />
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -434,8 +434,8 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <local:SymbolIcon Classes="icon" IconKey="FileDiffIcon" Width="12" Height="12" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding ChangedFilesLabel}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12" Foreground="#047857" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12" Foreground="#DC2626" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -590,8 +590,8 @@
                             <StackPanel Margin="16,14" Spacing="10" DataContext="{Binding SelectedPullRequest}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock Text="{Binding ChangedFilesLabel}" FontSize="13" FontWeight="Medium" />
-                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12.5" Foreground="#047857" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12.5" Foreground="#DC2626" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="12.5" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="12.5" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Classes="soft" Content="{local:UiString '在差异面板查看'}"
@@ -624,8 +624,8 @@
                                                 <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="14" FontWeight="Normal"
                                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="11" Foreground="#047857" />
-                                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="11" Foreground="#DC2626" />
+                                                    <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="11" Foreground="{DynamicResource DiffAdditionTextBrush}" />
+                                                    <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="11" Foreground="{DynamicResource DiffDeletionTextBrush}" />
                                                 </StackPanel>
                                             </Grid>
                                             <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
@@ -671,8 +671,8 @@
                                             <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="14" FontWeight="Normal"
                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="11" Foreground="#047857" />
-                                                <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="11" Foreground="#DC2626" />
+                                                <TextBlock Text="{Binding AdditionsLabel}" Classes="mono" FontSize="11" Foreground="{DynamicResource DiffAdditionTextBrush}" />
+                                                <TextBlock Text="{Binding DeletionsLabel}" Classes="mono" FontSize="11" Foreground="{DynamicResource DiffDeletionTextBrush}" />
                                             </StackPanel>
                                         </Grid>
                                         <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="6">

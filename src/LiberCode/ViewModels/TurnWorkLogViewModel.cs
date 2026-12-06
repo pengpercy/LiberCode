@@ -67,10 +67,10 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
     private TurnActivityViewModel? _liveHeader;
     public bool HasLiveHeader => _liveHeader is not null;
     public bool HeaderFailed => _liveHeader?.IsToolFailed == true;
-    // This label is a single-line preview. Only expanded steps bind the original command.
-    public string HeaderLabel => _liveHeader is { IsCommand: true } command
-        ? command.Title.ReplaceLineEndings(" ")
-        : _liveHeader?.Title ?? Label;
+    // The live header is a status and a program name, rather than shell arguments.
+    public string HeaderLabel => _liveHeader is { IsCommand: true } command ? command.RowLabel : _liveHeader?.Title ?? Label;
+    public string? RunningProgram => _liveHeader?.RunningProgram;
+    public bool HasRunningProgram => RunningProgram is not null;
     public string HeaderTimestamp => _liveHeader?.Timestamp ?? Timestamp;
     public string HeaderIcon => _liveHeader?.Icon ?? Icon;
 
@@ -86,6 +86,8 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasLiveHeader));
         OnPropertyChanged(nameof(HeaderFailed));
         OnPropertyChanged(nameof(HeaderLabel));
+        OnPropertyChanged(nameof(RunningProgram));
+        OnPropertyChanged(nameof(HasRunningProgram));
         OnPropertyChanged(nameof(HeaderTimestamp));
         OnPropertyChanged(nameof(HeaderIcon));
     }

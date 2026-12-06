@@ -24,7 +24,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         if (itemChanged)
         {
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
-                         nameof(Icon), nameof(RowLabel), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
+                         nameof(Icon), nameof(RowLabel), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
                          nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan) })
                 OnPropertyChanged(property);
@@ -82,7 +82,12 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             OnPropertyChanged(nameof(RowLabel));
         }
     }
-    public string RowLabel => IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
+    public string? RunningProgram => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
+        ? CommandActivityProgram.FromCommand(Item.Title) : null;
+    public bool HasRunningProgram => RunningProgram is not null;
+    public string RowLabel => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
+        ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
+        : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
     public bool HasDiff => Item.AddedLines is not null || Item.RemovedLines is not null;
     public string Added => $"+{Item.AddedLines ?? 0}";
@@ -180,11 +185,12 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
-    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?
-        .Where(notice => !IsUsageLimitFailure || notice.Kind != TurnNoticeKind.Failed)
+    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Where(ShowLegacyNotice)
         .Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
-    public bool HasTimelineNotices => Record.Notices is { Count: > 0 } notices &&
-        (!IsUsageLimitFailure || notices.Any(notice => notice.Kind != TurnNoticeKind.Failed));
+    public bool HasTimelineNotices => Record.Notices?.Any(ShowLegacyNotice) == true;
+    private bool ShowLegacyNotice(TurnNotice notice) =>
+        (!IsUsageLimitFailure || notice.Kind != TurnNoticeKind.Failed) &&
+        (notice.Kind != TurnNoticeKind.Interrupted || RunInterruption is null);
     public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.SteerTexts() ?? [];
     internal IReadOnlyList<TurnSteerMessage> OrderedSteers => Record.Execution?.NativeSteerMessages ??
         (Record.Execution?.NativeFollowUps?.Select(text => new TurnSteerMessage(text, 0, 0, "")).ToArray() ?? []);
@@ -286,6 +292,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CollapsedSteers));
         OnPropertyChanged(nameof(ShowCollapsedSteers));
         NotifyUsageLimitPresentation();
+        NotifyTerminalStatus();
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -331,7 +338,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
-    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(ShowUsageLimitWarning))]
+    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning))]
     private bool _isLive;
 
     [ObservableProperty]
