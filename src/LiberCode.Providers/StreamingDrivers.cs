@@ -43,7 +43,7 @@ public sealed record ProviderStreamEvent(
     ProviderApproval? Approval = null,
     string? MessageId = null,
     bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
-    ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null);
+    ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null, ProviderUsageLimit? UsageLimit = null);
 
 public sealed class ProviderGeneratedImage(string codexHome, string threadId, string? savedPath, string? inlineBase64 = null)
 {
@@ -74,7 +74,7 @@ public sealed record ProviderTurnRequest(
     string? ConversationOwnerId = null,
     string? CodexThreadReuseScope = null,
     Guid? NativeSteerRunId = null,
-    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null);
+    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false);
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease);
 
@@ -125,6 +125,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
     internal const string DynamicMcpEnvironment = "LIBERCODE_CLAUDE_DYNAMIC_MCP";
     internal const string DynamicMcpArgument = "--libercode-dynamic-mcp";
     internal const string LiveQueryArgument = "--libercode-live-query";
+    private const string UnconfirmedResume = "无法确认 Claude Code 恢复了同一个会话，未发送继续消息。";
 
     public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
         ProviderTurnRequest request,
@@ -258,6 +259,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             }
         }
         var resumeId = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? request.ResumeSessionId : null;
+        if (request.RequireExactResume && resumeId is null)
+        {
+            yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
+            yield break;
+        }
         var query = await _liveQueries.TakeAsync(generation, liveScope, resumeId);
         var warm = query is not null;
         if (resumeId is not null)
@@ -315,6 +321,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield break;
             }
             var sessionId = startup.SessionId;
+            if (request.RequireExactResume && sessionId is not null && sessionId != resumeId)
+            {
+                yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
+                yield break;
+            }
             if (dynamicMcp is not null)
             {
                 var (attached, bridgeSession) = await SetClaudeTurnMcpAsync(input, owner, request.Orchestrator, live, cancellationToken);
@@ -324,7 +335,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     dynamicMcp.FallbackBeforePrompt = true;
                     yield break;
                 }
+                if (request.RequireExactResume && bridgeSession is not null && bridgeSession != resumeId)
+                {
+                    yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
+                    yield break;
+                }
                 sessionId ??= bridgeSession;
+            }
+            // The --resume argument is a request, not proof the CLI loaded that session.
+            if (request.RequireExactResume && sessionId != resumeId)
+            {
+                yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
+                yield break;
             }
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 使用提供方的默认工具规则，仍会显示提供方要求的审批。");
@@ -343,6 +365,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             if (sessionId is not null)
                 yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             var streamedText = false;
+            var usageLimit = new ClaudeUsageLimit();
             while (await output.ReadAsync(cancellationToken) is { } line)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -350,13 +373,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var frame = ProviderWire.Parse(line);
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
+                var frameSession = frame.Text("session_id");
+                var rootSessionMatches = !isChildFrame &&
+                    (sessionId is null || frameSession is null || frameSession == sessionId);
+                if (rootSessionMatches) usageLimit.Observe(frame);
+                var limitTerminal = completed && rootSessionMatches ? usageLimit.Terminal(frame, DateTimeOffset.UtcNow) : null;
                 var canDrain = true;
                 if (completed && dynamicMcp is not null)
                 {
                     var (detached, _) = await SetClaudeTurnMcpAsync(input, owner, null, live, cancellationToken);
                     canDrain = detached;
                     if (!detached) ProviderProcess.Stop(proc);
-                    if (canDrain && live && sessionId is not null && (resumeId is null || resumeId == sessionId) &&
+                    if (canDrain && live && limitTerminal is null && sessionId is not null && (resumeId is null || resumeId == sessionId) &&
                         frame.Field("is_error").ValueKind == System.Text.Json.JsonValueKind.False)
                     {
                         try
@@ -405,7 +433,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     yield return orchestration;
                 }
                 if (isChildFrame) continue;
-                var evt = ParseClaudeNdjsonLine(line, streamedText, out var partialText);
+                var partialText = false;
+                var evt = limitTerminal ?? ParseClaudeNdjsonLine(line, streamedText, out partialText);
                 streamedText |= partialText;
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {

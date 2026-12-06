@@ -88,6 +88,7 @@ public sealed partial class MainWindowViewModel
         if (Interlocked.Exchange(ref _closingOrchestration, 1) != 0) return;
         Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
+        _usageLimitTimer?.Stop();
         FlushDeferredPickerSelections();
         FlushComposerTextDraft();
         FlushNewThreadDraft();
@@ -247,7 +248,8 @@ public sealed partial class MainWindowViewModel
 
     private void ContinueAfterAgentUpdate(string parentId)
     {
-        if (_hostLifetime.IsCancellationRequested || _liveRuns.ContainsKey(parentId) || _wakingParents.Contains(parentId) ||
+        if (_hostLifetime.IsCancellationRequested || UsageLimitBlocksAutomaticWork(parentId) ||
+            _liveRuns.ContainsKey(parentId) || _wakingParents.Contains(parentId) ||
             Threads.FirstOrDefault(item => item.ThreadId == parentId) is not { } parent || _archivedThreads.Contains(parentId)) return;
         var pending = PendingAgentResults(parentId);
         if (pending.Length > 0)

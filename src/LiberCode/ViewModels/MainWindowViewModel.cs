@@ -170,6 +170,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindUsageLimitRecoveryPreferences(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.UsageLimitRecoveryPreferencesChanged += () =>
+            {
+                RefreshUsageLimitBanner();
+                ScheduleUsageLimitRecovery();
+            };
             Settings.BindProviderUpdateChecks(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadWorkspaceDefaults(sqlite.ReadSetting,
                 (key, mode) => sqlite.WriteSetting(key, mode ?? ""));
@@ -198,6 +204,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         InitializePicker();
         LoadWorkspace();
         RestoreThreadMailbox();
+        ScheduleUsageLimitRecovery();
         if (PersistentEngine is not null)
         {
             _ = AppDiagnostics.ObserveStartupAsync("startup.adopt-worktrees", AdoptExistingProjectWorktreesAsync);
@@ -274,6 +281,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NotifyFreshComposerContext();
         RefreshQueuedPromptEditor();
         NotifyComposerStopPresentation();
+        RefreshUsageLimitBanner();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)

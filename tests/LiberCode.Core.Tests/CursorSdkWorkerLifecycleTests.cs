@@ -10,6 +10,26 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("libercode-cursor-worker-");
 
     [Theory]
+    [InlineData(false, "quota-result", true)]
+    [InlineData(true, "quota-throw", true)]
+    [InlineData(true, "quota-text-only", false)]
+    public async Task RealBridgeReportsTypedQuotaWithoutLeakingSdkErrorBody(bool warm, string scenario, bool quota)
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, scenario, warm);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var pool = warm ? new ProviderSetup.CursorSdkWorkerPool() : null;
+        var frames = new List<ProviderStreamEvent>();
+        await foreach (var frame in ProviderSetup.ExecuteCursorSdkTurnAsync(fixture.Request, deadline.Token, pool))
+            frames.Add(frame);
+        var error = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.Error);
+        Assert.Equal(quota, error.UsageLimit is not null);
+        Assert.Null(error.UsageLimit?.ResetAt);
+        Assert.DoesNotContain("private fixture marker", error.Text);
+        Assert.Single(await File.ReadAllLinesAsync(fixture.Trace), entry => entry == "send");
+    }
+
+    [Theory]
     [InlineData("finish", ProviderStreamEventKind.Completed)]
     [InlineData("dispose-error", ProviderStreamEventKind.Error)]
     [InlineData("dispose-hang", ProviderStreamEventKind.Error)]
@@ -259,6 +279,8 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
                 async send(message) {
                     mark('send');
                     if (scenario === 'send-hang') await new Promise(() => { setInterval(() => {}, 500); });
+                    if (scenario === 'quota-throw')
+                        throw Object.assign(new Error('private fixture marker'), { status: 429 });
                     let finish;
                     const done = new Promise((resolve) => { finish = resolve; });
                     return {
@@ -268,7 +290,13 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
                             yield { type: 'assistant', message: { content: [{ type: 'text', text }] } };
                             if (scenario === 'wait-for-cancel') await done;
                         },
-                        async wait() { return { status: 'finished' }; },
+                        async wait() {
+                            if (scenario === 'quota-result')
+                                return { status: 'failed', error: { code: 'PRO_USER_USAGE_LIMIT', message: 'private fixture marker' } };
+                            if (scenario === 'quota-text-only')
+                                return { status: 'failed', error: { message: '429 quota: private fixture marker' } };
+                            return { status: 'finished' };
+                        },
                         async cancel() { mark('cancel'); finish(); },
                     };
                 }

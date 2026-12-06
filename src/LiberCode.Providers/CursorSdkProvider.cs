@@ -413,12 +413,14 @@ public sealed partial class ProviderSetup
                         terminal = new(ProviderStreamEventKind.Completed, "");
                         break;
                     case "error":
-                        terminal = new(ProviderStreamEventKind.Error, Text(frame, "code") switch
+                        var failureCode = Text(frame, "code");
+                        terminal = new(ProviderStreamEventKind.Error, failureCode switch
                         {
                             "authentication" => "Cursor SDK 需要重新登录。",
                             "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
+                            "usage-limit" => "Cursor SDK 已达到用量限制。",
                             _ => "Cursor SDK 未能完成本轮会话。"
-                        });
+                        }, UsageLimit: failureCode == "usage-limit" ? new ProviderUsageLimit(null) : null);
                         break;
                     default:
                         if (workerProtocol) fault = CursorWorkerFault.Protocol;

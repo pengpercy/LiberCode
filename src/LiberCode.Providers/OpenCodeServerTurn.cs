@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -97,14 +99,14 @@ internal static class OpenCodeServerTurn
                 }
             }
             var result = await turn;
-            if (result.Field("info").Field("error") is { ValueKind: JsonValueKind.Object } error)
-                throw new InvalidOperationException(error.Field("data").Text("message") ?? "OpenCode 未正常完成轮次。");
             if (result.Field("parts") is { ValueKind: JsonValueKind.Array } parts)
                 foreach (var part in parts.EnumerateArray())
                     if (part.Text("type") == "text" && part.Text("text") is { } text)
                         yield return new(ProviderStreamEventKind.TextDelta, text);
             completed = true;
-            yield return new(ProviderStreamEventKind.Completed, "");
+            yield return result.Field("info").Field("error") is { ValueKind: JsonValueKind.Object } error
+                ? OpenCodeTerminalFailure(error, DateTimeOffset.UtcNow)
+                : new(ProviderStreamEventKind.Completed, "");
         }
         finally
         {
@@ -138,6 +140,41 @@ internal static class OpenCodeServerTurn
                 throw new InvalidOperationException($"OpenCode 服务器拒绝协议请求（HTTP {(int)response.StatusCode}）。");
             return Parse(await response.Content.ReadAsStringAsync(cancellation));
         }
+    }
+
+    private static readonly Regex OpenCodeClaudeLimit = new(
+        @"\AYou've hit your [^\n·]*\blimit\b",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex OpenCodeClaudeReset = new(
+        @"\bResets at (\d{4}-\d\d-\d\dT[\d:.]+Z)\.?\s*\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    internal static ProviderStreamEvent OpenCodeTerminalFailure(JsonElement error, DateTimeOffset now)
+    {
+        var data = error.Field("data");
+        var detail = data.Text("message") ?? error.Text("message") ?? "OpenCode 未正常完成轮次。";
+        var message = detail.Length > 4096 ? detail[..4096] : detail;
+        var statusField = data.Field("statusCode");
+        if (statusField.ValueKind == JsonValueKind.Undefined) statusField = error.Field("status");
+        var status = statusField.ValueKind == JsonValueKind.Number && statusField.TryGetInt32(out var code)
+            ? code : (int?)null;
+        // Legacy OpenCode returns APIError + HTTP 429. Its retry/backoff signals are not terminal.
+        // In the newer protocol, HTTP 402 means depleted balance, not a resetting usage window.
+        var claude = OpenCodeClaudeLimit.IsMatch(message);
+        var limited = status != 402 &&
+            (error.Text("name") == "APIError" && status == 429 ||
+             error.Text("type") is "provider.quota" or "provider.rate-limit" ||
+             claude);
+        DateTimeOffset? reset = null;
+        if (limited && claude && detail.Length <= 4096)
+        {
+            var match = OpenCodeClaudeReset.Match(message);
+            if (match.Success &&
+                DateTimeOffset.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) &&
+                time > now)
+                reset = time.ToUniversalTime();
+        }
+        return new(ProviderStreamEventKind.Error, message, UsageLimit: limited ? new ProviderUsageLimit(reset) : null);
     }
 
     private static JsonElement ReadEvent(string line) => line.StartsWith("data:", StringComparison.Ordinal) ? Parse(line[5..]) : default;

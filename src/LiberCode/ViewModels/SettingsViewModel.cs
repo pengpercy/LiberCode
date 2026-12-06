@@ -378,6 +378,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _allProviders = providers.Select(provider => new SettingsProvider(provider)).ToList();
         CatalogProviders = catalogProviders.Select(provider => new SettingsProvider(provider)).ToArray();
         _deviceGroups = BuildGroups();
+        InitializeUsageLimitRecoveryRows();
         InitializeProviderDevices([]);
         foreach (var page in _deviceGroups.SelectMany(group => group.Pages))
             page.ObserveRows();
@@ -649,6 +650,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         new("默认编辑器", "用此编辑器打开文件和项目。", "Rider", "VS Code", "Rider", "Finder"),
                         new("通知", "在任务完成或受阻时显示桌面通知。", false),
                         new("更新通道", "选择接收哪些桌面版本。", "稳定版", "稳定版", "预览版")
+                    ]),
+                    new(UsageLimitSettingsGroup,
+                    [
+                        new(AutoResumeLimitedThreadsRow, "用量重置后自动继续原会话，可在各会话中取消。", false),
+                        new(SnoozeLimitedThreadsRow, "将会话休眠至用量重置。若要在重置后继续，还需开启自动继续。", false)
                     ])
                 ]),
                 new("Appearance", "外观",

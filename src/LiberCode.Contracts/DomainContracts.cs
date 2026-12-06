@@ -166,7 +166,10 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     DateTimeOffset? ProviderCompletedAt = null, DateTimeOffset? LocalSettlementStartedAt = null, Guid? ComposerQueueId = null,
     string? ContinuationScope = null, bool ContextTransferAttached = false, bool SharedContinuation = false,
     IReadOnlyList<string>? NativeFollowUps = null, string? ApplicationRunId = null,
-    DateTimeOffset? UserMessageAt = null);
+    DateTimeOffset? UserMessageAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderUsageLimit? UsageLimit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UsageLimitResumeAnchor? UsageLimitAnchor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageLimitRecoveryOf = null);
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

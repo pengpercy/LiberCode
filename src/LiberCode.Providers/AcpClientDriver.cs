@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using static LiberCode.Providers.ProviderWire;
 using ActivityKind = LiberCode.Contracts.ActivityKind;
 
@@ -37,10 +38,19 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
     public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
 
+    public static bool CanAttemptManagedAntigravityResume(ProviderLaunch? launch) =>
+        AntigravityUsageLimit.ManagedProfile(launch) is not null;
+
     public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
         ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if (Kind == ProviderDriverKind.Antigravity && request.RequireExactResume &&
+            (!CanAttemptManagedAntigravityResume(request.Launch) || !ProviderSessionCheckpoint.IsNativeSessionId(request.ResumeSessionId)))
+        {
+            yield return new(ProviderStreamEventKind.Error, "Antigravity 原会话不可用，未发送消息，也未新建会话。");
+            yield break;
+        }
         if (Kind == ProviderDriverKind.OpenCode && request.Configuration?.ServerUrl is { Length: > 0 })
         {
             await foreach (var item in OpenCodeServerTurn.ExecuteAsync(request, cancellationToken)) yield return item;
@@ -160,9 +170,33 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         : "无法确认此 ACP 智能体是否支持图像附件，未发送消息。");
                     yield break;
                 }
-                await SendAsync(writer, BuildSessionNewRequest(2, request.WorkingDirectory, request.Orchestrator), setup.Token);
-                var session = await ReadResponseAsync(output, writer, 2, setup.Token);
-                var sessionId = session.Text("sessionId");
+                var canResumeAntigravity = Kind == ProviderDriverKind.Antigravity &&
+                    CanAttemptManagedAntigravityResume(request.Launch) && SupportsAntigravityResume(initialized);
+                JsonElement session;
+                string? sessionId;
+                if (Kind == ProviderDriverKind.Antigravity && request.ResumeSessionId is { } resumeId)
+                {
+                    if (!canResumeAntigravity || !ProviderSessionCheckpoint.IsNativeSessionId(resumeId))
+                    {
+                        yield return new(ProviderStreamEventKind.Error, "Antigravity 未提供可确认的会话续接，未发送消息，也未新建会话。");
+                        yield break;
+                    }
+                    await SendAsync(writer, BuildAntigravityResumeRequest(resumeId, request.WorkingDirectory, request.Orchestrator), setup.Token);
+                    string? state = null;
+                    session = await ReadResponseAsync(output, writer, 2, setup.Token, resumeId, value => state = value);
+                    if (!ConfirmsExactAntigravityResume(session, resumeId, state))
+                    {
+                        yield return new(ProviderStreamEventKind.Error, "Antigravity 未确认原会话空闲可用，未发送消息，也未新建会话。");
+                        yield break;
+                    }
+                    sessionId = resumeId;
+                }
+                else
+                {
+                    await SendAsync(writer, BuildSessionNewRequest(2, request.WorkingDirectory, request.Orchestrator), setup.Token);
+                    session = await ReadResponseAsync(output, writer, 2, setup.Token);
+                    sessionId = session.Text("sessionId");
+                }
                 if (string.IsNullOrWhiteSpace(sessionId))
                 {
                     yield return new(ProviderStreamEventKind.Error, "ACP 未返回有效的会话 ID，未发送消息。");
@@ -239,7 +273,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     // ACP slash commands are sent as prompt content.
                     request = request with { Prompt = "/" + command + " " + (request.CommandArguments ?? "") };
                 }
+                using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId);
                 await SendAsync(writer, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
+                if (canResumeAntigravity && ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
+                    yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
                 setup.CancelAfter(Timeout.InfiniteTimeSpan);
 
                 var approvalWriteUncertain = false;
@@ -279,20 +316,30 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         continue;
                     }
-                    if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") != sessionId) continue;
-                    var evt = ParseAcpNotificationLine(line);
-                    if (evt is not null)
-                        yield return evt;
                     if (root.IsResponse(3))
                     {
                         var responseError = root.Field("error");
+                        var registryLimit = AcpRegistryUsageLimit.ReadPromptError(Kind, request.Configuration?.RegistryAgentId, root);
+                        var usageLimit = root.Text("jsonrpc") == "2.0" && responseError.ValueKind == JsonValueKind.Undefined
+                            ? AntigravityUsageLimit.ReadTerminal(Kind, root.Field("result").Text("stopReason"),
+                                antigravityOutcome, DateTimeOffset.UtcNow)
+                            : null;
                         yield return responseError.ValueKind != JsonValueKind.Undefined
-                            ? new(ProviderStreamEventKind.Error, responseError.Text("message") ?? "ACP 未正常完成轮次。")
+                            ? new(ProviderStreamEventKind.Error, registryLimit is null
+                                ? responseError.Text("message") ?? "ACP 未正常完成轮次。" : "Mistral Vibe 已达到用量限制。",
+                                UsageLimit: registryLimit)
                             : approvalWriteUncertain && !IsSuccessfulPromptTerminalAfterUncertainApproval(root)
                                 ? new(ProviderStreamEventKind.Error, "ACP 审批传输中断，未确认本轮完成。")
-                                : new(ProviderStreamEventKind.Completed, "");
+                                : usageLimit is not null
+                                    ? new(ProviderStreamEventKind.Error, "Antigravity 已达到用量限制。", UsageLimit: usageLimit)
+                                    : new(ProviderStreamEventKind.Completed, "");
                         yield break;
                     }
+                    // Only notifications in this prompt's session belong to the
+                    // visible turn. Do not surface unrelated JSON-RPC errors.
+                    if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
+                        ParseAcpNotificationLine(line) is { } evt)
+                        yield return evt;
                 }
 
                 await proc.WaitForExitAsync(cancellationToken);
@@ -374,16 +421,40 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             value.ValueKind == JsonValueKind.String && value.GetString() == model;
     }
 
-    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct)
+    internal static bool SupportsAntigravityResume(JsonElement initializeResult) =>
+        initializeResult.Field("agentCapabilities").Field("sessionCapabilities").Field("resume").ValueKind == JsonValueKind.Object;
+
+    internal static bool ConfirmsExactAntigravityResume(JsonElement result, string session, string? observedState) =>
+        result.ValueKind == JsonValueKind.Object &&
+        (result.Field("sessionId").ValueKind == JsonValueKind.Undefined || result.Text("sessionId") == session) &&
+        (observedState is null or "idle") &&
+        (result.Field("state").ValueKind == JsonValueKind.Undefined || result.Text("state") == "idle");
+
+    internal static string BuildAntigravityResumeRequest(string sessionId, string cwd, ProviderOrchestrator? orchestrator)
+    {
+        // Request ID 2 is bound to this native session on a new pipe. Resume
+        // does not replay history; never use load or fresh session as a fallback.
+        var servers = orchestrator is null ? "[]" : "[{\"name\":\"libercode\"," + orchestrator.AsStdioJson()[1..^1] + ",\"env\":[]}]";
+        return WrapRequest(2, "\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":" +
+            Quote(sessionId) + ",\"cwd\":" + Quote(cwd) + ",\"mcpServers\":" + servers + "}");
+    }
+
+    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct, string? synchronizedSession = null, Action<string?>? state = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Parse(line);
             if (frame.IsResponse(expectedId))
             {
+                if (synchronizedSession is not null && (frame.Text("jsonrpc") != "2.0" ||
+                    frame.Field("error").ValueKind != JsonValueKind.Undefined)) return default;
                 if (frame.Field("result") is { ValueKind: not JsonValueKind.Undefined } result) return result;
                 throw new InvalidOperationException(frame.Field("error").Text("message") ?? "ACP 请求失败。");
             }
+            if (state is not null && frame.Text("method") == "session/update" &&
+                frame.Field("params") is var body && body.Text("sessionId") == synchronizedSession &&
+                body.Field("update") is var update && update.Text("sessionUpdate") == "state_update")
+                state(update.Text("state"));
             if (frame.RpcId() is { } id && frame.Text("method") is { } method && output.Approvals.Begin(id, "", "") is { } pending)
             {
                 pending.Cancel();

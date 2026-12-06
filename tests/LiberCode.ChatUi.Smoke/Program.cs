@@ -19,7 +19,7 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety"))
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -51,5 +51,11 @@ if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
 if (only is null or "scheduled-targets") ChatControlChecks.ScheduledTargets();
 if (only is null or "scheduled-background-lease") ChatControlChecks.ScheduledBackgroundLease();
 if (only is null or "scheduled-webhook-safety") ChatControlChecks.ScheduledWebhookSafety().GetAwaiter().GetResult();
+if (only is null or "usage-limit")
+{
+    ChatControlChecks.UsageLimitHistory();
+    ChatControlChecks.UsageLimitSettings();
+    ChatControlChecks.UsageLimitComposer();
+}
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
 return 0;

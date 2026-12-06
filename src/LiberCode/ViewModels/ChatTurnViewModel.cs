@@ -180,8 +180,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
-    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
-    public bool HasTimelineNotices => Record.Notices is { Count: > 0 };
+    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?
+        .Where(notice => !IsUsageLimitFailure || notice.Kind != TurnNoticeKind.Failed)
+        .Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
+    public bool HasTimelineNotices => Record.Notices is { Count: > 0 } notices &&
+        (!IsUsageLimitFailure || notices.Any(notice => notice.Kind != TurnNoticeKind.Failed));
     public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.NativeFollowUps ?? [];
     public bool HasNativeSteerInputs => NativeSteerInputs.Count > 0;
     public bool HasUserBubble => !IsAgentWake && (UserMessage.Length > 0 || HasMessageAttachments);
@@ -266,6 +269,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowFreshSession));
         OnPropertyChanged(nameof(NativeSteerInputs));
         OnPropertyChanged(nameof(HasNativeSteerInputs));
+        NotifyUsageLimitPresentation();
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -306,12 +310,12 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
     public bool ShowWorkHeader => HasWorkRows && !IsLive &&
-        Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed);
+        (IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
     public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(HasFinalReply), nameof(CanForkResponse))]
-    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus))]
+    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(ShowUsageLimitWarning))]
     private bool _isLive;
 
     [ObservableProperty]
@@ -610,6 +614,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
         NotifyTerminalStatus();
+        NotifyUsageLimitPresentation();
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
@@ -641,6 +646,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(WorkedDuration));
         NotifyTerminalStatus();
+        NotifyUsageLimitPresentation();
         NotifyLiveElapsed();
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));

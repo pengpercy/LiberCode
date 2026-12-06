@@ -28,6 +28,11 @@ public sealed partial class CodexCliDriver
     public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        if (request.RequireExactResume && !ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId))
+        {
+            yield return new(ProviderStreamEventKind.Error, "Codex 原生会话不可用，未发送消息。");
+            yield break;
+        }
         if (request.Launch?.Arguments.Any(ConflictsWithAppServer) == true)
         {
             yield return new(ProviderStreamEventKind.Error, "Codex 自定义参数与会话权限或 App Server 通道冲突。");
@@ -247,6 +252,35 @@ public sealed partial class CodexCliDriver
                 catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested)
                 { return null; }
             }
+            var limitEvidence = new CodexUsageLimit(CodexUsageLimit.ProcessZone(start, request.Launch?.Remote is not null));
+            async Task ReadUsageLimitResetAsync()
+            {
+                // Read on the same account and receiver after the matching turn has settled.
+                // A pushed snapshot received during the request is newer than its response.
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(TimeSpan.FromSeconds(10));
+                var previous = limitEvidence.SnapshotVersion;
+                var id = connection.RequestId();
+                try
+                {
+                    await connection.SendSerializedAsync(Request(id, "account/rateLimits/read", "null"), deadline.Token);
+                    while ((earlyFrames.TryDequeue(out var queued) ? queued : await output.ReadAsync(deadline.Token)) is { } pending)
+                    {
+                        var received = Parse(pending);
+                        if (received.IsResponse(id))
+                        {
+                            if (limitEvidence.SnapshotVersion == previous)
+                                limitEvidence.ObserveSnapshot(CodexUsageLimit.ReadSnapshot(received.Field("result")));
+                            break;
+                        }
+                        if (received.Text("method") == "account/rateLimits/updated" && received.RpcId() is null)
+                            limitEvidence.ObserveSnapshot(received.Field("params").Field("rateLimits"));
+                    }
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                catch (IOException) when (!ct.IsCancellationRequested) { }
+                catch (InvalidOperationException) when (!ct.IsCancellationRequested) { }
+            }
             var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
             while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
             {
@@ -325,12 +359,19 @@ public sealed partial class CodexCliDriver
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
+                if (method == "account/rateLimits/updated")
+                {
+                    limitEvidence.ObserveSnapshot(body.Field("rateLimits"));
+                    continue;
+                }
                 var eventTurn = body.Text("turnId") ?? (method == "turn/completed" ? body.Field("turn").Text("id") : null);
                 var matchesThread = body.Text("threadId") == threadId &&
                     (eventTurn == turnId || !reuseCandidate && eventTurn is null);
                 if (!reuseCandidate || matchesThread)
                     foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
                 if (!matchesThread) continue;
+                if (method == "error" && eventTurn == turnId)
+                    limitEvidence.ObserveError(body);
                 if (eventTurn == turnId && ProviderTurnPlanProjection.TryParseCodex(method, body, threadId, turnId, out var plan))
                 {
                     yield return new(ProviderStreamEventKind.PlanUpdated, "", Plan: plan);
@@ -364,9 +405,20 @@ public sealed partial class CodexCliDriver
                                 yield return late;
                         }
                     }
+                    var turnError = result.Field("error");
+                    var failedAt = DateTimeOffset.UtcNow;
+                    var usageLimit = eventTurn == turnId && result.Text("status") == "failed" && HasCurrentAuth()
+                        ? limitEvidence.AtTerminal(turnError, failedAt) : null;
+                    if (usageLimit is { NeedsAccountRead: true })
+                    {
+                        await ReadUsageLimitResetAsync();
+                        usageLimit = HasCurrentAuth() ? limitEvidence.AtTerminal(turnError, failedAt) : null;
+                    }
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "")
-                        : new(ProviderStreamEventKind.Error, !questionState.HasQuestions ? result.Field("error").Text("message") ?? "Codex 未正常完成轮次。" : "Codex 未正常完成轮次。");
+                        : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ??
+                            (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
+                            UsageLimit: usageLimit?.Limit);
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         unloadProof = await TryUnloadCodexThreadAsync(connection, threadId, ct);

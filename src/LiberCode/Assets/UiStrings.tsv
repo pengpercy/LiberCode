@@ -1561,3 +1561,18 @@ Webhook 地址	Webhook URL
 在差异面板查看	View in Diff
 在 GitHub 查看代码	View on GitHub
 调整终端高度	Resize Terminal Height
+由 LiberCode 发送	Sent by LiberCode
+已达到用量限制。	Usage limit reached.
+已达到用量限制。请在 {0} 后重试。	Usage limit reached. Retry after {0}.
+明天 {0}	tomorrow at {0}
+用量限制	Usage limits
+限额重置后自动继续	Resume after usage limits
+休眠至限额重置	Snooze until limits reset
+用量重置后自动继续原会话，可在各会话中取消。	Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.
+将会话休眠至用量重置。若要在重置后继续，还需开启自动继续。	Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.
+限额重置后继续	Resume at reset
+取消自动续跑	Cancel auto-resume
+立即继续	Resume now
+立即唤醒	Wake now
+已达到用量限制。提供方未报告恢复时间。	Usage limit reached. Reset time unavailable; retry manually.
+未确认续跑消息已发送。为避免重复，请手动继续。	Could not confirm the continuation was sent. Continue manually to avoid sending it twice.

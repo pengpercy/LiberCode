@@ -14,6 +14,7 @@
 | 用户上传图片 | [用户消息缩略图](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/TimelineUserMessageRow.tsx#L523-L544) | 上传后在已发送的用户消息显示缩略图；只有图片也成条，点击放大。 |
 | 助手生成图片 | [Codex 生成事件](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L6437-L6453)、[最终答复收录图片](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L7480-L7507) | 成功生成的图片出现在助手回复，不藏在工具折叠里；没有正文也显示；另一轮生成结果不能串入。 |
 | 重开会话查看图片 | [T3 图片预览](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/web/src/components/chat/ExpandedImagePreview.tsx) | 重开会话后，用户上传与助手生成的图片仍归属各自消息，能点开；缺失时明确提示。 |
+| 用量限制与原会话续跑 | [T3 专项、证据和提供方能力矩阵](T3CODE_USAGE_LIMIT_PARITY.md) | 额度终止有独立警告，按本机时区显示可信期限；仅显式允许且能续接原会话时派发一条应用消息。 |
 
 ## Linux 离线回归
 

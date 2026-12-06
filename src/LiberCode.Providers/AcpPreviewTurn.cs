@@ -148,14 +148,15 @@ public sealed partial class AcpClientDriver
                 }
             }
 
-            if (initialized.Field("capabilities").Field("session").ValueKind == JsonValueKind.Object)
-                yield return new(ProviderStreamEventKind.SessionIdentity, sessionId!);
-
             yield return new(ProviderStreamEventKind.PermissionNotice, "ACP v2 预览会询问客户端支持的前台工具授权。智能体原生权限由其自身配置决定。");
             var prompt = BuildPreviewPrompt(request.Prompt, sessionId!, encodedPictures);
             permissionState.SetSession(sessionId!);
+            using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId!);
             submitted = true; // On an interrupted write, receipt is still ambiguous; never resend.
             await SendAsync(writer, prompt, ct);
+            if (initialized.Field("capabilities").Field("session").ValueKind == JsonValueKind.Object &&
+                (Kind != ProviderDriverKind.Antigravity || CanAttemptManagedAntigravityResume(request.Launch)))
+                yield return new(ProviderStreamEventKind.SessionIdentity, sessionId!);
 
             bool active = false;
             string? acceptedMessage = null, echoedMessage = null, stopReason = null;
@@ -194,6 +195,11 @@ public sealed partial class AcpClientDriver
                 if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
                 if (frame.IsResponse(3))
                 {
+                    if (AcpRegistryUsageLimit.ReadPromptError(Kind, request.Configuration?.RegistryAgentId, frame) is { } registryLimit)
+                    {
+                        yield return new(ProviderStreamEventKind.Error, "Mistral Vibe 已达到用量限制。", UsageLimit: registryLimit);
+                        yield break;
+                    }
                     if (HasRpcError(frame) || frame.Field("result").Text("messageId") is not { Length: > 0 and <= 512 } acknowledged ||
                         acceptedMessage is not null && acceptedMessage != acknowledged)
                     {
@@ -284,9 +290,12 @@ public sealed partial class AcpClientDriver
                 {
                     completed = true;
                     foreach (var message in messages.ReasoningEvents()) yield return message;
-                    yield return stopReason is "end_turn" or "max_tokens" or "max_turn_requests" or "refusal"
-                        ? new(ProviderStreamEventKind.Completed, "")
-                        : PreviewError(stopReason == "cancelled" ? "ACP v2 已取消本轮。" : "ACP v2 未正常完成本轮。");
+                    var usageLimit = AntigravityUsageLimit.ReadTerminal(Kind, stopReason, antigravityOutcome, DateTimeOffset.UtcNow);
+                    yield return usageLimit is not null
+                        ? new(ProviderStreamEventKind.Error, "Antigravity 已达到用量限制。", UsageLimit: usageLimit)
+                        : stopReason is "end_turn" or "max_tokens" or "max_turn_requests" or "refusal"
+                            ? new(ProviderStreamEventKind.Completed, "")
+                            : PreviewError(stopReason == "cancelled" ? "ACP v2 已取消本轮。" : "ACP v2 未正常完成本轮。");
                     yield break;
                 }
             }

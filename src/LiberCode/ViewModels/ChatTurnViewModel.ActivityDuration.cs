@@ -29,7 +29,7 @@ public sealed partial class ChatTurnViewModel
         get
         {
             if (_localSaveFailed) return UiText.T("本地收尾失败。");
-            if (HasTimelineNotices || Record.Execution is not { } execution) return "";
+            if (IsUsageLimitFailure || HasTimelineNotices || Record.Execution is not { } execution) return "";
             return ProviderTurnPresentation.Label(execution.Status, execution.Started,
                 execution.ProviderCompletedAt is not null) is { } key ? UiText.T(key) : "";
         }

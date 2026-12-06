@@ -52,6 +52,14 @@ async function cleanupWithin(action, timeout) {
     }
 }
 
+// Only forward a classification; the SDK error object may contain private request data.
+function cursorFailure(error) {
+    const code = error?.code;
+    const limit = error?.name === 'RateLimitError' || error?.status === 429 ||
+        (typeof code === 'string' && /^(?:resource_exhausted|rate_limited(?:_changeable)?|\w*_usage_limit|\w*_rate_limit(?:_exceeded)?)$/i.test(code));
+    return { type: 'error', code: limit ? 'usage-limit' : error?.name === 'AuthenticationError' ? 'authentication' : 'sdk' };
+}
+
 async function consumeRun(run, isAborted, emit) {
     let hasText = false;
     for await (const event of run.stream()) {
@@ -71,7 +79,7 @@ async function consumeRun(run, isAborted, emit) {
     }
     const result = await run.wait();
     if (isAborted()) return { type: 'error', code: 'cancelled' };
-    if (result.status !== 'finished') return { type: 'error', code: 'sdk' };
+    if (result.status !== 'finished') return cursorFailure(result.error);
     if (!hasText && result.result) emit({ type: 'text', text: result.result });
     return { type: 'completed' };
 }
@@ -157,7 +165,7 @@ async function worker(Agent, JsonlLocalAgentStore) {
                     received: Promise.resolve(frame.request), aborted, close() {},
                 }, emitTurn, true);
             } catch (error) {
-                terminal = { type: 'error', code: error?.name === 'AuthenticationError' ? 'authentication' : 'sdk' };
+                terminal = cursorFailure(error);
             }
             busy = undefined;
             if (terminal.type === 'completed' && !stopping) {
@@ -198,7 +206,7 @@ try {
     }
 } catch (error) {
     // Do not send error bodies because a vendor client may include credential or request data.
-    emit({ type: 'error', code: error?.name === 'AuthenticationError' ? 'authentication' : 'sdk' });
+    emit(cursorFailure(error));
     process.exitCode = 1;
 }
 // The SDK can keep background handles alive after a sign-in or run completes.

@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 
 namespace LiberCode.Providers;
@@ -131,6 +133,7 @@ public sealed partial class ProviderSetup
             ",\"sessionId\":" + Quote(sessionId) + ",\"input\":[{\"type\":\"text\",\"text\":" + Quote(prompt) + "}]}}", setup);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var nextRequestId = 3;
+        JsonElement lastSubscriptionUsage = default;
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Json(line);
@@ -151,8 +154,17 @@ public sealed partial class ProviderSetup
                 continue;
             }
             var body = Field(frame, "params");
+            var method = Text(frame, "method");
+            // Muse reports subscription windows without a session ID on this provider process.
+            if (method == "usage/changed")
+            {
+                if (ReadMuseNumber(body, "observedAtMs") is { } updateTime && updateTime > 0 &&
+                    (ReadMuseNumber(lastSubscriptionUsage, "observedAtMs") is not { } previous || updateTime >= previous))
+                    lastSubscriptionUsage = body;
+                continue;
+            }
             if (Text(body, "sessionId") != sessionId) continue;
-            switch (Text(frame, "method"))
+            switch (method)
             {
                 case "approval/requested" when Text(body, "turnId") == turnId && Text(body, "approvalId") is { Length: > 0 } approvalId:
                 {
@@ -184,8 +196,7 @@ public sealed partial class ProviderSetup
                     if (Text(item, "kind") == "agentMessage") yield return new(ProviderStreamEventKind.TextDelta, Text(item, "text"), StartsMessage: true);
                     break;
                 case "turn/completed" when Text(body, "turnId") == turnId:
-                    yield return Text(body, "terminal") == "completed" ? new(ProviderStreamEventKind.Completed, "")
-                        : new(ProviderStreamEventKind.Error, Text(Field(body, "error"), "message") is { Length: > 0 } error ? error : Text(body, "reason"));
+                    yield return MuseTerminalOutcome(body, lastSubscriptionUsage, DateTimeOffset.UtcNow);
                     yield break;
                 case "userInput/requested" when Text(body, "turnId") == turnId:
                     throw new InvalidOperationException("Muse 请求了当前客户端无法处理的输入，会话已停止。");
@@ -193,6 +204,61 @@ public sealed partial class ProviderSetup
         }
         yield return new(ProviderStreamEventKind.Error, "Muse 在轮次完成前断开。");
     }
+
+    private static readonly Regex MuseNamedReset = new(
+        @"\bresets at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex MuseStatus429 = new(
+        @"\b429\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    internal static ProviderStreamEvent MuseTerminalOutcome(JsonElement body, JsonElement subscriptionUsage, DateTimeOffset now)
+    {
+        var terminal = Text(body, "terminal");
+        if (terminal == "completed") return new(ProviderStreamEventKind.Completed, "");
+
+        var error = Field(body, "error");
+        var detail = Text(error, "message") is { Length: > 0 } message ? message : Text(body, "reason");
+        var display = detail.Length > 4096 ? detail[..4096] : detail;
+        var quota = ReadMuseNumber(Field(error, "quota"), "resetsAtMs");
+        // Only turn completion is terminal; cancellation and retry notices cannot start recovery.
+        var limited = terminal.Length > 0 && terminal is not ("cancelled" or "interrupted") &&
+            (quota is not null ||
+                MuseStatus429.IsMatch(display) &&
+                (display.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+                 display.Contains("usage limit", StringComparison.OrdinalIgnoreCase)));
+        if (!limited) return new(ProviderStreamEventKind.Error, display);
+
+        var future = new List<DateTimeOffset>(4);
+        void AddMillis(double? millis)
+        {
+            if (millis is not (> 0 and <= 253402300799999)) return;
+            var value = DateTimeOffset.FromUnixTimeMilliseconds((long)millis.Value);
+            if (value > now) future.Add(value);
+        }
+
+        AddMillis(quota);
+        foreach (var name in new[] { "window", "weekly" })
+        {
+            var window = Field(subscriptionUsage, name);
+            if (ReadMuseNumber(window, "usedPercent") is >= 100)
+                AddMillis(ReadMuseNumber(window, "resetsAtMs"));
+        }
+        if (detail.Length <= 4096)
+        {
+            var match = MuseNamedReset.Match(display);
+            if (match.Success &&
+                DateTimeOffset.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value) &&
+                value > now)
+                future.Add(value.ToUniversalTime());
+        }
+
+        return new(ProviderStreamEventKind.Error, display,
+            UsageLimit: new ProviderUsageLimit(future.Count > 0 ? future.Max() : null));
+    }
+
+    private static double? ReadMuseNumber(JsonElement obj, string key) =>
+        Field(obj, key) is { ValueKind: JsonValueKind.Number } value &&
+        value.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;
 
     private static string? MuseChoice(JsonElement body, string decision) => Field(body, "availableChoices") is { ValueKind: JsonValueKind.Array } choices
         ? choices.EnumerateArray().Where(choice => Text(choice, "decision") == decision && Text(choice, "scope") == "once")
