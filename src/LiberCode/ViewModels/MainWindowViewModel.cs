@@ -23,9 +23,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool IsImportedPreview { get; }
     private readonly Dictionary<string, ChatTurnViewModel> _turnModels = [];
 
-    public bool UsesLeftWindowChrome => DesktopWindowChrome.ButtonsOnLeft;
-    public bool UsesRightWindowChrome => !UsesLeftWindowChrome;
-    public double LeftCaptionInset => DesktopWindowChrome.LeftCaptionInset;
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
     public string SearchShortcut => ShortcutModifier + "K";
 

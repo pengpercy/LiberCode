@@ -115,6 +115,9 @@ CLI 可执行文件路径	CLI executable path
 Esc 关闭	Esc to close
 克隆远程仓库	Clone remote repository
 关闭	Close
+最小化	Minimize
+最大化	Maximize
+还原	Restore
 创建会话	Create conversation
 填写 Git 仓库地址	Enter Git repository address
 填写新项目位置	Enter project location

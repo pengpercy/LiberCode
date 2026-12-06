@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using LiberCode.Core.Orchestration;
@@ -26,7 +27,11 @@ public partial class App : Application
         AppDiagnostics.Phase("avalonia-resources");
         AvaloniaXamlLoader.Load(this);
         UiText.SetLanguage("简体中文");
-        DesktopWindowChrome.AttachLinuxWindowChrome();
+        if (OperatingSystem.IsLinux())
+        {
+            Styles.Add((Styles)this.FindResource("LinuxWindowChromeStyles")!);
+            DesktopWindowChrome.AttachLinuxWindowChrome();
+        }
     }
 
     private void CheckForUpdatesFromMenu(object? sender, EventArgs args)

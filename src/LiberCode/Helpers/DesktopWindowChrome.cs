@@ -18,6 +18,10 @@ internal enum CaptionButtonSide
 
 internal static class DesktopWindowChrome
 {
+    public const double LinuxCaptionButtonSize = 24;
+    public const double LinuxCaptionButtonSpacing = 7;
+    public static Thickness LinuxCaptionMargin => new(12, 0);
+
     private const double CaptionSpaceFallback = 138;
     private const int CaptionButtonBounds = 5; // DWMWA_CAPTION_BUTTON_BOUNDS
     private const uint GetClientAreaAnimation = 0x1042; // SPI_GETCLIENTAREAANIMATION
@@ -27,11 +31,40 @@ internal static class DesktopWindowChrome
 
     public static CaptionButtonSide? LinuxButtonSide => OperatingSystem.IsLinux() ? LinuxSide.Value : null;
     public static bool ButtonsOnLeft => OperatingSystem.IsMacOS() || LinuxButtonSide == CaptionButtonSide.Left;
-    public static double LeftCaptionInset => OperatingSystem.IsMacOS() ? 78 : (LinuxButtonSide == CaptionButtonSide.Left ? 105 : 0);
 
-    public static void AttachRightCaptionSpace(Window window, Control space)
+    public static void AttachCaptionSpace(Window window, Control left, Control right)
     {
-        space.Width = ButtonsOnLeft ? 0 : CaptionSpaceFallback;
+        left.Width = OperatingSystem.IsMacOS() ? 78 : 0;
+        right.Width = OperatingSystem.IsWindows() ? CaptionSpaceFallback : 0;
+
+        if (LinuxButtonSide is { } side)
+        {
+            var space = side == CaptionButtonSide.Left ? left : right;
+            void RefreshLinux()
+            {
+                if (!window.ExtendClientAreaToDecorationsHint || window.WindowDecorations != WindowDecorations.Full ||
+                    window.WindowState == WindowState.FullScreen)
+                {
+                    space.Width = 0;
+                    return;
+                }
+
+                var count = 1 + (window.CanMinimize ? 1 : 0) + (window.CanMaximize ? 1 : 0);
+                space.Width = LinuxCaptionMargin.Left + count * LinuxCaptionButtonSize +
+                              (count - 1) * LinuxCaptionButtonSpacing + LinuxCaptionMargin.Right;
+            }
+
+            RefreshLinux();
+            window.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == Window.WindowStateProperty || args.Property == Window.WindowDecorationsProperty ||
+                    args.Property == Window.ExtendClientAreaToDecorationsHintProperty ||
+                    args.Property == Window.CanMinimizeProperty || args.Property == Window.CanMaximizeProperty)
+                    RefreshLinux();
+            };
+            return;
+        }
+
         if (!OperatingSystem.IsWindows())
             return;
 
@@ -41,7 +74,7 @@ internal static class DesktopWindowChrome
                 return;
             if (window.WindowState == WindowState.FullScreen)
             {
-                space.Width = 0;
+                right.Width = 0;
                 return;
             }
 
@@ -52,14 +85,14 @@ internal static class DesktopWindowChrome
                 DwmGetWindowAttribute(handle, CaptionButtonBounds, out var caption, 16) != 0 ||
                 caption.Right <= caption.Left || !GetWindowRect(handle, out var frame))
             {
-                space.Width = inset;
+                right.Width = inset;
                 return;
             }
             var clientRight = window.PointToScreen(new Point(window.ClientSize.Width, 0)).X;
             var width = (clientRight - frame.Left - caption.Left) / window.RenderScaling;
             if (width is >= 48 and <= 260)
                 inset = Math.Ceiling(width);
-            space.Width = inset;
+            right.Width = inset;
         }
 
         window.Opened += (_, _) => Refresh();
@@ -108,23 +141,23 @@ internal static class DesktopWindowChrome
         Control.LoadedEvent.AddClassHandler<Window>((window, _) => UpdateLinuxWindowChrome(window));
         TopLevel.ActualTransparencyLevelProperty.Changed.AddClassHandler<Window>((window, _) => UpdateLinuxWindowChrome(window));
         Window.WindowStateProperty.Changed.AddClassHandler<Window>((window, _) => UpdateLinuxWindowChrome(window));
+        Window.WindowDecorationsProperty.Changed.AddClassHandler<Window>((window, _) => UpdateLinuxWindowChrome(window));
         Window.ExtendClientAreaToDecorationsHintProperty.Changed.AddClassHandler<Window>((window, _) => UpdateLinuxWindowChrome(window));
     }
 
     private static void UpdateLinuxWindowChrome(Window window)
     {
-        bool csd = window.ExtendClientAreaToDecorationsHint && window.WindowDecorations != WindowDecorations.None;
-        window.Classes.Set("linuxCsd", csd);
+        var usesDrawnChrome = window.ExtendClientAreaToDecorationsHint && window.WindowDecorations != WindowDecorations.None;
+        window.Classes.Set("linuxCsd", usesDrawnChrome);
 
-        if (csd && window.TransparencyLevelHint.Count == 0)
+        if (usesDrawnChrome && window.TransparencyLevelHint.Count == 0)
         {
             window.TransparencyLevelHint = [WindowTransparencyLevel.Transparent, WindowTransparencyLevel.None];
         }
 
-        bool rounded = csd
-            && window.ActualTransparencyLevel == WindowTransparencyLevel.Transparent
-            && window.WindowState == WindowState.Normal;
-        window.CornerRadius = rounded ? new CornerRadius(10) : default;
+        var framed = usesDrawnChrome && window.WindowState == WindowState.Normal;
+        window.Classes.Set("linuxFramed", framed);
+        window.Classes.Set("linuxRounded", framed && window.ActualTransparencyLevel == WindowTransparencyLevel.Transparent);
     }
 
     private static CaptionButtonSide? DetectLinuxButtonSide()

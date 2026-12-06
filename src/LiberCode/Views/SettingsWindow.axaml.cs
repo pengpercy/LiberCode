@@ -27,10 +27,8 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         AddHandler(KeyDownEvent, HandleSettingsKeyboard, RoutingStrategies.Tunnel);
         MainWindow.ApplyDesktopChrome(this, titleBarHeight: 46);
-        LeftCaptionSpace.Width = DesktopWindowChrome.LeftCaptionInset;
-        LeftCaptionSpace.IsVisible = DesktopWindowChrome.ButtonsOnLeft;
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
-        DesktopWindowChrome.AttachRightCaptionSpace(this, RightCaptionSpace);
+        DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
         DataContextChanged += (_, _) =>
         {
             CloseProjectIconOverlay();

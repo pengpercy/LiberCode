@@ -89,7 +89,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ApplyDesktopChrome(this, titleBarHeight: 44);
-        DesktopWindowChrome.AttachRightCaptionSpace(this, RightCaptionSpace);
+        SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
+        DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
+        if (DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Left)
+        {
+            // Keep the sidebar's body divider below the toolbar when its controls need more room.
+            Grid.SetRow(SidebarDivider, 1);
+            Grid.SetRowSpan(SidebarDivider, 2);
+        }
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) =>
@@ -300,6 +307,8 @@ public partial class MainWindow : Window
         ConversationPane.ColumnDefinitions[1].Width = new GridLength(layout.Details);
         PaneGrid.RowDefinitions[2].Height = new GridLength(layout.Terminal);
         Sidebar.IsVisible = SidebarDivider.IsVisible = layout.Left > 0;
+        LeadingToolbarSurface.IsVisible = LeadingToolbarDivider.IsVisible =
+            layout.Left > 0 && DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Left;
         Inspector.IsVisible = layout.Right > 0;
         InspectorDivider.IsVisible = layout.InspectorHeader > 0;
         DetailsPane.IsVisible = layout.Details > 0;
