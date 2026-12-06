@@ -6,6 +6,11 @@ namespace LiberCode.ViewModels;
 public sealed record HandoffPresentation(ProviderDriverKind FromDriver, string FromLabel,
     ProviderDriverKind ToDriver, string ToLabel, string Label, bool IsFailed)
 {
+    public bool FromAntigravity => FromDriver == ProviderDriverKind.Antigravity;
+    public bool ToAntigravity => ToDriver == ProviderDriverKind.Antigravity;
+    public bool FromClaude => FromDriver == ProviderDriverKind.Claude;
+    public bool ToClaude => ToDriver == ProviderDriverKind.Claude;
+
     internal static HandoffPresentation Create(ConversationHandoffPresentation handoff,
         IReadOnlyList<ProviderInstanceInfo> providers) => new(
         handoff.From.Driver, Endpoint(handoff.From, providers),
@@ -13,7 +18,7 @@ public sealed record HandoffPresentation(ProviderDriverKind FromDriver, string F
         UiText.T(handoff.State switch
         {
             ConversationHandoffState.Pending => "待交接上下文",
-            ConversationHandoffState.InProgress => "正在交接上下文",
+            ConversationHandoffState.InProgress => "上下文交接",
             ConversationHandoffState.Failed => "上下文交接未完成",
             _ => "上下文交接"
         }), handoff.State == ConversationHandoffState.Failed);
@@ -22,8 +27,19 @@ public sealed record HandoffPresentation(ProviderDriverKind FromDriver, string F
     {
         var provider = providers.FirstOrDefault(item =>
             item.InstanceId == selection.InstanceId && item.Driver == selection.Driver);
-        return provider?.Models.FirstOrDefault(model => model.Id == selection.ModelId)?.Label ??
+        var model = provider?.Models.FirstOrDefault(item => item.Id == selection.ModelId);
+        var label = model?.ShortName is { Length: > 0 } shortName ? shortName : model?.Label ??
             (string.IsNullOrWhiteSpace(selection.ModelId) ? provider?.DisplayName ?? selection.Driver.ToString() : selection.ModelId);
+        if (provider is null || string.Equals(label, provider.DisplayName, StringComparison.OrdinalIgnoreCase)) return label;
+
+        // Customized or duplicate provider instances should remain distinguishable in history.
+        // Use the configured display name, never an account token or auth profile.
+        var name = provider.DisplayName.Trim();
+        var stock = selection.Driver is ProviderDriverKind.Claude ? "Claude Code" : selection.Driver.ToString();
+        if (name.Length == 0 || label.EndsWith(" · " + name, StringComparison.OrdinalIgnoreCase) ||
+            name.Equals(stock, StringComparison.OrdinalIgnoreCase) &&
+            providers.Count(other => other.Driver == selection.Driver) < 2) return label;
+        return label + " · " + name;
     }
 }
 
@@ -93,7 +109,18 @@ public sealed partial class MainWindowViewModel
 
 public sealed partial class ChatTurnViewModel
 {
-    internal IReadOnlyList<ProviderInstanceInfo> ConversationProviders { get; init; } = [];
+    private IReadOnlyList<ProviderInstanceInfo> _conversationProviders = [];
+    internal IReadOnlyList<ProviderInstanceInfo> ConversationProviders
+    {
+        get => _conversationProviders;
+        set
+        {
+            if (ReferenceEquals(_conversationProviders, value)) return;
+            _conversationProviders = value;
+            OnPropertyChanged(nameof(CommittedHandoff));
+            OnPropertyChanged(nameof(ExecutionChange));
+        }
+    }
     public HandoffPresentation? CommittedHandoff =>
         ConversationContextHandoff.Committed(Record.Execution) is { } handoff
             ? HandoffPresentation.Create(handoff, ConversationProviders) : null;

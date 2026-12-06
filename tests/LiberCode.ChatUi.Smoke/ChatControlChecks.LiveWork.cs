@@ -41,7 +41,7 @@ internal static partial class ChatControlChecks
             var header = HeaderOrNull()!;
             var group = (TurnActivityGroupViewModel)header.DataContext!;
             Require(header.Bounds.Height <= 30, "a collapsed live command group must occupy one visual row");
-            Require(!status.IsEffectivelyVisible && group.HeaderLabel == "printf fixture printf details printf final" && !group.IsExpanded,
+            Require(!status.IsEffectivelyVisible && group.RunningProgram == "printf" && group.HeaderLabel is "正在运行 printf" or "Running printf" && !group.IsExpanded,
                 "the actual active entry is the collapsed group disclosure, not a duplicate generic status");
             var presenter = header.GetVisualDescendants().OfType<ContentPresenter>().First();
             var point = Center(header, window);

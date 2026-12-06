@@ -1,9 +1,20 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Main-window-only palette: neutral Sequoia-inspired materials, with the
-         existing system/app accent, glyphs, typography, spacing, and motion left intact. -->
+         existing system/app accent, glyphs, typography, spacing, and motion left intact.
+         Text roles follow T3 index.css (foreground, muted, placeholder, info and diff)
+         and ComposerControl.tsx. Settings windows continue using the app palette. -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="PrimaryTextBrush" Color="#18181B" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#71717B" />
+            <SolidColorBrush x:Key="TertiaryTextBrush" Color="#71717B" />
+            <SolidColorBrush x:Key="ComposerTextBrush" Color="#18181B" />
+            <SolidColorBrush x:Key="ComposerPlaceholderTextBrush" Color="#71717B" />
+            <SolidColorBrush x:Key="ComposerModelTextBrush" Color="#CC18181B" />
+            <SolidColorBrush x:Key="MainInfoTextBrush" Color="#1447E6" />
+            <SolidColorBrush x:Key="DiffAdditionTextBrush" Color="#007A55" />
+            <SolidColorBrush x:Key="DiffDeletionTextBrush" Color="#C10007" />
             <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#FDFDFE" />
             <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#EFF0F2" />
             <SolidColorBrush x:Key="WorkspaceToolbarBackgroundBrush" Color="#F4F4F6" />
@@ -26,6 +37,15 @@
             <SolidColorBrush x:Key="ControlPressedBrush" Color="#D3D4DA" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F5F5F5" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A1A1A1" />
+            <SolidColorBrush x:Key="TertiaryTextBrush" Color="#A1A1A1" />
+            <SolidColorBrush x:Key="ComposerTextBrush" Color="#F5F5F5" />
+            <SolidColorBrush x:Key="ComposerPlaceholderTextBrush" Color="#A1A1A1" />
+            <SolidColorBrush x:Key="ComposerModelTextBrush" Color="#CCF5F5F5" />
+            <SolidColorBrush x:Key="MainInfoTextBrush" Color="#51A2FF" />
+            <SolidColorBrush x:Key="DiffAdditionTextBrush" Color="#00D492" />
+            <SolidColorBrush x:Key="DiffDeletionTextBrush" Color="#FF6467" />
             <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#1D1D20" />
             <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#29292D" />
             <SolidColorBrush x:Key="WorkspaceToolbarBackgroundBrush" Color="#27272B" />

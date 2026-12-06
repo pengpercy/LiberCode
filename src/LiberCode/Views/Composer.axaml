@@ -307,12 +307,12 @@
                         <Button Grid.Column="2" x:Name="ModelPickerButton" Classes="ghost" MinHeight="27" Padding="8,3,7,3"
                                 CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Center" ClickMode="Press"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
-                                Command="{Binding ToggleModelPickerCommand}"
+                                Command="{Binding ToggleModelPickerCommand}" Classes.modelPickerOpen="{Binding IsModelPickerOpen}"
                                 ToolTip.Tip="{local:UiString '选择模型与推理强度'}" AutomationProperties.Name="{local:UiString '选择模型与推理强度'}">
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                                 <local:ProviderLogo Driver="{Binding SelectedProvider?.Driver}" Width="15" Height="15" />
                                 <TextBlock Grid.Column="1" Text="{Binding ActiveModelTriggerLabel}" FontSize="12"
-                                           FontWeight="Medium" TextWrapping="Wrap" />
+                                           FontWeight="Medium" TextWrapping="Wrap" Classes="modelTriggerLabel" />
                                 <Panel Grid.Column="2" VerticalAlignment="Center">
                                     <local:SymbolIcon Classes="icon xs accent" IconKey="BoltIcon" IsVisible="{Binding IsFastSpeed}" />
                                     <local:SymbolIcon Classes="icon accent" IconKey="UltrafastIcon" Width="13" Height="13" IsVisible="{Binding IsUltrafastSpeed}" />

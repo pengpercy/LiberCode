@@ -495,7 +495,7 @@ public sealed partial class MainWindowViewModel
             if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, ThreadStatus.Running);
             _delegations.ReportRunState(id, DelegatedTaskState.Running);
             _activeProviderExecutions[id] = new(selection, thread.RuntimeMode, thread.InteractionMode,
-                launch.Remote is null, inbound is null && delegatedTask is null && !submission.IsAgentWake);
+                launch.Remote is null, inbound is null && delegatedTask is null && !submission.IsAgentWake, launch.Remote?.Host);
             _preparingProviderExecutions.Remove(id);
             RefreshProviderRuntimePicker(id);
             providerClock.Start();

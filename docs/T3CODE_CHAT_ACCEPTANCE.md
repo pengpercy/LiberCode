@@ -59,3 +59,13 @@ dotnet test tests/LiberCode.Core.Tests/LiberCode.Core.Tests.csproj --filter 'Ful
 - **Codex**：本机受支持 App Server，观察首轮和续聊，原位补充应明确成功或进入适用的排队路径。仅在模型实际提出结构化问题后签收 Plan 问答；测试审批时不扩大执行权限。
 - **Claude Code**：观察冷/热启动、恢复、连续两轮与中断；只对实际暴露的问答及审批能力签收，不由 Codex 结果推断 Claude 支持。
 - 判定只用“通过”“失败”“未触发”“未测试”。代理、SSH、其他提供方及另一架构不可自动算通过。录屏从提交前开始，延续到结束与重开历史；只留脱敏画面和必要元数据，不上传账号、问题答案或原始应用日志。
+
+## 运行指示和主界面文字颜色
+
+对照 T3 [`734ca3f`](https://github.com/pingdotgg/t3code/tree/734ca3feeb356a3525439d52c8890bd5cee7f3b7)：
+
+- [运行中断](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/apps/web/src/components/chat/V2LifecycleRow.tsx#L89-L109)独立成分隔行，保留已有部分输出，不占用助手正文。准备阶段中断才显示启动前原因，失败、取消、用量限制仍保留各自的语义。
+- [上下文交接](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/apps/web/src/components/chat/V2LifecycleRow.tsx#L689-L788)仍按既有待交接/已提交规则出现；已提交分隔行在对应用户消息之前，使用模型短名、提供方图标和已配置实例标签，不显示认证凭据。注册目录刷新后可以更新旧会话显示。
+- [命令活动摘要](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/packages/client-runtime/src/work-log/threadFeed.ts#L2733-L2749)在运行期间显示「正在运行 程序名」，终端展开仍读原命令和输出；无法安全辨识时仅显示「正在运行命令」。
+- [主机压力](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/apps/web/src/components/sidebar/SidebarHostPressureWarning.tsx#L140-L171)在侧栏底部报告严重主机压力。采样本机及已经登记且当前执行对话的 SSH 主机；断连/无读数不当作过载。Linux 读取 PSI 和 CPU 计数，macOS 读取系统负载、空闲及内存，Windows 本机目前仅磁盘。离线测试使用模拟采样，不涉及真实远端；没有 T3 的 cgroup/后台智能体资源归因。
+- [主界面前景色角色](https://github.com/pingdotgg/t3code/blob/734ca3feeb356a3525439d52c8890bd5cee7f3b7/apps/web/src/index.css#L1208-L1219)按正文、次要信息、占位、链接、运行状态、增删行数分别对齐；只修改主窗口文字，不把样式传播到设置窗口，也不替换背景、布局或交互。自定义主题不在本次默认配色对照范围。

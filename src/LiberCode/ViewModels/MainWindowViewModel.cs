@@ -158,6 +158,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.ProvidersChanged += updated =>
         {
             Providers = updated;
+            foreach (var model in _turnModels.Values) model.ConversationProviders = updated;
             OnPropertyChanged(nameof(Providers));
             OnPropertyChanged(nameof(SessionProviders));
             OnPropertyChanged(nameof(NewThreadProviders));

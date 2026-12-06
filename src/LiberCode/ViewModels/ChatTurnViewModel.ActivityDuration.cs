@@ -1,6 +1,12 @@
 using LiberCode.Core.Orchestration;
+using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
+
+public sealed record RunInterruptionPresentation(string Label, string? Detail)
+{
+    public bool HasDetail => !string.IsNullOrWhiteSpace(Detail);
+}
 
 public sealed partial class ChatTurnViewModel
 {
@@ -22,6 +28,24 @@ public sealed partial class ChatTurnViewModel
         }
     }
 
+    public RunInterruptionPresentation? RunInterruption
+    {
+        get
+        {
+            if (IsLive || _localSaveFailed) return null;
+            if (Record.Execution is { } execution)
+            {
+                // Keep cancellation distinct from an interrupted run, and don't
+                // imply a provider actually started during local preparation.
+                if (execution.Status != ThreadStatus.Interrupted) return null;
+                return new(UiText.T("运行已中断"), execution.Started ? null : "Run interrupted before provider start");
+            }
+            return Record.Notices?.LastOrDefault(n => n.Kind == TurnNoticeKind.Interrupted) is { } notice
+                ? new(UiText.T("运行已中断"), notice.Detail is { } detail ? UiText.T(detail) : null)
+                : null;
+        }
+    }
+
     public bool ShowTerminalStatus => !IsLive && !string.IsNullOrWhiteSpace(TerminalStatusLabel);
 
     public string TerminalStatusLabel
@@ -29,7 +53,7 @@ public sealed partial class ChatTurnViewModel
         get
         {
             if (_localSaveFailed) return UiText.T("本地收尾失败。");
-            if (IsUsageLimitFailure || HasTimelineNotices || Record.Execution is not { } execution) return "";
+            if (IsUsageLimitFailure || RunInterruption is not null || HasTimelineNotices || Record.Execution is not { } execution) return "";
             return ProviderTurnPresentation.Label(execution.Status, execution.Started,
                 execution.ProviderCompletedAt is not null) is { } key ? UiText.T(key) : "";
         }
@@ -57,5 +81,6 @@ public sealed partial class ChatTurnViewModel
     {
         OnPropertyChanged(nameof(TerminalStatusLabel));
         OnPropertyChanged(nameof(ShowTerminalStatus));
+        OnPropertyChanged(nameof(RunInterruption));
     }
 }

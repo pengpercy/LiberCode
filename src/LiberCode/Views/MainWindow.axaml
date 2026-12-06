@@ -14,6 +14,17 @@
         </ResourceDictionary>
     </Window.Resources>
     <Window.Styles>
+        <Style Selector="TextBox#MessageInput">
+            <Setter Property="PlaceholderForeground" Value="{DynamicResource ComposerPlaceholderTextBrush}" />
+        </Style>
+        <Style Selector="Button#ModelPickerButton TextBlock.modelTriggerLabel">
+            <Setter Property="Foreground" Value="{DynamicResource ComposerModelTextBrush}" />
+        </Style>
+        <Style Selector="Button#ModelPickerButton:pointerover TextBlock.modelTriggerLabel,
+                         Button#ModelPickerButton:focus-visible TextBlock.modelTriggerLabel,
+                         Button#ModelPickerButton.modelPickerOpen TextBlock.modelTriggerLabel">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
         <Style Selector="local|SymbolIcon.icon">
             <Setter Property="Width" Value="14" />
             <Setter Property="Height" Value="14" />
