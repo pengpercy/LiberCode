@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -40,6 +41,8 @@ internal static partial class ChatControlChecks
             var chatMenu = OpenMenu();
             Require(ReferenceEquals(text.ContextMenu, chatMenu), "right-click opens the actual conversation text menu");
             CheckChrome(chatMenu, Color.Parse("#C9C9CF"));
+            CheckHighlight(chatMenu.GetVisualChildren().OfType<Border>().Single(),
+                chatMenu.Items.OfType<MenuItem>().First());
             CloseFromKeyboard(chatMenu);
 
             window.RequestedThemeVariant = ThemeVariant.Dark;
@@ -48,6 +51,8 @@ internal static partial class ChatControlChecks
             var rowMenu = OpenMenu();
             Require(!ReferenceEquals(rowMenu, chatMenu), "sidebar right-click opens its actual dynamically constructed menu");
             CheckChrome(rowMenu, Color.Parse("#515155"));
+            CheckHighlight(rowMenu.GetVisualChildren().OfType<Border>().Single(),
+                rowMenu.Items.OfType<MenuItem>().First());
 
             var parent = rowMenu.Items.OfType<MenuItem>().First(item => item.Items.Count > 0);
             parent.IsSubMenuOpen = true;
@@ -57,11 +62,12 @@ internal static partial class ChatControlChecks
             Require(popup.IsOpen && submenu.BorderThickness == new Thickness(1) && submenu.Margin.Left >= 12 &&
                     submenu.BoxShadow.Count > 0 && (submenu.BorderBrush as ISolidColorBrush)?.Color == Color.Parse("#515155"),
                 "nested sidebar menu uses the same themed border and reserved shadow pixels");
+            CheckHighlight(submenu, parent.Items.OfType<MenuItem>().First());
             parent.IsSubMenuOpen = false;
             CloseFromKeyboard(rowMenu);
         }
         finally { window.Close(); }
-        Console.WriteLine("Context menus: chat and sidebar / light and dark / reserved shadow / submenu / Escape");
+        Console.WriteLine("Context menus: widened highlights with stable content / chat, sidebar and submenu / light and dark / shadow / Escape");
 
         void RightClick(Control target)
         {
@@ -86,6 +92,36 @@ internal static partial class ChatControlChecks
             if (TopLevel.GetTopLevel(menu) is PopupRoot host)
                 Require(host.Background is null or ISolidColorBrush { Color.A: 0 },
                     "native popup host keeps the client shadow in transparent space");
+        }
+
+        static void CheckHighlight(Border panel, MenuItem item)
+        {
+            var highlight = item.GetVisualDescendants().OfType<Border>().First(x => x.Name == "PART_LayoutRoot");
+            var label = highlight.GetVisualDescendants().OfType<ContentPresenter>().Single(x => x.Name == "PART_HeaderPresenter");
+            (double Left, double Right, double Label) Geometry()
+            {
+                var near = highlight.TranslatePoint(default, panel)!.Value.X;
+                var far = highlight.TranslatePoint(new Point(highlight.Bounds.Width, 0), panel)!.Value.X;
+                return (near, panel.Bounds.Width - far, label.TranslatePoint(default, panel)!.Value.X);
+            }
+
+            var updated = Geometry();
+            Require(panel.Padding == new Thickness(2, 4) && highlight.Padding == new Thickness(10, 3, 14, 3),
+                "panel and row padding compensate without changing vertical spacing");
+
+            // Compare with the old spacing on the same realized Fluent2 popup. The
+            // theme has additional chrome, so the visible inset is not just Padding.
+            panel.SetCurrentValue(Border.PaddingProperty, new Thickness(4));
+            item.SetCurrentValue(MenuItem.PaddingProperty, new Thickness(8, 3, 12, 3));
+            Pump(100);
+            var previous = Geometry();
+            panel.ClearValue(Border.PaddingProperty);
+            item.ClearValue(MenuItem.PaddingProperty);
+            Require(Math.Abs(previous.Left - updated.Left - 2) < 0.6 &&
+                    Math.Abs(previous.Right - updated.Right - 2) < 0.6,
+                $"highlight extends two DIPs on each side: {previous} to {updated}");
+            Require(Math.Abs(previous.Label - updated.Label) < 0.6,
+                $"menu label remains aligned: {previous} to {updated}");
         }
 
         void CloseFromKeyboard(ContextMenu menu)
