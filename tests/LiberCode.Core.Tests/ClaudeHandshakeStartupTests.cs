@@ -56,7 +56,8 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
             return received;
         });
 
-        var error = Assert.Single(events);
+        Assert.Equal("starting", Assert.Single(events, item => item.Kind == ProviderStreamEventKind.StartupPhase).Text);
+        var error = Assert.Single(events, item => item.Kind != ProviderStreamEventKind.StartupPhase);
         Assert.Equal(ProviderStreamEventKind.Error, error.Kind);
         Assert.Contains(expected, error.Text);
         Assert.Contains("未发送消息", error.Text);
@@ -93,7 +94,8 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
         }
         finally { caller.Cancel(); }
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => collect.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Empty(received);
+        var phase = Assert.Single(received);
+        Assert.Equal(ProviderStreamEventKind.StartupPhase, phase.Kind);
         Assert.False(File.Exists(Path.Combine(_root.FullName, "unexpected")));
     }
 
@@ -141,7 +143,9 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
             printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
             printf '%s\n' 'PRIVATE-STDERR-FIXTURE' >&2
             """);
-        var error = Assert.Single(await CollectAsync(request with { Prompt = new string('a', 128 * 1024) }));
+        var events = await CollectAsync(request with { Prompt = new string('a', 128 * 1024) });
+        Assert.Equal(ProviderStreamEventKind.StartupPhase, events[0].Kind);
+        var error = Assert.Single(events.Skip(1));
         Assert.Equal(ProviderStreamEventKind.Error, error.Kind);
         Assert.Contains("无法确认是否收到", error.Text);
         Assert.DoesNotContain("PRIVATE-", error.Text);

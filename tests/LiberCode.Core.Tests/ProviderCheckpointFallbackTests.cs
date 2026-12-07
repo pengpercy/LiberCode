@@ -12,6 +12,29 @@ public sealed class ProviderCheckpointFallbackTests
     private static readonly ModelSelection Model = new("local", ProviderDriverKind.Claude, "sonnet", "high");
 
     [Theory]
+    [InlineData(ThreadStatus.Failed)]
+    [InlineData(ThreadStatus.Interrupted)]
+    [InlineData(ThreadStatus.Cancelled)]
+    public void NativeEvidenceSurvivesTerminalFailureOnlyInsideTheExactScope(ThreadStatus status)
+    {
+        var earlier = Turn("earlier", "already in native context", "native-1", continuation: "shared");
+        var last = Turn("last", "do not replay failed or interrupted input", "native-1", continuation: "shared");
+        last = last with { Execution = last.Execution! with { Status = status, NativeSessionConfirmed = true } };
+        ChatTurnRecord[] history = [earlier, last];
+        var plan = ProviderHandoffPlanner.Plan(history, "scope", ProviderHandoffPlanner.FindCheckpoint(history, "scope"));
+        Assert.Equal("native-1", plan.NativeSessionId);
+        Assert.Null(plan.Context);
+        Assert.Null(ProviderHandoffPlanner.FindCheckpoint(history, "other-instance", "shared"));
+        Assert.Equal("native-1", ProviderHandoffPlanner.RetainExactSession(null, "native-1", true, status));
+        Assert.Null(ProviderHandoffPlanner.RetainExactSession("different-native", "native-1", true, status));
+        Assert.Null(ProviderHandoffPlanner.RetainExactSession(null, "native-1", false, status));
+        last = last with { Execution = last.Execution! with { SessionId = null, NativeSessionConfirmed = false } };
+        Assert.Null(ProviderHandoffPlanner.FindCheckpoint([earlier, last], "scope"));
+        Assert.True(ProviderHandoffPlanner.HasKnownExactSession([earlier, last], "scope"));
+        Assert.False(ProviderHandoffPlanner.HasKnownExactSession([earlier, last], "other-account"));
+    }
+
+    [Theory]
     [InlineData("--config")]
     [InlineData("_option-shaped")]
     [InlineData("contains spaces")]

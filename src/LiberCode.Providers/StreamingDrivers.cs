@@ -305,8 +305,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.StartupPhase, "ready");
             else if (request.Launch?.Remote is not null)
                 yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
-            else if (resumeId is not null)
-                yield return new(ProviderStreamEventKind.StartupPhase, "resume");
+            else
+                yield return new(ProviderStreamEventKind.StartupPhase, resumeId is not null ? "resume" : "starting");
             var requestedFast = request.Selection.ServiceTier == "fast";
             (bool FastBlocked, string? Error, string? SessionId) startup = warm
                 ? (false, null, resumeId)
@@ -323,7 +323,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield break;
             }
             var sessionId = startup.SessionId;
-            if (request.RequireExactResume && sessionId is not null && sessionId != resumeId)
+            if (resumeId is not null && sessionId is not null && sessionId != resumeId)
             {
                 yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
                 yield break;
@@ -337,7 +337,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     dynamicMcp.FallbackBeforePrompt = true;
                     yield break;
                 }
-                if (request.RequireExactResume && bridgeSession is not null && bridgeSession != resumeId)
+                if (resumeId is not null && bridgeSession is not null && bridgeSession != resumeId)
                 {
                     yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
                     yield break;

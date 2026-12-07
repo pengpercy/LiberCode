@@ -17,6 +17,12 @@ public static class ProviderContinuationScope
         admittedProvider.Driver == selection.Driver &&
         admittedProvider.Models.Any(model => model.Id == selection.ModelId && model.Driver == selection.Driver);
 
+    // A transient catalog refresh does not invalidate an already admitted instance.
+    // A durable exact-scope anchor may be used only after resolving its route and launch.
+    public static bool IsExactEndpoint(ModelSelection selection, ProviderInstanceInfo? admittedProvider) =>
+        admittedProvider is not null && admittedProvider.InstanceId == selection.InstanceId &&
+        admittedProvider.Driver == selection.Driver;
+
     // T3 continuation groups for Codex/Claude identify the provider home. Scope
     // reuse more narrowly here: the actual home, machine, workspace and launch
     // footprint must all match. Never derive an identity from a display label.

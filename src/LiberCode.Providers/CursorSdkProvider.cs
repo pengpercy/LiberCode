@@ -374,6 +374,9 @@ public sealed partial class ProviderSetup
         using var startup = workerProtocol ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
         try
         {
+            var phase = ProviderOrchestrationEvents.IsSessionId(agentId) ? "resume" :
+                rental.Reused ? "ready" : "starting";
+            yield return new(ProviderStreamEventKind.StartupPhase, phase);
             var body = JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput);
             startup?.CancelAfter(startupDeadline ?? CursorWorkerStartDeadline);
             fault = await SendCursorTurnAsync(rpc, turnId is null ? body :
@@ -397,6 +400,7 @@ public sealed partial class ProviderSetup
                     case "started":
                         started = true;
                         startup?.CancelAfter(Timeout.InfiniteTimeSpan);
+                        if (phase != "ready") yield return new(ProviderStreamEventKind.StartupPhase, "ready");
                         break;
                     case "agent":
                         var id = Text(frame, "id");
@@ -416,6 +420,7 @@ public sealed partial class ProviderSetup
                         var failureCode = Text(frame, "code");
                         terminal = new(ProviderStreamEventKind.Error, failureCode switch
                         {
+                            "resume-mismatch" => "Cursor SDK 未恢复原会话。未发送消息，也未新建替代会话。",
                             "authentication" => "Cursor SDK 需要重新登录。",
                             "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
                             "usage-limit" => "Cursor SDK 已达到用量限制。",

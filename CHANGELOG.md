@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.31
+
+### 中文
+
+- 继续对话时优先恢复已验证的原生会话。失败、中断或取消后可保留已确认的会话身份，避免重复发送原会话已包含的历史。
+- 根据提供方实际报告的阶段显示启动或恢复状态，移除输入框中重复的引导成功提示。
+
+### English
+
+- Resume verified native sessions on follow-up turns. Retain confirmed session identities after failures, interruptions, or cancellations to avoid replaying history already in the session.
+- Show startup and resume states based on provider events. Remove the duplicate steering confirmation from the composer.
+
 ## 0.1.30
 
 ### 中文

@@ -13,8 +13,9 @@ public sealed partial class CodexCliDriver : IDisposable
     // T3's pinned native-turn recordings verify the scoped config and unload shape
     // on this stable version. An unrecognized CLI stays on the independent route.
     private static readonly Version FirstVerifiedScopedVersion = new(0, 156, 1);
-    private static readonly TimeSpan LiveIdleLimit = TimeSpan.FromSeconds(25);
-    private static readonly TimeSpan LiveAgeLimit = TimeSpan.FromMinutes(2);
+    // Match T3's default idle lifetime for resumable runtimes. Time spent
+    // handling a turn is not idle and does not by itself retire the process.
+    private readonly TimeSpan _liveIdleLimit;
     private readonly Lock _liveSync = new();
     private readonly HashSet<CodexLiveConnection> _liveActive = [];
     private const int MaxNativeOwnerBindings = 1024;
@@ -130,7 +131,8 @@ public sealed partial class CodexCliDriver : IDisposable
                 ObjectDisposedException.ThrowIf(_liveClosed, this);
                 ct.ThrowIfCancellationRequested();
                 if (scope is not null) old = TakeIdleLocked();
-                if (old is not null && old.Scope == scope && old.Connection.CanReuse &&
+                if (old is not null && Stopwatch.GetElapsedTime(old.IdleSince) < _liveIdleLimit &&
+                    old.Scope == scope && old.Connection.CanReuse &&
                     (old.Owner == owner ? old.NativeId == nativeId :
                         owner is not null && old.Proof == NativeUnloadProof.Closed && old.NativeId != nativeId))
                 {
@@ -171,17 +173,12 @@ public sealed partial class CodexCliDriver : IDisposable
             if (!_liveClosed && scope is not null && owner is not null && unloadedNativeId is not null &&
                 proof != NativeUnloadProof.None && connection.CanReuse)
             {
-                var remaining = LiveAgeLimit - Stopwatch.GetElapsedTime(connection.Opened);
-                if (remaining > TimeSpan.Zero)
-                {
-                    var timeout = remaining < LiveIdleLimit ? remaining : LiveIdleLimit;
-                    evicted = TakeIdleLocked();
-                    evicted?.Connection.Stop();
-                    var idle = new IdleCodexLiveConnection(scope, owner, unloadedNativeId, proof, connection);
-                    idle.Timer = new Timer(_ => ExpireLive(idle), null, timeout, Timeout.InfiniteTimeSpan);
-                    _liveIdle = idle;
-                    connection = null!; // Ownership transferred to the idle slot.
-                }
+                evicted = TakeIdleLocked();
+                evicted?.Connection.Stop();
+                var idle = new IdleCodexLiveConnection(scope, owner, unloadedNativeId, proof, connection);
+                idle.Timer = new Timer(_ => ExpireLive(idle), null, _liveIdleLimit, Timeout.InfiniteTimeSpan);
+                _liveIdle = idle;
+                connection = null!; // Ownership transferred to the idle slot.
             }
         }
         if (evicted is not null) await evicted.Connection.DisposeAsync().ConfigureAwait(false);
@@ -264,6 +261,7 @@ public sealed partial class CodexCliDriver : IDisposable
     private sealed class IdleCodexLiveConnection(string scope, string owner, string nativeId,
         NativeUnloadProof proof, CodexLiveConnection connection)
     {
+        public long IdleSince { get; } = Stopwatch.GetTimestamp();
         public string Scope { get; } = scope;
         public string Owner { get; } = owner;
         public string NativeId { get; } = nativeId;
@@ -293,10 +291,8 @@ public sealed partial class CodexCliDriver : IDisposable
         public Process Process { get; }
         public ProviderLineReader Output { get; }
         public Task<string> Error { get; }
-        public long Opened { get; } = Stopwatch.GetTimestamp();
         public bool Initialized { get; set; }
-        public bool CanReuse => Initialized && !Process.HasExited && !Output.Disconnected.IsCancellationRequested &&
-            Stopwatch.GetElapsedTime(Opened) < LiveAgeLimit;
+        public bool CanReuse => Initialized && !Process.HasExited && !Output.Disconnected.IsCancellationRequested;
         public SemaphoreSlim Writes { get; } = new(1, 1);
         public int RequestId() => Interlocked.Increment(ref _requestId);
 

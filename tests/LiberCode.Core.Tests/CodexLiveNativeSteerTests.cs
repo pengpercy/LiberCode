@@ -24,6 +24,8 @@ public sealed class CodexLiveNativeSteerTests
         if (standalone) request = request with { Orchestrator = null };
         await using var events = driver.ExecuteTurnAsync(request, timeout.Token).GetAsyncEnumerator();
         Assert.True(await events.MoveNextAsync());
+        Assert.Equal(ProviderStreamEventKind.StartupPhase, events.Current.Kind);
+        Assert.True(await events.MoveNextAsync());
         Assert.Equal(ProviderStreamEventKind.SessionIdentity, events.Current.Kind);
         var lease = Assert.IsType<ProviderNativeSteerRegistration>(current);
         Assert.Equal(request.NativeSteerRunId, lease.Identity.RunId);
@@ -63,6 +65,8 @@ public sealed class CodexLiveNativeSteerTests
         ProviderNativeSteerRegistration? current = null;
         var request = fixture.Request(registration => current = registration);
         await using var events = driver.ExecuteTurnAsync(request, timeout.Token).GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(ProviderStreamEventKind.StartupPhase, events.Current.Kind);
         Assert.True(await events.MoveNextAsync());
         var lease = Assert.IsType<ProviderNativeSteerRegistration>(current);
         Assert.True(await events.MoveNextAsync());

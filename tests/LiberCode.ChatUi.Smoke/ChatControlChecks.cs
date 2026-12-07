@@ -141,7 +141,10 @@ internal static partial class ChatControlChecks
             Require(!liveStatus.IsEffectivelyVisible, "an unconfigured live label does not reserve an empty row");
             typeof(ChatTurnViewModel).GetMethod("ConfigureLiveActivity",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(terminal, ["Fixture Provider", false]);
+                .Invoke(terminal, ["Fixture Provider"]);
+            typeof(ChatTurnViewModel).GetMethod("ApplyLiveStartupPhase",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(terminal, ["starting"]);
             Pump(80);
             Require(liveStatus.IsEffectivelyVisible &&
                 liveStatus.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("Fixture Provider", StringComparison.Ordinal) == true),

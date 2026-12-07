@@ -18,7 +18,11 @@ public sealed partial class CodexCliDriver
 
     public CodexCliDriver() : this(TimeSpan.FromSeconds(60)) { }
 
-    internal CodexCliDriver(TimeSpan startupDeadline) => _startupDeadline = startupDeadline;
+    internal CodexCliDriver(TimeSpan startupDeadline, TimeSpan? liveIdleLimit = null)
+    {
+        _startupDeadline = startupDeadline;
+        _liveIdleLimit = liveIdleLimit ?? TimeSpan.FromMinutes(2);
+    }
 
     internal static bool IsSupportedServiceTier(string? tier) => tier is "fast" or "priority" or "ultrafast" or "flex";
 
@@ -59,24 +63,23 @@ public sealed partial class CodexCliDriver
                 var unsupported = false;
                 await using (var scoped = ExecuteTurnCoreAsync(request, prepared.Start, prepared.Scope, prepared.ManagedHome, prepared.Epoch, ct).GetAsyncEnumerator(ct))
                 {
-                    bool first;
-                    try { first = await scoped.MoveNextAsync(); }
-                    catch (CodexScopedAppServerUnavailableException)
+                    // Observed startup phases can precede the first initialize response.
+                    // The compatibility exception is only thrown before any thread or prompt.
+                    var onlyStartupStatus = true;
+                    while (true)
                     {
-                        // Only initialize has been sent. Start the unchanged
-                        // independent transport before creating a thread or prompt.
-                        unsupported = true;
-                        first = false;
-                    }
-                    if (!unsupported)
-                    {
-                        if (first)
+                        bool next;
+                        try { next = await scoped.MoveNextAsync(); }
+                        catch (CodexScopedAppServerUnavailableException) when (onlyStartupStatus)
                         {
-                            do { yield return scoped.Current; }
-                            while (await scoped.MoveNextAsync());
+                            unsupported = true;
+                            break;
                         }
-                        yield break;
+                        if (!next) break;
+                        onlyStartupStatus &= scoped.Current.Kind == ProviderStreamEventKind.StartupPhase;
+                        yield return scoped.Current;
                     }
+                    if (!unsupported) yield break;
                 }
             }
             await foreach (var item in ExecuteTurnCoreAsync(request, CreateCodexTurnStartInfo(request, scoped: false), null, null, 0, ct))
@@ -186,13 +189,10 @@ public sealed partial class CodexCliDriver
         {
             var policy = ResolvePolicy(request);
             ct.ThrowIfCancellationRequested();
-            if (request.Launch?.Remote is not null)
-                yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
-            // Only an initialized worker can be observed entering thread/resume
-            // here; a cold worker is still doing the initialize handshake.
-            else if (connection.Initialized && HasCurrentAuth())
-                yield return new(ProviderStreamEventKind.StartupPhase,
-                    ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? "resume" : "ready");
+            var startupPhase = request.Launch?.Remote is not null ? "connecting" :
+                ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? "resume" :
+                connection.Initialized ? "ready" : "starting";
+            yield return new(ProviderStreamEventKind.StartupPhase, startupPhase);
             var earlyFrames = new Queue<string>();
             var startup = await StartTurnAsync(policy, earlyFrames);
             ct.ThrowIfCancellationRequested();
@@ -524,8 +524,9 @@ public sealed partial class CodexCliDriver
                 await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
                 var result = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
                 var threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
-                if (hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
-                    resume && threadId != request.ResumeSessionId || !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
+                if (resume && threadId != request.ResumeSessionId ||
+                    hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
+                        !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
                     throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");
                 Volatile.Write(ref activeThreadId, threadId);
                 var effort = request.Selection.Effort.ToLowerInvariant();

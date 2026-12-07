@@ -171,7 +171,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UsageLimitResumeAnchor? UsageLimitAnchor = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageLimitRecoveryOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TurnSteerMessage>? NativeSteerMessages = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderRetryProgress? ProviderRetry = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderRetryProgress? ProviderRetry = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false)
 {
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }

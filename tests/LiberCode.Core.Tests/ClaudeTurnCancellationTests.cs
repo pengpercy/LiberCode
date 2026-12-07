@@ -33,6 +33,8 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
         {
             await using var turn = new ClaudeCliDriver().ExecuteTurnAsync(request, caller.Token).GetAsyncEnumerator();
             Assert.True(await turn.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(ProviderStreamEventKind.StartupPhase, turn.Current.Kind);
+            Assert.True(await turn.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal(ProviderStreamEventKind.ApprovalRequired, turn.Current.Kind);
 
             // Cancellation while paused on the approval must clear pending work even if
@@ -69,7 +71,7 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
         var collect = ExecutableFixture.RunAsync(async () =>
         {
             await foreach (var item in new ClaudeCliDriver().ExecuteTurnAsync(request, caller.Token))
-                Assert.Fail($"Unexpected event: {item.Kind}");
+                Assert.Equal(ProviderStreamEventKind.StartupPhase, item.Kind);
         });
         try
         {
@@ -100,6 +102,8 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
         await ExecutableFixture.RunAsync(async () =>
         {
             await using var turn = new ClaudeCliDriver().ExecuteTurnAsync(request, caller.Token).GetAsyncEnumerator();
+            Assert.True(await turn.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(ProviderStreamEventKind.StartupPhase, turn.Current.Kind);
             Assert.True(await turn.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal(ProviderStreamEventKind.ApprovalRequired, turn.Current.Kind);
             var approval = Assert.IsType<ProviderApproval>(turn.Current.Approval);
@@ -135,6 +139,8 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await using var turn = new ClaudeCliDriver().ExecuteTurnAsync(request, deadline.Token).GetAsyncEnumerator();
             Assert.True(await turn.MoveNextAsync());
+            Assert.Equal(ProviderStreamEventKind.StartupPhase, turn.Current.Kind);
+            Assert.True(await turn.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal(ProviderStreamEventKind.ApprovalRequired, turn.Current.Kind);
             var first = Assert.IsType<ProviderApproval>(turn.Current.Approval);
             await File.WriteAllTextAsync(Path.Combine(_root.FullName, "cancel-first"), "", deadline.Token);
@@ -180,6 +186,8 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
             await using var turn = new ClaudeCliDriver().ExecuteTurnAsync(request, deadline.Token).GetAsyncEnumerator();
+            Assert.True(await turn.MoveNextAsync());
+            Assert.Equal(ProviderStreamEventKind.StartupPhase, turn.Current.Kind);
             Assert.True(await turn.MoveNextAsync());
             Assert.Equal(ProviderStreamEventKind.Error, turn.Current.Kind);
             Assert.Contains("关闭了连接", turn.Current.Text);
@@ -228,11 +236,11 @@ public sealed class ClaudeTurnCancellationTests : IDisposable
                 {
                     kinds.Add(item.Kind);
                     if (item.Kind == ProviderStreamEventKind.SessionIdentity) Assert.Equal(identity, item.Text);
-                    if (item.Kind == ProviderStreamEventKind.StartupPhase) Assert.Equal("resume", item.Text);
+                    if (item.Kind == ProviderStreamEventKind.StartupPhase)
+                        Assert.Equal(turn.ResumeSessionId is null ? "starting" : "resume", item.Text);
                 }
-                ProviderStreamEventKind[] expected = turn.ResumeSessionId is null
-                    ? [ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.Completed]
-                    : [ProviderStreamEventKind.StartupPhase, ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.Completed];
+                ProviderStreamEventKind[] expected =
+                    [ProviderStreamEventKind.StartupPhase, ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.Completed];
                 Assert.Equal(expected, kinds);
             }
         });

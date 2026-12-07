@@ -317,6 +317,8 @@ public sealed partial class MainWindowViewModel
         string? continuationScope = null;
         string? sessionId = null;
         string? reportedSessionId = null;
+        string? requestedNativeSessionId = null;
+        var carriesProvenExactAnchor = false;
         string? handoffStrategy = null;
         ProviderUsageLimit? usageLimit = null;
         UsageLimitResumeAnchor? usageLimitAnchor = null;
@@ -404,20 +406,24 @@ public sealed partial class MainWindowViewModel
             var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude || usingCursorSdk || usingAcpPreview || managedAntigravity;
-            var canResume = supportsNative && ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
+            var usingOpenCodeServer = selection.Driver == ProviderDriverKind.OpenCode &&
+                provider.Configuration?.ServerUrl is { Length: > 0 } && launch.Remote is null;
+            var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude ||
+                usingCursorSdk || usingAcpPreview || managedAntigravity || usingOpenCodeServer;
+            var canResume = supportsNative && ProviderContinuationScope.IsExactEndpoint(selection, admission.Provider);
+            var endpointReady = ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             var usageRetry = submission.UsageLimitRecovery;
             if (usageRetry is { Anchor: { } originalPermissions } && _engine.GetThread(id) is { } currentThread)
                 thread = BoundSubmittedPermissions(currentThread, originalPermissions.RuntimeMode, originalPermissions.InteractionMode);
-            canAnchorUsageLimit = canResume && launch.Remote is null && inbound is null && delegatedTask is null &&
+            canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && launch.Remote is null && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule;
             if (usageRetry is not null &&
                 (!canAnchorUsageLimit || !UsageLimitRecoveryPolicy.MatchesRoute(usageRetry, scope, selection) ||
                     _pendingPickerSelections.ContainsKey(id) || _archivedThreads.Contains(id) ||
                     PersistentEngine?.TryClaimUsageLimitRecovery(usageRetry, DateTimeOffset.UtcNow, Settings.AutoResumeLimitedThreads) != true))
                 throw new InvalidOperationException(UiText.T("原智能体会话不可安全续跑，未发送消息。"));
-            continuationScope = canResume ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
+            continuationScope = canResume && endpointReady ? SharedProviderContinuationScope(provider, launch, directory, credentials) : null;
             var fresh = submission.FreshContextRequested || inbound?.FreshContext == true;
             // Queue entries store input and the picker choice, not authority
             // to resume a native ID. Preparation can await disk/device work;
@@ -428,13 +434,25 @@ public sealed partial class MainWindowViewModel
             previous = priorExecution?.Selection;
             var previousFresh = history.LastOrDefault(item => item.Execution is { Started: true, FreshContext: true });
             var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
-            var checkpoint = canResume && !fresh && (selection.Driver != ProviderDriverKind.Antigravity || usageRetry is not null)
+            var checkpoint = canResume && !fresh
                 ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
-                    (usingAcpPreview ? null : ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope))
+                    (endpointReady && !usingAcpPreview && !managedAntigravity && !usingOpenCodeServer
+                        ? ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope) : null)
                 : null;
             var handoff = usageRetry is { Anchor: { } retryAnchor }
                 ? new ProviderHandoff(retryAnchor.SessionId, null, null)
                 : ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
+            if (!fresh && canResume && handoff.NativeSessionId is null &&
+                ProviderHandoffPlanner.HasKnownExactSession(contextHistory, scope))
+            {
+                const string blocked = "无法确认原智能体会话。未发送消息、重放历史或新建会话。";
+                if (ActiveThread?.ThreadId == id) AttachmentFeedback = UiText.T(blocked);
+                throw new InvalidOperationException(blocked);
+            }
+            requestedNativeSessionId = handoff.NativeSessionId;
+            carriesProvenExactAnchor = requestedNativeSessionId is not null &&
+                (usageRetry is not null || checkpoint is { ImportedAnchor: false } anchor &&
+                    contextHistory.Any(item => item.TurnId == anchor.LastTurnId && item.Execution?.SessionScope == scope));
             sharedContinuation = handoff.NativeSessionId is not null && continuationScope is not null &&
                 priorExecution?.ContinuationScope == continuationScope && previous is not null &&
                 previous.Driver == selection.Driver && previous.InstanceId != selection.InstanceId;
@@ -478,7 +496,7 @@ public sealed partial class MainWindowViewModel
                 CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null,
                 NativeSteerRunId: nativeFollowUpOwner?.TurnId,
                 RegisterNativeSteer: nativeFollowUpOwner is null ? null : nativeFollowUpOwner.Register,
-                RequireExactResume: usageRetry is not null);
+                RequireExactResume: usageRetry is not null || managedAntigravity && handoff.NativeSessionId is not null);
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;
@@ -586,8 +604,18 @@ public sealed partial class MainWindowViewModel
                         model.SetLiveActivities(activities);
                         break;
                     case ProviderStreamEventKind.SessionIdentity:
+                        // These drivers publish the session only after submitting this prompt.
+                        // Other adapters may publish it before sending a prompt.
+                        if (selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude)
+                            model.ApplyLiveStartupPhase("ready");
                         if (canResume)
                         {
+                            if (requestedNativeSessionId is not null && evt.Text != requestedNativeSessionId)
+                            {
+                                carriesProvenExactAnchor = false;
+                                reportedSessionId = sessionId = null;
+                                throw new InvalidOperationException("提供方返回了不同的原生会话，已中止本轮。");
+                            }
                             reportedSessionId = sessionId = ProviderSessionCheckpoint.IsNativeSessionId(evt.Text) ? evt.Text : null;
                             if (usageRetry?.Anchor is { } exact && reportedSessionId == exact.SessionId)
                                 recoveryPromptAcknowledged = true;
@@ -722,8 +750,10 @@ public sealed partial class MainWindowViewModel
             return ThreadStatus.Interrupted;
         }
 
+        var retainedSession = ProviderHandoffPlanner.RetainExactSession(reportedSessionId, requestedNativeSessionId,
+            carriesProvenExactAnchor, status);
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
-            status == ThreadStatus.Completed ? sessionId : null, status, submission.IsAgentWake, started,
+            retainedSession, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
             inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, submission.FreshContextRequested || inbound?.FreshContext == true,
             providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
@@ -734,7 +764,7 @@ public sealed partial class MainWindowViewModel
             UsageLimit: status == ThreadStatus.Failed ? usageLimit : null,
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
-            ProviderRetry: model.Record.Execution?.ProviderRetry);
+            ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
@@ -767,7 +797,7 @@ public sealed partial class MainWindowViewModel
                 WorkLog = workLog,
                 Activities = activities.ToArray(),
                 Attachments = attachments,
-                Execution = execution with { Status = status, SessionId = null, DeliveredTaskIds = null, UsageLimitAnchor = null }
+                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null }
             };
         }
         finally

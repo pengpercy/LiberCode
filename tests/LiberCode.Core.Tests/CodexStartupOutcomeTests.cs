@@ -20,7 +20,9 @@ public sealed class CodexStartupOutcomeTests
             var driver = new CodexCliDriver(mode == "hang-initialize"
                 ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(8));
 
-            var observed = Assert.Single(await ReadEventsAsync(driver, request, deadline.Token));
+            var events = await ReadEventsAsync(driver, request, deadline.Token);
+            Assert.Equal("starting", Assert.Single(events, item => item.Kind == ProviderStreamEventKind.StartupPhase).Text);
+            var observed = Assert.Single(events, item => item.Kind != ProviderStreamEventKind.StartupPhase);
             Assert.Equal(ProviderStreamEventKind.Error, observed.Kind);
             Assert.Contains(expected, observed.Text);
             Assert.DoesNotContain("PRIVATE-FIXTURE", observed.Text);

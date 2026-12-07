@@ -1241,6 +1241,7 @@ Claude 配置目录无效。	The Claude configuration directory is invalid.
 ACP v2 预览	ACP v2 Preview
 仅限本地、已登录的智能体。支持全权限文本、智能体声明的图片输入及部分前台工具审批，回复会实时更新。	Local agents already signed in only. Supports text with Full Access, agent-advertised image input, and certain foreground tool approvals. Replies update live.
 已工作 {0}	Working for {0}
+正在准备 {0}…	Preparing {0}…
 正在启动 {0}…	Starting {0}…
 正在连接 {0}…	Connecting to {0}…
 正在恢复 {0} 会话…	Resuming {0} session…
@@ -1294,7 +1295,6 @@ ACP v2 预览	ACP v2 Preview
 正在停止…	Stopping…
 正在确认原生引导…	Confirming live guidance…
 上次引导结果未知，未重复发送。	The outcome of the previous guidance is unknown. It was not sent again.
-已引导当前回复。	Guidance added to this reply.
 智能体拒绝了本次引导，草稿已保留。	The assistant declined this guidance. Your draft was kept.
 本轮状态已变化，草稿已保留。	This turn changed. Your draft was kept.
 本条已排队，未打断当前回复。	Message queued without interrupting the current reply.
@@ -1586,3 +1586,4 @@ Webhook 地址	Webhook URL
 提供方已恢复（{0} 次重试）	Provider recovered ({0} retries)
 重试 {0} 次后提供方出错	Provider error after {0} retries
 已停止重试提供方（{0}）	Provider retry stopped ({0})
+无法确认原智能体会话。未发送消息、重放历史或新建会话。	Could not confirm the original agent session. No message was sent, no history was replayed, and no new session was opened.

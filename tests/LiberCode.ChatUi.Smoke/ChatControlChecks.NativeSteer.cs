@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -6,6 +7,8 @@ using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
+using LiberCode.Providers;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -13,8 +16,46 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    private static void NativeSteerComposerFeedback()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("fixture", "Fixture", "Native steer composer", Selection);
+        var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
+        var model = new ChatTurnViewModel(new("steer-feedback", "Original", "", "Codex", "Fixture",
+            "", DateTimeOffset.UtcNow.ToString("O"), [], [], Execution: new(Selection, null, null))) { IsLive = true };
+        using var run = new CancellationTokenSource();
+        var identity = new NativeSteerTurnIdentity(Guid.NewGuid(), "fixture-thread", "fixture-turn");
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(MainWindowViewModel);
+        IDictionary Field(string name) => (IDictionary)type.GetField(name, flags)!.GetValue(vm)!;
+        var ownerType = type.GetNestedType("NativeFollowUpOwner", BindingFlags.NonPublic)!;
+        var scopeType = type.GetNestedType("ProviderExecutionScope", BindingFlags.NonPublic)!;
+        var owner = Activator.CreateInstance(ownerType, run, identity.RunId, model)!;
+        Field("_liveRuns").Add(thread.ThreadId, run);
+        Field("_nativeFollowUps").Add(thread.ThreadId, owner);
+        Field("_activeProviderExecutions").Add(thread.ThreadId,
+            Activator.CreateInstance(scopeType, Selection, thread.RuntimeMode, thread.InteractionMode, true, true, null)!);
+        var rejected = true;
+        var lease = new NativeSteerLease(identity, new(Selection, thread.RuntimeMode, thread.InteractionMode), true,
+            (_, _) => ValueTask.FromResult(rejected ? new NativeSteerReceipt(null, true) : new(identity.NativeTurnId)));
+        ownerType.GetMethod("Register", flags)!.Invoke(owner, [new ProviderNativeSteerRegistration(identity, lease)]);
+        const string draft = "Please also check this fixture";
+        vm.ComposerText = draft;
+        var submission = new ComposerSubmission(draft, [], Selection.InstanceId, [],
+            RuntimeCeiling: thread.RuntimeMode, InteractionCeiling: thread.InteractionMode);
+        var dispatch = type.GetMethod("TryDispatchSteerAsync", flags)!;
+        bool Send() => ((Task<bool>)dispatch.Invoke(vm, [submission, Selection, (Func<bool>)(() => true)])!).GetAwaiter().GetResult();
+        Require(Send() && vm.HasAttachmentFeedback && vm.ComposerText == draft && model.NativeSteerInputs.Count == 0,
+            "a rejection still keeps its composer feedback and the draft");
+        rejected = false;
+        Require(Send() && !vm.HasAttachmentFeedback && vm.ComposerText.Length == 0 &&
+            model.NativeSteerInputs.SequenceEqual([draft]),
+            "a confirmed steer clears composer feedback but records one steer in the active timeline");
+    }
+
     internal static void NativeSteerTimeline()
     {
+        NativeSteerComposerFeedback();
         var now = DateTimeOffset.Now;
         var at = now.ToString("O");
         var model = new ChatTurnViewModel(new("native-steer-live", "Original question", "", "Codex", "Fixture",
