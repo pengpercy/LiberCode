@@ -189,10 +189,22 @@ public sealed class AntigravityReadinessTests : IDisposable
               *) exit 4;;
             esac
             """ + "\n");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-        var actual = await ProviderSetup.ProbeAntigravityPathAsync(new(binary, ["do-not-use"], new Dictionary<string, string>()), deadline.Token);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var calls = binary + ".calls";
+        var expectedCalls = new[] { "--version", "acp --help" };
+        string? actual = null;
+        // The probe reports a spawn failure (including Linux ETXTBSY right after the
+        // fixture is written) as a null result instead of throwing, so retry until both
+        // child processes actually ran.
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            File.Delete(calls);
+            actual = await ProviderSetup.ProbeAntigravityPathAsync(new(binary, ["do-not-use"], new Dictionary<string, string>()), deadline.Token);
+            if (File.Exists(calls) && (await File.ReadAllLinesAsync(calls, deadline.Token)).SequenceEqual(expectedCalls)) break;
+            await Task.Delay(25, deadline.Token);
+        }
         Assert.Equal(expected, actual);
-        Assert.Equal(["--version", "acp --help"], await File.ReadAllLinesAsync(binary + ".calls"));
+        Assert.Equal(expectedCalls, await File.ReadAllLinesAsync(calls, deadline.Token));
     }
 
     [Theory]
