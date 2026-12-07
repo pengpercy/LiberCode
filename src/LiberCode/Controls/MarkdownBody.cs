@@ -246,7 +246,7 @@ public sealed class MarkdownBody : ContentControl
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {
-                var heading = InlineText(line[(level + 1)..], files);
+                var heading = InlineText(line[(level + 1)..], files, isProse: false);
                 heading.FontSize = level == 1 ? 18 : 15;
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
@@ -378,7 +378,7 @@ public sealed class MarkdownBody : ContentControl
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             for (var column = 0; column < columns.Length; column++)
             {
-                var text = InlineText(column < cells.Length ? cells[column] : "", files);
+                var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
                 else if (row > 0) text.SelectionSeparator = "\n";
@@ -426,7 +426,7 @@ public sealed class MarkdownBody : ContentControl
                 ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
                 Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
             };
-            row.Children.Add(new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top });
+            row.Children.Add(new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } });
             var content = item.Text;
             while (++index < lines.Length && ListMarker(lines[index]) is null && !string.IsNullOrWhiteSpace(lines[index]) &&
                    lines[index].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
@@ -440,9 +440,10 @@ public sealed class MarkdownBody : ContentControl
         return items;
     }
 
-    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files)
+    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true)
     {
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
+        if (isProse) block.Classes.Add("markdownProse");
         _findBlocks.Add(block);
         var plain = new System.Text.StringBuilder();
         var offset = 0;

@@ -10,7 +10,7 @@
         </StackPanel>
         <Border HorizontalAlignment="Right" Padding="15,10" CornerRadius="12"
                 Background="{DynamicResource SubtleSurfaceBrush}">
-            <local:FindTextBlock x:Name="SearchNativeSteer" ChatPlainText="{Binding Text}" TextWrapping="Wrap"
+            <local:FindTextBlock Classes="sentMessageProse" x:Name="SearchNativeSteer" ChatPlainText="{Binding Text}" TextWrapping="Wrap"
                                  FontSize="13" LineHeight="19"
                                  FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
         </Border>

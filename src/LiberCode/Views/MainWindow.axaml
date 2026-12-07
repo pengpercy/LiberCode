@@ -14,6 +14,10 @@
         </ResourceDictionary>
     </Window.Resources>
     <Window.Styles>
+        <Style Selector="local|FindTextBlock.sentMessageProse,
+                         local|MarkdownBody.chatMessageBody :is(TextBlock).markdownProse">
+            <Setter Property="Foreground" Value="{DynamicResource ChatProseBrush}" />
+        </Style>
         <Style Selector="TextBox#MessageInput">
             <Setter Property="PlaceholderForeground" Value="{DynamicResource ComposerPlaceholderTextBrush}" />
         </Style>
