@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.35
+
+### 中文
+
+- 修复 Pi 模型列表无法加载的问题。自动搜索会跳过失效的可执行文件链接，继续查找可用的 Pi。
+- 当 Pi 的 `--agent-dir` 指向文件时，设置页会提示应填写配置目录。Pi 登录和凭据检查也会使用指定的配置目录。
+
+### English
+
+- Fix Pi model discovery when a broken executable symlink appears before a working Pi installation in the search path.
+- Explain that Pi's `--agent-dir` expects a configuration directory when it points to a file. Pi login and credential checks also use the selected configuration directory.
+
 ## 0.1.34
 
 ### 中文
