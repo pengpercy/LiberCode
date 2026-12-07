@@ -9,14 +9,14 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Controls;
 
-internal static class ChatCodePresentation
+internal static class MarkdownCodePresentation
 {
     private static readonly IBrush?[] Dark = Palette(0xff7b72, 0x79c0ff, 0xa5d6ff, 0xffa657, 0x9da7b1, 0xd2a8ff, 0xff7b72, 0x7ee787, 0xff938a);
     private static readonly IBrush?[] Light = Palette(0xa40e26, 0x0550ae, 0x0a3069, 0x953800, 0x57606a, 0x6639ba, 0xa40e26, 0x116329, 0xa40e26);
 
     internal static void ApplySyntax(FindTextBlock text, string language, string code)
     {
-        var spans = ChatCodeHighlight.Tokenize(language, code);
+        var spans = MarkdownCodeHighlight.Tokenize(language, code);
         if (spans.Count == 0)
         {
             text.Text = code;
@@ -24,7 +24,7 @@ internal static class ChatCodePresentation
         }
 
         var collection = new InlineCollection();
-        var colored = new List<(Run Run, ChatCodeTone Tone)>(spans.Count);
+        var colored = new List<(Run Run, MarkdownCodeTone Tone)>(spans.Count);
         var previous = 0;
         foreach (var span in spans)
         {
@@ -52,16 +52,16 @@ internal static class ChatCodePresentation
 }
 
 /// <summary>Paints only the visible line numbers; never inserts them into selectable code.</summary>
-internal sealed class ChatCodeGutter : Control
+internal sealed class MarkdownCodeGutter : Control
 {
-    private static readonly StyledProperty<IBrush?> InkProperty = AvaloniaProperty.Register<ChatCodeGutter, IBrush?>("Ink");
+    private static readonly StyledProperty<IBrush?> InkProperty = AvaloniaProperty.Register<MarkdownCodeGutter, IBrush?>("Ink");
     private readonly FindTextBlock _code;
     private readonly int[] _lineStarts;
     private Rect? _viewport;
 
-    static ChatCodeGutter() => AffectsRender<ChatCodeGutter>(InkProperty);
+    static MarkdownCodeGutter() => AffectsRender<MarkdownCodeGutter>(InkProperty);
 
-    internal ChatCodeGutter(FindTextBlock code, string source)
+    internal MarkdownCodeGutter(FindTextBlock code, string source)
     {
         _code = code;
         var starts = new List<int> { 0 };
@@ -70,7 +70,7 @@ internal sealed class ChatCodeGutter : Control
         _lineStarts = starts.ToArray();
         IsHitTestVisible = false;
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
-        Classes.Add("chatCodeGutter");
+        Classes.Add("markdownCodeGutter");
         this[!InkProperty] = new DynamicResourceExtension("SecondaryTextBrush");
         EffectiveViewportChanged += (_, args) =>
         {

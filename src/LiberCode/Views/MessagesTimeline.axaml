@@ -301,7 +301,7 @@
                                     <ItemsControl ItemsSource="{Binding CollapsedSteers}" IsVisible="{Binding ShowCollapsedSteers}">
                                         <ItemsControl.ItemTemplate><DataTemplate><views:SteeredMessageRow /></DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <local:MarkdownBody EnhanceCodeFences="True" Classes="chatMessageBody" OpenChatLinksExternally="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
                                                         IsVisible="{Binding IsLive}" FontSize="14"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
@@ -317,7 +317,7 @@
                                         <StackPanel Spacing="6">
                                             <Border x:Name="SearchAssistantMessage" CornerRadius="5" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody EnhanceCodeFences="True" Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
+                                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
                                             <ItemsControl ItemsSource="{Binding GeneratedImages}" IsVisible="{Binding HasGeneratedImages}">

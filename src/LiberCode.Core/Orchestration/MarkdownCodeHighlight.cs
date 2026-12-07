@@ -1,11 +1,11 @@
 namespace LiberCode.Core.Orchestration;
 
-public enum ChatCodeTone { Plain, Keyword, Type, String, Number, Comment, Name, Operator, Added, Removed }
+public enum MarkdownCodeTone { Plain, Keyword, Type, String, Number, Comment, Name, Operator, Added, Removed }
 
-public readonly record struct ChatCodeSpan(int Start, int Length, ChatCodeTone Tone);
+public readonly record struct MarkdownCodeSpan(int Start, int Length, MarkdownCodeTone Tone);
 
 /// <summary>Bounded, presentation-only highlighting. Offsets always refer to the original text.</summary>
-public static class ChatCodeHighlight
+public static class MarkdownCodeHighlight
 {
     public const int MaxStyledSpans = 2_048;
     private const int MaxStyledCharacters = 65_536;
@@ -52,7 +52,7 @@ public static class ChatCodeHighlight
         Words("begin break catch class continue do else elseif end enum exit filter finally for foreach function if param process return switch throw trap try until using while workflow", true), []);
     private static readonly Rules Css = new(null, "/*", "*/", Words("auto block flex grid inline inherit none important relative absolute fixed"), [], Keys: true);
 
-    public static IReadOnlyList<ChatCodeSpan> Tokenize(string language, string source)
+    public static IReadOnlyList<MarkdownCodeSpan> Tokenize(string language, string source)
     {
         if (source.Length == 0 || language.Length > 64) return [];
         var name = language.ToLowerInvariant();
@@ -79,25 +79,25 @@ public static class ChatCodeHighlight
         };
         if (rules is null) return [];
 
-        var result = new List<ChatCodeSpan>();
+        var result = new List<MarkdownCodeSpan>();
         var text = Prefix(source);
         for (var i = 0; i < text.Length && result.Count < MaxStyledSpans;)
         {
             var start = i;
-            var tone = ChatCodeTone.Plain;
+            var tone = MarkdownCodeTone.Plain;
             var ch = text[i];
             var tail = text[i..];
             if (rules.LineComment is { } line && tail.StartsWith(line, StringComparison.Ordinal))
             {
                 var end = tail.IndexOf('\n');
                 i = end < 0 ? text.Length : i + end;
-                tone = ChatCodeTone.Comment;
+                tone = MarkdownCodeTone.Comment;
             }
             else if (rules.BlockStart is { } open && rules.BlockEnd is { } close && tail.StartsWith(open, StringComparison.Ordinal))
             {
                 var end = tail[open.Length..].IndexOf(close, StringComparison.Ordinal);
                 i = end < 0 ? text.Length : i + open.Length + end + close.Length;
-                tone = ChatCodeTone.Comment;
+                tone = MarkdownCodeTone.Comment;
             }
             else if (ch == '"' || ch == '\'' && rules.SingleQuote || ch == '`' && rules.Backtick ||
                      ch == '@' && rules.Verbatim && tail.StartsWith("@\"", StringComparison.Ordinal))
@@ -121,14 +121,14 @@ public static class ChatCodeHighlight
                     if (count == 1 && !verbatim && quote != '`' && text[i] == '\n') break;
                     i++;
                 }
-                tone = rules.Keys && NextOnLine(text, i) == ':' ? ChatCodeTone.Name : ChatCodeTone.String;
+                tone = rules.Keys && NextOnLine(text, i) == ':' ? MarkdownCodeTone.Name : MarkdownCodeTone.String;
             }
             else if (char.IsAsciiDigit(ch) || ch == '-' && i + 1 < text.Length && char.IsAsciiDigit(text[i + 1]))
             {
                 i++;
                 while (i < text.Length && (char.IsAsciiLetterOrDigit(text[i]) || text[i] is '.' or '_' ||
                     text[i] is '+' or '-' && text[i - 1] is 'e' or 'E')) i++;
-                tone = ChatCodeTone.Number;
+                tone = MarkdownCodeTone.Number;
             }
             else if (char.IsLetter(ch) || ch is '_' or '$')
             {
@@ -137,18 +137,18 @@ public static class ChatCodeHighlight
                 if (i - start <= 40)
                 {
                     var word = text[start..i].ToString();
-                    tone = rules.Words.Contains(word) ? ChatCodeTone.Keyword :
-                        rules.Types.Contains(word) ? ChatCodeTone.Type :
+                    tone = rules.Words.Contains(word) ? MarkdownCodeTone.Keyword :
+                        rules.Types.Contains(word) ? MarkdownCodeTone.Type :
                         rules.Keys && NextOnLine(text, i) == ':' || rules.Calls && NextOnLine(text, i) == '('
-                            ? ChatCodeTone.Name : ChatCodeTone.Plain;
+                            ? MarkdownCodeTone.Name : MarkdownCodeTone.Plain;
                 }
             }
             else
             {
                 i++;
-                if ("=+-*/<>!&|%~^".Contains(ch)) tone = ChatCodeTone.Operator;
+                if ("=+-*/<>!&|%~^".Contains(ch)) tone = MarkdownCodeTone.Operator;
             }
-            if (tone != ChatCodeTone.Plain) result.Add(new(start, i - start, tone));
+            if (tone != MarkdownCodeTone.Plain) result.Add(new(start, i - start, tone));
         }
         return result;
     }
@@ -166,84 +166,84 @@ public static class ChatCodeHighlight
         return source.AsSpan(0, limit);
     }
 
-    private static IReadOnlyList<ChatCodeSpan> Shell(string source)
+    private static IReadOnlyList<MarkdownCodeSpan> Shell(string source)
     {
-        var result = new List<ChatCodeSpan>();
+        var result = new List<MarkdownCodeSpan>();
         var offset = 0;
         foreach (var token in ShellCommandHighlight.Tokenize(Prefix(source).ToString(), escapeControls: false))
         {
             var tone = token.Kind switch
             {
-                ShellCommandTokenKind.Keyword => ChatCodeTone.Keyword,
-                ShellCommandTokenKind.Command or ShellCommandTokenKind.Variable => ChatCodeTone.Name,
-                ShellCommandTokenKind.Option => ChatCodeTone.Type,
-                ShellCommandTokenKind.String => ChatCodeTone.String,
-                ShellCommandTokenKind.Comment => ChatCodeTone.Comment,
-                ShellCommandTokenKind.Number => ChatCodeTone.Number,
-                ShellCommandTokenKind.Operator => ChatCodeTone.Operator,
-                _ => ChatCodeTone.Plain
+                ShellCommandTokenKind.Keyword => MarkdownCodeTone.Keyword,
+                ShellCommandTokenKind.Command or ShellCommandTokenKind.Variable => MarkdownCodeTone.Name,
+                ShellCommandTokenKind.Option => MarkdownCodeTone.Type,
+                ShellCommandTokenKind.String => MarkdownCodeTone.String,
+                ShellCommandTokenKind.Comment => MarkdownCodeTone.Comment,
+                ShellCommandTokenKind.Number => MarkdownCodeTone.Number,
+                ShellCommandTokenKind.Operator => MarkdownCodeTone.Operator,
+                _ => MarkdownCodeTone.Plain
             };
-            if (tone != ChatCodeTone.Plain) result.Add(new(offset, token.Text.Length, tone));
+            if (tone != MarkdownCodeTone.Plain) result.Add(new(offset, token.Text.Length, tone));
             offset += token.Text.Length;
         }
         return result;
     }
 
-    private static IReadOnlyList<ChatCodeSpan> Markup(string source)
+    private static IReadOnlyList<MarkdownCodeSpan> Markup(string source)
     {
         var text = Prefix(source);
-        var result = new List<ChatCodeSpan>();
+        var result = new List<MarkdownCodeSpan>();
         var inTag = false;
         var nextNameIsTag = false;
         for (var i = 0; i < text.Length && result.Count < MaxStyledSpans;)
         {
             var start = i;
             var ch = text[i++];
-            var tone = ChatCodeTone.Plain;
+            var tone = MarkdownCodeTone.Plain;
             if (!inTag && text[start..].StartsWith("<!--", StringComparison.Ordinal))
             {
                 var close = text[(start + 4)..].IndexOf("-->", StringComparison.Ordinal);
                 i = close < 0 ? text.Length : start + 4 + close + 3;
-                tone = ChatCodeTone.Comment;
+                tone = MarkdownCodeTone.Comment;
             }
             else if (!inTag && ch == '<' && i < text.Length && (char.IsLetter(text[i]) || text[i] is '/' or '!' or '?'))
             {
                 inTag = nextNameIsTag = true;
-                tone = ChatCodeTone.Operator;
+                tone = MarkdownCodeTone.Operator;
             }
             else if (inTag && ch is '>' or '/' or '=' or '!' or '?')
             {
                 if (ch == '>') inTag = false;
-                tone = ChatCodeTone.Operator;
+                tone = MarkdownCodeTone.Operator;
             }
             else if (inTag && ch is '"' or '\'')
             {
                 while (i < text.Length && text[i++] != ch) { }
-                tone = ChatCodeTone.String;
+                tone = MarkdownCodeTone.String;
             }
             else if (inTag && (char.IsLetter(ch) || ch is '_' or ':'))
             {
                 while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] is '_' or ':' or '-' or '.')) i++;
-                tone = nextNameIsTag ? ChatCodeTone.Keyword : ChatCodeTone.Name;
+                tone = nextNameIsTag ? MarkdownCodeTone.Keyword : MarkdownCodeTone.Name;
                 nextNameIsTag = false;
             }
-            if (tone != ChatCodeTone.Plain) result.Add(new(start, i - start, tone));
+            if (tone != MarkdownCodeTone.Plain) result.Add(new(start, i - start, tone));
         }
         return result;
     }
 
-    private static IReadOnlyList<ChatCodeSpan> Diff(string source)
+    private static IReadOnlyList<MarkdownCodeSpan> Diff(string source)
     {
         var text = Prefix(source);
-        var result = new List<ChatCodeSpan>();
+        var result = new List<MarkdownCodeSpan>();
         for (var start = 0; start < text.Length && result.Count < MaxStyledSpans;)
         {
             var tail = text[start..];
             var newline = tail.IndexOf('\n');
             var length = newline < 0 ? tail.Length : newline;
             var tone = tail.StartsWith("+++") || tail.StartsWith("---") || tail.StartsWith("@@")
-                ? ChatCodeTone.Type : tail[0] == '+' ? ChatCodeTone.Added : tail[0] == '-' ? ChatCodeTone.Removed : ChatCodeTone.Plain;
-            if (length > 0 && tone != ChatCodeTone.Plain) result.Add(new(start, length, tone));
+                ? MarkdownCodeTone.Type : tail[0] == '+' ? MarkdownCodeTone.Added : tail[0] == '-' ? MarkdownCodeTone.Removed : MarkdownCodeTone.Plain;
+            if (length > 0 && tone != MarkdownCodeTone.Plain) result.Add(new(start, length, tone));
             start += length + 1;
         }
         return result;

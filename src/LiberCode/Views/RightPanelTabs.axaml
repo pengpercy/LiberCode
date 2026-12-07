@@ -752,14 +752,14 @@
                                                 CornerRadius="10" Padding="11,8" HorizontalAlignment="Right">
                                             <local:FindTextBlock ChatPlainText="{Binding UserMessage}" TextWrapping="Wrap" FontSize="13" />
                                         </Border>
-                                        <local:MarkdownBody EnhanceCodeFences="True" OpenChatLinksExternally="True" SourceText="{Binding AssistantMarkdown}" IsVisible="{Binding !!AssistantMarkdown}" />
+                                        <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding AssistantMarkdown}" IsVisible="{Binding !!AssistantMarkdown}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
                         <StackPanel Spacing="10" IsVisible="{Binding !IsImportedPreview}">
-                            <local:MarkdownBody EnhanceCodeFences="True" OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
+                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

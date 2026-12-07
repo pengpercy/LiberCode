@@ -1,10 +1,14 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Media;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Updates;
 using LiberCode.ViewModels;
@@ -18,7 +22,8 @@ internal static partial class ChatControlChecks
     {
         var workspace = UpdateFixture(motion: true);
         var release = new AvailableUpdate(new Version(9, 9, 9), "v9.9.9",
-            string.Join('\n', Enumerable.Repeat("Offline release notes fixture that wraps and scrolls.", 18)),
+            "```javascript\nconst release = 99;\nconsole.log(release);\n```\n\n" +
+                string.Join('\n', Enumerable.Repeat("Offline release notes fixture that wraps and scrolls.", 18)),
             "https://github.com/pengpercy/LiberCode/releases/tag/v9.9.9", null);
         SetRelease(workspace, release);
         SetUpdatePhase(workspace, "Available");
@@ -97,6 +102,17 @@ internal static partial class ChatControlChecks
             OnLayout(null, EventArgs.Empty);
             Require(flyout.IsOpen && flyout.Popup.IsUsingOverlayLayer && ReferenceEquals(flyout.Target, anchor) &&
                 bounds.Count > 1 && status.Text == workspace.UpdateStatusText, $"{label} first open has its real anchor and complete content");
+            if (label == "toolbar")
+            {
+                var code = card.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Single(x => x.IsEffectivelyVisible && x.Classes.Contains("markdownCodeText"));
+                Require(code.Inlines!.OfType<Run>().Any(run => run.Text == "const" && run.Foreground is ISolidColorBrush) &&
+                    card.GetVisualDescendants().OfType<Control>().Any(x => x.IsEffectivelyVisible && x.Classes.Contains("markdownCodeGutter")) &&
+                    card.GetVisualDescendants().OfType<ToggleButton>().Any(x => x.IsEffectivelyVisible && x.Classes.Contains("markdownCodeWrap")) &&
+                    card.GetVisualDescendants().OfType<Button>().Any(x => x.IsEffectivelyVisible && x.Classes.Contains("markdownCodeCopy") &&
+                        x.Cursor?.ToString() == StandardCursorType.Hand.ToString()),
+                    "actual release notes use the shared syntax, line numbers, wrap and copy controls without enabling chat mode");
+            }
             var first = bounds[0];
             var firstSettled = bounds[^1];
             foreach (var sample in bounds)

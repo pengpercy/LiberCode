@@ -32,15 +32,6 @@ public sealed class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> OpenChatLinksExternallyProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OpenChatLinksExternally));
 
-    public static readonly StyledProperty<bool> EnhanceCodeFencesProperty =
-        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(EnhanceCodeFences));
-
-    public bool EnhanceCodeFences
-    {
-        get => GetValue(EnhanceCodeFencesProperty);
-        set => SetValue(EnhanceCodeFencesProperty, value);
-    }
-
     public bool OpenChatLinksExternally
     {
         get => GetValue(OpenChatLinksExternallyProperty);
@@ -198,7 +189,7 @@ public sealed class MarkdownBody : ContentControl
     {
         base.OnPropertyChanged(change);
         if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
-            change.Property == OpenChatLinksExternallyProperty || change.Property == EnhanceCodeFencesProperty)
+            change.Property == OpenChatLinksExternallyProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
             Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? [], reusePrefix: change.Property == SourceTextProperty);
@@ -333,12 +324,8 @@ public sealed class MarkdownBody : ContentControl
         var copy = new Button
         {
             Content = copyIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
+            Cursor = new Cursor(StandardCursorType.Hand), Classes = { "markdownCodeCopy" }
         };
-        if (EnhanceCodeFences)
-        {
-            copy.Cursor = new Cursor(StandardCursorType.Hand);
-            copy.Classes.Add("chatCodeCopy");
-        }
         copy.Classes.Add("ghost");
         copy.Classes.Add("tool");
         ToolTip.SetTip(copy, UiText.T("复制代码"));
@@ -373,19 +360,11 @@ public sealed class MarkdownBody : ContentControl
         _findBlocks.Add(text);
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title } };
-        if (!EnhanceCodeFences)
-        {
-            text.Text = code;
-            Grid.SetColumn(copy, 1);
-            header.Children.Add(copy);
-            return CodeCard(new StackPanel { Spacing = 6, Children = { header, HorizontalScroller(text) } });
-        }
-
         text.FlowDirection = FlowDirection.LeftToRight;
-        text.Classes.Add("chatCodeText");
-        ChatCodePresentation.ApplySyntax(text, language, code);
+        text.Classes.Add("markdownCodeText");
+        MarkdownCodePresentation.ApplySyntax(text, language, code);
         var scroll = HorizontalScroller(text);
-        var gutter = new ChatCodeGutter(text, code);
+        var gutter = new MarkdownCodeGutter(text, code);
         var codeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { gutter, scroll } };
         Grid.SetColumn(scroll, 1);
 
@@ -395,7 +374,7 @@ public sealed class MarkdownBody : ContentControl
         {
             Content = wrapIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
             IsChecked = _wrappedFences.Contains(key), Cursor = new Cursor(StandardCursorType.Hand),
-            Classes = { "ghost", "tool", "chatCodeWrap" }
+            Classes = { "ghost", "tool", "markdownCodeWrap" }
         };
         UpdateWrap();
         wrap.IsCheckedChanged += (_, _) => UpdateWrap();
@@ -416,15 +395,9 @@ public sealed class MarkdownBody : ContentControl
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { wrap, copy } };
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
-        var enhanced = CodeCard(new StackPanel { Spacing = 6, Children = { header, codeRow } });
-        enhanced.Classes.Add("chatCodeBlock");
-        return enhanced;
-    }
-
-    private static Border CodeCard(Control content)
-    {
-        var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = content };
-        card.Classes.Add("card");
+        var content = new StackPanel { Spacing = 6, Children = { header, codeRow } };
+        var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+            Child = content, Classes = { "card", "markdownCodeBlock" } };
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");
         card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
         return card;

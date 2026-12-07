@@ -13,21 +13,21 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static async Task ChatCodeFence()
+    internal static async Task MarkdownCodeFence()
     {
         var code = "const label = \"" + new string('a', 180) + "\";\n\nconsole.log(label, 42);";
         var markdown = "Before the fence\n\n```javascript\n" + code + "\n```\n\n```text\nfirst\nsecond\n```";
-        var body = new MarkdownBody { EnhanceCodeFences = true, SourceText = markdown };
+        var body = new MarkdownBody { SourceText = markdown };
         var window = new Window { Width = 460, Height = 600, Content = body, RequestedThemeVariant = ThemeVariant.Light };
         window.Show();
         try
         {
             Pump(200);
-            var fences = body.GetVisualDescendants().OfType<Border>().Where(x => x.Classes.Contains("chatCodeBlock")).ToArray();
+            var fences = body.GetVisualDescendants().OfType<Border>().Where(x => x.Classes.Contains("markdownCodeBlock")).ToArray();
             Require(fences.Length == 2, "Markdown creates one native frame per fence");
             var fence = fences[0];
             var codeBlock = fence.GetVisualDescendants().OfType<FindTextBlock>().Single();
-            var gutter = fence.GetVisualDescendants().OfType<Control>().Single(x => x.Classes.Contains("chatCodeGutter"));
+            var gutter = fence.GetVisualDescendants().OfType<Control>().Single(x => x.Classes.Contains("markdownCodeGutter"));
             var gutterCount = gutter.GetType().GetProperty("LineCount", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var top = gutter.GetType().GetMethod("LineTop", BindingFlags.Instance | BindingFlags.NonPublic)!;
             double LineTop(int id) => (double)top.Invoke(gutter, [id])!;
@@ -47,8 +47,8 @@ internal static partial class ChatControlChecks
             Require(((ValueTuple<int, int>[])find.Invoke(codeBlock, [])!).Single().Item1 == code.IndexOf("console.log", StringComparison.Ordinal),
                 "search offsets span colored runs and blank lines");
 
-            var wrap = fence.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("chatCodeWrap"));
-            var copy = fence.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("chatCodeCopy"));
+            var wrap = fence.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("markdownCodeWrap"));
+            var copy = fence.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("markdownCodeCopy"));
             var scroll = fence.GetVisualDescendants().OfType<ScrollViewer>().Single();
             Require(copy.Cursor?.ToString() == StandardCursorType.Hand.ToString() &&
                     Center(wrap, window).X < Center(copy, window).X, "hand cursor on copy, wrap immediately to its left");
@@ -62,7 +62,7 @@ internal static partial class ChatControlChecks
                 scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
                 LineTop(2) > before + 18 && (int)gutterCount.GetValue(gutter)! == 3,
                 "wrapped continuations occupy visual rows without creating extra line numbers");
-            Require(!fences[1].GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("chatCodeWrap")).IsChecked!.Value,
+            Require(!fences[1].GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("markdownCodeWrap")).IsChecked!.Value,
                 "wrap state is per code block");
 
             Click(window, copy);
@@ -79,21 +79,16 @@ internal static partial class ChatControlChecks
             // Streaming rebuilds the last incomplete block; the per-fence toggle should survive that append.
             body.SourceText = "```javascript\n" + code;
             Pump(90);
-            var liveWrap = body.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("chatCodeWrap"));
+            var liveWrap = body.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("markdownCodeWrap"));
             Click(window, liveWrap);
             body.SourceText += "\nconsole.log(label);\n```";
             Pump(90);
-            Require(body.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("chatCodeWrap")).IsChecked == true,
+            Require(body.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("markdownCodeWrap")).IsChecked == true,
                 "a streamed fence keeps its wrap setting when more code arrives");
 
-            body.EnhanceCodeFences = false;
-            Pump(90);
-            Require(!body.GetVisualDescendants().OfType<Control>().Any(x =>
-                x.Classes.Contains("chatCodeWrap") || x.Classes.Contains("chatCodeGutter")),
-                "Markdown outside conversation surfaces retains its original code controls");
         }
         finally { window.Close(); }
 
-        Console.WriteLine("Chat code: syntax colors, physical line numbers, hand cursor, per-fence wrapping, raw clipboard and streaming.");
+        Console.WriteLine("Shared Markdown code: syntax colors, physical line numbers, hand cursor, per-fence wrapping, raw clipboard and streaming.");
     }
 }
