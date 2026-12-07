@@ -402,9 +402,6 @@ public sealed partial class MainWindowViewModel
             var usingAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry && provider.Configuration?.AcpV2Preview == true;
             var managedAntigravity = selection.Driver == ProviderDriverKind.Antigravity &&
                 AcpClientDriver.CanAttemptManagedAntigravityResume(launch);
-            OrchestratorPipe? runPipe = null;
-            var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
-            using var pipe = runPipe;
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
             var usingOpenCodeServer = selection.Driver == ProviderDriverKind.OpenCode &&
                 provider.Configuration?.ServerUrl is { Length: > 0 } && launch.Remote is null;
@@ -416,6 +413,9 @@ public sealed partial class MainWindowViewModel
             var usageRetry = submission.UsageLimitRecovery;
             if (usageRetry is { Anchor: { } originalPermissions } && _engine.GetThread(id) is { } currentThread)
                 thread = BoundSubmittedPermissions(currentThread, originalPermissions.RuntimeMode, originalPermissions.InteractionMode);
+            OrchestratorPipe? runPipe = null;
+            var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
+            using var pipe = runPipe;
             canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && launch.Remote is null && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule;
             if (usageRetry is not null &&
@@ -496,7 +496,8 @@ public sealed partial class MainWindowViewModel
                 CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null,
                 NativeSteerRunId: nativeFollowUpOwner?.TurnId,
                 RegisterNativeSteer: nativeFollowUpOwner is null ? null : nativeFollowUpOwner.Register,
-                RequireExactResume: usageRetry is not null || managedAntigravity && handoff.NativeSessionId is not null);
+                RequireExactResume: usageRetry is not null || managedAntigravity && handoff.NativeSessionId is not null,
+                CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null);
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;

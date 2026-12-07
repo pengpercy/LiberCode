@@ -11,7 +11,11 @@ public sealed record OrchestratorScope(ThreadRecord Parent, string RunId, string
 public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, DelegationCoordinator delegations,
     Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog, OrchestratorScope scope, ThreadCommunicationTools? communication = null)
 {
-    public async Task ServeStdioAsync(TextReader input, TextWriter output, CancellationToken ct = default)
+    public Task ServeStdioAsync(TextReader input, TextWriter output, CancellationToken ct = default) =>
+        ServeStdioAsync(input, output, HandleJsonRpcLineAsync, ct);
+
+    internal static async Task ServeStdioAsync(TextReader input, TextWriter output,
+        Func<string, CancellationToken, Task<string?>> handle, CancellationToken ct)
     {
         using var connection = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var writeGate = new SemaphoreSlim(1);
@@ -36,7 +40,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         {
             try
             {
-                if (await HandleJsonRpcLineAsync(line, token) is not { } response) return;
+                if (await handle(line, token) is not { } response) return;
                 await writeGate.WaitAsync(token);
                 try
                 {
@@ -61,10 +65,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
             id = identity.GetRawText();
             ct.ThrowIfCancellationRequested();
             var method = Text(root, "method");
-            if (method == "initialize")
-                return Result(id, """{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"libercode-orchestrator","version":"0.1.0"}}""");
-            if (method == "ping") return Result(id, "{}");
-            if (method == "tools/list") return Result(id, (communication is null ? Tools : Tools[..^2] + "," + ThreadTools + "]}").ReplaceLineEndings(""));
+            if (method is "initialize" or "ping" or "tools/list") return Describe(root, IncludesCommunication);
             if (method != "tools/call") return Error(id, -32601, $"Method not found: {method}");
             var parameters = Field(root, "params");
             try
@@ -80,6 +81,20 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         catch (JsonException) { return Error(id, -32700, "Invalid JSON-RPC request."); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { return Error(id, -32603, ex.Message); }
+    }
+
+    internal bool IncludesCommunication => communication is not null;
+
+    internal static string? Describe(JsonElement root, bool includeCommunication = false)
+    {
+        if (Field(root, "id") is not { ValueKind: JsonValueKind.Number or JsonValueKind.String } identity) return null;
+        var id = identity.GetRawText();
+        var method = Text(root, "method");
+        if (method == "initialize")
+            return Result(id, """{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"libercode-orchestrator","version":"0.1.0"}}""");
+        if (method == "ping") return Result(id, "{}");
+        if (method == "tools/list") return Result(id, (includeCommunication ? Tools[..^2] + "," + ThreadTools + "]}" : Tools).ReplaceLineEndings(""));
+        return Error(id, -32601, "No authorized LiberCode turn.");
     }
 
     private async Task<string> DispatchAsync(string name, JsonElement args, CancellationToken ct)

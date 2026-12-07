@@ -76,7 +76,8 @@ public sealed record ProviderTurnRequest(
     string? ConversationOwnerId = null,
     string? CodexThreadReuseScope = null,
     Guid? NativeSteerRunId = null,
-    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false);
+    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false,
+    LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null);
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease);
 

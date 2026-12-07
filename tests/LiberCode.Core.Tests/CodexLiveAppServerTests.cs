@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Mcp;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
@@ -42,6 +43,133 @@ public sealed class CodexLiveAppServerTests
         await AssertReapedAsync(pid);
         await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
             await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-three", resume: "native-fixture")));
+    }
+
+    [Fact]
+    public async Task DesktopBridgeKeepsNativeThreadLoadedAcrossTurnsAndDifferentConversations()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver(TimeSpan.FromSeconds(10),
+            createRetainedBridge: server => new RetainedOrchestratorPipe(server, listen: false));
+        var engine = new InMemoryOrchestrationEngine();
+        using var tasks = new DelegationCoordinator(engine, (_, _) => Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, null)));
+        var first = fixture.Request("owner-a", "old-turn");
+        var second = fixture.Request("owner-b", "other-turn");
+        var a = engine.CreateThread("project", "Project", "A", first.Selection);
+        var b = engine.CreateThread("project", "Project", "B", second.Selection);
+        ProviderTurnRequest Desktop(ProviderTurnRequest request, ThreadRecord thread, string runId) => request with
+        {
+            Orchestrator = new("/fixture/libercode", ["--mcp-bridge", "do-not-export-" + runId]),
+            CodexOrchestrator = new(engine, tasks, () => [], new(thread, runId, fixture.Root))
+        };
+
+        Assert.Equal(ProviderStreamEventKind.Completed, (await fixture.RunAsync(driver, Desktop(first, a, "one")))[^1].Kind);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-b");
+        Assert.Equal(ProviderStreamEventKind.Completed, (await fixture.RunAsync(driver, Desktop(second, b, "two")))[^1].Kind);
+        var again = Desktop(first with { ResumeSessionId = "native-fixture", Prompt = "only new input",
+            Selection = first.Selection with { Effort = "high" } }, a, "three");
+        var events = await fixture.RunAsync(driver, again);
+        Assert.Equal("ready", Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
+        Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind);
+
+        var frames = fixture.Frames();
+        Assert.DoesNotContain(frames, frame => Method(frame) is "thread/resume" or "thread/unsubscribe");
+        Assert.Equal(2, frames.Count(frame => Method(frame) == "thread/start"));
+        var latest = frames.Last(frame => Method(frame) == "turn/start").GetProperty("params");
+        Assert.Equal("native-fixture", latest.GetProperty("threadId").GetString());
+        Assert.Equal("high", latest.GetProperty("effort").GetString());
+        Assert.Equal("only new input", Assert.Single(latest.GetProperty("input").EnumerateArray()).GetProperty("text").GetString());
+        Assert.All(frames.Where(f => Method(f) == "thread/start"), f =>
+        {
+            Assert.Equal("--mcp-bridge", BridgeArgs(f)[0]);
+            Assert.StartsWith("lc-agent-", BridgeArgs(f)[1]);
+        });
+        Assert.Equal(2, fixture.Pids().Distinct().Count());
+    }
+
+    [Fact]
+    public async Task DesktopBridgeRequiresNativeToolAnnouncementFromTheCurrentThreadAndTurn()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "mcp-tool"), "");
+        var createBridge = new TaskCompletionSource<RetainedOrchestratorPipe>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var nativeWrongTurnProcessed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var driver = new CodexCliDriver(TimeSpan.FromSeconds(10), createRetainedBridge: server =>
+        {
+            var bridge = new RetainedOrchestratorPipe(server, listen: false);
+            createBridge.SetResult(bridge);
+            return bridge;
+        });
+        var request = fixture.Request("owner-a", "unused");
+        var engine = new InMemoryOrchestrationEngine();
+        using var tasks = new DelegationCoordinator(engine, (_, _) => Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, null)));
+        var thread = engine.CreateThread("project", "Project", "A", request.Selection);
+        request = request with
+        {
+            Orchestrator = new("/fixture/libercode", ["--mcp-bridge", "one-shot"]),
+            CodexOrchestrator = new(engine, tasks, () => [], new(thread, "one", fixture.Root))
+        };
+
+        async Task<bool> StreamAsync()
+        {
+            var completed = false;
+            await foreach (var evt in driver.ExecuteTurnAsync(request, deadline.Token))
+            {
+                if (evt.Kind == ProviderStreamEventKind.TextDelta) nativeWrongTurnProcessed.TrySetResult();
+                if (evt.Kind == ProviderStreamEventKind.Completed) completed = true;
+            }
+            return completed;
+        }
+
+        var streaming = StreamAsync();
+        var gate = await createBridge.Task.WaitAsync(deadline.Token);
+        await nativeWrongTurnProcessed.Task.WaitAsync(deadline.Token);
+        const string rpc = """
+            {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"orchestrator_capabilities","arguments":{}}}
+            """;
+        var attempt = gate.HandleAsync(rpc, deadline.Token);
+        Assert.False(attempt.IsCompleted);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "allow-tool"), "", deadline.Token);
+        Assert.Contains("providers", await attempt.WaitAsync(deadline.Token));
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "tool-received"), "", deadline.Token);
+        Assert.True(await streaming.WaitAsync(deadline.Token));
+        Assert.Contains("No authorized", await gate.HandleAsync(rpc, deadline.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DesktopBridgeResumesSameIdentityAfterFailedTurnOrPolicyChange(bool changePolicy)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver(TimeSpan.FromSeconds(10),
+            createRetainedBridge: server => new RetainedOrchestratorPipe(server, listen: false));
+        var engine = new InMemoryOrchestrationEngine();
+        using var tasks = new DelegationCoordinator(engine, (_, _) => Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, null)));
+        var request = fixture.Request("owner-a", "unused");
+        var thread = engine.CreateThread("project", "Project", "A", request.Selection);
+        ProviderTurnRequest Turn(string run, string? session, RuntimeMode mode) => request with
+        {
+            RuntimeMode = mode, ResumeSessionId = session,
+            Orchestrator = new("/fixture/libercode", ["--mcp-bridge", "one-shot"]),
+            CodexOrchestrator = new(engine, tasks, () => [], new(thread with { RuntimeMode = mode }, run, fixture.Root))
+        };
+        if (!changePolicy) await File.WriteAllTextAsync(Path.Combine(fixture.Root, "fail-turn"), "503");
+        var first = await fixture.RunAsync(driver, Turn("one", null, RuntimeMode.ApprovalRequired));
+        Assert.Equal(changePolicy ? ProviderStreamEventKind.Completed : ProviderStreamEventKind.Error, first[^1].Kind);
+        File.Delete(Path.Combine(fixture.Root, "fail-turn"));
+        var next = await fixture.RunAsync(driver, Turn("two", "native-fixture", changePolicy ? RuntimeMode.Auto : RuntimeMode.ApprovalRequired));
+        Assert.Equal(ProviderStreamEventKind.Completed, next[^1].Kind);
+        var frames = fixture.Frames();
+        Assert.Single(frames, f => Method(f) == "thread/start");
+        var resumed = Assert.Single(frames, f => Method(f) == "thread/resume");
+        Assert.Equal("native-fixture", resumed.GetProperty("params").GetProperty("threadId").GetString());
+        Assert.True(resumed.GetProperty("params").GetProperty("excludeTurns").GetBoolean());
+        Assert.Equal(2, fixture.Pids().Distinct().Count());
     }
 
     [Fact]
@@ -342,7 +470,16 @@ public sealed class CodexLiveAppServerTests
                           turn=$((turn + 1))
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"foreign-thread","turnId":"turn-%s","itemId":"foreign","delta":"must not leak"}}\n' "$turn"
+                          if [ -f "$CODEX_HOME/mcp-tool" ]; then
+                            printf '{"method":"item/started","params":{"threadId":"%s","turnId":"wrong-turn","item":{"type":"mcpToolCall","id":"wrong-item","server":"libercode","tool":"orchestrator_capabilities","arguments":{}}}}\n' "$native"
+                          fi
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"%s","turnId":"turn-%s","itemId":"reply","delta":"current reply"}}\n' "$native" "$turn"
+                          if [ -f "$CODEX_HOME/mcp-tool" ]; then
+                            while [ ! -f "$CODEX_HOME/allow-tool" ]; do sleep 0.02; done
+                            printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"mcpToolCall","id":"current-item","server":"libercode","tool":"orchestrator_capabilities","arguments":{}}}}\n' "$native" "$turn"
+                            while [ ! -f "$CODEX_HOME/tool-received" ]; do sleep 0.02; done
+                            printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"mcpToolCall","id":"current-item","server":"libercode","tool":"orchestrator_capabilities","arguments":{}}}}\n' "$native" "$turn"
+                          fi
                           if [ -f "$CODEX_HOME/fail-turn" ]; then
                             printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"failed","error":{"message":"503"}}}}\n' "$native" "$turn"
                           else

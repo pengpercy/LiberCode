@@ -8,10 +8,12 @@ public sealed class OrchestratorPipe : IDisposable
 {
     private readonly CancellationTokenSource _lifetime;
     private readonly Task _listener;
+    public OrchestratorMcpServer Server { get; }
     public string Name { get; } = $"lc-agent-{Guid.NewGuid():N}";
 
     public OrchestratorPipe(OrchestratorMcpServer server, CancellationToken ct)
     {
+        Server = server;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _listener = ListenAsync(server, _lifetime.Token);
     }
