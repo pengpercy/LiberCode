@@ -118,3 +118,13 @@
 [T3 的运行状态投影](https://github.com/pingdotgg/t3code/blob/80526ebf1c3539bb0d8fc80a23be769b01622aef/packages/client-runtime/src/state/threadExecution.ts#L135-L211)区分提供方报告的启动、连接与恢复阶段。LiberCode 提交新消息时先开始计时并显示准备状态，不再无条件显示「正在启动」。Codex、Claude Code 和 Cursor SDK 只在实际启用冷进程来开启新会话时显示「正在启动」；已知会话需要重新载入时显示「正在恢复」，可直接复用的就进入思考状态。Cursor 复用的是 worker，仍可能调用 SDK 恢复同一 Agent 会话。没有阶段证据的适配器保持准备状态直到报告进展。
 
 保持原有进程池和权限策略：Codex 进程是否复用取决于匹配作用域、进程空闲和安全卸载等条件；无可复用进程时仍可通过原生会话 ID 恢复。登录、配置切换、工作目录和权限边界不因这次展示改动而放宽。离线夹具同时查看 PID、会话 ID 和阶段提示，不凭 UI 文案判断是否新建了会话。
+
+## 跨轮连续性与上下文重放边界
+
+参考 T3 `c51bab1`：[会话管理器先复用已加载的同一原生线程，必要时才恢复](https://github.com/pingdotgg/t3code/blob/c51bab12b8ee18734b1632d1216e40877261752e/apps/server/src/orchestration-v2/ProviderSessionManager.ts#L3019-L3083)，[失败的启动不清除原有线程身份](https://github.com/pingdotgg/t3code/blob/c51bab12b8ee18734b1632d1216e40877261752e/apps/server/src/orchestration-v2/ProviderSessionManager.ts#L2958-L2981)，[Codex 恢复原 ID 时不读取整个历史](https://github.com/pingdotgg/t3code/blob/c51bab12b8ee18734b1632d1216e40877261752e/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L8951-L8978)。
+
+- 同一实际实例、账号配置和工作目录优先保留原生 ID。已证实的身份不会因 503、用量限制、取消或中断被删除。继续发消息时不重放原生会话已经覆盖的聊天；身份与本轮是否成功独立。对成功会话的旧数据库记录保持兼容，但不把旧失败记录的未知 ID 当作证据。已知存在原会话而无法确认时，不静默改走新会话。跨实例或不兼容设置的 handoff 仍按原边界执行。
+- Codex App Server 成功安全卸载后，兼容进程按 T3 可恢复 runtime 的默认值空闲 2 分钟。计算的是空闲时间，不再因执行了较长命令就丢掉已安全卸载的进程。空闲回收后使用原 ID 恢复。仍只保留有界的单个空闲连接，保留原安全卸载、认证和每轮 MCP 授权；这与 T3 可以把已加载的原生线程保持在共享服务内并直接开始下一轮，**不是同一种进程架构**。
+- Claude 保持已支持范围内的长驻查询，其他采用 CLI `--resume`；Cursor SDK 对 `Agent.resume` 返回的 ID 做一致性检查再发消息；托管 Antigravity 只在原会话由适配器验证、且明确回报空闲时发送；ACP v2 继续按已协商能力恢复。没有可验证 resume 的适配器不承诺与 T3 等价。不要用降低权限隔离换取更多复用。
+- 验收看实际请求：持久化失败轮、重开数据库后保留原 ID，只有一次 `thread/start`，后续 `turn/start` 只含新输入；用 PID 验证进程复用和空闲回收。缓存命中及账单要用同一真实账号、模型和路由的供应商计量复测，不能从原生 ID 或 PID 推断。
+- OpenCode 现有 HTTP 适配器先核对原会话 ID 及目录，然后只向同一个会话发送最新消息。会话不存在、ID 不符或工作目录不匹配时不发消息、不另开会话；OpenCode 的其他传输和自动额度续跑不在这一项中。

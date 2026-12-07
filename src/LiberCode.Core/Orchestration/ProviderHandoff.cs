@@ -38,7 +38,7 @@ public static class ProviderHandoffPlanner
             var exact = execution.SessionScope == scope;
             var sameGroup = !string.IsNullOrWhiteSpace(continuationScope) && execution.ContinuationScope == continuationScope;
             if (!exact && !sameGroup) continue;
-            if (execution.Status != ThreadStatus.Completed || string.IsNullOrWhiteSpace(turn.TurnId) ||
+            if (!IsRetainable(execution, exact) || string.IsNullOrWhiteSpace(turn.TurnId) ||
                 string.IsNullOrWhiteSpace(execution.SessionScope) ||
                 execution.SessionId is not { } sessionId || !ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
                 return null;
@@ -49,6 +49,26 @@ public static class ProviderHandoffPlanner
         }
         return null;
     }
+
+    private static bool IsRetainable(TurnExecutionInfo execution, bool exact) =>
+        execution.Status == ThreadStatus.Completed ||
+        exact && execution.NativeSessionConfirmed &&
+            execution.Status is ThreadStatus.Failed or ThreadStatus.Interrupted or ThreadStatus.Cancelled;
+
+    /// <summary>An unconfirmed newer turn must not make the app silently open a replacement session.</summary>
+    public static bool HasKnownExactSession(IReadOnlyList<ChatTurnRecord> history, string scope) =>
+        !string.IsNullOrWhiteSpace(scope) && history.Any(turn =>
+            turn.Execution is { Started: true } execution && execution.SessionScope == scope &&
+            IsRetainable(execution, exact: true) && ProviderSessionCheckpoint.IsNativeSessionId(execution.SessionId));
+
+    /// <summary>Retain identity, not a claim that the last user message or answer completed.</summary>
+    public static string? RetainExactSession(string? reported, string? requested, bool carriesProvenExactAnchor,
+        ThreadStatus status) =>
+        reported is not null
+            ? ProviderSessionCheckpoint.IsNativeSessionId(reported) && (requested is null || reported == requested)
+                ? reported : null
+            : carriesProvenExactAnchor && status is ThreadStatus.Failed or ThreadStatus.Interrupted or ThreadStatus.Cancelled &&
+                ProviderSessionCheckpoint.IsNativeSessionId(requested) ? requested : null;
 
     public static ProviderHandoff Plan(IReadOnlyList<ChatTurnRecord> history, string scope, ProviderSessionCheckpoint? checkpoint)
     {
@@ -193,7 +213,8 @@ public static class ProviderHandoffPlanner
             // The importer has already matched the external account/host/cwd.
             // Its visible synthetic row has no application-started session.
             ? turn.Execution is null or { Started: false, Status: ThreadStatus.Completed, SessionScope: null, SessionId: null }
-            : turn.Execution is { Started: true, Status: ThreadStatus.Completed } execution &&
+            : turn.Execution is { Started: true } execution &&
+              IsRetainable(execution, execution.SessionScope == checkpoint.Scope) &&
               execution.SessionId == checkpoint.SessionId && !string.IsNullOrWhiteSpace(execution.SessionScope) &&
               (execution.SessionScope == checkpoint.Scope || IsContinuationMatch(execution, checkpoint));
 

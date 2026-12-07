@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
@@ -34,8 +35,30 @@ internal static class OpenCodeServerTurn
         yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
         setup.CancelAfter(TimeSpan.FromSeconds(30));
-        var session = await PostAsync("/session", "{}", setup.Token);
-        var sessionId = session.Text("id") ?? throw new InvalidOperationException("OpenCode 未返回会话 ID。");
+        string sessionId;
+        if (request.ResumeSessionId is { } original)
+        {
+            if (!ProviderSessionCheckpoint.IsNativeSessionId(original))
+                throw new InvalidOperationException("OpenCode 原会话标识无效，未发送消息。");
+            using var lookup = Request(HttpMethod.Get, "/session/" + Uri.EscapeDataString(original));
+            using var response = await client.SendAsync(lookup, setup.Token);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("OpenCode 原会话不可用，未发送消息，也未新建会话。");
+            var originalSession = Parse(await response.Content.ReadAsStringAsync(setup.Token));
+            if (originalSession.Text("id") != original ||
+                originalSession.Text("directory") is not { } directory ||
+                !string.Equals(Path.TrimEndingDirectorySeparator(directory),
+                    Path.TrimEndingDirectorySeparator(request.WorkingDirectory), StringComparison.Ordinal))
+                throw new InvalidOperationException("OpenCode 原会话或工作目录不匹配，未发送消息。");
+            sessionId = original;
+        }
+        else
+        {
+            var session = await PostAsync("/session", "{}", setup.Token);
+            sessionId = session.Text("id") ?? throw new InvalidOperationException("OpenCode 未返回会话 ID。");
+            if (!ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
+                throw new InvalidOperationException("OpenCode 返回了无效会话 ID，未发送消息。");
+        }
         var route = "/session/" + Uri.EscapeDataString(sessionId);
         using var subscribe = Request(HttpMethod.Get, "/event");
         subscribe.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
@@ -53,6 +76,7 @@ internal static class OpenCodeServerTurn
         var completed = false;
         try
         {
+            yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             while (!turn.IsCompleted)
             {
                 var read = output.ReadAsync(token).AsTask();

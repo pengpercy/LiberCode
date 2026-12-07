@@ -75,7 +75,8 @@ public sealed class ClaudeUsageLimitTests
     [InlineData("same", true, true)]
     [InlineData("different", true, false)]
     [InlineData("absent", true, false)]
-    [InlineData("different", false, true)]
+    [InlineData("different", false, false)]
+    [InlineData("absent", false, true)]
     public async Task ExactContinuationRequiresNativeIdentityBeforeWritingThePrompt(
         string reportedIdentity, bool strict, bool shouldSend)
     {

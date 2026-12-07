@@ -73,6 +73,20 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task WrongResumedAgentDoesNotReceiveThePromptOrCreateAReplacement()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "wrong-resume", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        var frames = await ReadTurn(fixture.Request with { ResumeSessionId = "fixture-agent" }, pool);
+        Assert.Contains(frames, item => item.Kind == ProviderStreamEventKind.Error && item.Text.Contains("未发送消息"));
+        Assert.DoesNotContain(frames, item => item.Kind == ProviderStreamEventKind.SessionIdentity);
+        var trace = await File.ReadAllLinesAsync(fixture.Trace);
+        Assert.Contains(trace, item => item.StartsWith("resume:", StringComparison.Ordinal));
+        Assert.DoesNotContain(trace, item => item == "send" || item.StartsWith("create", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task UninterruptibleCreateIsForceReapedAndNotReplayed()
     {
         if (FindNode() is not { } node) return;
@@ -271,7 +285,9 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
                 }
                 static async resume(id, options) {
                     if (id !== 'fixture-agent') throw new Error('unexpected continuation');
-                    return Agent.open('resume', options);
+                    const resumed = Agent.open('resume', options);
+                    if (scenario === 'wrong-resume') resumed.agentId = 'different-agent';
+                    return resumed;
                 }
                 static open(action, options) {
                     const mcp = options.mcpServers?.libercode;

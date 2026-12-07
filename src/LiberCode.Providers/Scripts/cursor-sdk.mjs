@@ -111,6 +111,8 @@ async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = em
             },
         };
         agent = request.agentId ? await Agent.resume(request.agentId, options) : await Agent.create(options);
+        if (!agent || (request.agentId && agent.agentId !== request.agentId))
+            return { type: 'error', code: 'resume-mismatch' };
         if (aborted) return { type: 'error', code: 'cancelled' };
         emitTurn({ type: 'agent', id: agent.agentId });
         const message = request.images?.length ? { text: request.prompt, images: request.images } : request.prompt;

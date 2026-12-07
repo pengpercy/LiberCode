@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using Xunit;
 
@@ -40,6 +42,70 @@ public sealed class CodexLiveAppServerTests
         await AssertReapedAsync(pid);
         await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
             await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-three", resume: "native-fixture")));
+    }
+
+    [Fact]
+    public async Task ReopenedFailedTurnContinuesOriginalNativeIdAndNeverReplaysEarlierPrompts()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        var database = Path.Combine(fixture.Root, "workspace.db");
+        var request = fixture.Request("owner-a", "pipe-one") with { Prompt = "expensive prior prompt" };
+        string appThread;
+        using (var engine = new SqliteOrchestrationEngine(database))
+        using (var driver = new CodexCliDriver())
+        {
+            appThread = engine.CreateThread("project", "Fixture", "Conversation", request.Selection).ThreadId;
+            var first = await fixture.RunAsync(driver, request);
+            var original = Assert.Single(first, e => e.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+            engine.AppendTurn(appThread, request.Prompt, "earlier visible output", request.Selection,
+                execution: new(request.Selection, null, null, "scope", original));
+            await File.WriteAllTextAsync(Path.Combine(fixture.Root, "fail-turn"), "503");
+            var failed = await fixture.RunAsync(driver, request with { ResumeSessionId = original, Prompt = "failed prompt" });
+            Assert.Equal(ProviderStreamEventKind.Error, failed[^1].Kind);
+            var retained = ProviderHandoffPlanner.RetainExactSession(
+                Assert.Single(failed, e => e.Kind == ProviderStreamEventKind.SessionIdentity).Text, original, true, ThreadStatus.Failed);
+            engine.AppendTurn(appThread, "failed prompt", "partial previous text", request.Selection,
+                execution: new(request.Selection, request.Selection, null, "scope", retained,
+                    Status: ThreadStatus.Failed, NativeSessionConfirmed: retained is not null));
+        }
+        File.Delete(Path.Combine(fixture.Root, "fail-turn"));
+        using var reopened = new SqliteOrchestrationEngine(database);
+        using var restarted = new CodexCliDriver();
+        var history = reopened.GetThread(appThread)!.Turns;
+        var plan = ProviderHandoffPlanner.Plan(history, "scope", ProviderHandoffPlanner.FindCheckpoint(history, "scope"));
+        Assert.Equal("native-fixture", plan.NativeSessionId);
+        Assert.Null(plan.Context);
+        var next = await fixture.RunAsync(restarted, request with
+        {
+            ResumeSessionId = plan.NativeSessionId, Prompt = "latest question only", RequireExactResume = true
+        });
+        Assert.Equal(ProviderStreamEventKind.Completed, next[^1].Kind);
+        var frames = fixture.Frames();
+        Assert.Single(frames, e => Method(e) == "thread/start");
+        var resumes = frames.Where(e => Method(e) == "thread/resume").ToArray();
+        Assert.Equal(2, resumes.Length);
+        Assert.All(resumes, e => Assert.Equal("native-fixture", e.GetProperty("params").GetProperty("threadId").GetString()));
+        var turn = frames.Last(e => Method(e) == "turn/start").GetProperty("params");
+        Assert.Equal("latest question only", Assert.Single(turn.GetProperty("input").EnumerateArray()).GetProperty("text").GetString());
+        Assert.Equal(2, fixture.Pids().Distinct().Count());
+    }
+
+    [Fact]
+    public async Task IdleExpiryReleasesTheServerWithoutForgettingTheNativeConversation()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(120));
+        var request = fixture.Request("owner-a", "pipe-one");
+        var first = await fixture.RunAsync(driver, request);
+        var native = Assert.Single(first, e => e.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        await AssertReapedAsync(int.Parse(Assert.Single(fixture.Pids())));
+        var next = await fixture.RunAsync(driver, request with { ResumeSessionId = native, Prompt = "next" });
+        Assert.Equal(ProviderStreamEventKind.Completed, next[^1].Kind);
+        Assert.Equal(2, fixture.Pids().Distinct().Count());
+        Assert.Single(fixture.Frames(), e => Method(e) == "thread/start");
+        Assert.Single(fixture.Frames(), e => Method(e) == "thread/resume");
     }
 
     [Theory]
@@ -188,14 +254,17 @@ public sealed class CodexLiveAppServerTests
         Assert.Single(fixture.Frames(), frame => Method(frame) == "turn/start");
     }
 
-    [Fact]
-    public async Task MismatchedNativeResumeNeverSendsAPrompt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MismatchedNativeResumeNeverSendsAPrompt(bool independent)
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = await Fixture.CreateAsync();
         using var driver = new CodexCliDriver();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-one", "another-native")));
+        var request = fixture.Request("owner-a", "pipe-one", "another-native");
+        if (independent) request = request with { Orchestrator = null, ConversationOwnerId = null, CodexThreadReuseScope = null };
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await fixture.RunAsync(driver, request));
 
         Assert.Single(fixture.Pids());
         Assert.Equal(["initialize", "initialized", "thread/resume"], fixture.Frames().Select(Method));
@@ -274,7 +343,11 @@ public sealed class CodexLiveAppServerTests
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"foreign-thread","turnId":"turn-%s","itemId":"foreign","delta":"must not leak"}}\n' "$turn"
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"%s","turnId":"turn-%s","itemId":"reply","delta":"current reply"}}\n' "$native" "$turn"
-                          printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn" ;;
+                          if [ -f "$CODEX_HOME/fail-turn" ]; then
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"failed","error":{"message":"503"}}}}\n' "$native" "$turn"
+                          else
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                          fi ;;
                         *'"method":"thread/unsubscribe"'*)
                           if [ -f "$CODEX_HOME/reject-unload" ]; then
                             printf '{"id":%s,"result":{"status":"notSubscribed"}}\n' "$id"

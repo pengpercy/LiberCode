@@ -323,7 +323,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield break;
             }
             var sessionId = startup.SessionId;
-            if (request.RequireExactResume && sessionId is not null && sessionId != resumeId)
+            if (resumeId is not null && sessionId is not null && sessionId != resumeId)
             {
                 yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
                 yield break;
@@ -337,7 +337,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     dynamicMcp.FallbackBeforePrompt = true;
                     yield break;
                 }
-                if (request.RequireExactResume && bridgeSession is not null && bridgeSession != resumeId)
+                if (resumeId is not null && bridgeSession is not null && bridgeSession != resumeId)
                 {
                     yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
                     yield break;

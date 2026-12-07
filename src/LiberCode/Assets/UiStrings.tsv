@@ -1586,3 +1586,4 @@ Webhook 地址	Webhook URL
 提供方已恢复（{0} 次重试）	Provider recovered ({0} retries)
 重试 {0} 次后提供方出错	Provider error after {0} retries
 已停止重试提供方（{0}）	Provider retry stopped ({0})
+无法确认原智能体会话。未发送消息、重放历史或新建会话。	Could not confirm the original agent session. No message was sent, no history was replayed, and no new session was opened.

@@ -18,7 +18,11 @@ public sealed partial class CodexCliDriver
 
     public CodexCliDriver() : this(TimeSpan.FromSeconds(60)) { }
 
-    internal CodexCliDriver(TimeSpan startupDeadline) => _startupDeadline = startupDeadline;
+    internal CodexCliDriver(TimeSpan startupDeadline, TimeSpan? liveIdleLimit = null)
+    {
+        _startupDeadline = startupDeadline;
+        _liveIdleLimit = liveIdleLimit ?? TimeSpan.FromMinutes(2);
+    }
 
     internal static bool IsSupportedServiceTier(string? tier) => tier is "fast" or "priority" or "ultrafast" or "flex";
 
@@ -520,8 +524,9 @@ public sealed partial class CodexCliDriver
                 await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
                 var result = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
                 var threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
-                if (hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
-                    resume && threadId != request.ResumeSessionId || !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
+                if (resume && threadId != request.ResumeSessionId ||
+                    hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
+                        !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
                     throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");
                 Volatile.Write(ref activeThreadId, threadId);
                 var effort = request.Selection.Effort.ToLowerInvariant();

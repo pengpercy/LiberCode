@@ -9,7 +9,7 @@ public sealed class CodexAppServerTransportTests
 {
     [Theory]
     [InlineData(null, "XHIGH", "priority", "xhigh", "priority")]
-    [InlineData("resume-fixture", "unsupported", "unsupported", null, null)]
+    [InlineData("active-thread", "unsupported", "unsupported", null, null)]
     public async Task AppliesSelectedTurnOptionsBeforeProjectingTheMatchingTerminalStream(
         string? resume, string requestedEffort, string tier, string? sentEffort, string? sentTier)
     {
