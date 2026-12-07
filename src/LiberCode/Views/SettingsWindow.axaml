@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LiberCode.Views.SettingsWindow" x:DataType="vm:SettingsViewModel"
-        x:Name="SettingsRoot" Title="{local:UiString '设置'}" Width="880" Height="690" MinWidth="700" MinHeight="480" WindowStartupLocation="CenterOwner"
+        x:Name="SettingsRoot" Title="{local:UiString '设置'}" Width="880" Height="690" MinWidth="700" MinHeight="480" WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="46"
         WindowDecorations="Full" Background="{DynamicResource SettingsBackgroundBrush}">
     <Window.Styles>

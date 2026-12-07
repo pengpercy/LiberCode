@@ -39,7 +39,7 @@ public partial class Composer
         var dialog = new Window
         {
             Title = UiText.T("导入提示分享链接"), Width = 530, SizeToContent = SizeToContent.Height,
-            CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Content = new StackPanel
             {
                 Margin = new Thickness(18), Spacing = 10,

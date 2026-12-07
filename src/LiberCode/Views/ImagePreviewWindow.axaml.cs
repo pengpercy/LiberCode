@@ -77,6 +77,7 @@ public partial class ImagePreviewWindow : Window
     {
         var window = new ImagePreviewWindow(bitmap, title, openRaster, getFullPath);
         window.ApplyInitialWindowSize(owner);
+        DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.ImagePreview, owner);
         await window.ShowDialog(owner);
     }
 

@@ -2,7 +2,7 @@
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.MessagesTimeline" x:DataType="vm:MainWindowViewModel"
-             local:MessageActionsPointerMode.Enable="True">
+             Classes="chatLinkSurface" local:MessageActionsPointerMode.Enable="True">
     <UserControl.Styles>
         <Style Selector="StackPanel.assistantActions, StackPanel.userMessageActions">
             <Setter Property="Opacity" Value="0" />

@@ -75,7 +75,7 @@ public partial class TerminalDrawer : UserControl
         var dialog = new Window
         {
             Title = UiText.T("Linux PTY 终端"), Width = 360, CanResize = false,
-            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Content = new StackPanel
             {
                 Margin = new Thickness(18), Spacing = 12,

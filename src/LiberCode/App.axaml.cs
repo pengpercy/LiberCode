@@ -100,6 +100,7 @@ public partial class App : Application
             DataContext = vm;
             AppDiagnostics.Phase("window-create");
             var window = new MainWindow { DataContext = vm };
+            DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.Main);
             desktop.MainWindow = window;
             MacMenuLocalization.Attach(this, window, vm.Settings);
             desktop.MainWindow.Opened += (_, _) =>

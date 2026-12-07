@@ -711,7 +711,7 @@
             </Grid>
 
             <!-- Side chat: T3-aligned top bar, centered context divider, and rounded composer card. -->
-            <Grid x:Name="SideChat" Grid.Row="1" IsVisible="{Binding IsSideThreadTab}" RowDefinitions="Auto,*,Auto">
+            <Grid x:Name="SideChat" Classes="chatLinkSurface" Grid.Row="1" IsVisible="{Binding IsSideThreadTab}" RowDefinitions="Auto,*,Auto">
                 <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="14,7">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="{local:UiString '侧聊'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />

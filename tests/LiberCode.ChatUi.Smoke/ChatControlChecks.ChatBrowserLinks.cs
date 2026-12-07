@@ -1,9 +1,11 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
@@ -43,6 +45,22 @@ internal static partial class ChatControlChecks
             var userLink = Link("https://example.invalid/user?q=1");
             var markdownLink = Link("Documentation");
             var assistantBare = Link("http://localhost:8080/health");
+            var localLink = timeline.GetVisualDescendants().OfType<Button>()
+                .Single(x => x.IsEffectivelyVisible && x.Classes.Contains("inlineFileLink"));
+            foreach (var link in new[] { userLink, markdownLink, assistantBare, localLink })
+            {
+                var label = link.GetVisualDescendants().OfType<TextBlock>().Single();
+                window.MouseMove(Center(link, window));
+                Pump(50);
+                Require(label.TextDecorations?.SingleOrDefault() is { Location: TextDecorationLocation.Underline } decoration &&
+                    decoration.StrokeDashArray?.SequenceEqual([3.0, 2.0]) == true,
+                    $"Hover paints a dashed underline on {label.Text}");
+                window.MouseMove(new Point(2, 2));
+                Pump(50);
+                Require(label.TextDecorations is null || label.TextDecorations.Count == 0,
+                    "Hover underline clears on exit without changing ordinary text");
+            }
+
             Click(window, userLink);
             Click(window, markdownLink);
             Require(assistantBare.Focus(NavigationMethod.Tab), "chat links accept keyboard focus");

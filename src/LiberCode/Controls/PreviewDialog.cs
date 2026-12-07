@@ -77,7 +77,7 @@ internal static partial class PreviewDialog
         return new Window
         {
             Title = UiText.T(title), Width = 340, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Content = body
+            WindowStartupLocation = WindowStartupLocation.CenterScreen, CanResize = false, Content = body
         };
     }
 }

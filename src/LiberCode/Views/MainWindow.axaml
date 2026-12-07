@@ -5,7 +5,7 @@
         Title="LiberCode"
         Width="1440" Height="900" MinWidth="930" MinHeight="570"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44"
-        WindowDecorations="Full" Background="{DynamicResource CanvasBackgroundBrush}">
+        WindowStartupLocation="CenterScreen" WindowDecorations="Full" Background="{DynamicResource CanvasBackgroundBrush}">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

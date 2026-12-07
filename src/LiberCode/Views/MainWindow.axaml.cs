@@ -232,6 +232,7 @@ public partial class MainWindow : Window
         }
 
         _settingsWindow = new SettingsWindow { DataContext = workspace.Settings };
+        DesktopWindowPlacement.Prepare(_settingsWindow, DesktopWindowPlacement.Kind.Settings, this);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;

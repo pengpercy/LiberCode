@@ -3,7 +3,7 @@
         x:Class="LiberCode.Views.ImagePreviewWindow"
         RequestedThemeVariant="Dark"
         Width="960" Height="680" MinWidth="460" MinHeight="320"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="36"
         WindowDecorations="Full"
