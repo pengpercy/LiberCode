@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.33
+
+### 中文
+
+- 对话中的代码块改为原生渲染：语法高亮、行号以及自动换行开关，并可一键复制代码。
+- 消息时间线、侧栏与右侧面板等所有对话界面统一使用同一套代码块渲染，样式与交互保持一致。
+- 加深并加宽右键菜单的行高亮范围，长菜单项也整行高亮。
+- 主窗口、设置与图片预览窗口启动时居中，并记住上次的窗口尺寸。
+- 聊天中的链接悬停时显示下划线，便于辨认可点击内容。
+
+### English
+
+- Render chat code blocks natively with syntax highlighting, line numbers, a line-wrapping switch, and one-click copy.
+- Use the same code block renderer across the message timeline, sidebar, and right panel so styling and behavior stay consistent.
+- Widen context menu row highlights so long menu items highlight across the full row.
+- Center the main, settings, and image preview windows on startup and remember their last sizes.
+- Underline chat links on hover so clickable text is easy to spot.
+
 ## 0.1.32
 
 ### 中文
