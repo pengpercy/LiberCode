@@ -66,14 +66,21 @@ public sealed class KiroFxStartupTests
                 case "$*" in
                   --version) printf '%s\n' version > "$0.trace"; exit {{{(version ? 0 : 1)}}} ;;
                   'status --json')
-                    printf '%s\n' status >> "$0.trace"
+                    printf 'status:%s\n' "${FX_PROVIDER:-default}" >> "$0.trace"
                     printf '%s\n' '{"auth":"configured","model":"fixture"}' ;;
                   *) exit 9 ;;
                 esac
                 """ + "\n");
             var result = await DetectAsync(directory, cli, ProviderDriverKind.Fx);
             Assert.Equal(expected, result.Health);
-            Assert.Equal(version ? new[] { "version", "status" } : new[] { "version" }, File.ReadAllLines(cli + ".trace"));
+            var calls = File.ReadAllLines(cli + ".trace");
+            Assert.Equal("version", calls[0]);
+            if (version)
+            {
+                Assert.Equal("status:default", calls[1]);
+                Assert.All(new[] { "status:gateway", "status:codex", "status:grok" }, call => Assert.Contains(call, calls));
+            }
+            else Assert.Single(calls);
         }
         finally { directory.Delete(recursive: true); }
     }

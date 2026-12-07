@@ -1591,6 +1591,17 @@ Webhook 地址	Webhook URL
 复制代码	Copy code
 自动换行	Wrap lines
 关闭自动换行	Turn off line wrapping
+ACP 智能体无法创建测试会话。	The ACP agent could not create a test session.
+ACP 智能体未在 60 秒内创建测试会话。智能体启动可能较慢，下次刷新提供方时会重试。	The ACP agent did not create a test session within 60 seconds. Agent startup may be slow; this check retries on the next provider refresh.
+ACP 智能体无法完成身份验证。	The ACP agent could not complete authentication.
+此环境的 PATH 中没有可用的本地 ACP 可执行文件。	Local ACP executable is not available on this environment's PATH.
+请在提供方设置中使用“{0}”登录。	Sign in in provider settings using "{0}".
+请在提供方设置中使用“{0}”登录。登录终端将在此环境运行。	Sign in in provider settings using "{0}". The login terminal runs on this environment.
+Kiro CLI（`kiro-cli`）未安装或不在 PATH 中。	Kiro CLI (`kiro-cli`) is not installed or not on PATH.
+无法运行 `kiro-cli --version`。	Failed to run `kiro-cli --version`.
+Kiro CLI 已安装，但运行失败。	Kiro CLI is installed but failed to run.
+Kiro CLI 已安装，但尚未登录。请运行 `kiro-cli login`。	Kiro CLI is installed but not signed in. Run `kiro-cli login`.
+无法确认 Kiro 的登录状态。请运行 `kiro-cli whoami` 检查。	Could not confirm the Kiro sign-in. Run `kiro-cli whoami` to check.
 Pi 启动参数无效：请勿覆盖会话模式或项目授权、传入提示词，或单独指定 --provider。	Pi launch arguments cannot override session mode or project approval, include a prompt, or set --provider without --model.
 Pi CLI（`pi`）未安装或不在 PATH 中。请运行 `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` 安装。	Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
 Pi CLI 已安装，但运行失败。	Pi CLI is installed but failed to run.
@@ -1627,3 +1638,43 @@ Agent Platform 需要在 Antigravity 提供方设置中填写 API 密钥，或 G
 已安装 · 未检查登录	Installed · Sign-in not checked
 已认证	Authenticated
 未认证	Not authenticated
+fx 未安装或不在 PATH 中。	fx is not installed or not on PATH.
+无法运行 `fx --version`。	Failed to run `fx --version`.
+fx 已安装，但运行失败。	fx is installed but failed to run.
+请运行 `fx login` 登录。	Run `fx login` to sign in.
+fx 已安装，但无法确定登录状态。	fx is installed but login state could not be determined.
+fx 的默认后端 {0} 未登录。请选择其他后端的模型，或登录。	fx's default backend, {0}, is signed out. Pick a model on another backend or sign in.
+fx 已安装，但无法列出所有模型。模型选项可能不完整。	fx is installed but model listing failed. Model options may be incomplete.
+在 PATH 中找不到 Claude Agent CLI（`claude`）。	Claude Agent CLI (`claude`) was not found on PATH.
+Claude Agent CLI 已安装，但运行失败。	Claude Agent CLI is installed but failed to run.
+Claude Agent CLI 已安装，但运行失败。运行命令时超时。	Claude Agent CLI is installed but failed to run. Timed out while running command.
+无法执行 Claude Agent CLI 状态检查。	Failed to execute Claude Agent CLI health check.
+Claude Agent CLI 在检查账号状态时失败。	Claude Agent CLI failed while checking account status.
+Claude Code 未登录。请在此提供方的设置中登录 Claude Code，或运行 `claude auth login` 后重试。	Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.
+无法从初始化结果确认 Claude 的认证状态。	Could not verify Claude authentication status from initialization result.
+检查 Claude 账号状态时超时（25 秒）。	Timed out after 25s while checking Claude account status.
+Claude 无法进行认证。请在此提供方的设置中登录 Claude Code，或在此环境的设备上从 {0} 运行 `claude auth login`，并将 CLAUDE_CONFIG_DIR 设为 {1}，然后新建会话。若使用 API 密钥认证，请检查该实例配置的凭据。	Claude could not authenticate. Sign in to Claude Code in this provider's settings, or run `claude auth login` on this environment's machine from {0}, with CLAUDE_CONFIG_DIR set to {1}, then start a new thread. For API-key authentication, check this instance's configured credentials.
+未安装 OpenCode CLI（`opencode`），或它不在 PATH 上。	OpenCode CLI (`opencode`) is not installed or not on PATH.
+OpenCode 服务器拒绝了身份验证。请检查服务器 URL 和密码。	OpenCode server rejected authentication. Check the server URL and password.
+无法连接到配置的 OpenCode 服务器。	Failed to connect to the configured OpenCode server.
+已连接到配置的 OpenCode 服务器，但它未报告任何已连接的上游提供方。	Connected to the configured OpenCode server, but it did not report any connected upstream providers.
+OpenCode 可用，但未报告任何已连接的上游提供方。	OpenCode is available, but it did not report any connected upstream providers.
+OpenCode 上游提供方已连接，但尚未列出任何模型。	OpenCode upstream providers are connected, but it did not list any models yet.
+无法执行 OpenCode CLI 状态检查。	Failed to execute OpenCode CLI health check.
+无法加载 OpenCode 提供方清单。	Failed to load OpenCode provider inventory.
+请登录 Grok Build，或在提供方设置中添加 CURSOR_API_KEY。	Sign in with Grok Build or add CURSOR_API_KEY in provider settings.
+Cursor SDK 身份验证失败。请检查 CURSOR_API_KEY。	Cursor SDK authentication failed. Check CURSOR_API_KEY.
+Grok Build 登录已过期或被拒绝。请在提供方设置中重新登录。	Grok Build sign-in expired or was rejected. Sign in again in provider settings.
+需要付费套餐才能在 LiberCode 中使用 Grok Build。请升级 CURSOR_API_KEY 所属账号，或使用付费账号的密钥。	Grok Build needs a paid plan to run in LiberCode. Upgrade the account that owns CURSOR_API_KEY or use a key from a paid account.
+需要付费套餐才能在 LiberCode 中使用 Grok Build。请升级此账号，或登录其他账号。	Grok Build needs a paid plan to run in LiberCode. Upgrade this account or sign in with a different one.
+Cursor SDK 目录请求失败。详情请查看服务器日志。	Cursor SDK catalog request failed. Check server logs for details.
+Cursor SDK 模型探测未返回任何内置模型。	Cursor SDK model discovery returned no built-in models.
+Cursor SDK 目录请求在 {0} 毫秒后超时。	Cursor SDK catalog request timed out after {0}ms.
+正在检查 Muse Code CLI 是否可用…	Checking Muse Code CLI availability...
+未找到 Muse Code CLI（`muse`）。请在此设备上安装 Muse Code 并运行 `muse login`。	Muse Code CLI (`muse`) was not found. Install Muse Code and run `muse login` on this device.
+无法执行 Muse Code CLI。请检查此设备上的可执行文件路径。	Failed to execute Muse Code CLI. Check its binary path on this device.
+Muse Code CLI 版本检查超时。	Muse Code CLI version check timed out.
+Muse Code 尚未安装完成。请在此设备上运行 `muse --version`，然后刷新状态。	Muse Code has not finished installing. Run `muse --version` on this device, then refresh its status.
+Muse Code CLI 已安装，但运行失败。	Muse Code CLI is installed but failed to run.
+Muse Code SDK 无法读取模型目录。请检查 Muse 安装，并在此设备上运行 `muse login`。	Muse Code SDK could not read the model catalog. Check your Muse installation and run `muse login` on this device.
+Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新状态。	Muse Code returned no models. Run `muse login` on this device and refresh its status.

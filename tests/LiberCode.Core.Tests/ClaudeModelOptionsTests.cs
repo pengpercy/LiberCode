@@ -54,7 +54,8 @@ public sealed class ClaudeModelOptionsTests
         Assert.Equal(firstParty.Configuration, firstPartyResult.Instance.Configuration);
         Assert.Equal(failedCatalog ? ProviderHealth.Unverified : ProviderHealth.ReadyWithUnknownLogin, gatewayResult.Health);
         Assert.False(gatewayResult.Instance.IsAuthenticated);
-        Assert.Equal(ProviderHealth.Ready, firstPartyResult.Health);
+        Assert.Equal(ProviderHealth.Unverified, firstPartyResult.Health);
+        Assert.False(firstPartyResult.Instance.IsAuthenticated);
         var firstPartyModels = firstPartyResult.Instance.Models;
         Assert.Contains(firstPartyModels, model => model.Id == "claude-opus-5-5");
         Assert.Contains("high", Assert.Single(firstPartyModels, model => model.Id == "claude-sonnet-4-6").EffortLevels);
@@ -140,7 +141,10 @@ public sealed class ClaudeModelOptionsTests
         {
             Configuration = new(BinaryPath: binary)
         };
-        var catalog = (await new ProviderSetup(folder.Path).DetectAsync(provider, "")).Instance.Models;
+        var result = await new ProviderSetup(folder.Path).DetectAsync(provider, "");
+        Assert.Equal(reject ? ProviderHealth.Unverified : ProviderHealth.Ready, result.Health);
+        Assert.Equal(!reject, result.Instance.IsAuthenticated);
+        var catalog = result.Instance.Models;
         Assert.DoesNotContain(catalog, model => model.Id is "unrelated" or "stale");
         Assert.Equal(!reject, catalog.Any(model => model.Id == "current"));
         var opus = Assert.Single(catalog, model => model.Id == "claude-opus-5-5");

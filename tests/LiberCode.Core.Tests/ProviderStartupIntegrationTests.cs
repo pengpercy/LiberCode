@@ -106,7 +106,7 @@ public sealed class ProviderStartupIntegrationTests
 
         var detection = setup.DetectAsync(instance, "fixture-pass", token);
         await RespondAsync("GET /root/global/health", """{"healthy":true,"version":"1.2.3"}""");
-        await RespondAsync("GET /root/provider", """{"connected":["fixture"],"all":[{"id":"fixture","name":"Fixture","models":{"model":{"name":"Model"}}}]}""");
+        await RespondAsync("GET /root/provider", """{"connected":["fixture"],"all":[{"id":"fixture","name":"Fixture","models":{"model":{"id":"model","name":"Model"}}}]}""");
         var detected = await detection;
         Assert.Equal(ProviderHealth.Ready, detected.Health);
         var model = Assert.Single(detected.Instance.Models);

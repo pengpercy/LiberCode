@@ -1,0 +1,128 @@
+using System.Net;
+using System.Text.Json;
+using LiberCode.Contracts;
+
+namespace LiberCode.Providers;
+
+public sealed partial class ProviderSetup
+{
+    private const string OpenCodeCliMissing = "未安装 OpenCode CLI（`opencode`），或它不在 PATH 上。";
+    private const string OpenCodeAuthRejected = "OpenCode 服务器拒绝了身份验证。请检查服务器 URL 和密码。";
+    private const string OpenCodeConnectionFailed = "无法连接到配置的 OpenCode 服务器。";
+    private const string OpenCodeServerNoProviders = "已连接到配置的 OpenCode 服务器，但它未报告任何已连接的上游提供方。";
+    private const string OpenCodeLocalNoProviders = "OpenCode 可用，但未报告任何已连接的上游提供方。";
+    private const string OpenCodeEmptyModels = "OpenCode 上游提供方已连接，但尚未列出任何模型。";
+    private const string OpenCodeHealthCheckFailed = "无法执行 OpenCode CLI 状态检查。";
+    private const string OpenCodeInventoryFailed = "无法加载 OpenCode 提供方清单。";
+
+    internal sealed record OpenCodeProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models,
+        string? Detail = null, string? Version = null);
+
+    private static async Task<OpenCodeProbeResult> DetectLocalOpenCodeAsync(ProviderLaunch launch, CancellationToken ct)
+    {
+        // The existing local/SSH adapter uses the CLI, not T3's owned HTTP server.
+        // An empty stored-credentials list cannot prove sign-out (env and external auth also exist).
+        var credentials = await RunAsync(launch, ["auth", "list"], ct);
+        if (credentials.ExitCode != 0) return new(ProviderHealth.Unverified, [], OpenCodeHealthCheckFailed);
+        if (credentials.Output.Contains("0 credentials", StringComparison.OrdinalIgnoreCase) ||
+            credentials.Error.Contains("0 credentials", StringComparison.OrdinalIgnoreCase))
+            return new(ProviderHealth.ModelCatalogUnavailable, [], OpenCodeLocalNoProviders);
+        var list = await RunAsync(launch, ["models"], ct);
+        if (list.ExitCode != 0) return new(ProviderHealth.Unverified, [], OpenCodeInventoryFailed);
+        var models = ParseModelLines(list.Output, ProviderDriverKind.OpenCode, id => id.Count(ch => ch == '/') == 1);
+        return models.Count > 0 ? new(ProviderHealth.Ready, models)
+            : new(ProviderHealth.ModelCatalogUnavailable, [], OpenCodeEmptyModels);
+    }
+
+    internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password,
+        CancellationToken ct, HttpClient? client = null)
+    {
+        var result = await ReadOpenCodeServerProbeAsync(url, password, ct, client);
+        return (result.Health, result.Models);
+    }
+
+    internal static async Task<OpenCodeProbeResult> ReadOpenCodeServerProbeAsync(Uri url, string password,
+        CancellationToken ct, HttpClient? client = null)
+    {
+        client ??= OpenCodeClient;
+        ct.ThrowIfCancellationRequested();
+        string? healthyVersion = null;
+        OpenCodeProbeResult Result(ProviderHealth health, string detail) => new(health, [], detail, healthyVersion);
+        try
+        {
+            using (var healthDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                healthDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                using var healthRequest = OpenCodeProbeRequest(url, "/global/health", password);
+                using var health = await client.SendAsync(healthRequest, HttpCompletionOption.ResponseHeadersRead, healthDeadline.Token);
+                if (IsOpenCodeAuthRejection(health.StatusCode))
+                    return Result(ProviderHealth.SignedOut, OpenCodeAuthRejected);
+
+                // For installations or reverse proxies exposing only /provider, explicit
+                // missing/unsupported route responses can use the original compatibility path.
+                if (health.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed))
+                {
+                    if (!health.IsSuccessStatusCode) return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+                    using var healthJson = await ReadOpenCodeProbeJsonAsync(health, 16 * 1024, healthDeadline.Token);
+                    var version = healthJson is null ? "" : Text(healthJson.RootElement, "version").Trim();
+                    if (healthJson is null || Field(healthJson.RootElement, "healthy").ValueKind != JsonValueKind.True ||
+                        version.Length is 0 or > 128 || !OpenCodeServerVersion().IsMatch(version))
+                        return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+                    healthyVersion = version;
+                }
+            }
+
+            using var catalogDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            catalogDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+            using var request = OpenCodeProbeRequest(url, "/provider", password);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, catalogDeadline.Token);
+            if (IsOpenCodeAuthRejection(response.StatusCode)) return Result(ProviderHealth.SignedOut, OpenCodeAuthRejected);
+            if (!response.IsSuccessStatusCode) return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+            using var json = await ReadOpenCodeProbeJsonAsync(response, 8 * 1024 * 1024, catalogDeadline.Token);
+            if (json is null) return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+            var connectedProviders = Field(json.RootElement, "connected");
+            if (connectedProviders.ValueKind != JsonValueKind.Array ||
+                connectedProviders.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
+                return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+            if (Field(json.RootElement, "all") is not { ValueKind: JsonValueKind.Array } providers)
+                return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+            var connected = StringArray(connectedProviders, item => item.GetString() ?? "").ToHashSet(StringComparer.Ordinal);
+            if (connected.Count == 0) return Result(ProviderHealth.ModelCatalogUnavailable, OpenCodeServerNoProviders);
+            var inventory = new List<ModelDescriptor>();
+            foreach (var provider in providers.EnumerateArray())
+            {
+                var name = Text(provider, "id");
+                if (!connected.Contains(name) || Field(provider, "models") is not { ValueKind: JsonValueKind.Object } models) continue;
+                var label = Text(provider, "name").Trim();
+                foreach (var entry in models.EnumerateObject())
+                {
+                    var item = entry.Value;
+                    var id = Text(item, "id").Trim();
+                    var displayName = Text(item, "name").Trim();
+                    if (id.Length == 0 || displayName.Length == 0) continue;
+                    inventory.Add(Model(ProviderDriverKind.OpenCode, $"{name}/{id}", displayName) with
+                    {
+                        SubProvider = label.Length > 0 ? label : null,
+                        IsLegacy = Text(item, "status") == "deprecated",
+                        SupportsImageInput = Field(Field(item, "modalities"), "input") is { ValueKind: JsonValueKind.Array } modes
+                            ? modes.EnumerateArray().Any(mode => mode.ValueKind == JsonValueKind.String && mode.GetString() == "image")
+                            : null
+                    });
+                }
+            }
+            return inventory.Count > 0
+                ? new(ProviderHealth.Ready, inventory.DistinctBy(model => model.Id, StringComparer.Ordinal)
+                    .OrderBy(model => model.Label, StringComparer.CurrentCulture).ToArray(), null, healthyVersion)
+                : Result(ProviderHealth.ModelCatalogUnavailable, OpenCodeEmptyModels);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+        }
+        catch (Exception error) when (error is JsonException or HttpRequestException or IOException)
+        {
+            return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
+        }
+    }
+
+}

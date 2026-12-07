@@ -67,8 +67,14 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         Health is ProviderHealth.Ready or ProviderHealth.SignedOut
             ? UiText.T(AntigravityStatus) + " · " + UiText.T(AntigravityLoginLabel)
             : UiText.T(Instance.Driver == ProviderDriverKind.Pi ? PiStatus :
-                Instance.Driver == ProviderDriverKind.Antigravity ? AntigravityStatus : Health switch
+                Instance.Driver == ProviderDriverKind.Antigravity ? AntigravityStatus :
+                Instance.Driver == ProviderDriverKind.Muse ? MuseStatus : Health switch
     {
+        ProviderHealth.Missing when Instance.Driver == ProviderDriverKind.Kiro => "未找到",
+        ProviderHealth.SignedOut when Instance.Driver == ProviderDriverKind.Kiro => "未认证",
+        ProviderHealth.Ready when Instance.Driver == ProviderDriverKind.Kiro => "已认证",
+        ProviderHealth.Unverified when Instance.Driver == ProviderDriverKind.Kiro => "不可用",
+        ProviderHealth.InstalledWithUncheckedLogin when Instance.Driver == ProviderDriverKind.Kiro => "需要注意",
         ProviderHealth.Missing => "未检测到 CLI",
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
         ProviderHealth.SignedOut => "未登录",
@@ -110,7 +116,25 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
         _ => IsConnected ? "已认证" : "未检测"
     };
-    public string DetectionFeedback => string.Join('\n', new[] { StatusText, Version is null ? null : Instance.Driver == ProviderDriverKind.Pi ? $"Pi {Version}" : $"Antigravity {Version}",
+    private string MuseStatus => Health switch
+    {
+        ProviderHealth.Missing => "未找到",
+        ProviderHealth.ReadyWithUnknownLogin when Detail is not null => "需要注意",
+        ProviderHealth.ReadyWithUnknownLogin => "可用",
+        ProviderHealth.Unverified or ProviderHealth.ModelCatalogUnavailable => "不可用",
+        ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
+        ProviderHealth.Misconfigured => "需要配置",
+        _ => "未检测"
+    };
+    public string DetectionFeedback => string.Join('\n', new[] { StatusText, Version is null ? null : (Instance.Driver switch
+        {
+            ProviderDriverKind.Pi => "Pi",
+            ProviderDriverKind.Antigravity => "Antigravity",
+            ProviderDriverKind.Muse => "Muse Code",
+            ProviderDriverKind.Fx => "fx",
+            ProviderDriverKind.AcpRegistry => "ACP Registry",
+            _ => Instance.Driver.ToString()
+        }) + " " + Version,
         Detail is null ? null : DetailValues is { Count: > 0 } values
             ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T(Detail), values.Select(value => (object)UiText.T(value)).ToArray())
             : UiText.T(Detail), Executable }.Where(value => !string.IsNullOrEmpty(value)));

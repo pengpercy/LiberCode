@@ -126,8 +126,9 @@ public sealed partial class ProviderSetup
         });
         if (!plan) yield return new(ProviderStreamEventKind.PermissionNotice, "Muse 使用原生询问规则，计划模式会禁用命令与写入。");
         var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, request.Attachments ?? []);
+        var effort = MuseEffortLabels.ContainsKey(request.Selection.Effort) ? ",\"reasoningEffort\":" + Quote(request.Selection.Effort) : "";
         await rpc.SendAsync("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"turn/start\",\"params\":{\"commandId\":" + Quote(turnId) +
-            ",\"sessionId\":" + Quote(sessionId) + ",\"input\":[{\"type\":\"text\",\"text\":" + Quote(prompt) + "}]}}", setup);
+            ",\"sessionId\":" + Quote(sessionId) + ",\"input\":[{\"type\":\"text\",\"text\":" + Quote(prompt) + "}]" + effort + "}}", setup);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var nextRequestId = 3;
         JsonElement lastSubscriptionUsage = default;

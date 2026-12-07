@@ -6,6 +6,7 @@ namespace LiberCode.Core.Tests;
 
 public sealed class CursorSdkStartupRetryTests
 {
+    private const string User = """{"apiKeyName":"Fixture","createdAt":"2026-01-01"}""";
     [Theory]
     [InlineData("/v1/me")]
     [InlineData("/v1/models")]
@@ -19,7 +20,7 @@ public sealed class CursorSdkStartupRetryTests
                 await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             return Response(HttpStatusCode.OK, request == "/v1/models"
                 ? """{"items":[{"id":"model-1","displayName":"Model One"}]}"""
-                : "{}");
+                : User);
         }));
 
         var (health, models) = await ProviderSetup.ReadCursorSdkStatusAsync(
@@ -64,7 +65,7 @@ public sealed class CursorSdkStartupRetryTests
             calls.Add(request);
             return Task.FromResult(request == path
                 ? Response(status, """{"error":{"code":"plan_required"}}""")
-                : Response(HttpStatusCode.OK, "{}"));
+                : Response(HttpStatusCode.OK, User));
         }));
 
         var (health, models) = await ProviderSetup.ReadCursorSdkStatusAsync(
@@ -74,6 +75,45 @@ public sealed class CursorSdkStartupRetryTests
         Assert.Empty(models);
         Assert.Equal(path == "/v1/me" ? 1 : 2, calls.Count);
         Assert.Equal(path, calls[^1]);
+    }
+
+    [Fact]
+    public async Task EnterpriseAccountMayDenyAccountLabelsWithoutBlockingModels()
+    {
+        using var client = new HttpClient(new Fixture((path, _) => Task.FromResult(path == "/v1/me"
+            ? Response(HttpStatusCode.Forbidden, """{"error":{"code":"policy","message":"not for logs"}}""")
+            : Response(HttpStatusCode.OK, """{"items":[{"id":" m ","displayName":" Model ","aliases":[" alias ",""]},{"id":"m","displayName":"Duplicate"},{"id":"skip","displayName":" "}]}"""))));
+        var probe = await ProviderSetup.ReadCursorSdkProbeAsync(client, "fake-test-key", true, TimeSpan.FromSeconds(1), default);
+        Assert.Equal(ProviderHealth.Ready, probe.Health);
+        var model = Assert.Single(probe.Models);
+        Assert.Equal("m", model.Id);
+        Assert.Equal("Model", model.Label);
+        Assert.Equal("alias", Assert.Single(model.Aliases!));
+        Assert.Null(probe.Detail);
+    }
+
+    [Theory]
+    [InlineData("""{"error":{"code":"plan_required"}}""", true)]
+    [InlineData("""{"code":"plan_required"}""", false)]
+    public async Task PaidPlanIsNotReportedAsSignOut(string body, bool browser)
+    {
+        using var client = new HttpClient(new Fixture((_, _) => Task.FromResult(Response(HttpStatusCode.Forbidden, body))));
+        var probe = await ProviderSetup.ReadCursorSdkProbeAsync(client, "fake-test-key", browser, TimeSpan.FromSeconds(1), default);
+        Assert.Equal(ProviderHealth.Unverified, probe.Health);
+        Assert.Contains("付费套餐", probe.Detail);
+        Assert.Equal(!browser, probe.Detail!.Contains("CURSOR_API_KEY", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{}", ProviderHealth.Unverified)]
+    [InlineData("""{"items":[]}""", ProviderHealth.Ready)]
+    public async Task RecognizesAnExplicitEmptyCatalogButNotAResponseWithoutItems(string body, ProviderHealth expected)
+    {
+        using var client = new HttpClient(new Fixture((path, _) => Task.FromResult(Response(HttpStatusCode.OK, path == "/v1/me" ? User : body))));
+        var probe = await ProviderSetup.ReadCursorSdkProbeAsync(client, "fake-test-key", false, TimeSpan.FromSeconds(1), default);
+        Assert.Equal(expected, probe.Health);
+        Assert.Empty(probe.Models);
+        Assert.Contains(expected == ProviderHealth.Ready ? "未返回" : "请求失败", probe.Detail);
     }
 
     [Fact]

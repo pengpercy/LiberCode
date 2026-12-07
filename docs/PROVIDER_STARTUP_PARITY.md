@@ -153,3 +153,19 @@
 - 打开设置和自动检测只确认安装，既不启动 ACP 会话，也不判定账号在线。PATH 探针只运行 `--version` 和 `acp --help`，禁用自动更新，成功结果短期缓存；自定义二进制只解析路径，版本由显式 ACP 探针确认。模型选择器仍走不启动进程的快速检查。
 - 手动“重新检测”独立进行 ACP 模型刷新，最长 90 秒，不自动登录或打开浏览器。按 T3 区分明确需要登录、仅安装未检查登录、启动失败、模型目录刷新失败及 1.5.1 之前的受限 CLI；代理缺少 python-socks 的结构化错误只显示已识别的提示，不透传 stderr。
 - 沿用 LiberCode 的按配置隔离缓存、ACP 实现和 SSH 支持。此次不移植 T3 的托管运行时安装器、兼容性公告服务、Node 浏览器助手或 PATH 中多个候选的优先级排序。真实 Google 登录需在有 agy 的环境验证。
+
+### 其余提供方检测复核（T3 `f0a9d816`）
+
+以下判定、诊断与模型发现按 T3 逐项核对。这里记录的是提供方检测，不表示整套运行时、真实账户或所有平台均已验证。
+
+| 提供方 | 本轮对齐 | 保留的实现差异 |
+|---|---|---|
+| [Codex](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/apps/server/src/provider/CodexProvider.ts#L1120-L1157) | 有可见模型不代表已登录。账号结果不明但无需 OpenAI 登录时，仍可选择发现的模型，状态保持未知。 | 保留 LiberCode 的 app-server 生命周期与模型更新缓存。 |
+| [Claude Code](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/apps/server/src/provider/ClaudeProvider.ts#L707-L872) | 先检查版本，再从原生初始化读账号和模型能力；只在有明确证据时判定未登录。 | 自定义网关不能由握手证明凭据有效，保持未知；并非 T3 的 SDK transport。 |
+| [Cursor SDK](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/packages/provider-cursor/src/server/CursorSdkCatalog.ts#L124-L181) | 区分无效凭据、套餐限制、企业账户资料不可读、目录失败与空目录；保留模型别名。 | 仍走 LiberCode 的重试节奏和 Cursor CLI 入口，不把 T3 的 Grok Build 当成 xAI Grok。 |
+| [OpenCode](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/packages/provider-opencode/src/server/status.ts#L1163-L1196) | 已连接服务器但上游列表为空，不再误报未认证；按服务器报告的模型 ID 建目录。 | 本地仍用 CLI 列表；未移植 T3 的托管 HTTP 服务器和 OpenCode v2。 |
+| [Muse](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/packages/provider-muse/src/server/status.ts) | 版本和编号、离线只读 MSP 目录、Meta 范围和推理选项。 | 不把可列出目录等同为账户已认证。 |
+| [Kiro](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/packages/provider-kiro/src/server/status.ts#L378-L473) | 按 whoami 退出状态与明确的无账号 JSON 判定；模型探测失败不撤销已确认登录。 | 未暴露没有接通执行的 Agent 切换和推理预设。 |
+| [Fx](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/packages/provider-fx/src/server/status.ts#L272-L389) | 分别探测网关、Codex、Grok 和本机配置的后端；模型保留后端身份，ACP 先确认切换后端再选模型。 | 远端只探测内建后端；未移植 T3 的分后端目录合并和可选权限设置。 |
+| [ACP Registry](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/packages/provider-acp-registry/src/server/probe.ts#L522-L728) | 按 T3 等待同会话的迟到模型通知、区分认证所需配置，并仅在协议明确支持时清理本次测试会话。 | ACP v2 仍是 LiberCode 独立的可选预览。 |
+| 独立 xAI Grok CLI | 与 T3 公开驱动表无直接对应，不借用 Cursor/Grok Build 的检测。 | 保持独立，不用近名重定义认证或模型选择。 |

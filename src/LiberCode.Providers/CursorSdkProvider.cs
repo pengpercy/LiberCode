@@ -211,14 +211,16 @@ public sealed partial class ProviderSetup
 
     private static string CursorSdkSecretId(string instanceId) => "cursor-sdk:" + instanceId;
 
-    private string CursorSdkKey(string instanceId, string configured)
+    private string CursorSdkKey(string instanceId, string configured) => CursorSdkCredentialSource(instanceId, configured).Key;
+
+    private (string Key, bool Browser) CursorSdkCredentialSource(string instanceId, string configured)
     {
-        if (configured.Length > 0) return configured;
+        if (!string.IsNullOrWhiteSpace(configured)) return (configured.Trim(), false);
         var stored = CursorSdkCredentials.Read(CursorSdkSecretId(instanceId));
         if (stored.Length > 0 && JsonSerializer.Deserialize(stored, CursorSdkJson.Default.CursorSdkCredential) is { } credential
             && credential.ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-            return credential.Key;
-        return Environment.GetEnvironmentVariable("CURSOR_API_KEY")?.Trim() ?? "";
+            return (credential.Key, true);
+        return (Environment.GetEnvironmentVariable("CURSOR_API_KEY")?.Trim() ?? "", false);
     }
 
     private ProviderLaunch? CursorSdkLaunch(string action, ProviderConfiguration? configuration)
@@ -262,48 +264,110 @@ public sealed partial class ProviderSetup
 
     private static readonly TimeSpan CursorSdkStatusRequestTimeout = TimeSpan.FromSeconds(15);
 
+    private const string CursorSdkMissingKey = "请登录 Grok Build，或在提供方设置中添加 CURSOR_API_KEY。";
+    private const string CursorSdkInvalidKey = "Cursor SDK 身份验证失败。请检查 CURSOR_API_KEY。";
+    private const string CursorSdkExpiredLogin = "Grok Build 登录已过期或被拒绝。请在提供方设置中重新登录。";
+    private const string CursorSdkPaidKey = "需要付费套餐才能在 LiberCode 中使用 Grok Build。请升级 CURSOR_API_KEY 所属账号，或使用付费账号的密钥。";
+    private const string CursorSdkPaidAccount = "需要付费套餐才能在 LiberCode 中使用 Grok Build。请升级此账号，或登录其他账号。";
+    private const string CursorSdkCatalogFailed = "Cursor SDK 目录请求失败。详情请查看服务器日志。";
+    private const string CursorSdkCatalogEmpty = "Cursor SDK 模型探测未返回任何内置模型。";
+    private const string CursorSdkCatalogTimeout = "Cursor SDK 目录请求在 {0} 毫秒后超时。";
+
+    internal sealed record CursorSdkProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models,
+        string? Detail = null, IReadOnlyList<string>? DetailValues = null);
+
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
         string key, ProviderConfiguration? configuration, CancellationToken ct)
+    {
+        var result = await ReadCursorSdkProbeAsync(key, false, configuration, ct);
+        return (result.Health, result.Models);
+    }
+
+    private static async Task<CursorSdkProbeResult> ReadCursorSdkProbeAsync(
+        string key, bool browser, ProviderConfiguration? configuration, CancellationToken ct)
     {
         using var handler = CreateCursorSdkScopedHttpHandler(configuration,
             Environment.GetEnvironmentVariable("no_proxy") ?? Environment.GetEnvironmentVariable("NO_PROXY"));
         using var scopedClient = handler is null ? null : new HttpClient(handler, disposeHandler: false);
-        return await ReadCursorSdkStatusAsync(scopedClient ?? CursorHttp, key, CursorSdkStatusRequestTimeout, ct);
+        return await ReadCursorSdkProbeAsync(scopedClient ?? CursorHttp, key, browser, CursorSdkStatusRequestTimeout, ct);
     }
 
     internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
         HttpClient client, string key, TimeSpan requestTimeout, CancellationToken ct)
     {
+        var result = await ReadCursorSdkProbeAsync(client, key, false, requestTimeout, ct);
+        return (result.Health, result.Models);
+    }
+
+    internal static async Task<CursorSdkProbeResult> ReadCursorSdkProbeAsync(
+        HttpClient client, string key, bool browser, TimeSpan requestTimeout, CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
-        if (key.Length == 0) return (ProviderHealth.SignedOut, []);
-        // The installed SDK executes turns; these status probes do not start an agent.
+        if (string.IsNullOrWhiteSpace(key)) return new(ProviderHealth.SignedOut, [], CursorSdkMissingKey);
         try
         {
-            var account = await GetCursorAsync(client, "/v1/me", key, requestTimeout,
-                (response, _) => Task.FromResult(response.StatusCode), ct);
-            if (account == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-            if (account is HttpStatusCode.Forbidden or HttpStatusCode.PaymentRequired)
-                return (ProviderHealth.Unverified, []);
-            var (status, inventory) = await GetCursorAsync(client, "/v1/models", key, requestTimeout, async (response, token) =>
+            var account = await GetCursorAsync(client, "/v1/me", key, requestTimeout, ReadCursorCatalogResponseAsync, ct);
+            if (account.Status != HttpStatusCode.Forbidden || account.PlanRequired)
             {
-                if (!response.IsSuccessStatusCode)
-                    return (response.StatusCode, (IReadOnlyList<ModelDescriptor>)[]);
-                await using var stream = await response.Content.ReadAsStreamAsync(token);
-                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: token);
-                return (response.StatusCode,
-                    Models(Field(json.RootElement, "items"), ProviderDriverKind.Cursor, item => Text(item, "id"), "displayName"));
-            }, ct);
-            if (status == HttpStatusCode.Unauthorized) return (ProviderHealth.SignedOut, []);
-            if ((int)status is < 200 or > 299) return (ProviderHealth.Unverified, []);
-            return ((int)account is >= 200 and <= 299 || inventory.Count > 0
-                ? ProviderHealth.Ready : ProviderHealth.Unverified, inventory);
+                // T3 allows /v1/me 403 only when metadata is blocked, not when the plan is too low.
+                if (CursorSdkCatalogError(account, browser) is { } authError) return authError;
+                if (Field(account.Body, "apiKeyName").ValueKind != JsonValueKind.String ||
+                    Field(account.Body, "createdAt").ValueKind != JsonValueKind.String)
+                    return new(ProviderHealth.Unverified, [], CursorSdkCatalogFailed);
+            }
+            var catalog = await GetCursorAsync(client, "/v1/models", key, requestTimeout, ReadCursorCatalogResponseAsync, ct);
+            if (CursorSdkCatalogError(catalog, browser) is { } catalogError) return catalogError;
+            if (Field(catalog.Body, "items") is not { ValueKind: JsonValueKind.Array } items)
+                return new(ProviderHealth.Unverified, [], CursorSdkCatalogFailed);
+            var models = new List<ModelDescriptor>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in items.EnumerateArray())
+            {
+                // A schema violation is distinct from a healthy empty response.
+                if (Field(item, "id").ValueKind != JsonValueKind.String || Field(item, "displayName").ValueKind != JsonValueKind.String)
+                    return new(ProviderHealth.Unverified, [], CursorSdkCatalogFailed);
+                var id = Text(item, "id").Trim();
+                var name = Text(item, "displayName").Trim();
+                if (id.Length == 0 || name.Length == 0 || !seen.Add(id)) continue;
+                var aliases = StringArray(Field(item, "aliases"), value => value.ValueKind == JsonValueKind.String ? value.GetString()!.Trim() : "");
+                models.Add(Model(ProviderDriverKind.Cursor, id, name) with { Aliases = aliases });
+            }
+            return new(ProviderHealth.Ready, models, models.Count == 0 ? CursorSdkCatalogEmpty : null);
         }
         catch (TimeoutException)
         {
             ct.ThrowIfCancellationRequested();
-            return (ProviderHealth.Unverified, []);
+            return new(ProviderHealth.Unverified, [], CursorSdkCatalogTimeout,
+                [((long)requestTimeout.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return new(ProviderHealth.Unverified, [], CursorSdkCatalogFailed);
         }
     }
+
+    private sealed record CursorCatalogResponse(HttpStatusCode Status, JsonElement Body)
+    {
+        public bool PlanRequired => Text(Field(Body, "error"), "code") == "plan_required" || Text(Body, "code") == "plan_required";
+    }
+
+    private static async Task<CursorCatalogResponse> ReadCursorCatalogResponseAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        JsonElement body = default;
+        try
+        {
+            using var json = await ReadOpenCodeProbeJsonAsync(response, response.IsSuccessStatusCode ? 8 * 1024 * 1024 : 16 * 1024, ct);
+            if (json is not null) body = json.RootElement.Clone();
+        }
+        catch (JsonException) when (!response.IsSuccessStatusCode) { /* HTTP status still conveys rejection. */ }
+        return new(response.StatusCode, body);
+    }
+
+    private static CursorSdkProbeResult? CursorSdkCatalogError(CursorCatalogResponse response, bool browser) =>
+        response.Status == HttpStatusCode.Unauthorized ? new(ProviderHealth.SignedOut, [], browser ? CursorSdkExpiredLogin : CursorSdkInvalidKey) :
+        response.PlanRequired ? new(ProviderHealth.Unverified, [], browser ? CursorSdkPaidAccount : CursorSdkPaidKey) :
+        (int)response.Status is < 200 or > 299 ? new(ProviderHealth.Unverified, [], CursorSdkCatalogFailed) : null;
 
     private static async Task<T> GetCursorAsync<T>(HttpClient client, string path, string key, TimeSpan requestTimeout,
         Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)

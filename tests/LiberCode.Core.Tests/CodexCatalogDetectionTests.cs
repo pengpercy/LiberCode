@@ -50,13 +50,39 @@ public sealed class CodexCatalogDetectionTests
         else Assert.Empty(detection.Models);
     }
 
-    [Fact]
-    public async Task SignedOutResponseIsNotInterpretedAsAnEmptyCatalog()
+    [Theory]
+    [InlineData("""{"account":null,"requiresOpenaiAuth":true}""")]
+    [InlineData("""{"requiresOpenaiAuth":true}""")]
+    public async Task SignedOutResponseIsNotInterpretedAsAnEmptyCatalog(string response)
     {
         var detection = await ProviderSetup.ReadCodexCatalogAsync(
-            Json("""{"account":null,"requiresOpenaiAuth":true}"""),
+            Json(response),
             (_, _) => throw new InvalidOperationException("Catalog must not be requested."), CancellationToken.None);
         Assert.Equal(ProviderHealth.SignedOut, detection.Health);
+        Assert.Empty(detection.Models);
+    }
+
+    [Theory]
+    [InlineData("""{"account":null,"requiresOpenaiAuth":false}""", """{"result":{"data":[]}}""", 0)]
+    [InlineData("""{"account":null,"requiresOpenaiAuth":false}""", """{"result":{"data":[{"model":"custom/model"}]}}""", 1)]
+    [InlineData("""{"requiresOpenaiAuth":false}""", """{"result":{"data":[{"model":"custom/model"}]}}""", 1)]
+    public async Task CustomRouteMayReturnModelsButNeverEstablishesOpenAiAuthentication(string response, string catalog, int modelCount)
+    {
+        var detection = await ProviderSetup.ReadCodexCatalogAsync(Json(response),
+            (_, _) => Task.FromResult(Json(catalog)), CancellationToken.None);
+        Assert.Equal(ProviderHealth.ReadyWithUnknownLogin, detection.Health);
+        Assert.Equal(modelCount, detection.Models.Count);
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"account":null}""")]
+    [InlineData("""{"account":"malformed","requiresOpenaiAuth":false}""")]
+    public async Task MalformedAccountDoesNotGainAuthenticationFromAList(string account)
+    {
+        var detection = await ProviderSetup.ReadCodexCatalogAsync(Json(account),
+            (_, _) => throw new InvalidOperationException("Catalog must not be requested."), CancellationToken.None);
+        Assert.Equal(ProviderHealth.Unverified, detection.Health);
         Assert.Empty(detection.Models);
     }
 

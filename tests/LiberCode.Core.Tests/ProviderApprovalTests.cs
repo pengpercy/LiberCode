@@ -297,6 +297,7 @@ public sealed class ProviderApprovalTests : IDisposable
             IFS= read -r line || exit 4
             printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"session":{"sessionId":"fixture-session"}}}'
             IFS= read -r line || exit 5
+            case "$line" in *'"reasoningEffort":"ultra"'*) ;; *) exit 7 ;; esac
             turn=${line#*'"commandId":"'}
             turn=${turn%%'"'*}
             printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{}}'
@@ -306,7 +307,8 @@ public sealed class ProviderApprovalTests : IDisposable
             printf '%s\n' '{"jsonrpc":"2.0","id":4,"result":{}}'
             printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"fixture-session","turnId":"'"$turn"'","terminal":"completed"}}'
             """);
-        var request = Request(ProviderDriverKind.Muse, launch, RuntimeMode.Auto);
+        var request = Request(ProviderDriverKind.Muse, launch, RuntimeMode.Auto) with
+        { Selection = new("fixture", ProviderDriverKind.Muse, "default", "ultra") };
         var events = await CollectAsync(new ProviderRouter().Resolve(ProviderDriverKind.Muse)!, request, ProviderApprovalDecision.AllowOnce);
         Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired);
         var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));

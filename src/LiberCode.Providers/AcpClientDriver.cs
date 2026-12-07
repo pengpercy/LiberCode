@@ -202,7 +202,26 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     yield return new(ProviderStreamEventKind.Error, "ACP 未返回有效的会话 ID，未发送消息。");
                     yield break;
                 }
-                if (!TryBuildModelRequestBody(session, sessionId, request.Selection.ModelId, out var model))
+                var modelId = request.Selection.ModelId;
+                if (Kind == ProviderDriverKind.Fx && ResolveFxModelChoice(session, modelId) is { Backend: { } backend } choice)
+                {
+                    var current = FindFxOption(session, "provider").Text("currentValue");
+                    if (backend != current)
+                    {
+                        await SendAsync(writer, ConfigRequest(sessionId, "provider", backend, 8), setup.Token);
+                        var changed = await ReadResponseAsync(output, writer, 8, setup.Token);
+                        if (FindFxOption(changed, "provider").Text("currentValue") != backend)
+                        {
+                            yield return new(ProviderStreamEventKind.Error, "fx 未确认切换到所选后端，未发送消息。");
+                            yield break;
+                        }
+                        session = changed;
+                    }
+                    modelId = choice.Model;
+                }
+                if (!(Kind == ProviderDriverKind.Fx
+                    ? TryBuildFxModelRequestBody(session, sessionId, modelId, out var model)
+                    : TryBuildModelRequestBody(session, sessionId, modelId, out model)))
                 {
                     yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供所选模型，未发送消息。");
                     yield break;
@@ -211,7 +230,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 {
                     await SendAsync(writer, WrapModelRequest(4, model), setup.Token);
                     var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token);
-                    if (!HasNoReportedModelConflict(selectedModel, request.Selection.ModelId))
+                    if (!HasNoReportedModelConflict(selectedModel, modelId) ||
+                        Kind == ProviderDriverKind.Fx && FindFxOption(selectedModel, "model").Text("currentValue") is { } confirmedModel &&
+                        confirmedModel != modelId)
                     {
                         yield return new(ProviderStreamEventKind.Error, "ACP 智能体没有切换到所选模型，未发送消息。");
                         yield break;
@@ -255,7 +276,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 })
                 {
                     if (string.IsNullOrEmpty(value)) continue;
-                    var config = FindSessionConfig(session, category);
+                    var config = Kind == ProviderDriverKind.Fx && category == "thought_level"
+                        ? FindFxOption(session, "effort") : FindSessionConfig(session, category);
                     if (config.Text("id") is not { Length: > 0 } configId ||
                         !EnumerateConfigChoices(config).Any(choice => choice.Text("value") == value))
                     {
@@ -361,6 +383,37 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
 
     internal static string WrapModelRequest(int id, string body) => "{\"id\":" +
         id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + body + "}";
+
+    internal static (string? Backend, string Model) ResolveFxModelChoice(JsonElement session, string slug)
+    {
+        var split = slug.IndexOf(':');
+        if (split <= 0 || split >= slug.Length - 1) return (null, slug);
+        var backend = slug[..split];
+        var option = FindFxOption(session, "provider");
+        return option.Text("currentValue") == backend ||
+            EnumerateConfigChoices(option).Any(entry => entry.Text("value") == backend)
+            ? (backend, slug[(split + 1)..]) : (null, slug);
+    }
+
+    private static bool TryBuildFxModelRequestBody(JsonElement session, string sessionId, string model,
+        out string? request)
+    {
+        request = null;
+        if (model is "" or "default") return true;
+        if (FindFxOption(session, "model").ValueKind == JsonValueKind.Object)
+        {
+            if (FindFxOption(session, "model").Text("currentValue") != model)
+                request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" +
+                    Quote(sessionId) + ",\"configId\":\"model\",\"value\":" + Quote(model) + "}";
+            return true;
+        }
+        return TryBuildModelRequestBody(session, sessionId, model, out request, requireEvidence: true);
+    }
+
+    private static JsonElement FindFxOption(JsonElement session, string id) =>
+        session.Field("configOptions") is { ValueKind: JsonValueKind.Array } values
+            ? values.EnumerateArray().FirstOrDefault(entry => entry.Text("id") == id && entry.Text("type") is "select" or null)
+            : default;
 
     internal static bool TryBuildModelRequestBody(JsonElement session, string sessionId, string modelId,
         out string? request, bool requireEvidence = false)

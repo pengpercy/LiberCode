@@ -61,10 +61,10 @@ public sealed class AcpOpenCodeStartupTests
     [InlineData(HttpStatusCode.OK, "{}", ProviderHealth.Unverified)]
     [InlineData(HttpStatusCode.OK, "{\"connected\":[1]}", ProviderHealth.Unverified)]
     [InlineData(HttpStatusCode.OK, "{\"connected\":[]}", ProviderHealth.Unverified)]
-    [InlineData(HttpStatusCode.OK, "{\"connected\":[],\"all\":[]}", ProviderHealth.SignedOut)]
+    [InlineData(HttpStatusCode.OK, "{\"connected\":[],\"all\":[]}", ProviderHealth.ModelCatalogUnavailable)]
     [InlineData(HttpStatusCode.OK, "{\"connected\":[\"fixture\"]}", ProviderHealth.Unverified)]
     [InlineData(HttpStatusCode.OK, "{\"connected\":[\"fixture\"],\"all\":[{\"id\":\"fixture\",\"models\":{}}]}", ProviderHealth.ModelCatalogUnavailable)]
-    [InlineData(HttpStatusCode.OK, "{\"connected\":[\"fixture\"],\"all\":[{\"id\":\"fixture\",\"models\":{\"one\":{\"name\":\"One\"}}}]}", ProviderHealth.Ready)]
+    [InlineData(HttpStatusCode.OK, "{\"connected\":[\"fixture\"],\"all\":[{\"id\":\"fixture\",\"models\":{\"alias\":{\"id\":\"one\",\"name\":\"One\"}}}]}", ProviderHealth.Ready)]
     public async Task OpenCodeReadinessRequiresMoreThanHttp200(HttpStatusCode status, string json, ProviderHealth expected)
     {
         using var handler = new CatalogHandler(
@@ -87,7 +87,7 @@ public sealed class AcpOpenCodeStartupTests
     {
         using var handler = new CatalogHandler(
             ("/global/health", status, json),
-            ("/provider", HttpStatusCode.OK, """{"connected":["fixture"],"all":[{"id":"fixture","models":{"one":{"name":"One"}}}]}"""));
+            ("/provider", HttpStatusCode.OK, """{"connected":["fixture"],"all":[{"id":"fixture","models":{"alias":{"id":"one","name":"One"}}}]}"""));
         using var client = new HttpClient(handler);
 
         var (health, models) = await ProviderSetup.ReadOpenCodeServerAsync(new Uri("https://offline.invalid/root"), "fixture-pass", default, client);

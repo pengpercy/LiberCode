@@ -283,7 +283,8 @@ public sealed partial class SettingsViewModel
         _providerCheck = check;
         IsDetectingProvider = true;
         ProviderFeedback = UiText.T(Driver == ProviderDriverKind.Antigravity ? "正在检查 Antigravity 是否可用。" :
-            Driver == ProviderDriverKind.Pi ? "正在检查提供方状态" : "正在检测安装和登录状态…");
+            Driver == ProviderDriverKind.Pi ? "正在检查提供方状态" :
+            Driver == ProviderDriverKind.Muse ? "正在检查 Muse Code CLI 是否可用…" : "正在检测安装和登录状态…");
         try
         {
             var detected = await Task.Run(() => instance.Driver == ProviderDriverKind.Antigravity && !refreshAntigravityModels

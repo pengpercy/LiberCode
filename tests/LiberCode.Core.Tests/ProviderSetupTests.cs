@@ -27,11 +27,11 @@ public sealed class ProviderSetupTests
             var profile = Path.Combine(directory.FullName, "claude profile");
             await ExecutableFixture.WriteAsync(binary, """
                 #!/bin/sh
+                [ "$CLAUDE_CONFIG_DIR" = "$(dirname "$0")/claude profile" ] || exit 3
                 if [ "$1" = '--version' ]; then
-                    exit 1
+                    printf '%s\n' 'Claude Code fixture'
                 elif [ "$1 $2" = 'auth status' ]; then
-                    [ "$CLAUDE_CONFIG_DIR" = "$(dirname "$0")/claude profile" ] || exit 3
-                    printf '%s\n' '{"loggedIn":true}'
+                    exit 4
                 else
                     read -r request
                     printf '%s\n' '{"type":"control_response","response":{"request_id":"models","response":{"models":[
