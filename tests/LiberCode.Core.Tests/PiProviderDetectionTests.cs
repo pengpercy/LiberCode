@@ -16,6 +16,7 @@ public sealed class PiProviderDetectionTests
     [InlineData("version-exit", ProviderHealth.Unverified)]
     [InlineData("trust-dialog", ProviderHealth.Ready)]
     [InlineData("missing-default-credentials", ProviderHealth.Ready)]
+    [InlineData("alternate-agent-directory", ProviderHealth.Ready)]
     [InlineData("runtime-key", ProviderHealth.Ready)]
     [InlineData("provider-available", ProviderHealth.Ready)]
     public async Task StatusUsesInstalledVersionThenOfflineInventory(string scenario, ProviderHealth health)
@@ -26,6 +27,7 @@ public sealed class PiProviderDetectionTests
         {
             var args = scenario == "runtime-key" ? "--provider=fixtures --model=selected --api-key fixture-value"
                 : "--provider=fixtures --model=selected --custom='config value'";
+            if (scenario == "alternate-agent-directory") args += " --agent-dir='another profile'";
             var cli = await ExecutableFixture.WriteAsync(Path.Combine(dir.FullName, "pi"), $$$$"""
                 #!/bin/sh
                 scenario='{{{{scenario}}}}'
@@ -40,7 +42,13 @@ public sealed class PiProviderDetectionTests
                 fi
                 if [ "$1" = 'auth' ]; then
                   echo auth >> invocations
-                  [ "$*" = 'auth check --provider unavailable --json --no-refresh' ] || exit 4
+                  expected='auth check --provider unavailable --json --no-refresh'
+                  if [ "$scenario" = 'alternate-agent-directory' ]; then
+                    expected="$expected --agent-dir another profile"
+                    [ "$#" = 8 ] || exit 4
+                    [ "$8" = 'another profile' ] || exit 4
+                  fi
+                  [ "$*" = "$expected" ] || exit 4
                   echo '{"reason":"credentials_not_configured"}'
                   exit 1
                 fi
@@ -58,12 +66,15 @@ public sealed class PiProviderDetectionTests
                 else
                   case "$*" in *'--custom=config value'*) ;; *) exit 7 ;; esac
                 fi
+                if [ "$scenario" = 'alternate-agent-directory' ]; then
+                  [ "${9}" = '--agent-dir' ] && [ "${10}" = 'another profile' ] || exit 7
+                fi
                 IFS= read -r state || exit 8
                 case "$state" in *'"id":"1","type":"get_state"'*) ;; *) exit 9 ;; esac
                 case "$scenario" in
                   bad-json) echo '{broken'; exit 0 ;;
                   bad-rpc) echo '{"id":"1","type":"response","command":"get_state","success":false}'; exit 0 ;;
-                  missing-default-credentials|runtime-key) model_provider=unavailable ;;
+                  missing-default-credentials|alternate-agent-directory|runtime-key) model_provider=unavailable ;;
                   *) model_provider=fixtures ;;
                 esac
                 printf '{"id":"1","type":"response","command":"get_state","success":true,"data":{"model":{"provider":"%s","id":"selected"}}}\n' "$model_provider"
@@ -99,7 +110,7 @@ public sealed class PiProviderDetectionTests
                         : new[] { "default", "fixtures/custom" }, result.Instance.Models.Select(m => m.Id));
             }
             if (scenario == "trust-dialog") Assert.Equal(["version", "rpc", "rpc", "declined"], calls);
-            if (scenario == "missing-default-credentials")
+            if (scenario is "missing-default-credentials" or "alternate-agent-directory")
             {
                 Assert.Contains("未配置 {1} 的凭据", result.Detail);
                 Assert.Equal(["unavailable/selected", "unavailable"], result.DetailValues);
@@ -122,11 +133,48 @@ public sealed class PiProviderDetectionTests
     [InlineData("--mode=rpc")]
     [InlineData("--model --resume")]
     [InlineData("--provider=fixtures")]
+    [InlineData("--agent-dir")]
+    [InlineData("--agent-dir --offline")]
     [InlineData("--fork other")]
     [InlineData("check my repo")]
     [InlineData("-- @file")]
     public void ProbeRejectsManagedFlagsAndPositionalPrompts(string args) =>
         Assert.NotNull(ProviderSetup.Validate(ProviderDriverKind.Pi, new(LaunchArguments: args), ""));
+
+    [Fact]
+    public async Task ModelConfigFileIsRejectedBeforePiStarts()
+    {
+        var dir = Directory.CreateTempSubdirectory("libercode-pi-agent-dir-");
+        try
+        {
+            var models = Path.Combine(dir.FullName, "models.json");
+            await File.WriteAllTextAsync(models, "{}");
+            var instance = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", false, false, [],
+                new(BinaryPath: Path.Combine(dir.FullName, "absent"), LaunchArguments: $"--agent-dir=\"{models}\""));
+            var result = await new ProviderSetup(dir.FullName).DetectAsync(instance, "");
+
+            Assert.Equal(ProviderHealth.Misconfigured, result.Health);
+            Assert.Contains("--agent-dir", result.Detail);
+            Assert.Contains("配置目录", result.Detail);
+            Assert.False(Directory.Exists(Path.Combine(dir.FullName, "provider-probe")));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task PiLoginUsesOnlyTheSelectedAgentDirectory()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var dir = Directory.CreateTempSubdirectory("libercode-pi-login-");
+        try
+        {
+            var cli = await ExecutableFixture.WriteAsync(Path.Combine(dir.FullName, "pi"), "#!/bin/sh\n");
+            var instance = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", false, false, [],
+                new(BinaryPath: cli, LaunchArguments: "--agent-dir='another profile' --model sample --offline"));
+            Assert.Equal(["--agent-dir", "another profile"], new ProviderSetup(dir.FullName).CreateLogin(instance)!.Arguments);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 
     [Fact]
     public async Task MissingExecutableDoesNotProbe()

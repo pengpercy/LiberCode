@@ -102,8 +102,17 @@ public sealed partial class ProviderSetup(string dataDirectory)
             .FirstOrDefault(IsExecutable);
     }
 
-    private static bool IsExecutable(string path) => File.Exists(path) && (OperatingSystem.IsWindows() ||
-        (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0);
+    private static bool IsExecutable(string path)
+    {
+        if (!File.Exists(path)) return false;
+        if (OperatingSystem.IsWindows()) return true;
+        try
+        {
+            return (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+        }
+        // File.Exists may accept a symlink whose target disappeared. Keep searching PATH.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     private static string ExpandHome(string path) => path.StartsWith("~/", StringComparison.Ordinal)
         || path.StartsWith("~\\", StringComparison.Ordinal) ? Path.Combine(UserHome, path[2..]) : path;
@@ -148,8 +157,17 @@ public sealed partial class ProviderSetup(string dataDirectory)
         try
         {
             var args = ParseArguments(config.LaunchArguments);
-            if (kind == ProviderDriverKind.Pi && NormalizePiArguments(args) is null)
-                return PiInvalidArgumentsDetail;
+            if (kind == ProviderDriverKind.Pi)
+            {
+                if (NormalizePiArguments(args, out var agentDirectory) is null)
+                    return PiInvalidArgumentsDetail;
+                if (config.RemoteHost.Length == 0 && agentDirectory is not null)
+                {
+                    var localPath = ExpandHome(agentDirectory);
+                    if (Path.IsPathFullyQualified(localPath) && File.Exists(localPath))
+                        return PiAgentDirectoryIsFile;
+                }
+            }
         }
         catch (FormatException) { return "启动参数中的引号未闭合。"; }
         if (config.RemoteHost.Length > 0)
@@ -269,6 +287,12 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     public ProviderLaunch? CreateLogin(ProviderInstanceInfo instance, bool deviceCode = false)
     {
+        string? piAgentDirectory = null;
+        if (instance.Driver == ProviderDriverKind.Pi && instance.Configuration is { } piConfig)
+        {
+            if (Validate(instance.Driver, piConfig, "") is not null) return null;
+            _ = NormalizePiArguments(ParseArguments(piConfig.LaunchArguments), out piAgentDirectory);
+        }
         var launch = CreateLaunch(instance, "", forTurn: false);
         if (launch is null)
             return null;
@@ -278,7 +302,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
             ProviderDriverKind.Claude => instance.Configuration?.LoginMethod == "console" ? ["auth", "login", "--console"] : ["auth", "login"],
             ProviderDriverKind.Antigravity when instance.Configuration?.LoginMethod is not ("gemini-api-key" or "agent-platform") => ["--login"],
             ProviderDriverKind.OpenCode when string.IsNullOrEmpty(instance.Configuration?.ServerUrl) => ["auth", "login"],
-            ProviderDriverKind.Pi => [],
+            ProviderDriverKind.Pi => PiAgentDirectoryArguments(piAgentDirectory),
             ProviderDriverKind.Cursor or ProviderDriverKind.Grok or ProviderDriverKind.Fx or ProviderDriverKind.Kiro or ProviderDriverKind.Muse => ["login"],
             _ => null
         };

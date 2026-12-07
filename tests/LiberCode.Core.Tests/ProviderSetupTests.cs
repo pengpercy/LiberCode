@@ -7,6 +7,23 @@ namespace LiberCode.Core.Tests;
 public sealed class ProviderSetupTests
 {
     [Fact]
+    public async Task ExecutableResolutionAcceptsWorkingSymlinksAndSkipsBrokenOnes()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var directory = Directory.CreateTempSubdirectory("libercode-provider-links-");
+        try
+        {
+            var target = await ExecutableFixture.WriteAsync(Path.Combine(directory.FullName, "target"), "#!/bin/sh\n");
+            var working = File.CreateSymbolicLink(Path.Combine(directory.FullName, "working"), target).FullName;
+            var broken = File.CreateSymbolicLink(Path.Combine(directory.FullName, "broken"), Path.Combine(directory.FullName, "missing")).FullName;
+
+            Assert.Equal(working, ProviderSetup.FindExecutable(ProviderDriverKind.Pi, working));
+            Assert.Null(ProviderSetup.FindExecutable(ProviderDriverKind.Pi, broken));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void ClearingAnUnsetSecretDoesNotRequireAnExistingDirectory()
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

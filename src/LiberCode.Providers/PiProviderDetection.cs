@@ -8,6 +8,7 @@ namespace LiberCode.Providers;
 public sealed partial class ProviderSetup
 {
     internal const string PiInvalidArgumentsDetail = "Pi 启动参数无效：请勿覆盖会话模式或项目授权、传入提示词，或单独指定 --provider。";
+    private const string PiAgentDirectoryIsFile = "Pi 的 --agent-dir 需要配置目录，例如 ~/.pi/agent。使用默认目录时可清空此参数。";
     private const string PiMissingDetail = "Pi CLI（`pi`）未安装或不在 PATH 中。请运行 `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` 安装。";
     private static readonly ModelDescriptor PiDefaultModel = new("default", "Pi default", ProviderDriverKind.Pi, [], "");
     private static readonly string[] PiThinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -15,7 +16,7 @@ public sealed partial class ProviderSetup
     private sealed record PiProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, string? Version, string? Detail = null, IReadOnlyList<string>? DetailValues = null);
 
     private static bool PiArgumentHasValue(string key) => key is
-        "--api-key" or "--append-system-prompt" or "--exclude-tools" or "-xt" or "--extension" or "-e" or
+        "--agent-dir" or "--api-key" or "--append-system-prompt" or "--exclude-tools" or "-xt" or "--extension" or "-e" or
         "--model" or "--models" or "--name" or "-n" or "--prompt-template" or "--provider" or "--session-dir" or
         "--skill" or "--system-prompt" or "--theme" or "--thinking" or "--tools" or "-t" or "--tui-mode" or "--use-theme";
 
@@ -24,8 +25,9 @@ public sealed partial class ProviderSetup
         "-ne" or "--no-mcp" or "--no-prompt-templates" or "-np" or "--no-skills" or "-ns" or "--no-themes" or
         "--no-tools" or "-nt" or "--offline" or "--verbose";
 
-    internal static string[]? NormalizePiArguments(IReadOnlyList<string> arguments)
+    internal static string[]? NormalizePiArguments(IReadOnlyList<string> arguments, out string? agentDirectory)
     {
+        agentDirectory = null;
         var args = new List<string>(arguments.Count);
         var provider = false;
         var model = false;
@@ -46,6 +48,7 @@ public sealed partial class ProviderSetup
                 if (string.IsNullOrWhiteSpace(value) || (eq < 0 && value.StartsWith('-')))
                     return null;
                 args.AddRange([key, value]);
+                if (key == "--agent-dir") agentDirectory = value;
                 provider |= key == "--provider";
                 model |= key == "--model";
             }
@@ -62,6 +65,9 @@ public sealed partial class ProviderSetup
         return provider && !model ? null : args.ToArray();
     }
 
+    private static string[] PiAgentDirectoryArguments(string? directory) =>
+        directory is null ? [] : ["--agent-dir", directory];
+
     private static bool IsPiTrustOption(string arg) => arg is "--no-approve" or "-na";
 
     private static ProviderLaunch PiProbeLaunch(ProviderLaunch launch)
@@ -76,7 +82,7 @@ public sealed partial class ProviderSetup
 
     private async Task<PiProbeResult> DetectPiAsync(ProviderLaunch launch, string[] configuredArguments, CancellationToken ct)
     {
-        if (NormalizePiArguments(configuredArguments) is not { } args)
+        if (NormalizePiArguments(configuredArguments, out var agentDirectory) is not { } args)
             return new(ProviderHealth.Misconfigured, [], null, PiInvalidArgumentsDetail);
 
         // Pi can invoke project extensions on session_start. Do not probe from the user's home or a project.
@@ -139,7 +145,7 @@ public sealed partial class ProviderSetup
         var id = Text(active, "id");
         if (IsPiDisplayIdentity(provider) && IsPiDisplayIdentity(id) && !models.Any(model => model.SubProvider == provider))
             return new(ProviderHealth.Ready, [PiDefaultModel, ..models], version,
-                await DescribePiDefaultAsync(launch, args, provider, cwd, ct), [provider + "/" + id, provider]);
+                await DescribePiDefaultAsync(launch, args, agentDirectory, provider, cwd, ct), [provider + "/" + id, provider]);
         return new(ProviderHealth.Ready, [PiDefaultModel, ..models], version);
     }
 
@@ -227,7 +233,7 @@ public sealed partial class ProviderSetup
     private static bool IsPiDisplayIdentity(string value) =>
         value.Length <= 256 && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
 
-    private static async Task<string> DescribePiDefaultAsync(ProviderLaunch launch, string[] args, string provider,
+    private static async Task<string> DescribePiDefaultAsync(ProviderLaunch launch, string[] args, string? agentDirectory, string provider,
         string? cwd, CancellationToken ct)
     {
         const string fallback = "Pi 默认模型（{0}）使用 {1}，但 Pi 中没有该提供方的可用模型。请选择其他模型，或检查该提供方的配置和 Pi 启动参数。";
@@ -237,7 +243,8 @@ public sealed partial class ProviderSetup
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            var check = await RunAsync(launch, ["auth", "check", "--provider", provider, "--json", "--no-refresh"], timeout.Token, cwd);
+            var check = await RunAsync(launch, ["auth", "check", "--provider", provider, "--json", "--no-refresh",
+                ..PiAgentDirectoryArguments(agentDirectory)], timeout.Token, cwd);
             return Text(Json(check.Output), "reason") == "credentials_not_configured"
                 ? "Pi 默认模型（{0}）未配置 {1} 的凭据。请选择其他模型，或在终端中运行 `pi` 并使用 /login，或配置该提供方的 API 密钥。"
                 : fallback;
