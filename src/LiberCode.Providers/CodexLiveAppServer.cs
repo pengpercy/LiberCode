@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Mcp;
 using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
@@ -23,26 +24,30 @@ public sealed partial class CodexCliDriver : IDisposable
     private readonly Dictionary<string, NativeOwner> _nativeOwners = new(StringComparer.Ordinal);
     private readonly Queue<string> _nativeOwnerOrder = [];
     private IdleCodexLiveConnection? _liveIdle;
+    private const int MaxLoadedIdle = 4;
+    private readonly Dictionary<string, IdleCodexLiveConnection> _loadedIdle = new(StringComparer.Ordinal);
     private bool _liveClosed;
 
     public void Dispose()
     {
         CodexLiveConnection[] active;
-        IdleCodexLiveConnection? idle;
+        IdleCodexLiveConnection[] idle;
         lock (_liveSync)
         {
             if (_liveClosed) return;
             _liveClosed = true;
             active = _liveActive.ToArray();
-            idle = TakeIdleLocked();
+            idle = _loadedIdle.Values.Append(TakeIdleLocked()).OfType<IdleCodexLiveConnection>().ToArray();
+            _loadedIdle.Clear();
+            foreach (var item in idle) item.Timer?.Dispose();
             _nativeOwners.Clear();
             _nativeOwnerOrder.Clear();
         }
         foreach (var connection in active) connection.Stop();
-        if (idle is not null)
+        foreach (var item in idle)
         {
-            idle.Connection.Stop();
-            _ = idle.Connection.DisposeAsync().AsTask();
+            item.Connection.Stop();
+            _ = item.Connection.DisposeAsync().AsTask();
         }
     }
 
@@ -130,11 +135,17 @@ public sealed partial class CodexCliDriver : IDisposable
             {
                 ObjectDisposedException.ThrowIf(_liveClosed, this);
                 ct.ThrowIfCancellationRequested();
-                if (scope is not null) old = TakeIdleLocked();
+                if (scope is not null && owner is not null && _loadedIdle.Remove(owner, out var loaded))
+                {
+                    loaded.Timer?.Dispose();
+                    old = loaded;
+                }
+                else if (scope is not null) old = TakeIdleLocked();
                 if (old is not null && Stopwatch.GetElapsedTime(old.IdleSince) < _liveIdleLimit &&
                     old.Scope == scope && old.Connection.CanReuse &&
+                    (old.Proof != NativeLoadSettlement.Retained || old.Connection.IsThreadLoaded(nativeId)) &&
                     (old.Owner == owner ? old.NativeId == nativeId :
-                        owner is not null && old.Proof == NativeUnloadProof.Closed && old.NativeId != nativeId))
+                        owner is not null && old.Proof == NativeLoadSettlement.Closed && old.NativeId != nativeId))
                 {
                     _liveActive.Add(old.Connection);
                     var warm = old.Connection;
@@ -164,20 +175,34 @@ public sealed partial class CodexCliDriver : IDisposable
     }
 
     private async ValueTask ReleaseLiveAsync(CodexLiveConnection connection, string? scope, string? owner,
-        string? unloadedNativeId, NativeUnloadProof proof)
+        string? settledNativeId, NativeLoadSettlement proof)
     {
         IdleCodexLiveConnection? evicted = null;
         lock (_liveSync)
         {
             _liveActive.Remove(connection);
-            if (!_liveClosed && scope is not null && owner is not null && unloadedNativeId is not null &&
-                proof != NativeUnloadProof.None && connection.CanReuse)
+            if (!_liveClosed && scope is not null && owner is not null && settledNativeId is not null &&
+                proof != NativeLoadSettlement.None && connection.CanReuse)
             {
-                evicted = TakeIdleLocked();
+                var idle = new IdleCodexLiveConnection(scope, owner, settledNativeId, proof, connection);
+                if (proof == NativeLoadSettlement.Retained)
+                {
+                    if (_loadedIdle.Remove(owner, out var prior)) evicted = prior;
+                    else if (_loadedIdle.Count == MaxLoadedIdle)
+                    {
+                        evicted = _loadedIdle.Values.MinBy(item => item.IdleSince)!;
+                        _loadedIdle.Remove(evicted.Owner);
+                    }
+                    _loadedIdle.Add(owner, idle);
+                }
+                else
+                {
+                    evicted = TakeIdleLocked();
+                }
+                evicted?.Timer?.Dispose();
                 evicted?.Connection.Stop();
-                var idle = new IdleCodexLiveConnection(scope, owner, unloadedNativeId, proof, connection);
                 idle.Timer = new Timer(_ => ExpireLive(idle), null, _liveIdleLimit, Timeout.InfiniteTimeSpan);
-                _liveIdle = idle;
+                if (proof != NativeLoadSettlement.Retained) _liveIdle = idle;
                 connection = null!; // Ownership transferred to the idle slot.
             }
         }
@@ -197,14 +222,23 @@ public sealed partial class CodexCliDriver : IDisposable
     {
         lock (_liveSync)
         {
-            if (!ReferenceEquals(_liveIdle, idle)) return;
-            TakeIdleLocked();
+            if (idle.Proof == NativeLoadSettlement.Retained)
+            {
+                if (!ReferenceEquals(_loadedIdle.GetValueOrDefault(idle.Owner), idle)) return;
+                _loadedIdle.Remove(idle.Owner);
+                idle.Timer?.Dispose();
+            }
+            else
+            {
+                if (!ReferenceEquals(_liveIdle, idle)) return;
+                TakeIdleLocked();
+            }
             idle.Connection.Stop();
         }
         _ = idle.Connection.DisposeAsync().AsTask();
     }
 
-    private static async Task<NativeUnloadProof> TryUnloadCodexThreadAsync(CodexLiveConnection connection, string threadId,
+    private static async Task<NativeLoadSettlement> TryUnloadCodexThreadAsync(CodexLiveConnection connection, string threadId,
         CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -222,23 +256,23 @@ public sealed partial class CodexCliDriver : IDisposable
                 var frame = Parse(line);
                 if (frame.IsResponse(requestId))
                 {
-                    if (frame.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)) return NativeUnloadProof.None;
+                    if (frame.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)) return NativeLoadSettlement.None;
                     var status = frame.Field("result").Text("status");
-                    if (status == "notLoaded") return NativeUnloadProof.AlreadyAbsent;
-                    if (status != "unsubscribed") return NativeUnloadProof.None;
+                    if (status == "notLoaded") return NativeLoadSettlement.AlreadyAbsent;
+                    if (status != "unsubscribed") return NativeLoadSettlement.None;
                     acknowledged = true;
                 }
                 else if (frame.Text("method") == "thread/closed" && frame.Field("params").Text("threadId") == threadId)
                     closed = true;
                 else if (frame.RpcId() is not null && frame.Text("method") is not null)
-                    return NativeUnloadProof.None; // Unexpected authorization request after terminal completion.
+                    return NativeLoadSettlement.None; // Unexpected authorization request after terminal completion.
 
-                if (acknowledged && closed) return NativeUnloadProof.Closed;
+                if (acknowledged && closed) return NativeLoadSettlement.Closed;
             }
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidOperationException or JsonException) { }
-        return NativeUnloadProof.None;
+        return NativeLoadSettlement.None;
     }
 
     internal static bool SupportsScopedCodexTurns(JsonElement initialized)
@@ -256,16 +290,16 @@ public sealed partial class CodexCliDriver : IDisposable
     private sealed class CodexScopedAppServerUnavailableException : Exception;
 
     private readonly record struct NativeOwner(string Owner, string Account);
-    private enum NativeUnloadProof { None, AlreadyAbsent, Closed }
+    private enum NativeLoadSettlement { None, AlreadyAbsent, Closed, Retained }
 
     private sealed class IdleCodexLiveConnection(string scope, string owner, string nativeId,
-        NativeUnloadProof proof, CodexLiveConnection connection)
+        NativeLoadSettlement proof, CodexLiveConnection connection)
     {
         public long IdleSince { get; } = Stopwatch.GetTimestamp();
         public string Scope { get; } = scope;
         public string Owner { get; } = owner;
         public string NativeId { get; } = nativeId;
-        public NativeUnloadProof Proof { get; } = proof;
+        public NativeLoadSettlement Proof { get; } = proof;
         public CodexLiveConnection Connection { get; } = connection;
         public Timer? Timer { get; set; }
     }
@@ -276,12 +310,30 @@ public sealed partial class CodexCliDriver : IDisposable
         private Action<string>? _observer;
         private int _disposed;
         private int _requestId;
+        private string? _loadedThread;
+        public RetainedOrchestratorPipe? Bridge { get; set; }
+
+        public void MarkLoaded(string id) => Volatile.Write(ref _loadedThread, id);
+        public bool IsThreadLoaded(string? id) => id is not null && Volatile.Read(ref _loadedThread) == id &&
+            Bridge?.CanReuse == true;
+
 
         public CodexLiveConnection(ProcessStartInfo start, bool local, bool scoped)
         {
             (Process, Error) = CodexProcessSession.Start(start, local, _life.Token,
                 environmentPrepared: scoped, discardStandardError: scoped);
-            Action<string, ProviderApprovals> observe = (line, _) => Volatile.Read(ref _observer)?.Invoke(line);
+            Action<string, ProviderApprovals> observe = (line, _) =>
+            {
+                if (line.Contains("thread/closed", StringComparison.Ordinal))
+                {
+                    var frame = Parse(line);
+                    var loaded = Volatile.Read(ref _loadedThread);
+                    if (loaded is not null && frame.Text("method") == "thread/closed" &&
+                        frame.Field("params").Text("threadId") == loaded)
+                        Interlocked.CompareExchange(ref _loadedThread, null, loaded);
+                }
+                Volatile.Read(ref _observer)?.Invoke(line);
+            };
             Output = scoped
                 ? new ProviderLineReader(new ProviderStartupFrameReader(Process.StandardOutput, 512 * 1024).ReadStartupLineAsync,
                     _life.Token, observe, bufferCapacity: 64)
@@ -310,6 +362,7 @@ public sealed partial class CodexCliDriver : IDisposable
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             Observe(null);
+            Bridge?.Dispose();
             Stop();
             await _life.CancelAsync().ConfigureAwait(false);
             try { await Output.DisposeAsync().ConfigureAwait(false); }

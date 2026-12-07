@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -15,8 +16,24 @@ internal static partial class ChatControlChecks
     {
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture-palette", "Palette Project", "Palette test", Selection);
-        engine.AppendTurn(thread.ThreadId, "Fixture request", "[Fixture URL](https://example.invalid/palette)", Selection);
+        const string settled = """
+            ## Reply heading
+
+            Reply prose with [Fixture URL](https://example.invalid/palette)
+
+            - Reply list item
+
+            ```text
+            fixture code
+            ```
+            """;
+        engine.AppendTurn(thread.ThreadId, "Fixture request", settled, Selection);
+        var liveRecord = engine.AppendTurn(thread.ThreadId, "Live request", "", Selection);
         var vm = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var live = vm.ActiveTurns.Single(x => x.Record.TurnId == liveRecord.TurnId);
+        live.IsLive = true;
+        typeof(ChatTurnViewModel).GetMethod("ApplyKeyedReply", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(live, ["fixture-answer", "Streaming prose", true]);
         var window = new MainWindow { DataContext = vm, Width = 1220, Height = 870 };
         var outside = new Window();
         window.Show();
@@ -41,6 +58,16 @@ internal static partial class ChatControlChecks
                 var chatLink = window.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("chatWebLink"));
                 var linkLabel = chatLink.GetVisualDescendants().OfType<TextBlock>().Single();
 
+                var prose = dark ? "#E0E0E5" : "#3F3F46";
+                var allText = window.GetVisualDescendants().OfType<FindTextBlock>().ToArray();
+                FindTextBlock TextContaining(string part) =>
+                    allText.Single(x => (x.Text ?? x.Inlines?.Text ?? "").Contains(part, StringComparison.Ordinal));
+                Is(TextContaining("Fixture request").Foreground, prose, "Sent message uses softer ink");
+                Is(TextContaining("Reply prose").Foreground, prose, "Settled reply uses softer ink");
+                Is(TextContaining("Reply list item").Foreground, prose, "Markdown list uses softer ink");
+                Is(TextContaining("Streaming prose").Foreground, prose, "Streaming and final replies use the same ink");
+                Is(TextContaining("Reply heading").Foreground, main, "Reply heading retains its existing ink");
+                Is(TextContaining("fixture code").Foreground, main, "Fenced code retains its existing ink");
                 Is(project.Foreground, muted, "Header project uses T3 muted ink");
                 Is(title.Foreground, main, "Header thread name uses T3 foreground");
                 Is(prompt.Foreground, main, "Composer text uses T3 foreground");
@@ -63,7 +90,7 @@ internal static partial class ChatControlChecks
             outside.Close();
             window.Close();
         }
-        Console.WriteLine("Main window text: T3 light/dark title, metadata, composer, links, and diff ink; separately scoped settings palette");
+        Console.WriteLine("Main window text: light/dark transcript prose; unchanged headings, code, links, title, composer and settings");
 
         static object? Resource(Window owner, string key, ThemeVariant variant) =>
             owner.TryGetResource(key, variant, out var value) ? value : null;

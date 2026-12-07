@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.32
+
+### 中文
+
+- 在账号、工作目录、模型及权限不变时，Codex 续聊可复用已加载的原生线程，避免每轮重新加载。工具授权仍按轮次授予和撤销。
+- 柔化对话正文配色，不改变界面文字配色。
+
+### English
+
+- Reuse loaded native Codex threads across turns when the account, workspace, model, and permissions are unchanged. Tool authorization remains scoped to each turn.
+- Soften conversation prose colors without changing interface text colors.
+
 ## 0.1.31
 
 ### 中文

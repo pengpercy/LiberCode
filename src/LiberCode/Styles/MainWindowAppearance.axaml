@@ -7,6 +7,7 @@
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="PrimaryTextBrush" Color="#18181B" />
+            <SolidColorBrush x:Key="ChatProseBrush" Color="#3F3F46" />
             <SolidColorBrush x:Key="SecondaryTextBrush" Color="#71717B" />
             <SolidColorBrush x:Key="TertiaryTextBrush" Color="#71717B" />
             <SolidColorBrush x:Key="ComposerTextBrush" Color="#18181B" />
@@ -38,6 +39,7 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F5F5F5" />
+            <SolidColorBrush x:Key="ChatProseBrush" Color="#E0E0E5" />
             <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A1A1A1" />
             <SolidColorBrush x:Key="TertiaryTextBrush" Color="#A1A1A1" />
             <SolidColorBrush x:Key="ComposerTextBrush" Color="#F5F5F5" />

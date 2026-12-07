@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Mcp;
 using static LiberCode.Providers.ProviderWire;
 using ActivityKind = LiberCode.Contracts.ActivityKind;
 
@@ -15,12 +16,15 @@ public sealed partial class CodexCliDriver
     private const int MaximumInlineImageBase64 = (SentAttachmentPresentation.MaximumPreviewBytes + 2) / 3 * 4;
     private static readonly TimeSpan InitializeLimit = TimeSpan.FromSeconds(30);
     private readonly TimeSpan _startupDeadline;
+    private readonly Func<OrchestratorMcpServer, RetainedOrchestratorPipe> _createRetainedBridge;
 
     public CodexCliDriver() : this(TimeSpan.FromSeconds(60)) { }
 
-    internal CodexCliDriver(TimeSpan startupDeadline, TimeSpan? liveIdleLimit = null)
+    internal CodexCliDriver(TimeSpan startupDeadline, TimeSpan? liveIdleLimit = null,
+        Func<OrchestratorMcpServer, RetainedOrchestratorPipe>? createRetainedBridge = null)
     {
         _startupDeadline = startupDeadline;
+        _createRetainedBridge = createRetainedBridge ?? (server => new RetainedOrchestratorPipe(server));
         _liveIdleLimit = liveIdleLimit ?? TimeSpan.FromMinutes(2);
     }
 
@@ -107,10 +111,16 @@ public sealed partial class CodexCliDriver
         var scope = string.Join('\0', new[]
         {
             request.CodexThreadReuseScope, launchScope, request.RuntimeMode.ToString(),
-            request.InteractionMode.ToString(), request.IsDelegated.ToString(), epoch.ToString(CultureInfo.InvariantCulture)
+            request.InteractionMode.ToString(), request.IsDelegated.ToString(), epoch.ToString(CultureInfo.InvariantCulture),
+            CanRetainOrchestrator(request) ? "retained-mcp:" + request.Selection.ModelId : "one-turn-mcp",
+            CanRetainOrchestrator(request) ? request.Selection.ServiceTier ?? "" : ""
         }.Concat(request.AdditionalWorkingDirectories ?? []));
         return (start, scope, managedHome, epoch);
     }
+
+    private static bool CanRetainOrchestrator(ProviderTurnRequest request) =>
+        request.CodexOrchestrator is not null && !request.IsDelegated &&
+        request.Orchestrator is { Arguments: [.., "--mcp-bridge", _] };
 
     private static ProcessStartInfo CreateCodexTurnStartInfo(ProviderTurnRequest request, bool scoped)
     {
@@ -142,6 +152,7 @@ public sealed partial class CodexCliDriver
         string? scope, string? managedHome, long authEpoch, [EnumeratorCancellation] CancellationToken ct)
     {
         var reuseCandidate = scope is not null;
+        var useRetainedBridge = reuseCandidate && CanRetainOrchestrator(request);
         var connection = await RentLiveAsync(start, scope, request.ConversationOwnerId, request.ResumeSessionId,
             request.Launch?.Remote is null, ct);
         var process = connection.Process;
@@ -150,8 +161,10 @@ public sealed partial class CodexCliDriver
         var stop = ct.Register(connection.Stop);
         using var approvalsLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct, output.Disconnected);
         var approvals = new ProviderApprovals(approvalsLifetime.Token);
-        string? activeThreadId = null, activeTurnId = null, unloadedNativeId = null;
-        var unloadProof = NativeUnloadProof.None;
+        string? activeThreadId = null, activeTurnId = null, settledNativeId = null;
+        var loadSettlement = NativeLoadSettlement.None;
+        var pendingTurnRequest = 0;
+        var bridgeAdmitted = 0;
         // Process pooling is not a prerequisite for native steering. A modern
         // standalone local worker still owns one exact thread and turn.
         var hasLocalAuthority = request.Launch?.Remote is null &&
@@ -168,11 +181,42 @@ public sealed partial class CodexCliDriver
         connection.Observe(line =>
         {
             steering?.Observe(line);
-            if (line.Contains("serverRequest/resolved", StringComparison.Ordinal) ||
-                line.Contains("turn/completed", StringComparison.Ordinal))
+            var pending = Volatile.Read(ref pendingTurnRequest);
+            if (pending != 0 || line.Contains("serverRequest/resolved", StringComparison.Ordinal) ||
+                line.Contains("turn/completed", StringComparison.Ordinal) ||
+                useRetainedBridge && line.Contains("mcpToolCall", StringComparison.Ordinal))
             {
                 var frame = Parse(line);
                 var body = frame.Field("params");
+                var method = frame.Text("method");
+                if (useRetainedBridge && connection.Bridge is { } bridge)
+                {
+                    if (pending != 0 && frame.IsResponse(pending) &&
+                        frame.Field("result").Field("turn").Text("id") is { } admitted &&
+                        ProviderOrchestrationEvents.IsSessionId(admitted) && HasCurrentAuth())
+                    {
+                        Volatile.Write(ref activeTurnId, admitted);
+                        Interlocked.CompareExchange(ref pendingTurnRequest, 0, pending);
+                        if (bridge.Begin(request.CodexOrchestrator!, approvalsLifetime.Token))
+                            Volatile.Write(ref bridgeAdmitted, 1);
+                    }
+                    if (Volatile.Read(ref activeThreadId) is { } nativeThread && body.Text("threadId") == nativeThread)
+                    {
+                        var activeTurn = Volatile.Read(ref activeTurnId);
+                        if (method == "turn/completed" && activeTurn is not null && body.Field("turn").Text("id") == activeTurn)
+                            bridge.End();
+                        var item = body.Field("item");
+                        if (activeTurn is not null && body.Text("turnId") == activeTurn &&
+                            item.Text("type") == "mcpToolCall" && item.Text("server") == "libercode" &&
+                            item.Text("id") is { Length: > 0 and <= 256 } itemId)
+                        {
+                            if (method == "item/completed") bridge.Complete(itemId);
+                            else if (method == "item/started" && item.Text("tool") is { Length: > 0 and <= 128 } tool &&
+                                HasCurrentAuth())
+                                bridge.Announce(itemId, tool, item.Field("arguments"));
+                        }
+                    }
+                }
                 if (Volatile.Read(ref activeThreadId) is { } thread && body.Text("threadId") == thread)
                 {
                     if (frame.Text("method") == "serverRequest/resolved" &&
@@ -190,6 +234,7 @@ public sealed partial class CodexCliDriver
             var policy = ResolvePolicy(request);
             ct.ThrowIfCancellationRequested();
             var startupPhase = request.Launch?.Remote is not null ? "connecting" :
+                useRetainedBridge && connection.IsThreadLoaded(request.ResumeSessionId) ? "ready" :
                 ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? "resume" :
                 connection.Initialized ? "ready" : "starting";
             yield return new(ProviderStreamEventKind.StartupPhase, startupPhase);
@@ -429,8 +474,19 @@ public sealed partial class CodexCliDriver
                             UsageLimit: usageLimit?.Limit);
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
-                        unloadProof = await TryUnloadCodexThreadAsync(connection, threadId, ct);
-                        if (unloadProof != NativeUnloadProof.None) unloadedNativeId = threadId;
+                        if (useRetainedBridge)
+                        {
+                            if (Volatile.Read(ref bridgeAdmitted) != 0 && connection.IsThreadLoaded(threadId))
+                            {
+                                loadSettlement = NativeLoadSettlement.Retained;
+                                settledNativeId = threadId;
+                            }
+                        }
+                        else
+                        {
+                            loadSettlement = await TryUnloadCodexThreadAsync(connection, threadId, ct);
+                            if (loadSettlement != NativeLoadSettlement.None) settledNativeId = threadId;
+                        }
                     }
                     yield break;
                 }
@@ -446,10 +502,11 @@ public sealed partial class CodexCliDriver
             RetireSteering();
             questionState.RetireActive();
             connection.Observe(null);
+            connection.Bridge?.End();
             approvals.Close();
             await stop.DisposeAsync();
             await ReleaseLiveAsync(connection, scope, request.ConversationOwnerId,
-                ct.IsCancellationRequested || !HasCurrentAuth() ? null : unloadedNativeId, unloadProof);
+                ct.IsCancellationRequested || !HasCurrentAuth() ? null : settledNativeId, loadSettlement);
         }
 
         void RetireSteering()
@@ -512,22 +569,44 @@ public sealed partial class CodexCliDriver
                 var resume = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId);
                 stage = resume ? "恢复会话" : "创建会话";
                 var model = string.IsNullOrWhiteSpace(request.Selection.ModelId) ? "" : ",\"model\":" + Quote(request.Selection.ModelId);
-                // The bridge identifies only this admitted run. Never place it
-                // in the argv or global environment of a retained app-server.
-                var scopedMcp = reuseCandidate
-                    ? ",\"config\":{\"mcp_servers.libercode\":" + request.Orchestrator!.AsStdioJson() + "}"
-                    : "";
-                var thread = "{\"cwd\":" + Quote(request.WorkingDirectory) + policy.ApprovalFields + ",\"sandbox\":" + Quote(policy.SandboxMode) + model +
-                    (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") +
-                    (resume && reuseCandidate ? ",\"excludeTurns\":true" : "") + scopedMcp + "}";
-                var threadRequestId = connection.RequestId();
-                await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
-                var result = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
-                var threadId = result.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
-                if (resume && threadId != request.ResumeSessionId ||
-                    hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
-                        !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
-                    throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");
+                string threadId;
+                if (useRetainedBridge && connection.IsThreadLoaded(request.ResumeSessionId))
+                {
+                    threadId = request.ResumeSessionId!;
+                }
+                else
+                {
+                    var orchestrator = request.Orchestrator;
+                    if (useRetainedBridge)
+                    {
+                        // A retained bridge can only ever serve one exact native thread.
+                        // Do not retry this route with a different thread on an already-used bridge.
+                        if (connection.Bridge is not null)
+                            return (null, null, "Codex 原生线程已卸载，未发送消息。请重试。");
+                        try { connection.Bridge = _createRetainedBridge(request.CodexOrchestrator!); }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
+                        {
+                            // No thread or prompt has been sent. The legacy per-run bridge remains available.
+                            throw new CodexScopedAppServerUnavailableException();
+                        }
+                        orchestrator = orchestrator! with { Arguments = [.. orchestrator.Arguments[..^1], connection.Bridge.Name] };
+                    }
+                    var scopedMcp = reuseCandidate
+                        ? ",\"config\":{\"mcp_servers.libercode\":" + orchestrator!.AsStdioJson() + "}"
+                        : "";
+                    var thread = "{\"cwd\":" + Quote(request.WorkingDirectory) + policy.ApprovalFields + ",\"sandbox\":" + Quote(policy.SandboxMode) + model +
+                        (resume ? ",\"threadId\":" + Quote(request.ResumeSessionId!) : "") +
+                        (resume && reuseCandidate ? ",\"excludeTurns\":true" : "") + scopedMcp + "}";
+                    var threadRequestId = connection.RequestId();
+                    await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
+                    var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
+                    threadId = loaded.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
+                    if (resume && threadId != request.ResumeSessionId ||
+                        hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
+                            !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
+                        throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");
+                    if (useRetainedBridge) connection.MarkLoaded(threadId);
+                }
                 Volatile.Write(ref activeThreadId, threadId);
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
@@ -541,8 +620,9 @@ public sealed partial class CodexCliDriver
                 if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
                 stage = "启动轮次";
                 var turnRequestId = connection.RequestId();
+                if (useRetainedBridge) Volatile.Write(ref pendingTurnRequest, turnRequestId);
                 await SendAsync(writer, Request(turnRequestId, "turn/start", turn), setupToken);
-                result = await ReadReplyAsync(output, writer, approvals, turnRequestId, setupToken, earlyFrames, redactProviderError: reuseCandidate);
+                var result = await ReadReplyAsync(output, writer, approvals, turnRequestId, setupToken, earlyFrames, redactProviderError: reuseCandidate);
                 var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
                 Volatile.Write(ref activeTurnId, turnId);
                 return (threadId, turnId, null);
