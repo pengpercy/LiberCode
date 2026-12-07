@@ -28,12 +28,22 @@ internal static partial class ChatControlChecks
         window.Show();
         try
         {
-            Apply("ConfigureLiveActivity", "Fixture provider", false);
+            Apply("ConfigureLiveActivity", "Fixture provider");
             Pump(100);
-            Require(status.IsEffectivelyVisible && HeaderOrNull() is null, "startup does not fabricate a group");
-            Apply("ApplyLiveStartupPhase", "ready");
+            Require(status.IsEffectivelyVisible && HeaderOrNull() is null && !turn.LiveActivityShowsProvider &&
+                turn.LiveActivityLabel is "正在准备 Fixture provider…" or "Preparing Fixture provider…",
+                "a new message starts the timer but does not claim the provider launched");
+            Apply("ApplyLiveStartupPhase", "resume");
             Pump(80);
-            Require(status.IsEffectivelyVisible && HeaderOrNull() is null, "ready without work is still a static status");
+            Require(status.IsEffectivelyVisible && turn.LiveActivityShowsProvider &&
+                turn.LiveActivityLabel is "正在恢复 Fixture provider 会话…" or "Resuming Fixture provider session…",
+                "known continuation shows resume, not startup");
+            Apply("ApplyLiveStartupPhase", "ready");
+            Apply("ApplyLiveStartupPhase", "starting");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && HeaderOrNull() is null && !turn.LiveActivityShowsProvider &&
+                turn.LiveActivityLabel is "正在思考…" or "Thinking…",
+                "once ready, a late startup phase cannot imply a restart");
             Apply("ObserveLiveProviderOutput", "正在执行工具…");
             Apply("SetLiveActivities", (object)new[] { previous, latest });
             Pump(80);

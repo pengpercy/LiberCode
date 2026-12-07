@@ -305,8 +305,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.StartupPhase, "ready");
             else if (request.Launch?.Remote is not null)
                 yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
-            else if (resumeId is not null)
-                yield return new(ProviderStreamEventKind.StartupPhase, "resume");
+            else
+                yield return new(ProviderStreamEventKind.StartupPhase, resumeId is not null ? "resume" : "starting");
             var requestedFast = request.Selection.ServiceTier == "fast";
             (bool FastBlocked, string? Error, string? SessionId) startup = warm
                 ? (false, null, resumeId)

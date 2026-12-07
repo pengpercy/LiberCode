@@ -135,7 +135,7 @@ public sealed class ProviderTransportIsolationTests
                 CodexThreadReuseScope: "same-runtime-scope");
 
             var failed = await RunAsync(adapter, request, timeout.Token);
-            Assert.Equal(ProviderStreamEventKind.Error, Assert.Single(failed).Kind);
+            Assert.Equal([ProviderStreamEventKind.StartupPhase, ProviderStreamEventKind.Error], failed.Select(item => item.Kind));
             Assert.Single(await File.ReadAllLinesAsync(Path.Combine(root.FullName, "pids"), timeout.Token));
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "allow-explicit-new-turn"), "", timeout.Token);
 

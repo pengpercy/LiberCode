@@ -586,6 +586,10 @@ public sealed partial class MainWindowViewModel
                         model.SetLiveActivities(activities);
                         break;
                     case ProviderStreamEventKind.SessionIdentity:
+                        // These drivers publish the session only after submitting this prompt.
+                        // Other adapters may publish it before sending a prompt.
+                        if (selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude)
+                            model.ApplyLiveStartupPhase("ready");
                         if (canResume)
                         {
                             reportedSessionId = sessionId = ProviderSessionCheckpoint.IsNativeSessionId(evt.Text) ? evt.Text : null;

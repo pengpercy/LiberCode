@@ -66,10 +66,12 @@ public sealed class CodexAppServerTransportTests
             Assert.Equal("text", input.GetProperty("type").GetString());
             Assert.Equal(prompt, input.GetProperty("text").GetString());
 
-            Assert.Equal([ProviderStreamEventKind.SessionIdentity, ProviderStreamEventKind.TextDelta,
-                ProviderStreamEventKind.TextDelta, ProviderStreamEventKind.Completed], observed.Select(item => item.Kind));
-            Assert.Equal("active-thread", observed[0].Text);
-            Assert.Equal("Early result", observed[1].Text + observed[2].Text);
+            Assert.Equal([ProviderStreamEventKind.StartupPhase, ProviderStreamEventKind.SessionIdentity,
+                ProviderStreamEventKind.TextDelta, ProviderStreamEventKind.TextDelta, ProviderStreamEventKind.Completed],
+                observed.Select(item => item.Kind));
+            Assert.Equal(resume is null ? "starting" : "resume", observed[0].Text);
+            Assert.Equal("active-thread", observed[1].Text);
+            Assert.Equal("Early result", observed[2].Text + observed[3].Text);
         }
         finally { folder.Delete(recursive: true); }
 

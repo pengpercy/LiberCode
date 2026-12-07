@@ -74,7 +74,7 @@ public sealed class ClaudeLiveQueryTests : IDisposable
         await ExecutableFixture.RunAsync(async () =>
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            await AssertTurnAsync(driver, request, null, deadline.Token);
+            await AssertTurnAsync(driver, request, "starting", deadline.Token);
             if (scenario == "late")
             {
                 var previous = int.Parse(Assert.Single(await File.ReadAllLinesAsync(Path.Combine(_root.FullName, "launches"), deadline.Token)));

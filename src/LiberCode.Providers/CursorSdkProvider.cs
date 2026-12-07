@@ -374,6 +374,9 @@ public sealed partial class ProviderSetup
         using var startup = workerProtocol ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
         try
         {
+            var phase = ProviderOrchestrationEvents.IsSessionId(agentId) ? "resume" :
+                rental.Reused ? "ready" : "starting";
+            yield return new(ProviderStreamEventKind.StartupPhase, phase);
             var body = JsonSerializer.Serialize(input, CursorSdkJson.Default.CursorSdkTurnInput);
             startup?.CancelAfter(startupDeadline ?? CursorWorkerStartDeadline);
             fault = await SendCursorTurnAsync(rpc, turnId is null ? body :
@@ -397,6 +400,7 @@ public sealed partial class ProviderSetup
                     case "started":
                         started = true;
                         startup?.CancelAfter(Timeout.InfiniteTimeSpan);
+                        if (phase != "ready") yield return new(ProviderStreamEventKind.StartupPhase, "ready");
                         break;
                     case "agent":
                         var id = Text(frame, "id");

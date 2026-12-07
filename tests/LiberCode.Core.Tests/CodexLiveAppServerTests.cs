@@ -17,7 +17,7 @@ public sealed class CodexLiveAppServerTests
         var first = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-one"));
         var second = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-two", resume: "native-fixture"));
 
-        Assert.DoesNotContain(first, evt => evt.Kind == ProviderStreamEventKind.StartupPhase);
+        Assert.Equal("starting", Assert.Single(first, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
         Assert.Equal(ProviderStreamEventKind.StartupPhase, second[0].Kind);
         Assert.Equal("resume", Assert.Single(second, evt => evt.Kind == ProviderStreamEventKind.StartupPhase).Text);
         Assert.All(new[] { first, second }, events =>
@@ -164,8 +164,9 @@ public sealed class CodexLiveAppServerTests
         await AssertReapedAsync(pid);
         File.Delete(Path.Combine(fixture.Root, "reject-unload"));
 
-        Assert.Contains(await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-two", resume: "native-fixture")),
-            item => item.Kind == ProviderStreamEventKind.Completed);
+        var continuation = await fixture.RunAsync(driver, fixture.Request("owner-a", "pipe-two", resume: "native-fixture"));
+        Assert.Contains(continuation, item => item.Kind == ProviderStreamEventKind.Completed);
+        Assert.Equal("resume", Assert.Single(continuation, item => item.Kind == ProviderStreamEventKind.StartupPhase).Text);
         Assert.Equal(2, fixture.Pids().Length);
         Assert.Equal(2, fixture.Frames().Count(frame => Method(frame) == "turn/start"));
     }

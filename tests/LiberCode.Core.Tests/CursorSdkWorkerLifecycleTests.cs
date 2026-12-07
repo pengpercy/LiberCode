@@ -80,6 +80,8 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         using var caller = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var stream = ProviderSetup.ExecuteCursorSdkTurnAsync(fixture.Request, caller.Token).GetAsyncEnumerator();
         Assert.True(await stream.MoveNextAsync()); // PermissionNotice
+        Assert.True(await stream.MoveNextAsync());
+        Assert.Equal(ProviderStreamEventKind.StartupPhase, stream.Current.Kind);
         var next = stream.MoveNextAsync().AsTask();
         while (!File.Exists(fixture.Trace)) await Task.Delay(25, caller.Token);
         var start = Stopwatch.StartNew();
@@ -112,6 +114,8 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         {
             Prompt = "second", Orchestrator = new("bridge-second", ["pipe-b"]), ResumeSessionId = "fixture-agent"
         }, pool);
+        Assert.Equal(["starting", "ready"], first.Where(frame => frame.Kind == ProviderStreamEventKind.StartupPhase).Select(frame => frame.Text));
+        Assert.Equal(["resume", "ready"], second.Where(frame => frame.Kind == ProviderStreamEventKind.StartupPhase).Select(frame => frame.Text));
         Assert.Equal("first", Assert.Single(first, frame => frame.Kind == ProviderStreamEventKind.TextDelta).Text);
         Assert.Equal("second", Assert.Single(second, frame => frame.Kind == ProviderStreamEventKind.TextDelta).Text);
         var trace = await File.ReadAllLinesAsync(fixture.Trace);

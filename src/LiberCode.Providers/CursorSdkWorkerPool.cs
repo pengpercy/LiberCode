@@ -20,7 +20,7 @@ public sealed partial class ProviderSetup
         private const int IdleLimit = 4;
         private const long MaximumAgeMs = 5 * 60 * 1000;
 
-        internal sealed record Rental(RpcProcess Process, string? Store, string? Scope, long Started);
+        internal sealed record Rental(RpcProcess Process, string? Store, string? Scope, long Started, bool Reused = false);
         private sealed class IdleWorker(Rental rental)
         {
             public Rental Rental { get; } = rental;
@@ -93,7 +93,7 @@ public sealed partial class ProviderSetup
                     ObjectDisposedException.ThrowIf(_disposed, this);
                     _active[store] = process;
                 }
-                return previous ?? new(process, store, scope, Environment.TickCount64);
+                return previous is not null ? previous with { Reused = true } : new(process, store, scope, Environment.TickCount64);
             }
             catch
             {

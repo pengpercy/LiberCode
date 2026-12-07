@@ -5,6 +5,7 @@ public sealed partial class ChatTurnViewModel
     private enum LiveActivityState
     {
         NotConfigured,
+        Preparing,
         Starting,
         Working,
         Stopped
@@ -15,7 +16,7 @@ public sealed partial class ChatTurnViewModel
     private string _liveActivityKey = "";
     private string? _livePauseKey;
 
-    public bool HasLiveActivity => _liveActivityState is LiveActivityState.Starting or LiveActivityState.Working;
+    public bool HasLiveActivity => _liveActivityState is LiveActivityState.Preparing or LiveActivityState.Starting or LiveActivityState.Working;
 
     public bool LiveActivityShowsProvider =>
         _liveActivityState == LiveActivityState.Starting && _livePauseKey is null;
@@ -24,22 +25,23 @@ public sealed partial class ChatTurnViewModel
         ? ""
         : _livePauseKey is { } pauseKey
             ? UiText.T(pauseKey)
-            : _liveActivityState == LiveActivityState.Starting
+            : _liveActivityState is LiveActivityState.Preparing or LiveActivityState.Starting
                 ? TimelineWorkText.Format(_liveActivityKey, _liveProviderName)
                 : UiText.T(_liveActivityKey);
 
-    internal void ConfigureLiveActivity(string providerDisplayName, bool connecting = false)
+    internal void ConfigureLiveActivity(string providerDisplayName)
     {
         if (_liveActivityState != LiveActivityState.NotConfigured) return;
         _liveProviderName = providerDisplayName;
-        _liveActivityKey = connecting ? "正在连接 {0}…" : "正在启动 {0}…";
-        _liveActivityState = LiveActivityState.Starting;
+        // Submission starts the timer, not necessarily a provider process.
+        _liveActivityKey = "正在准备 {0}…";
+        _liveActivityState = LiveActivityState.Preparing;
         RefreshLiveActivityLabels();
     }
 
     internal void ApplyLiveStartupPhase(string phase)
     {
-        if (_liveActivityState != LiveActivityState.Starting) return;
+        if (_liveActivityState is not (LiveActivityState.Preparing or LiveActivityState.Starting)) return;
         if (phase == "ready")
         {
             ObserveLiveProviderOutput();
@@ -59,7 +61,12 @@ public sealed partial class ChatTurnViewModel
         // Unknown notifications must not replace the most recent observed phase.
         if (key is null || _liveActivityKey == key) return;
         _liveActivityKey = key;
-        OnPropertyChanged(nameof(LiveActivityLabel));
+        if (_liveActivityState == LiveActivityState.Preparing)
+        {
+            _liveActivityState = LiveActivityState.Starting;
+            RefreshLiveActivityLabels();
+        }
+        else OnPropertyChanged(nameof(LiveActivityLabel));
     }
 
     internal void ObserveLiveProviderOutput(string activityKey = "正在思考…")
