@@ -69,11 +69,7 @@ public sealed partial class MainWindowViewModel
                 owner.AcceptedCount++;
                 if (OwnsProviderRun(threadId, run) && ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner))
                     owner.Model.RecordNativeSteer(submission.Text);
-                if (ownsDraft())
-                {
-                    ClearComposer();
-                    AttachmentFeedback = UiText.T("已引导当前回复。");
-                }
+                if (ownsDraft()) ClearComposer();
                 return true;
             }
 

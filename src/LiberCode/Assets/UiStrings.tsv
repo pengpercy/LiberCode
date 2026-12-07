@@ -1294,7 +1294,6 @@ ACP v2 预览	ACP v2 Preview
 正在停止…	Stopping…
 正在确认原生引导…	Confirming live guidance…
 上次引导结果未知，未重复发送。	The outcome of the previous guidance is unknown. It was not sent again.
-已引导当前回复。	Guidance added to this reply.
 智能体拒绝了本次引导，草稿已保留。	The assistant declined this guidance. Your draft was kept.
 本轮状态已变化，草稿已保留。	This turn changed. Your draft was kept.
 本条已排队，未打断当前回复。	Message queued without interrupting the current reply.
