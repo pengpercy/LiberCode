@@ -1,7 +1,9 @@
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
@@ -54,6 +56,26 @@ internal static partial class ChatControlChecks
                     Center(wrap, window).X < Center(copy, window).X, "hand cursor on copy, wrap immediately to its left");
             Require(wrap.IsChecked == false && scroll.Extent.Width > scroll.Viewport.Width &&
                 scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto, "the default keeps horizontal scrolling");
+            var wrapPresenter = wrap.GetVisualDescendants().OfType<ContentPresenter>().Single();
+            var copyPresenter = copy.GetVisualDescendants().OfType<ContentPresenter>().Single();
+            static (Color? Background, Color? Foreground) Palette(ContentPresenter presenter) =>
+                ((presenter.Background as ISolidColorBrush)?.Color, (presenter.Foreground as ISolidColorBrush)?.Color);
+            void VerifyWrapHover(bool enabled)
+            {
+                window.MouseMove(default);
+                Pump(40);
+                var restingPalette = Palette(wrapPresenter);
+                window.MouseMove(Center(wrap, window));
+                Pump(40);
+                Require(wrap.IsPointerOver && Palette(wrapPresenter) == restingPalette,
+                    $"automatic wrapping has no hover highlight (enabled: {enabled}, theme: {window.ActualThemeVariant})");
+            }
+
+            VerifyWrapHover(enabled: false);
+            window.MouseMove(Center(copy, window));
+            Pump(40);
+            Require(copy.IsPointerOver && Palette(copyPresenter).Background != Palette(wrapPresenter).Background,
+                "copy keeps its independent hover highlight");
             var before = LineTop(2) - LineTop(0);
             Require(before is >= 35 and <= 38, $"unwrapped third source line is aligned: {before}");
 
@@ -65,6 +87,7 @@ internal static partial class ChatControlChecks
             Require(!fences[1].GetVisualDescendants().OfType<ToggleButton>().Single(x => x.Classes.Contains("markdownCodeWrap")).IsChecked!.Value,
                 "wrap state is per code block");
 
+            VerifyWrapHover(enabled: true);
             Click(window, copy);
             Require(await window.Clipboard!.TryGetTextAsync() == code, "copy ignores line numbers, colors, and visual wrapping");
             codeBlock.SelectAll();
@@ -72,7 +95,9 @@ internal static partial class ChatControlChecks
             Pump(100);
             Require((keyword.Foreground as ISolidColorBrush)?.Color == Color.Parse("#ff7b72") &&
                 codeBlock.SelectedText == code, "live theme change updates ink without rewriting selection");
+            VerifyWrapHover(enabled: true);
             Click(window, wrap);
+            VerifyWrapHover(enabled: false);
             Require(wrap.IsChecked == false && codeBlock.TextWrapping == TextWrapping.NoWrap &&
                 scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto, "wrap is reversible");
 

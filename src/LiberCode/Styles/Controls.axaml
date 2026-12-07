@@ -152,6 +152,13 @@
         <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <Style Selector="ToggleButton.markdownCodeWrap:pointerover:not(:checked):not(:pressed) /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton.markdownCodeWrap:checked:pointerover:not(:pressed) /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Button.ghost.tool.selected, Button.ghost.inspector-tab.selected">
         <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
