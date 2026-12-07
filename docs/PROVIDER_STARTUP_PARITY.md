@@ -145,3 +145,11 @@
 - 先以只读的 `pi --version` 验证 CLI（10 秒），再以实例实际的启动参数执行短命 RPC（30 秒）。本机用独立检测目录，探针为 `MISE_OFFLINE=1`、`--no-session --offline`；项目授权挡住 RPC 时只重试拒绝，不代替用户授权。SSH 保留远程路径，不在远端创建检测目录，并默认拒绝新信任。
 - 以 `get_state` 和 `get_available_models` 为准：有效空目录为无可用模型，RPC 失败不等于退出登录；保留 Pi default 与自定义模型的启动入口。默认模型所属提供方无可用模型、但其他模型可用时，用 `auth check --json --no-refresh` 细化提示，不刷新凭据；有 `--api-key` 时不查持久凭据。模型按 `provider/id` 去重，读取推理等级和图片能力。
 - 工作区命令和技能从本项目的 `get_commands` 读取。此次没有移植 T3 的 Pi 版本兼容性公告服务、独立文本生成的无扩展模型探针、扩展服务等级注入或 `/compact` 执行；不将未实现的选项暴露给用户。
+
+### Antigravity 提供方检测
+
+依据 T3 [AntigravityDriver](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/apps/server/src/provider/Drivers/AntigravityDriver.ts)、[AntigravityProvider](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/apps/server/src/provider/AntigravityProvider.ts) 和 [AntigravityInstallation](https://github.com/pingdotgg/t3code/blob/f0a9d81650bbb327e05e58dee3c57ef8efab2cae/apps/server/src/provider/AntigravityInstallation.ts)；沿用对应的中英文状态与诊断信息，保留 [上游 MIT 许可证](T3CODE_PI_PROBE_LICENSE.txt)。
+
+- 打开设置和自动检测只确认安装，既不启动 ACP 会话，也不判定账号在线。PATH 探针只运行 `--version` 和 `acp --help`，禁用自动更新，成功结果短期缓存；自定义二进制只解析路径，版本由显式 ACP 探针确认。模型选择器仍走不启动进程的快速检查。
+- 手动“重新检测”独立进行 ACP 模型刷新，最长 90 秒，不自动登录或打开浏览器。按 T3 区分明确需要登录、仅安装未检查登录、启动失败、模型目录刷新失败及 1.5.1 之前的受限 CLI；代理缺少 python-socks 的结构化错误只显示已识别的提示，不透传 stderr。
+- 沿用 LiberCode 的按配置隔离缓存、ACP 实现和 SSH 支持。此次不移植 T3 的托管运行时安装器、兼容性公告服务、Node 浏览器助手或 PATH 中多个候选的优先级排序。真实 Google 登录需在有 agy 的环境验证。

@@ -8,7 +8,7 @@ namespace LiberCode.Providers;
 
 public enum ProviderHealth
 {
-    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible, AcpProtocolIncompatible
+    Missing, SignedOut, Ready, Unverified, Misconfigured, ReadyWithUnknownLogin, RemoteUnavailable, ModelCatalogUnavailable, RuntimeIncompatible, AcpProtocolIncompatible, InstalledWithUncheckedLogin, AntigravityRuntimeIncompatible
 }
 
 public static class ProviderCatalogAvailability
@@ -180,9 +180,9 @@ public sealed partial class ProviderSetup(string dataDirectory)
         var hasCloud = config.CloudProject.Length > 0 && config.CloudRegion.Length > 0;
         return config.LoginMethod switch
         {
-            "gemini-api-key" when secret.Length == 0 => "请输入 Gemini API 密钥。",
-            "oauth-business" when !hasCloud => "请输入 Google Cloud 项目和区域。",
-            "agent-platform" when !hasCloud && secret.Length == 0 => "请输入 API 密钥，或填写 Google Cloud 项目和区域。",
+            "gemini-api-key" when secret.Length == 0 => "请在 Antigravity 提供方设置中输入 Gemini API 密钥。",
+            "oauth-business" when !hasCloud => "Gemini Enterprise 需要在 Antigravity 提供方设置中填写 GCP 项目和位置。",
+            "agent-platform" when !hasCloud && secret.Length == 0 => "Agent Platform 需要在 Antigravity 提供方设置中填写 API 密钥，或 GCP 项目和位置。",
             _ => null
         };
     }

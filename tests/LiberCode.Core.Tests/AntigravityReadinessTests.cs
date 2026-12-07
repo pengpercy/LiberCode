@@ -137,6 +137,104 @@ public sealed class AntigravityReadinessTests : IDisposable
         Assert.Empty(setup.InspectCachedAntigravityReadiness(oauth, "", default).Instance.Models);
     }
 
+    [Fact]
+    public async Task PassiveHealthDoesNotExecuteACustomLauncherOrOpenItsProfile()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await WriteInventoryFixture();
+        var setup = new ProviderSetup(_root.FullName);
+        var provider = Instance(new(BinaryPath: binary));
+        var result = await setup.CheckAntigravityHealthAsync(provider, "", default);
+        Assert.Equal(ProviderHealth.InstalledWithUncheckedLogin, result.Health);
+        Assert.True(result.Instance.IsAvailable);
+        Assert.False(result.Instance.IsAuthenticated);
+        Assert.Empty(result.Instance.Models);
+        Assert.Null(result.Version);
+        Assert.Contains("尚未检查 Google", result.Detail);
+        Assert.False(File.Exists(binary + ".spawn-marker"));
+        Assert.False(Directory.Exists(Path.Combine(_root.FullName, "providers")));
+    }
+
+    [Fact]
+    public async Task PassiveHealthDistinguishesWrongExecutableAndMissingCredentials()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await ExecutableFixture.WriteAsync(Path.Combine(_root.FullName, "another-agent"), "#!/bin/sh\nexit 1\n");
+        var setup = new ProviderSetup(_root.FullName);
+        var wrong = await setup.CheckAntigravityHealthAsync(Instance(new(BinaryPath: binary)), "", default);
+        Assert.Equal(ProviderHealth.Missing, wrong.Health);
+        Assert.Contains("不是 agy CLI", wrong.Detail);
+        var unconfigured = await setup.CheckAntigravityHealthAsync(
+            Instance(new(BinaryPath: binary, LoginMethod: "gemini-api-key")), "", default);
+        Assert.Equal(ProviderHealth.Misconfigured, unconfigured.Health);
+        Assert.Contains("提供方设置中输入 Gemini API 密钥", unconfigured.Detail);
+    }
+
+    [Theory]
+    [InlineData("1.4.0", false, "1.4.0")]
+    [InlineData("1.5.1", true, "1.5.1")]
+    [InlineData("1.8.0-nightly", true, "1.8.0-nightly")]
+    [InlineData("1.8.0", false, null)]
+    public async Task PathProbeUsesOnlyVersionAndAcpHelpAndDoesNotSelfUpdate(string release, bool helpWorks, string? expected)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await ExecutableFixture.WriteAsync(Path.Combine(_root.FullName, "agy"), $$"""
+            #!/bin/sh
+            [ "$AGY_CLI_DISABLE_AUTO_UPDATE" = true ] && [ "$MISE_OFFLINE" = 1 ] || exit 2
+            if IFS= read -r unexpected; then exit 3; fi
+            echo "$*" >> "$0.calls"
+            case "$*" in
+              --version) echo 'agy_acp_server_{{release}}';;
+              'acp --help') exit {{(helpWorks ? 0 : 1)}};;
+              *) exit 4;;
+            esac
+            """ + "\n");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var actual = await ProviderSetup.ProbeAntigravityPathAsync(new(binary, ["do-not-use"], new Dictionary<string, string>()), deadline.Token);
+        Assert.Equal(expected, actual);
+        Assert.Equal(["--version", "acp --help"], await File.ReadAllLinesAsync(binary + ".calls"));
+    }
+
+    [Theory]
+    [InlineData("-32000", "any provider message", ProviderHealth.SignedOut)]
+    [InlineData("-32603", "No browser is available here. Use another device.", ProviderHealth.SignedOut)]
+    [InlineData("-32603", "Unauthorized backend request", ProviderHealth.Unverified)]
+    [InlineData("-32603", "proxy error", ProviderHealth.ModelCatalogUnavailable)]
+    public async Task ExplicitRefreshOnlyTreatsUpstreamAuthenticationErrorsAsSignedOut(string code, string message, ProviderHealth health)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await WriteInventoryFixture();
+        const string socks = ""","data":{"details":"fixture-sensitive: python-socks is required to use a SOCKS proxy"}""";
+        var data = health == ProviderHealth.ModelCatalogUnavailable ? socks : "";
+        await File.WriteAllTextAsync(binary + ".reply", $"{{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{{\"code\":{code},\"message\":\"{message}\"{data}}}}}");
+        var result = await DetectFixture(new(_root.FullName), Instance(new(BinaryPath: binary)), "");
+        Assert.Equal(health, result.Health);
+        Assert.False(result.Instance.IsAuthenticated);
+        if (health == ProviderHealth.SignedOut) Assert.Contains("登录 Antigravity，再刷新模型", result.Detail);
+        if (health == ProviderHealth.ModelCatalogUnavailable)
+        {
+            Assert.Contains("python-socks", result.Detail);
+            Assert.DoesNotContain("fixture-sensitive", result.Detail);
+        }
+    }
+
+    [Fact]
+    public async Task RestrictedNativeVersionStopsBeforeSessionNew()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var binary = await ExecutableFixture.WriteAsync(Path.Combine(_root.FullName, "agy"), """
+            #!/bin/sh
+            IFS= read -r request || exit 3
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"version":"1.5.0"}}}'
+            IFS= read -r request && echo "$request" > "$0.unexpected" || :
+            """ + "\n");
+        var result = await DetectFixture(new(_root.FullName), Instance(new(BinaryPath: binary)), "");
+        Assert.Equal(ProviderHealth.AntigravityRuntimeIncompatible, result.Health);
+        Assert.Equal("1.5.0", result.Version);
+        Assert.Equal(["1.5.0", binary], result.DetailValues);
+        Assert.False(File.Exists(binary + ".unexpected"));
+    }
+
     private Task<string> WriteInventoryFixture() => ExecutableFixture.WriteAsync(Path.Combine(_root.FullName, "agy"), """
         #!/bin/sh
         : > "$0.spawn-marker"

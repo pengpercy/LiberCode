@@ -15,6 +15,7 @@ internal static class ProviderProbeProcess
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCharacters);
         ct.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch provider.");
+        if (start.RedirectStandardInput) process.StandardInput.Close();
         using var stop = ct.Register(() => ProviderProcess.Stop(process));
         var stdout = ReadBoundedAsync(process.StandardOutput);
         var stderr = ReadBoundedAsync(process.StandardError);

@@ -97,6 +97,7 @@ public sealed partial class SettingsViewModel
     private ProviderAuthMethod? AcpAuth => _draftDetection?.AuthMethods?.FirstOrDefault(method =>
         string.IsNullOrWhiteSpace(ProviderAuthMethodId) || method.Id == ProviderAuthMethodId.Trim());
     public bool CanSignInToProvider => _draftDetection?.Instance.IsAvailable == true
+        && _draftDetection.Health != ProviderHealth.AntigravityRuntimeIncompatible
         && (Driver != ProviderDriverKind.AcpRegistry || AcpAuth is { Type: "terminal" or "agent" or "" })
         && !(Driver == ProviderDriverKind.OpenCode && ShowProviderSecret)
         && !(ShowProviderSecret && (Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity || ProviderSecret.Length > 0));
@@ -181,7 +182,8 @@ public sealed partial class SettingsViewModel
         _providerOrderInitialConfiguration = ReadProviderDraft(instance).Configuration;
         RefreshProviderModelOrder();
         if (ShowRegistryBrowser && _registryAgents.Count == 0) RefreshAcpRegistryCommand.Execute(null);
-        if (!ShowRegistryBrowser || _registryVersion.Length > 0) _ = DetectProviderAsync();
+        if (!ShowRegistryBrowser || _registryVersion.Length > 0)
+            _ = DetectProviderCoreAsync(refreshAntigravityModels: false);
     }
 
     private ProviderInstanceInfo ReadProviderDraft(ProviderInstanceInfo source) => source with
@@ -259,7 +261,9 @@ public sealed partial class SettingsViewModel
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task DetectProviderAsync()
+    private Task DetectProviderAsync() => DetectProviderCoreAsync(refreshAntigravityModels: true);
+
+    private async Task DetectProviderCoreAsync(bool refreshAntigravityModels)
     {
         if (!IsProviderInstanceOpen || SelectedProvider is not { } selected) return;
         CancelProviderDetection();
@@ -278,15 +282,24 @@ public sealed partial class SettingsViewModel
         using var check = new CancellationTokenSource();
         _providerCheck = check;
         IsDetectingProvider = true;
-        ProviderFeedback = UiText.T(Driver == ProviderDriverKind.Pi ? "正在检查提供方状态" : "正在检测安装和登录状态…");
+        ProviderFeedback = UiText.T(Driver == ProviderDriverKind.Antigravity ? "正在检查 Antigravity 是否可用。" :
+            Driver == ProviderDriverKind.Pi ? "正在检查提供方状态" : "正在检测安装和登录状态…");
         try
         {
-            var detected = await Task.Run(() => _providerSetup.DetectAsync(instance, secret, check.Token, ProviderUpdateChecksEnabled));
+            var detected = await Task.Run(() => instance.Driver == ProviderDriverKind.Antigravity && !refreshAntigravityModels
+                ? _providerSetup.CheckAntigravityHealthAsync(instance, secret, check.Token)
+                : _providerSetup.DetectAsync(instance, secret, check.Token, ProviderUpdateChecksEnabled));
             if (_providerCheck != check) return;
             _draftDetection = detected;
             RefreshProviderModelOrder();
-            ProviderFeedback = new SettingsProvider(detected.Instance, detected.Health, detected.Executable,
-                detected.Detail, detected.Version, detected.DetailValues).DetectionFeedback;
+            var feedback = new SettingsProvider(detected.Instance, detected.Health, detected.Executable,
+                detected.Detail, detected.Version, detected.DetailValues);
+            if (!refreshAntigravityModels && instance.Driver == ProviderDriverKind.Antigravity &&
+                detected.Health == ProviderHealth.InstalledWithUncheckedLogin && selected.Health is not null &&
+                selected.Executable == detected.Executable && selected.Instance.Configuration == instance.Configuration &&
+                (detected.Version is null || selected.Version is null || selected.Version == detected.Version))
+                feedback = selected with { Version = detected.Version ?? selected.Version };
+            ProviderFeedback = feedback.DetectionFeedback;
             if (Driver == ProviderDriverKind.AcpRegistry && AcpAuth is { } method)
             {
                 ProviderFeedback += $"\n{method.Label}";
@@ -324,11 +337,19 @@ public sealed partial class SettingsViewModel
             return;
         }
         var detection = _draftDetection;
-        var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null })
-            : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable, detection.Detail, detection.Version, detection.DetailValues);
         try
         {
             var previousSecret = _providerSecrets.Read(instance.InstanceId);
+            if (instance.Driver == ProviderDriverKind.Antigravity &&
+                detection?.Health == ProviderHealth.InstalledWithUncheckedLogin &&
+                selected.Health is ProviderHealth.Ready or ProviderHealth.SignedOut &&
+                detection.Executable == selected.Executable && instance.Configuration == selected.Instance.Configuration &&
+                (detection.Version is null || selected.Version is null || detection.Version == selected.Version) &&
+                string.Equals(secret, previousSecret, StringComparison.Ordinal))
+                detection = new(selected.Instance, selected.Health.Value, selected.Executable)
+                { Detail = selected.Detail, Version = detection.Version ?? selected.Version, DetailValues = selected.DetailValues };
+            var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null })
+                : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable, detection.Detail, detection.Version, detection.DetailValues);
             if (previousSecret != secret) _providerSecrets.Write(instance.InstanceId, secret);
             try { ReplaceProvider(row, persist: true); }
             catch
@@ -402,8 +423,11 @@ public sealed partial class SettingsViewModel
         ProvidersChanged?.Invoke(rows.Select(item => item.Instance).ToArray());
     }
 
-    [RelayCommand]
     public Task RefreshProviderStatusesAsync() => RefreshProviderStatusesCoreAsync(interactive: false);
+
+    [RelayCommand]
+    private Task RefreshProviderStatusesManuallyAsync() =>
+        RefreshProviderStatusesCoreAsync(interactive: false, refreshAntigravityModels: true);
 
     internal Task RefreshProviderStatusesForPickerAsync() => RefreshProviderStatusesCoreAsync(interactive: true);
 
@@ -425,13 +449,13 @@ public sealed partial class SettingsViewModel
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private async Task RefreshProviderStatusesCoreAsync(bool interactive)
+    private async Task RefreshProviderStatusesCoreAsync(bool interactive, bool refreshAntigravityModels = false)
     {
         // A picker-triggered refresh must never cancel the initial or explicit
         // live check that can discover Antigravity authentication and models.
         if (interactive && _providerRefresh is not null) return;
         var enabled = ProviderUpdateChecksEnabled;
-        using var request = _providerRefreshLifetime.TryBeginDistinct((interactive, enabled, _providerConfigurationRevision));
+        using var request = _providerRefreshLifetime.TryBeginDistinct((interactive, refreshAntigravityModels, enabled, _providerConfigurationRevision));
         if (request is null || request.Cancellation.IsCancellationRequested) return;
         var refresh = request.Cancellation;
         _providerRefresh?.Cancel();
@@ -475,9 +499,11 @@ public sealed partial class SettingsViewModel
                     result = await Task.Run(() =>
                     {
                         var secret = _providerSecrets.Read(provider.Instance.InstanceId);
-                        return interactive && provider.Instance.Driver == ProviderDriverKind.Antigravity
+                        if (provider.Instance.Driver != ProviderDriverKind.Antigravity || refreshAntigravityModels)
+                            return _providerSetup.DetectAsync(provider.Instance, secret, refresh.Token, checkChannels, offlineExecutableResolution: true);
+                        return interactive
                             ? Task.FromResult(_providerSetup.InspectCachedAntigravityReadiness(provider.Instance, secret, refresh.Token))
-                            : _providerSetup.DetectAsync(provider.Instance, secret, refresh.Token, checkChannels, offlineExecutableResolution: true);
+                            : _providerSetup.CheckAntigravityHealthAsync(provider.Instance, secret, refresh.Token);
                     }, refresh.Token);
                 }
                 catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
@@ -487,6 +513,11 @@ public sealed partial class SettingsViewModel
                 }
                 if (provider.Instance.Driver != ProviderDriverKind.Antigravity)
                     result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
+                else if (result.Health == ProviderHealth.InstalledWithUncheckedLogin &&
+                    provider.Health is ProviderHealth.Ready or ProviderHealth.SignedOut &&
+                    provider.Executable == result.Executable &&
+                    (result.Version is null || provider.Version is null || provider.Version == result.Version))
+                    return; // Availability cannot supersede explicit observations of authentication.
                 // A concurrent edit or removal owns the newer row.
                 if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
                     ReplaceProvider(new(result.Instance, result.Health, result.Executable, result.Detail, result.Version, result.DetailValues), persist: false);

@@ -64,7 +64,7 @@ public sealed partial class ProviderSetup
         {
             if (!_antigravityInventory.TryGetValue(instance.InstanceId, out var state) || state.Probe != probe) return;
             if (scope is null || health is ProviderHealth.SignedOut or ProviderHealth.Missing or ProviderHealth.Misconfigured or
-                ProviderHealth.RemoteUnavailable or ProviderHealth.AcpProtocolIncompatible)
+                ProviderHealth.RemoteUnavailable or ProviderHealth.AcpProtocolIncompatible or ProviderHealth.AntigravityRuntimeIncompatible)
                 _antigravityInventory.Remove(instance.InstanceId);
             else if (health == ProviderHealth.Ready && inventory is not null)
                 _antigravityInventory[instance.InstanceId] = new(probe, new(scope, DateTimeOffset.UtcNow,
@@ -76,6 +76,7 @@ public sealed partial class ProviderSetup
     {
         lock (_antigravityInventoryGate)
             _antigravityInventory.Remove(instanceId);
+        _antigravityPathChecks.TryRemove(instanceId, out _);
     }
 
     private IReadOnlyList<ModelDescriptor>? ReadVerifiedAntigravityInventory(ProviderInstanceInfo instance,

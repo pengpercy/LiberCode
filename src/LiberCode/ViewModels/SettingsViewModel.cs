@@ -63,7 +63,11 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
     private static readonly IBrush IdleDotBrush = new SolidColorBrush(Color.Parse("#80808A"));
 
     public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated;
-    public string StatusText => UiText.T(Instance.Driver == ProviderDriverKind.Pi ? PiStatus : Health switch
+    public string StatusText => Instance.Driver == ProviderDriverKind.Antigravity &&
+        Health is ProviderHealth.Ready or ProviderHealth.SignedOut
+            ? UiText.T(AntigravityStatus) + " · " + UiText.T(AntigravityLoginLabel)
+            : UiText.T(Instance.Driver == ProviderDriverKind.Pi ? PiStatus :
+                Instance.Driver == ProviderDriverKind.Antigravity ? AntigravityStatus : Health switch
     {
         ProviderHealth.Missing => "未检测到 CLI",
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
@@ -87,9 +91,28 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
         _ => IsConnected ? "已认证 · pi" : "未检测"
     };
-    public string DetectionFeedback => string.Join('\n', new[] { StatusText, Version is null ? null : $"Pi {Version}",
+    private string AntigravityLoginLabel => Instance.Configuration?.LoginMethod switch
+    {
+        "oauth-business" => "Gemini Enterprise",
+        "gemini-api-key" => "Gemini API 密钥",
+        "agent-platform" => "Agent Platform",
+        _ => "Google 账号"
+    };
+    private string AntigravityStatus => Health switch
+    {
+        ProviderHealth.Missing => "未找到",
+        ProviderHealth.InstalledWithUncheckedLogin => Instance.Configuration?.LoginMethod is "oauth-business" or "gemini-api-key" or "agent-platform"
+            ? "需要注意" : "已安装 · 未检查登录",
+        ProviderHealth.Ready => "已认证",
+        ProviderHealth.SignedOut => "未认证",
+        ProviderHealth.Unverified or ProviderHealth.Misconfigured or ProviderHealth.AntigravityRuntimeIncompatible or
+            ProviderHealth.AcpProtocolIncompatible or ProviderHealth.ModelCatalogUnavailable => "不可用",
+        ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
+        _ => IsConnected ? "已认证" : "未检测"
+    };
+    public string DetectionFeedback => string.Join('\n', new[] { StatusText, Version is null ? null : Instance.Driver == ProviderDriverKind.Pi ? $"Pi {Version}" : $"Antigravity {Version}",
         Detail is null ? null : DetailValues is { Count: > 0 } values
-            ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T(Detail), values.Cast<object>().ToArray())
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T(Detail), values.Select(value => (object)UiText.T(value)).ToArray())
             : UiText.T(Detail), Executable }.Where(value => !string.IsNullOrEmpty(value)));
     public IBrush StatusDotBrush => IsConnected ? ConnectedDotBrush : IdleDotBrush;
 }

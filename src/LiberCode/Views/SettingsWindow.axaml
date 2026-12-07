@@ -230,7 +230,7 @@
                                         <Button Classes="ghost" Padding="8,3" Content="{local:UiString '添加 SSH 设备'}"
                                                 Command="{Binding OpenAddEnvironmentCommand}" />
                                         <Button Classes="ghost" Padding="8,3" IsVisible="{Binding HasVisibleProviders}"
-                                                Content="{local:UiString '重新检测'}" Command="{Binding RefreshProviderStatusesCommand}" />
+                                                Content="{local:UiString '重新检测'}" Command="{Binding RefreshProviderStatusesManuallyCommand}" />
                                     </StackPanel>
                                 </Grid>
                                 <Border Classes="setCard" IsVisible="{Binding IsProviderSection}" Margin="0" Padding="13,0">

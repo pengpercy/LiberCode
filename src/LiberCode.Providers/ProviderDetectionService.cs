@@ -29,8 +29,10 @@ public sealed partial class ProviderSetup
         var live = instance.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude
             ? _modelManifest.Current.Catalog(instance.Driver) : null;
         PiProbeResult? pi = null;
+        string? antigravityDetail = null, antigravityVersion = null;
+        IReadOnlyList<string>? antigravityDetailValues = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(instance.Driver == ProviderDriverKind.Pi ? 55 : 18));
+        timeout.CancelAfter(TimeSpan.FromSeconds(instance.Driver switch { ProviderDriverKind.Antigravity => 90, ProviderDriverKind.Pi => 55, _ => 18 }));
         var ct = timeout.Token;
         try
         {
@@ -38,6 +40,7 @@ public sealed partial class ProviderSetup
             {
                 if (instance.Driver == ProviderDriverKind.Pi)
                     pi = new(ProviderHealth.Misconfigured, [], null, validation);
+                else if (antigravityProbe != 0) antigravityDetail = validation;
                 return Result(ProviderHealth.Misconfigured);
             }
             if (instance.Driver == ProviderDriverKind.OpenCode && TryServerUri(config.ServerUrl, out var server))
@@ -60,6 +63,10 @@ public sealed partial class ProviderSetup
                 var (state, models) = await ReadCursorSdkStatusAsync(CursorSdkKey(OwnedCredentialId(instance), secret), config, ct);
                 return Result(state, models);
             }
+            if (antigravityProbe != 0 && config.RemoteHost.Length == 0 &&
+                FindExecutable(instance.Driver, config.BinaryPath) is { } antigravityExecutable &&
+                !LooksLikeAntigravityCli(antigravityExecutable))
+                return Result(ProviderHealth.Missing);
             launch = CreateLaunch(instance, secret, forTurn: false);
             launch = PrepareProbeLaunch(launch, offlineExecutableResolution);
             if (launch is null)
@@ -79,8 +86,21 @@ public sealed partial class ProviderSetup
             }
             if (instance.Driver is ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)
             {
-                var acp = await DetectAcpAsync(instance.Driver, launch, ct);
+                string? catalogDirectory = null;
+                if (antigravityProbe != 0 && launch.Remote is null)
+                {
+                    catalogDirectory = Path.Combine(dataDirectory, "provider-probe", "antigravity");
+                    Directory.CreateDirectory(catalogDirectory);
+                }
+                var acp = await DetectAcpAsync(instance.Driver, launch, ct, catalogDirectory);
                 authMethods = acp.Methods;
+                if (antigravityProbe != 0)
+                {
+                    antigravityVersion = acp.Version;
+                    antigravityDetail = acp.Detail;
+                    if (acp.Health == ProviderHealth.AntigravityRuntimeIncompatible)
+                        antigravityDetailValues = [acp.Version!, launch.Executable];
+                }
                 return Result(acp.Health, acp.Models);
             }
             if (instance.Driver == ProviderDriverKind.Pi)
@@ -107,6 +127,7 @@ public sealed partial class ProviderSetup
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            if (antigravityProbe != 0) antigravityDetail = AntigravityRefreshTimeout;
             if (timeout.IsCancellationRequested) ProviderProbeDiagnostics.Report(OnProviderProbeDiagnostic, ProviderProbeDiagnostics.Timeout);
             return Result(ProviderHealth.Unverified);
         }
@@ -143,12 +164,23 @@ public sealed partial class ProviderSetup
                 ModelUpdateRequirements = requirements.Count > 0 ? requirements : null,
                 ModelUpdateChannel = updateChannel, NewModelIds = newModelIds.Count > 0 ? newModelIds : null
             };
+            if (antigravityProbe != 0)
+            {
+                antigravityDetail ??= status switch
+                {
+                    ProviderHealth.Missing => config.BinaryPath.Trim().Length == 0 ? AntigravityMissing : AntigravityCustomMissing,
+                    ProviderHealth.SignedOut => AntigravityRefreshSignIn,
+                    ProviderHealth.AntigravityRuntimeIncompatible => AntigravityOldVersion,
+                    ProviderHealth.Unverified or ProviderHealth.ModelCatalogUnavailable => AntigravityRefreshFailure,
+                    _ => null
+                };
+            }
             return new(updated, status, launch?.Executable ?? "", authMethods)
             {
-                Detail = pi?.Detail ?? (instance.Driver == ProviderDriverKind.Pi && status == ProviderHealth.Missing
+                Detail = antigravityDetail ?? pi?.Detail ?? (instance.Driver == ProviderDriverKind.Pi && status == ProviderHealth.Missing
                     ? PiMissingDetail : null),
-                DetailValues = pi?.DetailValues,
-                Version = pi?.Version
+                DetailValues = antigravityDetailValues ?? pi?.DetailValues,
+                Version = antigravityVersion ?? pi?.Version
             };
         }
     }
@@ -323,28 +355,38 @@ public sealed partial class ProviderSetup
         return (ProviderHealth.ReadyWithUnknownLogin, models);
     }
 
-    private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, IReadOnlyList<ProviderAuthMethod> Methods)> DetectAcpAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct)
+    private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, IReadOnlyList<ProviderAuthMethod> Methods, string? Version, string? Detail)> DetectAcpAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct, string? catalogDirectory)
     {
         // Suppress opportunistic browser opening during background health checks.
         if (!OperatingSystem.IsWindows())
             launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
-        using var rpc = new RpcProcess(launch, [], ct);
+        using var rpc = new RpcProcess(launch, [], ct, catalogDirectory, discardError: driver == ProviderDriverKind.Antigravity);
         var initialized = await InitializeAcpAsync(rpc, ct);
+        var version = driver == ProviderDriverKind.Antigravity ? Text(Field(initialized, "agentInfo"), "version") : null;
+        if (version?.Length == 0 || version?.Length > 100 || version?.Any(char.IsControl) == true) version = null;
+        if (driver == ProviderDriverKind.Antigravity && AntigravityVersionIsRestricted(version))
+            return (ProviderHealth.AntigravityRuntimeIncompatible, [], [], version, null);
         switch (AcpClientDriver.ReadInitializeContract(initialized))
         {
-            case AcpInitializeContract.UnsupportedVersion: return (ProviderHealth.AcpProtocolIncompatible, [], []);
-            case AcpInitializeContract.Malformed: return (ProviderHealth.Unverified, [], []);
+            case AcpInitializeContract.UnsupportedVersion: return (ProviderHealth.AcpProtocolIncompatible, [], [], version, null);
+            case AcpInitializeContract.Malformed: return (ProviderHealth.Unverified, [], [], version, null);
         }
         var methods = ReadAcpAuthMethods(initialized);
-        var response = await rpc.RequestAsync(AcpClientDriver.BuildSessionNewBody(launch.Remote?.Directory ?? UserHome, AcpInitializeContract.V1), false, ct);
+        var response = await rpc.RequestAsync(AcpClientDriver.BuildSessionNewBody(launch.Remote?.Directory ?? catalogDirectory ?? UserHome, AcpInitializeContract.V1), false, ct);
         var error = Field(response, "error");
-        if (Field(error, "code").ToString() == "-32000" || SignedOut().IsMatch(Text(error, "message")))
-            return (ProviderHealth.SignedOut, [], methods);
+        var code = Field(error, "code").ToString();
+        var message = Text(error, "message");
+        if (driver == ProviderDriverKind.Antigravity ? AntigravityRequiresSignIn(code, message)
+            : code == "-32000" || SignedOut().IsMatch(message))
+            return (ProviderHealth.SignedOut, [], methods, version, null);
+        if (driver == ProviderDriverKind.Antigravity &&
+            Text(Field(error, "data"), "details").Contains(AntigravitySocksRequired, StringComparison.Ordinal))
+            return (ProviderHealth.ModelCatalogUnavailable, [], methods, version, AntigravityRefreshSocksFailure);
         var session = Field(response, "result");
         if (!AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V1))
-            return (ProviderHealth.Unverified, [], methods);
+            return (ProviderHealth.Unverified, [], methods, version, null);
         if (driver == ProviderDriverKind.Antigravity && !ReportsAntigravityInventory(session))
-            return (ProviderHealth.ModelCatalogUnavailable, [], methods);
+            return (ProviderHealth.ModelCatalogUnavailable, [], methods, version, null);
         var models = AcpClientDriver.EnumerateConfigChoices(AcpClientDriver.FindSessionConfig(session, "model"))
             .Select(item => Model(driver, Text(item, "value"), Text(item, "name"))).Where(model => model.Id.Length > 0).ToArray();
         if (models.Length == 0)
@@ -352,7 +394,7 @@ public sealed partial class ProviderSetup
         var active = Text(AcpClientDriver.FindSessionConfig(session, "model"), "currentValue");
         if (active.Length == 0) active = Text(Field(session, "models"), "currentModelId");
         return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready,
-            models.Select(model => model.Id == active ? WithAcpModelOptions(model, session) : model).ToArray(), methods);
+            models.Select(model => model.Id == active ? WithAcpModelOptions(model, session) : model).ToArray(), methods, version, null);
     }
 
     public async Task<ModelDescriptor?> ReadAcpModelOptionsAsync(ProviderInstanceInfo instance, ModelDescriptor model,

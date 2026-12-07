@@ -131,7 +131,17 @@ internal static partial class ChatControlChecks
                 (feedback with { Health = ProviderHealth.SignedOut }).StatusText == "Not authenticated · pi" &&
                 (feedback with { Health = ProviderHealth.ReadyWithUnknownLogin }).StatusText == "Available",
                 "Pi provider headings distinguish installation, credentials and discovery");
+            var antigravity = new ProviderInstanceInfo("agy", ProviderDriverKind.Antigravity,
+                "Antigravity", "", true, false, [], new(LoginMethod: "gemini-api-key"));
+            var status = new SettingsProvider(antigravity, ProviderHealth.InstalledWithUncheckedLogin, "/fixture/agy",
+                "Antigravity 已安装。请使用 {0} 连接以加载模型。", "1.5.1", ["Gemini API 密钥"]);
+            Require(status.DetectionFeedback == "Needs attention\nAntigravity 1.5.1\nAntigravity is installed. Connect with Gemini API key to load models.\n/fixture/agy",
+                "Antigravity upstream health details do not imply an authenticated account");
+            Require((status with { Health = ProviderHealth.SignedOut }).StatusText == "Not authenticated · Gemini API key",
+                "Antigravity shows the actual method when sign-in is confirmed missing");
             SetLanguage("简体中文");
+            Require(status.DetectionFeedback.Contains("请使用 Gemini API 密钥 连接以加载模型。", StringComparison.Ordinal),
+                "Antigravity diagnostic is localized");
             Require(feedback.DetectionFeedback.Contains("Pi 默认模型（fixture/m）使用 fixture", StringComparison.Ordinal),
                 "Pi settings translate the diagnostic without losing the model identity");
         }

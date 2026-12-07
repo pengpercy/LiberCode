@@ -1608,3 +1608,22 @@ Pi 默认模型（{0}）未配置 {1} 的凭据。请选择其他模型，或在
 可用	Available
 不可用	Unavailable
 正在检查提供方状态	Checking provider status
+正在检查 Antigravity 是否可用。	Checking Antigravity availability.
+未安装 Antigravity ACP 运行时。请在此环境安装，或指定自定义 ACP 可执行文件路径。Antigravity 应用、IDE 和 CLI 需要分别安装。	Antigravity ACP runtime is not installed. Install it in this environment or set a custom ACP executable path. The Antigravity app, IDE, and CLI are separate installations.
+自定义 Antigravity 可执行文件不存在、不可执行，或不是 agy CLI。	The custom Antigravity executable is missing or not executable, or it is not the agy CLI.
+Antigravity 已安装。尚未检查 Google 账号访问权限。	Antigravity is installed. Google account access is not checked yet.
+Antigravity 已安装。请使用 {0} 连接以加载模型。	Antigravity is installed. Connect with {0} to load models.
+请先在提供方设置中登录 Antigravity，再刷新模型。	Sign in to Antigravity in provider settings before refreshing models.
+无法刷新 Antigravity 模型。原模型列表保持不变。	Could not refresh Antigravity models. The previous model list is unchanged.
+无法刷新 Antigravity 模型。原模型列表保持不变。Antigravity 报告：使用 SOCKS 代理需要 python-socks。	Could not refresh Antigravity models. The previous model list is unchanged. Antigravity reported: python-socks is required to use a SOCKS proxy
+Antigravity 刷新模型超时。请重试或检查 Google 登录状态。	Antigravity model refresh timed out. Try again or check Google sign-in.
+Antigravity 无法完成本地状态检查。	Antigravity could not complete its local health check.
+Antigravity 在 90 秒内未响应本地状态检查。	Antigravity did not respond to its local health check within 90 seconds.
+Antigravity {0} 仅支持白名单内的编辑器，不支持 LiberCode。请将 {1} 处的 Antigravity 可执行文件更新到 1.5.1 或更高版本，然后重试。	Antigravity {0} only serves allowlisted editors, not LiberCode. Update the Antigravity executable at {1} to 1.5.1 or newer, then retry.
+请在 Antigravity 提供方设置中输入 Gemini API 密钥。	Enter a Gemini API key in the Antigravity provider settings.
+Gemini Enterprise 需要在 Antigravity 提供方设置中填写 GCP 项目和位置。	Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.
+Agent Platform 需要在 Antigravity 提供方设置中填写 API 密钥，或 GCP 项目和位置。	Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.
+需要注意	Needs attention
+已安装 · 未检查登录	Installed · Sign-in not checked
+已认证	Authenticated
+未认证	Not authenticated
