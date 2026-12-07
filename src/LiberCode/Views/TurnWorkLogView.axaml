@@ -125,7 +125,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Detail}" IsVisible="{Binding HasDetailText}" />
+                                        <local:MarkdownBody EnhanceCodeFences="True" OpenChatLinksExternally="True" SourceText="{Binding Detail}" IsVisible="{Binding HasDetailText}" />
                                         <Button Classes="soft" Content="{local:UiString '打开差异'}" HorizontalAlignment="Right" IsVisible="{Binding HasFile}"
                                                 Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
                                                 CommandParameter="{Binding File}" />
@@ -219,7 +219,7 @@
                         </DataTemplate>
                         <DataTemplate x:DataType="vm:TurnProgressViewModel" DataType="vm:TurnProgressViewModel">
                             <Grid Classes="progressRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,4,4,4">
-                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding Turn}" SourceText="{Binding Markdown}" FontSize="14"
+                                <local:MarkdownBody EnhanceCodeFences="True" Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding Turn}" SourceText="{Binding Markdown}" FontSize="14"
                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="muted workTime" FontSize="11" />
                             </Grid>

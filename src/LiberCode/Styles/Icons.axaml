@@ -62,6 +62,7 @@
     <StreamGeometry x:Key="GlobeIcon">M15,8 A7,7 0 1 1 1,8 A7,7 0 1 1 15,8 M1,8 H15 M8,1 C4,5 4,11 8,15 C12,11 12,5 8,1</StreamGeometry>
     <StreamGeometry x:Key="CheckIcon">M2,8 L6,12 L14,3</StreamGeometry>
     <StreamGeometry x:Key="StarIcon">M8,1 L10,6 L15,6 L11,10 L13,15 L8,12 L3,15 L5,10 L1,6 L6,6 Z</StreamGeometry>
+    <StreamGeometry x:Key="CodeWrapIcon">M2,3 H14 M2,7 H11 A3,3 0 0 1 11,13 H8 M10,11 L8,13 L10,15 M2,11 H5</StreamGeometry>
     <StreamGeometry x:Key="CopyIcon">M5,5 H14 V14 H5 Z M11,2 H2 V11</StreamGeometry>
     <StreamGeometry x:Key="ForkMessageIcon">M4,3 A1.5,1.5 0 1 0 1,3 A1.5,1.5 0 1 0 4,3 M15,3 A1.5,1.5 0 1 0 12,3 A1.5,1.5 0 1 0 15,3 M9.5,13 A1.5,1.5 0 1 0 6.5,13 A1.5,1.5 0 1 0 9.5,13 M2.5,4.5 V6 Q2.5,8 4.5,8 H11.5 Q13.5,8 13.5,6 V4.5 M8,8 V11.5</StreamGeometry>
     <StreamGeometry x:Key="ReplyMessageIcon">M6,4 L2,8 L6,12 M2,8 H10 Q14,8 14,12</StreamGeometry>

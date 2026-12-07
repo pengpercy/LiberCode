@@ -32,6 +32,15 @@ public sealed class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> OpenChatLinksExternallyProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OpenChatLinksExternally));
 
+    public static readonly StyledProperty<bool> EnhanceCodeFencesProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(EnhanceCodeFences));
+
+    public bool EnhanceCodeFences
+    {
+        get => GetValue(EnhanceCodeFencesProperty);
+        set => SetValue(EnhanceCodeFencesProperty, value);
+    }
+
     public bool OpenChatLinksExternally
     {
         get => GetValue(OpenChatLinksExternallyProperty);
@@ -41,6 +50,7 @@ public sealed class MarkdownBody : ContentControl
     private readonly List<FindTextBlock> _findBlocks = [];
     private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
     private readonly List<Bitmap> _ownedBitmaps = [];
+    private readonly HashSet<(int Line, string Language)> _wrappedFences = [];
     private (int First, int Last)? _selectedBlocks;
     private StackPanel? _renderedBody;
     private string _renderedSource = "";
@@ -187,8 +197,10 @@ public sealed class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TurnProperty || change.Property == SourceTextProperty || change.Property == OpenChatLinksExternallyProperty)
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+            change.Property == OpenChatLinksExternallyProperty || change.Property == EnhanceCodeFencesProperty)
         {
+            if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
             Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? [], reusePrefix: change.Property == SourceTextProperty);
         }
         else if (change.Property == FindQueryProperty)
@@ -229,8 +241,9 @@ public sealed class MarkdownBody : ContentControl
 
             if (ReadFence(lines[lineIndex]) is { } fence)
             {
+                var openingLine = lineIndex;
                 var code = ReadFenceBody(lines, fence, ref lineIndex);
-                body.Children.Add(BuildCode(fence.Language, code));
+                body.Children.Add(BuildCode(fence.Language, code, openingLine));
             }
             else if (ReadInsight(lines, ref lineIndex) is { } insight)
             {
@@ -308,7 +321,7 @@ public sealed class MarkdownBody : ContentControl
         return card;
     }
 
-    private Control BuildCode(string language, string code)
+    private Control BuildCode(string language, string code, int openingLine)
     {
         var title = new TextBlock
         {
@@ -317,7 +330,15 @@ public sealed class MarkdownBody : ContentControl
         };
         title.Classes.Add("muted");
         var copyIcon = new SymbolIcon { IconKey = "CopyIcon", Classes = { "icon" }, Width = 10, Height = 10 };
-        var copy = new Button { Content = copyIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5) };
+        var copy = new Button
+        {
+            Content = copyIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
+        };
+        if (EnhanceCodeFences)
+        {
+            copy.Cursor = new Cursor(StandardCursorType.Hand);
+            copy.Classes.Add("chatCodeCopy");
+        }
         copy.Classes.Add("ghost");
         copy.Classes.Add("tool");
         ToolTip.SetTip(copy, UiText.T("复制代码"));
@@ -344,14 +365,64 @@ public sealed class MarkdownBody : ContentControl
                 copying = false;
             }
         };
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        header.Children.Add(title);
-        Grid.SetColumn(copy, 1);
-        header.Children.Add(copy);
-        var text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = code, FontSize = 12, LineHeight = 18, TextWrapping = TextWrapping.NoWrap };
-        text.Classes.Add("mono");
+        var text = new FindTextBlock
+        {
+            SelectionOwner = this, FindQuery = FindQuery, FontSize = 12, LineHeight = 18,
+            TextWrapping = TextWrapping.NoWrap, Classes = { "mono" }
+        };
         _findBlocks.Add(text);
-        var content = new StackPanel { Spacing = 6, Children = { header, HorizontalScroller(text) } };
+
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title } };
+        if (!EnhanceCodeFences)
+        {
+            text.Text = code;
+            Grid.SetColumn(copy, 1);
+            header.Children.Add(copy);
+            return CodeCard(new StackPanel { Spacing = 6, Children = { header, HorizontalScroller(text) } });
+        }
+
+        text.FlowDirection = FlowDirection.LeftToRight;
+        text.Classes.Add("chatCodeText");
+        ChatCodePresentation.ApplySyntax(text, language, code);
+        var scroll = HorizontalScroller(text);
+        var gutter = new ChatCodeGutter(text, code);
+        var codeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { gutter, scroll } };
+        Grid.SetColumn(scroll, 1);
+
+        var wrapIcon = new SymbolIcon { IconKey = "CodeWrapIcon", Classes = { "icon" }, Width = 12, Height = 12 };
+        var key = (openingLine, language);
+        var wrap = new ToggleButton
+        {
+            Content = wrapIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
+            IsChecked = _wrappedFences.Contains(key), Cursor = new Cursor(StandardCursorType.Hand),
+            Classes = { "ghost", "tool", "chatCodeWrap" }
+        };
+        UpdateWrap();
+        wrap.IsCheckedChanged += (_, _) => UpdateWrap();
+        void UpdateWrap()
+        {
+            var enabled = wrap.IsChecked == true;
+            if (enabled) _wrappedFences.Add(key);
+            else _wrappedFences.Remove(key);
+            text.TextWrapping = enabled ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            scroll.HorizontalScrollBarVisibility = enabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            if (enabled) scroll.Offset = new Vector(0, scroll.Offset.Y);
+            var label = UiText.T(enabled ? "关闭自动换行" : "自动换行");
+            ToolTip.SetTip(wrap, label);
+            AutomationProperties.SetName(wrap, label);
+            gutter.InvalidateVisual();
+        }
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { wrap, copy } };
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(actions);
+        var enhanced = CodeCard(new StackPanel { Spacing = 6, Children = { header, codeRow } });
+        enhanced.Classes.Add("chatCodeBlock");
+        return enhanced;
+    }
+
+    private static Border CodeCard(Control content)
+    {
         var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = content };
         card.Classes.Add("card");
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");

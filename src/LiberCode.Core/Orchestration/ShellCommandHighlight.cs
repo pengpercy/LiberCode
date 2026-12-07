@@ -16,10 +16,12 @@ public static class ShellCommandHighlight
         "function", "select", "foreach", "switch", "break", "continue", "return", "exit", "try", "catch", "finally",
     };
 
-    public static IReadOnlyList<ShellCommandToken> Tokenize(string? source)
+    public static IReadOnlyList<ShellCommandToken> Tokenize(string? source) => Tokenize(source, escapeControls: true);
+
+    internal static IReadOnlyList<ShellCommandToken> Tokenize(string? source, bool escapeControls)
     {
         if (string.IsNullOrEmpty(source)) return [];
-        var text = WithVisibleControls(source);
+        var text = escapeControls ? WithVisibleControls(source) : source;
         var result = new List<ShellCommandToken>();
         var command = true;
         for (var i = 0; i < text.Length;)
