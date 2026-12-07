@@ -51,14 +51,12 @@ public sealed partial class ProviderSetup
                     }
                     break;
                 case ProviderDriverKind.Pi:
-                    using (var rpc = new RpcProcess(launch, ["--mode", "rpc", "--no-session", "--no-approve"], ct, directory))
-                    {
-                        var response = Field(await rpc.RequestAsync("\"type\":\"get_commands\"", true, ct), "data");
-                        if (Field(response, "commands") is { ValueKind: JsonValueKind.Array } commands)
-                            foreach (var entry in commands.EnumerateArray())
-                                AddAction(actions, Text(entry, "name"), Text(entry, "description"), Text(entry, "source") == "skill",
-                                    Text(entry, "path") is { Length: > 0 } path ? path : Text(Field(entry, "sourceInfo"), "path"));
-                    }
+                    if (NormalizePiArguments(launch.Arguments) is not { } piArgs) break;
+                    var piResponse = await ReadPiWorkspaceCommandsAsync(PiProbeLaunch(launch), piArgs, directory, ct);
+                    if (Field(piResponse, "commands") is { ValueKind: JsonValueKind.Array } commands)
+                        foreach (var entry in commands.EnumerateArray())
+                            AddAction(actions, Text(entry, "name"), Text(entry, "description"), Text(entry, "source") == "skill",
+                                Text(Field(entry, "sourceInfo"), "path") is { Length: > 0 } path ? path : Text(entry, "path"));
                     break;
                 case ProviderDriverKind.OpenCode:
                     var inventory = await RunAsync(launch, ["debug", "skill", "--pure"], ct, directory);
@@ -97,7 +95,7 @@ public sealed partial class ProviderSetup
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
-        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException or JsonException) { }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException or JsonException or InvalidDataException) { }
 
         cancellationToken.ThrowIfCancellationRequested();
         return new(actions.DistinctBy(action => (action.IsSkill, action.Name)).ToArray(), images);

@@ -278,15 +278,15 @@ public sealed partial class SettingsViewModel
         using var check = new CancellationTokenSource();
         _providerCheck = check;
         IsDetectingProvider = true;
-        ProviderFeedback = UiText.T("正在检测安装和登录状态…");
+        ProviderFeedback = UiText.T(Driver == ProviderDriverKind.Pi ? "正在检查提供方状态" : "正在检测安装和登录状态…");
         try
         {
             var detected = await Task.Run(() => _providerSetup.DetectAsync(instance, secret, check.Token, ProviderUpdateChecksEnabled));
             if (_providerCheck != check) return;
             _draftDetection = detected;
             RefreshProviderModelOrder();
-            var status = new SettingsProvider(detected.Instance, detected.Health).StatusText;
-            ProviderFeedback = string.IsNullOrEmpty(detected.Executable) ? status : $"{status}\n{detected.Executable}";
+            ProviderFeedback = new SettingsProvider(detected.Instance, detected.Health, detected.Executable,
+                detected.Detail, detected.Version, detected.DetailValues).DetectionFeedback;
             if (Driver == ProviderDriverKind.AcpRegistry && AcpAuth is { } method)
             {
                 ProviderFeedback += $"\n{method.Label}";
@@ -325,7 +325,7 @@ public sealed partial class SettingsViewModel
         }
         var detection = _draftDetection;
         var row = detection is null ? new(instance with { IsAvailable = false, IsAuthenticated = false, Models = [], ModelUpdateRequirements = null, ModelUpdateChannel = null, NewModelIds = null })
-            : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable);
+            : new SettingsProvider(detection.Instance with { DisplayName = instance.DisplayName }, detection.Health, detection.Executable, detection.Detail, detection.Version, detection.DetailValues);
         try
         {
             var previousSecret = _providerSecrets.Read(instance.InstanceId);
@@ -489,7 +489,7 @@ public sealed partial class SettingsViewModel
                     result = ProviderCatalogAvailability.RetainModelMetadata(provider.Instance, result);
                 // A concurrent edit or removal owns the newer row.
                 if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
-                    ReplaceProvider(new(result.Instance, result.Health, result.Executable), persist: false);
+                    ReplaceProvider(new(result.Instance, result.Health, result.Executable, result.Detail, result.Version, result.DetailValues), persist: false);
             }));
     }
 

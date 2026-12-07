@@ -136,3 +136,12 @@
 与 T3 的 HTTP MCP 传输不同，LiberCode 仍使用单客户端、仅当前操作系统用户可连接的随机命名管道。管道随原生线程留驻，但工具授权随轮创建和撤销。编排 RPC 必须对应当前原生线程与轮次实际发出的工具启动事件，按工具名、参数比对并一次性消费；工具调用仍由本轮的工作区和权限处理。未获确认、已完成、上一轮或其他线程的调用不得接续。旧版、自定义启动参数、SSH、受限委托或没有可用留驻桥时继续用已有兼容路径，不改变各自的权限行为。
 
 云端检查覆盖同会话续聊、交替切换会话、仅改推理强度、失败和权限切换后按原 ID 恢复，以及 MCP 调用不跨轮借用授权。Mac 真机及真实账号的 `cached_input_tokens` 仍需单独验收，不将线程或进程复用率视为缓存命中率。
+
+### Pi 提供方检测
+
+参照 T3 [Pi 状态探针](https://github.com/pingdotgg/t3code/blob/aa8113c37b13d7063a0c512027d239c34d61d00d/packages/provider-pi/src/server/status.ts)及[驱动](https://github.com/pingdotgg/t3code/blob/aa8113c37b13d7063a0c512027d239c34d61d00d/packages/provider-pi/src/server/driver.ts)。
+状态标题参照 T3 [providerStatus.ts](https://github.com/pingdotgg/t3code/blob/aa8113c37b13d7063a0c512027d239c34d61d00d/apps/web/src/components/settings/providerStatus.ts)，诊断文字按源文和条件翻译，仅把应用名称换成 LiberCode。参见 [T3 MIT 许可](T3CODE_PI_PROBE_LICENSE.txt)。
+
+- 先以只读的 `pi --version` 验证 CLI（10 秒），再以实例实际的启动参数执行短命 RPC（30 秒）。本机用独立检测目录，探针为 `MISE_OFFLINE=1`、`--no-session --offline`；项目授权挡住 RPC 时只重试拒绝，不代替用户授权。SSH 保留远程路径，不在远端创建检测目录，并默认拒绝新信任。
+- 以 `get_state` 和 `get_available_models` 为准：有效空目录为无可用模型，RPC 失败不等于退出登录；保留 Pi default 与自定义模型的启动入口。默认模型所属提供方无可用模型、但其他模型可用时，用 `auth check --json --no-refresh` 细化提示，不刷新凭据；有 `--api-key` 时不查持久凭据。模型按 `provider/id` 去重，读取推理等级和图片能力。
+- 工作区命令和技能从本项目的 `get_commands` 读取。此次没有移植 T3 的 Pi 版本兼容性公告服务、独立文本生成的无扩展模型探针、扩展服务等级注入或 `/compact` 执行；不将未实现的选项暴露给用户。

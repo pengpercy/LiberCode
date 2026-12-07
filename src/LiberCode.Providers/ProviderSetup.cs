@@ -25,7 +25,12 @@ public static class ProviderCatalogAvailability
 }
 
 public sealed record ProviderDetection(ProviderInstanceInfo Instance, ProviderHealth Health, string Executable = "",
-    IReadOnlyList<ProviderAuthMethod>? AuthMethods = null);
+    IReadOnlyList<ProviderAuthMethod>? AuthMethods = null)
+{
+    public string? Detail { get; init; }
+    public IReadOnlyList<string>? DetailValues { get; init; }
+    public string? Version { get; init; }
+}
 
 public sealed record ProviderAuthMethod(string Id, string Label, string Type, IReadOnlyList<string> Arguments,
     IReadOnlyList<string> EnvironmentVariables);
@@ -140,7 +145,12 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     public static string? Validate(ProviderDriverKind kind, ProviderConfiguration config, string secret)
     {
-        try { ParseArguments(config.LaunchArguments); }
+        try
+        {
+            var args = ParseArguments(config.LaunchArguments);
+            if (kind == ProviderDriverKind.Pi && NormalizePiArguments(args) is null)
+                return PiInvalidArgumentsDetail;
+        }
         catch (FormatException) { return "启动参数中的引号未闭合。"; }
         if (config.RemoteHost.Length > 0)
         {

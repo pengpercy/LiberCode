@@ -28,13 +28,18 @@ public sealed partial class ProviderSetup
         ProviderModelUpdateChannel? updateChannel = null;
         var live = instance.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude
             ? _modelManifest.Current.Catalog(instance.Driver) : null;
+        PiProbeResult? pi = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(18));
+        timeout.CancelAfter(TimeSpan.FromSeconds(instance.Driver == ProviderDriverKind.Pi ? 55 : 18));
         var ct = timeout.Token;
         try
         {
-            if (Validate(instance.Driver, config, secret) is not null)
+            if (Validate(instance.Driver, config, secret) is { } validation)
+            {
+                if (instance.Driver == ProviderDriverKind.Pi)
+                    pi = new(ProviderHealth.Misconfigured, [], null, validation);
                 return Result(ProviderHealth.Misconfigured);
+            }
             if (instance.Driver == ProviderDriverKind.OpenCode && TryServerUri(config.ServerUrl, out var server))
             {
                 using var client = CreateOpenCodeServerClient(config, server!);
@@ -78,6 +83,12 @@ public sealed partial class ProviderSetup
                 authMethods = acp.Methods;
                 return Result(acp.Health, acp.Models);
             }
+            if (instance.Driver == ProviderDriverKind.Pi)
+            {
+                pi = await DetectPiAsync(launch, ParseArguments(config.LaunchArguments), ct);
+                cancellationToken.ThrowIfCancellationRequested();
+                return Result(pi.Health, pi.Models);
+            }
             if (instance.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Codex)
                 modelVersion = await ReadCliModelCompatibilityVersionAsync(instance.Driver, launch, ct);
             localClaudeGateway = instance.Driver == ProviderDriverKind.Claude && IsLocalClaudeGateway(launch);
@@ -86,7 +97,6 @@ public sealed partial class ProviderSetup
                 ProviderDriverKind.Codex => await DetectCodexAsync(
                     CodexAppServerStartup.ForStartupProbe(launch, ParseArguments(config.LaunchArguments)), ct, cancellationToken),
                 ProviderDriverKind.Muse => await DetectMuseAsync(launch, ct),
-                ProviderDriverKind.Pi => await DetectPiAsync(launch with { Arguments = ParseArguments(config.LaunchArguments) }, ct),
                 ProviderDriverKind.Claude when localClaudeGateway => await DetectLocalClaudeGatewayAsync(launch, modelVersion, ct),
                 _ => await DetectCliAsync(instance.Driver, launch, modelVersion, ct)
             };
@@ -133,7 +143,13 @@ public sealed partial class ProviderSetup
                 ModelUpdateRequirements = requirements.Count > 0 ? requirements : null,
                 ModelUpdateChannel = updateChannel, NewModelIds = newModelIds.Count > 0 ? newModelIds : null
             };
-            return new(updated, status, launch?.Executable ?? "", authMethods);
+            return new(updated, status, launch?.Executable ?? "", authMethods)
+            {
+                Detail = pi?.Detail ?? (instance.Driver == ProviderDriverKind.Pi && status == ProviderHealth.Missing
+                    ? PiMissingDetail : null),
+                DetailValues = pi?.DetailValues,
+                Version = pi?.Version
+            };
         }
     }
 
@@ -274,32 +290,6 @@ public sealed partial class ProviderSetup
         var inventory = Models(Field(result, "models"), ProviderDriverKind.Muse, item => Text(item, "modelId"), "displayLabel");
         // MSP can return a cached catalogue even when signed out.
         return (inventory.Count > 0 ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Unverified, inventory);
-    }
-
-    private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> DetectPiAsync(ProviderLaunch launch, CancellationToken ct)
-    {
-        if (launch.Arguments.Any(ConflictsWithPiStartup)) return (ProviderHealth.Misconfigured, []);
-        // A short-lived probe must not interrupt an OAuth token refresh or ask to trust
-        // a project. It performs a status handshake, then reads the local catalog.
-        var args = launch.Arguments.Contains("--offline")
-            ? new[] { "--mode", "rpc", "--no-session", "--no-approve" }
-            : new[] { "--mode", "rpc", "--no-session", "--no-approve", "--offline" };
-        using var rpc = new RpcProcess(launch, args, ct);
-        var status = await rpc.RequestAsync("\"type\":\"get_state\"", true, ct);
-        if (Field(status, "success").ValueKind != JsonValueKind.True)
-            return (ProviderHealth.Unverified, []);
-        var catalog = await rpc.RequestAsync("\"type\":\"get_available_models\"", true, ct);
-        if (Field(catalog, "success").ValueKind != JsonValueKind.True)
-            return (ProviderHealth.Unverified, []);
-        var result = Field(catalog, "data");
-        var models = Models(Field(result, "models"), ProviderDriverKind.Pi, item =>
-        {
-            var id = Text(item, "id");
-            var provider = Text(item, "provider");
-            return id.Length > 0 && provider.Length > 0 ? $"{provider}/{id}" : "";
-        }, "name");
-        return (models.Count > 0 ? ProviderHealth.Ready : Field(result, "models").ValueKind == JsonValueKind.Array
-            ? ProviderHealth.SignedOut : ProviderHealth.Unverified, models);
     }
 
     private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> DetectAcpPreviewAsync(

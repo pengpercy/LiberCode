@@ -1591,3 +1591,20 @@ Webhook 地址	Webhook URL
 复制代码	Copy code
 自动换行	Wrap lines
 关闭自动换行	Turn off line wrapping
+Pi 启动参数无效：请勿覆盖会话模式或项目授权、传入提示词，或单独指定 --provider。	Pi launch arguments cannot override session mode or project approval, include a prompt, or set --provider without --model.
+Pi CLI（`pi`）未安装或不在 PATH 中。请运行 `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` 安装。	Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
+Pi CLI 已安装，但运行失败。	Pi CLI is installed but failed to run.
+LiberCode 无法确定 Pi 的版本。请更新 Pi 后刷新状态。	LiberCode could not determine the Pi version. Update Pi, then refresh its status.
+Pi CLI 已安装，但运行 `pi --version` 时超时。	Pi CLI is installed but timed out while running `pi --version`.
+无法执行 Pi CLI 状态检查。	Failed to execute Pi CLI health check.
+Pi 可用，但发现模型和命令需要交互输入。实际会话将处理。	Pi is available, but model and command discovery needs interactive input. The live session will handle it.
+Pi 可用，但 LiberCode 无法刷新其模型和命令。实际会话将重试启动。	Pi is available, but LiberCode could not refresh its models and commands. The live session will retry startup.
+Pi 没有可用模型。请在终端中运行 `pi` 并使用 /login，或在 ~/.pi/agent 中配置 API 密钥。	Pi has no usable models. Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent.
+Pi 默认模型（{0}）使用 {1}，但 Pi 中没有该提供方的可用模型。请选择其他模型，或检查该提供方的配置和 Pi 启动参数。	Pi default ({0}) uses {1}, which has no available models in Pi. Choose another model, or check that provider's setup and the Pi launch arguments.
+Pi 默认模型（{0}）未配置 {1} 的凭据。请选择其他模型，或在终端中运行 `pi` 并使用 /login，或配置该提供方的 API 密钥。	Pi default ({0}) has no credentials configured for {1}. Choose another model, or run `pi` in a terminal and use /login or configure its API key.
+未找到	Not found
+未认证 · pi	Not authenticated · pi
+已认证 · pi	Authenticated · pi
+可用	Available
+不可用	Unavailable
+正在检查提供方状态	Checking provider status

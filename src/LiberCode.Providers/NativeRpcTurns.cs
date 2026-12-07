@@ -8,11 +8,6 @@ namespace LiberCode.Providers;
 
 public sealed partial class ProviderSetup
 {
-    private static bool ConflictsWithPiStartup(string argument) => argument.Split('=', 2)[0] is
-        "--" or "-p" or "--print" or "--mode" or "--approve" or "-a" or
-        "--no-session" or "--session" or "--session-id" or "--continue" or "-c" or
-        "--resume" or "-r" or "--list-models" or "--version" or "-v" or "--help" or "-h";
-
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecutePiTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -22,16 +17,18 @@ public sealed partial class ProviderSetup
             yield break;
         }
         var launch = request.Launch ?? new("pi", [], new Dictionary<string, string>());
-        if (launch.Arguments.Any(ConflictsWithPiStartup))
+        if (NormalizePiArguments(launch.Arguments) is not { } launchArgs)
         {
-            yield return new(ProviderStreamEventKind.Error, "Pi 自定义参数与会话审批通道冲突。");
+            yield return new(ProviderStreamEventKind.Error, PiInvalidArgumentsDetail);
             yield break;
         }
         var model = request.Selection.ModelId.Split('/', 2);
-        var args = new List<string> { "--mode", "rpc", "--no-session", "--no-approve" };
+        var args = new List<string> { "--mode", "rpc", "--no-session" };
+        if (!launchArgs.Any(IsPiTrustOption)) args.Add("--no-approve");
         if (model.Length == 2) args.AddRange(["--provider", model[0]]);
         if (model[^1] is { Length: > 0 } id && id != "default") args.AddRange(["--model", id]);
-        using var rpc = new RpcProcess(launch, args.ToArray(), ct, request.WorkingDirectory);
+        if (PiThinkingLevels.Contains(request.Selection.Effort)) args.AddRange(["--thinking", request.Selection.Effort]);
+        using var rpc = new RpcProcess(launch with { Arguments = launchArgs }, args.ToArray(), ct, request.WorkingDirectory);
         await using var output = rpc.ReadTurnOutput(ct, (line, approvals) =>
         {
             if (line.Contains("agent_end", StringComparison.Ordinal) && Text(Json(line), "type") == "agent_end") approvals.Close();

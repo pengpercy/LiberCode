@@ -56,13 +56,14 @@ public sealed record SettingsCard(string Title, IReadOnlyList<SettingRowViewMode
     public string Heading => UiText.T(Title);
     public bool HasTitle => Title.Length > 0;
 }
-public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHealth? Health = null, string Executable = "")
+public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHealth? Health = null, string Executable = "",
+    string? Detail = null, string? Version = null, IReadOnlyList<string>? DetailValues = null)
 {
     private static readonly IBrush ConnectedDotBrush = new SolidColorBrush(Color.Parse("#78D7A5"));
     private static readonly IBrush IdleDotBrush = new SolidColorBrush(Color.Parse("#80808A"));
 
     public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated;
-    public string StatusText => UiText.T(Health switch
+    public string StatusText => UiText.T(Instance.Driver == ProviderDriverKind.Pi ? PiStatus : Health switch
     {
         ProviderHealth.Missing => "未检测到 CLI",
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
@@ -76,6 +77,20 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.Misconfigured => "需要配置",
         _ => IsConnected ? "已连接" : "未检测"
     });
+    private string PiStatus => Health switch
+    {
+        ProviderHealth.Missing => "未找到",
+        ProviderHealth.SignedOut => "未认证 · pi",
+        ProviderHealth.Ready => "已认证 · pi",
+        ProviderHealth.ReadyWithUnknownLogin => "可用",
+        ProviderHealth.Unverified or ProviderHealth.Misconfigured => "不可用",
+        ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
+        _ => IsConnected ? "已认证 · pi" : "未检测"
+    };
+    public string DetectionFeedback => string.Join('\n', new[] { StatusText, Version is null ? null : $"Pi {Version}",
+        Detail is null ? null : DetailValues is { Count: > 0 } values
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T(Detail), values.Cast<object>().ToArray())
+            : UiText.T(Detail), Executable }.Where(value => !string.IsNullOrEmpty(value)));
     public IBrush StatusDotBrush => IsConnected ? ConnectedDotBrush : IdleDotBrush;
 }
 

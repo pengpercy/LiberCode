@@ -266,6 +266,10 @@ public sealed class ProviderApprovalTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         var launch = await FakeProviderAsync("""
             #!/bin/sh
+            case "$*" in
+              *'--model sample --thinking xhigh') ;;
+              *) exit 4 ;;
+            esac
             IFS= read -r line || exit 2
             printf '%s\n' '{"type":"extension_ui_request","method":"confirm","id":"native-confirmation","title":"Allow Read?","message":"README.md"}'
             IFS= read -r line || exit 3
@@ -273,6 +277,7 @@ public sealed class ProviderApprovalTests : IDisposable
             printf '%s\n' '{"type":"agent_end"}'
             """);
         var request = Request(ProviderDriverKind.Pi, launch, RuntimeMode.FullAccess);
+        request = request with { Selection = request.Selection with { ModelId = "fixture/sample", Effort = "xhigh" } };
         var events = await CollectAsync(new ProviderRouter().Resolve(ProviderDriverKind.Pi)!, request, ProviderApprovalDecision.Deny);
         Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.ApprovalRequired);
         var reply = await File.ReadAllTextAsync(Path.Combine(_root.FullName, "reply"));

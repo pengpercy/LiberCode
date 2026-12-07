@@ -69,37 +69,4 @@ public sealed class NativeProviderStartupTests
         finally { directory.Delete(recursive: true); }
     }
 
-    [Theory]
-    [InlineData(true, ProviderHealth.Ready)]
-    [InlineData(false, ProviderHealth.Unverified)]
-    public async Task PiProbeIsOfflineNonTrustingAndReadsStatusBeforeCatalog(bool success, ProviderHealth expectedHealth)
-    {
-        if (OperatingSystem.IsWindows()) return;
-        var directory = Directory.CreateTempSubdirectory("libercode-pi-startup-");
-        try
-        {
-            var cli = await ExecutableFixture.WriteAsync(Path.Combine(directory.FullName, "pi"), $$$"""
-                #!/bin/sh
-                [ "$*" = '--mode rpc --no-session --no-approve --offline' ] || exit 3
-                IFS= read -r state
-                case "$state" in *'"id":"1","type":"get_state"'*) ;; *) exit 4 ;; esac
-                printf '%s\n' '{"id":"1","type":"response","command":"get_state","success":{{{(success ? "true" : "false")}}},"data":{}}'
-                if IFS= read -r catalog; then
-                  case "$catalog" in *'"id":"2","type":"get_available_models"'*) ;; *) exit 5 ;; esac
-                  printf '%s\n' '{"id":"2","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"test","id":"model","name":"Fixture"}]}}'
-                fi
-                """ + "\n");
-            var provider = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", false, false, [],
-                new(BinaryPath: cli));
-            var setup = new ProviderSetup(directory.FullName);
-            var detection = await ExecutableFixture.RunAsync(() => setup.DetectAsync(provider, ""));
-            Assert.Equal(expectedHealth, detection.Health);
-            if (success) Assert.Equal("test/model", Assert.Single(detection.Instance.Models).Id);
-            else Assert.Empty(detection.Instance.Models);
-
-            var invalid = provider with { Configuration = provider.Configuration! with { LaunchArguments = "--approve" } };
-            Assert.Equal(ProviderHealth.Misconfigured, (await setup.DetectAsync(invalid, "")).Health);
-        }
-        finally { directory.Delete(recursive: true); }
-    }
 }

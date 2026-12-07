@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
+using LiberCode.Contracts;
 using LiberCode.Providers;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -16,6 +17,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ProviderPanels()
     {
+        PiSettingsCopy();
         var sameLabel = new ProviderUserQuestionOption("Yes", "First choice");
         ProviderUserQuestionItem[] questions =
         [
@@ -109,5 +111,30 @@ internal static partial class ChatControlChecks
             window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             Pump(100);
         }
+    }
+
+    private static void PiSettingsCopy()
+    {
+        var pi = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", true, true, []);
+        var feedback = new SettingsProvider(pi, ProviderHealth.Ready, "/fixture/pi",
+            "Pi 默认模型（{0}）使用 {1}，但 Pi 中没有该提供方的可用模型。请选择其他模型，或检查该提供方的配置和 Pi 启动参数。",
+            "1.4.0", ["fixture/m", "fixture"]);
+        var uiText = typeof(SettingsViewModel).Assembly.GetType("LiberCode.ViewModels.UiText", throwOnError: true)!;
+        var wasEnglish = (bool)uiText.GetProperty("IsEnglish")!.GetValue(null)!;
+        void SetLanguage(string language) => uiText.GetMethod("SetLanguage")!.Invoke(null, [language]);
+        try
+        {
+            SetLanguage("English");
+            Require(feedback.DetectionFeedback == "Authenticated · pi\nPi 1.4.0\nPi default (fixture/m) uses fixture, which has no available models in Pi. Choose another model, or check that provider's setup and the Pi launch arguments.\n/fixture/pi",
+                "Pi settings present the upstream English diagnostic and the resolved model identity");
+            Require((feedback with { Health = ProviderHealth.Missing }).StatusText == "Not found" &&
+                (feedback with { Health = ProviderHealth.SignedOut }).StatusText == "Not authenticated · pi" &&
+                (feedback with { Health = ProviderHealth.ReadyWithUnknownLogin }).StatusText == "Available",
+                "Pi provider headings distinguish installation, credentials and discovery");
+            SetLanguage("简体中文");
+            Require(feedback.DetectionFeedback.Contains("Pi 默认模型（fixture/m）使用 fixture", StringComparison.Ordinal),
+                "Pi settings translate the diagnostic without losing the model identity");
+        }
+        finally { SetLanguage(wasEnglish ? "English" : "简体中文"); }
     }
 }
