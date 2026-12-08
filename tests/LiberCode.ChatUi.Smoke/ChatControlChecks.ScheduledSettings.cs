@@ -46,12 +46,33 @@ internal static partial class ChatControlChecks
         var explicitWebhookStarts = 0;
         var explicitWebhookStops = 0;
         var webhookListening = false;
+        var configured = 0;
+        var revoked = 0;
+        var configuredFor = "";
+        const string testEndpointId = "synthetic-endpoint";
+        const string testSecret = "synthetic-key";
+        ScheduledWebhookEndpoint? endpoint = null;
+        string? blockedReadId = null;
+        TaskCompletionSource<IReadOnlyList<ScheduledWebhookEndpoint>>? blockedRead = null;
         var webhook = new ScheduledWebhookPanelViewModel(
             () => { explicitWebhookStarts++; webhookListening = true; return Task.FromResult(true); },
             () => { explicitWebhookStops++; webhookListening = false; return Task.CompletedTask; },
-            () => webhookListening, (_, _, _, _) => Task.FromResult<ScheduledWebhookEnrollment?>(null),
-            _ => Task.FromResult(false),
-            _ => Task.FromResult<IReadOnlyList<ScheduledWebhookEndpoint>>([]),
+            () => webhookListening, (task, _, _, _) =>
+            {
+                configured++;
+                configuredFor = task.TaskId;
+                endpoint = new(testEndpointId, task.TaskId, "fixture-revision", null, null);
+                return Task.FromResult<ScheduledWebhookEnrollment?>(new(endpoint, new Uri("http://127.0.0.1/fixture"), testSecret));
+            },
+            id =>
+            {
+                Require(id == testEndpointId, "revoke is scoped to the visible task's endpoint");
+                revoked++;
+                endpoint = null;
+                return Task.FromResult(true);
+            },
+            id => id == blockedReadId && blockedRead is not null ? blockedRead.Task :
+                Task.FromResult<IReadOnlyList<ScheduledWebhookEndpoint>>(endpoint is { } current && current.TaskId == id ? [current] : []),
             _ => Task.FromResult<IReadOnlyList<ScheduledWebhookDelivery>>([]));
         typeof(ScheduledTasksPageViewModel).GetProperty(nameof(ScheduledTasksPageViewModel.WebhookPanel))!.SetValue(page, webhook);
         typeof(SettingsViewModel).GetProperty(nameof(SettingsViewModel.ScheduledTasks))!.SetValue(workspace.Settings, page);
@@ -66,17 +87,15 @@ internal static partial class ChatControlChecks
             Require(NativeMenu.GetMenu(Application.Current!)?.Items.OfType<NativeMenuItem>()
                 .Any(item => item.Header == "检查更新") == true, "the native application menu uses the short exact label");
             Capture("list");
-            var hookPanel = settings.GetVisualDescendants().OfType<ScheduledWebhookPanel>().Single();
-            var hookButton = hookPanel.FindControl<Button>("ToggleWebhookListener")!;
-            Require(!hookPanel.IsEffectivelyVisible && !webhook.IsListening && explicitWebhookStarts == 0,
-                "advanced settings are collapsed and no listener starts on navigation");
-            Click(settings.FindControl<Button>("ScheduledAdvancedButton")!);
-            Require(hookPanel.IsEffectivelyVisible, "advanced settings are reachable by an actual click");
+            var hookPanel = window.FindControl<ScheduledWebhookPanel>("ScheduledEditorWebhook")!;
+            var hookButton = settings.FindControl<Button>("ToggleWebhookListener")!;
+            Require(!hookPanel.IsEffectivelyVisible && hookButton.IsEffectivelyVisible &&
+                webhook.SelectedTask is null && !webhook.IsListening && explicitWebhookStarts == 0,
+                "navigation shows the global switch but no task endpoint and does not start a listener");
             Execute(hookButton.Command);
             Require(webhook.IsListening && explicitWebhookStarts == 1, "explicit start activates the listener UI");
             Execute(hookButton.Command);
             Require(!webhook.IsListening && explicitWebhookStops == 1, "explicit stop returns to inert state");
-            Click(settings.FindControl<Button>("ScheduledAdvancedButton")!);
             window.Height = 480;
             Pump(80);
 
@@ -92,6 +111,9 @@ internal static partial class ChatControlChecks
             delayedStore = null;
             storageGate.SetResult(store);
             Require(page.EditorOpen && !page.Enabled && store.List().Count == 0, "new editor starts paused without writing or running");
+            Require(page.ShowWebhookHelp && !hookPanel.IsEffectivelyVisible && webhook.SelectedTask is null &&
+                configured == 0 && explicitWebhookStarts == 1,
+                "a new unsaved task cannot configure a Webhook or start listening");
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Pump(100);
             Require(!page.EditorOpen && window.IsVisible && settings.FindControl<Button>("NewScheduledTask")!.IsFocused,
@@ -146,13 +168,61 @@ internal static partial class ChatControlChecks
             Execute(window.FindControl<Button>("SaveScheduledTask")!.Command);
             Require(store.List().Single().RunAt == new DateTimeOffset(2099, 1, 1, 9, 30, 0, TimeSpan.Zero),
                 "one-time local input stores the actual UTC instant");
+
+            var first = store.Upsert(store.List().Single() with { TaskId = "webhook-first", Title = "Webhook first", Enabled = true });
+            var second = store.Upsert(first with { TaskId = "webhook-second", Title = "Webhook second" });
+            Execute(page.ReloadCommand);
+            Execute(page.EditCommand, page.Rows.Single(r => r.Overview.Task.TaskId == first.TaskId));
+            var configure = hookPanel.FindControl<Button>("ConfigureTaskWebhook")!;
+            Require(hookPanel.IsEffectivelyVisible && configure.IsEnabled && webhook.SelectedTask?.Task.TaskId == first.TaskId,
+                "editing a saved eligible task reveals only its Webhook controls");
+            var editedPrompt = window.FindControl<TextBox>("ScheduledTaskPrompt")!;
+            editedPrompt.Text = "Unsaved prompt";
+            Pump(55);
+            Require(page.WebhookDraftChanged && !configure.IsEnabled && configured == 0,
+                "editing the draft disables Webhook generation until it again matches the saved task");
+            editedPrompt.Text = first.Prompt;
+            Pump(55);
+            Execute(configure.Command);
+            Require(configured == 1 && configuredFor == first.TaskId && webhook.OneTimeSecret == testSecret &&
+                !webhook.IsListening && explicitWebhookStarts == 1,
+                "explicit enrollment creates only this task's trigger, showing the key once and leaving the listener off");
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Pump(100);
+            Require(!page.EditorOpen && webhook.OneTimeSecret == "" && webhook.SelectedTask is null,
+                "closing the editor forgets the previous task's address and secret");
+            Execute(page.EditCommand, page.Rows.Single(r => r.Overview.Task.TaskId == second.TaskId));
+            Require(hookPanel.IsEffectivelyVisible && webhook.SelectedTask?.Task.TaskId == second.TaskId &&
+                webhook.EndpointUrl == "" && webhook.OneTimeSecret == "" && configured == 1,
+                "another editor never inherits the previous task's endpoint or one-time key");
+            page.CancelCommand.Execute(null);
+            Execute(page.EditCommand, page.Rows.Single(r => r.Overview.Task.TaskId == first.TaskId));
+            Require(webhook.EndpointUrl.Length > 0 && webhook.OneTimeSecret == "", "reopening reads the endpoint but never redisplays its key");
+            hookPanel.FindControl<Button>("RevokeTaskWebhook")!.Command!.Execute(null);
+            Execute(hookPanel.FindControl<Button>("ConfirmRevokeTaskWebhook")!.Command);
+            Require(revoked == 1 && endpoint is null && webhook.EndpointUrl == "" && store.List().Count == 3,
+                "explicit revocation is reachable in the task editor without changing any schedule");
+            page.CancelCommand.Execute(null);
+            blockedReadId = first.TaskId;
+            blockedRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Execute(page.EditCommand, page.Rows.Single(r => r.Overview.Task.TaskId == first.TaskId));
+            Require(webhook.LoadingEndpoint && !configure.IsEnabled, "cannot generate while checking the saved task's endpoint");
+            page.CancelCommand.Execute(null);
+            Execute(page.EditCommand, page.Rows.Single(r => r.Overview.Task.TaskId == second.TaskId));
+            blockedRead.SetResult([new(testEndpointId, first.TaskId, "obsolete-revision", "old", "true")]);
+            Pump(150);
+            Require(webhook.SelectedTask?.Task.TaskId == second.TaskId && webhook.EndpointUrl == "" && webhook.FilterPath == "" &&
+                !webhook.LoadingEndpoint && configure.IsEnabled,
+                "late endpoint discovery from a closed task cannot replace the new editor's address or filter");
+
         }
         finally
         {
             window.Close();
             Directory.Delete(directory, recursive: true);
         }
-        Console.WriteLine("Scheduled settings: native page / create validation / durable paused task / filter / enable / explicit run / history / confirmed delete.");
+        Console.WriteLine("Scheduled settings: native page / create validation / durable paused task / filter / enable / explicit run / history / confirmed delete / task-scoped Webhook enrollment and revocation.");
 
         void Capture(string state)
         {

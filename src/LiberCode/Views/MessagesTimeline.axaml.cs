@@ -56,7 +56,11 @@ public partial class MessagesTimeline : UserControl
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
-    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY, string? HeaderName, string? PlanItemId, TurnActivityGroupViewModel? Group);
+    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderYWithinList, double InitialOffset,
+        string? HeaderName, string? PlanItemId, TurnActivityGroupViewModel? Group)
+    {
+        public double RepairedOffset { get; set; } = InitialOffset;
+    }
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
     private bool _repairingWorkDisclosure;
@@ -769,12 +773,12 @@ public partial class MessagesTimeline : UserControl
     {
         var visit = _follow.Visit;
         if (!OwnsViewport(visit) || (string.IsNullOrEmpty(headerName) && planItemId is null && group is null) ||
-            header.TranslatePoint(default, MessageScroll) is not { } point) return;
+            header.TranslatePoint(default, TurnList) is not { } point) return;
 
         // Keep the clicked header, not the first visible row. The virtual
         // list may recycle the actual button as it estimates new heights.
+        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, MessageScroll.Offset.Y, headerName, planItemId, group);
         ReleaseForNavigation();
-        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, headerName, planItemId, group);
         _workDisclosureAnchor = anchor;
         _workDisclosureEnd = DispatcherTimer.RunOnce(() =>
         {
@@ -789,19 +793,27 @@ public partial class MessagesTimeline : UserControl
     {
         if (_repairingWorkDisclosure || _workDisclosureAnchor is not { } anchor || !OwnsViewport(anchor.Visit)) return;
         var index = FindRowKey(anchor.RowKey);
-        if (index < 0 || TurnList.ContainerFromIndex(index) is not { } container) return;
-        Visual? header = anchor.PlanItemId is { } planId
-            ? container.GetVisualDescendants().OfType<ProviderTurnPlanView>()
-                .FirstOrDefault(card => card.IsEffectivelyVisible && card.DataContext is ProviderTurnPlan plan && plan.ItemId == planId)
-            : container.GetVisualDescendants().OfType<Button>()
-                .FirstOrDefault(button => button.IsEffectivelyVisible && (anchor.Group is { } owner
-                    ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
-                    : button.Name == anchor.HeaderName));
-        if (header?.TranslatePoint(default, MessageScroll) is not { } current) return;
-        var delta = current.Y - anchor.HeaderY;
-        if (Math.Abs(delta) < 0.5) return;
+        if (index < 0) return;
+        if (TurnList.ContainerFromIndex(index) is { } container)
+        {
+            Visual? header = anchor.PlanItemId is { } planId
+                ? container.GetVisualDescendants().OfType<ProviderTurnPlanView>()
+                    .FirstOrDefault(card => card.IsEffectivelyVisible && card.DataContext is ProviderTurnPlan plan && plan.ItemId == planId)
+                : container.GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(button => button.IsEffectivelyVisible && (anchor.Group is { } owner
+                        ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
+                        : button.Name == anchor.HeaderName));
+            if (header?.TranslatePoint(default, TurnList) is { } current)
+                anchor.RepairedOffset = anchor.InitialOffset + current.Y - anchor.HeaderYWithinList;
+        }
+
+        // The native scroll presenter can set Offset before arranging its child to that
+        // offset, and the virtual panel may recycle the clicked row on the next layout.
+        // Derive one absolute target from list-space coordinates, never from a mixture
+        // of a new Offset and an old viewport transform. When the row is temporarily
+        // unrealized, use the last target for this visit until layout has it again.
         _repairingWorkDisclosure = true;
-        try { ApplyPassiveOffset(MessageScroll.Offset.Y + delta); }
+        try { ApplyPassiveOffset(anchor.RepairedOffset); }
         finally { _repairingWorkDisclosure = false; }
     }
 

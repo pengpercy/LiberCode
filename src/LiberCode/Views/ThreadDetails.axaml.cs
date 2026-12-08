@@ -1,7 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using LiberCode.Controls;
 using LiberCode.ViewModels;
 
@@ -45,11 +47,34 @@ public partial class ThreadDetails : UserControl
         BranchDropdownButton.Flyout?.Hide();
     }
 
-    private void RunGitPushClick(object? sender, RoutedEventArgs args)
+    private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args) =>
+        await PublishGitAsync(includeCommit: true);
+
+    private async void RunGitPushClick(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is MainWindowViewModel workspace)
-            workspace.GitPushDetailsCommand.Execute(null);
         GitActionsDropdownButton.Flyout?.Hide();
+        await PublishGitAsync(includeCommit: false);
+    }
+
+    private async Task PublishGitAsync(bool includeCommit)
+    {
+        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        var reviewOpened = false;
+        await workspace.PublishDetailsAsync(includeCommit, plan =>
+            {
+                reviewOpened = true;
+                return PreviewDialog.ConfirmGitPublicationAsync(owner, plan);
+            },
+            () => owner.IsVisible && (reviewOpened || ReferenceEquals(DataContext, workspace) &&
+                ReferenceEquals(PublicationOwner(), owner) && IsEffectivelyVisible));
+    }
+
+    private Window? PublicationOwner()
+    {
+        var root = TopLevel.GetTopLevel(this);
+        return root as Window ?? (this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget is { } anchor
+            ? TopLevel.GetTopLevel(anchor) as Window
+            : null);
     }
 
     private void RunGitPullClick(object? sender, RoutedEventArgs args)

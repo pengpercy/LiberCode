@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Avalonia.Input;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
@@ -26,27 +27,24 @@ public sealed partial class SettingsViewModel
         ModelPickerShortcuts.Defaults.Select((binding, index) =>
             new SettingRowViewModel(PickerShortcutRows[index], PickerShortcutHelp, binding.Default)).ToArray());
 
-    internal void BindPickerShortcuts(Func<string, string?> read, Action<string, string> write)
+    private Func<string, string?>? _readPickerShortcut;
+    private bool _reloadingPickerShortcuts;
+    private SqliteOrchestrationEngine? _pickerShortcutStore;
+    private readonly Dictionary<string, string> _lastPickerBinding = new(StringComparer.Ordinal);
+
+    internal void BindPickerShortcuts(Func<string, string?> read, Action<string, string> write,
+        SqliteOrchestrationEngine? store = null)
     {
-        var saved = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < PickerShortcutRows.Length; i++)
+        _readPickerShortcut = read;
+        _pickerShortcutStore = store;
+        ReloadPickerShortcuts();
+        foreach (var (binding, index) in ModelPickerShortcuts.Defaults.Select((value, index) => (value, index)))
         {
-            var (command, _) = ModelPickerShortcuts.Defaults[i];
-            if (read("keybindings:" + command) is { Length: > 0 } value) saved[command] = value;
-        }
-        var issues = PickerShortcuts.Restore(saved);
-        for (var i = 0; i < PickerShortcutRows.Length; i++)
-        {
-            var (command, fallback) = ModelPickerShortcuts.Defaults[i];
-            var row = FindDeviceRow("Keybindings", PickerShortcutRows[i]);
-            if (saved.TryGetValue(command, out var savedValue)) row.Value = savedValue;
-            issues.TryGetValue(command, out var restoredIssue);
-            if (restoredIssue is not null) ShowPickerShortcutIssue(row, command, restoredIssue.Reason, restoredIssue.ConflictingCommand);
-            var last = restoredIssue is null ? row.Value : fallback;
+            var (command, fallback) = binding;
+            var row = FindDeviceRow("Keybindings", PickerShortcutRows[index]);
             row.PropertyChanged += (_, args) =>
             {
-                if (args.PropertyName != nameof(SettingRowViewModel.Value)) return;
-                // Clearing the field restores the T3 default; "off" explicitly removes the binding.
+                if (_reloadingPickerShortcuts || args.PropertyName != nameof(SettingRowViewModel.Value)) return;
                 var value = row.Value.Trim();
                 var proposed = value.Length == 0 ? fallback : value;
                 if (!PickerShortcuts.TrySet(command, proposed, out var error, out var conflictingCommand))
@@ -57,17 +55,42 @@ public sealed partial class SettingsViewModel
                 try
                 {
                     write("keybindings:" + command, value);
-                    last = proposed;
+                    _lastPickerBinding[command] = proposed;
                     row.SetInformationalHelp(PickerShortcutHelp);
                     PickerShortcutsChanged?.Invoke();
                 }
                 catch (DbException)
                 {
-                    PickerShortcuts.TrySet(command, last, out var ignored);
+                    PickerShortcuts.TrySet(command, _lastPickerBinding[command], out var ignored);
                     row.SetInformationalHelp("无法保存快捷键；上次有效绑定仍然生效。");
                 }
             };
         }
+    }
+
+    private void ReloadPickerShortcuts()
+    {
+        if (_readPickerShortcut is not { } read) return;
+        var saved = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (command, _) in ModelPickerShortcuts.Defaults)
+            if (read("keybindings:" + command) is { Length: > 0 } value) saved[command] = value;
+        var issues = PickerShortcuts.Restore(saved);
+        _reloadingPickerShortcuts = true;
+        try
+        {
+            for (var i = 0; i < PickerShortcutRows.Length; i++)
+            {
+                var (command, fallback) = ModelPickerShortcuts.Defaults[i];
+                var row = FindDeviceRow("Keybindings", PickerShortcutRows[i]);
+                row.Value = saved.TryGetValue(command, out var savedValue) ? savedValue : fallback;
+                if (issues.TryGetValue(command, out var issue))
+                    ShowPickerShortcutIssue(row, command, issue.Reason, issue.ConflictingCommand);
+                else
+                    row.SetInformationalHelp(PickerShortcutHelp);
+                _lastPickerBinding[command] = issue is null ? row.Value : fallback;
+            }
+        }
+        finally { _reloadingPickerShortcuts = false; }
     }
 
     private void ShowPickerShortcutIssue(SettingRowViewModel row, string command, string? reason, string? conflictingCommand)

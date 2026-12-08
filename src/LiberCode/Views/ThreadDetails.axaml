@@ -196,7 +196,7 @@
                     <Grid Height="32" ColumnDefinitions="*,32">
                         <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Command="{Binding CommitAndPushDetailsCommand}">
+                                x:Name="DetailsCommitAndPushButton" Click="RunGitCommitAndPushClick">
                             <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
                                 <local:SymbolIcon Classes="icon" IconKey="CloudUploadIcon" Width="14" Height="14" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{local:UiString '提交并推送'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />

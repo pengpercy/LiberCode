@@ -335,6 +335,49 @@
                                 <StackPanel IsVisible="{Binding IsScheduledTasksSection}">
                                     <views:ScheduledTasksSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ScheduledTasks}" />
                                 </StackPanel>
+                                <StackPanel IsVisible="{Binding IsKeybindingsSection}">
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            x:DataType="vm:SettingsViewModel" IsVisible="{Binding HasPickerShortcutFileStore}"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}">
+                                        <StackPanel Spacing="7">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <Button Name="PickerShortcutImportBrowse" Classes="soft" Click="BrowsePickerShortcutFile"
+                                                        IsEnabled="{Binding !PickerShortcutFileBusy}"
+                                                        Content="{local:UiString '导入模型快捷键'}" />
+                                                <Button Name="PickerShortcutImportUndo" Classes="ghost" IsVisible="{Binding CanUndoPickerShortcutFileImport}"
+                                                        Command="{Binding UndoPickerShortcutFileCommand}" Content="{local:UiString '撤销导入'}" />
+                                            </StackPanel>
+                                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                       Text="{local:UiString '选择包含 command 和 key 的 JSON 快捷键文件。'}" />
+                                            <TextBlock Name="PickerShortcutImportStatus" Classes="muted" TextWrapping="Wrap"
+                                                       Text="{Binding PickerShortcutFileStatus}" AutomationProperties.LiveSetting="Polite" />
+                                            <StackPanel IsVisible="{Binding HasPickerShortcutFilePreview}" Spacing="7">
+                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                                    <TextBlock Classes="muted" Text="{local:UiString '快捷键动作'}" />
+                                                    <TextBlock Grid.Column="1" Classes="muted" Text="{local:UiString '当前快捷键'}" />
+                                                    <TextBlock Grid.Column="2" Classes="muted" Text="{local:UiString '导入后'}" />
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding PickerShortcutFileChanges}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:PickerShortcutFileChange">
+                                                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8" Margin="0,2">
+                                                                <TextBlock Text="{Binding Heading}" TextWrapping="Wrap" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Before}" Classes="muted" TextWrapping="Wrap" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding After}" TextWrapping="Wrap" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <Button Name="PickerShortcutImportApply" Classes="soft"
+                                                            Command="{Binding ApplyPickerShortcutFileCommand}" Content="{local:UiString '确认导入'}" />
+                                                    <Button Name="PickerShortcutImportCancel" Classes="ghost"
+                                                            Command="{Binding CancelPickerShortcutFilePreviewCommand}" Content="{local:UiString '取消'}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
                                         <StackPanel Spacing="6" Margin="0,0,0,15">
@@ -845,6 +888,18 @@
                                       IsChecked="{Binding AllowBackground, Mode=TwoWay}" IsVisible="{Binding CanAllowBackground}"/>
                             <TextBlock Text="{local:UiString '本机任务不授予额外权限，需审批的操作仍会询问。'}"
                                        Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                            <StackPanel IsVisible="{Binding ShowWebhookEditor}" Spacing="6">
+                                <TextBlock Classes="scheduleField" Text="{local:UiString '本机 Webhook'}"/>
+                                <TextBlock IsVisible="{Binding ShowWebhookHelp}"
+                                           Text="{local:UiString '启用并保存本机 Codex 新会话任务后，可在此设置 Webhook。'}"
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock IsVisible="{Binding WebhookDraftChanged}"
+                                           Text="{local:UiString '请先保存任务更改，再设置 Webhook。'}"
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                                <Border IsVisible="{Binding ShowWebhookSavedTask}">
+                                    <views:ScheduledWebhookPanel x:Name="ScheduledEditorWebhook" DataContext="{Binding WebhookPanel}"/>
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Classes="settingsSheetBar" BorderThickness="0,1,0,0" Padding="16,10">

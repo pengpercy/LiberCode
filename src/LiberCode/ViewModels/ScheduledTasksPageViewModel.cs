@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -44,6 +45,16 @@ public sealed partial class ScheduledTasksPageViewModel(
 {
     public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
+    private WebhookDraftSnapshot? _webhookDraftSnapshot;
+
+    private sealed record WebhookDraftSnapshot(string Name, string Prompt, ScheduleTriggerKind Trigger, string Value,
+        int Weekdays, ScheduledProjectChoice? Project, ScheduledModelChoice? Model, ScheduledThreadChoice? Destination,
+        ScheduledWorkspaceChoice? Workspace, string BaseBranch, string Checkout, bool Enabled, bool AllowBackground);
+
+    private WebhookDraftSnapshot CaptureWebhookDraft() => new(TaskName, Prompt, Trigger, ScheduleValue,
+        Weekdays.Where(day => day.Selected).Aggregate(0, (mask, day) => mask | day.Bit),
+        SelectedProject, SelectedModel, Destination, SelectedWorkspaceMode, WorkspaceBaseBranch, WorkspaceCheckout,
+        Enabled, AllowBackground);
     private IReadOnlyList<ScheduledTaskOverview> _overview = [];
     private IReadOnlyList<ScheduledProjectChoice> _allProjects = [];
     private IReadOnlyList<ScheduledModelChoice> _allModels = [];
@@ -147,6 +158,10 @@ public sealed partial class ScheduledTasksPageViewModel(
     public bool UsesWorktree => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == WorktreeMode;
     public bool UsesCheckout => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == CheckoutMode;
     public string SelectedEnvironmentLabel => EnvironmentLabel(SelectedProject?.Host ?? _baseline?.Definition.EnvironmentHost);
+    public bool ShowWebhookEditor => EditorOpen && WebhookPanel is not null;
+    public bool ShowWebhookSavedTask => ShowWebhookEditor && _baseline is not null;
+    public bool WebhookDraftChanged => _webhookDraftSnapshot is { } saved && saved != CaptureWebhookDraft();
+    public bool ShowWebhookHelp => ShowWebhookEditor && (_baseline is null || !MainWindowViewModel.IsScheduledWebhookEligible(_baseline.Definition));
     public string EditorHeading => UiText.T(_baseline is null ? "新建任务" : "编辑任务");
 
     private static string? HostId(string? host) => string.IsNullOrEmpty(host) ? null : host;
@@ -247,7 +262,6 @@ public sealed partial class ScheduledTasksPageViewModel(
                 RebuildProjectFilters();
             }
             _overview = result;
-            WebhookPanel?.UpdateChoices(result.Select(row => row.Task));
             TimeZoneLabel = store.TimeZoneId;
             _displayZone = TimeZoneInfo.FindSystemTimeZoneById(store.TimeZoneId);
             BuildRows();
@@ -325,11 +339,12 @@ public sealed partial class ScheduledTasksPageViewModel(
     [RelayCommand]
     private async Task Edit(ScheduledSettingsRow? row)
     {
-        if (row is null) return;
+        if (row is null || EditorOpen) return;
         try
         {
             var store = await storeFactory();
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(row.Overview.Task.TaskId));
+            if (EditorOpen) return;
             if (baseline is null) { Feedback = UiText.T("任务已更改，请刷新后重试。"); return; }
             _allProjects = projectChoices();
             _allModels = modelChoices();
@@ -379,8 +394,60 @@ public sealed partial class ScheduledTasksPageViewModel(
                 ? UiText.T("目标项目、模型或会话已更改；请刷新后重新确认。") : "";
         DeleteConfirmation = false;
         EditorOpen = true;
+        if (WebhookPanel is { } webhook && record is not null)
+        {
+            _webhookDraftSnapshot = CaptureWebhookDraft();
+            foreach (var day in Weekdays) day.PropertyChanged += OnWebhookWeekdayChanged;
+            webhook.SelectEditorTask(record);
+            NotifyWebhookDraftChanged();
+        }
+        NotifyWebhookEditor();
         OnPropertyChanged(nameof(EditorHeading));
         OnPropertyChanged(nameof(EditorSaveLabel));
+    }
+
+    partial void OnEditorOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            foreach (var day in Weekdays) day.PropertyChanged -= OnWebhookWeekdayChanged;
+            _webhookDraftSnapshot = null;
+            if (WebhookPanel is { } webhook)
+            {
+                webhook.EditorTaskUnchanged = false;
+                webhook.SelectEditorTask(null);
+            }
+            OnPropertyChanged(nameof(WebhookDraftChanged));
+        }
+        NotifyWebhookEditor();
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (_webhookDraftSnapshot is not null && e.PropertyName is nameof(TaskName) or nameof(Prompt)
+            or nameof(Trigger) or nameof(ScheduleValue) or nameof(SelectedProject) or nameof(SelectedModel)
+            or nameof(Destination) or nameof(SelectedWorkspaceMode) or nameof(WorkspaceBaseBranch)
+            or nameof(WorkspaceCheckout) or nameof(Enabled) or nameof(AllowBackground))
+            NotifyWebhookDraftChanged();
+    }
+
+    private void OnWebhookWeekdayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ScheduledWeekday.Selected)) NotifyWebhookDraftChanged();
+    }
+
+    private void NotifyWebhookDraftChanged()
+    {
+        if (WebhookPanel is { } webhook) webhook.EditorTaskUnchanged = !WebhookDraftChanged;
+        OnPropertyChanged(nameof(WebhookDraftChanged));
+    }
+
+    private void NotifyWebhookEditor()
+    {
+        OnPropertyChanged(nameof(ShowWebhookEditor));
+        OnPropertyChanged(nameof(ShowWebhookSavedTask));
+        OnPropertyChanged(nameof(ShowWebhookHelp));
     }
 
     [RelayCommand]

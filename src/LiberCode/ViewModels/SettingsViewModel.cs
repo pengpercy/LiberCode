@@ -20,6 +20,7 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public IReadOnlyList<SettingsCard> Cards { get; } = cards;
     public string Heading => UiText.T(Label);
     public bool SupportsScope => Name is "Providers" or "Threads" or "Voice" or "Browser" or "Devices" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
+    public bool IsKeybindingsSection => Name == "Keybindings";
     public bool IsProviderSection => Name == "Providers";
     public bool IsProjectSection => Name == "Projects";
     public bool IsScheduledTasksSection => Name == "Scheduled Tasks";
@@ -453,6 +454,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             UiText.SetLanguage(language.Value);
             RefreshScopeMenu();
             SelectedPage?.RefreshLanguage();
+            RefreshPickerShortcutFileProperties();
             RefreshPages(SelectedPage?.Name, refreshDetail: true);
             LanguageChanged?.Invoke();
         };
@@ -494,6 +496,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (newValue is not null)
             newValue.IsSelected = true;
         RefreshScopeMenu();
+        if (oldValue?.IsKeybindingsSection == true && newValue?.IsKeybindingsSection != true)
+            CancelPickerShortcutFilePreview();
         if (newValue?.IsScheduledTasksSection == true && ScheduledTasks is { } scheduled)
             _ = scheduled.RefreshAsync();
         if (newValue?.Name == UsagePage)

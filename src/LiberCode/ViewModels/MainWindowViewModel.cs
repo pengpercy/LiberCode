@@ -180,7 +180,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindProviderUpdateChecks(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadWorkspaceDefaults(sqlite.ReadSetting,
                 (key, mode) => sqlite.WriteSetting(key, mode ?? ""));
-            Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting, sqlite);
             Settings.PickerShortcutsChanged += RefreshPicker;
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));

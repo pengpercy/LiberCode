@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using LiberCode.Core.Automation;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
+using LiberCode.Core.Updates;
 using LiberCode.Helpers;
 using LiberCode.Providers;
 
@@ -58,6 +59,13 @@ sealed partial class Program
 
             AppDiagnostics.RecordPreviousDesktopRun();
             var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
+            if (OperatingSystem.IsMacOS() && args.Contains(MacAppUpdateInstaller.StartupArgument, StringComparer.Ordinal) &&
+                !MacAppUpdateInstaller.TryBeginStartup(args, AppVersionProvider.GetCurrentVersion(typeof(Program).Assembly)))
+            {
+                AppDiagnostics.Event("app.update.startup-unbound");
+                Environment.ExitCode = 1;
+                return;
+            }
             AppDiagnostics.Phase("avalonia-runtime");
             var exitCode = BuildAvaloniaApp(preview).StartWithClassicDesktopLifetime(args);
             Environment.ExitCode = exitCode;

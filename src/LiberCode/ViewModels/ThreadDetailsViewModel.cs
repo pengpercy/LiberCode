@@ -199,35 +199,71 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    [RelayCommand]
-    private async Task CommitAndPushDetailsAsync()
+    private readonly GitQuickPublication _detailsPublication = new();
+    private bool _detailsPublicationPending;
+
+    internal async Task PublishDetailsAsync(bool includeCommit, Func<GitQuickPublicationPlan, Task<bool>> confirm,
+        Func<bool> viewIsCurrent)
     {
-        var root = InspectorWorkingDirectory;
-        if (!Directory.Exists(root)) return;
-        DetailsGitFeedback = UiText.T("正在提交并推送…");
-        var (addOk, addErr) = await RunQuickGitAsync(root, ["add", "-A"]);
-        if (!addOk) { DetailsGitFeedback = addErr; return; }
-        var (commitOk, commitErr) = await RunQuickGitAsync(root, ["commit", "-m", "chore: workspace update"]);
-        if (!commitOk && !commitErr.Contains("nothing to commit", StringComparison.OrdinalIgnoreCase))
+        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
+            !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
+        var checkout = InspectorWorkingDirectory;
+        var checkoutThread = ActiveThread?.ThreadId;
+        var project = CurrentProject;
+        bool MatchesView() => viewIsCurrent() && ReferenceEquals(CurrentProject, project) &&
+            checkoutThread == ActiveThread?.ThreadId && LiberCode.Core.Projects.ProjectMachine.Local.SamePath(checkout, InspectorWorkingDirectory);
+
+        _detailsPublicationPending = true;
+        try
         {
-            DetailsGitFeedback = commitErr;
-            return;
+            var result = await _detailsPublication.PrepareAsync(checkout, includeCommit, _hostLifetime.Token);
+            if (!MatchesView()) return;
+            if (result.Plan is not { } plan)
+            {
+                DetailsGitFeedback = DescribeQuickPublication(result.Status);
+                return;
+            }
+            if (!await confirm(plan) || !MatchesView()) return;
+            DetailsGitFeedback = includeCommit ? UiText.T("正在提交并推送…") : UiText.T("正在推送…");
+            var status = await _detailsPublication.ExecuteConfirmedAsync(plan, MatchesView, _hostLifetime.Token);
+            if (!MatchesView()) return;
+            DetailsGitFeedback = DescribeQuickPublication(status);
+            RefreshThreadDetails();
         }
-        var (pushOk, pushErr) = await RunQuickGitAsync(root, ["push"]);
-        DetailsGitFeedback = pushOk ? UiText.T("已提交并推送。") : pushErr;
-        RefreshThreadDetails();
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
+        finally { _detailsPublicationPending = false; }
     }
 
-    [RelayCommand]
-    private async Task GitPushDetailsAsync()
+    internal static string GitPublicationText(string chinese, string english) => UiText.IsEnglish ? english : chinese;
+
+    private static string DescribeQuickPublication(GitQuickPublicationStatus status) => status switch
     {
-        var root = InspectorWorkingDirectory;
-        if (!Directory.Exists(root)) return;
-        DetailsGitFeedback = UiText.T("正在推送…");
-        var (ok, err) = await RunQuickGitAsync(root, ["push"]);
-        DetailsGitFeedback = ok ? UiText.T("推送成功。") : err;
-        RefreshThreadDetails();
-    }
+        GitQuickPublicationStatus.NoStagedChanges => GitPublicationText(
+            "没有已暂存的改动。请先暂存要提交的文件，未暂存的文件不会自动加入。",
+            "No staged changes. Stage the files you want to commit; unstaged files are not added automatically."),
+        GitQuickPublicationStatus.IndexBusy => GitPublicationText(
+            "Git 索引正被其他操作使用。请等待操作结束后重新确认。",
+            "The Git index is busy. Wait for the other operation and review again."),
+        GitQuickPublicationStatus.Stale or GitQuickPublicationStatus.WorkspaceChanged => GitPublicationText(
+            "工作区、分支、暂存内容或推送目标已变更。未执行推送，请重新确认。",
+            "The workspace, branch, staged changes, or push target changed. Nothing was pushed; review again."),
+        GitQuickPublicationStatus.CommitFailed => GitPublicationText(
+            "无法确认提交成功，未推送。请在 Git 中检查提交、提交检查或签名状态。",
+            "The commit could not be confirmed and was not pushed. Check the commit, hooks, or signing in Git."),
+        GitQuickPublicationStatus.CommittedWithoutPush => GitPublicationText(
+            "Git 已尝试提交，但提交内容、分支或推送目标无法再次确认。未推送，请检查本地提交。",
+            "Git attempted the commit, but its contents, branch, or target could not be confirmed. Nothing was pushed; check the local commit."),
+        GitQuickPublicationStatus.CommittedPushUnconfirmed => GitPublicationText(
+            "已在本地提交，但无法确认推送成功。请检查远端；不会自动重试。",
+            "The local commit succeeded, but the push could not be confirmed. Check the remote; it was not retried."),
+        GitQuickPublicationStatus.PushUnconfirmed => GitPublicationText(
+            "无法确认推送成功。请检查远端和本地提交；不会自动重试。",
+            "The push could not be confirmed. Check the remote and local commit; it was not retried."),
+        GitQuickPublicationStatus.Pushed => GitPublicationText("推送成功。", "Push succeeded."),
+        _ => GitPublicationText(
+            "无法确认唯一且受支持的上游推送目标。请检查绑定的上游分支、推送地址和工作区状态。",
+            "A unique supported upstream could not be confirmed. Check the upstream branch, push URL, and checkout."),
+    };
 
     [RelayCommand]
     private async Task GitPullDetailsAsync()

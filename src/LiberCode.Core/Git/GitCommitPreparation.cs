@@ -202,6 +202,8 @@ public sealed class GitCommitPreparation
 
     private static async Task<bool> IsRegularFileAsync(string path, CancellationToken token)
     {
+        if (OperatingSystem.IsWindows())
+            return (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0;
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return false;
         var start = new ProcessStartInfo("/usr/bin/stat");
         start.Environment["LC_ALL"] = "C";
@@ -224,7 +226,7 @@ public sealed class GitCommitPreparation
             start.Environment.Remove(key);
         start.Environment["LC_ALL"] = "C";
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        start.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+        start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
         start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         start.Environment["GIT_NO_REPLACE_OBJECTS"] = "1";
         start.Environment["GIT_NO_LAZY_FETCH"] = "1";

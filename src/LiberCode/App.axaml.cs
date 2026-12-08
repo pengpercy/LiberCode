@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Updates;
 using LiberCode.Helpers;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -109,6 +110,13 @@ public partial class App : Application
                 vm.StartBackgroundUpdater();
                 vm.StartLocalScheduledTasks();
             };
+            if (!IsPreview && OperatingSystem.IsMacOS() && desktop.Args is [MacAppUpdateInstaller.StartupArgument, _, _] startupArgs)
+                window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+                {
+                    if (window.IsVisible && MacAppUpdateInstaller.TryAcknowledgeStartup(startupArgs,
+                            AppVersionProvider.GetCurrentVersion(typeof(App).Assembly)))
+                        AppDiagnostics.Event("app.update.startup-ready");
+                }, DispatcherPriority.Background);
             desktop.MainWindow.Closed += (_, _) => AppDiagnostics.Event("window.closed");
         }
 

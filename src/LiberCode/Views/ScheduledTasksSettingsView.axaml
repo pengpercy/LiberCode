@@ -2,7 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls"
              xmlns:vm="using:LiberCode.ViewModels"
-             xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.ScheduledTasksSettingsView"
              x:DataType="vm:ScheduledTasksPageViewModel">
     <StackPanel Spacing="12">
@@ -82,7 +81,7 @@
         </ItemsControl>
         <Grid ColumnDefinitions="*,Auto" Margin="0,5,0,0">
             <Button x:Name="ScheduledAdvancedButton" Classes="ghost" HorizontalAlignment="Left" Padding="7,4"
-                    Content="{Binding AdvancedLabel}" Command="{Binding ToggleAdvancedCommand}"/>
+                    Content="{local:UiString 'macOS 后台调度'}" IsVisible="{Binding CanManageBackgroundWorker}" Command="{Binding ToggleAdvancedCommand}"/>
             <Button Grid.Column="1" Classes="ghost" Command="{Binding ReloadCommand}" Content="{local:UiString '刷新'}"/>
         </Grid>
         <StackPanel Spacing="9" IsVisible="{Binding ShowAdvanced}">
@@ -102,9 +101,23 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <Border IsVisible="{Binding !!WebhookPanel}">
-                <views:ScheduledWebhookPanel DataContext="{Binding WebhookPanel}"/>
-            </Border>
         </StackPanel>
+        <Border Classes="setCard" Padding="13" IsVisible="{Binding !!WebhookPanel}">
+            <StackPanel Spacing="6" DataContext="{Binding WebhookPanel}" x:DataType="vm:ScheduledWebhookPanelViewModel">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{local:UiString '本机 Webhook'}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding ListenerLabel}" Classes="muted" FontSize="12"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" x:Name="ToggleWebhookListener" Classes="soft" VerticalAlignment="Center"
+                            Command="{Binding ToggleListeningCommand}" IsEnabled="{Binding !ListenerBusy}"
+                            Content="{Binding ToggleLabel}"/>
+                </Grid>
+                <TextBlock Text="{local:UiString '默认关闭，仅在应用运行时监听本机地址。只触发已绑定的本机 Codex 任务，不将请求正文发送给智能体。'}"
+                           Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ListenerFeedback}" IsVisible="{Binding HasListenerFeedback}"
+                           Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

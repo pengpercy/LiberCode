@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace LiberCode.Core.Updates;
 
@@ -10,6 +11,83 @@ public static class MacAppUpdateInstaller
 {
     public const string BundleIdentifier = "dev.libercode.app";
     private const string BundleExecutable = "LiberCode";
+    private const string TransactionPrefix = ".libercode-update-";
+    public const string StartupArgument = "--libercode-update-startup";
+    private const string PendingMarker = "pending-startup";
+    private const string StartingMarker = "startup-initializing";
+    private const string ReadyMarker = "startup-ready";
+    internal const int StartupTimeoutSeconds = 90;
+    // Use Bash explicitly for its job table (kill %1 does not rely on reusing a
+    // numerical PID once the waiter has already exited).
+    internal const string SwapShell = "/bin/bash";
+
+    /// <summary>Record startup before any database migration. Never downgrade after this point.</summary>
+    public static bool TryBeginStartup(string[] arguments, Version runningVersion) =>
+        OperatingSystem.IsMacOS() && WriteStartupMarker(arguments, runningVersion, Environment.ProcessPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ready: false);
+
+    /// <summary>Acknowledge only the exact launched installation, after desktop readiness.</summary>
+    public static bool TryAcknowledgeStartup(string[] arguments, Version runningVersion) =>
+        OperatingSystem.IsMacOS() && WriteStartupMarker(arguments, runningVersion, Environment.ProcessPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ready: true);
+
+    internal static bool WriteStartupMarker(string[] arguments, Version runningVersion,
+        string? executable, string userHome, bool ready)
+    {
+        if (OperatingSystem.IsWindows() || arguments is not [StartupArgument, var transaction, var token] ||
+            !transaction.StartsWith(TransactionPrefix, StringComparison.Ordinal) ||
+            !IsTransactionHex(transaction.AsSpan(TransactionPrefix.Length)) || !IsTransactionHex(token) ||
+            FindInstalledTarget(executable, userHome) is not { } target) return false;
+
+        // Command line input cannot select a different bundle or an arbitrary file/directory.
+        var directory = Path.Combine(Path.GetDirectoryName(target)!, transaction);
+        var pending = Path.Combine(directory, PendingMarker);
+        var starting = Path.Combine(directory, StartingMarker);
+        var destination = ready ? Path.Combine(directory, ReadyMarker) : starting;
+        string? temp = null;
+        try
+        {
+            const UnixFileMode privateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            if (!Directory.Exists(directory) || !IsPlainEntry(directory) ||
+                File.GetUnixFileMode(directory) != privateMode) return false;
+            var expected = Encoding.UTF8.GetBytes($"{token}\n{runningVersion}\n{target}\n");
+            if (!MatchesMarker(pending, expected) || (ready && !MatchesMarker(starting, expected))) return false;
+
+            temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".ready-tmp");
+            using (var marker = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                marker.Write(expected);
+            File.Move(temp, destination);
+            temp = null;
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        finally
+        {
+            if (temp is not null)
+                try { File.Delete(temp); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static bool MatchesMarker(string path, byte[] expected)
+    {
+        if (!IsPlainEntry(path) || new FileInfo(path).Length != expected.Length) return false;
+        using var marker = File.OpenRead(path);
+        if (marker.Length != expected.Length) return false;
+        var actual = new byte[expected.Length];
+        marker.ReadExactly(actual);
+        return CryptographicOperations.FixedTimeEquals(expected, actual) && marker.ReadByte() == -1;
+    }
+
+    private static bool IsTransactionHex(ReadOnlySpan<char> value)
+    {
+        if (value.Length != 32) return false;
+        foreach (var c in value)
+            if (c is not (>= '0' and <= '9' or >= 'a' and <= 'f')) return false;
+        return true;
+    }
 
     public static string? FindInstalledTarget(string? executable, string userHome)
     {
@@ -54,7 +132,7 @@ public static class MacAppUpdateInstaller
             throw new IOException("The installed bundle cannot be updated in place.");
         var expectedSize = asset.Size;
 
-        var directory = Path.Combine(Path.GetDirectoryName(target)!, ".libercode-update-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetDirectoryName(target)!, TransactionPrefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var mount = Path.Combine(directory, "mount");
         var copiedPackage = Path.Combine(directory, "verified.dmg");
@@ -216,7 +294,7 @@ public static class MacAppUpdateInstaller
     // All paths are positional arguments, not interpolated shell source. Backup is
     // unique and on the same filesystem. Keep it if rollback itself cannot finish.
     internal const string SwapScript = """
-        #!/bin/sh
+        #!/bin/bash
         set -u
         dir=$1
         target=$2
@@ -240,7 +318,13 @@ public static class MacAppUpdateInstaller
         [ -d "$target" ] && [ ! -L "$target" ] && [ -d "$staged" ] && [ ! -L "$staged" ] || exit 1
         check_codesign=$9
         check_plist=${10}
+        startup_token=${11}
+        startup_timeout=${12}
+        pending="$dir/pending-startup"
+        starting="$dir/startup-initializing"
+        ready="$dir/startup-ready"
         verify_bundle() {
+            [ -d "$1" ] && [ ! -L "$1" ] &&
             "$check_codesign" --verify --deep --strict "$1" &&
                 "$check_codesign" --verify --strict -R "$3" "$1" &&
                 [ "$("$check_plist" -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist")" = "$2" ]
@@ -252,15 +336,41 @@ public static class MacAppUpdateInstaller
             ! verify_bundle "$staged" "$new_version" "$new_requirement"; then
             reopen_old; clean_transaction; exit 1
         fi
+        startup_value=$(printf '%s\n%s\n%s' "$startup_token" "$new_version" "$target")
+        # These markers are under our mode 0700 sibling transaction directory.
+        if ! { [ ! -e "$pending" ] && [ ! -L "$pending" ] &&
+            [ ! -e "$starting" ] && [ ! -L "$starting" ] &&
+            [ ! -e "$ready" ] && [ ! -L "$ready" ] &&
+            printf '%s\n' "$startup_value" > "$pending"; }; then
+            reopen_old; clean_transaction; exit 1
+        fi
         if ! /bin/mv "$target" "$backup"; then reopen_old; clean_transaction; exit 1; fi
         if ! /bin/mv "$staged" "$target"; then
             if /bin/mv "$backup" "$target"; then reopen_old; clean_transaction; fi
             exit 1
         fi
-        if ! "$opener" -n "$target"; then
-            if /bin/mv "$target" "$failed" && /bin/mv "$backup" "$target"; then reopen_old; clean_transaction; fi
-            exit 1
-        fi
+        matches_marker() {
+            [ -f "$1" ] && [ ! -L "$1" ] && [ "$(cat "$1")" = "$startup_value" ]
+        }
+        acknowledged() { matches_marker "$starting" && matches_marker "$ready"; }
+
+        # Only the app, not Launch Services, can report readiness. The launcher
+        # exit status cannot prove the new process never started or used its DB.
+        "$opener" -n "$target" --args --libercode-update-startup "${dir##*/}" "$startup_token" >/dev/null 2>&1 &
+        attempts=0
+        while ! acknowledged; do
+            if [ "$attempts" -ge "$startup_timeout" ]; then
+                # This is only the Launch Services request, not the app.
+                kill %1 2>/dev/null || :
+                # Keep both bundles. Never downgrade after an uncertain launch
+                # or after the replacement may have touched the user database.
+                printf '%s\n' startup-unconfirmed > "$dir/startup-unconfirmed"
+                exit 1
+            fi
+            attempts=$((attempts + 1))
+            /bin/sleep 1
+        done
+        kill %1 2>/dev/null || :
         clean_transaction
         """;
 }
@@ -295,10 +405,11 @@ public sealed class PreparedMacAppUpdate : IDisposable
     public void Start()
     {
         if (_launched) throw new InvalidOperationException("The updater was already started.");
-        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = _directory };
+        var start = new ProcessStartInfo(MacAppUpdateInstaller.SwapShell) { UseShellExecute = false, WorkingDirectory = _directory };
         foreach (var arg in new[] { Path.Combine(_directory, "apply.sh"), _directory, _target,
                      Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                     _installedRequirement, _stagedRequirement, _oldVersion, _newVersion, "/usr/bin/open", "/usr/bin/codesign", "/usr/libexec/PlistBuddy" })
+                     _installedRequirement, _stagedRequirement, _oldVersion, _newVersion, "/usr/bin/open", "/usr/bin/codesign", "/usr/libexec/PlistBuddy",
+                     Guid.NewGuid().ToString("N"), MacAppUpdateInstaller.StartupTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) })
             start.ArgumentList.Add(arg);
         _process = Process.Start(start) ?? throw new IOException("Could not start the update handoff.");
         _launched = true;

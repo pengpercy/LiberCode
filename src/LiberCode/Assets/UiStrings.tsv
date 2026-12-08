@@ -1450,6 +1450,8 @@ macOS 后台调度	macOS background scheduling
 启动本机监听	Start listening
 默认关闭，仅在应用运行时监听本机地址。只触发已绑定的本机 Codex 任务，不将请求正文发送给智能体。	Off by default. Listens only on this device while the app is running. Triggers only a linked local Codex task and never sends the request body to the agent.
 Webhook 目标任务	Webhook target task
+启用并保存本机 Codex 新会话任务后，可在此设置 Webhook。	Save and enable a new-conversation task using local Codex to set up a Webhook here.
+请先保存任务更改，再设置 Webhook。	Save task changes before setting up the Webhook.
 过滤字段（可选）	Filter field (optional)
 JSON 标量（可选）	JSON scalar (optional)
 Webhook 地址	Webhook URL
@@ -1679,3 +1681,27 @@ Muse Code 尚未安装完成。请在此设备上运行 `muse --version`，然�
 Muse Code CLI 已安装，但运行失败。	Muse Code CLI is installed but failed to run.
 Muse Code SDK 无法读取模型目录。请检查 Muse 安装，并在此设备上运行 `muse login`。	Muse Code SDK could not read the model catalog. Check your Muse installation and run `muse login` on this device.
 Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新状态。	Muse Code returned no models. Run `muse login` on this device and refresh its status.
+导入模型快捷键	Import Model Picker Shortcuts
+撤销导入	Undo Import
+确认导入	Confirm Import
+选择快捷键 JSON 文件	Choose a Shortcut JSON File
+无法读取快捷键文件。	Could not read the shortcut file.
+检查下列变更。确认前不会修改快捷键。	Review the changes below. Shortcuts will not change until you confirm.
+此文件不会更改当前快捷键。	This file would not change the current shortcuts.
+文件超过 8 KB 或规则数量超出限制。	The file exceeds 8 KB or contains too many rules.
+快捷键文件不是有效的 UTF-8 JSON。	The shortcut file is not valid UTF-8 JSON.
+快捷键文件中的规则不受支持。只接受 command 和 key。	The shortcut file contains unsupported rules. Only command and key are accepted.
+文件包含未知的模型选择器动作。	The file contains an unknown model picker action.
+文件包含重复的模型选择器动作。	The file repeats a model picker action.
+文件包含无效的快捷键。	The file contains an invalid shortcut.
+文件使用了应用保留的快捷键。	The file uses a shortcut reserved by the app.
+文件中的快捷键与有效绑定冲突。	A shortcut in this file conflicts with an active binding.
+已导入模型选择器快捷键。	Model picker shortcuts imported.
+已撤销快捷键导入。	Shortcut import undone.
+快捷键已在其它位置更改，本次操作未保存。	Shortcuts changed elsewhere. This operation was not saved.
+无法刷新快捷键，请重新打开应用。	Could not reload shortcuts. Reopen the app.
+无法保存快捷键配置。	Could not save the shortcut configuration.
+选择包含 command 和 key 的 JSON 快捷键文件。	Choose a JSON shortcut file containing command and key.
+快捷键动作	Shortcut Action
+当前快捷键	Current Shortcut
+导入后	After Import

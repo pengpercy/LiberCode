@@ -14,7 +14,7 @@
 
 ## 应先处理什么
 
-1. **P0：Git 的明确发布入口。** 当前「提交并推送」调用 `git add -A`、固定提交描述和无显式目标的 `git push`，没有消费已实现的发布预检、选择性暂存和失败续接。先加准确的目标/变更确认和可重试状态，再接 PR 或多仓；不能把一个替身传输的通过计为完成（D03/D04）。
+1. **P0：Git 的明确发布入口。** v0.1.35 的「提交并推送」会 `git add -A` 并向隐式目标推送。第 1 组为真实入口加精确确认；随后仍需接 PR、可重试状态、选择性暂存和多仓（D03/D04）。
 2. **P0：长会话与真实 Mac 回归。** 先锁定长工具组滚动锚点、首开更新卡、Codex 同线程缓存与权限、Pi 自动找 CLI。把可复现失败与「尚无实机」分开归档（A02/A08/C02/E04/E05）。用户已在 0.1.34 用显式路径看到了 Pi 模型；这不是 0.1.35 自动搜索的实机验收。
 3. **P1：桌面闭环。** 在现有布局内补 Claude/Antigravity 的同轮引导、真实语音或隐藏预览式入口、Mac/Windows PTY、工作流 UI；每项先验证生产入口，不再只增加纯核心夹具。
 4. **另立项：远程控制面。** 远程 SDK、配对、中继、公开 Webhook、Web/手机客户端、访客与外部 Secret Provider 不和桌面修复混算，先确定产品和授权边界。
@@ -58,7 +58,7 @@
 | E01 后台宿主 | 部分 | [Mac 注册](../src/LiberCode/Helpers/ScheduledWorkerRegistration.cs)、[后端入口](../src/LiberCode/Helpers/ScheduledWorkerBootstrap.cs)：显式授权的 Mac 定时运行已接；不能迁移既有前台运行，也非通用常驻后台，Win/Linux 等价宿主未见。 |
 | E02 定时任务 | 部分 | [设置](../src/LiberCode/Views/ScheduledTasksSettingsView.axaml)、[运行](../src/LiberCode/ViewModels/MainWindowViewModel.ScheduledTasks.cs)、[Webhook 监听](../src/LiberCode/Helpers/ScheduledWebhookListener.cs)：本地耐久调度、已登记 SSH、工作树、受限 Mac 后台、回环 Webhook 都已接。尚未覆盖本地 Codex 以外的后台目标、退出后接收、公开入口/中继；当前 XAML 仍有独立高级展开区，内含后台及 Webhook；对齐 T3 的触发方式入口时，只迁移任务本身的选择与配置，系统后台开关仍保持全局。 |
 | E03 工作流 / triage | 仅底座 | [手动 runner](../src/LiberCode.Core/Automation/WorkflowManualRunner.cs)、[结果日志](../src/LiberCode.Core/Persistence/SqliteWorkflowTerminalJournal.cs)：有仅 Core 的依赖编排、取消、超时及投影，未见桌面管理/编辑入口、真实步骤执行器/恢复及 triage 服务。 |
-| E04 更新与诊断 | 部分 | [更新器](../src/LiberCode.Core/Updates/MacAppUpdateInstaller.cs)、[本机诊断](../src/LiberCode.Core/Diagnostics/LocalDiagnosticLog.cs)：Mac 原位替换、缓存和失败回滚路径已接；脚本在系统 `open` 返回成功后清理备份，没有新进程业务就绪确认。Win/Linux 尚无同等原位流程；真实不重复下载、重启版本、回滚/备份清理和偶发退出原因待验。 |
+| E04 更新与诊断 | 部分 | [更新器](../src/LiberCode.Core/Updates/MacAppUpdateInstaller.cs)、[本机诊断](../src/LiberCode.Core/Diagnostics/LocalDiagnosticLog.cs)：Mac 原位替换、缓存和失败回滚路径已接；v0.1.35 在系统 `open` 返回后清理备份；第 1 组增加与具体安装事务绑定的就绪确认，不必等新进程之后退出。Win/Linux 尚无同等原位流程；真实不重复下载、重启版本、回滚/备份清理和偶发退出原因待验。 |
 | E05 性能 | 待验 | [可重复基线](#local-validation) 已有 Linux 合成时间/分配量；发布版 NativeAOT 冷启动、真实 Mac 长会话滚动/内存、统一 p50/p95 和门槛未签收。 |
 | F01 多端同步 | 仅底座 | [投影](../src/LiberCode.Core/Sync/ReadOnlyProjection.cs)、[版本协商](../src/LiberCode.Contracts/ReadOnlySyncVersionNegotiation.cs)：有快照/增量重放；无向客户端提供该协议的服务、认证连接和多端编辑。 |
 | F02 连接 / 中继 | 仅底座 | [SSH 运行边界](../src/LiberCode/ViewModels/ProviderExecutionScope.cs) 不是 T3 Connect；无 Tailscale 集成、设备配对、桌面远程主机部署、Relay 和重连控制面。 |
@@ -216,5 +216,16 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 
 | 组 | 当前状态 |
 |---|---|
-| 1 | 五线已分派，待整合验证 |
-| 2–9 | 依次等待上一组签收 |
+| 1 | 五线已集成，Linux 验收通过 |
+| 2 | 下一组：日常对话五线 |
+| 3–9 | 依次等待上一组签收 |
+
+### 第 1 组变更范围
+
+- A08/E05：点击工作组后用列表坐标固定原标题，不随滞后的视口变换跳走；用户主动滚轮可立刻接管。
+- D03：会话详情中的提交推送只提交已暂存文件，先显示文件、固定提交说明和唯一已绑定目标。确认后重新核对检出、索引、分支和目标；不自动暂存、不推送到隐式分支。部分提交、创建 PR 和安全重试仍待第 5 组。
+- A10：设置页快捷键支持本地 JSON 的有界预览、显式确认和撤销；并发变更时拒绝覆盖。
+- E02：任务专属 Webhook 管理移到该任务的触发编辑区；未保存或未启用的任务不能创建端点。全局监听仍默认关闭，macOS 后台权限独立。
+- E04：更新备份只在指定版本确已通过 SQLite 初始化并打开主窗口后清理；请求启动后不能确认就绪时留备份，不自动降级或替换可能仍在启动的应用。Mac 原生安装、重启和实际签名仅用 Linux 替身覆盖决策。
+
+验收：合并树 Linux Release 零警告；Core 2,014 通过、5 项可选基准跳过，另 1 项受沙箱限制的命名管道未运行。Linux 浅、深主题各通过工作组锚点、长组渐进加载、快捷键文件导入、定时设置、Webhook 安全、更新卡首开、Markdown 围栏和内嵌/弹层 Git 确认。Win/macOS 原生文件选择器与真实签名更新未实测。

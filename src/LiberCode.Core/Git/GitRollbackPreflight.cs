@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
@@ -177,6 +179,15 @@ public sealed class GitRollbackPreflight
         string[] options;
         if (OperatingSystem.IsMacOS()) options = ["-L", "-f", "%d:%i", path];
         else if (OperatingSystem.IsLinux()) options = ["-L", "-c", "%d:%i", "--", path];
+        else if (OperatingSystem.IsWindows())
+        {
+            // Open a directory by handle and identify the actual target, not
+            // its editable path or the Git data it currently contains.
+            using var handle = OpenDirectoryWindows(path, 0x80, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+            return !handle.IsInvalid && ReadDirectoryIdWindows(handle, 18, out var id, 24) != 0
+                ? $"{id.VolumeSerialNumber:X16}:{id.Low:X16}{id.High:X16}"
+                : null;
+        }
         else return null;
 
         var start = new ProcessStartInfo("/usr/bin/stat") { WorkingDirectory = path };
@@ -187,6 +198,22 @@ public sealed class GitRollbackPreflight
         return result.ExitCode == 0 && colon > 0 && colon < identity.Length - 1 &&
             identity.All(ch => char.IsAsciiDigit(ch) || ch == ':') && identity.LastIndexOf(':') == colon ? identity : null;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowsFileId
+    {
+        public ulong VolumeSerialNumber;
+        public ulong Low;
+        public ulong High;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle OpenDirectoryWindows(string name, uint access, uint share, IntPtr security,
+        uint creation, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true)]
+    private static extern int ReadDirectoryIdWindows(SafeFileHandle file, int informationClass,
+        out WindowsFileId id, uint size);
 
     private static StringComparer PathComparer => OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
