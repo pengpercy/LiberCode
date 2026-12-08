@@ -12,6 +12,7 @@ internal static partial class ChatControlChecks
 {
     internal static void PickerShortcutFileImport()
     {
+        T3NativeCommandPaletteRanking();
         const string one = "keybindings:modelPicker.jump.1";
         const string two = "keybindings:modelPicker.jump.2";
         const string profile =

@@ -117,7 +117,15 @@ internal sealed class WorkspaceCommandPalette : Window
         var selected = _items.SelectedItem as WorkspacePaletteItem;
         var query = _displayQuery = new ThreadSearchQuery(_query.Text ?? "");
         var catalog = query.HasPaletteTerms ? _catalog.Concat(WorkspaceResults()) : _catalog;
-        var list = catalog.Where(item => item.Kind != 0 || item.CanRun).Select(item => (item, score: Score(item, query)))
+        var list = RankItems(catalog, query);
+        _items.ItemsSource = list;
+        var index = Array.IndexOf(list, selected);
+        _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
+        _status.Text = list.Length == 0 ? UiText.T("未找到匹配的命令。") : UiText.T("使用方向键浏览，Enter 执行，Esc 关闭。");
+    }
+
+    internal static WorkspacePaletteItem[] RankItems(IEnumerable<WorkspacePaletteItem> catalog, ThreadSearchQuery query) =>
+        catalog.Where(item => item.Kind != 0 || item.CanRun).Select(item => (item, score: Score(item, query)))
             .Where(value => value.score >= 0)
             .GroupBy(value => value.item.Kind)
             .OrderByDescending(group => group.Max(value => value.score))
@@ -126,18 +134,15 @@ internal sealed class WorkspaceCommandPalette : Window
                 .ThenBy(value => value.item.IsSettled)
                 .ThenByDescending(value => value.item.LastActivity).Take(50))
             .Select(value => value.item).ToArray();
-        _items.ItemsSource = list;
-        var index = Array.IndexOf(list, selected);
-        _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
-        _status.Text = list.Length == 0 ? UiText.T("未找到匹配的命令。") : UiText.T("使用方向键浏览，Enter 执行，Esc 关闭。");
-    }
 
     private static int Score(WorkspacePaletteItem item, ThreadSearchQuery query)
     {
         var label = query.ScorePaletteTerm(item.Label);
         if (!query.HasPaletteTerms) return label;
         var secondary = Math.Max(query.ScorePaletteTerm(item.Keywords), query.ScorePaletteTerm(item.Category));
-        return label >= 0 ? label * 2 : secondary;
+        // Prefer the displayed title only at equal match quality. A title
+        // prefix must not hide a command's exact keyword or a whole thread word.
+        return secondary > label ? secondary * 2 : label >= 0 ? label * 2 + 1 : -1;
     }
 
     private IEnumerable<WorkspacePaletteItem> WorkspaceResults()

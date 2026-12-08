@@ -71,8 +71,7 @@ public sealed partial class MarkdownBody : ContentControl
         if (nearest is null || (!HasBlockSelection && ReferenceEquals(nearest, anchor))) return false;
         var end = this.TranslatePoint(position, nearest);
         if (end is null) return false;
-        SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
-        return true;
+        return SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -110,9 +109,12 @@ public sealed partial class MarkdownBody : ContentControl
             SelectBlocks(0, 0, _findBlocks.Count - 1, _findBlocks[^1].TextLength);
     }
 
-    private void SelectBlocks(int anchor, int start, int extent, int end)
+    private bool SelectBlocks(int anchor, int start, int extent, int end)
     {
-        if (anchor > extent) (anchor, start, extent, end) = (extent, end, anchor, start);
+        if (TranscriptSelectionRange.Normalize(_findBlocks.Count, anchor, start, extent, end) is not { } range ||
+            range.Start > _findBlocks[range.First].TextLength || range.End > _findBlocks[range.Last].TextLength)
+            return false;
+        (anchor, start, extent, end) = range;
         var previous = _selectedBlocks ?? (anchor, extent);
         _selectedBlocks = (anchor, extent);
 
@@ -128,6 +130,7 @@ public sealed partial class MarkdownBody : ContentControl
                 block.SetCurrentValue(SelectableTextBlock.SelectionEndProperty, index == extent ? end : block.TextLength);
             }
         }
+        return true;
     }
 
     internal void ClearBlockSelection()

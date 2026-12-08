@@ -41,6 +41,7 @@ internal static partial class ChatControlChecks
         T3GithubAlertRendering();
         T3SharedMarkdownLists();
         T3NativeListSelectionCopy();
+        T3NativeAssistantSelection();
         T3NativeMarkdownInertEditorLabelsAndLineBreaks();
         T3NativeFrontmatterMasking();
         T3NativeProseEscapes();

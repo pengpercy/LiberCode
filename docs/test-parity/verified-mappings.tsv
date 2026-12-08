@@ -14,6 +14,23 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
 9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+233e60400e8b4bb4	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	99	gap_confirmed		无 T3 交接 provider wire 字段裁剪。
+92f971232fce21b3	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	119	partial_verified	T3ContextHandoffBudgetBoundaryTests	真实原生字节规划排除思考与工具结构，不填入命令/文件的上游结构。
+f3ca4d4a9ffe4b6f	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	175	partial_verified	T3ContextHandoffBudgetBoundaryTests	保留原生斩断边界以内的最新连续轮次及字段上限，无按首段约束的上游整项选择。
+b318a02416da4e12	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	241	gap_confirmed		原生不携带全量历史计划及最新版终端命令。
+f240012c4dadb170	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	255	gap_confirmed		本机通用省略符，无上游逐省略项复原。
+5f7b62650ad3369a	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	270	partial_verified	T3ContextHandoffBudgetBoundaryTests	真实原生计算生 UTF-8 字节含 framing，不是网页 JSON 逃逸价格或动态预算。
+2e8035296419a03c	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	285	gap_confirmed		无服务端动态模型占用比例。
+b6e9a6e7a72d6db3	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	350	gap_confirmed		无按图像或 reserve 配套预算。
+98c2639c5c646b87	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	448	gap_confirmed		无 T3 预算恢复后的 provider delivery。
+5026cc3e5b1b4add	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	496	gap_confirmed		无 T3 部分 delivery 重试。
+36c6a2a723aca5b8	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	526	gap_confirmed		无服务端多档缩减恢复。
+6f1d8d1fbcdbf828	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	550	gap_confirmed		无 T3 provider fallback, 未启动提供方。
+3fed286f137b41c2	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	585	gap_confirmed		无原生预算超限后的对应压缩协议。
+8243856a44975ad9	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	612	gap_confirmed		无上游动态去重重试矩阵。
+af0c00f11dbaf97b	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	644	gap_confirmed		无 T3 预算路径阈值选择。
+b9757451004410c8	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	669	gap_confirmed		无该批启动请求的预算外传。
+8c8543481df61bff	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	690	gap_confirmed		无上游斜杠 escape 与运行时交接。
 a8b559db5d65809f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	184	partial_verified	T3NativeFoundationPersistenceTests	真实本机事件/投影原子落盘，无 T3 批处理或发布。
 70488ad352cfb42f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	734	gap_confirmed		无对应 RPC 高水位服务。
 e90288686f8c3ee4	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	841	gap_confirmed		无 T3 replay 高水位保障。
@@ -33,6 +50,15 @@ dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
 8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
 9fd977280956ec51	apps/server/src/orchestration-v2/ProjectionStore.test.ts	9712	partial_verified	T3NativeProjectionStoreTests	按原生轮次复制后的 fork 不被来源后续追加修改，不覆盖 T3 来源回滚、继承 IDs 或分页机制。
+a32d7a0b0cba7fab	apps/server/src/orchestration-v2/ThreadFind.test.ts	220	partial_verified	T3NativeThreadFindProjectionTests	原生有查找顺序和循环导航，不是服务端方向窗口与协议。
+3b8d78e2cc4a5b9e	apps/server/src/orchestration-v2/ThreadFind.test.ts	257	partial_verified	T3NativeThreadFindProjectionTests	现有稳定 plan/轮次、区域与 occurrence ID 保持选中，更新易变偏移。
+c36ee1544e4738b9	apps/server/src/orchestration-v2/ThreadFind.test.ts	310	partial_verified	T3NativeThreadFindProjectionTests	已有原生文本范围不查不可见字段，非 V2 正规投影。
+0d77ab69eae9c2e8	apps/server/src/orchestration-v2/ThreadFind.test.ts	376	partial_verified	T3NativeThreadFindProjectionTests	真实临时 SQLite 可找旧可见轮次，无网页分页装载。
+2e2610f7a3e80ca2	apps/server/src/orchestration-v2/ThreadFind.test.ts	417	gap_confirmed		无 T3 source ID 投影模式。
+d86eb0aa28d27f30	apps/server/src/orchestration-v2/ThreadFind.test.ts	485	partial_verified	T3NativeThreadFindProjectionTests	精确本机线程记录与删除范围，不执行 T3 查找 wire。
+b0b8e9a52e9fcd71	apps/server/src/orchestration-v2/ThreadFind.test.ts	602	gap_confirmed		无 T3 服务端查找 wire 结果源码预算。
+6bd45d7938c5f06f	apps/server/src/orchestration-v2/ThreadFind.test.ts	689	gap_confirmed		无 V2 按需字节预算。
+7625d82c5cb79c06	apps/server/src/orchestration-v2/ThreadFind.test.ts	724	gap_confirmed		无服务端按需匹配分页返回。
 d049511f08cd47fc	apps/server/src/orchestration-v2/ThreadSearch.test.ts	186	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	现有本机去重后限制，非同一 SQL 排序合同。
 d41cf9eb038ddc79	apps/server/src/orchestration-v2/ThreadSearch.test.ts	221	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	本机已提交记录最近优先，无 T3 单消息裁判条件。
 e971f7578626362b	apps/server/src/orchestration-v2/ThreadSearch.test.ts	282	gap_confirmed		无 T3 单条 streaming/edit 的增量索引机制。
@@ -308,6 +334,16 @@ b599c0fd459c23b7	apps/web/src/components/ChatView.logic.test.ts	891	gap_confirme
 d80107015769f15c	apps/web/src/components/ChatView.logic.test.ts	911	gap_confirmed		无跨轮次保留网页背景终端与当前前台状态的投影。
 5a4a926212cccc41	apps/web/src/components/ChatView.logic.test.ts	949	gap_confirmed		无网页运行来源和草稿出错条件持久 dismissed 标记。
 2b6b89b9b56b87aa	apps/web/src/components/ChatView.logic.test.ts	987	verified	T3ModelSelectionOptionTests.NativeComposerPreservesMultilineCodeAndItsIntentionalRawCommand	原生提交使用真实文本规范化入口；单行普通空白去除且多行首行缩进原样保留。
+09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	gap_confirmed		无网页替换快捷方式模式的 reducer。
+6d8bc7eb565e7c4d	apps/web/src/components/CommandPalette.logic.test.ts	41	gap_confirmed		现有原生新增项目不是 T3 已连接机器选择。
+d2a327a62b121300	apps/web/src/components/CommandPalette.logic.test.ts	80	verified	picker-shortcut-file	真实原生命令面板按精确次要关键词优于弱标题前缀；不执行命令。
+d294823f2a966663	apps/web/src/components/CommandPalette.logic.test.ts	140	partial_verified	WorkspaceCommandPalette	原生现有 scope 排除精确子委派，未复刻网页 fork/subagent lineage。
+644e5386d1386647	apps/web/src/components/CommandPalette.logic.test.ts	185	verified	picker-shortcut-file	同等规则下词首的较老命中排在较新的词中匹配前。
+c0fe9aa3075d2f6d	apps/web/src/components/CommandPalette.logic.test.ts	225	partial_verified	WorkspaceCommandPalette	排除远程项目与已知子线程；无离开环境的 handoff 重建。
+b3a27c3aec90dd20	apps/web/src/components/CommandPalette.logic.test.ts	258	partial_verified	WorkspaceCommandPalette	原生搜索和描述都用缩略路径，非网页保留绝对路径描述。
+04ce48b87b909ce1	apps/web/src/components/CommandPalette.logic.test.ts	284	partial_verified	WorkspaceCommandPalette	没有授权项目时本机不搜索临时别名，未测试上游 scratch 可见标题。
+ba1a5ece5b1b2d7a	apps/web/src/components/CommandPalette.logic.test.ts	313	gap_confirmed		无已链接 thread 的 PR URL/编号索引。
+c2e978b702f8b3a9	apps/web/src/components/CommandPalette.logic.test.ts	355	gap_confirmed		无嵌套 palette view 堆栈/查询恢复。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
@@ -566,6 +602,16 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	gap_confirmed		无按普通或嵌套项目符号自动续行。
+aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirmed		无继续未选 task 项。
+8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	gap_confirmed		无中间拆分并按原编号续行。
+47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
+cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	gap_confirmed		无空项回车退出或重写文字。
+cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	gap_confirmed		无空嵌套项逐层退出。
+7a9cc1dfa58794f9	apps/web/src/composer-list-continuation.test.ts	62	gap_confirmed		无对齐的 Tab 列表缩进和恢复光标。
+b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	gap_confirmed		无 Shift+Tab 列表原文/光标复原。
+18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	gap_confirmed		无按两种编号分隔符续编号。
+ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	gap_confirmed		无按空行或分隔符停止续编号。
 a60bccde3dd69a1b	apps/web/src/composer-rich-text-doc.test.ts	97	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生保留公式文本，不生成网页富文本数学 offset。
 78def842bc0ff540	apps/web/src/composer-rich-text-doc.test.ts	172	gap_confirmed		没有富文本回答序列和完整 offset 循环。
 345d6aad86c26e51	apps/web/src/composer-rich-text-doc.test.ts	191	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生符号和输入匹配只变派生显示，不改作者文本。
@@ -654,6 +700,16 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
 2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
 9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
+0060cbe4d67526e6	apps/web/src/lib/assistantTextSelection.test.ts	201	partial_verified	T3AssistantSelectionRangeTests; markdown	选择到下一原生文本块 offset 0 时不额外带分隔，无网页下一答复节点选择。
+6e746e2dd3a727dc	apps/web/src/lib/assistantTextSelection.test.ts	230	partial_verified	T3AssistantSelectionRangeTests; markdown	旧文本或外部正文 select endpoint 被拒绝，非网页 DOM overlap。
+8666a30fa2fd959a	apps/web/src/lib/assistantTextSelection.test.ts	240	partial_verified	T3AssistantSelectionRangeTests; markdown	原生代码栏按钮不作为可选文字，不做网页控制树检测。
+45f9ad150b375c51	apps/web/src/lib/assistantTextSelection.test.ts	253	partial_verified	T3AssistantSelectionRangeTests; markdown	复制投影保留原生 Unicode 与缩进并排除代码栏控件；无任意 DOM 隐藏规则。
+79597082c70f9b3f	apps/web/src/lib/assistantTextSelection.test.ts	269	partial_verified	T3AssistantSelectionRangeTests; markdown	原生反向按 UTF-16 位置复原，不生成网页 citation 前后文定位。
+290f48ad898a9ed3	apps/web/src/lib/assistantTextSelection.test.ts	282	gap_confirmed		无选区 citation URL 生成。
+692bbc22b039f446	apps/web/src/lib/assistantTextSelection.test.ts	304	gap_confirmed		无通过网页 quote 回链重新定位。
+1e7be0bd274bd615	apps/web/src/lib/assistantTextSelection.test.ts	313	gap_confirmed		无该标准化前后文引用。
+b20e2cfae58d2c53	apps/web/src/lib/assistantTextSelection.test.ts	323	gap_confirmed		无网页引用歧义重定位。
+2fd7904fef4b6112	apps/web/src/lib/assistantTextSelection.test.ts	327	gap_confirmed		无选择内容引用规范上下文。
 1c894e39371d9c0f	apps/web/src/lib/imageCompression.test.ts	147	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	本机文件快照和头有像素上限；不是上传 URL 字符预算。
 201b198b07d99c61	apps/web/src/lib/imageCompression.test.ts	161	gap_confirmed		无 WebP 重新编码。
 fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		无 JPEG 白色底回退编码。

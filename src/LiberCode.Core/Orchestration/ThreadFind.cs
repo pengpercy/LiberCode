@@ -7,9 +7,11 @@ namespace LiberCode.Core.Orchestration;
 public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null, int? AttachmentIndex = null,
     int? PlanActivityIndex = null, int? NativeSteerIndex = null, string? PlanItemId = null, bool IsPlanTitle = false)
 {
+    // A plan item has a stable identifier within its turn. Its activity
+    // index and rendered offset may move while the same occurrence stays selected.
     public bool MatchesSameVisibleOccurrence(ThreadFindHit other) =>
         this == other || (PlanItemId is { Length: > 0 } id && id == other.PlanItemId &&
-            TurnId == other.TurnId && IsPlanTitle == other.IsPlanTitle && Occurrence == other.Occurrence && Offset == other.Offset);
+            TurnId == other.TurnId && IsPlanTitle == other.IsPlanTitle && Occurrence == other.Occurrence);
 }
 
 public static class ThreadFind
