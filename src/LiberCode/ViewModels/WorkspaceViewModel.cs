@@ -842,17 +842,28 @@ public sealed partial class MainWindowViewModel
 
     private ThreadRow ToThreadRow(ThreadRecord thread)
     {
-        var label = thread.Status switch
+        var owned = ComposerStopOwner(thread.ThreadId) is { IsCancellationRequested: false };
+        var pending = owned ? _pendingActions.GetValueOrDefault(thread.ThreadId) : null;
+        var question = owned && _providerQuestions.GetValueOrDefault(thread.ThreadId)?.Request.IsPending == true ||
+            pending is { IsQuestion: true, HasAnswer: false };
+        var approval = pending is { IsApproval: true, DecisionSubmitted: false };
+        var childApproval = _pendingActions.Count > 0 && _delegations.ListByParent(thread.ThreadId).Any(task =>
+            ProjectChildApproval(task) is { DecisionSubmitted: false });
+        var phase = LocalThreadActivity.Resolve(thread.Status, question, approval,
+            thread.Status == ThreadStatus.Completed && HasRunningAgentChildren(thread.ThreadId), childApproval);
+        var label = phase switch
         {
-            ThreadStatus.Waiting => "等待审批",
-            ThreadStatus.Running => "运行中",
-            ThreadStatus.Queued => "排队中",
+            LocalThreadActivityPhase.WaitingForInput => "等待你的回答",
+            LocalThreadActivityPhase.WaitingForApproval => "等待审批",
+            LocalThreadActivityPhase.Starting => "正在启动",
+            LocalThreadActivityPhase.Running => "运行中",
+            LocalThreadActivityPhase.Queued => "排队中",
             _ => thread.UpdatedRelative
         };
         var project = GetOrAddProject(thread);
         var groupName = project.CheckoutIdentity is null ? null : Projects.Where(item => !item.IsArchived && item.GroupKey == project.GroupKey)
             .OrderByDescending(item => item.Configuration.Pinned).FirstOrDefault()?.Name;
-        return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), IsRunning(thread))
+        return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
         {
             Project = project,
             GroupName = groupName,
@@ -860,8 +871,7 @@ public sealed partial class MainWindowViewModel
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = _unreadThreads.Contains(thread.ThreadId),
             IsBatchSelected = _batchSelection.Contains(thread.ThreadId),
-            HasPendingTitleInput = _providerQuestions.ContainsKey(thread.ThreadId) ||
-                _pendingActions.GetValueOrDefault(thread.ThreadId)?.IsQuestion == true
+            HasPendingTitleInput = phase is LocalThreadActivityPhase.WaitingForInput or LocalThreadActivityPhase.WaitingForApproval
         };
     }
 
@@ -927,8 +937,9 @@ public sealed partial class MainWindowViewModel
                      IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId))
                      .OrderByDescending(item => item.IsPinned))
         {
-            var group = thread.IsSettled ? SettledThreads : !thread.IsPinned && IsRunning(thread) ? RunningThreads : RecentThreads;
-            group.Add(ToThreadRow(thread));
+            var row = ToThreadRow(thread);
+            var group = row.IsRunning && !thread.IsPinned ? RunningThreads : thread.IsSettled ? SettledThreads : RecentThreads;
+            group.Add(row);
         }
         RefreshShelves();
         RefreshSidebarSearch();

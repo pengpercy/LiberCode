@@ -216,6 +216,7 @@ public sealed partial class MainWindowViewModel
                 }
             }
             RefreshAgentRuns();
+            UpdateThreadRows(); // The child's exact pending request can change the parent's display phase.
             if (_viewedAgentId == task.TaskId && task.IsNative) SideThread = NativeAgentThread(task);
             if (!task.IsActive && !task.IsNative && !_liveRuns.ContainsKey(task.ParentThreadId))
                 ContinueAfterAgentUpdate(task.ParentThreadId);

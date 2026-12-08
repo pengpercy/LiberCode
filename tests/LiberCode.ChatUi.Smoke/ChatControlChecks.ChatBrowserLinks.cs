@@ -48,6 +48,7 @@ internal static partial class ChatControlChecks
     internal static void ChatBrowserLinks()
     {
         WorkspaceFilePreviewRoute();
+        SharedNativeFileLinks();
         InspectorFileClipboard();
         WorkspaceExtendedInspectorPreviews();
         DesktopWebLinkActivation();

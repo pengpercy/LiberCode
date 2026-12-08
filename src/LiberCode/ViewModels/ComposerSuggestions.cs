@@ -14,6 +14,7 @@ public sealed record ComposerSuggestion(string Label, string Detail, string Inse
     public string DisplayDetail => UiText.T(Detail);
     public bool IsSelected { get; internal set; }
     internal string? SelectedFilePath { get; init; }
+    internal ProviderComposerAction? SelectedSkill { get; init; }
 }
 
 public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
@@ -47,6 +48,7 @@ public sealed partial class MainWindowViewModel
     private (ProviderInstanceInfo Provider, string Directory, DateTimeOffset Expires, Task<ProviderComposerCapabilities> Result)? _composerInventory;
     private (string Directory, string Host, DateTimeOffset Expires, Task<IReadOnlyList<string>> Result)? _composerFiles;
     private ProviderComposerCapabilities _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+    private (string Context, string Directory, string Provider, long Visit)? _composerSkillPreviewScope;
 
     [ObservableProperty]
     private IReadOnlyList<ComposerSuggestion> _composerSuggestions = [];
@@ -128,15 +130,24 @@ public sealed partial class MainWindowViewModel
                 var capabilities = await ComposerInventoryAsync(provider, directory).WaitAsync(ct);
                 ct.ThrowIfCancellationRequested();
                 _activeComposerCapabilities = capabilities;
+                _composerSkillPreviewScope = provider is not null && CurrentProject?.IsRemote != true &&
+                    provider.Configuration?.RemoteHost is not { Length: > 0 } && ComposerContextId is { } context
+                    ? (context, directory, provider.InstanceId, _composerDraftVisit) : null;
+                var knownSkills = capabilities.Actions.Where(action => action.IsSkill &&
+                    ComposerInlineSkills.IsSuggestibleName(action.Name)).DistinctBy(action => action.Name, StringComparer.Ordinal);
                 var skillNames = capabilities.Actions.Where(action => action.IsSkill).Select(action => action.Name)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' &&
-                    (provider?.Driver == ProviderDriverKind.Pi && action.Name == "compact" ||
-                        !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name)));
+                var actions = trigger.Prefix == '/'
+                    ? knownSkills.Concat(capabilities.Actions.Where(action => !action.IsSkill &&
+                        (provider?.Driver == ProviderDriverKind.Pi && action.Name == "compact" ||
+                            !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name))))
+                    : knownSkills;
                 var providerItems = actions.Select(action => new ComposerSuggestion(
-                    action.IsSkill ? (trigger.Prefix == '/' ? "/skill:" : "$") + action.Name : "/" + action.Name,
-                    action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
-                    (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon"));
+                    action.IsSkill ? ComposerInlineSkills.DisplayName(action.Name, action.DisplayName) : "/" + action.Name,
+                    action.IsSkill && action.ShortDescription is { Length: > 0 } shortDescription ? shortDescription :
+                        action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
+                    (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon")
+                    { SelectedSkill = action.IsSkill ? action : null });
                 candidates = trigger.Prefix == '/' ? LocalComposerCommands().Concat(providerItems) : providerItems;
             }
             ct.ThrowIfCancellationRequested();
@@ -184,8 +195,9 @@ public sealed partial class MainWindowViewModel
             LeadingOnly: item.InsertText is "/clear" or "/side" or "/btw"), trigger.Query, atPromptStart: trigger.Start == 0);
 
     private static IReadOnlyList<ComposerSuggestion> FilterSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) => candidates
-        .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
-        .OrderBy(item => item.Label.AsSpan(1).StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+        .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.SelectedSkill?.Name.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
+        .OrderBy(item => (item.SelectedSkill?.Name ?? item.Label[1..]).StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
         .ThenBy(item => item.Label.Length).Take(25).ToArray();
 
     private static string QuoteComposerPath(string path) => '"' + System.Text.Json.JsonEncodedText.Encode(path,
@@ -303,6 +315,8 @@ public sealed partial class MainWindowViewModel
         if (!IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
             return _composerCaret;
         if (trigger.Prefix == '#') return ApplyComposerPullRequestSuggestion(item, trigger);
+        if (item.SelectedSkill is not null && !ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)))
+            return _composerCaret;
         var before = ComposerText[..trigger.Start];
         var after = ComposerText[trigger.End..];
         DismissComposerSuggestions();
@@ -336,7 +350,10 @@ public sealed partial class MainWindowViewModel
     }
 
     private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>
-        new(prompt, Attachments.ToArray(), selection.InstanceId, _activeComposerCapabilities.Actions, ReplyTo: ReplyDraft,
+        new(prompt, Attachments.ToArray(), selection.InstanceId,
+            _composerSkillPreviewScope is { } scope && scope.Context == ComposerContextId && scope.Visit == _composerDraftVisit &&
+                scope.Provider == selection.InstanceId && scope.Directory == ComposerDirectory(ActiveThread)
+                ? _activeComposerCapabilities.Actions : [], ReplyTo: ReplyDraft,
             RuntimeCeiling: ActiveRuntimeMode, InteractionCeiling: IsPlanMode ? InteractionMode.Plan : InteractionMode.Default);
 
     private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)

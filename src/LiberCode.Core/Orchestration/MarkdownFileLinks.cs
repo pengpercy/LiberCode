@@ -45,22 +45,15 @@ public static partial class MarkdownFileLinks
         string path;
         if (fileUrl)
         {
-            // Parse the authority lexically rather than obtaining a filesystem path or opening it.
-            if (!authored.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) return null;
-            var remainder = authored[7..];
-            var slash = remainder.IndexOf('/');
-            if (slash < 0) return null;
-            var authority = remainder[..slash];
-            if (authority.Length != 0 && !HostName().IsMatch(authority)) return null;
-            path = Decode(remainder[slash..]);
-            if (authority.Length != 0 && !authority.Equals("localhost", StringComparison.OrdinalIgnoreCase))
-                path = @"\\" + authority + path.Replace('/', '\\');
+            if (ParseFileUrlHref(input) is not { } file) return null;
+            path = Decode(file.Path);
+            hash = Decode(file.Hash);
         }
         else path = Decode(authored);
 
         if (path.Length >= 4 && path[0] == '/' && IsDrivePath(path[1..])) path = path[1..];
         if (!SafePath(path) || sandbox && (IsNetwork(path) || (!path.StartsWith('/') && !IsDrivePath(path)))) return null;
-        var position = SplitPosition(path, hash);
+        var position = SplitFilePathPosition(path, hash);
         path = position.Path;
         if (!SafePath(path)) return null;
         if (fileUrl || sandbox || path.StartsWith('/') || IsDrivePath(path) || IsNetwork(path) ||
@@ -80,7 +73,7 @@ public static partial class MarkdownFileLinks
         if (label.Length > MaxLength || Parse(href) is not { } target) return false;
         var source = label.Trim();
         var hash = source.LastIndexOf('#');
-        var position = hash < 0 ? SplitPosition(source, "") : SplitPosition(source[..hash], source[hash..]);
+        var position = hash < 0 ? SplitFilePathPosition(source, "") : SplitFilePathPosition(source[..hash], source[hash..]);
         if (position.Line.HasValue && position.Line != target.Line ||
             position.Column.HasValue && position.Column != target.Column ||
             position.EndLine.HasValue && position.EndLine != target.EndLine) return false;
@@ -97,9 +90,9 @@ public static partial class MarkdownFileLinks
         if (code.Length > MaxLength) return null;
         var value = code.Trim();
         if (!SafePath(value) || value.Contains("://", StringComparison.Ordinal)) return null;
-        var position = SplitPosition(value, "");
+        var position = SplitFilePathPosition(value, "");
         var hash = value.LastIndexOf('#');
-        if (hash >= 0 && position.Line is null) position = SplitPosition(value[..hash], value[hash..]);
+        if (hash >= 0 && position.Line is null) position = SplitFilePathPosition(value[..hash], value[hash..]);
         var path = position.Path;
         var absolute = path.StartsWith('/') || IsDrivePath(path) || IsNetwork(path) || path.StartsWith("~/", StringComparison.Ordinal);
         var candidate = IsDrivePath(value) || IsNetwork(value) ? value : value.Replace('\\', '/');
@@ -152,11 +145,14 @@ public static partial class MarkdownFileLinks
         }
         var windows = IsDrivePath(directory);
         if (!windows && !directory.StartsWith('/')) return null;
-        var segments = Collapse((windows ? directory[2..] : directory) + "/" + path, protectedSegments: 0);
-        return segments is null ? null : (position with
-        {
-            Path = windows ? directory[..2] + "\\" + string.Join('\\', segments) : "/" + string.Join('/', segments)
-        }).Format();
+        var resolved = ResolveMarkdownLinkPath(path, directory);
+        // The lexical helper can deliberately retain an above-root/UNC-looking
+        // relative spelling. Such a fallback is display data, not a resolution.
+        var separators = windows ? Separators : ['/'];
+        if (IsNetwork(resolved) || resolved.Split(separators).Any(segment => segment is "." or "..") ||
+            !(windows ? IsDrivePath(resolved) : resolved.StartsWith('/')))
+            return null;
+        return (position with { Path = resolved }).Format();
     }
 
     internal static bool IsNetwork(string path) => path.Length >= 2 && (path[0] is '/' or '\\') && (path[1] is '/' or '\\');
@@ -168,14 +164,16 @@ public static partial class MarkdownFileLinks
         try { return Uri.UnescapeDataString(text); }
         catch (UriFormatException) { return text; }
     }
-    private static MarkdownFilePosition SplitPosition(string path, string hash)
+    public static MarkdownFilePosition SplitFilePathPosition(string path, string hash = "")
     {
+        if (path.Length > MaxLength || hash.Length > MaxLength) return new(path);
+        static int? EndAfter(int line, int? end) => end > line ? end : null;
         var suffix = LineSuffix().Match(path);
         if (suffix.Success && Positive(suffix.Groups["line"].Value) is { } line)
-            return new(path[..suffix.Index], line, Positive(suffix.Groups["column"].Value), Positive(suffix.Groups["end"].Value));
+            return new(path[..suffix.Index], line, Positive(suffix.Groups["column"].Value), EndAfter(line, Positive(suffix.Groups["end"].Value)));
         var anchor = LineAnchor().Match(hash);
         return anchor.Success && Positive(anchor.Groups["line"].Value) is { } anchorLine
-            ? new(path, anchorLine, Positive(anchor.Groups["column"].Value), Positive(anchor.Groups["end"].Value))
+            ? new(path, anchorLine, Positive(anchor.Groups["column"].Value), EndAfter(anchorLine, Positive(anchor.Groups["end"].Value)))
             : new(path);
     }
     private static int? Positive(string value) =>

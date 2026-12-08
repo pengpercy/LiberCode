@@ -13,6 +13,7 @@ internal static partial class ChatControlChecks
     internal static void SidebarTagGoal()
     {
         LocalThreadCommands();
+        LocalAgentActivity();
         var folder = Directory.CreateTempSubdirectory("libercode-sidebar-tags-");
         try
         {

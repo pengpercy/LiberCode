@@ -89,7 +89,11 @@ public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSub
     public bool NeedsReview { get; init; }
     public bool NeedsContentReview { get; init; }
     public long SavedQueueOrder { get; init; }
-    private string PreviewText => Text.Length > 0 ? ComposerInlineTokens.FileLinksToPlainText(Text) : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
+    private string PreviewText => Text.Length > 0
+        ? ComposerInlineTokens.FileLinksToPlainText(ComposerInlineSkills.ProjectPreview(Text,
+            Submission.ProviderId == Selection.InstanceId ? Submission.Actions.Where(action => action.IsSkill).ToArray() : [],
+            skill => skill.Name, skill => skill.DisplayName))
+        : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
     public string QueuePreviewText => PreviewText;
     public string QueueStatusLabel => UiText.T(NeedsReview ? "上次发送结果未知，点此检查" :
         NeedsContentReview ? "发送前需检查内容" : RequiresManualStart ? "等待手动继续" : "已排队");

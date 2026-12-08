@@ -189,7 +189,7 @@ public static partial class TranscriptMarkdown
         if (file is null || position.Line is not { } line) return file;
         var range = position.EndLine is { } end
             ? FormattableString.Invariant($"L{line}-L{end}") : FormattableString.Invariant($"L{line}");
-        return file with { LineRange = range };
+        return file with { LineRange = range, Column = position.Column };
     }
 
     public static string FileReferenceLabel(InlineFileReference file)

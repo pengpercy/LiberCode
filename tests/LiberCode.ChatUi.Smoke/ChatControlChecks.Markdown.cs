@@ -42,7 +42,45 @@ internal static partial class ChatControlChecks
         T3SharedMarkdownLists();
         T3NativeFrontmatterMasking();
         T3NativeProseEscapes();
+        T3NativeCommittedMarkdown();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
+    }
+
+    private static void T3NativeCommittedMarkdown()
+    {
+        const string ticks = "\u0060\u0060\u0060";
+        const string start = "# Stable\r\n\r\nIntro\r\n";
+        var streamed = new MarkdownBody { SourceText = start + ticks + "md" };
+        var window = new Window { Width = 800, Height = 390, Content = streamed };
+        window.Show();
+        try
+        {
+            Pump(70);
+            var panel = (StackPanel)streamed.Content!;
+            var committed = panel.Children[0];
+            Require(panel.Children.Count == 3, "open fence has its own native card");
+            streamed.SourceText += "\u0060";
+            var cold = new MarkdownBody { SourceText = streamed.SourceText };
+            Require(ReferenceEquals(panel, streamed.Content) && ReferenceEquals(committed, panel.Children[0]) &&
+                panel.Children.Count == 2 && ((StackPanel)cold.Content!).Children.Count == 2 &&
+                Signature((FindTextBlock)panel.Children[1]) == Signature((FindTextBlock)((StackPanel)cold.Content!).Children[1]),
+                "an invalidated end-of-stream fence merges into prior prose without repainting the settled heading");
+            streamed.SourceText = "# Stable\r\n\r\n" + ticks + "\u0060md\r\n" + ticks + "\r\n\r\n# still code\r\n";
+            var stableFenceParent = (StackPanel)streamed.Content!;
+            var stableHeading = stableFenceParent.Children[0];
+            streamed.SourceText += ticks + "\u0060 \t\r";
+            streamed.SourceText += "\n\t \r\nafter";
+            cold.SourceText = streamed.SourceText;
+            Require(stableFenceParent.Children.Count == 3 && ReferenceEquals(stableHeading, stableFenceParent.Children[0]) &&
+                stableFenceParent.Children.Select(x => x.GetType()).SequenceEqual(((StackPanel)cold.Content!).Children.Select(x => x.GetType())) &&
+                Signature((FindTextBlock)stableFenceParent.Children[2]) == "after" &&
+                ThreadFind.VisibleMarkdownBlocks(streamed.SourceText).SequenceEqual(new[] { "Stable", ticks + "\n\n# still code", "after" }),
+                "four-character fence survives a short closer, split CRLF, and a whitespace closer");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("T3 Markdown chunks: mutable boundaries re-render without replacing settled native controls.");
+
+        static string Signature(FindTextBlock text) => string.Concat(text.Inlines!.OfType<Run>().Select(x => x.Text));
     }
 
     private static void T3NativeProseEscapes()

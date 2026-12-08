@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -6,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.ViewModels;
 using LiberCode.Core.Orchestration;
@@ -14,6 +16,7 @@ namespace LiberCode.Controls;
 
 public sealed class InlineFileChip : ContentControl
 {
+    private static readonly ConditionalWeakTable<IReadOnlyList<InlineFileReference>, IReadOnlyDictionary<string, string>> ParentLabels = new();
     public static readonly StyledProperty<InlineFileReference?> FileProperty =
         AvaloniaProperty.Register<InlineFileChip, InlineFileReference?>(nameof(File));
 
@@ -103,6 +106,22 @@ public sealed class InlineFileChip : ContentControl
             };
             return link;
         }
+        void PresentLabel()
+        {
+            var range = file.LineRange;
+            var anchor = range is { Length: > 0 } ? (range[0] is 'L' or 'l' ? "#" + range : "#L" + range) : "";
+            var parsed = MarkdownFileLinks.SplitFilePathPosition("", anchor);
+            var siblings = this.FindAncestorOfType<MarkdownBody>()?.Turn?.Record.ReferencedFiles;
+            var folders = siblings is { Count: > 1 }
+                ? ParentLabels.GetValue(siblings, static files =>
+                    MarkdownFileLinks.BuildFileLinkParentSuffixByPath(files.Select(item => item.FullPath)))
+                : null;
+            name.Text = MarkdownFileLinks.FileLinkLabel(new(
+                string.IsNullOrEmpty(file.FullPath) ? file.FileName : file.FullPath, parsed.Line, file.Column, parsed.EndLine), folders);
+            AutomationProperties.SetName(link, name.Text);
+        }
+        PresentLabel();
+        link.AttachedToVisualTree += (_, _) => PresentLabel();
         var tip = new TextBlock
         {
             Classes = { "mono" }, TextWrapping = TextWrapping.Wrap, MaxWidth = 490, FontSize = 11,

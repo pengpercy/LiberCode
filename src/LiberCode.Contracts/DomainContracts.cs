@@ -142,7 +142,8 @@ public sealed record InlineFileReference(
     string FullPath,
     string? LineRange,
     string FileSizeLabel,
-    string FileTypeBadge);
+    string FileTypeBadge,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Column = null);
 
 public enum TurnActivityLifecycle { Unknown, Running, Completed, Failed }
 

@@ -22,6 +22,7 @@ internal static partial class ChatControlChecks
         ComposerQueueRace();
         T3NativeTypingGuard();
         T3ComposerWorkspaceFileLinks();
+        T3NativeComposerInlineSkills();
         var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture", "Fixture", "Send row fixture", model);

@@ -46,6 +46,7 @@ public sealed class MarkdownBody : ContentControl
     private StackPanel? _renderedBody;
     private string _renderedSource = "";
     private int _renderedFrontmatterEnd;
+    private int _renderedLineCount;
     private IReadOnlyList<InlineFileReference>? _renderedFiles;
 
     internal bool HasBlockSelection => _selectedBlocks is not null;
@@ -204,13 +205,15 @@ public sealed class MarkdownBody : ContentControl
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix)
     {
-        // On a stream append only the trailing block can change meaning. Keep
-        // the earlier native controls and their find/selection positions alive.
+        // Preserve settled native controls, but reconsider boundaries affected
+        // by the mutable final line or a parser's one-line lookahead.
         var maskedSource = MaskMarkdownFrontmatter(source, out var frontmatterEnd);
         var append = reusePrefix && _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
             _renderedFrontmatterEnd == frontmatterEnd &&
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
+        while (keep > 0 && _renderedBlocks[keep - 1].NextLine >= _renderedLineCount - 1)
+            keep--;
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
@@ -225,6 +228,7 @@ public sealed class MarkdownBody : ContentControl
         _renderedFiles = files;
 
         var lines = SplitLines(maskedSource);
+        _renderedLineCount = lines.Length;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
