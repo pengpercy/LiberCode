@@ -39,6 +39,28 @@ public sealed class T3ComposerTriggerTests
     public void ProvidesExactNativeTriggerOffsets(string text, int caret, char kind, string query, int start) =>
         Assert.Equal(new ComposerTrigger(kind, query, start, caret), ComposerTriggerDetection.Detect(text, caret));
 
+    [Theory] // Frozen apps/web/src/composer-logic.test.ts:237, :259, :276.
+    [InlineData("Use ", "/skill:review", " later", '/', "skill:review")]
+    [InlineData("Compare this with ", "#8737", "", '#', "8737")]
+    [InlineData("Please inspect ", "@", "in this sentence", '@', "")]
+    public void WebFixtureSuggestsOnlyThePrefixBeforeTheExactCaret(
+        string prefix, string token, string suffix, char kind, string query)
+    {
+        var caret = prefix.Length + token.Length;
+        var text = prefix + token + suffix;
+        Assert.Equal(new ComposerTrigger(kind, query, prefix.Length, caret),
+            ComposerTriggerDetection.Detect(text, caret));
+        Assert.Equal(suffix, text[caret..]);
+    }
+
+    [Theory] // Frozen apps/web/src/composer-logic.test.ts:248, :252, :270.
+    [InlineData("Use /review ")]
+    [InlineData("It costs $5")]
+    [InlineData("raise $10k")]
+    [InlineData("issue#123")]
+    public void WebFixtureLeavesCompletedTokensAmountsAndEmbeddedHashesAsText(string text) =>
+        Assert.Null(ComposerTriggerDetection.Detect(text, text.Length));
+
     [Theory] // Frozen packages/shared/src/pullRequestComposerTrigger.test.ts:18-20, for native # only.
     [InlineData("see #12", 4, "12")]
     [InlineData("#crash", 0, "crash")]

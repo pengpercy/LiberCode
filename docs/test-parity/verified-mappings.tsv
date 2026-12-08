@@ -46,6 +46,12 @@ dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 0594ca2ab223be2c	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3538	gap_confirmed		无上游服务端 live 发布入口。
 78d4f46a35749c8a	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3645	partial_verified	T3NativeFoundationPersistenceTests	原生占用写锁时还能读已提交事务，不等价 T3 shell 路线。
 726edd86e44ba1f9	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3677	partial_verified	T3NativeFoundationPersistenceTests	诱发失败后已有本机写入能继续，不是取消/发布的处理。
+7707b6920cd7abaf	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	507	gap_confirmed		原生 SQLite 线程没有 T3 lastVisitedAt/completion watermark。
+1f6301e86d5db32c	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	620	partial_verified	T3NativeControlReadProjectionTests	保留计划 snooze 及独立未读/终态的已保存字段，不执行网页标记未读。
+e67b1362ef57842c	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	650	partial_verified	T3NativeControlReadProjectionTests	实际本机精确查询线程与事件时不读取无关破损历史，不复刻 T3 控制派发。
+85ddaac10a5cd360	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1883	gap_confirmed		原生生成线程 ID，不按同一 T3 命令 ID 幂等 create 回执。
+045a6aa2d9706500	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2194	gap_confirmed		没有此上游原生命令 ID 复用合同。
+0ce3559007150365	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2224	partial_verified	T3NativeControlReadProjectionTests	原生重复读取终态和回执不修改字节，不等价显式服务端 settle 命令。
 67e863c6fab6d0b6	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	139	partial_verified	T3NativeProjectionRecoveryTests	本机真实重开仍保留未认领待办，不发起或终态化任务。
 0130a114ed661c16	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	298	partial_verified	T3NativeProjectionRecoveryTests	原生选取活动会话与精确回执读取时不解析已结束的损坏历史；不覆盖 T3 的全部恢复种类或索引计划。
 8b1889d584146d47	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	430	gap_confirmed		无服务端跨线程结果 transfer 缺失时选择恢复 run。
@@ -369,6 +375,16 @@ f60eddce7934cee8	apps/web/src/components/ComposerPromptEditorTiptap.input.browse
 963b73fc111da36a	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	687	partial_verified	composer; Composer source	切换原生草稿会清撤销，未验证网页删除 chip 的字节释放。
 796d50c61bc17b18	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	725	gap_confirmed		无浏览器下一行 RTL 视觉坐标光标推断。
 15e074bda5ec6ec8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	738	gap_confirmed		无网页录音解除后恢复精确 caret/focus 的机制。
+8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	gap_confirmed		无网页活动区整组碰撞。
+ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。
+18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
+134753e484e0c486	apps/web/src/components/Sidebar.drag.test.ts	299	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生置顶行按目标中点调整排序，不是网页 83px 静止间距。
+e2330015e7a9d674	apps/web/src/components/Sidebar.drag.test.ts	311	gap_confirmed		原生按当前边界拒绝置顶拖到 active。
+24a02fa402d1291c	apps/web/src/components/Sidebar.drag.test.ts	332	gap_confirmed		原生未实现拖入 settled 的 slim rank 策略。
+5b090293e78f406c	apps/web/src/components/Sidebar.drag.test.ts	352	gap_confirmed		当前拒绝 settled 移进 active，未新增交互。
+e8e6f62bea9dadaa	apps/web/src/components/Sidebar.drag.test.ts	371	gap_confirmed		无网页变换几何缓存。
+f5c2947d2b48d207	apps/web/src/components/Sidebar.drag.test.ts	387	gap_confirmed		无拖动已分组的整组成员投影。
+75d009964d4dfba2	apps/web/src/components/Sidebar.drag.test.ts	436	gap_confirmed		没有网页 drag 标签 clamp 修饰器。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
@@ -486,6 +502,21 @@ fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.tes
 30eb8a3a4f43c792	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	739	platform_specific		T3 嵌入活动 HTML 页保留加载及资产续签；本机不会把未信任的附件当活动网页重放。
 909b5d93ff442dda	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	836	gap_confirmed		本机不是嵌入式 PDF 渲染，无法承诺修订后恢复页、滚动偏移与缩放。
 14b9448efef62b68	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	931	gap_confirmed		七组都同时要求保留小嵌入栅格和移除过大栅格并显示说明；本机独立栅格上限不等价，文档预览不加载嵌入图像。
+b20cf1fac2b84b67	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	282	gap_confirmed		无原生被动预览上的网页编辑器焦点/Mod+F。
+2603a9055ec273f0	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	331	gap_confirmed		无网页预览重载后 editor undo。
+48f6dd5904b1b66f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	361	partial_verified	T3BrowserPreviewTextBoundaryTests	原生读取保持混合 CRLF/LF 字面数据，未执行浏览器在线重载。
+dd85d6f8905b8e19	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	386	gap_confirmed		无删除网页编辑草稿评论的逻辑。
+f9209d1166004a97	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	420	gap_confirmed		无同 T3 网页编辑滚动保持。
+ab38da9cf8e37687	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	453	gap_confirmed		无同网页打开链接目标居中合同。
+f3064ac13fd4b19f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	504	gap_confirmed		无网页虚拟编辑拖对象。
+e7d2e7b30b79b600	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	650	gap_confirmed		无把截断的 Markdown 异步扩充为全文网页流程。
+510c33ecee7a51e8	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	676	gap_confirmed		被动原生预览不写入 Markdown。
+3d020560e22dcf9c	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	699	gap_confirmed		无原生被动预览的 DOCX 修改生命周期。
+277bbcc4daeb419e	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	712	gap_confirmed		无网页 DOCX 中修订版本读写合同。
+0b5cfa87115e0977	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	725	gap_confirmed		无该浏览器签名资源内嵌。
+a9c7cea7389b5a9f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	748	gap_confirmed		无原生 HTML iframe 同样文档展示。
+6da17d3faa8dff15	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	798	partial_verified	T3BrowserPreviewTextBoundaryTests	原生保持很长 CR-only Markdown 字面团块；独立整文件复制非浏览器键盘全选。
+a896a34bdd43c2e7	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	827	gap_confirmed		无上游 Markdown 嵌套相对资源路径加载。
 5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	gap_confirmed		源码已核对：本机只保留 scoped Git 工作区及快照过期保护，没有能持久化行范围、原定位及新定位的文件批注，不能用临时行号计算冒充。
 9d233a6f3487a0dc	apps/web/src/components/files/FilePreviewPanel.test.ts	52	verified	T3WorkspaceFilePreviewTests.WorkspaceRootOpensExplorerAndNestedAbsoluteFileKeepsItsPath	两参数实测：当前检出根打开文件树；其绝对路径的子文件精确选择对应标签。
 427dfd1bf0fe60e0	apps/web/src/components/files/FilePreviewPanel.test.ts	78	platform_specific		T3 Web 宿主签名资产种类与工作区外 fallback；本机文件预览不因聊天链接扩展授权到根目录外。
@@ -637,6 +668,23 @@ cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	gap_confirme
 b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	gap_confirmed		无 Shift+Tab 列表原文/光标复原。
 18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	gap_confirmed		无按两种编号分隔符续编号。
 ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	gap_confirmed		无按空行或分隔符停止续编号。
+59fac3d276a2e84c	apps/web/src/composer-logic.test.ts	58	partial_verified	ComposerEnterPolicy; Composer source	原生区分发送、原生编辑和拦截，非 T3 完整快速/后台矩阵。
+bb0eba44d26aed3d	apps/web/src/composer-logic.test.ts	77	gap_confirmed		无网页草稿 modifier-to-background 派发，本线未扩大。
+97e027b901d5212e	apps/web/src/composer-logic.test.ts	93	gap_confirmed		无同一网页范围任意 remap 发送捷径。
+18f73842385d9401	apps/web/src/composer-logic.test.ts	152	gap_confirmed		无浏览器软键盘完整组合。
+307ea2a75f25f9fc	apps/web/src/composer-logic.test.ts	171	partial_verified	ComposerEnterPolicy; Composer source	原生有 IME 和重复按键防守，不声称网页 keycode/软键盘。
+045ad8bd4421a735	apps/web/src/composer-logic.test.ts	181	partial_verified	ComposerEnterPolicy; Composer source	本机队列和聚焦回退与 T3 意图不同。
+f8d1535663824dc6	apps/web/src/composer-logic.test.ts	212	verified	T3ComposerTriggerTests	实际原生触发器识别上游四种 Unicode 空格。
+be0a377081e4273b	apps/web/src/composer-logic.test.ts	230	verified	T3ComposerTriggerTests	两个绝对斜线路径均按原生已定义触发规则。
+007ee53b1d093a91	apps/web/src/composer-logic.test.ts	237	verified	T3ComposerTriggerTests	实际原生识别精确前缀范围或 null。
+de8e92bd1aec3c41	apps/web/src/composer-logic.test.ts	248	verified	T3ComposerTriggerTests	实际原生识别上游精确提及边界。
+bd1fab1229d09294	apps/web/src/composer-logic.test.ts	252	verified	T3ComposerTriggerTests	实际原生选择保留输入所需前缀偏移。
+83f6bff39e39901a	apps/web/src/composer-logic.test.ts	259	verified	T3ComposerTriggerTests	实际原生按上游拒绝或生成相同前缀。
+3355ff287ea9de29	apps/web/src/composer-logic.test.ts	270	verified	T3ComposerTriggerTests	实际原生相同快捷触发器范围，不执行动作。
+c0272843ade7fea8	apps/web/src/composer-logic.test.ts	276	verified	T3ComposerTriggerTests	实际原生保留相同替换偏移或空。
+48b6294ae9bfec36	apps/web/src/composer-logic.test.ts	291	gap_confirmed		原生按照源 UTF-16，不使用 Lexical 特型光标映射。
+1311ac311e87739d	apps/web/src/composer-logic.test.ts	303	gap_confirmed		无终端 context chip 富选区换算。
+1ff7e897f1d69357	apps/web/src/composer-logic.test.ts	313	gap_confirmed		无 citation chip 的上游位置折叠。
 a60bccde3dd69a1b	apps/web/src/composer-rich-text-doc.test.ts	97	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生保留公式文本，不生成网页富文本数学 offset。
 78def842bc0ff540	apps/web/src/composer-rich-text-doc.test.ts	172	gap_confirmed		没有富文本回答序列和完整 offset 循环。
 345d6aad86c26e51	apps/web/src/composer-rich-text-doc.test.ts	191	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生符号和输入匹配只变派生显示，不改作者文本。
@@ -779,6 +827,21 @@ e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3
 152ffd23c28e11a2	apps/web/src/markdown-clipboard.test.ts	390	gap_confirmed		原生表格 TSV 不提供 T3 表格 HTML 导出。
 35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	gap_confirmed		无网页表格 CSV 复制。
 1a51a4dca6c11e5e	apps/web/src/markdown-clipboard.test.ts	467	gap_confirmed		无网页表格列对齐复制。
+34c772303389c765	apps/web/src/markdown/wordsHast.test.ts	89	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生可见纯文字及部分 Markdown 搜索，无网页 HAST。
+a607d831320ae6f7	apps/web/src/markdown/wordsHast.test.ts	93	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	有原生 soft line 投影，不含完整 br/setext 语义。
+a4b63999acbcbb1d	apps/web/src/markdown/wordsHast.test.ts	124	gap_confirmed		无网页用户富文本列表与空格序列化。
+94db800bc90d0205	apps/web/src/markdown/wordsHast.test.ts	149	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生真实搜索结果持有 UTF-16 偏移与投影标签，不是 HAST 节点坐标。
+f662f0a8af6165b7	apps/web/src/markdown/wordsHast.test.ts	182	gap_confirmed		无 raw HTML pre 转为浏览器词流。
+8fbd4be82a506beb	apps/web/src/markdown/wordsHast.test.ts	195	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生无假造 markup 操作，字面文本仍可被找；非 DOM autolink 策略。
+4660995fa1e51775	apps/web/src/markdown/wordsHast.test.ts	201	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	本机字面星号正确，一般 Math 路径不同。
+6425003bfe7bf84b	apps/web/src/markdown/wordsHast.test.ts	217	gap_confirmed		无保存文件 HAST 转换。
+be586015795620c6	apps/web/src/markdown/wordsHast.test.ts	228	gap_confirmed		无链接与媒体的 HTML 重写。
+b4dc4a05b3be0b3f	apps/web/src/markdown/wordsHast.test.ts	247	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	已有原生 TeX、货币、shell 表示，不生成 Math SVG。
+78aa2a6b64dd7bd6	apps/web/src/markdown/wordsHast.test.ts	272	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	本机保留完整或未闭合代码围栏文字，非 HAST 渲染。
+beb80a4485e32e3f	apps/web/src/markdown/wordsHast.test.ts	292	gap_confirmed		无 HTML 图片相邻 hard break 规则。
+e735fa97f5538225	apps/web/src/markdown/wordsHast.test.ts	311	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	真实原生指令仅显示已定义标签，隐藏说明和本地路径不纳入搜索。
+cc6136cdcac80cc6	apps/web/src/markdown/wordsHast.test.ts	326	gap_confirmed		无浏览器 reference definition 导出。
+878c70bc8251da83	apps/web/src/markdown/wordsHast.test.ts	333	gap_confirmed		没有 SVG DOM sanitizer，原生不渲染顶层 HTML。
 920b5bcd5d3c8bc2	apps/web/src/modelSelection.test.ts	72	gap_confirmed		无按实例 hiddenModels 的同类回退。
 ed5b7d3a0b4bc3d8	apps/web/src/modelSelection.test.ts	108	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生精确实例、模型、driver 偏好和可用 fallback，不复刻整个 Web 选择定义。
 dc94ac7d603b1e4f	apps/web/src/modelSelection.test.ts	157	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生保留已保存的不可用线程项，但无通用 preserveUnavailableSelection。

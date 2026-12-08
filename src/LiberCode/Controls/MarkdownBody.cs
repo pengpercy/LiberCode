@@ -652,21 +652,10 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var span = new Avalonia.Controls.Documents.Span();
                 var length = 0;
-                for (var labelAt = 0; labelAt < followUpLabel.Length;)
+                foreach (var (runText, isBold) in CodexFollowUpLabelRuns(followUpLabel))
                 {
-                    var bold = followUpLabel.IndexOf("**", labelAt, StringComparison.Ordinal);
-                    var close = bold < 0 ? -1 : followUpLabel.IndexOf("**", bold + 2, StringComparison.Ordinal);
-                    if (close <= bold + 2)
-                    {
-                        var rest = followUpLabel[labelAt..];
-                        span.Inlines.Add(new Run(rest));
-                        length += rest.Length;
-                        break;
-                    }
-                    if (bold > labelAt) span.Inlines.Add(new Run(followUpLabel[labelAt..bold]));
-                    span.Inlines.Add(new Run(followUpLabel[(bold + 2)..close]) { FontWeight = FontWeight.SemiBold });
-                    length += close - labelAt - 2;
-                    labelAt = close + 2;
+                    span.Inlines.Add(isBold ? new Run(runText) { FontWeight = FontWeight.SemiBold } : new Run(runText));
+                    length += runText.Length;
                 }
                 inline = span;
                 textLength = length;

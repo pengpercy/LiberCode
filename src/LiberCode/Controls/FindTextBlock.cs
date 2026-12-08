@@ -62,9 +62,17 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         if (_findSpans is not null) return _findSpans;
         var query = FindQuery?.Trim();
         if (string.IsNullOrEmpty(query)) return [];
-        // An inline file/link control takes one replacement-character slot in the text layout.
-        var text = Text ?? string.Concat(Inlines?.Select(inline => inline is Run run ? run.Text : "\uFFFC") ?? []);
+        // A native follow-up's formatting spans are text, not an embedded
+        // control. Only controls take a replacement-character layout slot.
+        var text = Text ?? string.Concat(Inlines?.Select(LayoutText) ?? []);
         return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels).ToArray();
+
+        static string LayoutText(Inline inline) => inline switch
+        {
+            Run run => run.Text ?? "",
+            Avalonia.Controls.Documents.Span span => string.Concat(span.Inlines.Select(LayoutText)),
+            _ => "\uFFFC",
+        };
     }
 
     internal Rect BoundsForOffset(int offset) => TextLayout.HitTestTextPosition(offset);

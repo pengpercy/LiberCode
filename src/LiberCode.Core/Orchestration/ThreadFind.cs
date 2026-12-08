@@ -123,6 +123,11 @@ public static class ThreadFind
             {
                 yield return ReadFenceBody(lines, fence, ref row);
             }
+            else if (TryReadCodexArtifactCard(lines[row], 0, out var artifact))
+            {
+                yield return artifact.CopyLabel;
+                row++;
+            }
             else if (ReadInsight(lines, ref row, cancellation) is { } insight)
             {
                 foreach (var paragraph in insight)
@@ -167,6 +172,7 @@ public static class ThreadFind
             {
                 var block = new StringBuilder(line);
                 while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
+                       !TryReadCodexArtifactCard(lines[row], 0, out _) &&
                        !IsGithubAlertStart(lines, row) &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row) &&
                        !TryReadStandaloneImage(lines[row].Trim(), out _, out _))
@@ -234,6 +240,11 @@ public static class ThreadFind
                 var citedFile = ResolveCodexFileCitation(citation, files);
                 text.Append(citedFile is null ? citation.Label : FileReferenceLabel(citedFile));
                 i = citation.End;
+            }
+            else if (!inert && TryReadCodexFollowUp(line, i, out var followUpLabel, out var followUpEnd))
+            {
+                foreach (var run in CodexFollowUpLabelRuns(followUpLabel)) text.Append(run.Text);
+                i = followUpEnd;
             }
             else if (!inert && ChatWebUrls.TryReadBare(line, i, out var bareEnd, out _))
             {

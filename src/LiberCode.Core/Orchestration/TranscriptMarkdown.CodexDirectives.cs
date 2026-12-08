@@ -33,6 +33,24 @@ public static partial class TranscriptMarkdown
         return !string.IsNullOrWhiteSpace(label) && !label.Any(char.IsControl);
     }
 
+    /// <summary>The visible runs of an already recognized native follow-up label.</summary>
+    public static IEnumerable<(string Text, bool Bold)> CodexFollowUpLabelRuns(string label)
+    {
+        for (var labelAt = 0; labelAt < label.Length;)
+        {
+            var bold = label.IndexOf("**", labelAt, StringComparison.Ordinal);
+            var close = bold < 0 ? -1 : label.IndexOf("**", bold + 2, StringComparison.Ordinal);
+            if (close <= bold + 2)
+            {
+                yield return (label[labelAt..], false);
+                yield break;
+            }
+            if (bold > labelAt) yield return (label[labelAt..bold], false);
+            yield return (label[(bold + 2)..close], true);
+            labelAt = close + 2;
+        }
+    }
+
     public static bool TryReadCodexArtifactCard(string text, int lineStart, out CodexArtifactCard card)
     {
         card = default;
