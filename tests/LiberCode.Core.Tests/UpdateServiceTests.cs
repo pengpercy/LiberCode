@@ -9,6 +9,26 @@ namespace LiberCode.Core.Tests;
 public sealed class UpdateServiceTests
 {
     [Theory]
+    [InlineData("18.0", "v18.0.0", null)]
+    [InlineData("18.0.0", "v18.0", null)]
+    [InlineData("9.0", "v20.0.0", "v20.0.0")]
+    [InlineData("18.0", "v18.0.1", "v18.0.1")]
+    [InlineData("18.0", "v19.0.0-RC.1", null)]
+    [InlineData("18.0.0.1", "v18.0.0", null)]
+    public async Task StableUpdateComparesNumericReleasePartsWithoutChangingOfferPolicy(
+        string installed, string tag, string? expected)
+    {
+        var releases = new List<GitHubReleaseDto>
+        {
+            new(tag, null, null, $"https://github.com/pengpercy/LiberCode/releases/tag/{tag}", false, false, [])
+        };
+        var json = JsonSerializer.SerializeToUtf8Bytes(releases, UpdateJsonContext.Default.ListGitHubReleaseDto);
+        using var updater = new UpdateService(new AssetHandler(json));
+        Assert.True(AppVersionProvider.TryParseVersion(installed, out var version));
+        Assert.Equal(expected, (await updater.CheckForUpdateAsync(version))?.TagName);
+    }
+
+    [Theory]
     [InlineData("v1.2.3+abc123", 1, 2, 3)]
     [InlineData("0.2.0-beta.1", 0, 2, 0)]
     [InlineData("2.0.1", 2, 0, 1)]

@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -10,12 +11,14 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.ViewModels;
+using LiberCode.Core.Orchestration;
 using System.Windows.Input;
 
 namespace LiberCode.Views;
 
 internal sealed record WorkspacePaletteItem(string Label, string Category, string Keywords, string? Shortcut,
-    Action Execute, Func<bool>? Available = null)
+    Action Execute, Func<bool>? Available = null, string? Detail = null, int Kind = 0,
+    DateTimeOffset? LastActivity = null, bool IsPinned = false, bool IsSettled = false)
 {
     internal bool CanRun => Available?.Invoke() != false;
 }
@@ -24,6 +27,8 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
 internal sealed class WorkspaceCommandPalette : Window
 {
     private readonly IReadOnlyList<WorkspacePaletteItem> _catalog;
+    private readonly MainWindowViewModel _workspace;
+    private ThreadSearchQuery _displayQuery = new("");
     private readonly TextBox _query = new() { Name = "PaletteSearchBox", Classes = { "compact" }, Height = 36, MaxLength = 200 };
     private readonly ListBox _items = new() { Name = "PaletteResults", Background = Brushes.Transparent };
     private readonly TextBlock _status = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -32,6 +37,7 @@ internal sealed class WorkspaceCommandPalette : Window
 
     internal WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow = null)
     {
+        _workspace = workspace;
         _catalog = BuildCatalog(workspace, openLocalWorkflow);
         Title = UiText.T(Caption);
         Width = 530;
@@ -53,7 +59,7 @@ internal sealed class WorkspaceCommandPalette : Window
             if (args.Container is ListBoxItem { DataContext: WorkspacePaletteItem item } container)
             {
                 AutomationProperties.SetName(container, item.Label);
-                AutomationProperties.SetHelpText(container, item.Shortcut is { } key ? $"{item.Category} · {key}" : item.Category);
+                AutomationProperties.SetHelpText(container, Describe(item));
             }
         };
         _items.AddHandler(PointerReleasedEvent, InvokePointer, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -82,11 +88,22 @@ internal sealed class WorkspaceCommandPalette : Window
         Refresh();
     }
 
-    private static Control Row(WorkspacePaletteItem item)
+    private static string Describe(WorkspacePaletteItem item) => item.Shortcut is { } key
+        ? $"{item.Category} · {key}" : item.Detail is { Length: > 0 } detail ? $"{item.Category} · {detail}" : item.Category;
+
+    private Control Row(WorkspacePaletteItem item)
     {
-        var label = new TextBlock { Text = item.Label, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
-        var detail = new TextBlock { Text = item.Shortcut is { } key ? $"{item.Category} · {key}" : item.Category,
-            Classes = { "muted" }, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+        var offset = 0;
+        foreach (var span in _displayQuery.PaletteHighlightSpans(item.Label))
+        {
+            if (span.Start > offset) label.Inlines!.Add(new Run { Text = item.Label[offset..span.Start] });
+            offset = span.Start + span.Length;
+            label.Inlines!.Add(new Run { Text = item.Label[span.Start..offset], FontWeight = FontWeight.SemiBold });
+        }
+        if (offset < item.Label.Length) label.Inlines!.Add(new Run { Text = item.Label[offset..] });
+        var detail = new TextBlock { Text = Describe(item),
+            Classes = { "muted" }, FontSize = 11, MaxWidth = 220, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
             Margin = new Thickness(5, 4), Children = { label, detail } };
         Grid.SetColumn(detail, 1);
@@ -98,9 +115,16 @@ internal sealed class WorkspaceCommandPalette : Window
     private void Refresh()
     {
         var selected = _items.SelectedItem as WorkspacePaletteItem;
-        var terms = (_query.Text ?? "").Split((char[]?)null, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var list = _catalog.Where(item => item.CanRun).Select((item, index) => (item, index, score: Score(item, terms)))
-            .Where(value => value.score >= 0).OrderByDescending(value => value.score).ThenBy(value => value.index)
+        var query = _displayQuery = new ThreadSearchQuery(_query.Text ?? "");
+        var catalog = query.HasPaletteTerms ? _catalog.Concat(WorkspaceResults()) : _catalog;
+        var list = catalog.Where(item => item.Kind != 0 || item.CanRun).Select(item => (item, score: Score(item, query)))
+            .Where(value => value.score >= 0)
+            .GroupBy(value => value.item.Kind)
+            .OrderByDescending(group => group.Max(value => value.score))
+            .SelectMany(group => group.OrderByDescending(value => value.score)
+                .ThenByDescending(value => value.item.IsPinned)
+                .ThenBy(value => value.item.IsSettled)
+                .ThenByDescending(value => value.item.LastActivity).Take(50))
             .Select(value => value.item).ToArray();
         _items.ItemsSource = list;
         var index = Array.IndexOf(list, selected);
@@ -108,29 +132,35 @@ internal sealed class WorkspaceCommandPalette : Window
         _status.Text = list.Length == 0 ? UiText.T("未找到匹配的命令。") : UiText.T("使用方向键浏览，Enter 执行，Esc 关闭。");
     }
 
-    private static int Score(WorkspacePaletteItem item, string[] search)
+    private static int Score(WorkspacePaletteItem item, ThreadSearchQuery query)
     {
-        var rank = 0;
-        foreach (var term in search)
-        {
-            if (item.Label.StartsWith(term, StringComparison.OrdinalIgnoreCase)) rank += 8;
-            else if (item.Label.Contains(term, StringComparison.OrdinalIgnoreCase)) rank += 4;
-            else if (item.Keywords.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                     item.Category.Contains(term, StringComparison.OrdinalIgnoreCase)) rank += 2;
-            else if (IsSubsequence(item.Label, term)) rank++;
-            else return -1;
-        }
-        return rank;
+        var label = query.ScorePaletteTerm(item.Label);
+        if (!query.HasPaletteTerms) return label;
+        var secondary = Math.Max(query.ScorePaletteTerm(item.Keywords), query.ScorePaletteTerm(item.Category));
+        return label >= 0 ? label * 2 : secondary;
     }
 
-    private static bool IsSubsequence(string label, string term)
+    private IEnumerable<WorkspacePaletteItem> WorkspaceResults()
     {
-        var index = 0;
-        foreach (var character in label)
+        foreach (var thread in _workspace.PaletteThreads())
         {
-            if (char.ToUpperInvariant(character) == char.ToUpperInvariant(term[index]) && ++index == term.Length) return true;
+            var id = thread.ThreadId;
+            yield return new(thread.Title, UiText.T("会话"), thread.ProjectName, null, () =>
+            {
+                if (_workspace.FindPaletteThread(id) is { } current && _workspace.SelectThreadCommand.CanExecute(current))
+                    _workspace.SelectThreadCommand.Execute(current);
+            }, () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
+                IsPinned: thread.IsPinned, IsSettled: thread.IsSettled);
         }
-        return false;
+        foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
+        {
+            var path = ThreadSearchQuery.ProjectSearchPathTerm(project.Location);
+            bool Available() => _workspace.Projects.Contains(project) && !project.IsArchived && !project.IsRemote;
+            yield return new(project.Name, UiText.T("项目"), path, null, () =>
+            {
+                if (Available()) _workspace.OpenProjectSettings(project);
+            }, Available, path, Kind: 2);
+        }
     }
 
     private void HandlePaletteKeys(object? sender, KeyEventArgs e)

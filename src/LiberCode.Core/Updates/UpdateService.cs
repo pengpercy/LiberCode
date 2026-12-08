@@ -378,11 +378,12 @@ public sealed class UpdateService : IDisposable
             return null;
 
         var candidates = new List<(Version Version, GitHubReleaseDto Release)>();
+        var installed = CompareKey(currentVersion);
         foreach (var rel in releases)
         {
             if (rel.Draft || rel.Prerelease)
                 continue;
-            if (Version.TryParse(rel.TagName?.TrimStart('v', 'V'), out var ver) && ver > currentVersion)
+            if (Version.TryParse(rel.TagName?.TrimStart('v', 'V'), out var ver) && CompareKey(ver) > installed)
                 candidates.Add((ver, rel));
         }
 
@@ -393,6 +394,10 @@ public sealed class UpdateService : IDisposable
         var asset = MatchAssetForPlatform(best.Release.Assets, osHint, archHint);
         return new AvailableUpdate(best.Version, best.Release.TagName, best.Release.Body ?? string.Empty, best.Release.HtmlUrl, asset);
     }
+
+    // Compare a two-part version as x.y.0 without changing the release's package identity.
+    private static Version CompareKey(Version version) =>
+        version.Build < 0 ? new Version(version.Major, version.Minor, 0) : version;
 
     public static GitHubReleaseAssetDto? MatchAssetForPlatform(
         IReadOnlyList<GitHubReleaseAssetDto>? assets,

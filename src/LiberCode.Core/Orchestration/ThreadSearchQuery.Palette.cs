@@ -1,0 +1,117 @@
+using System.Globalization;
+
+namespace LiberCode.Core.Orchestration;
+
+public sealed partial class ThreadSearchQuery
+{
+    public bool HasPaletteTerms => _words.Length > 0;
+
+    /// <summary>Ranks one displayed palette term; words from unrelated labels are not pooled.</summary>
+    public int ScorePaletteTerm(string text)
+    {
+        if (!HasPaletteTerms) return 0;
+        var source = Normalize(BoundPaletteText(text));
+        if (_exact) return FindPaletteWord(source, _phrase, exact: true) == 3 ? 16 : -1;
+        var rank = 3;
+        foreach (var word in _words)
+        {
+            var found = FindPaletteWord(source, word);
+            if (found == 0) return -1;
+            rank = Math.Min(rank, found);
+        }
+        return rank * 4 + (FindPaletteWord(source, _phrase) == 3 ? 2 : 0);
+    }
+
+    public IReadOnlyList<SearchSpan> PaletteHighlightSpans(string text)
+    {
+        var source = BoundPaletteText(text).Replace('’', '\'').Replace('‘', '\'');
+        var spans = new List<SearchSpan>();
+        foreach (var word in _exact ? [_phrase] : _words)
+        {
+            var cjk = word.Any(IsCjk);
+            if (word.EnumerateRunes().Count() < 3 && !cjk) continue;
+            for (var index = 0; index < source.Length;)
+            {
+                if (FindSpan(source, word, index) is not { } span) break;
+                if (cjk && !_exact || PaletteBoundary(source, span.Start) &&
+                    (!_exact || PaletteBoundary(source, span.Start + span.Length)))
+                    spans.Add(span);
+                index = span.Start + span.Length;
+            }
+        }
+        var ordered = new List<SearchSpan>();
+        foreach (var span in spans.OrderBy(span => span.Start))
+        {
+            if (ordered.Count > 0 && ordered[^1] is var previous && previous.Start + previous.Length >= span.Start)
+                ordered[^1] = new(previous.Start, Math.Max(previous.Start + previous.Length, span.Start + span.Length) - previous.Start);
+            else ordered.Add(span);
+        }
+        return ordered;
+    }
+
+    private static string BoundPaletteText(string text) => text.Length <= 1024 ? text :
+        text[..(char.IsHighSurrogate(text[1023]) ? 1023 : 1024)];
+
+    private static int FindPaletteWord(string source, string word, bool exact = false)
+    {
+        var quality = 0;
+        var cjk = word.Any(IsCjk);
+        var allowMiddle = word.EnumerateRunes().Count() >= 4;
+        for (var index = 0; index < source.Length;)
+        {
+            if (FindSpan(source, word, index) is not { } span) break;
+            var end = span.Start + span.Length;
+            var score = (cjk && !exact || PaletteBoundary(source, span.Start)) ?
+                cjk && !exact || PaletteBoundary(source, end) ? 3 : 2 : allowMiddle ? 1 : 0;
+            quality = Math.Max(quality, score);
+            if (quality == 3) break;
+            index = NextScalar(source, span.Start);
+        }
+        return quality;
+    }
+
+    private static bool PaletteBoundary(string source, int index)
+    {
+        if (index == 0 || index == source.Length) return true;
+        var before = index;
+        do
+        {
+            before--;
+            if (before > 0 && char.IsLowSurrogate(source[before]) && char.IsHighSurrogate(source[before - 1]))
+                before--;
+        } while (before > 0 && IsCombiningMark(source, before));
+
+        // Joiners in an Indic cluster do not make the preceding fragment a complete word.
+        if (source[index] is '\u200C' or '\u200D' && index + 1 < source.Length &&
+            char.IsLetter(source, index + 1) && IsCombiningMark(source, index - 1))
+            return false;
+        var previous = char.GetUnicodeCategory(source, before);
+        var current = char.GetUnicodeCategory(source, index);
+        static bool Word(UnicodeCategory category) =>
+            category is >= UnicodeCategory.UppercaseLetter and <= UnicodeCategory.OtherLetter
+                or >= UnicodeCategory.DecimalDigitNumber and <= UnicodeCategory.OtherNumber;
+        if (IsCjk(source[before]) || IsCjk(source[index]) || !Word(previous) || !Word(current)) return true;
+        var next = NextScalar(source, index);
+        return char.IsDigit(source, before) != char.IsDigit(source, index) ||
+            char.IsUpper(source, index) &&
+            (char.IsLower(source, before) || char.IsUpper(source, before) && next < source.Length && char.IsLower(source, next));
+    }
+
+    /// <summary>Palette-only projected label; does not resolve, access, or change the actual path.</summary>
+    public static string ProjectSearchPathTerm(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        // Never surface UNC server, share or account identifiers in the palette.
+        if (normalized.StartsWith("//", StringComparison.Ordinal) || normalized.Contains("://", StringComparison.Ordinal)) return "";
+        if (normalized.Length >= 2 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':')
+            normalized = normalized[2..];
+        var parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(part => part is "." or "..")) return "";
+        bool At(int index, string value) => index < parts.Length &&
+            parts[index].Equals(value, StringComparison.OrdinalIgnoreCase);
+        var skip = At(0, "users") || At(0, "home") ? 2 : At(0, "root") ? 1 :
+            At(0, "var") && At(1, "home") ? 3 :
+            At(0, "mnt") && parts.Length > 2 && parts[1].Length == 1 && At(2, "users") ? 4 : 0;
+        return string.Join('/', parts.Skip(skip));
+    }
+}

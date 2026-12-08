@@ -13,7 +13,7 @@ public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet
 public readonly record struct SearchSpan(int Start, int Length);
 
 /// <summary>Ranks sidebar metadata separately from the best message in each conversation.</summary>
-public sealed class ThreadSearchQuery
+public sealed partial class ThreadSearchQuery
 {
     public const int MaximumLength = 200;
     public const int SidebarTitleLimit = 50;

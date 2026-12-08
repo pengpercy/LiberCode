@@ -872,7 +872,7 @@ public sealed partial class CodexCliDriver
             body.Field("turn").Text("id") == turnId) approvals.Close();
     }
 
-    private static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
+    internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {
         if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
             return new(ProviderStreamEventKind.TextDelta, delta, StartsMessage: streamed.Add(id));
@@ -889,15 +889,25 @@ public sealed partial class CodexCliDriver
                 return new(ProviderStreamEventKind.TextDelta, item.Text("text") ?? "", StartsMessage: true);
             case "commandExecution":
                 var exit = item.Field("exitCode");
-                return new(kind, item.Text("command") ?? "", "shell", item.Text("aggregatedOutput"), ActivityId: itemId, Activity: ActivityKind.Command,
-                    ToolFailed: complete && (item.Text("status") == "failed" ||
-                        exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) && code != 0));
+                var exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;
+                var output = item.Text("aggregatedOutput");
+                return new(kind, item.Text("command") ?? "", "shell", TimelineToolOutput.RetainTail(output), ActivityId: itemId,
+                    Activity: ActivityKind.Command, ToolFailed: complete && (item.Text("status") == "failed" ||
+                        TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
             case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:
                 var paths = changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>().ToArray();
                 return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit, ChangedFiles: paths);
-            case "mcpToolCall" or "webSearch":
-                var name = item.Text("tool") ?? item.Text("type")!;
-                return new(kind, name, name, ActivityId: itemId);
+            case "mcpToolCall":
+                var tool = item.Text("tool") ?? "mcpToolCall";
+                var result = complete && item.Text("server") == "libercode" &&
+                    tool is "t3_thread_send" or "t3_thread_wait" or "t3_thread_read"
+                    ? TimelineToolOutput.CompactThreadResult(item.Field("result")) : default;
+                return new(kind, tool, tool, result.Preview, ActivityId: itemId, ToolFailed: complete &&
+                    (item.Text("status") == "failed" || item.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ||
+                     result.Failed));
+            case "webSearch":
+                var searchName = item.Text("tool") ?? "webSearch";
+                return new(kind, searchName, searchName, ActivityId: itemId);
             default: return null;
         }
     }

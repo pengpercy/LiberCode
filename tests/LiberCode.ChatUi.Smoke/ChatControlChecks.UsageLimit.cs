@@ -178,6 +178,14 @@ internal static partial class ChatControlChecks
             Func<ProviderInstanceInfo, CancellationToken, Task<AccountUsageReading>> read = (provider, _) =>
             {
                 requested.Enqueue(provider.InstanceId);
+                if (requested.Count == 4 && provider.InstanceId == "route-b")
+                {
+                    var frozenAt = new DateTimeOffset(2026, 9, 3, 12, 0, 0, TimeSpan.Zero);
+                    return Task.FromResult(new AccountUsageReading(AccountUsageReadStatus.Ready, frozenAt, "•••@second.invalid",
+                        [new(AccountUsageWindowKind.Primary, 40, 300, frozenAt.AddHours(2)),
+                         new(AccountUsageWindowKind.Secondary, 62, 300, frozenAt.AddHours(2)),
+                         new(AccountUsageWindowKind.Individual, 20, 300, frozenAt.AddHours(2))]));
+                }
                 return provider.InstanceId == "route-a" ? first.Task : second.Task;
             };
             typeof(SettingsViewModel).GetMethod("BindAccountUsageFixture", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -205,7 +213,7 @@ internal static partial class ChatControlChecks
             for (var i = 0; requested.Count < 2 && i < 20; i++) Pump(20);
             var at = DateTimeOffset.UtcNow;
             second.SetResult(new(AccountUsageReadStatus.Ready, at, "•••@second.invalid",
-                [new(AccountUsageWindowKind.Primary, 0, 300, at.AddMinutes(30)),
+                [new(AccountUsageWindowKind.Primary, 0, 300, at.AddHours(2)),
                  new(AccountUsageWindowKind.Secondary, null, null, null),
                  new(AccountUsageWindowKind.Individual, 12.5m, null, at.AddMinutes(-1))]));
             for (var i = 0; settings.AccountUsageBusy && i < 20; i++) Pump(20);
@@ -228,14 +236,29 @@ internal static partial class ChatControlChecks
             Require(settings.AccountUsageRows.Count == 3 && settings.AccountUsageRows[2].Value == "12.5% remaining" &&
                 window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "12.5% remaining"),
                 "explicit English quota formatting stays English when the operating-system decimal separator is a comma");
+            Require(settings.AccountUsageRows[0].Detail.Contains("40% of window time left at refresh (Usage is below pace)", StringComparison.Ordinal) &&
+                window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == settings.AccountUsageRows[0].Detail) &&
+                !settings.AccountUsageRows[1].Detail.Contains("pace", StringComparison.Ordinal) &&
+                !settings.AccountUsageRows[2].Detail.Contains("pace", StringComparison.Ordinal),
+                "an observed five-hour window with two hours left shows 40%, without extrapolating missing or expired windows");
             const string missingReset = "No verified reset time reported";
             Require(settings.AccountUsageRows[0].Detail.Contains("Resets at", StringComparison.Ordinal) &&
                 settings.AccountUsageRows[1].Detail.EndsWith(missingReset, StringComparison.Ordinal) &&
                 settings.AccountUsageRows[2].Detail.EndsWith(missingReset, StringComparison.Ordinal),
                 "future reset is displayed, whereas unavailable and already-passed resets are not presented as valid");
+            ActivateRead();
+            for (var i = 0; settings.AccountUsageBusy && i < 20; i++) Pump(20);
+            foreach (var (index, expectedPace) in new[] { (0, "below pace"), (1, "on pace"), (2, "ahead of pace") })
+            {
+                var row = settings.AccountUsageRows[index];
+                Require(row.Detail.Contains($"40% of window time left at refresh (Usage is {expectedPace})",
+                    StringComparison.Ordinal) &&
+                    window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == row.Detail),
+                    $"verified five-hour window pace: {expectedPace}");
+            }
             Visible<ComboBox>("AccountUsageProviderPicker").SelectedItem = settings.AccountUsageProviders.Single(x => x.InstanceId == "other");
             Pump(80);
-            Require(!refresh.IsEnabled && settings.AccountUsageRows.Count == 0 && requested.Count == 3,
+            Require(!refresh.IsEnabled && settings.AccountUsageRows.Count == 0 && requested.Count == 4,
                 "unsupported providers are visible but no call is sent and no old balance leaks");
             void ActivateRead()
             {
@@ -259,6 +282,6 @@ internal static partial class ChatControlChecks
             SetLanguage(previousLanguage);
             root.Delete(recursive: true);
         }
-        Console.WriteLine("Account usage settings: selected account / stale response / unknown vs zero / reset visibility / locale decimal.");
+        Console.WriteLine("Account usage settings: selected account / stale response / unknown vs zero / reset visibility / pace / locale decimal.");
     }
 }

@@ -146,6 +146,23 @@ public sealed partial class SettingsViewModel
             ? TimelineWorkText.Format("窗口长度：{0:N0} 分钟", minutes) : UiText.T("未提供窗口长度");
         var reset = window.ResetAt is { } time && time > at
             ? TimelineWorkText.Format("重置：{0:g}（本机时间）", time.ToLocalTime()) : UiText.T("未提供可验证的重置时间");
-        return new(label, value, duration + " · " + reset);
+        var pace = FormatUsageWindowPace(window, at);
+        return new(label, value, pace is null ? duration + " · " + reset : duration + " · " + pace + " · " + reset);
+    }
+
+    // This describes the explicitly refreshed snapshot; it does not predict a
+    // provider response or make automatic routing/recovery decisions.
+    private static string? FormatUsageWindowPace(AccountUsageWindow window, DateTimeOffset at)
+    {
+        if (window.DurationMinutes is not > 0 || window.ResetAt is not { } reset || reset <= at ||
+            window.Percent is not (>= 0 and <= 100))
+            return null;
+        var duration = (decimal)window.DurationMinutes.Value * TimeSpan.TicksPerMinute;
+        var elapsed = Math.Clamp(1m - (reset - at).Ticks / duration, 0m, 1m);
+        var used = window.Kind == AccountUsageWindowKind.Individual ? 100m - window.Percent.Value : window.Percent.Value;
+        var gap = used - elapsed * 100m;
+        var pace = UiText.T(gap > 5m ? "用量快于时间进度" : gap < -5m ? "用量慢于时间进度" : "用量接近时间进度");
+        var remaining = Math.Round((1m - elapsed) * 100m, MidpointRounding.AwayFromZero);
+        return TimelineWorkText.Format("刷新时剩余 {0:0}% 窗口时间（{1}）", remaining, pace);
     }
 }

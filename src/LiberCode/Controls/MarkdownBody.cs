@@ -18,7 +18,7 @@ using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Controls;
 
-public sealed class MarkdownBody : ContentControl
+public sealed partial class MarkdownBody : ContentControl
 {
     public static readonly StyledProperty<ChatTurnViewModel?> TurnProperty =
         AvaloniaProperty.Register<MarkdownBody, ChatTurnViewModel?>(nameof(Turn));
@@ -229,6 +229,8 @@ public sealed class MarkdownBody : ContentControl
 
         var lines = SplitLines(maskedSource);
         _renderedLineCount = lines.Length;
+        var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
+            ? NativeThreadLinks.LiteralLines(lines) : null;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
@@ -276,13 +278,15 @@ public sealed class MarkdownBody : ContentControl
             }
             else
             {
+                var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
                        ReadFence(lines[lineIndex]) is null && !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
-                body.Children.Add(InlineText(string.Join('\n', paragraph), files));
+                body.Children.Add(InlineText(string.Join('\n', paragraph), files,
+                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine));
             }
             _renderedBlocks.Add((lineIndex, _findBlocks.Count));
         }
@@ -551,7 +555,8 @@ public sealed class MarkdownBody : ContentControl
         return items;
     }
 
-    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false)
+    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
+        bool[]? threadLiteralLines = null, int threadFirstLine = -1)
     {
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
@@ -563,13 +568,18 @@ public sealed class MarkdownBody : ContentControl
             var end = index;
             Inline? inline = null;
             string? inlineLabel = null;
-            if ((inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
+            if (!inert && threadLiteralLines is not null &&
+                TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
+            {
+                // A transcript reference is never delegated to URL/file navigation.
+            }
+            else if ((inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
             {
                 plain.Append(text, index, tagEnd - index);
                 index = tagEnd;
                 continue;
             }
-            if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
+            else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
                 inline = new InlineUIContainer(BuildInlineCodePill(block, codeText))
                 {

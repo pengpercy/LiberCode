@@ -19,8 +19,15 @@ internal static partial class ChatControlChecks
     {
         using var temp = new FixtureSettingsDirectory();
         using var db = new SqliteOrchestrationEngine(Path.Combine(temp.Path, "settings.db"));
+        db.WriteSetting("project.location:fixture-palette", temp.Path);
         var thread = db.CreateThread("fixture-palette", "Fixture project", "Fixture conversation", Selection);
+        var prefix = db.CreateThread("fixture-palette", "Fixture project", "Authentication cleanup", Selection);
+        var middle = db.CreateThread("fixture-palette", "Fixture project", "Fix oauth redirect", Selection);
+        var whole = db.CreateThread("fixture-palette", "Fixture project", "Share auth across worktrees", Selection);
+        db.CreateThread("fixture-palette", "Fixture project", "Re\u0301sume\u0301 全文搜索", Selection);
         var workspace = new MainWindowViewModel(db) { ActiveThread = db.GetThread(thread.ThreadId) };
+        var privateHome = new ProjectOption("fixture-min-path", "Fixture path", "local", "/Users/privatealice/code/treeline");
+        workspace.Projects.Add(privateHome);
         var prior = workspace.ActiveThread;
         Require(prior is not null, "existing conversation checks device setting precedence");
         db.WriteSetting("fixture.unconsumed.preference", "kept");
@@ -95,6 +102,40 @@ internal static partial class ChatControlChecks
             Wait(() => window.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "ThreadSearchField" &&
                 box.IsKeyboardFocusWithin), "existing direct conversation search still opens with Mod+K");
             Press(window, Key.Escape);
+            Click(window, button);
+            palette = Owned("PaletteSearchBox");
+            query = palette.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "PaletteSearchBox");
+            results = palette.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "PaletteResults");
+            query.Text = "auth";
+            Pump(80);
+            Require(results.ItemCount == 3 && Enumerable.Range(0, results.ItemCount).Select(index =>
+                    AutomationProperties.GetName(results.ContainerFromIndex(index)!)).SequenceEqual([whole.Title, prefix.Title, middle.Title]),
+                "native rows put whole title words before prefixes and substrings");
+            query.Text = "resume 搜索";
+            Pump(80);
+            Require(results.ItemCount == 1 && AutomationProperties.GetName(results.ContainerFromIndex(0)!)?.EndsWith("全文搜索", StringComparison.Ordinal) == true,
+                "native thread search combines accent-insensitive and Chinese words");
+            query.Text = "privatealice";
+            Pump(80);
+            Require(results.ItemCount == 0, "native project lookup never indexes the home account name");
+            query.Text = "code/treeline";
+            Pump(80);
+            Require(results.ItemCount == 1 &&
+                AutomationProperties.GetHelpText(results.ContainerFromIndex(0)!)?.EndsWith(" · code/treeline", StringComparison.Ordinal) == true, "native project result shows only the minimized project path");
+            Press(palette, Key.Enter);
+            settings = Owned("SettingsSearch");
+            Require(ReferenceEquals(workspace.Settings.SelectedProject, privateHome), "choosing a project opens that exact existing project setting");
+            settings.Close();
+            Pump(120);
+            Click(window, button);
+            palette = Owned("PaletteSearchBox");
+            query = palette.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "PaletteSearchBox");
+            query.Text = "share auth";
+            Pump(80);
+            Press(palette, Key.Enter);
+            Wait(() => !palette.IsVisible && workspace.ActiveThread?.ThreadId == whole.ThreadId,
+                "choosing a palette result opens that exact existing native thread");
+            Require(db.GetThread(whole.ThreadId)?.Title == whole.Title, "no replacement thread is created");
             LocalWorkflowAcceptance(window, db.DatabasePath, mod);
         }
         finally

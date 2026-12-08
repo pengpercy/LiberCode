@@ -54,6 +54,7 @@ internal static partial class ChatControlChecks
         DesktopWebLinkActivation();
         TerminalUiPublication();
         WorkspaceRouteDoesNotLaunchApplicationCandidates();
+        NativeThreadLinksInTranscript();
         const string user = "User https://example.invalid/user?q=1. Inline `https://example.invalid/inert-user`.\n\n~~~\nhttps://example.invalid/user-fence\n~~~";
         const string assistant = "[Documentation](https://example.invalid/docs) and http://localhost:8080/health.\n\n" +
             "`https://example.invalid/inert`\n\n~~~\nhttps://example.invalid/also-inert\n~~~\n\n" +

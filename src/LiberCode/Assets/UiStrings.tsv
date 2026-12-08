@@ -1859,6 +1859,10 @@ Linux 后台调度	Linux background scheduling
 未提供用量	Usage not reported
 窗口长度：{0:N0} 分钟	Window length: {0:N0} minutes
 未提供窗口长度	Window length not reported
+用量快于时间进度	Usage is ahead of pace
+用量慢于时间进度	Usage is below pace
+用量接近时间进度	Usage is on pace
+刷新时剩余 {0:0}% 窗口时间（{1}）	{0:0}% of window time left at refresh ({1})
 重置：{0:g}（本机时间）	Resets at {0:g} (local time)
 未提供可验证的重置时间	No verified reset time reported
 仅显示所选本机 Codex 实例返回的账户窗口，不用本机执行数据推算额度、费用或用量。	Shows account windows from the selected local Codex instance. Local activity does not estimate quota, cost, or usage.
@@ -1959,3 +1963,6 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 没有可写的侧聊。草稿已保留。	No writable side chat. Your draft was kept.
 侧聊不接收此草稿中的附件或引用。草稿已保留。	This side chat can’t take attachments or replies from the draft. Your draft was kept.
 侧聊已有草稿。两份草稿均已保留。	The side chat already has a draft. Both drafts were kept.
+会话已不可用	Thread no longer available
+另一台设备上的会话	Thread on another machine
+复制会话链接	Copy thread link

@@ -393,6 +393,35 @@ d0d04714d77fc6af	packages/shared/src/messageTimestamp.test.ts	11	verified	Messag
 b8b3dcaf95de39e4	packages/shared/src/messageTimestamp.test.ts	24	partial_verified	MessageTimestampFormatterTests	同一生产格式化器注入纽约到曼谷的变化并复验；未调用真实系统变更，不声称宿主设置对已打开控件即时广播。
 14dc858c6462f2cd	packages/shared/src/messageTimestamp.test.ts	58	verified	MessageTimestampFormatterTests	时钟偏好独立于界面语言，可验证英美语言反向设定的小时制及午夜。
 86fa17bd9e0b2b5a	packages/shared/src/messageTimestamp.test.ts	66	verified	MessageTimestampFormatterTests	较早消息走用户界面所选语言原生数字日期，不使用系统语言。
+fbce407672b1ce12	packages/shared/src/paletteSearch.test.ts	34	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机整词优于前缀和词中命中；未重放使用次数权重。
+04399c8984736dc5	packages/shared/src/paletteSearch.test.ts	81	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	检索识别驼峰、短横线、路径、数字和缩写边界；未匹配所有上游分数。
+1a77bac0dd196b99	packages/shared/src/paletteSearch.test.ts	104	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	使用现有本机活动时间；不记累计打开次数。
+b1d0aca1aef37c52	packages/shared/src/paletteSearch.test.ts	122	gap_confirmed		无持久化查询选择记忆。
+6976457783f7706b	packages/shared/src/paletteSearch.test.ts	202	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机标题优先于项目词；不索引仓库分支。
+8e0574ee6b8dcc95	packages/shared/src/paletteSearch.test.ts	222	gap_confirmed		没有 PR 编号、分支和项目的多字段匹配。
+e1fbbfc9454aae69	packages/shared/src/paletteSearch.test.ts	234	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机短语支持弯引号；不猜测拼写或拼接。
+7996403ea4610525	packages/shared/src/paletteSearch.test.ts	288	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机独立字段不会拼接出假命中；无跨环境数据。
+1cf096dbdbc7b657	packages/shared/src/paletteSearch.test.ts	321	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生引号仅匹配连续完整词组；不新增 PR/分支语义。
+b839cb7d8a01bcb6	packages/shared/src/paletteSearch.test.ts	373	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生精确通过上游中文和日文检索样例。
+c6d4ba8a8194d163	packages/shared/src/paletteSearch.test.ts	378	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	NFC 与 NFD 会命中实际标题并映射源索引；不声称评分完全相同。
+18817731534ad2ec	packages/shared/src/paletteSearch.test.ts	407	gap_confirmed		未提供松散连写检索。
+e063222234127acd	packages/shared/src/paletteSearch.test.ts	422	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生无关查询不显示结果；不重放跨源字段矩阵。
+8b6be6f0aa278d16	packages/shared/src/paletteSearch.test.ts	438	gap_confirmed		不索引外部环境标识和带编号引用。
+eccf912b466c6954	packages/shared/src/paletteSearch.test.ts	467	gap_confirmed		没有跨环境正文或使用信息合并。
+fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	gap_confirmed		命令面板没有正文排序；不把侧栏当等价。
+46672b81a6a2a610	packages/shared/src/paletteSearch.test.ts	524	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机有置顶和会话完成顺序；无自动后台会话使用降权。
+27592e356e459a90	packages/shared/src/paletteSearch.test.ts	535	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	对应 8 个路径样例保留中间目录并消除 Home 用户名；UNC、URI 不入展示。
+2a1c4596ef75e004	packages/shared/src/paletteSearch.test.ts	548	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机以最佳命中排序分组，同分保原顺序；未重放完整跨来源结果。
+353de0dc74589c12	packages/shared/src/paletteSearch.test.ts	566	gap_confirmed		没有持久打开计分、去重或衰减。
+d1c224e00573c956	packages/shared/src/paletteSearch.test.ts	601	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	折叠查询对应精确原文可见范围，短词不高亮。
+71e6b29000e35893	packages/shared/src/paletteSearch.test.ts	609	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	高亮保留尾随的拆分组合音标。
+1806c1821b33887e	packages/shared/src/paletteSearch.test.ts	615	gap_confirmed		命令面板不加入会话正文 matcher。
+350465f04c8bb1bb	packages/shared/src/semver.test.ts	6	gap_confirmed		没有动态 npm 范围组，保留原生 .NET 稳定发布版本。
+73af1a417127d139	packages/shared/src/semver.test.ts	17	partial_verified	UpdateServiceTests.StableUpdateComparesNumericReleasePartsWithoutChangingOfferPolicy	真实稳定更新入口数值排序，18.0 与 18.0.0 不重复更新；不接受单段版本或改变包身份。
+6421e143d363f48e	packages/shared/src/semver.test.ts	22	gap_confirmed		稳定发布检查不接收预发布标签，不提供 T3 的预发布比较。
+476b5d00dabf1fc0	packages/shared/src/semver.test.ts	31	gap_confirmed		未引入 npm 比较符、连写或空格语法。
+b0f6dc090525e3aa	packages/shared/src/semver.test.ts	42	gap_confirmed		未引入 npm 零主版本 caret 运算。
+7d64d7c10fb5b163	packages/shared/src/semver.test.ts	57	gap_confirmed		没有独立 JavaScript 范围引擎序列化或远端执行。
 0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
 f5b961a9ccd44e97	packages/shared/src/terminalOutput.test.ts	36	partial_verified	T3SharedTerminalOutputTests.CarriageReturnProgressKeepsOnlyTheCurrentFrame	可见进度只保留末帧，原生 CRLF 明确回到列首；裸 LF 保持 VT 列。
 674f77f6abe5db24	packages/shared/src/terminalOutput.test.ts	40	partial_verified	T3SharedTerminalOutputTests.MovesUpAndReplacesTwoPreviouslyRenderedRows	同两个可见进度行向上光标、抹行后被替换；原生收到 CRLF，不使用上游文本通道裸 LF 规范化。
@@ -414,9 +443,61 @@ b3b77ad27d6f6331	packages/shared/src/threadFindText.test.ts	21	gap_confirmed		�
 2c62723f2ee3b2e1	packages/shared/src/threadFindText.test.ts	103	partial_verified	T3ThreadFindTextTests.MatchesAcrossVisibleBoldAndStrikeWithAdjacentChineseText	五组中核验原样中文强调和删线组成连续文字；其余计划、未注册链接、平台路径和范围标签仍有不同。
 59848a321d3064de	packages/shared/src/threadFindText.test.ts	153	partial_verified	T3ThreadFindTextTests.DoesNotInterpretInlineMarkersInsideInertTagsOrCode	查找尊重实际原生惰性标签内文本，不误把属性 Markdown 解析掉；未复刻网页端按消息角色拆分或抑制 HTML。
 cb5942c212687531	packages/shared/src/threadFindText.test.ts	183	gap_confirmed		本机表格仍没有可搜索的 T3 技能胶囊，普通技能标记保持文字。
+0e334e3715d84627	packages/shared/src/threadLinks.test.ts	39	verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	v1 本机链接先匹配原样 ID，未匹配才尝试解码内容。
+19f6a350baf710f9	packages/shared/src/threadLinks.test.ts	46	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	v2 不会跨环境匹配或加载；本机同源可用，无远端会话导航。
+c680a64a016603dd	packages/shared/src/threadLinks.test.ts	56	verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	三条显式原样 ID（含百分号转义）解析向量通过。
+d765bb098e75f7d3	packages/shared/src/threadLinks.test.ts	66	verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	不相关地址及空 ID 被拒。
+11f6e7a90b546e57	packages/shared/src/threadLinks.test.ts	75	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	从实际加载的本机记录取标题并可显式复制；非其他设备。
+25a396006f3d875a	packages/shared/src/threadLinks.test.ts	86	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	无法验证目标时纯文本兜底，未保留全部 T3 旧地址及语言细节。
+685c8ef425a626bc	packages/shared/src/threadLinks.test.ts	102	verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	标题中的方括号按原样显示和往返。
+d8d7c426313375e7	packages/shared/src/threadLinks.test.ts	119	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	代码跨行和嵌套仍惰性，未移植完整 Markdown 字节重写器。
+9e07be7ac6327a85	packages/shared/src/threadLinks.test.ts	186	gap_confirmed		没有跨环境整条消息的引用收集。
+4c3b78182952ee55	packages/shared/src/threadLinks.test.ts	195	platform_specific		Hermes 的 JavaScript 命名组回退仅适用于 T3 运行时。
+c072e2c287f7f9fd	packages/shared/src/threadLinks.test.ts	211	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	本机反斜杠和 Markdown 字符保持显示语义，不声称远端序列化字节相同。
+73b3515016a876c3	packages/shared/src/threadLinks.test.ts	221	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	本机 Windows 路径末尾反斜杠原样显示，非远端格式化。
+5ed7eb60a8348b92	packages/shared/src/threadLinks.test.ts	229	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	可复核本机可见标签的单次转义，不含 T3 全句重写。
+1f61d4729feaf760	packages/shared/src/threadLinks.test.ts	235	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	显示标签和强调、实体、换行或图片 alt 可见值，不重写远端引用。
+7d6bb398948fb47c	packages/shared/src/threadLinks.test.ts	251	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	支持本机无标题链接的精确 ID，无其他环境序列化。
+c550d63044ba8533	packages/shared/src/threadLinks.test.ts	261	gap_confirmed		不生成或绑定 T3 Hosted HTTP 路径。
+6b8a57c8256c78a5	packages/shared/src/threadLinks.test.ts	287	gap_confirmed		Hosted HTTP 链接不取得 T3 原生导航身份。
+639b4cc75ee06ef0	packages/shared/src/threadLinks.test.ts	304	gap_confirmed		不将 Hosted HTTP 地址转换为跨环境 v2 链接。
+ed61c23736e0a6db	packages/shared/src/toolOutput.test.ts	15	verified	T3ToolOutputTests	已受限 libercode 工具结果真实保留允许的会话或消息 ID，覆盖 5 种信封。
+91d13467a4fb71c6	packages/shared/src/toolOutput.test.ts	29	gap_confirmed		未移植 send_to_user、录制、嵌套执行或相关预算。
+4a0af9d001efbebd	packages/shared/src/toolOutput.test.ts	53	verified	T3ToolOutputTests	4 种失败信封保留明确失败及可信 ID，不透出异常正文或任意输出。
+c2348d825b57ef1f	packages/shared/src/toolOutput.test.ts	71	verified	T3ToolOutputTests	原例的深度和预算越界不遍历，外层失败及已知顶层 ID 保留。
+f2be8784f4c468de	packages/shared/src/toolOutput.test.ts	88	verified	T3ToolOutputTests	App Server 与 CLI 实际路径保留 14 项确定的退出失败短语，不将原始输出复制为摘要。
+3a356e985e16379b	packages/shared/src/toolOutput.test.ts	108	verified	T3ToolOutputTests	8 个成功或不完整短语维持原始状态，明确退出码优先。
+7043e1b928067ecd	packages/shared/src/toolOutput.test.ts	125	verified	T3ToolOutputTests	长输出尾部失败能识别，成功长文本仍保留，未拓宽已有截断。
+50e88dab55b40c1c	packages/shared/src/toolOutput.test.ts	140	gap_confirmed		未新增通用 MCP/Claude 图片抽取、排序或本地资产服务。
+d7ad048a2219dc6d	packages/shared/src/toolOutput.test.ts	158	partial_verified	T3ToolOutputTests	SVG、HTML 与网址保持惰性；已有专用生成 PNG 路径验证，非通用图片识别。
 b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	gap_confirmed		本机跳过坏记录的提示不同于跨环境合并多类被跳过记录。
 2af35282165746ad	packages/shared/src/usageFormat.test.ts	39	partial_verified	ChatControlChecks.AccountUsageSettings	本机实际额度卡片使用选定应用语言的小数点或系统小数逗号，不把 0 当缺失；不是上游 token/费用微型格式化向量。
 99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	gap_confirmed		本机汇总最近七天执行时间，没有分钟对齐的 24 小时用量请求。
+96db80c802e1cd5c	packages/shared/src/usageLimits.test.ts	75	gap_confirmed		缺少 T3 的空会话、明确拒绝及到期后候补路由语义。
+709dc03366c37a9b	packages/shared/src/usageLimits.test.ts	96	gap_confirmed		没有跨实例候补池过滤，不据用量凭空切换账号。
+32170b2d747a7b4b	packages/shared/src/usageLimits.test.ts	108	partial_verified	ChatControlChecks.UsageLimitHistory	原生真实失败轮次在无截止时间时保留提示，不自动续跑；不是 T3 的候补池耗尽计算。
+9d8d716141371253	packages/shared/src/usageLimits.test.ts	121	gap_confirmed		未提供可用于选择模型的跨实例用量池匹配。
+25c94c96a49abb25	packages/shared/src/usageLimits.test.ts	184	verified	ChatControlChecks.AccountUsageSettings	原生 Codex 用量已确认的五小时窗口时间进度；缺失、陈旧或无效数据不推算。
+0606046ff347ae4b	packages/shared/src/usageLimits.test.ts	211	gap_confirmed		没有原生与 Hub 之间的跨环境账户去重。
+b3df0e8555e1c457	packages/shared/src/usageLimits.test.ts	266	gap_confirmed		没有按 OpenCode Go API 密钥跨设备合并。
+54f866a4bca48ef8	packages/shared/src/usageLimits.test.ts	334	gap_confirmed		未混用 Hub 新窗口和原生余额数据。
+11930de5c2f4dd5d	packages/shared/src/usageLimits.test.ts	379	gap_confirmed		没有跨环境余额兑换。
+6d909fb54c803902	packages/shared/src/usageLimits.test.ts	408	gap_confirmed		未移植按邮箱与工作区的多环境账户隔离、去重。
+cf06eff4b8a47952	packages/shared/src/usageLimits.test.ts	486	gap_confirmed		未将没有工作区的用量绑到同邮箱的唯一工作区。
+be697b814e72a986	packages/shared/src/usageLimits.test.ts	527	gap_confirmed		未移植按端点及环境归并的 Hub 身份。
+2e9a1fb3a52d4f3d	packages/shared/src/usageLimits.test.ts	579	gap_confirmed		未提供匿名远端或回环 Hub 专用标签。
+9b47019ccc981e1e	packages/shared/src/usageLimits.test.ts	614	gap_confirmed		没有共享 Hub 失败账户来源命名。
+ea2ad84b1f646c86	packages/shared/src/usageLimits.test.ts	645	gap_confirmed		不跨账户按窗口种类合并余额。
+d70d01acc3d90957	packages/shared/src/usageLimits.test.ts	684	gap_confirmed		不进行多账户额度与到期时间的容量加权。
+8b4776b0a95b4f92	packages/shared/src/usageLimits.test.ts	730	gap_confirmed		没有跨账户按窗口 ID 分组及重置排序。
+edc48d1a09cf41fb	packages/shared/src/usageLimits.test.ts	912	gap_confirmed		没有按周额度瓶颈重建候选账户池。
+e40e7a25b830a259	packages/shared/src/usageLimits.test.ts	946	gap_confirmed		没有每周限额跨账户池过滤。
+cf28c25e5037fbc1	packages/shared/src/usageLimits.test.ts	968	gap_confirmed		未实现跨来源 Antigravity 模型族聚合。
+07b18b64a9bee396	packages/shared/src/usageLimits.test.ts	1069	gap_confirmed		没有在输入框汇总 Hub 余额并指向兑换来源。
+b15798ba8d627039	packages/shared/src/usageLimits.test.ts	1094	gap_confirmed		当前本机注册不等同于匿名自定义实例跨源身份归并。
+dad9d40948b92f4a	packages/shared/src/usageLimits.test.ts	1135	gap_confirmed		没有来源独有驱动及失败时的跨端去重规则。
+65450da95e2ae821	packages/shared/src/usageLimits.test.ts	1158	gap_confirmed		没有基于额度来源的全局与工作区命令宣告。
+890f2e5477d3d925	packages/shared/src/usageLimits.test.ts	1211	gap_confirmed		没有 Hub 命令探测的独立身份缓存。
 e53c2a465840e62f	packages/shared/src/usageMerge.test.ts	85	gap_confirmed		本机仅汇总当前 SQLite；无跨环境 transcript 路径去重及来源记录。
 f12859b89a1e349f	packages/shared/src/usageMerge.test.ts	102	gap_confirmed		无跨环境按提供方去重并保留其余提供方的物理源聚合。
 60b54e1385716f37	packages/shared/src/usageMerge.test.ts	135	gap_confirmed		无重叠 transcript 根识别与保留独立根统计。

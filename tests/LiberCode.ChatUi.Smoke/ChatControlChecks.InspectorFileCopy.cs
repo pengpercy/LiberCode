@@ -79,11 +79,23 @@ internal static partial class ChatControlChecks
             Await(() => !vm.CopyingInspectorContents);
 
             inspector.InspectorClipboardWriter = _ => { writes++; return Task.FromResult(true); };
-            Click(window, copy, settleMs: 0);
-            vm.ActiveThread = other;
+            var switched = false;
+            // Copy publishes its busy state after capturing the original scope,
+            // before filesystem validation. A fast read may otherwise win a
+            // race with switching after the headless pointer event returns.
+            void SwitchAfterCapture(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName != nameof(vm.CopyingInspectorContents) || !vm.CopyingInspectorContents || switched) return;
+                switched = true;
+                vm.ActiveThread = other;
+            }
+            vm.PropertyChanged += SwitchAfterCapture;
+            try { Click(window, copy, settleMs: 0); }
+            finally { vm.PropertyChanged -= SwitchAfterCapture; }
             Await(() => !vm.CopyingInspectorContents);
-            Require(writes == 2 && vm.InspectorCopyFeedback.Length == 0,
-                "switching to another checkout before the read completes cannot write stale text");
+            Require(switched && vm.ActiveThread?.ThreadId == other.ThreadId &&
+                writes == 2 && Read() == sentinel && vm.InspectorCopyFeedback.Length == 0,
+                "switching to another checkout after capture and before validation cannot write stale text");
 
             vm.ActiveThread = thread;
             Open(binary);

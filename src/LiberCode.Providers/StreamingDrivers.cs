@@ -917,13 +917,15 @@ public sealed partial class CodexCliDriver : IStreamingProviderDriver
                 if (item.TryGetProperty("type", out var it2) && it2.GetString() == "command_execution" &&
                     item.TryGetProperty("command", out var cmd))
                 {
+                    var exitCode = item.TryGetProperty("exit_code", out var exit) &&
+                        exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;
+                    var output = Text(item, "aggregated_output");
                     return new ProviderStreamEvent(
                         type == "item.started" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
                         cmd.GetString() ?? "", "shell",
-                        Text(item, "aggregated_output"), ActivityId: Text(item, "id"), Activity: ActivityKind.Command,
+                        TimelineToolOutput.RetainTail(output), ActivityId: Text(item, "id"), Activity: ActivityKind.Command,
                         ToolFailed: type == "item.completed" && (Text(item, "status") == "failed" ||
-                            item.TryGetProperty("exit_code", out var exit) && exit.ValueKind == JsonValueKind.Number &&
-                            exit.TryGetInt32(out var code) && code != 0));
+                            TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
                 }
                 if (Text(item, "type") == "file_change" && item.TryGetProperty("changes", out var changes) && changes.ValueKind == JsonValueKind.Array)
                 {
