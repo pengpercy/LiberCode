@@ -270,7 +270,7 @@
                         </Button>
                     </Grid>
                 </Border>
-                <Button Grid.Column="1" x:Name="SidebarTagFilterButton" Classes="soft tool" Classes.selected="{Binding HasSidebarTagFilter}"
+                <Button Grid.Column="1" x:Name="SidebarTagFilterButton" Classes="soft tool" Classes.selected="{Binding HasSidebarTagScope}"
                         IsVisible="{Binding CanFilterSidebarTags}" Click="OpenSidebarTagFilter"
                         ToolTip.Tip="{Binding SidebarTagFilterLabel}" AutomationProperties.Name="{Binding SidebarTagFilterLabel}">
                     <PathIcon Width="13" Height="13" Data="M2,2 H7 L14,9 L9,14 L2,7 Z M5,4 A1,1 0 1 0 5,6 A1,1 0 1 0 5,4 Z" />

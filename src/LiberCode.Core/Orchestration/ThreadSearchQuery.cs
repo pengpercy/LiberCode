@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 
@@ -15,6 +16,8 @@ public readonly record struct SearchSpan(int Start, int Length);
 public sealed class ThreadSearchQuery
 {
     public const int MaximumLength = 200;
+    public const int SidebarTitleLimit = 50;
+    private static readonly ConditionalWeakTable<ThreadRecord, SearchActivity> Activities = new();
     private const CompareOptions Fold = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
     private static readonly CompareInfo Comparison = CultureInfo.InvariantCulture.CompareInfo;
     private static readonly Regex MarkdownLink = new(@"!?\[([^\]]*)\]\([^\r\n)]*\)", RegexOptions.CultureInvariant);
@@ -44,13 +47,33 @@ public sealed class ThreadSearchQuery
     public bool CanSearchMessages => _words.Any(word => word.EnumerateRunes().Count() >= 3 ||
         word.EnumerateRunes().Count() == 2 && word.Any(IsCjk));
 
-    public IReadOnlyList<ThreadMetadataHit> RankMetadata(IReadOnlyList<ThreadSearchEntry> entries)
+    public IReadOnlyList<ThreadMetadataHit> RankMetadata(IReadOnlyList<ThreadSearchEntry> entries,
+        int titleLimit = int.MaxValue, DateTimeOffset? now = null)
     {
+        var at = now ?? DateTimeOffset.UtcNow;
         var ranked = entries.Select(entry => MatchMetadata(entry)).OfType<ThreadMetadataHit>().ToArray();
         if (!ranked.Any(hit => hit.Strong) && !_exact && _words is [var word] && word.Length >= 4)
             ranked = entries.Select(entry => MatchMetadata(entry, includeTypos: true)).OfType<ThreadMetadataHit>().ToArray();
-        return ranked.OrderByDescending(hit => hit.Strong).ThenByDescending(hit => hit.Score).ToArray();
+        // Limit the presented titles before the caller suppresses duplicate message hits.
+        return ranked.OrderByDescending(hit => hit.Strong)
+            .ThenByDescending(hit => hit.Score * UseBoost(hit.Entry.Thread, at))
+            .Take(titleLimit).ToArray();
     }
+
+    private static double UseBoost(ThreadRecord thread, DateTimeOffset now)
+    {
+        // Native records have activity and pin/settled state, but not T3's open-count telemetry.
+        var activity = Activities.GetValue(thread, static record => new(
+            record.Turns.Any(turn => turn.Execution is { IsAgentWake: true, Started: true }) &&
+            !record.Turns.Any(turn => ComposerPromptHistory.CanRecall(turn) ||
+                turn.Execution is { NativeFollowUps.Count: > 0 })));
+        if (activity.UntouchedAutomated) return 0.65;
+        var recent = thread.LastActivityAt is { } lastActivity
+            ? Math.Pow(2, -Math.Max(0, (now - lastActivity).TotalDays) / 14) : 0;
+        return 1 + recent + (thread.IsPinned ? 0.15 : 0) - (thread.IsSettled ? 0.15 : 0);
+    }
+
+    private sealed record SearchActivity(bool UntouchedAutomated);
 
     private ThreadMetadataHit? MatchMetadata(ThreadSearchEntry entry, bool includeTypos = false)
     {

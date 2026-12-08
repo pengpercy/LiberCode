@@ -6,6 +6,7 @@ using LiberCode.Core.Orchestration;
 using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
+using LiberCode.Helpers;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -199,24 +200,22 @@ public sealed partial class MainWindowViewModel
 
     public void SetAutoSettle(ThreadRecord thread, bool enabled)
     {
-        if (enabled)
-            _autoSettleDisabled.Remove(thread.ThreadId);
-        else
-            _autoSettleDisabled.Add(thread.ThreadId);
-        PersistThreadUiState(thread);
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null || AutoSettleEnabled(current) == enabled ||
+            !TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { AutoSettleEnabled = enabled })) return;
+        if (enabled) _autoSettleDisabled.Remove(current.ThreadId);
+        else _autoSettleDisabled.Add(current.ThreadId);
+        UpdateThreadRows();
     }
 
     public void Snooze(ThreadRecord thread, DateTimeOffset? until)
     {
-        if (!Threads.Any(item => item.ThreadId == thread.ThreadId)) return;
-        if (until is { } date && date > DateTimeOffset.UtcNow)
-        {
-            if (_snoozes.GetValueOrDefault(thread.ThreadId) == date) return;
-            _snoozes[thread.ThreadId] = date;
-        }
-        else if (!_snoozes.Remove(thread.ThreadId)) return;
-        PersistThreadUiState(thread);
-        ScheduleThreadSnoozeExpiry();
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null || (until is { } deadline && deadline <= DateTimeOffset.UtcNow)) return;
+        var hadSnooze = _snoozes.TryGetValue(current.ThreadId, out var saved);
+        if (hadSnooze ? saved == until : until is null) return;
+        if (!TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { SnoozedUntil = until })) return;
+        ApplySidebarSnooze(current.ThreadId, until);
         UpdateThreadRows();
     }
 
@@ -236,19 +235,50 @@ public sealed partial class MainWindowViewModel
 
     public void SetPinned(ThreadRecord thread, bool pinned)
     {
-        // The menu may hold an older row. A repeated pin must neither rewrite
-        // the saved position nor restore the old title, transcript, or state.
-        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
-        if (current is null || current.IsPinned == pinned) return;
-        ReplaceSidebarThread(current with { IsPinned = pinned, IsSettled = pinned ? false : current.IsSettled });
+        // A stale menu row never overwrites the current transcript or rank.
+        var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);
+        if (index < 0) return;
+        var current = Threads[index];
+        if (current.IsPinned == pinned && (!pinned || !_snoozes.ContainsKey(current.ThreadId))) return;
+        var next = current with { IsPinned = pinned, IsSettled = pinned ? false : current.IsSettled };
+        var state = CaptureThreadUiState(next);
+        if (!TryCommitThreadLifecycle(next, pinned ? state with { SnoozedUntil = null } : state)) return;
+        if (pinned) ApplySidebarSnooze(current.ThreadId, null);
+        PublishSidebarThread(index, next);
     }
 
     public void SetSettled(ThreadRecord thread, bool settled)
     {
-        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
-        if (current is null || current.IsSettled == settled) return;
-        ReplaceSidebarThread(current with { IsSettled = settled, IsPinned = settled ? false : current.IsPinned });
-        if (settled) RunProjectSettleActions(current);
+        var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);
+        if (index < 0) return;
+        var current = Threads[index];
+        if (current.IsSettled == settled && (!settled || !_snoozes.ContainsKey(current.ThreadId))) return;
+        var next = current with { IsSettled = settled, IsPinned = settled ? false : current.IsPinned };
+        var state = CaptureThreadUiState(next);
+        if (!TryCommitThreadLifecycle(next, settled ? state with { SnoozedUntil = null } : state)) return;
+        if (settled) ApplySidebarSnooze(current.ThreadId, null);
+        PublishSidebarThread(index, next);
+        if (settled && !current.IsSettled) RunProjectSettleActions(current);
+    }
+
+    private bool TryCommitThreadLifecycle(ThreadRecord thread, ThreadUiState state)
+    {
+        if (PersistentEngine is not { } sqlite) return true;
+        try { sqlite.WriteThreadUiStates([KeyValuePair.Create(thread.ThreadId, state)]); }
+        catch (System.Data.Common.DbException error)
+        {
+            AppDiagnostics.Event("sidebar.thread_lifecycle_write_failed", error);
+            return false;
+        }
+        _threadUiStates[thread.ThreadId] = state;
+        return true;
+    }
+
+    private void ApplySidebarSnooze(string threadId, DateTimeOffset? until)
+    {
+        if (until is { } deadline) _snoozes[threadId] = deadline;
+        else if (!_snoozes.Remove(threadId)) return;
+        ScheduleThreadSnoozeExpiry();
     }
 
     private void ReplaceSidebarThread(ThreadRecord thread)
@@ -258,6 +288,12 @@ public sealed partial class MainWindowViewModel
             return;
         Threads[index] = thread;
         PersistThreadUiState(thread);
+        PublishSidebarThread(index, thread);
+    }
+
+    private void PublishSidebarThread(int index, ThreadRecord thread)
+    {
+        if (Threads[index] != thread) Threads[index] = thread;
         if (ActiveThread?.ThreadId == thread.ThreadId)
             ActiveThread = thread;
         if (SideThread?.ThreadId == thread.ThreadId)
@@ -307,8 +343,13 @@ public sealed partial class MainWindowViewModel
             changed = true;
         }
         if (!changed) return;
-        if (!IsProjectDraftOpen)
-            ActiveThread ??= Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId));
+        if (!IsProjectDraftOpen && ActiveThread is null)
+        {
+            // Removing a parent can change a still-loaded child's visibility.
+            if (_sidebarHiddenTags.Length > 0) RefreshSidebarTagMembership();
+            ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+                !IsHiddenBySidebarTags(thread.ThreadId));
+        }
         UpdateThreadRows();
     }
 
@@ -554,7 +595,8 @@ public sealed partial class MainWindowViewModel
 
         if (!HasProjectComposerDraft(project) &&
             Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsSettled &&
-                !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null)
+                !_archivedThreads.Contains(thread.ThreadId) && !IsHiddenBySidebarTags(thread.ThreadId) &&
+                _delegations.FindByChild(thread.ThreadId) is null)
             .OrderByDescending(thread => thread.LastActivityAt).FirstOrDefault() is { } recent)
             SelectThread(recent);
         else
@@ -874,7 +916,7 @@ public sealed partial class MainWindowViewModel
             _runningLimit = _settledLimit = ShelfInitialCount;
         }
         RefreshSidebarTagMembership();
-        if (HasSidebarTagFilter)
+        if (HasSidebarTagScope)
             _batchSelection.RemoveWhere(id => !IsInSidebarTagScope(id) ||
                 !Threads.Any(thread => thread.ThreadId == id && IsInSidebarProjectAndArchiveScope(thread)));
         RecentThreads.Clear();
@@ -932,7 +974,8 @@ public sealed partial class MainWindowViewModel
         {
             _preferredProjectFilter = SidebarProjectScope.ReadSelection(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
             _sidebarTagFilter = SqliteOrchestrationEngine.NormalizeThreadTag(sqlite.ReadSetting(SidebarTagSettingKey));
-            RefreshSidebarTagMembership();
+            _sidebarHiddenTags = (sqlite.ReadSetting(SidebarHiddenTagsSettingKey) ?? "").Split('\n')
+                .Select(SqliteOrchestrationEngine.NormalizeThreadTag).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
             var now = DateTimeOffset.UtcNow;
             PrunePersistedThreadSnoozes(now);
             foreach (var (id, state) in sqlite.ReadThreadUiStates())
@@ -975,11 +1018,13 @@ public sealed partial class MainWindowViewModel
         }
         if (Projects.Count == 0 && !IsStaticPreview)
             Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
+        RefreshSidebarTagMembership();
         var startupThreads = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
-            Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
+            Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived) &&
+            !IsHiddenBySidebarTags(thread.ThreadId));
         var startupScope = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
         ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _previewThreadId)
-            ?? (HasSidebarTagFilter ? startupThreads.FirstOrDefault(thread =>
+            ?? (HasSidebarTagScope ? startupThreads.FirstOrDefault(thread =>
                 (startupScope.Length == 0 || startupScope.Contains(thread.ProjectId, StringComparer.Ordinal)) &&
                 IsInSidebarTagScope(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null) : null)
             ?? (startupScope.Length == 0 ? null : startupThreads.FirstOrDefault(thread =>

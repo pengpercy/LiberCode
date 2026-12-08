@@ -21,6 +21,34 @@ public partial class WorkspaceSidebar
         if (tags.Count > 0) menu.Items.Add(new Separator());
         foreach (var tag in tags) AddChoice(tag, tag, tag == active);
 
+        var hiddenChoices = tags.Concat(workspace.SidebarHiddenTags).Distinct(StringComparer.Ordinal).ToArray();
+        if (hiddenChoices.Length > 0)
+        {
+            menu.Items.Add(new Separator());
+            var hideMenu = new MenuItem { Header = UiText.T("隐藏带标签的会话") };
+            foreach (var tag in hiddenChoices)
+            {
+                var isHidden = workspace.SidebarHiddenTags.Contains(tag, StringComparer.Ordinal);
+                var item = new MenuItem { Header = tag, ToggleType = MenuItemToggleType.CheckBox, IsChecked = isHidden };
+                item.Click += (_, _) =>
+                {
+                    if (ReferenceEquals(Workspace, workspace)) workspace.SetSidebarHiddenTag(tag, !isHidden);
+                };
+                hideMenu.Items.Add(item);
+            }
+            if (workspace.SidebarHiddenTags.Count > 0)
+            {
+                hideMenu.Items.Add(new Separator());
+                var clear = new MenuItem { Header = UiText.T("取消隐藏所有标签") };
+                clear.Click += (_, _) =>
+                {
+                    if (ReferenceEquals(Workspace, workspace)) workspace.ClearSidebarHiddenTags();
+                };
+                hideMenu.Items.Add(clear);
+            }
+            menu.Items.Add(hideMenu);
+        }
+
         button.ContextMenu = menu;
         menu.Closed += (_, _) =>
         {

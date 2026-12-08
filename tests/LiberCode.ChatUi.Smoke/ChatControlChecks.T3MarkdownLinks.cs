@@ -4,7 +4,9 @@ using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
+using System.Reflection;
 
 namespace LiberCode.ChatUi.Smoke;
 
@@ -43,6 +45,59 @@ internal static partial class ChatControlChecks
                 !visible.Contains("nested", StringComparison.Ordinal), "search and rendering agree that the URL is not visible prose");
         }
         finally { window.Close(); }
+        T3NativeCodexCitationRoute();
         Console.WriteLine("T3 Markdown destinations: rendered balanced paths, safe referenced-file range, and browser route capture.");
+    }
+
+    private static void T3NativeCodexCitationRoute()
+    {
+        var fixture = Directory.CreateTempSubdirectory("lc-t3-citations-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "fixture.db"));
+            var workspaceRoot = fixture.CreateSubdirectory("repo").FullName;
+            var allowed = Path.Combine(workspaceRoot, "config");
+            var denied = Path.Combine(fixture.FullName, "outside");
+            File.WriteAllText(allowed, "controlled local citation\n");
+            File.WriteAllText(denied, "outside scope marker\n");
+            store.WriteSetting("project.location:citation-fixture", workspaceRoot);
+            var thread = store.CreateThread("citation-fixture", "Fixture", "Local citation", Selection);
+            var workspace = new MainWindowViewModel(store) { ActiveThread = thread };
+            var url = new Uri(allowed).AbsoluteUri;
+            var source = $$"""
+                :codex-file-citation{path="{{url}}" line_range_start="7" git_url="https://fixture.invalid/ignored"}
+                :codex-file-citation{path="{{denied}}" line_range_start="9"}
+                :codex-file-citation{path="unlisted.txt"}
+                :codex-file-citation{path="https://fixture.invalid/explicit"}
+                """;
+            InlineFileReference[] files = [new("config", allowed, null, "", "TXT"), new("outside", denied, null, "", "TXT")];
+            var turn = new ChatTurnViewModel(new ChatTurnRecord("citation-test", "", source, "Offline", "Local", "", Time, [], files));
+            var markdown = new MarkdownBody { Turn = turn, SourceText = source, OpenChatLinksExternally = true };
+            var window = new Window { Width = 760, Height = 375, DataContext = workspace, Content = markdown };
+            var browser = new List<Uri>();
+            ChatBrowserLink.SetLauncher(window, browser.Add);
+            window.Show();
+            try
+            {
+                Pump(200);
+                var links = markdown.GetVisualDescendants().OfType<Button>().Where(button => button.Name == "CodexCitationLink").ToArray();
+                var positive = links.Single(button => AutomationProperties.GetName(button) == "config:7");
+                var negative = links.Single(button => AutomationProperties.GetName(button) == "outside:9");
+                Require(positive.IsEnabled && !negative.IsEnabled && browser.Count == 0 &&
+                    !markdown.GetVisualDescendants().OfType<Button>().Any(button => button.Classes.Contains("chatWebLink")),
+                    "known allowed path actionable, known foreign disabled, unlisted/URL citations inert; no browser launch");
+                Click(window, positive);
+                for (var i = 0; i < 50 && !workspace.InspectorFileText.Contains("controlled local citation", StringComparison.Ordinal); i++) Pump(25);
+                Require(workspace.ActiveInspectorFile is { LineRange: "L7" } active && active.FullPath == allowed &&
+                    workspace.OpenFiles.Count == 1 && workspace.InspectorFileText.Contains("controlled local citation", StringComparison.Ordinal) && browser.Count == 0,
+                    "citation click opens the native Inspector, reads only the approved file and keeps the first cited line");
+            }
+            finally
+            {
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, []);
+            }
+        }
+        finally { fixture.Delete(recursive: true); }
     }
 }

@@ -1951,3 +1951,6 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 文件超过 1 MB，无法复制完整内容。	This file exceeds 1 MB. Its complete contents cannot be copied.
 {0:N0} 行 · {1:N0} 列 · {2}	{0:N0} rows · {1:N0} columns · {2}
 {0:N0} 行 · {1:N0} 列 · {2}（部分）	{0:N0} rows · {1:N0} columns · {2} (partial)
+已隐藏部分会话标签	Some conversation tags are hidden
+隐藏带标签的会话	Hide conversations by tag
+取消隐藏所有标签	Stop hiding all tags

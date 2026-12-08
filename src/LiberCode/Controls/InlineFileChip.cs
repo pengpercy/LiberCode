@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -21,6 +22,8 @@ public sealed class InlineFileChip : ContentControl
         get => GetValue(FileProperty);
         set => SetValue(FileProperty, value);
     }
+
+    internal bool CitationOnly { get; init; }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -72,6 +75,34 @@ public sealed class InlineFileChip : ContentControl
             Cursor = new Cursor(StandardCursorType.Hand),
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, name } }
         };
+        if (CitationOnly)
+        {
+            link.Name = "CodexCitationLink";
+            AutomationProperties.SetName(link, TranscriptMarkdown.FileReferenceLabel(file));
+            link.IsEnabled = false;
+            MainWindowViewModel? workspace = null;
+            string? threadId = null;
+            link.AttachedToVisualTree += (_, _) =>
+            {
+                workspace = Workspace;
+                threadId = workspace?.ActiveThread?.ThreadId;
+                link.IsEnabled = threadId is not null && workspace?.CanOpenChatCitation(file) == true;
+            };
+            link.DetachedFromVisualTree += (_, _) =>
+            {
+                workspace = null;
+                threadId = null;
+                link.IsEnabled = false;
+            };
+            link.Click += (_, args) =>
+            {
+                args.Handled = true;
+                if (workspace is { } owner && ReferenceEquals(Workspace, owner) && threadId is not null &&
+                    owner.ActiveThread?.ThreadId == threadId && owner.CanOpenChatCitation(file))
+                    OpenFile(file);
+            };
+            return link;
+        }
         var tip = new TextBlock
         {
             Classes = { "mono" }, TextWrapping = TextWrapping.Wrap, MaxWidth = 490, FontSize = 11,

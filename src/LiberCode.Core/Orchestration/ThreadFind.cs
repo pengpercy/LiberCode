@@ -171,7 +171,7 @@ public static class ThreadFind
 
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation)
     {
-        if (source.AsSpan().IndexOfAny("`*[<~") < 0) return source;
+        if (source.AsSpan().IndexOfAny("`*[<~") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
         AppendVisibleInline(text, source, files, cancellation);
         return text.ToString();
@@ -217,6 +217,12 @@ public static class ThreadFind
                 if (reference is not null) text.Append(FileReferenceLabel(reference));
                 else text.Append(link.Label);
                 i = link.End;
+            }
+            else if (TryReadCodexFileCitation(line, i, out var citation))
+            {
+                var citedFile = ResolveCodexFileCitation(citation, files);
+                text.Append(citedFile is null ? citation.Label : FileReferenceLabel(citedFile));
+                i = citation.End;
             }
             else
             {

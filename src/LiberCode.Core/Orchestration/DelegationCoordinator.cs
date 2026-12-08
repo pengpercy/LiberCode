@@ -168,6 +168,18 @@ public sealed class DelegationCoordinator : IDisposable
         lock (_gate) return _tasks.Values.FirstOrDefault(task => task.ChildThreadId == id);
     }
 
+    public IReadOnlyDictionary<string, string> ReadTagVisibilityParents()
+    {
+        lock (_gate)
+        {
+            var parents = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var task in _tasks.Values)
+                if (!task.IsNative && task.ChildThreadId is { } id)
+                    parents.TryAdd(id, task.ParentThreadId);
+            return parents;
+        }
+    }
+
     public IReadOnlyList<string> ParentsWithPendingResults()
     {
         lock (_gate) return _tasks.Values.Where(task => !task.IsActive && task.WakeParent && !task.WakeDelivered)

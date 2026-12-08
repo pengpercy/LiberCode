@@ -68,8 +68,7 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(ShowSearchStatus));
             return;
         }
-        var entries = Threads.Where(thread => IsInSidebarProjectAndArchiveScope(thread) &&
-             IsInSidebarTagScope(thread.ThreadId)).Select(thread =>
+        var entries = Threads.Where(IsInSidebarSearchScope).Select(thread =>
         {
             var row = ToThreadRow(thread);
             return new ThreadSearchEntry(thread, row.Title, row.Project.Name, row.Branch, row.PullRequestLabel);
@@ -79,7 +78,7 @@ public sealed partial class MainWindowViewModel
         CancelSidebarSearch();
 
         var query = new ThreadSearchQuery(SearchQuery);
-        var metadata = query.RankMetadata(entries);
+        var metadata = query.RankMetadata(entries, ThreadSearchQuery.SidebarTitleLimit);
         var matched = metadata.Select(hit => hit.Entry.Thread.ThreadId).ToHashSet();
         SearchResults.Clear();
         foreach (var hit in metadata)
@@ -182,11 +181,14 @@ public sealed partial class MainWindowViewModel
         return true;
     }
 
+    private bool IsInSidebarSearchScope(ThreadRecord thread) =>
+        _delegations.FindByChild(thread.ThreadId) is null &&
+        IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId);
+
     [RelayCommand]
     private void OpenSearchResult(SidebarSearchRow result)
     {
-        if (!IsInSidebarProjectAndArchiveScope(result.Row.Thread) || !IsInSidebarTagScope(result.Row.Thread.ThreadId))
-            return;
+        if (!SearchResults.Contains(result) || !IsInSidebarSearchScope(result.Row.Thread)) return;
         HighlightSearchResult(result);
         SelectThread(result.Row.Thread);
         if (result.Message is { } match)

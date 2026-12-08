@@ -85,6 +85,7 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         Console.WriteLine("Find: focus / pending highlight gate / next and previous / wrapping / no results / visible Markdown / close");
+        T3SidebarSearch();
     }
 
     private static void WaitFor(Func<bool> condition, string description)

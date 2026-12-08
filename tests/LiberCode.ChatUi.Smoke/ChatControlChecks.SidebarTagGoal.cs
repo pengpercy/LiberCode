@@ -12,6 +12,7 @@ internal static partial class ChatControlChecks
 {
     internal static void SidebarTagGoal()
     {
+        LocalThreadCommands();
         var folder = Directory.CreateTempSubdirectory("libercode-sidebar-tags-");
         try
         {
@@ -42,7 +43,7 @@ internal static partial class ChatControlChecks
                     "the actual persistent sidebar exposes its tag filter but not archived rows");
                 var menu = OpenMenu();
                 Require(menu.Items.OfType<MenuItem>().Select(item => item.Header).OfType<string>().SequenceEqual(
-                    ["清除会话标签筛选", "Review", "review"]),
+                    ["清除会话标签筛选", "Review", "review", "隐藏带标签的会话"]),
                     "menu retains distinct case and excludes archived-only labels");
                 Choose(menu, "Review");
                 Require(workspace.HasSidebarTagFilter && workspace.RecentThreads.Select(row => row.Thread.ThreadId)
@@ -73,6 +74,21 @@ internal static partial class ChatControlChecks
                 Require(workspace.RecentThreads.Select(row => row.Thread.ThreadId).ToHashSet().SetEquals([first.ThreadId, folded.ThreadId]) &&
                     store.ReadSetting("workspace.sidebar.thread-tag") == "",
                     "reset clears only the tag, not the project, with no archive widening");
+                ToggleHidden("Review");
+                Require(workspace.RecentThreads.Single().Thread.ThreadId == folded.ThreadId &&
+                    filter.Classes.Contains("selected") &&
+                    store.ReadSetting("workspace.sidebar.hidden-thread-tags") == "Review",
+                    "native hide menu excludes exact matches only, independently of the include choice");
+                search.Text = "Same match";
+                Pump(180);
+                Require(workspace.SearchResults.Single().Row.Thread.ThreadId == folded.ThreadId,
+                    "native search does not return a thread hidden by its exact tag");
+                search.Text = "";
+                Pump(120);
+                ToggleHidden("review");
+                Require(workspace.ShowEmptySidebarTagFilter && workspace.RecentThreads.Count == 0,
+                    "multiple exact hidden tags can leave the sidebar empty without restoring hidden rows");
+                ToggleHidden("review");
                 Choose(OpenMenu(), "review");
                 var edit = typeof(MainWindowViewModel).GetMethod("SetThreadTag",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
@@ -91,6 +107,14 @@ internal static partial class ChatControlChecks
             var restored = new MainWindowViewModel(reopened);
             Require(restored.RecentThreads.Single().Thread.ThreadId == folded.ThreadId && restored.SidebarTagFilter == "review",
                 "project and tag preferences both regain their exact selection after reopen");
+            Require(reopened.ReadSetting("workspace.sidebar.hidden-thread-tags") == "Review" &&
+                restored.HasSidebarTagScope && restored.RecentThreads.Single().Thread.ThreadId == folded.ThreadId,
+                "independent native hide choice survives reopening the persistent application profile");
+            reopened.WriteSetting("workspace.sidebar.hidden-thread-tags", "Review\nreview");
+            var allHidden = new MainWindowViewModel(reopened);
+            Require(allHidden.ShowEmptySidebarTagFilter && allHidden.ActiveThread is null,
+                "startup never uses a hidden row as its fallback conversation");
+            reopened.WriteSetting("workspace.sidebar.hidden-thread-tags", "Review");
             var goalRuntime = new MainWindowViewModel(reopened) { ActiveThread = first };
             const string objective = "Verify the local tray without sending anything";
             reopened.SetThreadGoal(first.ThreadId, null, objective);
@@ -122,6 +146,16 @@ internal static partial class ChatControlChecks
                 var anchor = sidebar.FindControl<Button>("SidebarTagFilterButton")!;
                 Click(window, anchor, 100);
                 return anchor.ContextMenu ?? throw new InvalidOperationException("The real tag filter menu did not open.");
+            }
+
+            void ToggleHidden(string label)
+            {
+                var menu = OpenMenu();
+                var hide = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "隐藏带标签的会话"));
+                hide.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, label))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.Close();
+                Pump(180);
             }
 
             void Choose(ContextMenu menu, string label)

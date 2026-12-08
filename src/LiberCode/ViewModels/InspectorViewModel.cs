@@ -675,6 +675,15 @@ public sealed partial class MainWindowViewModel
             SelectSideThread(thread);
     }
 
+    internal bool CanOpenChatCitation(InlineFileReference file)
+    {
+        // Chat citations cannot infer an owning checkout from a relative or stale path.
+        if (IsStaticPreview || ActiveThread is null || !Path.IsPathFullyQualified(file.FullPath)) return false;
+        var root = InspectorWorkingDirectory;
+        var roots = InspectorLocalPreviewRoots(root);
+        return roots.Length > 0 && WorkspaceFilePreviewRoute.Resolve(file.FullPath, root, roots).Kind == WorkspaceFilePreviewKind.File;
+    }
+
     [RelayCommand]
     private void OpenFileInRightPanel(InlineFileReference file)
     {

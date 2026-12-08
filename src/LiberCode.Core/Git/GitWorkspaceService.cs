@@ -29,14 +29,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var lines = location.Split('\n');
         var root = lines[0].TrimEnd('\r');
         if (result != 0 || lines.Length < 2 || !_machine.IsAbsolute(root)) return null;
-        var (_, remote, _) = await RunGitAsync(directory, ["config", "--get", "remote.origin.url"], ct);
-        var identity = remote.Trim().TrimEnd('/');
-        if (Uri.TryCreate(identity, UriKind.Absolute, out var uri) && uri.Host.Length > 0)
-            identity = uri.Host + "/" + uri.AbsolutePath.TrimStart('/');
-        else if (identity.IndexOf('@') is var at && at >= 0 && identity.IndexOf(':', at) is var colon && colon > at)
-            identity = identity[(at + 1)..colon] + "/" + identity[(colon + 1)..].TrimStart('/');
-        if (identity.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) identity = identity[..^4];
-        if (identity.Length == 0)
+        var (remoteCode, configured, _) = await RunGitAsync(directory,
+            ["config", "--local", "--no-includes", "--null", "--get-regexp", @"^remote\..*\.url$"], ct);
+        var remote = remoteCode == 0 ? GitRepositoryKey.SelectConfiguredRemote(configured) : null;
+        var identity = remote is null ? null : GitRepositoryKey.Normalize(remote);
+        if (string.IsNullOrEmpty(identity))
         {
             var (_, common, _) = await RunGitAsync(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], ct);
             identity = _machine.IsAbsolute(common.Trim()) ? common.Trim() : root;

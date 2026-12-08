@@ -73,6 +73,20 @@ public sealed partial class SqliteOrchestrationEngine
         return ids;
     }
 
+    public IReadOnlySet<string> ReadThreadIdsWithAnyTag(IReadOnlyList<string> tags)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (tags.Count == 0) return ids;
+        var exactTags = tags.ToHashSet(StringComparer.Ordinal);
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT tag, thread_id FROM thread_tags;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            if (exactTags.Contains(reader.GetString(0))) ids.Add(reader.GetString(1));
+        return ids;
+    }
+
     // One query, independent of the size of the project selection. Filter by
     // stable thread IDs rather than by editable titles or device labels.
     public IReadOnlyList<string> ReadThreadTagsInScope(IReadOnlySet<string> threadIds)

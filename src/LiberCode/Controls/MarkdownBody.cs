@@ -543,6 +543,14 @@ public sealed class MarkdownBody : ContentControl
                 end = link.End;
             }
 
+            else if (TryReadCodexFileCitation(text, index, out var citation))
+            {
+                var citedFile = ResolveCodexFileCitation(citation, files);
+                inline = citedFile is null ? new Run(citation.Label)
+                    : new InlineUIContainer(new InlineFileChip { CitationOnly = true, File = citedFile });
+                if (citedFile is not null) inlineLabel = FileReferenceLabel(citedFile);
+                end = citation.End;
+            }
             else if (OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
             {
                 inlineLabel = text[index..urlEnd];

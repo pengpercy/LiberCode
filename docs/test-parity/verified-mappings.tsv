@@ -85,6 +85,30 @@ fe2688a12a6ebdae	packages/client-runtime/src/state/terminalSession.test.ts	366	p
 90c15b8606a6d7e8	packages/client-runtime/src/state/terminalSession.test.ts	385	partial_verified	T3TerminalSessionStateTests.NativeScreenAccumulatesMixedUnicodeAcrossBatchedFeedCalls	同样 1,200 次混合字符写入不丢序；不运行上游网络历史块压缩和追加协议。
 8f4a1ae05e0b0fe8	packages/client-runtime/src/state/terminalSession.test.ts	407	platform_specific		本机没有网络的增量快照去重与会话代际 API。
 869ff7186a2b3743	packages/client-runtime/src/state/terminalSession.test.ts	509	platform_specific		本机没有区分输出、活动、退出及错误的网络序号水位。
+6c3bac80ad6848f4	packages/client-runtime/src/state/threadCommands.test.ts	209	gap_confirmed		未证明 T3 的远端历史加载和同线程发信交错语义。
+1e837744b4245825	packages/client-runtime/src/state/threadCommands.test.ts	278	gap_confirmed		没有对应拒绝 RPC 后回收 pending 状态的 T3 事件合同。
+e54a3a4c08fd5d4d	packages/client-runtime/src/state/threadCommands.test.ts	325	gap_confirmed		未实现 T3 的独立 pending lookup 和并行 Stop RPC 生命周期。
+ade37171778dbc79	packages/client-runtime/src/state/threadCommands.test.ts	347	partial_verified	ChatControlChecks.ThreadCommands	确认本机原子写入、持久化和写失败不变；不是远端回复前呈现和远端回滚测试。
+af33ff3f3af692a4	packages/client-runtime/src/state/threadCommands.test.ts	397	gap_confirmed		本机 SQLite 重启恢复与 T3 的远程回复及连接恢复顺序不相同。
+3e442bde4dfe04b9	packages/client-runtime/src/state/threadCommands.test.ts	426	gap_confirmed		没有远端 ACK 后等待 shell 遥测数据同步的合并合同。
+12c4fd74d6855986	packages/client-runtime/src/state/threadCommands.test.ts	515	gap_confirmed		未实现同一远端 shell 可达后补发的持久化 outbox。
+4ab58e054ed7e7b7	packages/client-runtime/src/state/threadCommands.test.ts	545	gap_confirmed		没有服务器端队列与本机排队状态依照远端变更调谐的对应实现。
+47f32dd5e791fc7f	packages/client-runtime/src/state/threadCommands.test.ts	571	gap_confirmed		没有相应远端 outbox，不能用本地 un-settle 行为算作通过。
+f7f2ff618ddeff25	packages/client-runtime/src/state/threadCommands.test.ts	587	gap_confirmed		未实现重启后远端 outbox 恢复并最终补送 settle。
+48d5130caf5f9cbc	packages/client-runtime/src/state/threadSearch.test.ts	28	gap_confirmed		本机实现没有对应的多个远端环境 fan-out、独立响应或旧数据请求。
+4e1701ccd05968dc	packages/client-runtime/src/state/threadSearch.test.ts	72	gap_confirmed		本机实现没有对应的多个远端环境 fan-out、独立响应或旧数据请求。
+b4363a57bbfb8812	packages/client-runtime/src/state/threadSearch.test.ts	144	verified	T3SidebarThreadSearchTests.RanksWordStartsAndKeepsOverflowMessageMatches	生产排序及合并调用验证同一会话不重复、超过标题上限仍保留命中的对话内容；实际侧栏验收。
+054ec4bea787aceb	packages/client-runtime/src/state/threadSearch.test.ts	151	partial_verified	T3SidebarThreadSearchTests.QualifiesANameWithLocalDeviceAndProjectLabels	本机项目与设备标签经过冻结样例；没有独立远端环境 RPC。
+795ee7fe041bf50f	packages/client-runtime/src/state/threadSearch.test.ts	166	verified	T3SidebarThreadSearchTests.RanksWordStartsAndKeepsOverflowMessageMatches	生产排序及合并调用验证同一会话不重复、超过标题上限仍保留命中的对话内容；实际侧栏验收。
+2603961b3e13fd6b	packages/client-runtime/src/state/threadSearch.test.ts	175	partial_verified	ChatControlChecks.T3SidebarSearch	原生排除归档、委派子会话；未模拟 T3 其余远端、自动步骤和离开状态。
+07b4db0738f468d3	packages/client-runtime/src/state/threadSearch.test.ts	234	partial_verified	ChatControlChecks.T3SidebarSearch	实际本机项目隔离；不是跨环境项目 RPC。
+d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	gap_confirmed		未实现多来源结果到齐前自由重排、到齐后锁序。
+7d48a02125b76df6	packages/client-runtime/src/state/threadSearch.test.ts	287	partial_verified	T3SidebarThreadSearchTests.DeprioritizesOnlyANativeWakeWithoutAnyUserAuthoredPrompt	本机无人值守唤醒与置顶/settled 词义相近但不等同于 T3 服务端打开次数和时间戳。
+1e642427adf075e6	packages/client-runtime/src/state/threadTagFilter.test.ts	56	partial_verified	T3ThreadTagVisibilityTests; ChatControlChecks.SidebarTagGoal	本机持久委派关系及 fork 非继承经过 SQLite 和侧栏验证；无跨环境委派链接。
+784c60ca42c9b923	packages/client-runtime/src/state/threadTagFilter.test.ts	66	gap_confirmed		没有独立加载的历史归档页与活跃父线程联合投影。
+4eed038609fb741f	packages/client-runtime/src/state/threadTagFilter.test.ts	74	partial_verified	T3ThreadTagVisibilityTests	本机开启隐藏过滤时不可解析的委派父会使子项隐藏；并未把其他环境标签模拟为已通过。
+7672ce2f4c96ffc6	packages/client-runtime/src/state/threadTagFilter.test.ts	87	gap_confirmed		单一本机标签目录不兼容 T3 每环境独立标签筛选。
+6355044ba696a159	packages/client-runtime/src/state/threadTagFilter.test.ts	91	gap_confirmed		原生 PR 检查器未提供 T3 的 PR 所关联会话行投影。
 048560f6a1d64011	packages/provider-muse/src/server/itemPresentation.test.ts	15	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 e78c968e502b0807	packages/provider-muse/src/server/itemPresentation.test.ts	32	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 c8168dabe47b7804	packages/provider-muse/src/server/itemPresentation.test.ts	51	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
@@ -93,6 +117,11 @@ c62c7e07ebf266c5	packages/provider-muse/src/server/protocol.test.ts	6	verified	T
 c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	28	verified	T3ProviderOpenCodeFileTests.OnlySupportedBoundedAttachmentsEnterTheActualMessageRequest	本机离线 HTTP 路由验证已配置服务与受管服务两种传递。
 65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
+12ba7aa51968cc2c	packages/shared/src/codexFileCitations.test.ts	9	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
+159139695368c4eb	packages/shared/src/codexFileCitations.test.ts	22	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
+7a49ae4e43d7f6d7	packages/shared/src/codexFileCitations.test.ts	38	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
+32305e336c465ba1	packages/shared/src/codexFileCitations.test.ts	52	verified	T3CodexFileCitationTests.SupportedLexicalPathSpellingsArePreservedWithoutGrant	对齐声明验证的 HTTPS 和 Windows 路径拼写；拼写本身不授权，网址引用不启动浏览器。
+0e5e19a3376b62ff	packages/shared/src/codexFileCitations.test.ts	61	partial_verified	T3CodexFileCitationTests.UnlistedAbsoluteCitationsAreLexicalOnlyAndUnapprovedRootsRemainClosed	绝对及无扩展名的路径和行号词法保留；明确不移植越界打开行为，界面验证范围外不可点击。
 83625d38609d36f4	packages/shared/src/delimitedPreview.test.ts	5	verified	T3DelimitedPreviewTests.ExcelMimeDoesNotHideCsvOrTreatXlsAsCsv	Excel MIME 的 CSV 可解析，真正 XLS 不能误当 CSV。
 7efbcc452a2ac313	packages/shared/src/delimitedPreview.test.ts	11	verified	T3DelimitedPreviewTests.PreservesQuotedSeparatorsBlankCellsQuotesAndLineBreaks	双引号、CRLF、BOM、格内分隔符、新行和 TSV 空格原样解析。
 74309bee8ad022b3	packages/shared/src/delimitedPreview.test.ts	26	verified	T3DelimitedPreviewTests.DetectsSemicolonOnlyFromEvidenceOutsideQuotes	十一组真实分隔符或换行引号内外语义，不把文本里的分号误识为分隔符。
@@ -111,6 +140,23 @@ b63bf689f60fd538	packages/shared/src/filePreview.test.ts	112	verified	T3PreviewF
 3a4ebb60297fbc35	packages/shared/src/filePreview.test.ts	143	verified	T3PreviewFileFormatTests.DetectsGbkEvenWhenCodePage949AlsoDecodesIt; ChatControlChecks.WorkspaceFilePreviewRoute	GBK 原始字节及可能解成韩语的单次与重复短词仍优先正确中文，真实文件界面读取。
 de0adf8b00ffceab	packages/shared/src/filePreview.test.ts	159	verified	T3PreviewFileFormatTests.DetectsCp949ForFullTextAndShortSlices; ChatControlChecks.WorkspaceFilePreviewRoute	CP949 全文与两个原始切片稳定解为韩文，不走错误的 GB18030，真实文件界面读取。
 fe8543fb620874ef	packages/shared/src/filePreview.test.ts	170	verified	T3PreviewFileFormatTests.RejectsBinaryAndMalformedTextAndPrefersUtf8	有效 UTF-8 优先，不触发旧编码猜测。
+9736a6283ce9b700	packages/shared/src/git.test.ts	19	verified	T3SharedGitTests.ProducesDisplayKeysWithoutUsingTransport	原生项目分组键使用相同工具及冻结输入；不用于传输或权限。
+fc4da0e23add392a	packages/shared/src/git.test.ts	43	verified	T3SharedGitTests.ProducesDisplayKeysWithoutUsingTransport	原生项目分组键使用相同工具及冻结输入；不用于传输或权限。
+b64e05fd915d16c4	packages/shared/src/git.test.ts	52	verified	T3SharedGitTests.ProducesDisplayKeysWithoutUsingTransport	原生项目分组键使用相同工具及冻结输入；不用于传输或权限。
+8e553d1f2cc8eeef	packages/shared/src/git.test.ts	61	verified	T3SharedGitTests.ProducesDisplayKeysWithoutUsingTransport	原生项目分组键使用相同工具及冻结输入；不用于传输或权限。
+8a63fe2e896f6d4c	packages/shared/src/git.test.ts	73	verified	T3SharedGitTests.ProducesDisplayKeysWithoutUsingTransport	原生项目分组键使用相同工具及冻结输入；不用于传输或权限。
+dc97ea99ac32cfb4	packages/shared/src/git.test.ts	106	verified	T3SharedGitTests.UsesNativeGitNumericBareBooleansAndLastValue	实际本机临时 Git 仓库验证冻结布尔参数及最后值覆盖。
+bb8abd041d9daae7	packages/shared/src/git.test.ts	149	verified	T3SharedGitTests.RealCheckoutUsesOriginThenFirstOtherRemoteWithoutFetching	真实读取临时仓库配置，不发起 fetch；优先 origin，否则第一项。
+02d16ac1efedc1f4	packages/shared/src/git.test.ts	164	verified	T3SharedGitTests.RealCheckoutUsesOriginThenFirstOtherRemoteWithoutFetching	真实读取临时仓库配置，不发起 fetch；优先 origin，否则第一项。
+141357d159bf1bd1	packages/shared/src/git.test.ts	179	partial_verified	T3SharedGitTests.DistinguishesT3TemporaryBranchesFromOrdinaryNames	冻结 T3 名字分类经过纯逻辑测试；原生工作树所有权仍为 LiberCode 数据库与名称约定。
+636dd01a97ecaaef	packages/shared/src/git.test.ts	185	partial_verified	T3SharedGitTests.DistinguishesT3TemporaryBranchesFromOrdinaryNames	冻结 T3 名字分类经过纯逻辑测试；原生工作树所有权仍为 LiberCode 数据库与名称约定。
+194ef10644b7e4f5	packages/shared/src/git.test.ts	193	gap_confirmed		没有对应的远程状态流更新与本地字段合并接口，不以静态读取代替。
+bed262bef9154288	packages/shared/src/git.test.ts	234	partial_verified	T3SharedGitTests.GeneratedNamesPreserveNamespaceAndAreValidOnRealGit	冻结建议名称的纯算法及实际 git check-ref-format 验证；未把此算法接到生产界面的工作树创建/命名。
+0776395efa980d93	packages/shared/src/git.test.ts	241	partial_verified	T3SharedGitTests.GeneratedNamesPreserveNamespaceAndAreValidOnRealGit	冻结建议名称的纯算法及实际 git check-ref-format 验证；未把此算法接到生产界面的工作树创建/命名。
+8c61cfc4d80a9b0c	packages/shared/src/git.test.ts	250	partial_verified	T3SharedGitTests.GeneratedNamesPreserveNamespaceAndAreValidOnRealGit	冻结建议名称的纯算法及实际 git check-ref-format 验证；未把此算法接到生产界面的工作树创建/命名。
+3d11f071efb7e44e	packages/shared/src/git.test.ts	260	partial_verified	T3SharedGitTests.GeneratedNamesPreserveNamespaceAndAreValidOnRealGit	冻结建议名称的纯算法及实际 git check-ref-format 验证；未把此算法接到生产界面的工作树创建/命名。
+6ed1ae05c5d96815	packages/shared/src/git.test.ts	269	partial_verified	T3SharedGitTests.GeneratedNamesPreserveNamespaceAndAreValidOnRealGit	冻结建议名称的纯算法及实际 git check-ref-format 验证；未把此算法接到生产界面的工作树创建/命名。
+735543c08f2502d7	packages/shared/src/git.test.ts	277	partial_verified	T3SharedGitTests.GeneratedNamesPreserveNamespaceAndAreValidOnRealGit	冻结建议名称的纯算法及实际 git check-ref-format 验证；未把此算法接到生产界面的工作树创建/命名。
 7ef193e2cef5750b	packages/shared/src/gitPatchPath.test.ts	6	verified	T3SharedGitPatchPathTests.LeavesPrintableNamesAsTheyAre	保留输入及转义契约；另验证真实 diff 元数据解析。
 eebbd9edc6f0701c	packages/shared/src/gitPatchPath.test.ts	17	verified	T3SharedGitPatchPathTests.HeaderRoundTripsEvenWhenAParserRemovedQuotes	保留输入及转义契约；另验证真实 diff 元数据解析。
 ff06fdc205e01bfc	packages/shared/src/gitPatchPath.test.ts	26	verified	T3SharedGitPatchPathTests.ReassemblesEscapedBytesAsUtf8	保留输入及转义契约；另验证真实 diff 元数据解析。
