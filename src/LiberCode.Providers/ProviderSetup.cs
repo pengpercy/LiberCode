@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Providers;
 
@@ -118,40 +119,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     private static string ExpandHome(string path) => path.StartsWith("~/", StringComparison.Ordinal)
         || path.StartsWith("~\\", StringComparison.Ordinal) ? Path.Combine(UserHome, path[2..]) : path;
 
-    public static string[] ParseArguments(string text)
-    {
-        var args = new List<string>();
-        var token = new StringBuilder();
-        var quote = '\0';
-        var started = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (quote == '\0' && char.IsWhiteSpace(ch))
-            {
-                if (started)
-                    args.Add(token.ToString());
-                token.Clear();
-                started = false;
-                continue;
-            }
-            started = true;
-            if (ch == quote)
-                quote = '\0';
-            else if (quote == '\0' && ch is '\'' or '"')
-                quote = ch;
-            else if (ch == '\\' && quote != '\'' && i + 1 < text.Length &&
-                     (text[i + 1] is '"' or '\'' or '\\' || quote == '\0' && char.IsWhiteSpace(text[i + 1])))
-                token.Append(text[++i]);
-            else
-                token.Append(ch);
-        }
-        if (quote != '\0')
-            throw new FormatException("Unclosed quote in launch arguments.");
-        if (started)
-            args.Add(token.ToString());
-        return args.ToArray();
-    }
+    public static string[] ParseArguments(string text) => CliArguments.Tokenize(text);
 
     public static string? Validate(ProviderDriverKind kind, ProviderConfiguration config, string secret)
     {

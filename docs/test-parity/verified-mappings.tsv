@@ -120,6 +120,11 @@ c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParser
 403b006e906a5f76	packages/shared/src/DrainableWorker.test.ts	22	verified	ChatControlChecks.DesktopWebLinkActivation	实际原生确认队列两种失败各记一次固定诊断，取消不记故障，下一项继续；系统打开由捕获替身承接。
 527c58c3c047d5f6	packages/shared/src/DrainableWorker.test.ts	52	verified	ChatControlChecks.DesktopWebLinkActivation	实际 App 退出用的 Dispose 关闭可见确认、丢待处理、拒绝新增并结束等待，不影响持久任务。
 9db73172588b9143	packages/shared/src/DrainableWorker.test.ts	83	verified	ChatControlChecks.DesktopWebLinkActivation	同一次等待在首项处理中又接纳第二项，实际 FIFO 到第二项都结束才完成。
+1a83e97eb97cd9a3	packages/shared/src/KeyedLock.test.ts	13	verified	T3WorktreeKeyedLockTests	临时真实 Git 同一 common directory 的本机工作树操作严格 FIFO。
+de539231c8f5430e	packages/shared/src/KeyedLock.test.ts	48	verified	T3WorktreeKeyedLockTests	两个不同真实临时仓库的生产工作树服务可以并行。
+959e6697899b12cc	packages/shared/src/KeyedLock.test.ts	66	verified	T3WorktreeKeyedLockTests	实际生产锁等待者和持有者离开后清除键，验证失败和取消释放。
+ec8126580b434b41	packages/shared/src/KeyedLock.test.ts	97	partial_verified	T3WorktreeKeyedLockTests	生产 caller-task 同键顺序和跨键不阻塞覆盖；不等同 T3 Effect 脱离调用者 runner。
+f894024d6c72cd51	packages/shared/src/KeyedLock.test.ts	125	partial_verified	T3WorktreeKeyedLockTests	原生在调用者取消域内，等待后重验已有授权；没有 Effect 资源 finalizer API。
 fefdcbf7c159c24c	packages/shared/src/appLinks.test.ts	6	partial_verified	AppLinkClassificationTests.RecognizesCustomApplicationSchemesButDoesNotAdmitThemToBrowserHandoff	识别三个冻结应用 URI 的纯词法类型，不生成可执行目标、不移植通用系统打开。
 48731f9af87d7936	packages/shared/src/appLinks.test.ts	14	verified	AppLinkClassificationTests.BrowserUrlsAndNonUrlsNeverBecomeExternalApplicationCandidates; ChatControlChecks.ChatBrowserLinks	冻结 12 种浏览器/内部/无效文本不会成为应用候选；原生渲染离线验证不触发外部应用。
 7417fa16ef40751f	packages/shared/src/atomicWrite.test.ts	16	partial_verified	ProviderModelManifestTests.AtomicCacheSavePreservesBoundedMultibyteContentAndLeavesNoSibling	实际缓存保存验证 102 万字节 Unicode、缩短替换和无残余临时文件；保留原 1MiB 上限，不移植 T3 3MiB 可迭代输入。
@@ -129,6 +134,13 @@ f0b5acdd210365fa	packages/shared/src/atomicWrite.test.ts	32	gap_confirmed		应�
 155dc67c66adbc32	packages/shared/src/atomicWrite.test.ts	110	verified	ProviderModelManifestTests.T3AtomicCacheDurableOrderCreatesPrivateFileInTheOriginalDirectory	受控 Linux 缓存新文件实际为 600，原目录并无残余临时项。
 ece11ad7e793913e	packages/shared/src/atomicWrite.test.ts	125	partial_verified	ProviderModelManifestTests.T3AtomicCacheDurableOrderCreatesPrivateFileInTheOriginalDirectory	源路径文件 Flush(true) 后原子重命名，再尝试 POSIX 目录 fsync；已验证实际保存，内核 syscall 时序未单独追踪。
 843a9ed2abd14b4d	packages/shared/src/changedFileKind.test.ts	6	verified	T3ChangedFileKindTests; ChatControlChecks.DiffHunks	冻结 8 参数精确匹配。在一次性 Git 仓库的真实 Diff 筛选中隐藏测试和模拟文件，不改变 Git/index 或 PR 范围。
+37d37300ecb6db12	packages/shared/src/cliArgs.test.ts	6	verified	T3CliArgumentsTests.EscapedOutsideQuotesRemainLiteral	启动参数向量的冻结引号和空格保持字面，不经过 shell。
+04decaf1fc9a4ff5	packages/shared/src/cliArgs.test.ts	14	verified	T3CliArgumentsTests.QuotedValuesEscapedSpacesAndNonAsciiPathSeparatorsArePreserved	冻结分组值和空格的原生参数向量等价。
+9c791581f220d56e	packages/shared/src/cliArgs.test.ts	41	verified	T3CliArgumentsTests.LiteralWindowsPathBackslashesDoNotDisappear	冻结 Windows/UNC 路径的反斜杠不丢失；实际构建启动信息，不启动可执行文件。
+eb5be08711d94ac1	packages/shared/src/cliArgs.test.ts	54	gap_confirmed		没有对应 T3 通用 key=value 与任意布尔 flag 解释层；现有提供方只接收其已允许参数。
+fda584020ef2c5a4	packages/shared/src/cliArgs.test.ts	61	gap_confirmed		没有新增先解析 flag 和 positional 再重写提供方参数的通用规则。
+0417586568b4edce	packages/shared/src/cliArgs.test.ts	68	gap_confirmed		生产 tokenizer 会原样保留 -- 和剩余向量，未移植 T3 通用长选项终止语义。
+7c1b0d6982ac2b2d	packages/shared/src/cliArgs.test.ts	78	gap_confirmed		没有 T3 任意布尔长选项的值用途声明层；既有 Pi/Codex 验证不放开。
 12ba7aa51968cc2c	packages/shared/src/codexFileCitations.test.ts	9	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
 159139695368c4eb	packages/shared/src/codexFileCitations.test.ts	22	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
 7a49ae4e43d7f6d7	packages/shared/src/codexFileCitations.test.ts	38	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
@@ -138,6 +150,29 @@ ece11ad7e793913e	packages/shared/src/atomicWrite.test.ts	125	partial_verified	Pr
 16df445d1aca1783	packages/shared/src/composerContextClipboard.test.ts	22	verified	T3ComposerContextClipboardTests.EscapesCapturedTerminalTextAndRejectsInvalidEncoding; ChatControlChecks.T3NativeClipboardContext	冻结转义、损坏百分号和无元数据拒绝；实际原生合成剪贴板只带匹配的字面上下文，不解释 HTML。
 a11944978a6bd534	packages/shared/src/composerContextClipboard.test.ts	49	verified	T3ComposerContextClipboardTests.RetainsApostropheInEitherWrapperQuoteStyle; ChatControlChecks.T3NativeClipboardContext	真实编解码同时保留撇号和两种属性引号写法，实际 paste/copy 验证同一选区。
 93b2528ace5adbe9	packages/shared/src/composerContextClipboard.test.ts	76	verified	T3ComposerContextClipboardTests.DropsMalformedRecordsWithoutChangingTheValidSourceOrSkill	冻结来源线程与有效技能文本往返，不支持记录被丢弃；解码不运行技能。
+f9dc7ec4cb795032	packages/shared/src/composerContextReferences.test.ts	30	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+5db0906f0f99b0d9	packages/shared/src/composerContextReferences.test.ts	38	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+c56a60cf4ba20c3c	packages/shared/src/composerContextReferences.test.ts	58	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	原生真实只附图输入与伪造图片引用已区分，未移植 T3 URI 组成判定。
+b0b8a5d44bca5dc6	packages/shared/src/composerContextReferences.test.ts	71	verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	冻结四种 Unicode 文本单元边界，原生附件显示按 200 UTF-16 单元安全截断并保留原始文件名。
+da6af55c77fa6cfb	packages/shared/src/composerContextReferences.test.ts	83	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	生成的内置提示不写入公开原始输入，但无 T3 旧占位清理器。
+8a5f3ab6ffa55ef0	packages/shared/src/composerContextReferences.test.ts	94	verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	只在确认实际持久化所选附件后给提供方构建空内容提示，覆盖普通和已有强思考前缀，不把字面 URI 当附件。
+358700668f9d4fcb	packages/shared/src/composerContextReferences.test.ts	104	verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	普通用户输入在显示、草稿和存储处保持原文；独立的内部引导只在受控准备路径产生。
+1c290e16848a49fe	packages/shared/src/composerContextReferences.test.ts	146	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+9a66a212a5321c28	packages/shared/src/composerContextReferences.test.ts	181	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	真实本机引用作者、标识符及路由校验，不等同于通用 T3 引用格式。
+dce24ba3389afcf6	packages/shared/src/composerContextReferences.test.ts	212	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	本机引用摘录在受控长度内规范换行并转义；没有 T3 通用标签和跨载体次序。
+3b16d968850ea4ac	packages/shared/src/composerContextReferences.test.ts	222	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	本机工具/来源只接受确切有效的单项；不等于 T3 多引用协议的排列与去重。
+0af392678dd4f3a2	packages/shared/src/composerContextReferences.test.ts	251	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	既有已选附件和技能权限仍隔离，不映射任意 T3 上下文标签或路径。
+9978dca023908b68	packages/shared/src/composerContextReferences.test.ts	269	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	本机真实消息引用只接受唯一所属来源，没有 T3 子智能体/读调用的组合描述符。
+ce7d38ce9f243d48	packages/shared/src/composerContextReferences.test.ts	316	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+8cf93ffa86a34aec	packages/shared/src/composerContextReferences.test.ts	339	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+1fbae458605e0bdd	packages/shared/src/composerContextReferences.test.ts	361	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	字面 T3 URI 留作文字，包括代码围栏内；无通用占位拆分投影。
+e360acf8ccdf0782	packages/shared/src/composerContextReferences.test.ts	389	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+648a4be8b72476d7	packages/shared/src/composerContextReferences.test.ts	431	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+b935f0b7c60da3de	packages/shared/src/composerContextReferences.test.ts	462	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+8916e93fa44a55d0	packages/shared/src/composerContextReferences.test.ts	470	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+ea8d7cc0d45851b2	packages/shared/src/composerContextReferences.test.ts	481	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+1ef0d8d00b93daaf	packages/shared/src/composerContextReferences.test.ts	511	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
+c2662299d91fd9fb	packages/shared/src/composerContextReferences.test.ts	535	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
 db2b32035d61df42	packages/shared/src/composerInlineTokens.test.ts	18	partial_verified	T3ComposerInlineTokensTests.CollectsMixedTokensByExactSourceRange	混合文件、引用和技能标记的源位置精确；编辑器没有对应的内嵌 DOM 控件。
 4526aa695a64fc40	packages/shared/src/composerInlineTokens.test.ts	46	verified	T3ComposerInlineTokensTests.LeavesOrdinaryIncompleteOrUntrustedSyntaxLiteral; ChatControlChecks.T3NativeComposerInlineTokens	冻结 5 个金额不建令牌；原生输入实测 $20k 不启用建议。
 59071b71dd8cb3a9	packages/shared/src/composerInlineTokens.test.ts	54	partial_verified	T3ComposerInlineTokensTests.LeavesOrdinaryIncompleteOrUntrustedSyntaxLiteral	冻结 2 种末尾半成品保留为文本，无原生实时芯片。
@@ -213,6 +248,7 @@ bed262bef9154288	packages/shared/src/git.test.ts	234	partial_verified	T3SharedGi
 eebbd9edc6f0701c	packages/shared/src/gitPatchPath.test.ts	17	verified	T3SharedGitPatchPathTests.HeaderRoundTripsEvenWhenAParserRemovedQuotes	保留输入及转义契约；另验证真实 diff 元数据解析。
 ff06fdc205e01bfc	packages/shared/src/gitPatchPath.test.ts	26	verified	T3SharedGitPatchPathTests.ReassemblesEscapedBytesAsUtf8	保留输入及转义契约；另验证真实 diff 元数据解析。
 0b3647bc371735a0	packages/shared/src/gitPatchPath.test.ts	35	verified	T3SharedGitPatchPathTests.UnescapesTokenAfterQuotesWereAlreadyStripped	保留输入及转义契约；另验证真实 diff 元数据解析。
+477d96896117c4f2	packages/shared/src/image.test.ts	6	verified	T3SvgAttachmentPolicyTests; ChatControlChecks.StaticSvgSentAttachment	冻结的四种 SVG MIME 提示及 PDF/PNG 负例完全核对；真实提供方序列化只用文件文本路径，已拥有的无脚本本机快照经被动原生预览。
 e26c04440e36a382	packages/shared/src/imageDimensions.test.ts	20	verified	T3RasterHeaderDimensionsTests.ReadsPngIhdr; ChatControlChecks.InspectorRasterDimensions	PNG 的 IHDR 长宽保留，实际 Files 图片入口验证。
 5d7a84c89f6e366a	packages/shared/src/imageDimensions.test.ts	33	verified	T3RasterHeaderDimensionsTests.SwapsPngExifAxesOnlyWithCompleteExifChunk; ChatControlChecks.InspectorRasterDimensions	仅完整 PNG eXIf 生效，实际文件和聊天放大图校验转轴及颜色位置。
 97d1d1a6097cb039	packages/shared/src/imageDimensions.test.ts	42	verified	T3RasterHeaderDimensionsTests.ReadsGifLogicalScreen; ChatControlChecks.InspectorRasterDimensions	GIF logical screen 尺寸入实际 Files 图片路径。
@@ -261,6 +297,17 @@ f0637c801d927774	packages/shared/src/markdownLinks.test.ts	219	partial_verified	
 761ec69af4043154	packages/shared/src/markdownListIndentation.test.ts	27	verified	T3MarkdownListLayoutTests.SameLineOverIndentOnlyChangesListGutterAndKeepsProse; ChatControlChecks.T3SharedMarkdownLists	同一冻结过度缩进输入保持普通列表文本，不错误变成代码。
 d4add10eba5ce551	packages/shared/src/markdownListIndentation.test.ts	42	partial_verified	T3MarkdownListLayoutTests.BlankLinesKeepSeparateRecoveredBlocksAndFenceRetainsLiteralTabs; ChatControlChecks.T3SharedMarkdownLists	保留粗体、空行分段、普通链接与 fence 原始制表符；没有移植 [text][id] 的本地定义优先级。
 3242c7ba4ea13ac0	packages/shared/src/markdownListIndentation.test.ts	59	verified	T3MarkdownListLayoutTests.FencedCodeInsideAListItemKeepsLanguageAndDoesNotBecomeAnInlineSpan; ChatControlChecks.T3SharedMarkdownLists	同一冻结内嵌 TypeScript 围栏通过实际原生代码块、增量显示与查找。
+f4988dd2beb81a6f	packages/shared/src/markdownPipeline.test.ts	16	partial_verified	T3MarkdownPipelineNativeTests.ExistingExplicitHttpBoundariesRetainTheRawUrlRatherThanProsePunctuation	原生显式裸 HTTP(S) 的 18x10 边界回归通过；无裸 WWW、mailto 或完整样式/引用 AST 规则。
+aaf5745dcb67425d	packages/shared/src/markdownPipeline.test.ts	186	partial_verified	TranscriptInsightTests; ChatControlChecks.StreamedInsights	标记 Insight 正文、普通周边块和真实围栏，原生内文保留为惰性内容，不采用引用重绑定。
+27c0c1ffde90914b	packages/shared/src/markdownPipeline.test.ts	214	partial_verified	TranscriptInsightTests; ChatControlChecks.StreamedInsights	原生流式多块和普通代码通过既有验证；Insight 内部粗体和代码并非相同 AST 或控件行为。
+475f9e5a623f8f06	packages/shared/src/markdownPipeline.test.ts	242	gap_confirmed		未移植 t3-thread:// 通用跳转；危险链接不会触发，但按原生策略显示惰性文字。
+b6f42194a94962fa	packages/shared/src/markdownPipeline.test.ts	276	gap_confirmed		原生列表、表格、代码已有其组件，不能把其局部验收当作与 rehypeRaw 树结构等价。
+8649df7b42b8278d	packages/shared/src/markdownPipeline.test.ts	328	gap_confirmed		不移植 cursor/vscode/vscode-insiders 从 Markdown 直接打开编辑器的权限。
+6890cd48a2f75ee9	packages/shared/src/markdownPipeline.test.ts	358	partial_verified	T3MarkdownPipelineNativeTests.ExistingExplicitHttpBoundariesRetainTheRawUrlRatherThanProsePunctuation; ChatControlChecks.ChatBrowserLinks	上游大写 HTTP(S) 原生显式链接可识别；mailto、远端图片和 HTML picture 不启用。
+7e7fb91bd4a6da44	packages/shared/src/markdownPipeline.test.ts	394	partial_verified	T3MarkdownWindowsPathTests; ChatControlChecks.T3RenderedWindowsPathSpellings	原生结构化 Windows 文件拼写、转义及单次解码已有验证；无通用 Markdown 引用定义或 file URL 归一化规则。
+488589ae78bc276e	packages/shared/src/markdownPipeline.test.ts	425	verified	T3MarkdownPipelineNativeTests.WindowsDriveWordsKeepSeparatorsWhileProseEscapesStayLiteral; ChatControlChecks.T3NativeProseEscapes	冻结普通与双反斜杠 Windows、已转义星号、真实 inline code 均显示和搜索一致，不生成新的点击权限。
+05d79c2645ae5511	packages/shared/src/markdownPipeline.test.ts	539	gap_confirmed		原生用户消息另有文字控件，不冒充完整 GFM 用户 AST 和空白的等同。
+b97dfb74b523c765	packages/shared/src/markdownPipeline.test.ts	628	gap_confirmed		明确不把正文绝对路径无条件变成可点文件；只保留已授权结构化入口。
 1e00b502190cee2b	packages/shared/src/markdownTaskList.test.ts	9	gap_confirmed		公共聊天 Markdown 为只读，不移植精确偏移修改源文件或 PR 描述。
 dabbe013560309a9	packages/shared/src/markdownTaskList.test.ts	15	gap_confirmed		没有任务状态编辑入口，不能把无需变更的只读显示当成拒绝过期编辑行为。
 2637b9907add775c	packages/shared/src/markdownTaskList.test.ts	36	gap_confirmed		静态本机完成态和 fence 区分已另测，但没有按点击索引反查源偏移。

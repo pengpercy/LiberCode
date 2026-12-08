@@ -233,6 +233,11 @@ public static class ThreadFind
                 text.Append(windowsPath);
                 i = windowsEnd;
             }
+            else if (TryReadProseEmphasisEscape(line, i, out var escaped))
+            {
+                text.Append(escaped);
+                i += 2;
+            }
             else
             {
                 text.Append(line[i++]);

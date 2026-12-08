@@ -399,8 +399,14 @@ public sealed partial class MainWindowViewModel
             if (selection.Driver == ProviderDriverKind.Pi && command == "compact" &&
                 (submission.ReplyTo is not null || attachments.Count > 0))
                 throw new InvalidOperationException(UiText.T("Pi 压缩上下文不接受附件或引用消息。"));
+            if (command is null && trailingCommandText is null && inbound is null && !externallyTriggeredSchedule &&
+                !submission.IsAgentWake && delegatedTask is null && submission.Attachments.Count > 0 &&
+                submission.Attachments.Count == attachments.Count)
+                input = ComposerContextPresentation.RestoreAttachmentOnlyBootstrap(input, attachments);
             if (submission.ReplyTo is { } reply)
             {
+                if (!ValidateComposerReplyForSend(id, reply))
+                    throw new InvalidOperationException("The local reply source is no longer available in this conversation.");
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
                 if (command is not null) arguments = ComposerSubmissionValidator.AppendReplyReference(arguments ?? "", reply);
                 else input = ComposerSubmissionValidator.AppendReplyReference(input, reply);

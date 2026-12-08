@@ -42,6 +42,15 @@ public static partial class TranscriptMarkdown
         return true;
     }
 
+    public static bool TryReadProseEmphasisEscape(string text, int start, out char value)
+    {
+        value = default;
+        if ((uint)start >= (uint)text.Length || text.Length - start < 2 || text[start] != '\\' ||
+            text[start + 1] is not ('*' or '_' or '~')) return false;
+        value = text[start + 1];
+        return true;
+    }
+
     private static bool IsAsciiMarkdownPunctuation(char value) => value is >= '\u0021' and <= '\u002F' or
         >= '\u003A' and <= '\u0040' or >= '\u005B' and <= '\u0060' or >= '\u007B' and <= '\u007E';
 }

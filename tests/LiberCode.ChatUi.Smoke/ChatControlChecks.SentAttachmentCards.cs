@@ -18,6 +18,7 @@ internal static partial class ChatControlChecks
     {
         InspectorRasterDimensions();
         GeneratedImageMarkdownPresentation();
+        StaticSvgSentAttachment();
         var fixture = Directory.CreateTempSubdirectory("libercode-sent-card-ui-");
         var root = fixture.CreateSubdirectory("attachments").FullName;
         MessageAttachment Local(string name, string mime, byte[] bytes)

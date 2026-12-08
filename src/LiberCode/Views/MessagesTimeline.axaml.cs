@@ -615,7 +615,7 @@ public partial class MessagesTimeline : UserControl
     private void InitializeSentAttachment(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
-            attachment.Preview is null || button.ContextMenu is not null)
+            attachment.Preview is null || attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null)
             return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
@@ -640,6 +640,15 @@ public partial class MessagesTimeline : UserControl
         args.Handled = true;
         try
         {
+            if (attachment.BlocksOriginalVectorOpen)
+            {
+                using var svg = attachment.IsSvgPreviewCandidate ? attachment.DecodeSvgPreview(960) : null;
+                if (svg is not null)
+                    await ImagePreviewWindow.ShowAsync(owner, svg, attachment.Name, () => null, () => null, readOnly: true);
+                else
+                    _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                return;
+            }
             if (attachment.Preview is not null && attachment.TryOpenPreview(out var stream))
             {
                 using (stream)

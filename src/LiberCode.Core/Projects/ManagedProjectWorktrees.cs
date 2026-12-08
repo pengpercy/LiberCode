@@ -302,22 +302,26 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         foreach (var checkout in present)
         {
             if (!await _machine.DirectoryExistsAsync(checkout.Path, token)) continue;
-            await VerifyCheckoutAsync(record, checkout, token);
-            if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", token) != safeHeads[checkout.Path])
-                throw new IOException($"The branch changed during cleanup: {checkout.Path}");
-            // Recheck facts that Git's non-force removal cannot see, including
-            // overlooked files that appeared after whole-workspace preflight.
-            // Descendants were already processed in deepest-first order. Do not
-            // exclude their old paths: a separate checkout or data may now be there.
-            foreach (var nested in record.Checkouts.Where(item => !_machine.SamePath(item.Path, checkout.Path) &&
-                         _machine.Contains(checkout.Path, item.Path)))
-                if ((await _machine.EntryAsync(nested.Path, token)).Exists)
-                    throw new IOException($"The nested checkout path still contains local data: {nested.Path}");
-            if (await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], token,
-                    protectHiddenLocalFiles: true) is { } reason)
-                throw new IOException(reason);
-            // Git's non-force removal is the final check for ordinary concurrent modifications.
-            if (!await _git.RemoveWorktreeAsync(checkout.Source, checkout.Path, force: false, token))
+            // Acquiring a local repo lease can wait behind another mutation.
+            // Recheck ownership and hidden files only after that wait.
+            if (!await _git.RemoveValidatedWorktreeAsync(checkout.Source, checkout.Path, force: false, async validationToken =>
+                {
+                    await VerifyCheckoutAsync(record, checkout, validationToken);
+                    if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", validationToken) != safeHeads[checkout.Path])
+                        throw new IOException($"The branch changed during cleanup: {checkout.Path}");
+                    // Recheck facts that Git's non-force removal cannot see, including
+                    // overlooked files that appeared after whole-workspace preflight.
+                    // Descendants were already processed in deepest-first order. Do not
+                    // exclude their old paths: a separate checkout or data may now be there.
+                    foreach (var nested in record.Checkouts.Where(item => !_machine.SamePath(item.Path, checkout.Path) &&
+                                 _machine.Contains(checkout.Path, item.Path)))
+                        if ((await _machine.EntryAsync(nested.Path, validationToken)).Exists)
+                            throw new IOException($"The nested checkout path still contains local data: {nested.Path}");
+                    if (await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], validationToken,
+                            protectHiddenLocalFiles: true) is { } reason)
+                        throw new IOException(reason);
+                    return true;
+                }, token))
                 throw new IOException($"Git kept the worktree at {checkout.Path}. Check its local files and submodules.");
         }
         await RemoveEmptyLayoutAsync(record, token);
@@ -447,13 +451,13 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         {
             try
             {
-                await VerifyCheckoutAsync(record, checkout, timeout.Token);
-                if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", timeout.Token) != checkout.BaseCommit ||
-                    await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], timeout.Token,
-                        protectHiddenLocalFiles: true) is not null)
-                    continue;
-                if (await _git.RemoveWorktreeAsync(checkout.Source, checkout.Path, force: false, timeout.Token) &&
-                    existingBranches?.Contains(checkout.Source) != true)
+                if (await _git.RemoveValidatedWorktreeAsync(checkout.Source, checkout.Path, force: false, async validationToken =>
+                    {
+                        await VerifyCheckoutAsync(record, checkout, validationToken);
+                        return await _git.ResolveCommitAsync(checkout.Path, "HEAD", validationToken) == checkout.BaseCommit &&
+                            await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], validationToken,
+                                protectHiddenLocalFiles: true) is null;
+                    }, timeout.Token) && existingBranches?.Contains(checkout.Source) != true)
                     await _git.DeleteNewBranchAsync(checkout.Source, record.Branch, checkout.BaseCommit, timeout.Token);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception) { }

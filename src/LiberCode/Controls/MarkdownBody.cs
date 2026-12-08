@@ -625,6 +625,12 @@ public sealed class MarkdownBody : ContentControl
                 inline = new Run(windowsPath);
                 end = windowsEnd;
             }
+            else if (TryReadProseEmphasisEscape(text, index, out var escaped))
+            {
+                plain.Append(escaped);
+                index += 2;
+                continue;
+            }
 
             if (inline is null)
             {

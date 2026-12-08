@@ -1033,7 +1033,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        if (StoppedFollowUp() || !ValidateActivityReplyForSend(ActiveThread?.ThreadId, submission.ReplyTo)) return;
+        if (StoppedFollowUp() || !ValidateComposerReplyForSend(ActiveThread?.ThreadId, submission.ReplyTo)) return;
         if (HasFreshComposerContext && !CanArmFreshComposerContext)
         {
             AttachmentFeedback = UiText.T("新上下文等待当前轮次结束，请稍后发送或取消。");

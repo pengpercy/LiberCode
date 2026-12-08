@@ -1,0 +1,214 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+[Collection("Managed worktree integration")]
+public sealed class T3WorktreeKeyedLockTests : IDisposable
+{
+    private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("libercode-worktree-fifo-");
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
+
+    [Fact]
+    public async Task NativeAddsAreFifoAcrossManagersAndLinkedCheckoutsSharingOneCommonDirectory()
+    {
+        var source = await NewRepository("source");
+        var linked = Path.Combine(_temp.FullName, "linked");
+        await RequireGit(source, "worktree", "add", "-b", "linked-anchor", "--", linked, "HEAD");
+        linked = (await RequireGit(linked, "rev-parse", "--show-toplevel")).TrimEnd('\r', '\n');
+        var gate = await Gate(source, linked);
+        Assert.Equal(gate.Common(source), gate.Common(linked));
+
+        var held = gate.Hold("fixture-first");
+        var first = Add(gate.Manager(), source, "fixture-first");
+        await held.Entered.Task.WaitAsync(Deadline);
+        var second = Add(gate.Manager(), linked, "fixture-second");
+        var third = Add(gate.Manager(), source, "fixture-third");
+        Assert.Equal(new[] { "fixture-first" }, gate.Mutations);
+        Assert.True(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
+        held.Release.SetResult();
+        var results = await Task.WhenAll(first, second, third).WaitAsync(Deadline);
+        Assert.All(results, result => Assert.True(result.Success, result.ErrorMessage));
+        Assert.Equal(new[] { "fixture-first", "fixture-second", "fixture-third" }, gate.Mutations);
+        foreach (var result in results)
+            Assert.Equal(result.BranchName, (await RequireGit(result.WorktreePath, "branch", "--show-current")).Trim());
+        Assert.False(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
+    }
+
+    [Fact]
+    public async Task DifferentRepositoryFinishesWhileBusyKeyKeepsItsQueuedRunOrder()
+    {
+        var a = await NewRepository("repository-a");
+        var b = await NewRepository("repository-b");
+        var gate = await Gate(a, b);
+        var held = gate.Hold("fixture-busy-first");
+        var first = Add(gate.Manager(), a, "fixture-busy-first");
+        await held.Entered.Task.WaitAsync(Deadline);
+        var second = Add(gate.Manager(), a, "fixture-busy-second");
+        var third = Add(gate.Manager(), a, "fixture-busy-third");
+        var other = await Add(gate.Manager(), b, "fixture-other").WaitAsync(Deadline);
+        Assert.True(other.Success, other.ErrorMessage);
+        Assert.False(first.IsCompleted);
+        Assert.Equal(new[] { "fixture-busy-first", "fixture-other" }, gate.Mutations);
+        Assert.False(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(b)));
+        held.Release.SetResult();
+        Assert.All(await Task.WhenAll(first, second, third).WaitAsync(Deadline), result => Assert.True(result.Success, result.ErrorMessage));
+        Assert.Equal(new[] { "fixture-busy-first", "fixture-other", "fixture-busy-second", "fixture-busy-third" }, gate.Mutations);
+    }
+
+    [Fact]
+    public async Task AbandonedWaiterNeverMutatesAndActualGitFailureReleasesTheKey()
+    {
+        var source = await NewRepository("source");
+        await RequireGit(source, "branch", "fixture-clash");
+        var gate = await Gate(source);
+        var held = gate.Hold("fixture-clash");
+        var failing = Add(gate.Manager(), source, "fixture-clash");
+        await held.Entered.Task.WaitAsync(Deadline);
+        using var abandoned = new CancellationTokenSource();
+        var dropped = Add(gate.Manager(), source, "fixture-abandoned", abandoned.Token);
+        var waiting = Add(gate.Manager(), source, "fixture-successor");
+        abandoned.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await dropped.WaitAsync(Deadline));
+        Assert.True(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
+        Assert.Equal(new[] { "fixture-clash" }, gate.Mutations);
+        held.Release.SetResult();
+        var failed = await failing.WaitAsync(Deadline);
+        Assert.False(failed.Success);
+        Assert.True((await waiting.WaitAsync(Deadline)).Success);
+        Assert.False(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
+        Assert.False(Directory.Exists(Path.Combine(_temp.FullName, "worktrees", "fixture-abandoned")));
+        Assert.Equal(new[] { "fixture-clash", "fixture-successor" }, gate.Mutations);
+    }
+
+    [Fact]
+    public async Task HolderUsesCallersCancellationAndQueuedRemovalDoesNotRunAheadOfIt()
+    {
+        var source = await NewRepository("source");
+        var gate = await Gate(source);
+        var removable = await Add(gate.Manager(), source, "fixture-removable").WaitAsync(Deadline);
+        Assert.True(removable.Success, removable.ErrorMessage);
+        using var caller = new CancellationTokenSource();
+        var held = gate.Hold("fixture-cancelled-owner");
+        var active = Add(gate.Manager(), source, "fixture-cancelled-owner", caller.Token);
+        Assert.Equal(caller.Token, await held.Entered.Task.WaitAsync(Deadline));
+        var rechecked = false;
+        var remove = gate.Manager().RemoveValidatedWorktreeAsync(source, removable.WorktreePath, force: false, async token =>
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.True(caller.IsCancellationRequested);
+            Assert.True(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
+            rechecked = true;
+            return (await RequireGit(removable.WorktreePath, "branch", "--show-current")).Trim() == removable.BranchName;
+        }, default);
+        Assert.False(rechecked);
+        Assert.True(Directory.Exists(removable.WorktreePath));
+        Assert.False(remove.IsCompleted);
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await active.WaitAsync(Deadline));
+        Assert.True(await remove.WaitAsync(Deadline));
+        Assert.True(rechecked);
+        Assert.False(Directory.Exists(removable.WorktreePath));
+        Assert.False(Directory.Exists(Path.Combine(_temp.FullName, "worktrees", "fixture-cancelled-owner")));
+        Assert.False(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
+        Assert.Equal(new[] { "fixture-removable", "fixture-cancelled-owner", "remove" }, gate.Mutations);
+    }
+
+    private Task<WorktreeCreationResult> Add(WorktreeManager manager, string source, string name, CancellationToken token = default)
+    {
+        var storage = Path.Combine(_temp.FullName, "worktrees");
+        return manager.CreateWorktreeAsync(source, name, "HEAD", storage, token, destination: Path.Combine(storage, name));
+    }
+
+    private async Task<string> NewRepository(string name)
+    {
+        var path = _temp.CreateSubdirectory(name).FullName;
+        await RequireGit(path, "init", "-b", "fixture-main");
+        await RequireGit(path, "config", "core.hooksPath", Path.Combine(path, ".no-hooks"));
+        await File.WriteAllTextAsync(Path.Combine(path, "tracked.txt"), "fixture");
+        await RequireGit(path, "add", "--", "tracked.txt");
+        await RequireGit(path, "-c", "user.email=test@example.invalid", "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+            "commit", "-qm", "fixture");
+        return (await RequireGit(path, "rev-parse", "--show-toplevel")).TrimEnd('\r', '\n');
+    }
+
+    private static async Task<ControlledGit> Gate(params string[] checkouts)
+    {
+        var probes = new Dictionary<string, (string RootAndPrefix, string CommonDirectory)>(StringComparer.Ordinal);
+        foreach (var checkout in checkouts)
+        {
+            var root = await RequireGit(checkout, "rev-parse", "--show-toplevel", "--show-prefix");
+            var common = await RequireGit(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir");
+            probes.Add(checkout, (root, common));
+        }
+        return new(probes);
+    }
+
+    private static async Task<string> RequireGit(string directory, params string[] args)
+    {
+        var result = await RunGit(directory, args, null, CancellationToken.None);
+        Assert.True(result.ExitCode == 0, result.StdErr);
+        return result.StdOut;
+    }
+
+    private static Task<(int ExitCode, string StdOut, string StdErr)> RunGit(string directory, IReadOnlyList<string> args,
+        string? input, CancellationToken token)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = directory };
+        foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        start.Environment["GIT_ALLOW_PROTOCOL"] = "file";
+        start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        return ProjectMachine.RunProcessAsync(start, input, token);
+    }
+
+    private sealed class Hold
+    {
+        public TaskCompletionSource<CancellationToken> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class ControlledGit(IReadOnlyDictionary<string, (string RootAndPrefix, string CommonDirectory)> probes)
+    {
+        private readonly ConcurrentDictionary<string, Hold> _barriers = new();
+        public ConcurrentQueue<string> Mutations { get; } = new();
+        public string Common(string checkout) => probes[checkout].CommonDirectory.TrimEnd('\r', '\n');
+
+        public Hold Hold(string name) => _barriers.GetOrAdd(name, new Hold());
+        public WorktreeManager Manager() => new(new ProjectMachine(command: Invoke));
+
+        private async Task<(int ExitCode, string StdOut, string StdErr)> Invoke(string directory, string program,
+            IReadOnlyList<string> args, string? input, IReadOnlyDictionary<string, string>? environment, CancellationToken token)
+        {
+            Assert.Equal("git", program);
+            token.ThrowIfCancellationRequested();
+            // Capture real read-only preflight results once, then return them
+            // synchronously to make enqueue order deterministic. Every
+            // mutation below still executes Git against the disposable repo.
+            if (probes.TryGetValue(directory, out var probe))
+            {
+                if (args.SequenceEqual(new[] { "rev-parse", "--show-toplevel", "--show-prefix" })) return (0, probe.RootAndPrefix, "");
+                if (args.SequenceEqual(new[] { "rev-parse", "--path-format=absolute", "--git-common-dir" })) return (0, probe.CommonDirectory, "");
+            }
+            if (args is ["worktree", "add", "-b", var branch, ..])
+            {
+                Mutations.Enqueue(branch);
+                if (_barriers.TryGetValue(branch, out var barrier))
+                {
+                    barrier.Entered.TrySetResult(token);
+                    await barrier.Release.Task.WaitAsync(Deadline, token);
+                }
+            }
+            else if (args is ["worktree", "remove", ..]) Mutations.Enqueue("remove");
+            return await RunGit(directory, args, input, token);
+        }
+    }
+
+    public void Dispose() => _temp.Delete(recursive: true);
+}

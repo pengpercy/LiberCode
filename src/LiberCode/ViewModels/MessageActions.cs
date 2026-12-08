@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -134,14 +133,7 @@ public sealed partial class MainWindowViewModel
         const int maxExcerpt = 800;
         if (opening.Length > maxExcerpt)
         {
-            var end = 0;
-            while (end < maxExcerpt)
-            {
-                var length = StringInfo.GetNextTextElementLength(opening.AsSpan(end));
-                if (end + length > maxExcerpt) break;
-                end += length;
-            }
-            opening = opening[..end].TrimEnd() + "…";
+            opening = ComposerContextPresentation.GraphemePrefix(opening, maxExcerpt - 1).TrimEnd() + "…";
         }
         return new(threadId, turn.Record.TurnId, opening);
     }
@@ -154,22 +146,24 @@ public sealed partial class MainWindowViewModel
             : ToolStepCitation.Create(thread.ThreadId, origin, activityId);
     }
 
-    private bool ValidateActivityReplyForSend(string? threadId, TurnReplyReference? reply)
+    private bool ValidateComposerReplyForSend(string? threadId, TurnReplyReference? reply)
     {
-        if (reply?.ActivityId is not { } activityId) return true;
-        if (threadId == reply.ThreadId)
+        if (reply is null) return true;
+        try
         {
-            try
+            var owner = threadId != reply.ThreadId ? null : PersistentEngine is { } store ? store.GetThread(reply.ThreadId)
+                : _engine.GetThread(reply.ThreadId);
+            if (ComposerContextPresentation.FindLocalReplySource(owner, threadId, reply) is { } origin)
             {
-                var owner = PersistentEngine is { } store ? store.GetThread(reply.ThreadId)
-                    : Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId);
-                if (owner?.Turns.FirstOrDefault(turn => turn.TurnId == reply.TurnId) is { } origin &&
-                    ToolStepCitation.Create(reply.ThreadId, origin, activityId) == reply)
-                    return true;
+                var expected = reply.ActivityId is { } activityId
+                    ? ToolStepCitation.Create(reply.ThreadId, origin, activityId)
+                    : CreateComposerReplyReference(reply.ThreadId, new ChatTurnViewModel(origin));
+                if (expected == reply) return true;
             }
-            catch (DbException) { }
         }
-        if (ActiveThread?.ThreadId == threadId) AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+        catch (DbException) { }
+        if (ActiveThread?.ThreadId == threadId)
+            AttachmentFeedback = UiText.T(reply.ActivityId is null ? MissingReplySourceFeedback : MissingActivityReplySourceFeedback);
         return false;
     }
 

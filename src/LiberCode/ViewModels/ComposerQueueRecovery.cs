@@ -132,7 +132,7 @@ public sealed partial class MainWindowViewModel
         deferred = false;
         claimedByAnotherWindow = false;
         modelChanged = null;
-        if (!ValidateActivityReplyForSend(threadId, prompt.Submission.ReplyTo))
+        if (!ValidateComposerReplyForSend(threadId, prompt.Submission.ReplyTo))
         {
             deferred = true;
             return false;

@@ -41,7 +41,39 @@ internal static partial class ChatControlChecks
         T3GithubAlertRendering();
         T3SharedMarkdownLists();
         T3NativeFrontmatterMasking();
+        T3NativeProseEscapes();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
+    }
+
+    private static void T3NativeProseEscapes()
+    {
+        const string prose = @"See C:\x and \*this\* and Note:\*that\*.";
+        const string expected = @"See C:\x and *this* and Note:*that*.";
+        const string codePath = @"C:\me\.t3";
+        var body = new MarkdownBody { SourceText = prose, OpenChatLinksExternally = true };
+        var code = new MarkdownBody { SourceText = "\u0060" + codePath + "\u0060 and " + codePath, OpenChatLinksExternally = true };
+        var window = new Window { Width = 850, Height = 275, Content = new StackPanel { Children = { body, code } } };
+        var browser = new List<Uri>();
+        ChatBrowserLink.SetLauncher(window, browser.Add);
+        window.Show();
+        try
+        {
+            Pump(115);
+            var text = body.GetVisualDescendants().OfType<FindTextBlock>().Single();
+            var runs = text.Inlines!.OfType<Run>().ToArray();
+            Require(string.Concat(runs.Select(run => run.Text)) == expected &&
+                runs.All(run => run.FontWeight != FontWeight.SemiBold) && ThreadFind.VisibleMarkdown(prose) == expected,
+                "ordinary escaped stars are literal in native display and search without creating emphasis");
+            var codeInline = code.GetVisualDescendants().OfType<FindTextBlock>().Single();
+            Require(codeInline.Inlines!.OfType<InlineUIContainer>().Count() == 1 &&
+                code.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Text == codePath) &&
+                string.Concat(codeInline.Inlines!.OfType<Run>().Select(run => run.Text)) == " and " + codePath,
+                "the same Windows path keeps separators in inline code and ordinary text");
+            Require(browser.Count == 0 && !body.GetVisualDescendants().OfType<Button>().Any() &&
+                !code.GetVisualDescendants().OfType<InlineFileChip>().Any(), "prose and code do not synthesize actions");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("T3 Markdown pipeline: literal emphasis escapes and Windows display/search agreement.");
     }
 
     private static void T3NativeFrontmatterMasking()

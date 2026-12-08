@@ -18,6 +18,7 @@ public partial class ImagePreviewWindow : Window
     private readonly Func<FileStream?> _openRaster;
     private readonly Func<string?> _getFullPath;
     private readonly string _suggestedName;
+    private readonly bool _readOnly;
     private readonly double _naturalWidth;
     private readonly double _naturalHeight;
     private CancellationTokenSource? _toastCts;
@@ -28,8 +29,10 @@ public partial class ImagePreviewWindow : Window
         Bitmap bitmap,
         string title,
         Func<FileStream?> openRaster,
-        Func<string?> getFullPath)
+        Func<string?> getFullPath,
+        bool readOnly = false)
     {
+        _readOnly = readOnly;
         _openRaster = openRaster;
         _getFullPath = getFullPath;
         _suggestedName = string.IsNullOrWhiteSpace(title) ? UiText.T("图片") : title;
@@ -47,7 +50,8 @@ public partial class ImagePreviewWindow : Window
         Viewer.Source = bitmap;
         Viewer.ViewChanged += UpdateReadout;
 
-        Viewer.ContextMenu = ChatImageInteraction.CreateContextMenu(
+        CopyImageButton.IsVisible = SaveImageButton.IsVisible = !readOnly;
+        if (!readOnly) Viewer.ContextMenu = ChatImageInteraction.CreateContextMenu(
             Viewer,
             _openRaster,
             _getFullPath,
@@ -73,9 +77,10 @@ public partial class ImagePreviewWindow : Window
         Bitmap bitmap,
         string title,
         Func<FileStream?> openRaster,
-        Func<string?> getFullPath)
+        Func<string?> getFullPath,
+        bool readOnly = false)
     {
-        var window = new ImagePreviewWindow(bitmap, title, openRaster, getFullPath);
+        var window = new ImagePreviewWindow(bitmap, title, openRaster, getFullPath, readOnly);
         window.ApplyInitialWindowSize(owner);
         DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.ImagePreview, owner);
         await window.ShowDialog(owner);
@@ -195,12 +200,14 @@ public partial class ImagePreviewWindow : Window
 
     private async Task TriggerCopyImageAsync()
     {
+        if (_readOnly) return;
         if (await ChatImageInteraction.CopyImageAsync(this, _openRaster))
             ShowToast(UiText.T("已复制图片"));
     }
 
     private async Task TriggerSaveImageAsync()
     {
+        if (_readOnly) return;
         if (await ChatImageInteraction.SaveImageAsync(this, _openRaster, _getFullPath, () => _suggestedName))
             ShowToast(UiText.T("已保存图片"));
     }

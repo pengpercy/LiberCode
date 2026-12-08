@@ -26,6 +26,7 @@ public sealed class ComposerAttachment
         _draftPath = path;
         _fingerprint = fingerprint;
         Name = name;
+        DisplayName = ComposerContextPresentation.SanitizeLabel(name, "file");
         MimeType = mimeType;
         SizeBytes = size;
         _queueFiles = queueFiles;
@@ -38,9 +39,10 @@ public sealed class ComposerAttachment
     }
 
     public string Name { get; }
+    public string DisplayName { get; }
     public string MimeType { get; }
     public long SizeBytes { get; }
-    public bool IsImage => MimeType.StartsWith("image/", StringComparison.Ordinal);
+    public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
     public Bitmap? Preview => _preview.Value;
     internal ComposerQueueAttachment? QueueSnapshot => _queueFiles is null ? null : Descriptor;
     private ComposerQueueAttachment Descriptor => new(_fingerprint, Name, MimeType, SizeBytes);
@@ -223,7 +225,11 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     public string Name => string.IsNullOrWhiteSpace(attachment.Name) ? UiText.T("附件") : attachment.Name;
     public bool IsGenerated => generated;
     internal bool MatchesGeneratedAttachment(MessageAttachment candidate) => generated && attachment == candidate;
-    private SentAttachmentKind Kind => SentAttachmentPresentation.Classify(attachment.MimeType);
+    internal bool IsSvgPreviewCandidate => AttachmentImagePolicy.IsSvgPreviewHint(attachment.Name, attachment.MimeType);
+    internal bool BlocksOriginalVectorOpen => IsSvgPreviewCandidate || AttachmentImagePolicy.HasSvgExtension(attachment.Name);
+    internal Bitmap? DecodeSvgPreview(int maxDimension) =>
+        NativeStaticSvgAttachmentPreview.Decode(attachment, snapshotRoot ?? "", maxDimension);
+    private SentAttachmentKind Kind => IsSvgPreviewCandidate ? SentAttachmentKind.Image : SentAttachmentPresentation.Classify(attachment.MimeType);
     public bool IsImage => Kind == SentAttachmentKind.Image;
     public bool IsAudio => Kind == SentAttachmentKind.Audio;
     public bool IsFile => Kind == SentAttachmentKind.File;
@@ -253,6 +259,8 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     {
         try
         {
+            if (AttachmentImagePolicy.IsSvgPreviewHint(attachment.Name, attachment.MimeType))
+                return NativeStaticSvgAttachmentPreview.Decode(attachment, snapshotRoot ?? "", maxDimension);
             if (!SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out var stream)) return null;
             using (stream) return ComposerAttachment.DecodePreview(stream, maxDimension);
         }

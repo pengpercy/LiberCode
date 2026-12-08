@@ -162,7 +162,7 @@ public sealed record TurnActivityItem(
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {
-    public bool IsImage => MimeType.StartsWith("image/", StringComparison.Ordinal);
+    public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
 }
 
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
