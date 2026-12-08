@@ -63,6 +63,12 @@ c13896f685f10912	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	772
 89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
 8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
 9fd977280956ec51	apps/server/src/orchestration-v2/ProjectionStore.test.ts	9712	partial_verified	T3NativeProjectionStoreTests	按原生轮次复制后的 fork 不被来源后续追加修改，不覆盖 T3 来源回滚、继承 IDs 或分页机制。
+266059d83ec9777f	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	229	gap_confirmed		无上游统一 provider event store。
+a1ea296e5e9c3d37	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	310	partial_verified	T3NativeProviderEventProjectionTests	本机 keyed 活动 ID 去重，保留另一 ID，迟到 start 不抹失败。
+645d696b067b3a5e	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1098	partial_verified	T3NativeProviderEventProjectionTests	本机失败标签不改已显示正文；不等于 T3 错误项重试/上报。
+3c8d5f6cf749e02b	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1174	gap_confirmed		无上游双表投影合约。
+1bf6dbecf75f109e	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1265	partial_verified	T3NativeProviderEventProjectionTests	本机确认前后的回复顺序；未覆盖 pending/read/atPromptStart 协议。
+ac743a875f4e192c	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1365	gap_confirmed		无上游 asset route。
 a32d7a0b0cba7fab	apps/server/src/orchestration-v2/ThreadFind.test.ts	220	partial_verified	T3NativeThreadFindProjectionTests	原生有查找顺序和循环导航，不是服务端方向窗口与协议。
 3b8d78e2cc4a5b9e	apps/server/src/orchestration-v2/ThreadFind.test.ts	257	partial_verified	T3NativeThreadFindProjectionTests	现有稳定 plan/轮次、区域与 occurrence ID 保持选中，更新易变偏移。
 c36ee1544e4738b9	apps/server/src/orchestration-v2/ThreadFind.test.ts	310	partial_verified	T3NativeThreadFindProjectionTests	已有原生文本范围不查不可见字段，非 V2 正规投影。
@@ -337,6 +343,19 @@ f8b83e82c5d60c48	apps/web/src/components/ChatMarkdown.browser.test.tsx	952	verif
 89aa9a3bd2f2707a	apps/web/src/components/ChatMarkdown.browser.test.tsx	976	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	不安全链接协议作为惰性文字，非浏览器 HTML/Windows 组合。
 d6730e2ce4237394	apps/web/src/components/ChatMarkdown.browser.test.tsx	992	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	保留原文标签，非三个自定义编辑器链接复制属性。
 68322ed908ade56e	apps/web/src/components/ChatMarkdown.browser.test.tsx	1017	verified	markdown	原生选取原文保留确切的单个 LF。
+365167e8f7acff62	apps/web/src/components/ChatView.browser.test.tsx	114	partial_verified	原生草稿与聊天视图源码	本机草稿不创建或发送真实会话；不是服务端预留占位。
+b25ef45c38652b06	apps/web/src/components/ChatView.browser.test.tsx	144	partial_verified	原生草稿与聊天视图源码	本机预检失败保留输入；不等同网页乐观首发拒绝及复制。
+36029d30b40f00fc	apps/web/src/components/ChatView.browser.test.tsx	234	partial_verified	原生草稿与聊天视图源码	本机附件导入可取消；未覆盖上游排队压缩及路由过程。
+21700b5d859d66a5	apps/web/src/components/ChatView.browser.test.tsx	324	gap_confirmed		无移动网页折叠输入控件。
+3844328d9edc5cf8	apps/web/src/components/ChatView.browser.test.tsx	361	partial_verified	原生草稿与聊天视图源码	项目暂存恢复本机附件和草稿；不等同网页内联 chip 或光标。
+27af5a40683ef56a	apps/web/src/components/ChatView.browser.test.tsx	395	partial_verified	原生草稿与聊天视图源码	本机失败保留本地输入；不是撤回首条后再建草稿。
+7a9ba92ae518935f	apps/web/src/components/ChatView.browser.test.tsx	431	gap_confirmed		无上游空输入 Enter 恢复路径。
+926c3ff3cf3b7e1b	apps/web/src/components/ChatView.browser.test.tsx	460	gap_confirmed		无上游 JavaScript WeakRef/GC 行为。
+08ba3ae48410e18e	apps/web/src/components/ChatView.browser.test.tsx	516	partial_verified	原生草稿与聊天视图源码	本机会话旁的附件草稿须显式处理；不等价于上游切换时转发。
+10ad77ce1122c746	apps/web/src/components/ChatView.browser.test.tsx	612	partial_verified	原生草稿与聊天视图源码	本机桌面有提示候选；不等于触屏折叠 portal。
+c2cbcbfeda140b8c	apps/web/src/components/ChatView.browser.test.tsx	677	gap_confirmed		无同等超限附件自动改为 chip。
+3e13488fbf2625d2	apps/web/src/components/ChatView.browser.test.tsx	824	partial_verified	原生草稿与聊天视图源码	本机删除活动会话后重置选择并回到可用主页；非网页失效路由启动。
+3a8223c90729d192	apps/web/src/components/ChatView.browser.test.tsx	850	gap_confirmed		无 T3 两个 delegated 标签实时重绑远程环境。
 bb5be943ea8b5c5f	apps/web/src/components/ChatView.logic.test.ts	109	gap_confirmed		无较晚结算后台轮次的服务端 ACK。
 85669c9514e41938	apps/web/src/components/ChatView.logic.test.ts	135	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生队列支持精确 active receipt，无服务端投影 ACK。
 bc6de8d1a6fdc5aa	apps/web/src/components/ChatView.logic.test.ts	168	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生仅认精确活动范围，无上游 run 确认投影。
@@ -669,6 +688,16 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 0a114a60583c81c1	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	491	gap_confirmed		无同一网页授权读取失败与重查联动。
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
+eaacd0497cca2e0d	apps/web/src/components/settings/environmentsMap.logic.test.ts	148	gap_confirmed		无环境图独立路由边。
+528d6b7f28d62c79	apps/web/src/components/settings/environmentsMap.logic.test.ts	176	gap_confirmed		无跨环境图的转出、缺失、禁用、加载与错误。
+0ff4bcf4cefcac2e	apps/web/src/components/settings/environmentsMap.logic.test.ts	202	gap_confirmed		无图访问等级堆栈。
+6470f751e3ce24bc	apps/web/src/components/settings/environmentsMap.logic.test.ts	243	gap_confirmed		无无代码 graph offer。
+26fb6ac20f12deaa	apps/web/src/components/settings/environmentsMap.logic.test.ts	260	gap_confirmed		无上游已保存地址续约。
+bac925a4b3464b63	apps/web/src/components/settings/environmentsMap.logic.test.ts	290	gap_confirmed		无上游未知端 offer 元数据。
+4ddd48be806f40cb	apps/web/src/components/settings/environmentsMap.logic.test.ts	308	gap_confirmed		无传递式全权限图选择。
+48e0beca9a4bbd90	apps/web/src/components/settings/environmentsMap.logic.test.ts	359	gap_confirmed		无图框选拖动批量连接。
+9267dd86c98b0a52	apps/web/src/components/settings/environmentsMap.logic.test.ts	372	partial_verified	project-workspace-defaults	已注册的本机设置环境按名称稳定排序，确认精确主机仍独立；无图搜索。
+7c263cb91c0d9bc7	apps/web/src/components/settings/environmentsMap.logic.test.ts	384	gap_confirmed		无上游环境图几何布局。
 9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
 8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
 17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。
@@ -784,6 +813,20 @@ ad3343074c85914d	apps/web/src/composerDraftStore.test.ts	1719	gap_confirmed		无
 7e9d00fe2fb485f4	apps/web/src/composerDraftStore.test.ts	1741	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生可移除附件；没有验证网页特定内联链接裁剪。
 1c0c30e268371370	apps/web/src/composerDraftStore.test.ts	1796	gap_confirmed		无 checkout 状态短暂回退时网页记录链接资格。
 53035e8fa2d7c20a	apps/web/src/composerDraftStore.test.ts	1810	gap_confirmed		无网页草稿改分支后的特定 review 链接状态。
+74de9c5cffb955ad	apps/web/src/connection/platform.test.ts	126	gap_confirmed		无 Electron SSH 机器先于 bearer token。
+b8bcc2ecd3bf2d09	apps/web/src/connection/platform.test.ts	144	gap_confirmed		无 Electron SSH descriptor 中断释放。
+6fac48b3792a06d2	apps/web/src/connection/platform.test.ts	164	gap_confirmed		无 T3 provision descriptor 跨消费共用。
+7dc137ef48d4ebb8	apps/web/src/connection/platform.test.ts	193	gap_confirmed		无 T3 provision 后按共享 roster 结算。
+51743ff70099eddf	apps/web/src/connection/platform.test.ts	239	partial_verified	SettingsDevicePairing.cs	本机只读配对标签可展示不可用；无 T3 Electron 版本闸门。
+712060add2d5eb66	apps/web/src/connection/platform.test.ts	249	gap_confirmed		无 T3 失败后的新尝试/旧结果抑制协议。
+9f7966fe526798d9	apps/web/src/connection/platform.test.ts	261	gap_confirmed		无上游迟到结果消费边界。
+2265e97499c38879	apps/web/src/connection/platform.test.ts	279	gap_confirmed		无上游按 scope 缓存 bearer。
+d9358d183e190988	apps/web/src/connection/platform.test.ts	297	gap_confirmed		无上游跨 scope 拓扑。
+2721493ba92e41c3	apps/web/src/connection/platform.test.ts	317	gap_confirmed		无上游 topology 变化下 bearer 授权刷新。
+bc6b6b31c2b1e703	apps/web/src/connection/platform.test.ts	336	gap_confirmed		无上游配对错误与尝试顺序。
+bb9599531ca231b8	apps/web/src/connection/platform.test.ts	365	gap_confirmed		无上游 token 恢复旋转。
+6ffe21fba7d8ff9d	apps/web/src/connection/platform.test.ts	389	gap_confirmed		无共享 SSH provision descriptor 生命周期。
+dbb69db21fcf8ee0	apps/web/src/connection/platform.test.ts	402	gap_confirmed		无上游 SSH bearer 旋转处置。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
@@ -970,6 +1013,11 @@ c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	gap_confirmed		无编�
 d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	partial_verified	T3TerminalLinkSelectionBoundaryTests	原生手动可取得跨行原文，保留换行；无 T3 wrapped link 重组和从任一行定位。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	gap_confirmed		无 TypeScript 位置转换或自动解析工作区目标。
+ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT 重绘保持旧快照；未覆盖 Ghostty 原生锚点和选区恢复。
+48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT alternate grid 滚动不写历史；原生行数、坐标和选区实现不同。
+a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
+2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
+d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

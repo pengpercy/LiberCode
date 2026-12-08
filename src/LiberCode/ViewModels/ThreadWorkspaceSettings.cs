@@ -84,7 +84,10 @@ public sealed partial class SettingsViewModel
     public IReadOnlyList<SettingsMenuOption> ScopeMenuItems =>
         new[] { new SettingsMenuOption(UiText.T("此设备"), DeviceScope, "MonitorIcon", _scopedThreadPage is null || !IsThreadScopePage) }
             .Concat(IsThreadScopePage
-                ? ProviderDevices.Where(device => device.Host.Length > 0).Select(device =>
+                ? ProviderDevices.Where(device => device.Host.Length > 0)
+                    .OrderBy(device => device.Label, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(device => device.Host, StringComparer.Ordinal)
+                    .Select(device =>
                     new SettingsMenuOption($"{device.Label} · SSH · {device.Host}", EnvironmentScopePrefix + device.Host,
                         "MonitorIcon", _scopedSshHost == device.Host))
                 : [])
