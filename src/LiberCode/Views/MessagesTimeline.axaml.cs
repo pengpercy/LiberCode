@@ -643,7 +643,7 @@ public partial class MessagesTimeline : UserControl
             if (attachment.Preview is not null && attachment.TryOpenPreview(out var stream))
             {
                 using (stream)
-                using (var image = new Bitmap(stream))
+                using (var image = NativeRasterPreview.Decode(stream, int.MaxValue))
                     await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
                         () => attachment.TryOpenPreview(out var s) ? s : null,
                         () => attachment.ValidatedLocalPath);
@@ -657,7 +657,7 @@ public partial class MessagesTimeline : UserControl
             }
             _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
         }

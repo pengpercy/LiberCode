@@ -2,7 +2,10 @@ using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
+using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -92,7 +95,58 @@ internal static partial class ChatControlChecks
                 File.ReadAllText(file) == string.Join('\n', edit) + "\n",
                 "the actual button stages only the selected hunk, preserving HEAD and the working tree");
 
+            var classified = new (string Relative, ChangedFileKind Kind)[]
+            {
+                ("src/contest.py", ChangedFileKind.Code),
+                ("test/fixtures/pr.json", ChangedFileKind.Mocks),
+                ("src/MockTransport.ts", ChangedFileKind.Mocks),
+                ("pnpm-lock.yaml", ChangedFileKind.Generated),
+                ("convex/_generated/api.d.ts", ChangedFileKind.Generated),
+                ("src/agent.eval.ts", ChangedFileKind.Tests),
+                ("__mocks__/Button.stories.tsx", ChangedFileKind.Mocks),
+                ("README.md", ChangedFileKind.Docs),
+            };
+            var stagedIndex = File.ReadAllBytes(Path.Combine(root, ".git/index"));
+            foreach (var item in classified)
+            {
+                var path = Path.Combine(root, item.Relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "fixture\n");
+            }
+            workspace.RefreshDiffFilesCommand.Execute(null);
+            Wait(() => workspace.InspectorDiffFiles.Count == classified.Length + 1 &&
+                inspector.GetVisualDescendants().OfType<StackPanel>().Count(x => x.Name == "DiffChangeFileRow") == classified.Length + 1,
+                "the actual diff loads all classified files");
+            var toggle = Control<ToggleButton>("HideDiffTestFilesToggle");
+            var total = (workspace.DiffTotalAddedLabel, workspace.DiffTotalRemovedLabel);
+            ClickTestFileToggle();
+            Wait(() => workspace.HideDiffTestFiles && workspace.InspectorDiffFiles.Count(row => !row.IsShown) == 4,
+                "the actual T3-style toggle hides exactly test and mock rows");
+            foreach (var item in classified)
+            {
+                var row = workspace.InspectorDiffFiles.Single(entry => entry.RelativePath == item.Relative);
+                var visual = Control<StackPanel>("DiffChangeFileRow", row);
+                Require(row.ChangeKind == item.Kind && visual.IsVisible == (item.Kind is not (ChangedFileKind.Tests or ChangedFileKind.Mocks)),
+                    "the actual diff classification and filter agree with T3 for " + item.Relative);
+            }
+            Require(total == (workspace.DiffTotalAddedLabel, workspace.DiffTotalRemovedLabel),
+                "filtering leaves the full diff totals unchanged");
+            ClickTestFileToggle();
+            Wait(() => !workspace.HideDiffTestFiles && workspace.InspectorDiffFiles.All(row => row.IsShown),
+                "the actual toggle restores the complete diff");
+            Require(Git("rev-parse", "HEAD") == before && File.ReadAllBytes(Path.Combine(root, ".git/index")).SequenceEqual(stagedIndex),
+                "classification and refresh do not write Git state");
+
             Console.WriteLine("Diff inspector: actual file entry, exact hunk review note, selection and index-only stage.");
+
+            void ClickTestFileToggle()
+            {
+                var hit = Center(toggle, window!);
+                window!.MouseMove(hit);
+                window.MouseDown(hit, MouseButton.Left);
+                window.MouseUp(hit, MouseButton.Left);
+                Pump(110);
+            }
 
             T Control<T>(string name, object? context = null) where T : Control
             {

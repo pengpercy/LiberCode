@@ -32,6 +32,8 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private DiffHunkPanel? _inspectorHunks;
 
+    partial void OnInspectorHunksChanged(DiffHunkPanel? value) => UpdateDiffTestFileVisibility();
+
     [ObservableProperty]
     private bool _isDiffHunkBusy;
 

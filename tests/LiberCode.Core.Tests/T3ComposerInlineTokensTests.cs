@@ -1,0 +1,97 @@
+using LiberCode.Core.Orchestration;
+using Xunit;
+using static LiberCode.Core.Orchestration.ComposerInlineTokenKind;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class T3ComposerInlineTokensTests
+{
+    [Fact] // T3 composerInlineTokens.test.ts:18
+    public void CollectsMixedTokensByExactSourceRange()
+    {
+        const string source = "Use $ui and inspect [Chat.tsx](src/Chat.tsx) with @AGENTS.md please";
+        Assert.Equal(new ComposerInlineToken[] {
+            new(Skill, "ui", "$ui", 4, 7),
+            new(Mention, "src/Chat.tsx", "[Chat.tsx](src/Chat.tsx)", 20, 44),
+            new(Mention, "AGENTS.md", "@AGENTS.md", 50, 60)
+        }, ComposerInlineTokens.Collect(source));
+    }
+
+    [Theory] // T3 :46, :54, :76, :80, :170, :200
+    [InlineData("I'll pay $20 tomorrow")]
+    [InlineData("Budget is $1_000 total")]
+    [InlineData("Budget is $20k tomorrow")]
+    [InlineData("Cost is $100M total")]
+    [InlineData("Limit is $1e6 here")]
+    [InlineData("Use $ui")]
+    [InlineData("Inspect @AGENTS.md")]
+    [InlineData("Install @expo/ui next")]
+    [InlineData("@namespace.foo(bar)\nclass Example {}")]
+    [InlineData("Ignore @... and @expo/ui, next")]
+    [InlineData("Check [a.md](a.md).x next")]
+    [InlineData("see [checkout.png](t3-context://v1/image/ctx_abc) ok")]
+    [InlineData("see ![ctx_abc](t3-context://v1/image/ctx_abc) ok")]
+    [InlineData("[docs](https://example.com/docs) ")]
+    [InlineData("[reports:final.md](reports:final.md) ")]
+    [InlineData("[guide.md](//example.com/docs/guide.md) ")]
+    [InlineData("[guide.md](%2F%2Fexample.com/docs/guide.md) ")]
+    [InlineData("before `[a.md](a.md) test` later")]
+    [InlineData(@"formula \(\text{@AGENTS.md & $ui }\) ends")]
+    public void LeavesOrdinaryIncompleteOrUntrustedSyntaxLiteral(string text)
+    {
+        Assert.Empty(ComposerInlineTokens.Collect(text));
+        Assert.Equal(text, ComposerInlineTokens.FileLinksToPlainText(text));
+    }
+
+    [Theory] // Exact source positions from T3 :84, :99, :148 and :158.
+    [InlineData("""@"C:\My Files\notes.md" """, @"C:\My Files\notes.md", """@"C:\My Files\notes.md" """, 0)]
+    [InlineData("Read @AGENTS.md. Thanks", "AGENTS.md", "@AGENTS.md", 5)]
+    [InlineData("see @AGENTS.md, please", "AGENTS.md", "@AGENTS.md", 4)]
+    [InlineData("(see @AGENTS.md). Next", "AGENTS.md", "@AGENTS.md", 5)]
+    [InlineData("Check @dir/file(1). Next", "dir/file(1)", "@dir/file(1)", 6)]
+    [InlineData("""Read @"AGENTS.md." Thanks""", "AGENTS.md.", """@"AGENTS.md." """, 5)]
+    [InlineData("Check [a.md](a.md). Thanks", "a.md", "[a.md](a.md)", 6)]
+    [InlineData("(see [a.md](a.md)), next", "a.md", "[a.md](a.md)", 5)]
+    [InlineData("Look **at [a.md](a.md)** now", "a.md", "[a.md](a.md)", 10)]
+    [InlineData("*[a.md](a.md) is new* now", "a.md", "[a.md](a.md)", 1)]
+    [InlineData("~~[a.md](a.md)~~ now", "a.md", "[a.md](a.md)", 2)]
+    public void PreservesAuthoredTokenBoundaries(string text, string value, string source, int start) =>
+        Assert.Equal(new(Mention, value, source.TrimEnd(), start, start + source.TrimEnd().Length),
+            Assert.Single(ComposerInlineTokens.Collect(text)));
+
+    [Fact] // T3 :59, projection only (native editor retains source text).
+    public void KeepsExactPreviouslyConfirmedTrailingToken()
+    {
+        const string source = "[package.json](package.json)";
+        var confirmed = ComposerInlineTokens.Collect(source + " ");
+        Assert.Empty(ComposerInlineTokens.Collect(source));
+        Assert.Equal(new(Mention, "package.json", source, 0, 28),
+            Assert.Single(ComposerInlineTokens.Collect(source, confirmed)));
+        Assert.Empty(ComposerInlineTokens.Collect(source.Replace("package", "changed"), confirmed));
+    }
+
+    [Theory] // T3 :179 and :190
+    [InlineData("app/routes/posts.$postId.tsx")]
+    [InlineData("pages/posts/[id].tsx")]
+    [InlineData("C#/Program.cs")]
+    [InlineData("icon@2x.png")]
+    public void ReadsNativeSerializedNameWithoutLosingPunctuation(string path)
+    {
+        var source = ComposerFileLink.Serialize(path);
+        Assert.Equal(new(Mention, path, source, 4, 4 + source.Length),
+            Assert.Single(ComposerInlineTokens.Collect($"fix {source} please")));
+    }
+
+    [Fact] // T3 :213 (used in native QueuePreviewText).
+    public void ProjectsOnlyFileLinksToTheirLabelAndKeepsAllAuthoredDraftTextOutsideThem()
+    {
+        var mentions = new[] { "src/foo.ts", ".gitignore", "pkg/__init__.py", "docs/My File (draft).md",
+            "notes/[TODO].md", "notes/~~draft~~.md", "notes/&#91;TODO&#93;.md" }.Select(ComposerFileLink.Serialize);
+        Assert.Equal("Review foo.ts .gitignore __init__.py My File (draft).md [TODO].md ~~draft~~.md &#91;TODO&#93;.md",
+            ComposerInlineTokens.FileLinksToPlainText("Review " + string.Join(' ', mentions)));
+        const string web = "See [docs](https://example.com) and [the config](src/config.ts)";
+        Assert.Equal(web, ComposerInlineTokens.FileLinksToPlainText(web));
+        Assert.Equal("See [WIP and app.ts please",
+            ComposerInlineTokens.FileLinksToPlainText("See [WIP and [app.ts](src/app.ts) please"));
+    }
+}

@@ -33,7 +33,7 @@ public sealed class ComposerAttachment
         {
             if (queueFiles is null || !IsImage || !SnapshotIsAvailable) return preview;
             try { using var file = File.OpenRead(_draftPath); return DecodePreview(file, 128); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return null; }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return null; }
         });
     }
 
@@ -143,9 +143,8 @@ public sealed class ComposerAttachment
             if (codec is null || !mime.StartsWith("image/", StringComparison.Ordinal))
                 return new(path, fingerprint, name, mime, size, null);
             if (size > MaxImageBytes) throw new InvalidDataException("image-size");
-            var width = PreviewWidth(codec, 128);
             using var content = File.OpenRead(path);
-            var preview = Bitmap.DecodeToWidth(content, width);
+            var preview = DecodePreview(content, 128);
             if (cancellationToken.IsCancellationRequested)
             {
                 preview.Dispose();
@@ -194,24 +193,8 @@ public sealed class ComposerAttachment
         return DecodePreview(stream, 960);
     }
 
-    private static int PreviewWidth(SKCodec codec, int maxDimension)
-    {
-        var info = codec.Info;
-        if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > 64_000_000)
-            throw new InvalidDataException("dimensions");
-        return Math.Max(1, (int)Math.Min(info.Width, (long)maxDimension * info.Width / Math.Max(info.Width, info.Height)));
-    }
-
-    internal static Bitmap DecodePreview(Stream stream, int maxDimension)
-    {
-        // Match a tall image to the viewport by height rather than expanding it to the target width.
-        int width;
-        using (var wrapped = new SKManagedStream(stream, false))
-        using (var codec = SKCodec.Create(wrapped) ?? throw new InvalidDataException("image"))
-            width = PreviewWidth(codec, maxDimension);
-        stream.Position = 0;
-        return Bitmap.DecodeToWidth(stream, width);
-    }
+    internal static Bitmap DecodePreview(Stream stream, int maxDimension) =>
+        NativeRasterPreview.Decode(stream, maxDimension);
 
     // The caller should discard only a newly imported attachment that was
     // never made visible, queued, or given to another owner.
@@ -272,7 +255,7 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
             if (!SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out var stream)) return null;
             using (stream) return ComposerAttachment.DecodePreview(stream, maxDimension);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return null; }
     }
 }

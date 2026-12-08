@@ -240,6 +240,10 @@ public sealed class MarkdownBody : ContentControl
             {
                 body.Children.Add(BuildInsight(insight));
             }
+            else if (ReadGithubAlert(lines, ref lineIndex) is { } alert)
+            {
+                body.Children.Add(BuildGithubAlert(alert, files));
+            }
             else if (IsTableStart(lines, lineIndex))
             {
                 body.Children.Add(BuildTable(lines, ref lineIndex, files));
@@ -266,7 +270,7 @@ public sealed class MarkdownBody : ContentControl
             {
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       ReadFence(lines[lineIndex]) is null &&
+                       ReadFence(lines[lineIndex]) is null && !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
@@ -276,6 +280,44 @@ public sealed class MarkdownBody : ContentControl
         }
 
         return body;
+    }
+
+    private Control BuildGithubAlert(GithubAlert alert, IReadOnlyList<InlineFileReference> files)
+    {
+        var (zh, en, brush) = alert.Kind switch
+        {
+            GithubAlertKind.Tip => ("提示", "Tip", "SuccessBrush"),
+            GithubAlertKind.Important => ("重要", "Important", "PurpleBrush"),
+            GithubAlertKind.Warning => ("警告", "Warning", "WarningBrush"),
+            GithubAlertKind.Caution => ("当心", "Caution", "DangerBrush"),
+            _ => ("注意", "Note", "AccentBrush")
+        };
+        var header = new TextBlock { Classes = { "markdownGithubAlertLabel" }, Text = UiText.IsEnglish ? en : zh,
+            FontWeight = FontWeight.SemiBold };
+        header[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(brush);
+        var content = new StackPanel { Spacing = 5, Children = { header } };
+        foreach (var block in alert.Blocks)
+        {
+            FindTextBlock text;
+            if (block.Literal)
+            {
+                text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = block.Text,
+                    Classes = { "mono" }, TextWrapping = TextWrapping.Wrap };
+                _findBlocks.Add(text);
+            }
+            else text = InlineText(block.Text, files, isProse: block.HeadingLevel == 0, inert: true);
+            if (block.HeadingLevel > 0)
+            {
+                text.Classes.Add("markdownGithubAlertHeading");
+                text.FontSize = block.HeadingLevel == 1 ? 18 : 15;
+                text.FontWeight = FontWeight.SemiBold;
+            }
+            content.Children.Add(text);
+        }
+        var card = new Border { Child = content, BorderThickness = new Thickness(2, 0, 0, 0),
+            Padding = new Thickness(10, 3, 0, 3), Classes = { "markdownGithubAlert", $"markdownGithubAlert-{alert.Kind.ToString().ToLowerInvariant()}" } };
+        card[!Border.BorderBrushProperty] = new DynamicResourceExtension(brush);
+        return card;
     }
 
     private Control BuildInsight(IReadOnlyList<InsightParagraph> insight)
@@ -484,7 +526,7 @@ public sealed class MarkdownBody : ContentControl
         return items;
     }
 
-    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true)
+    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false)
     {
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
@@ -496,7 +538,7 @@ public sealed class MarkdownBody : ContentControl
             var end = index;
             Inline? inline = null;
             string? inlineLabel = null;
-            if (OpenChatLinksExternally && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
+            if ((inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
             {
                 plain.Append(text, index, tagEnd - index);
                 index = tagEnd;
@@ -522,13 +564,13 @@ public sealed class MarkdownBody : ContentControl
                 inline = new Run(strike) { TextDecorations = TextDecorations.Strikethrough };
                 end = strikeEnd;
             }
-            else if (TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
+            else if (!inert && TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
             {
                 inline = new InlineUIContainer(BuildImageCard(imageAlt, imageTarget, maxWidth: 320, maxHeight: 240));
                 inlineLabel = imageAlt;
                 end = imageEnd;
             }
-            else if (TryReadInlineLink(text, index, out var link))
+            else if (!inert && TryReadInlineLink(text, index, out var link))
             {
                 var label = link.Label;
                 var href = link.Destination;
@@ -543,7 +585,7 @@ public sealed class MarkdownBody : ContentControl
                 end = link.End;
             }
 
-            else if (TryReadCodexFileCitation(text, index, out var citation))
+            else if (!inert && TryReadCodexFileCitation(text, index, out var citation))
             {
                 var citedFile = ResolveCodexFileCitation(citation, files);
                 inline = citedFile is null ? new Run(citation.Label)
@@ -551,7 +593,7 @@ public sealed class MarkdownBody : ContentControl
                 if (citedFile is not null) inlineLabel = FileReferenceLabel(citedFile);
                 end = citation.End;
             }
-            else if (OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
+            else if (!inert && OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
             {
                 inlineLabel = text[index..urlEnd];
                 inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare));

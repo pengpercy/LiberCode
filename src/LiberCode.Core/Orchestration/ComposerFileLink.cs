@@ -28,10 +28,7 @@ public static partial class ComposerFileLink
             }
 
         var destination = EncodeDestination(path);
-        var relative = path.Length > 0 && path[0] is not ('/' or '\\') &&
-            !(path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '/' or '\\');
-        if (relative && (SchemePrefix().IsMatch(path) || MarkdownFileLinks.Parse(destination) is null))
-            destination = "./" + destination;
+        if (NeedsDotSlash(path, destination)) destination = "./" + destination;
         return $"[{label}]({destination})";
     }
 
@@ -48,6 +45,20 @@ public static partial class ComposerFileLink
             return markdown;
         return null;
     }
+
+    internal static string ReadEncodedPath(string encoded, string decoded)
+    {
+        if (!encoded.StartsWith("./", StringComparison.Ordinal) || !decoded.StartsWith("./", StringComparison.Ordinal))
+            return decoded;
+        var bare = decoded[2..];
+        var originalEncoding = EncodeDestination(bare);
+        return encoded.AsSpan(2).SequenceEqual(originalEncoding) && NeedsDotSlash(bare, originalEncoding) ? bare : decoded;
+    }
+
+    private static bool NeedsDotSlash(string path, string destination) =>
+        path.Length > 0 && path[0] is not ('/' or '\\') &&
+        !(path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '/' or '\\') &&
+        (SchemePrefix().IsMatch(path) || MarkdownFileLinks.Parse(destination) is null);
 
     private static string EncodeDestination(string path)
     {

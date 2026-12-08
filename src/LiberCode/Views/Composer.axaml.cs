@@ -277,7 +277,7 @@ public partial class Composer : UserControl
                 if (!attachment.TryOpenImageStream(out var stream))
                     throw new FileNotFoundException("draft", attachment.Name);
                 using (stream)
-                using (var image = new Bitmap(stream))
+                using (var image = NativeRasterPreview.Decode(stream, int.MaxValue))
                     await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
                         () => attachment.TryOpenImageStream(out var s) ? s : null,
                         () => attachment.LocalPath);

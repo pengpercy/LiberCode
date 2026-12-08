@@ -357,7 +357,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool HasGitCheckpoint => !IsReadOnlyConversation && Record.Execution?.GitCheckpoint is not null;
     public bool CanForkResponse => !IsReadOnlyConversation && HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
-    public string AssistantTimestamp => TimelineWorkText.Timestamp(AssistantTimestampSource);
+    public string AssistantTimestamp => ChatMessageTime.Format(AssistantTimestampSource);
     public string AssistantTimestampTooltip => TimelineWorkText.TimestampTooltip(AssistantTimestampSource);
     public TurnReplyReference? ReplyTo => Record.ReplyTo;
     public string WorkTimestamp => TimelineWorkText.Timestamp(Record.WorkLog?.StartedAt ?? Record.Timestamp);
@@ -725,7 +725,10 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(UserMessageDisplayText));
         OnPropertyChanged(nameof(HasUserMessageDisplayText));
+        OnPropertyChanged(nameof(UserMessageTimestamp));
         OnPropertyChanged(nameof(UserMessageTimestampTooltip));
+        OnPropertyChanged(nameof(AssistantTimestamp));
+        OnPropertyChanged(nameof(AssistantTimestampTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(WorkedDuration));

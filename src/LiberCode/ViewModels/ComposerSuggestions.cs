@@ -107,7 +107,7 @@ public sealed partial class MainWindowViewModel
         var query = text[(start + 1)..caret];
         if (char.GetUnicodeCategory(prefix) == UnicodeCategory.CurrencySymbol)
         {
-            if (query.Length > 0 && (char.IsDigit(query[0]) || query[0] is '.' or ',')) return null;
+            if (ComposerInlineTokens.IsMoney(query) || query.StartsWith('.') || query.StartsWith(',')) return null;
             prefix = '$';
         }
         if (prefix is not ('@' or '$' or '/') || prefix == '/' && ComposerSlashCommands.IsPathWord(text, start, caret) ||

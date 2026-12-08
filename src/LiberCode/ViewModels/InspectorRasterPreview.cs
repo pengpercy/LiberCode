@@ -35,12 +35,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             using var content = new MemoryStream(bytes, writable: false);
-            using (var wrapped = new SkiaSharp.SKManagedStream(content, false))
-            using (var codec = SkiaSharp.SKCodec.Create(wrapped))
-                if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
-                    (long)codec.Info.Width * codec.Info.Height > 16_000_000) return null;
-            content.Position = 0;
-            return ComposerAttachment.DecodePreview(content, 1024);
+            return NativeRasterPreview.Decode(content, 1024, 16_000_000);
         }
         catch (Exception error) when (error is InvalidDataException or ArgumentException or
             InvalidOperationException or NotSupportedException) { return null; }

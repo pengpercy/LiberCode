@@ -18,6 +18,9 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public int AddedLines { get; }
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
+    public ChangedFileKind ChangeKind { get; }
+    [ObservableProperty]
+    private bool _isShown = true;
 
     public bool OffersUnstagedHunks => Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
@@ -42,6 +45,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     {
         Status = entry.Status;
         RelativePath = entry.RelativePath;
+        ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
@@ -212,6 +216,54 @@ public sealed partial class MainWindowViewModel
 {
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
+
+    private const string HideDiffTestFilesPreference = "inspector.diff.hideTestFiles";
+    private bool? _hideDiffTestFiles;
+
+    public bool HideDiffTestFiles
+    {
+        get
+        {
+            if (_hideDiffTestFiles is { } cached) return cached;
+            try { _hideDiffTestFiles = PersistentEngine?.ReadSetting(HideDiffTestFilesPreference) == "true"; }
+            catch (System.Data.Common.DbException) { _hideDiffTestFiles = false; }
+            return _hideDiffTestFiles.GetValueOrDefault();
+        }
+        set
+        {
+            if (HideDiffTestFiles == value) return;
+            _hideDiffTestFiles = value;
+            try { PersistentEngine?.WriteSetting(HideDiffTestFilesPreference, value ? "true" : "false"); }
+            catch (System.Data.Common.DbException) { }
+            OnPropertyChanged(nameof(HideDiffTestFiles));
+            UpdateDiffTestFileVisibility();
+        }
+    }
+
+    public bool HasDiffTestFiles => InspectorDiffFiles.Any(IsDiffTestFile);
+
+    public string DiffTestFilesTooltip
+    {
+        get
+        {
+            if (!HideDiffTestFiles) return UiText.T("隐藏测试文件");
+            var count = InspectorDiffFiles.Count(row => IsDiffTestFile(row) && !row.IsShown);
+            var format = UiText.IsEnglish && count == 1 ? "Show {0} hidden test file" : UiText.T("显示 {0} 个已隐藏的测试文件");
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture, format, count);
+        }
+    }
+
+    private static bool IsDiffTestFile(DiffFileGroupViewModel row) => row.ChangeKind is ChangedFileKind.Tests or ChangedFileKind.Mocks;
+
+    private void UpdateDiffTestFileVisibility()
+    {
+        var hide = HideDiffTestFiles;
+        foreach (var row in InspectorDiffFiles)
+            row.IsShown = !hide || !IsDiffTestFile(row) ||
+                string.Equals(row.RelativePath, InspectorHunks?.Path, StringComparison.Ordinal);
+        OnPropertyChanged(nameof(HasDiffTestFiles));
+        OnPropertyChanged(nameof(DiffTestFilesTooltip));
+    }
 
     [ObservableProperty]
     private string _diffCompareRef = "HEAD";
@@ -410,6 +462,7 @@ public sealed partial class MainWindowViewModel
                 _diffRowsRequest = request;
                 for (var i = 0; i < entries.Count; i++)
                     InspectorDiffFiles.Add(new DiffFileGroupViewModel(entries[i], expanded: i == 0));
+                UpdateDiffTestFileVisibility();
                 InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
             });
         }

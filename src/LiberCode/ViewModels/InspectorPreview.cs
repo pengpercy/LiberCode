@@ -72,6 +72,7 @@ public sealed partial class MainWindowViewModel
             _liveFiles = [];
             _liveDiffLines = [];
             InspectorDiffFiles.Clear();
+            UpdateDiffTestFileVisibility();
             InspectorPullRequests = [];
             InspectorLinkedIssues = [];
             OnPropertyChanged(nameof(InspectorFiles));

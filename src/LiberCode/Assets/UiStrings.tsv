@@ -1954,3 +1954,5 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 已隐藏部分会话标签	Some conversation tags are hidden
 隐藏带标签的会话	Hide conversations by tag
 取消隐藏所有标签	Stop hiding all tags
+隐藏测试文件	Hide test files
+显示 {0} 个已隐藏的测试文件	Show {0} hidden test files

@@ -121,6 +121,11 @@ public static class ThreadFind
                 foreach (var paragraph in insight)
                     yield return paragraph.Text;
             }
+            else if (ReadGithubAlert(lines, ref row, cancellation) is { } alert)
+            {
+                foreach (var block in alert.Blocks)
+                    yield return block.Literal ? block.Text : VisibleInline(block.Text, files, cancellation, inert: true);
+            }
             else if (IsTableStart(lines, row))
             {
                 var header = SplitCells(lines[row]);
@@ -158,6 +163,7 @@ public static class ThreadFind
             {
                 var block = new StringBuilder(line);
                 while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
+                       !IsGithubAlertStart(lines, row) &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row) &&
                        !TryReadStandaloneImage(lines[row].Trim(), out _, out _))
                 {
@@ -169,16 +175,17 @@ public static class ThreadFind
         }
     }
 
-    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation)
+    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation,
+        bool inert = false)
     {
         if (source.AsSpan().IndexOfAny("`*[<~") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source, files, cancellation);
+        AppendVisibleInline(text, source, files, cancellation, inert);
         return text.ToString();
     }
 
     private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files,
-        CancellationToken cancellation)
+        CancellationToken cancellation, bool inert)
     {
         for (var i = 0; i < line.Length;)
         {
@@ -206,19 +213,19 @@ public static class ThreadFind
                 text.Append(strike);
                 i = strikeEnd;
             }
-            else if (TryReadInlineImage(line, i, out var imageAlt, out _, out var imageEnd))
+            else if (!inert && TryReadInlineImage(line, i, out var imageAlt, out _, out var imageEnd))
             {
                 text.Append(imageAlt);
                 i = imageEnd;
             }
-            else if (TryReadInlineLink(line, i, out var link))
+            else if (!inert && TryReadInlineLink(line, i, out var link))
             {
                 var reference = ResolveFileReference(link.Destination, files);
                 if (reference is not null) text.Append(FileReferenceLabel(reference));
                 else text.Append(link.Label);
                 i = link.End;
             }
-            else if (TryReadCodexFileCitation(line, i, out var citation))
+            else if (!inert && TryReadCodexFileCitation(line, i, out var citation))
             {
                 var citedFile = ResolveCodexFileCitation(citation, files);
                 text.Append(citedFile is null ? citation.Label : FileReferenceLabel(citedFile));

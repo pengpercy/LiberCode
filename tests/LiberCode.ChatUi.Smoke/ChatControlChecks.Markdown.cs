@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
@@ -36,7 +38,56 @@ internal static partial class ChatControlChecks
                 !text.Contains("After", StringComparison.Ordinal), "callout body is text-only and closes before following prose");
         }
         finally { window.Close(); }
+        T3GithubAlertRendering();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
+    }
+
+    private static void T3GithubAlertRendering()
+    {
+        const string raw = "> [!WARNING]\n>\n> ### A heading\n>\n> And a paragraph.\n\n" +
+            "> [!NOTE]\n> **Medium Risk** Changes live transcript routing.\n> [go](https://fixture.invalid/) <script>inert</script>";
+        var markdown = new MarkdownBody { OpenChatLinksExternally = true };
+        var window = new Window { Width = 800, Height = 410, Content = markdown };
+        window.Show();
+        try
+        {
+            var cold = new MarkdownBody { OpenChatLinksExternally = true };
+            for (var i = 0; i <= raw.Length; i++)
+            {
+                markdown.SourceText = raw[..i];
+                cold.SourceText = raw[..i];
+                Require(Snapshot(markdown).SequenceEqual(Snapshot(cold)), $"incremental alert rendering agrees at offset {i}");
+            }
+            Pump(120);
+            var alerts = markdown.GetVisualDescendants().OfType<Border>().Where(item => item.Classes.Contains("markdownGithubAlert")).ToArray();
+            var warning = alerts.Single(item => item.Classes.Contains("markdownGithubAlert-warning"));
+            var note = alerts.Single(item => item.Classes.Contains("markdownGithubAlert-note"));
+            var warningText = warning.GetVisualDescendants().OfType<FindTextBlock>().ToArray();
+            Require(warningText.Length == 2 && warningText[0].Classes.Contains("markdownGithubAlertHeading") &&
+                warningText.Select(Displayed).SequenceEqual(new[] { "A heading", "And a paragraph." }),
+                "marker-only warning keeps heading and body with generated title outside selectable/search text");
+            var noteText = note.GetVisualDescendants().OfType<FindTextBlock>().Single();
+            Require(noteText.Inlines!.OfType<Run>().Any(run => run.Text == "Medium Risk" && run.FontWeight == FontWeight.SemiBold) &&
+                Displayed(noteText).Contains("Changes live transcript routing.", StringComparison.Ordinal) &&
+                Displayed(noteText).Contains("<script>inert</script>", StringComparison.Ordinal) &&
+                !note.GetVisualDescendants().OfType<Button>().Any(), "bold sibling retained; links/HTML stay literal");
+            Require(alerts.SelectMany(card => card.GetVisualDescendants().OfType<FindTextBlock>()).Select(Displayed)
+                .SequenceEqual(ThreadFind.VisibleMarkdownBlocks(raw)), "native and search body text excludes markers and synthetic labels");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("T3 GitHub alerts: native warning heading, streamed note inline weights, find order and inert syntax.");
+
+        static IEnumerable<string> Snapshot(MarkdownBody control) => control.Content is StackPanel panel
+            ? panel.Children.OfType<Border>().Where(card => card.Classes.Contains("markdownGithubAlert"))
+                .SelectMany(card => ((StackPanel)card.Child!).Children.OfType<FindTextBlock>().Select(Displayed)) : [];
+
+        static string Displayed(FindTextBlock block) => block.Inlines is { Count: > 0 } inlines
+            ? string.Concat(inlines.Select(inline => inline switch
+            {
+                Run run => run.Text,
+                LineBreak => "\n",
+                _ => ""
+            })) : block.Text ?? "";
     }
 
     private static IEnumerable<string> CalloutText(MarkdownBody control) =>

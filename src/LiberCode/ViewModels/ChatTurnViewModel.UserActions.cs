@@ -15,7 +15,7 @@ public sealed partial class ChatTurnViewModel
         : Record.Timestamp.Contains('T') ? Record.Timestamp
         : Record.WorkLog?.StartedAt is { Length: > 0 } started ? started : Record.Timestamp;
 
-    public string UserMessageTimestamp => TimelineWorkText.Timestamp(UserMessageTimestampSource);
+    public string UserMessageTimestamp => ChatMessageTime.Format(UserMessageTimestampSource);
     public string UserMessageTimestampTooltip => TimelineWorkText.TimestampTooltip(UserMessageTimestampSource);
     public bool CanCopyUserMessage => !IsAgentWake && !string.IsNullOrWhiteSpace(Record.UserMessage);
     public bool CanCopyUserPromptLink => GetUserPromptLink() is not null;
