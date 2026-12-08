@@ -152,8 +152,7 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
             try
             {
                 var input = transcriber.StandardInput.BaseStream;
-                await input.WriteAsync(WaveHeader(pcm.Length), deadline.Token).ConfigureAwait(false);
-                await input.WriteAsync(pcm, deadline.Token).ConfigureAwait(false);
+                await WritePcmWaveAsync(input, pcm, deadline.Token).ConfigureAwait(false);
                 await input.FlushAsync(deadline.Token).ConfigureAwait(false);
                 transcriber.StandardInput.Close();
                 await transcriber.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
@@ -264,6 +263,17 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
                 ++audible >= SampleRate / 10) return true;
         }
         return false;
+    }
+
+    // This only frames an already authorized local recording for stdin. The
+    // memory slice is byte-exact, independent of its backing offset.
+    internal static async ValueTask WritePcmWaveAsync(Stream input, ReadOnlyMemory<byte> pcm, CancellationToken token)
+    {
+        if (pcm.Length == 0 || pcm.Length > MaxAudioBytes || (pcm.Length & 1) != 0)
+            throw new ArgumentOutOfRangeException(nameof(pcm), "Local PCM must contain complete mono S16_LE samples within the recording limit.");
+        token.ThrowIfCancellationRequested();
+        await input.WriteAsync(WaveHeader(pcm.Length), token).ConfigureAwait(false);
+        await input.WriteAsync(pcm, token).ConfigureAwait(false);
     }
 
     private static byte[] WaveHeader(int length)

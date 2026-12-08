@@ -21,7 +21,8 @@ public sealed class LocalPreviewPort
     public int Port { get; }
     public string Url => new UriBuilder("http", Address.ToString(), Port).Uri.AbsoluteUri;
 
-    public bool Matches(Uri uri) => uri.Scheme is ("http" or "https") && uri.UserInfo.Length == 0 && uri.Port == Port &&
+    public bool Matches(Uri uri) => LocalPreviewPorts.IsExactlyLoopback(Address) &&
+        uri.Scheme is ("http" or "https") && uri.UserInfo.Length == 0 && uri.Port == Port &&
         (uri.IdnHost.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
             IPAddress.TryParse(uri.DnsSafeHost, out var address) && Address.Equals(address));
 }
@@ -242,7 +243,7 @@ public static class LocalPreviewPorts
         return false;
     }
 
-    private static bool IsExactlyLoopback(IPAddress address) => address.AddressFamily == AddressFamily.InterNetwork
+    internal static bool IsExactlyLoopback(IPAddress address) => address.AddressFamily == AddressFamily.InterNetwork
         ? IPAddress.IsLoopback(address) : address.Equals(IPAddress.IPv6Loopback);
 
     private static bool TryParseListener(string value, out IPEndPoint? endpoint)

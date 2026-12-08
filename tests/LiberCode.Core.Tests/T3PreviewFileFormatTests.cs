@@ -5,6 +5,14 @@ namespace LiberCode.Core.Tests;
 
 public sealed class T3PreviewFileFormatTests
 {
+    [Fact]
+    public void GenericPickerMetadataRecognizesUppercaseQuickTimeName()
+    {
+        const string name = "Recording.MOV";
+        Assert.Equal(PreviewFileKind.Video, PreviewFileFormat.Classify(name, "application/octet-stream"));
+        Assert.Equal("video/quicktime", PreviewFileFormat.MimeFromExtension(Path.GetExtension(name)));
+    }
+
     [Theory]
     [InlineData("files#draft/sample.ZIP", ".zip", PreviewFileKind.Archive, "application/zip")]
     [InlineData("files#draft/sample.SQLITE", ".sqlite", PreviewFileKind.Sqlite, "application/vnd.sqlite3")]

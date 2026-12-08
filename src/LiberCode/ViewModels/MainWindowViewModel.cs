@@ -96,7 +96,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");
         IsStaticPreview = staticPreview;
         _favorites = PersistentEngine?.ReadModelFavorites()?.ToHashSet()
-            ?? [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];
+            ?? InitialFavorites.ToHashSet();
         IsImportedPreview = staticPreview && snapshot is not null;
         if (IsImportedPreview) _previewThreadId = snapshot!.MainThreadId;
         // Constructing either durable helper recovers unrelated execution

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using LiberCode.Core.Composer;
 using Xunit;
 
@@ -20,9 +21,10 @@ public sealed class ComposerMediaCaptureTests
             var spool = Fixture("private");
             var model = Fixture("model.bin");
             await File.WriteAllTextAsync(model, "fixture model only");
-            var signal = new byte[16_000];
+            var signal = new byte[16_001];
             if (!silent)
                 for (var i = 1; i < signal.Length; i += 2) signal[i] = 16;
+            signal[^1] = 0xA5; // Incomplete final sample must never leave the capture boundary.
             await File.WriteAllBytesAsync(Fixture("arecord.pcm"), signal);
             var recorder = await ExecutableFixture.WriteAsync(Fixture("arecord"), """
                 #!/bin/sh
@@ -37,9 +39,8 @@ public sealed class ComposerMediaCaptureTests
                     [ "$3" = '--file' ] && [ "$4" = '-' ] &&
                     [ "$5 $6 $7 $8 $9" = '--language auto --no-timestamps --output-txt --output-file' ] || exit 21
                 output=${10}
-                riff=$(head -c 4)
-                [ "$riff" = 'RIFF' ] || exit 22
-                cat >/dev/null
+                cat > "$0.received"
+                [ "$(head -c 4 "$0.received")" = 'RIFF' ] || exit 22
                 printf '%s\n' 'Locally transcribed fixture' > "$output.txt"
                 touch "$0.used"
                 """);
@@ -56,9 +57,18 @@ public sealed class ComposerMediaCaptureTests
             var result = await capture;
             Assert.Equal(expected, result.Status);
             if (expected == ComposerMediaStatus.Ready)
+            {
                 Assert.Equal("Locally transcribed fixture", result.Text);
+                var received = await File.ReadAllBytesAsync(whisper + ".received", budget.Token);
+                Assert.Equal(16_044, received.Length);
+                Assert.Equal(16_000, BinaryPrimitives.ReadInt32LittleEndian(received.AsSpan(40, 4)));
+                Assert.Equal(signal[..^1], received[44..]);
+            }
             else
+            {
                 Assert.Null(result.Text);
+                Assert.False(File.Exists(whisper + ".received"));
+            }
             Assert.Equal(expected == ComposerMediaStatus.Ready, File.Exists(whisper + ".used"));
             Assert.False(Directory.Exists(spool) && Directory.EnumerateFileSystemEntries(spool).Any());
         }

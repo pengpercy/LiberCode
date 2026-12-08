@@ -306,6 +306,10 @@ cd273668f0eb9fc4	packages/shared/src/grepOutput.test.ts	6	verified	T3GrepOutputT
 4435c2899e520fb2	packages/shared/src/grepOutput.test.ts	87	verified	T3GrepOutputTests	解析 Gemini File 和 L 行格式，实际 ACP 本地 grep 入口验证。
 6bc584ff69f59d1d	packages/shared/src/grepOutput.test.ts	104	verified	T3GrepOutputTests	文件列表和无匹配两种展开行保留原始文本，歧义本地文件名单不误判为命中。
 bf41ef4cbba6f049	packages/shared/src/grepOutput.test.ts	111	verified	T3GrepOutputTests	长预览耗尽预算时仍保留文件与行号，随后短预览仍可显示。
+f62ebe1d04be6b20	packages/shared/src/hostClassification.test.ts	6	gap_confirmed		原生项目图标不网络请求，没有公共 favicon 主机资格分类。
+cd9db0030ff5b87c	packages/shared/src/hostClassification.test.ts	23	partial_verified	T3FaviconHostBoundaryTests	原生读取要求确切可信本机回环地址，合成私网向量不能获得授权；不新增全网分级。
+8ffa26e79a33e299	packages/shared/src/hostClassification.test.ts	38	partial_verified	T3FaviconHostBoundaryTests	共享区间和相邻公网地址均不能访问本机证明，不实现 Tailscale 分类。
+b74a4040d6e3502d	packages/shared/src/hostClassification.test.ts	46	partial_verified	T3FaviconHostBoundaryTests	私有名称不能冒充回环，现有 localhost 与明确 IPv6 回环可匹配同端口。
 c4b800ca86214e23	packages/shared/src/htmlRender.test.ts	25	gap_confirmed		没有 iframe 高度采样或大小自适应。
 612d7668bd54b4ba	packages/shared/src/htmlRender.test.ts	33	partial_verified	LocalWebPreviewTests; ChatControlChecks.LocalPreviewInspector	原生主题套在被动文本预览，丢弃页面样式而非注入主题脚本。
 2908cbd0ec4790c9	packages/shared/src/htmlRender.test.ts	44	partial_verified	LocalWebPreviewTests; ChatControlChecks.LocalPreviewInspector	真实预览从 HTML 片段提取有界文本，不保留 meta 或生成 HTML 外壳。
@@ -582,8 +586,67 @@ f9b4a53d9c4e6b0c	packages/shared/src/searchRanking.test.ts	48	verified	T3Compose
 476b5d00dabf1fc0	packages/shared/src/semver.test.ts	31	gap_confirmed		未引入 npm 比较符、连写或空格语法。
 b0f6dc090525e3aa	packages/shared/src/semver.test.ts	42	gap_confirmed		未引入 npm 零主版本 caret 运算。
 7d64d7c10fb5b163	packages/shared/src/semver.test.ts	57	gap_confirmed		没有独立 JavaScript 范围引擎序列化或远端执行。
+c750020ef2f397db	packages/shared/src/serverSettings.test.ts	37	gap_confirmed		T3 OpenCode 专用文本生成默认路由不存在。
+de1c166da3cc9bfd	packages/shared/src/serverSettings.test.ts	61	gap_confirmed		没有以 T3 驱动配置选择独立文本生成模型。
+3a649e12af544e57	packages/shared/src/serverSettings.test.ts	73	gap_confirmed		没有 T3 Composer 2.5 默认路由。
+f8a13fd665c51b23	packages/shared/src/serverSettings.test.ts	81	gap_confirmed		没有旧 idle compaction 标志迁移。
+67242f4623a48797	packages/shared/src/serverSettings.test.ts	91	gap_confirmed		没有 T3 机器聚合维护规则的逐字段 patch。
+ed7f9ae81e54f16b	packages/shared/src/serverSettings.test.ts	111	gap_confirmed		没有当批等同的 T3 来源 Host 凭据 patch。
+ddb5b94e79e2dc54	packages/shared/src/serverSettings.test.ts	129	gap_confirmed		已有原生项目动作选择，未移植 T3 聚合动作 patch。
+1edfb328ceb620f4	packages/shared/src/serverSettings.test.ts	168	gap_confirmed		原生项目分别保存，未移植 T3 跨项目 aggregate reset。
+f4f96b36dadfdfcf	packages/shared/src/serverSettings.test.ts	206	gap_confirmed		T3 服务型文本生成选择/选项深合并不存在。
+6ba2fe7262df0c9b	packages/shared/src/serverSettings.test.ts	235	gap_confirmed		无 T3 文本生成跨供方选项替换。
+68207e7ba31fcbb9	packages/shared/src/serverSettings.test.ts	261	gap_confirmed		无服务器源码撰写器供方候补。
+9ab6f0a6e69c05d5	packages/shared/src/serverSettings.test.ts	285	gap_confirmed		没有 T3 文本任务路由或审阅指南选择。
+899e12186d70c872	packages/shared/src/serverSettings.test.ts	324	gap_confirmed		无按项目禁用文本撰写器时替代路由。
+8af7694bc72b8932	packages/shared/src/serverSettings.test.ts	361	gap_confirmed		无 T3 providerInstances patch 替换规则。
+6ff4745436ccdd0a	packages/shared/src/serverSettings.test.ts	395	gap_confirmed		没有 T3 项目 providerInstances override 的字段 patch。
+1af2d00dcc1861d7	packages/shared/src/serverSettings.test.ts	421	gap_confirmed		没有保留未知 T3 patch 键的内部协议。
+239dcaa7e42ea43b	packages/shared/src/serverSettings.test.ts	451	gap_confirmed		没有 T3 secretProviders 并发合并规则。
+624b6138dec5d360	packages/shared/src/serverSettings.test.ts	473	gap_confirmed		未移植 T3 版本化后台配置或别名。
+5c156dcde5762089	packages/shared/src/serverSettings.test.ts	494	gap_confirmed		无 T3 旧间隔配置迁移。
+f9da971536c49f1b	packages/shared/src/serverSettings.test.ts	513	gap_confirmed		无 T3 后台字段随无关 patch 自动保留契约。
+41d5b71f4b9882cc	packages/shared/src/serverSettings.test.ts	544	gap_confirmed		本机按工作树记录位置，不保留 T3 自定义根历史。
+71dc69121f94affc	packages/shared/src/serverSettings.test.ts	563	gap_confirmed		没有 T3 批量隐藏和跨源排序 API。
+0bcb60bf977e64c9	packages/shared/src/serverSettings.test.ts	598	partial_verified	ModelFavoritesTests; ChatControlChecks.ServerSettingsFavorites	原生显式空收藏表得到保留，没有 T3 旧收藏列表迁移。
+6ecd03aa28dc1adb	packages/shared/src/serverSettings.test.ts	610	verified	ModelFavoritesTests; ChatControlChecks.ServerSettingsFavorites	真实原生 SQLite 双写与星标控件保留各自不同模型键，拒绝损坏缓存状态。
+1d96c0da8dcbb212	packages/shared/src/serverSettings.test.ts	633	gap_confirmed		本机保留准确模型 ID，不将旧别名改写为 T3 slug。
+8b6281332f91c57a	packages/shared/src/serverSettings.test.ts	676	gap_confirmed		本机没有 T3 文本/语音清理模型路由。
+e70756aded192a89	packages/shared/src/shell.test.ts	71	gap_confirmed		没有上游登录 shell 环境提取通路移植。
+7ee878440a9bc163	packages/shared/src/shell.test.ts	105	gap_confirmed		无 T3 环境/用户/平台 shell 候选去重契约。
+bf047d5431afa9e2	packages/shared/src/shell.test.ts	114	verified	T3ShellPathProjectionTests	两组上游文字 PATH 合并准确，优先目录在前并保留已有绝对目录；不执行登录 shell。
+3134d43b616d7e03	packages/shared/src/shell.test.ts	125	gap_confirmed		没有 T3 PowerShell 环境输出来读。
+d2829609dd1e5424	packages/shared/src/shell.test.ts	156	gap_confirmed		无专用 PowerShell CRLF 剥离。
+1368d4cf1ceccc62	packages/shared/src/shell.test.ts	179	gap_confirmed		本机 Linux 不验证真实 Windows shell 非 ASCII 环境。
+12fcb0e81611b29a	packages/shared/src/shell.test.ts	194	gap_confirmed		没有 T3 Pwsh 缺失时回退 Windows PowerShell 的规则。
+3cb38f00b0311ef1	packages/shared/src/shell.test.ts	229	partial_verified	T3ShellPathProjectionTests	原生在 Windows 才以不区分大小写读排序；本批只实测 Linux 无解引号。
+51d344202b5b2e42	packages/shared/src/shell.test.ts	243	gap_confirmed		无 Windows 查找时保留已列大小写的验收。
+82eadc5f59dbe554	packages/shared/src/shell.test.ts	266	partial_verified	T3ShellPathProjectionTests	原生 Linux 能找到上次未出现的新文件；没有 T3 目录清单缓存。
+9f51f2077b6a1ad9	packages/shared/src/shell.test.ts	324	gap_confirmed		没有 T3 Git for Windows 控制台条件分支。
+1b706b8211eb3de5	packages/shared/src/shell.test.ts	333	gap_confirmed		无 T3 保持控制台的路径矩阵。
+64a7309bff24caa3	packages/shared/src/shell.test.ts	349	gap_confirmed		没有 Git for Windows launcher 的实际定位。
+d2b76df086797d10	packages/shared/src/shell.test.ts	381	gap_confirmed		未移植 Git Bash 发现路径。
+3603a28b23a69fdb	packages/shared/src/shell.test.ts	409	gap_confirmed		没有解析 npm shim 对应执行文件。
+341ae6c4f16fe9c1	packages/shared/src/shell.test.ts	416	gap_confirmed		未实现 T3 判别复杂 npm shim。
+0713c21836da9853	packages/shared/src/shell.test.ts	437	partial_verified	T3ShellPathProjectionTests	原生 Linux 保留 PATH 首项及新文件发现；无 PATHEXT 或真实 Windows。
+581c96a81a2f6be2	packages/shared/src/shell.test.ts	479	partial_verified	T3ShellPathProjectionTests	真实进程配置按字面参数且不用 shell；不启动 Windows 子进程。
+4d4bc8c80a0d7236	packages/shared/src/shell.test.ts	496	gap_confirmed		没有构造 Windows cmd shim 的 T3 格式。
+197026417a792ca1	packages/shared/src/shell.test.ts	537	partial_verified	T3ShellPathProjectionTests	已有配置只使用清理后的 PATH，保留显式 CODEX_HOME；不完全等价 T3 Node 合并。
+f079369130047182	packages/shared/src/shell.test.ts	589	gap_confirmed		没有 T3 xcrun 真实 Git 路径及缓存。
+998b7134c27d4f81	packages/shared/src/shell.test.ts	598	gap_confirmed		未移植该 xcrun 跨平台规则。
+f0c4146cea80b86a	packages/shared/src/shell.test.ts	610	partial_verified	T3ShellPathProjectionTests	无已知本机可执行文件时返回无结果；不宣称 Windows 控制台行为。
+25204f480ff5b848	packages/shared/src/shell.test.ts	629	partial_verified	T3ShellPathProjectionTests	原生保留优先 PATH 后加现有目录，未覆盖 Windows CLI/Pwsh 规则。
+11a692746a91baaf	packages/shared/src/shell.test.ts	672	gap_confirmed		无按组件缺失自动加载 PowerShell profile。
+dfc3da23dc94c124	packages/shared/src/shell.test.ts	727	partial_verified	T3ShellPathProjectionTests	原生 AppImage 环境清理/继承局部语义，不包含 T3 shell 更新或 SSH 设置。
+d37cb619ad3df866	packages/shared/src/shell.test.ts	772	gap_confirmed		未移植 T3 五类 shell 的 PATH 更新命令。
 7912d0834cfd9c44	packages/shared/src/sourceControl.test.ts	6	verified	T3SourceControlMetadataTests	逐条核对现有源码地址对带用户、无用户 SSH 样式和显式 ssh 元数据。
 133eb5efcf15e207	packages/shared/src/sourceControl.test.ts	14	partial_verified	T3SourceControlMetadataTests	HTTPS 与 Windows 样例确切；选项形态用不执行的无害替身拒绝，不新增 SSH。
+fefb354b3854a2eb	packages/shared/src/speech.test.ts	13	partial_verified	T3NativeSpeechFramingTests; ComposerMediaCaptureTests	现有 WAV 入参保留非零 offset 的完整本机 PCM 数据，非 T3 Float32+JSON envelope。
+2bf2b4017082f28d	packages/shared/src/speech.test.ts	22	gap_confirmed		没有旧 T3 客户端录音 envelope，原生既有静音过滤保持。
+fcba4be255720576	packages/shared/src/speech.test.ts	42	partial_verified	T3NativeSpeechFramingTests; ComposerMediaCaptureTests	真实有界本机处理拒绝缺样、超限，回归测空/半采样、无额外写入但非 T3 音频选项解码。
+f7a1ea63168fa3a7	packages/shared/src/speech.test.ts	56	gap_confirmed		无 T3 拼写和提示词汇映射。
+58f086bf7bd87fda	packages/shared/src/speech.test.ts	101	gap_confirmed		无 T3 语音模型基准路线。
+368794e5b14230af	packages/shared/src/speech.test.ts	158	gap_confirmed		无按语言推荐模型与角色。
 65590ae3df6eed8f	packages/shared/src/t3ProjectFile.test.ts	9	verified	ProjectFilePathTests.T3ProjectJsoncPreservesIconAndInertScriptCandidateWithNestedTrailingCommas	原生真实 t3.json 支持注释及嵌套尾逗号，完整字段精确，不执行命令或扩大授权。
 240bd28d5ecbf86c	packages/shared/src/terminalLabels.test.ts	8	verified	TerminalLabelNumbersTests; ChatControlChecks.TerminalLabels	实际原生标签占用 1/2/3、1/3、2/3 时依次分配 4、2、1；会话身份不回用。
 0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
@@ -675,3 +738,5 @@ d013b7c162b63e90	packages/shared/src/usageMerge.test.ts	253	gap_confirmed		无�
 2c1b632aab9f7a65	packages/shared/src/usageMerge.test.ts	282	gap_confirmed		本机坏事件隔离另有专项回归；没有合并未知提供方、价格或新分桶的跨源用量合约。
 4ed08a33b6d13749	packages/shared/src/usageMerge.test.ts	309	gap_confirmed		无跨设备主机名冲突及物理卷区分。
 fca1184605ec8577	packages/shared/src/usageMerge.test.ts	344	gap_confirmed		无 Windows 与 WSL 报告的同一物理来源身份对齐。
+899dd61133afa02c	packages/shared/src/video.test.ts	6	verified	T3PreviewFileFormatTests	真实现有类型识别以 .MOV + 通用 MIME 得到 QuickTime，未添播放。
+d51d3b25ea0325b3	packages/shared/src/video.test.ts	12	verified	T3PreviewFileFormatTests	clamp.ts 被误报两种 MPEG MIME 也按实际原生文本分类。

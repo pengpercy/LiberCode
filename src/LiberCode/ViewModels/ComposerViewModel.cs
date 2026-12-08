@@ -106,6 +106,8 @@ public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<string, ObservableCollection<QueuedPrompt>> _queues = [];
     private readonly List<PickerModel> _parallelModels = [];
+    private static readonly ModelFavorite[] InitialFavorites =
+        [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];
     private readonly HashSet<ModelFavorite> _favorites;
     private readonly Dictionary<(ProviderInstanceInfo Provider, string Model, string Directory), ModelDescriptor> _pickerModelOptions = [];
     private CancellationTokenSource? _modelOptionsRequest;
@@ -665,11 +667,23 @@ public sealed partial class MainWindowViewModel
         var current = ProvidersForProject(CurrentProject).FirstOrDefault(provider =>
             provider.InstanceId == item.Provider.InstanceId && provider.Driver == item.Provider.Driver);
         if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) ||
-            !ModelFavoriteCatalog.TryToggle(_favorites, current, item.Model.Id)) return;
-        try { PersistentEngine?.WriteModelFavorites(_favorites); }
-        catch (DbException exception)
+            !current.Models.Any(model => model.Id == item.Model.Id)) return;
+        var favorite = new ModelFavorite(current.InstanceId, item.Model.Id);
+        var enabled = !item.IsFavorite;
+        try
         {
-            Trace.TraceWarning("Could not save local model favorites: {0}", exception.ErrorCode);
+            if (PersistentEngine is { } store)
+            {
+                var committed = store.SetModelFavorite(favorite, enabled, InitialFavorites);
+                _favorites.Clear();
+                _favorites.UnionWith(committed);
+            }
+            else if (enabled) _favorites.Add(favorite);
+            else _favorites.Remove(favorite);
+        }
+        catch (Exception error) when (error is DbException or IOException)
+        {
+            Trace.TraceWarning("Could not save local model favorites: {0}", error.GetType().Name);
         }
         RefreshPicker();
     }

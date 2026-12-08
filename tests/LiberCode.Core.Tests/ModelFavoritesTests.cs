@@ -11,6 +11,36 @@ public sealed class ModelFavoritesTests : IDisposable
     private SqliteOrchestrationEngine Open() => new(Path.Combine(_directory.FullName, "workspace.db"));
 
     [Fact]
+    public async Task IndependentWritersOnlySetTheirExactFavoriteAndNeverRestoreRemovedDefaults()
+    {
+        using var first = Open();
+        using var second = Open();
+        var sol = new ModelFavorite("local-a", "sol");
+        var astra = new ModelFavorite("local-a", "astra");
+        var other = new ModelFavorite("local-b", "sol");
+        first.WriteModelFavorites([other]);
+        await Task.WhenAll(
+            Task.Run(() => first.SetModelFavorite(sol, true, [])),
+            Task.Run(() => second.SetModelFavorite(astra, true, [])));
+        Assert.Equal([astra, sol, other], first.ReadModelFavorites());
+        Assert.Equal([astra, other], second.SetModelFavorite(sol, false, []));
+        Assert.Equal([astra], first.SetModelFavorite(other, false, []));
+        Assert.Empty(second.SetModelFavorite(astra, false, [other]));
+        Assert.Empty(first.SetModelFavorite(astra, false, [other]));
+        Assert.Empty(second.ReadModelFavorites()!);
+    }
+
+    [Fact]
+    public void ExplicitFavoriteEditsNeverOverwriteAnUnreadableList()
+    {
+        using var store = Open();
+        const string unreadable = "{";
+        store.WriteSetting("composer.modelFavorites", unreadable);
+        Assert.Throws<InvalidDataException>(() => store.SetModelFavorite(new("fixture", "sol"), true, []));
+        Assert.Equal(unreadable, store.ReadSetting("composer.modelFavorites"));
+    }
+
+    [Fact]
     public void EmptyFavoritesStayEmptyAcrossRestart()
     {
         using (var engine = Open())

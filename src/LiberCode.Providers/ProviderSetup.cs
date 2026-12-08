@@ -86,11 +86,19 @@ public sealed partial class ProviderSetup(string dataDirectory)
         return FindCommand(Path.Combine(UserHome, ".cursor/bin/agent"));
     }
 
-    private static string SearchPath => string.Join(Path.PathSeparator,
-        (AppImageChildEnvironment.GetInheritedSearchPath() ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-        .Concat(SearchDirectories).Distinct());
+    private static string SearchPath => BuildSearchPath(AppImageChildEnvironment.GetInheritedSearchPath(), SearchDirectories);
 
-    private static string? FindCommand(string command)
+    // Ignore the same cwd-relative entries for both discovery and the PATH
+    // passed to children. Path text itself is literal: do not trim/expand it.
+    internal static string BuildSearchPath(string? inherited, IEnumerable<string> fallback) =>
+        string.Join(Path.PathSeparator, (inherited ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Concat(fallback).Where(IsSearchDirectory)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+
+    private static bool IsSearchDirectory(string path) => !path.Any(char.IsControl) && Path.IsPathFullyQualified(path);
+    private static string? FindCommand(string command) => FindCommand(command, SearchPath);
+
+    internal static string? FindCommand(string command, string searchPath)
     {
         if (command.Length == 0)
             return null;
@@ -98,8 +106,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
         var names = OperatingSystem.IsWindows() && !Path.HasExtension(command) ? new[] { command + ".exe", command } : [command];
         if (Path.IsPathRooted(command) || command.Contains('/') || command.Contains('\\'))
             return names.Where(File.Exists).Select(Path.GetFullPath).FirstOrDefault(IsExecutable);
-        return SearchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(Path.IsPathFullyQualified)
+        return searchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(IsSearchDirectory)
             .SelectMany(directory => names.Select(name => Path.Combine(directory, name)))
             .FirstOrDefault(IsExecutable);
     }
@@ -304,7 +312,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     private sealed record CommandResult(int ExitCode, string Output, string Error);
 
-    private static ProcessStartInfo StartInfo(ProviderLaunch launch, IReadOnlyList<string> arguments, bool rpc = false, string? workingDirectory = null)
+    internal static ProcessStartInfo StartInfo(ProviderLaunch launch, IReadOnlyList<string> arguments, bool rpc = false, string? workingDirectory = null)
     {
         var start = new ProcessStartInfo(launch.Executable)
         {
