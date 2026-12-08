@@ -583,7 +583,7 @@ Gemini API 密钥	Gemini API key
 无法读取提供方凭据。	Could not read the provider credential.
 无法保存提供方配置或凭据。	Could not save the provider configuration or credential.
 无法移除提供方配置或凭据。	Could not remove the provider configuration or credential.
-打开 Pi 后输入 /login，或按模型提供方要求配置 API 密钥。	Open Pi and run /login, or configure an API key for your model provider.
+Pi 会读取 ~/.pi/agent 中的配置。需要切换配置时，用 --agent-dir 指定目录。打开 Pi 后可输入 /login 登录。	Pi reads its configuration from ~/.pi/agent by default. Use --agent-dir to select another directory. Open Pi and run /login to sign in.
 留空使用本地 OpenCode；连接已有服务器时填写地址和可选密码。模型账号在 OpenCode 中配置。	Leave the URL blank to use local OpenCode, or enter an existing server URL and optional password. Set up model accounts in OpenCode.
 可从 ACP Registry 查找智能体，安装后填写它的本地命令和参数。按智能体文档完成授权。	Find an agent in the ACP Registry, install it, and enter its local command and arguments. Follow the agent's documentation to sign in.
 使用 Codex 登录，或在 CODEX_HOME 中配置模型提供方及其凭据。	Sign in with Codex, or configure a model provider and its credentials in CODEX_HOME.
@@ -1603,6 +1603,7 @@ Kiro CLI 已安装，但运行失败。	Kiro CLI is installed but failed to run.
 Kiro CLI 已安装，但尚未登录。请运行 `kiro-cli login`。	Kiro CLI is installed but not signed in. Run `kiro-cli login`.
 无法确认 Kiro 的登录状态。请运行 `kiro-cli whoami` 检查。	Could not confirm the Kiro sign-in. Run `kiro-cli whoami` to check.
 Pi 启动参数无效：请勿覆盖会话模式或项目授权、传入提示词，或单独指定 --provider。	Pi launch arguments cannot override session mode or project approval, include a prompt, or set --provider without --model.
+Pi 的 --agent-dir 需要配置目录，例如 ~/.pi/agent。使用默认目录时可清空此参数。	Pi's --agent-dir requires a configuration directory, such as ~/.pi/agent. Omit it to use the default directory.
 Pi CLI（`pi`）未安装或不在 PATH 中。请运行 `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` 安装。	Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
 Pi CLI 已安装，但运行失败。	Pi CLI is installed but failed to run.
 LiberCode 无法确定 Pi 的版本。请更新 Pi 后刷新状态。	LiberCode could not determine the Pi version. Update Pi, then refresh its status.

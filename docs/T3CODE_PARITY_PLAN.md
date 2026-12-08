@@ -1,5 +1,7 @@
 # LiberCode × T3 Code：功能核对、重写计划与验收表
 
+> **当前开发与验收请先看 [当前差距总账](CURRENT_GAP_AUDIT.md)。** 本表保留原 ID 与历史证据，特别是 D05/E01/E02 的早期描述不能代替现状。
+
 对话专项的源码差异、五线任务和逐组验收见 [T3 对话对齐子表](T3CODE_CHAT_PARITY_PLAN.md)。
 
 基线：2026-12-03。上游 T3 Code `main` 固定为 [82eacef](https://github.com/pingdotgg/t3code/tree/82eacef94bbaeb8a6b223e29efa1be3209025984)；LiberCode 从 `9048405`（已认可的设置窗口 + 主界面样式版）起步。原 `DEVELOPMENT_PLAN.md` 的 Provider 核对使用较早的 `73c1866`，不能据此认定新上游已对齐。

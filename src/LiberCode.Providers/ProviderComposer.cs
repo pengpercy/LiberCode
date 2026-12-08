@@ -51,7 +51,7 @@ public sealed partial class ProviderSetup
                     }
                     break;
                 case ProviderDriverKind.Pi:
-                    if (NormalizePiArguments(launch.Arguments) is not { } piArgs) break;
+                    if (NormalizePiArguments(launch.Arguments, out _) is not { } piArgs) break;
                     var piResponse = await ReadPiWorkspaceCommandsAsync(PiProbeLaunch(launch), piArgs, directory, ct);
                     if (Field(piResponse, "commands") is { ValueKind: JsonValueKind.Array } commands)
                         foreach (var entry in commands.EnumerateArray())

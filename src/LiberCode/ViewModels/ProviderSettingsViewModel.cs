@@ -105,7 +105,7 @@ public sealed partial class SettingsViewModel
     public string ProviderSetupHint => UiText.T(Driver switch
     {
         ProviderDriverKind.Cursor when IsCursorSdk => "使用 Cursor 账户登录，或输入 Cursor API 密钥。",
-        ProviderDriverKind.Pi => "打开 Pi 后输入 /login，或按模型提供方要求配置 API 密钥。",
+        ProviderDriverKind.Pi => "Pi 会读取 ~/.pi/agent 中的配置。需要切换配置时，用 --agent-dir 指定目录。打开 Pi 后可输入 /login 登录。",
         ProviderDriverKind.OpenCode => "留空使用本地 OpenCode；连接已有服务器时填写地址和可选密码。模型账号在 OpenCode 中配置。",
         ProviderDriverKind.AcpRegistry => "从注册表选择并安装智能体，或填写已安装的本地命令。",
         ProviderDriverKind.Codex when IsManagedCodex => "浏览器授权后，此实例会使用独立的 Codex 账号目录。",

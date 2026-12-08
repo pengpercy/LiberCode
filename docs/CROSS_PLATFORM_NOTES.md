@@ -1,5 +1,7 @@
 # Avalonia 12 跨平台避坑与开发习惯备忘（同步自 PostDesk 实机联调）
 
+> 本文是平台经验参考，不是 LiberCode 平台验收记录。现行更新行为见 [应用更新](APPLICATION_UPDATES.md)，待验项见 [当前差距总账](CURRENT_GAP_AUDIT.md)。
+
 > 来源：PostDesk（`.NET 10 + Avalonia 12.2 + Fluent2Theme + NativeAOT`）在 macOS / Windows 11 / Linux (Ubuntu X11) 实机联调验证总结，供 LiberCode 后续跨平台打磨与自查使用。
 
 ## 1. Windows 11 样式与标题栏

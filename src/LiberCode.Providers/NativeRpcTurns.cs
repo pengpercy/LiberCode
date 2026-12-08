@@ -17,7 +17,7 @@ public sealed partial class ProviderSetup
             yield break;
         }
         var launch = request.Launch ?? new("pi", [], new Dictionary<string, string>());
-        if (NormalizePiArguments(launch.Arguments) is not { } launchArgs)
+        if (NormalizePiArguments(launch.Arguments, out _) is not { } launchArgs)
         {
             yield return new(ProviderStreamEventKind.Error, PiInvalidArgumentsDetail);
             yield break;

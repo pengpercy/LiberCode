@@ -1,5 +1,7 @@
 # LiberCode 开发计划与进度（v3 升级版 · 基于 `LiberCode-v2.figcraft`）
 
+> 本页保留最初里程碑，不按当前实际状态更新每条历史记录。以 [当前差距总账](CURRENT_GAP_AUDIT.md) 查看已落地、仅核心与待验项。
+
 [查看当前 T3 Code 功能对齐与验收表](T3CODE_PARITY_PLAN.md)。
 
 > **当前基线（2026-11-30）**：

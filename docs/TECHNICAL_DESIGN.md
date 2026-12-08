@@ -1,5 +1,7 @@
 # LiberCode 技术架构与详细设计方案
 
+> 本页是目标设计，不是产品能力清单。当前代码、平台及实际待验范围见 [当前差距总账](CURRENT_GAP_AUDIT.md)。
+
 > **版本**: v1.0-draft  
 > **参考基准**: T3 Code (`pingdotgg/t3code` / 本地 v0.1.13) 功能与交互范式；KeeDesk `.NET 10 + Avalonia 12.2 + NativeAOT` 工程与发布体系  
 > **目标**: 打造一款开源、原生高性能、零 Electron 内存开销、完全对齐 T3 Code 功能与智能体编排体验、视觉遵循 macOS 15 Sequoia 原生设计语言的跨平台 AI 编程与智能体编排桌面端。
