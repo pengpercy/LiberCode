@@ -1,3 +1,5 @@
+using LiberCode.Core.Automation;
+
 namespace LiberCode.Helpers;
 
 /// <summary>Process lifetime for the fixed, windowless scheduled-worker entry point.</summary>
@@ -12,6 +14,26 @@ internal sealed class ScheduledWorkerBootstrap : IDisposable
     {
         DatabasePath = databasePath;
         _deadline = new Timer(_ => RequestStop(124), null, TimeSpan.FromMinutes(15), Timeout.InfiniteTimeSpan);
+    }
+
+    internal static IDisposable? TryAdmit(string databasePath, Func<string, bool> optedIn)
+    {
+        if (!CanAdmit(databasePath, optedIn)) return null;
+        var lease = ScheduledWorkerLease.TryAcquire(databasePath, ScheduledWorkerRole.Worker);
+        if (lease is null || CanAdmit(databasePath, optedIn)) return lease;
+        lease.Dispose();
+        return null;
+    }
+
+    internal static bool CanAdmit(string databasePath, Func<string, bool> optedIn) =>
+        optedIn(databasePath) && IsRegularExisting(databasePath) &&
+        IsRegularExisting(databasePath + ".schedules.db") &&
+        !ScheduledWorkerLease.IsHeld(databasePath, ScheduledWorkerRole.Foreground);
+
+    private static bool IsRegularExisting(string path)
+    {
+        try { return new FileInfo(path) is { Exists: true, LinkTarget: null }; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     internal string DatabasePath { get; }

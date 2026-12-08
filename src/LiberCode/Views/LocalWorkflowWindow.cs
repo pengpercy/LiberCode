@@ -1,0 +1,224 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using LiberCode.Core.Automation;
+using LiberCode.Core.Persistence;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Views;
+
+internal sealed class LocalWorkflowWindow : Window
+{
+    private readonly SqliteWorkflowDesktopStore _store;
+    private readonly TextBox _editor = new()
+    {
+        Name = "WorkflowEditor", AcceptsReturn = true, Height = 122, TextWrapping = TextWrapping.Wrap,
+        MaxLength = WorkflowLocalPlan.MaximumTextLength, Classes = { "mono" }
+    };
+    private readonly TextBlock _status = new() { Name = "WorkflowStatus", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _preview = new() { TextWrapping = TextWrapping.Wrap, Classes = { "mono" } };
+    private readonly StackPanel _steps = new() { Name = "WorkflowSteps", Spacing = 4 };
+    private readonly StackPanel _history = new() { Name = "WorkflowHistory", Spacing = 3 };
+    private readonly Button _save = ActionButton("WorkflowSave", "保存");
+    private readonly Button _prepare = ActionButton("WorkflowPreview", "预览运行");
+    private readonly Button _confirm = ActionButton("WorkflowConfirm", "确认运行");
+    private readonly Button _cancel = ActionButton("WorkflowCancel", "取消");
+    private CancellationTokenSource? _run;
+    private string? _confirmedText;
+
+    public LocalWorkflowWindow(SqliteWorkflowDesktopStore store)
+    {
+        _store = store;
+        Title = UiText.T("本地工作流");
+        Width = 650;
+        Height = 680;
+        MinWidth = 450;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+        AutomationProperties.SetName(_editor, Title);
+        AutomationProperties.SetHelpText(_editor, UiText.T("每行：步骤 ID | 动作 | 值 | 可选依赖（逗号分隔）。只支持本地延迟和系统检测。"));
+        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        _editor.Text = _store.ReadDefinition();
+        _editor.PlaceholderText = "wait | delay | 500\ncheck | platform | linux | wait";
+        _save.Click += (_, _) => Save();
+        _prepare.Click += (_, _) => Prepare();
+        _confirm.Click += async (_, _) => await ConfirmAsync();
+        _cancel.Click += (_, _) =>
+        {
+            if (_run is { } run)
+            {
+                _cancel.IsEnabled = false;
+                run.Cancel();
+            }
+            else ResetConfirmation();
+        };
+        _editor.TextChanged += (_, _) =>
+        {
+            if (_run is null) ResetConfirmation();
+        };
+        Closing += (_, args) =>
+        {
+            if (_run is null) return;
+            args.Cancel = true;
+            _status.Text = UiText.T("请先取消运行，或等待运行结束。");
+            _cancel.Focus();
+        };
+        Opened += (_, _) => _editor.Focus();
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, Children = { _save, _prepare, _confirm, _cancel } };
+        foreach (var control in actions.Children.OfType<Control>()) control.Margin = new Thickness(0, 0, 8, 0);
+        Content = new ScrollViewer
+        {
+            Content = new StackPanel
+            {
+                Margin = new Thickness(18), Spacing = 9,
+                Children =
+                {
+                    new TextBlock { Text = Title, FontSize = 18, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { TextWrapping = TextWrapping.Wrap, Text = AutomationProperties.GetHelpText(_editor) },
+                    _editor, actions, _status, _preview, _steps,
+                    new TextBlock { Text = UiText.T("最近运行"), FontWeight = FontWeight.SemiBold },
+                    _history
+                }
+            }
+        };
+        ResetConfirmation();
+        RenderHistory();
+    }
+
+    private static Button ActionButton(string name, string title) => new()
+    {
+        Name = name, Content = UiText.T(title), Classes = { "soft" }
+    };
+
+    private static TextBlock Row(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+
+    private bool ReadPlan(out WorkflowLocalPlan? plan)
+    {
+        if (WorkflowLocalPlan.TryParse(_editor.Text, out plan, out var error)) return true;
+        _status.Text = error;
+        return false;
+    }
+
+    private void Save()
+    {
+        if (_run is not null || !ReadPlan(out _)) return;
+        try
+        {
+            _store.SaveDefinition(_editor.Text!);
+            _status.Text = UiText.T("工作流已保存。");
+        }
+        catch (Exception) { ShowStorageError(); }
+    }
+
+    private void Prepare()
+    {
+        if (_run is not null || !ReadPlan(out var plan)) return;
+        _confirmedText = _editor.Text;
+        _status.Text = UiText.T("检查以下顺序，再确认本地运行。预览不会执行步骤。");
+        _preview.Text = string.Join(Environment.NewLine, plan!.DescribeExecution());
+        _confirm.IsVisible = _cancel.IsVisible = true;
+        _confirm.Focus();
+    }
+
+    private void ResetConfirmation()
+    {
+        _confirmedText = null;
+        _preview.Text = "";
+        _confirm.IsVisible = _cancel.IsVisible = false;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_run is not null || _confirmedText is not { } text || _editor.Text != text || !ReadPlan(out var plan)) return;
+        var run = new CancellationTokenSource();
+        _run = run;
+        _editor.IsReadOnly = true;
+        _save.IsEnabled = _prepare.IsEnabled = false;
+        _confirm.IsVisible = false;
+        _cancel.IsVisible = _cancel.IsEnabled = true;
+        _cancel.Focus();
+        _status.Text = UiText.T("正在运行本地工作流…");
+        Guid id = Guid.Empty;
+        var observations = new List<WorkflowStepObservation>();
+        try
+        {
+            id = _store.BeginRun(text);
+            RenderSteps(plan!, observations);
+            var result = await plan!.RunAsync(id, observation =>
+            {
+                if (!_store.Record(id, observation)) throw new InvalidOperationException("Workflow receipt rejected.");
+                var snapshot = observations.Append(observation).ToArray();
+                observations.Add(observation);
+                Dispatcher.UIThread.Post(() => { if (ReferenceEquals(run, _run)) RenderSteps(plan, snapshot); });
+            }, run.Token);
+            if (!_store.Finish(id, result.Status)) throw new InvalidOperationException("Workflow outcome rejected.");
+            _status.Text = UiText.T(StatusLabel(result.Status.ToString()));
+            RenderSteps(plan, result.Observations, terminal: true);
+            RenderHistory();
+        }
+        catch (Exception)
+        {
+            if (id != Guid.Empty) try { _store.MarkInterrupted(); } catch (Exception) { }
+            ShowStorageError();
+        }
+        finally
+        {
+            _run = null;
+            run.Dispose();
+            _editor.IsReadOnly = false;
+            _save.IsEnabled = _prepare.IsEnabled = true;
+            ResetConfirmation();
+            _prepare.Focus();
+        }
+    }
+
+    private void RenderSteps(WorkflowLocalPlan plan, IReadOnlyList<WorkflowStepObservation> observations, bool terminal = false)
+    {
+        _steps.Children.Clear();
+        foreach (var step in WorkflowStepProjection.Project(plan.Definitions, observations).Steps)
+        {
+            var label = terminal && step.Status is WorkflowProjectedStatus.Ready or WorkflowProjectedStatus.Waiting
+                ? "未运行" : StatusLabel(step.Status.ToString());
+            _steps.Children.Add(Row($"{step.Id} · {UiText.T(label)}"));
+        }
+    }
+
+    private void RenderHistory()
+    {
+        _history.Children.Clear();
+        foreach (var run in _store.ReadRecent())
+        {
+            var button = new Button
+            {
+                Content = $"{run.StartedAt.ToLocalTime():g} · {UiText.T(StatusLabel(run.State))}",
+                HorizontalAlignment = HorizontalAlignment.Left, Classes = { "soft" }
+            };
+            button.Click += (_, _) =>
+            {
+                if (_run is not null || !WorkflowLocalPlan.TryParse(run.Definition, out var plan, out _)) return;
+                _status.Text = UiText.T(StatusLabel(run.State));
+                RenderSteps(plan!, run.Observations, terminal: run.State != "Running");
+            };
+            _history.Children.Add(button);
+        }
+    }
+
+    private void ShowStorageError() => _status.Text = UiText.T("无法保存本地工作流或运行记录。请检查数据库后重试。");
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Running" => "运行中",
+        "Succeeded" => "成功",
+        "Failed" => "失败",
+        "Cancelled" => "已取消",
+        "TimedOut" => "已超时",
+        "Interrupted" => "已中断",
+        "Blocked" => "被阻止",
+        "Waiting" => "等待依赖",
+        "Ready" => "就绪",
+        _ => status
+    };
+}

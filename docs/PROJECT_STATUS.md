@@ -44,7 +44,7 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | C01 驱动/模型发现 | 部分 | [检测路由](../src/LiberCode.Providers/ProviderDetectionService.cs)：主要驱动已接。Pi、OpenCode、Antigravity、Fx、Kiro、ACP 等仍有具体差距，见下表；不能按驱动数量判全对齐。 |
 | C02 Codex / Claude | 部分 | [启动和续聊记录](#provider-runtime)：兼容本机 Codex 已加载原生线程的复用已发布；没有真实缓存计量。Claude 的 CLI 已有 UUID 确认的活动会话引导；完整 T3 SDK、动态权限/审批、真实 CLI 原生段边界仍待复核。 |
 | C03 Cursor / ACP | 部分 | [Cursor SDK](../src/LiberCode.Providers/CursorSdkProvider.cs)、[ACP v2](../src/LiberCode.Providers/AcpPreviewTurn.cs)：本机安装/目录与 ACP v1 有入口；v2 为有边界的可选预览，Cursor 复用 worker 而非完整 Agent 生命周期；真实认证、各平台分发、远端安装待验或未接。 |
-| C04 用量/收藏 | 部分 | [会话内用量](../src/LiberCode.Core/Persistence/SqliteLocalUsage.cs)、[额度恢复](../src/LiberCode/ViewModels/ConversationUsageLimit.cs)：模型收藏、本机用量、有限续跑已有；缺统一账户额度总览、全部提供方实时窗口及跨端偏好。 |
+| C04 用量/收藏 | 部分 | [本地用量](../src/LiberCode.Core/Persistence/SqliteLocalUsage.cs) 与 [账户窗口](../src/LiberCode/ViewModels/SettingsAccountUsage.cs)：显式刷新可读取可核验的本机 ChatGPT Codex 账户额度；缺失与真实零分开显示，不推算账单。续跑不采用面板估算，只接受能核验原账户及会话的限制事件。其他提供方与 SSH 暂未接账户读数。 |
 | C05 SSH / OAuth | 部分 | [执行作用域](../src/LiberCode/ViewModels/ProviderExecutionScope.cs)、[启动配置](../src/LiberCode.Providers/ProviderSetup.cs)：SSH CLI 路由和本机 Codex 账号隔离已有；远程服务部署/SDK/Registry 管理和独立托管 OAuth 客户端/政策未接。 |
 | D01 项目 | 待验 | [项目作用域](../src/LiberCode.Core/Projects/SidebarProjectScope.cs)、[侧栏](../src/LiberCode/Views/WorkspaceSidebar.axaml)：现有项目/归档/排序经本机接线；主侧栏复杂多选、同名设备和真实 SSH 隔离待验，不先打成缺功能。 |
 | D02 多仓 / 工作树 | 部分 | [多仓工作树](../src/LiberCode.Core/Projects/ManagedProjectWorktrees.cs) 避免重复检出身份和嵌套路径撞到文件、符号链接或 gitlink；创建/恢复先核验各目标，不强删未确认归属或已变更的检出。复杂 submodule/sparse、真实 SSH 和所有仓库统一回滚仍待补验。 |
@@ -55,11 +55,11 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | D07 仓库 / 工单 | 部分 | [GitHub 集成](../src/LiberCode.Core/Integrations/GitHubSourceControlService.cs)：识别 GitLab/Azure/Bitbucket 的 URL 不等于集成；缺非 GitHub 的生产适配、Jira/Linear 与共享鉴权。 |
 | D08 项目动作 | 部分 | [本机自动动作](../src/LiberCode.Core/Projects/ProjectLifecycleConsent.cs) 须对当前项目、精确命令与工作树事件单独授权；旧配置与导入不自动运行。Linux 已验证有界输出和进程组回收；macOS 待真机验，Windows/SSH 仅手动。 |
 | D09 语音/快照/HTML | 部分 | [输入区媒体](../src/LiberCode/ViewModels/ComposerMediaInput.cs) 接 Linux 本机录音和离线转写，明确操作后只写当前草稿；屏幕区域选取走可用的本机工具并走附件入口。不是网页截图、在线转写或内嵌音频；实机麦克风与平台权限待验。 |
-| E01 后台宿主 | 部分 | [Mac 注册](../src/LiberCode/Helpers/ScheduledWorkerRegistration.cs)、[后端入口](../src/LiberCode/Helpers/ScheduledWorkerBootstrap.cs)：显式授权的 Mac 定时运行已接；不能迁移既有前台运行，也非通用常驻后台，Win/Linux 等价宿主未见。 |
-| E02 定时任务 | 部分 | [设置](../src/LiberCode/Views/ScheduledTasksSettingsView.axaml)、[运行](../src/LiberCode/ViewModels/MainWindowViewModel.ScheduledTasks.cs)、[Webhook 监听](../src/LiberCode/Helpers/ScheduledWebhookListener.cs)：本地耐久调度、已登记 SSH、工作树、受限 Mac 后台、回环 Webhook 都已接。尚未覆盖本地 Codex 以外的后台目标、退出后接收、公开入口/中继；当前 XAML 仍有独立高级展开区，内含后台及 Webhook；对齐 T3 的触发方式入口时，只迁移任务本身的选择与配置，系统后台开关仍保持全局。 |
-| E03 工作流 / triage | 仅底座 | [手动 runner](../src/LiberCode.Core/Automation/WorkflowManualRunner.cs)、[结果日志](../src/LiberCode.Core/Persistence/SqliteWorkflowTerminalJournal.cs)：有仅 Core 的依赖编排、取消、超时及投影，未见桌面管理/编辑入口、真实步骤执行器/恢复及 triage 服务。 |
-| E04 更新与诊断 | 部分 | [更新器](../src/LiberCode.Core/Updates/MacAppUpdateInstaller.cs)、[本机诊断](../src/LiberCode.Core/Diagnostics/LocalDiagnosticLog.cs)：Mac 原位替换、缓存和失败回滚路径已接；v0.1.35 在系统 `open` 返回后清理备份；第 1 组增加与具体安装事务绑定的就绪确认，不必等新进程之后退出。Win/Linux 尚无同等原位流程；真实不重复下载、重启版本、回滚/备份清理和偶发退出原因待验。 |
-| E05 性能 | 待验 | [可重复基线](#local-validation) 已有 Linux 合成时间/分配量；发布版 NativeAOT 冷启动、真实 Mac 长会话滚动/内存、统一 p50/p95 和门槛未签收。 |
+| E01 后台宿主 | 部分 | [Mac](../src/LiberCode/Helpers/ScheduledWorkerRegistration.cs) 与 [Linux 用户 systemd](../src/LiberCode/Helpers/LinuxScheduledWorkerRegistration.cs) 都要求单独授权。Linux 支持明确安装的 .deb，不开启 linger、不补跑登出漏掉的时段；Windows 便携 ZIP、AppImage 与无用户 systemd 的系统不启用。 |
+| E02 定时任务 | 部分 | [设置与触发方式](../src/LiberCode/Views/ScheduledTasksSettingsView.axaml) 支持本机耐久调度、已登记 SSH、工作树与回环 Webhook。后台须明确授权本机 Codex 在项目原目录新建会话；Linux 不继承 Mac 授权，应用退出后不托管现有前台任务、不继续接收 Webhook。公网与中继另列。 |
+| E03 工作流 / triage | 部分 | [桌面入口](../src/LiberCode/Views/LocalWorkflowWindow.cs) 可编辑本机定义、预览、确认后执行内置步骤，并保存执行历史；失败依赖不运行，应用重开将旧运行标中断而非重发。任意命令、Agent、远程步骤与外部 triage 未接。 |
+| E04 更新与诊断 | 部分 | [下载验证](../src/LiberCode.Core/Updates/UpdatePackage.cs) 绑定官方平台发布包、SHA 与类型，未验证文件不提交给安装/手动入口。Mac 原有就绪确认和原位替换不变；Win/Linux 下载后交给用户手动更新，不执行、提权或改权限。真实安装、签名实例和跨平台回滚仍待验。 |
+| E05 性能 | 待验 | [本机基线](#local-validation) 已测 Headless 首帧、真实子进程长输出与 550 轮虚拟列表。复现并修了展开后虚拟列表回收刚点击的标题；对比 p50/p95 仅同环境。真实桌面输出、macOS NativeAOT 冷启动与长期内存仍待验。 |
 | F01 多端同步 | 仅底座 | [投影](../src/LiberCode.Core/Sync/ReadOnlyProjection.cs)、[版本协商](../src/LiberCode.Contracts/ReadOnlySyncVersionNegotiation.cs)：有快照/增量重放；无向客户端提供该协议的服务、认证连接和多端编辑。 |
 | F02 连接 / 中继 | 仅底座 | [SSH 运行边界](../src/LiberCode/ViewModels/ProviderExecutionScope.cs) 不是 T3 Connect；无 Tailscale 集成、设备配对、桌面远程主机部署、Relay 和重连控制面。 |
 | F03 访客共享 | 仅底座 | [离线访客判定](../src/LiberCode.Core/Sync/ReadOnlyGuestPolicy.cs)：无邀请/令牌签发、访客路由、组织策略生效和用户界面。 |
@@ -224,7 +224,8 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 | 5 | Git 与项目五线已集成并通过 Linux 验收（其中检查点仅只读） |
 | 提供方补齐 | 五线已集成，按实际原生能力区分同一会话与同一轮次（见补齐批次） |
 | 6 | 桌面能力五线集成；各平台与真实设备验证状态见第 6 组 |
-| 7–9 | 依次推进，按组签收 |
+| 7 | 工作流、定时后台、更新、用量和性能五线，见第 7 组 |
+| 8–9 | 依次推进，按组签收 |
 
 ### 第 1 组变更范围
 
@@ -306,3 +307,18 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 - 6.5：命令面板 `Mod+Shift+P` 可键盘打开、检索、执行和回焦点；原 `Mod+K` 会话搜索保留。隐藏未消费的设置编辑器而不删除已保存配置，不动已有主要流程。
 
 验收：最终合并树 Linux 严格 Release 零警告，Core 2,210 通过、5 项可选基准和 1 项 Windows 原生 PTY 跳过，另有沙箱受限宿主管道未跑。实测真正的 Linux PTY/信号/行列与回环端口，SSH 和媒体使用本机替身；命令面板、Composer、当前终端预览、项目草稿和窗口位置共 10 项深浅主题回放通过。未运行 Darwin/Windows 原生、真实 SSH、实际音视频设备或 GitHub Actions。
+
+
+### 第 7 组变更范围
+
+- 7.1：命令面板打开本机工作流，保存、预览及确认分开；内置平台断言与延迟可执行并落 SQLite。失败、取消和中断有实际状态，不自动重复执行。
+- 7.2：明确安装的 Linux .deb 可选用当前用户的 systemd timer。Linux 系统与每个任务的授权默认关闭，和 macOS 标记隔离，不使用系统级服务、不启动 logout linger。验证单位路径和无额外覆盖，再激活定时器；后台只执行明确允许的本机 Codex 新会话。
+- 7.3：下载前检查官方发布身份、SHA、长度与适用平台；先校验再原子进入缓存，打开时复查，只清理可确认属于本程序的旧缓存。缺少可验证摘要时仍可跳转官方发布页手动获取。Windows/Linux 保持手动安装，macOS 的已确认原位更新协议不变。
+- 7.4：只在明确刷新时读取受支持的本机 Codex 账户窗口，区分未知、真实零、不可用。设置中显示的快照不驱动自动续聊；续跑另核对同一已确认会话、实际 credential identity 与原始限制事件，不用同名邮件推定为同一账户。
+- 7.5：Linux 新增真实脚本进程的长输出和 550 轮 Headless Avalonia 时间线回归。首帧指真实渲染位图产出，不等于桌面合成器显示，也不等于 macOS NativeAOT 冷启动。
+
+550 轮首次复现：实际点击展开后 24/24 帧都找不到被回收的标题，旧数据没有可计算的位移。改为按当前访问与行身份最多补一次可见化后，24/24 帧都能观察到标题、最大位移 0 px，达成 2 px 门槛；实际点击 27 次可到全部 550 轮，最多 6 条同时渲染。用户滚轮仍可接管。
+
+Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进程到 Headless 位图 3.31/4.20 秒，20 次滚轮到偏移更新 83/107 ms，实际子进程首条输出 1.32/3.53 ms，读完 4 MiB 长行和 6,000 行输出 68.22/82.97 ms。脚本与可比较的本机采样保存在云电脑的本地验证区，不加入 GitHub Actions。未将 Headless 位图当作实际桌面首帧。
+
+验收：Linux Core 2,240 通过；6 项可选性能测试与 1 项 Windows 原生 PTY 跳过，另 1 项受限宿主命名管道未运行。应用严格 Release 零警告；工作流、调度、回环 Webhook、更新、用量与聊天工作视图共 16 项不同的深浅主题回放通过，其中两种主题都在最终合并树上重复了 550 轮位移门槛。未启用实际用户 systemd 服务、安装实际更新包、读取真实账户或运行 GitHub Actions。

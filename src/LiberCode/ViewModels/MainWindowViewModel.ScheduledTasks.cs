@@ -158,7 +158,11 @@ public sealed partial class MainWindowViewModel
         !ScheduledWorkerLease.IsHeld(databasePath, ScheduledWorkerRole.Foreground);
 
     internal static bool IsBackgroundScheduleEligible(ScheduledTaskRecord task) =>
-        task.Enabled && task.AllowBackground && string.IsNullOrEmpty(task.EnvironmentHost) &&
+        IsBackgroundScheduleEligibleOn(task, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux());
+
+    internal static bool IsBackgroundScheduleEligibleOn(ScheduledTaskRecord task, bool macOS, bool linux) =>
+        task.Enabled && (macOS && task.AllowBackground || linux && task.AllowLinuxBackground) &&
+        string.IsNullOrEmpty(task.EnvironmentHost) &&
         (task.WorkspaceMode is null or "project") && task.WorkspaceBaseBranch is null && task.WorkspaceCheckout is null &&
         task.DestinationThreadId is null && task.ProviderDriver == nameof(ProviderDriverKind.Codex) &&
         !string.IsNullOrWhiteSpace(task.ProjectId) && !string.IsNullOrWhiteSpace(task.ProviderId) &&

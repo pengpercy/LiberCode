@@ -28,7 +28,10 @@ public sealed partial class SettingsViewModel
         // A late result from a different reader must not populate this workspace.
         _localUsageVersion++;
         if (SelectedPage?.Name == UsagePage)
+        {
+            ResetAccountUsage();
             _ = RefreshLocalUsageAsync();
+        }
     }
 
     private static SettingsPage BuildUsagePage() => new(UsagePage, "用量",
@@ -37,10 +40,6 @@ public sealed partial class SettingsViewModel
             SettingRowViewModel.Informational(UsageStatus, NoWorkspaceUsage),
             SettingRowViewModel.Informational(RecordedRuns, NoWorkspaceUsage),
             SettingRowViewModel.Informational(RecordedTime, NoWorkspaceUsage)
-        ]),
-        new("提供方账户", [
-            SettingRowViewModel.Informational("Token、费用与账户限额",
-                "LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推算剩余额度。")
         ])
     ]);
 

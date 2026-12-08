@@ -11,7 +11,7 @@ public sealed partial class ScheduledTaskService
             task_id, title, prompt, trigger_kind, enabled, interval_ms, time_of_day,
             run_at, last_run_at, next_at, processed_due_at, zone_id, definition_revision,
             weekdays, project_id, provider_id, model_id, provider_driver, destination_thread_id, last_thread_id, last_run_status,
-            environment_host, workspace_mode, workspace_base_branch, workspace_checkout, allow_background
+            environment_host, workspace_mode, workspace_base_branch, workspace_checkout, allow_background, allow_linux_background
             """;
 
         private readonly string _connectionString;
@@ -45,7 +45,8 @@ public sealed partial class ScheduledTaskService
                     weekdays INTEGER, project_id TEXT, provider_id TEXT, model_id TEXT, provider_driver TEXT,
                     destination_thread_id TEXT, last_thread_id TEXT, last_run_status TEXT,
                     environment_host TEXT, workspace_mode TEXT, workspace_base_branch TEXT, workspace_checkout TEXT,
-                    allow_background INTEGER CHECK(allow_background IN (0, 1))
+                    allow_background INTEGER CHECK(allow_background IN (0, 1)),
+                    allow_linux_background INTEGER CHECK(allow_linux_background IN (0, 1))
                 );
                 """;
             command.ExecuteNonQuery();
@@ -68,7 +69,8 @@ public sealed partial class ScheduledTaskService
                 ("provider_driver", "TEXT"), ("destination_thread_id", "TEXT"), ("last_thread_id", "TEXT"), ("last_run_status", "TEXT"),
                 ("environment_host", "TEXT"), ("workspace_mode", "TEXT"),
                 ("workspace_base_branch", "TEXT"), ("workspace_checkout", "TEXT"),
-                ("allow_background", "INTEGER CHECK(allow_background IN (0, 1))")
+                ("allow_background", "INTEGER CHECK(allow_background IN (0, 1))"),
+                ("allow_linux_background", "INTEGER CHECK(allow_linux_background IN (0, 1))")
             })
             {
                 // Both identifiers come exclusively from the migration's fixed list.
@@ -140,7 +142,8 @@ public sealed partial class ScheduledTaskService
                 ModelId: ReadText(16), ProviderDriver: ReadText(17), DestinationThreadId: ReadText(18),
                 LastThreadId: ReadText(19), LastRunStatus: ReadText(20), EnvironmentHost: ReadText(21),
                 WorkspaceMode: ReadText(22), WorkspaceBaseBranch: ReadText(23), WorkspaceCheckout: ReadText(24),
-                AllowBackground: !reader.IsDBNull(25) && reader.GetInt64(25) == 1);
+                AllowBackground: !reader.IsDBNull(25) && reader.GetInt64(25) == 1,
+                AllowLinuxBackground: !reader.IsDBNull(26) && reader.GetInt64(26) == 1);
             string? ReadText(int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
             try { ValidateLocalDefinition(record); }
             catch (ArgumentException error) { throw new InvalidDataException("Invalid stored schedule definition.", error); }
@@ -168,7 +171,7 @@ public sealed partial class ScheduledTaskService
                 INSERT INTO local_scheduled_tasks ({Fields})
                 VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone, $revision,
                         $days, $project, $provider, $model, $driver, $destination, $lastThread, $runStatus,
-                        $environment, $workspaceMode, $workspaceBaseBranch, $workspaceCheckout, $allowBackground)
+                        $environment, $workspaceMode, $workspaceBaseBranch, $workspaceCheckout, $allowBackground, $allowLinuxBackground)
                 ON CONFLICT(task_id) DO UPDATE SET title = excluded.title, prompt = excluded.prompt, trigger_kind = excluded.trigger_kind,
                     enabled = excluded.enabled, interval_ms = excluded.interval_ms, time_of_day = excluded.time_of_day,
                     run_at = excluded.run_at, last_run_at = excluded.last_run_at, next_at = excluded.next_at,
@@ -179,7 +182,8 @@ public sealed partial class ScheduledTaskService
                     destination_thread_id = excluded.destination_thread_id, last_thread_id = excluded.last_thread_id,
                     last_run_status = excluded.last_run_status, environment_host = excluded.environment_host,
                     workspace_mode = excluded.workspace_mode, workspace_base_branch = excluded.workspace_base_branch,
-                    workspace_checkout = excluded.workspace_checkout, allow_background = excluded.allow_background;
+                    workspace_checkout = excluded.workspace_checkout, allow_background = excluded.allow_background,
+                    allow_linux_background = excluded.allow_linux_background;
                 """;
             var record = state.Record;
             command.Parameters.AddWithValue("$id", record.TaskId);
@@ -210,6 +214,7 @@ public sealed partial class ScheduledTaskService
             command.Parameters.AddWithValue("$workspaceBaseBranch", (object?)record.WorkspaceBaseBranch ?? DBNull.Value);
             command.Parameters.AddWithValue("$workspaceCheckout", (object?)record.WorkspaceCheckout ?? DBNull.Value);
             command.Parameters.AddWithValue("$allowBackground", record.AllowBackground ? 1 : 0);
+            command.Parameters.AddWithValue("$allowLinuxBackground", record.AllowLinuxBackground ? 1 : 0);
             command.ExecuteNonQuery();
         }
 

@@ -107,6 +107,11 @@ public sealed partial class ScheduledTasksPageViewModel(
     public bool CanDisableBackgroundWorker => !ChangingBackgroundWorker && workerRegistration?.CanDisable == true;
     public bool CanAllowBackground => CanManageBackgroundWorker && SelectedProject is { Host: null or "" } &&
         SelectedModel?.Driver == "Codex" && Destination is { Id: null } && SelectedWorkspaceMode?.Mode == ProjectMode;
+    public string BackgroundWorkerTitle => UiText.T(workerRegistration?.UsesLinuxSystemd == true
+        ? "Linux 后台调度" : "macOS 后台调度");
+    public string BackgroundWorkerDescription => UiText.T(workerRegistration?.UsesLinuxSystemd == true
+        ? "开启后，当前 Linux 用户的 systemd 每分钟检查一次。不启用登出后运行。退出应用后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。"
+        : "开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。");
     public string BackgroundWorkerStatus => UiText.T(workerRegistration?.IsEnabled == true
         ? "已允许本机后台调度。" : "未授权本机后台调度。");
 
@@ -118,6 +123,13 @@ public sealed partial class ScheduledTasksPageViewModel(
         OnPropertyChanged(nameof(CanDisableBackgroundWorker));
         OnPropertyChanged(nameof(BackgroundWorkerStatus));
     }
+
+    private static bool SameBackgroundExecution(ScheduledTaskRecord old, ScheduledTaskRecord replacement) =>
+        old.Prompt == replacement.Prompt && old.ProjectId == replacement.ProjectId &&
+        old.ProviderId == replacement.ProviderId && old.ProviderDriver == replacement.ProviderDriver &&
+        old.ModelId == replacement.ModelId && old.DestinationThreadId == replacement.DestinationThreadId &&
+        old.EnvironmentHost == replacement.EnvironmentHost && old.WorkspaceMode == replacement.WorkspaceMode &&
+        old.WorkspaceBaseBranch == replacement.WorkspaceBaseBranch && old.WorkspaceCheckout == replacement.WorkspaceCheckout;
 
     [RelayCommand]
     private Task EnableBackgroundWorker() => ChangeBackgroundWorkerAsync(true);
@@ -387,7 +399,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         WorkspaceBaseBranch = record?.WorkspaceBaseBranch ?? "";
         WorkspaceCheckout = record?.WorkspaceCheckout ?? "";
         Enabled = record?.Enabled ?? false;
-        AllowBackground = record?.AllowBackground ?? false;
+        AllowBackground = workerRegistration?.AllowsScheduledTask(record) == true;
         Feedback = record is not null && SelectedProject is null
             ? UiText.T("原项目不再属于已保存的运行环境；请在同一环境重新选择项目，不会自动切换。")
             : record is not null && (SelectedModel is null || Destination is null)
@@ -520,7 +532,18 @@ public sealed partial class ScheduledTasksPageViewModel(
                 Trigger, Enabled, interval, time, once, WeekdayMask: days, ProjectId: project.Id,
                 ProviderId: model.ProviderId, ModelId: model.ModelId, ProviderDriver: model.Driver, DestinationThreadId: destination.Id,
                 EnvironmentHost: HostId(project.Host), WorkspaceMode: mode == ProjectMode && _baseline?.Definition.WorkspaceMode != ProjectMode ? null : mode,
-                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout, AllowBackground: allowBackground);
+                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout);
+            // Keep a different platform's authorization only for an unchanged execution route and prompt.
+            // Enabling Linux does not copy the historical macOS flag (nor the reverse).
+            var prior = baseline?.Definition;
+            var sameExecution = prior is not null && SameBackgroundExecution(prior, record);
+            record = record with
+            {
+                AllowBackground = workerRegistration is { IsSupported: true, UsesLinuxSystemd: false }
+                    ? allowBackground : sameExecution && prior!.AllowBackground,
+                AllowLinuxBackground = workerRegistration?.UsesLinuxSystemd == true
+                    ? allowBackground : sameExecution && prior!.AllowLinuxBackground
+            };
             var state = store.PreviewDefinition(record);
             if (state.Status is ScheduledDefinitionStatus.Invalid or ScheduledDefinitionStatus.NoRepresentableOccurrence ||
                 state.Status == ScheduledDefinitionStatus.Expired && _baseline?.Definition.RunAt != once)

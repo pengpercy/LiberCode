@@ -167,7 +167,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var palette = new WorkspaceCommandPalette(workspace);
+        var palette = new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }

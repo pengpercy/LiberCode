@@ -30,9 +30,9 @@ internal sealed class WorkspaceCommandPalette : Window
     private readonly KeyModifiers _primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
     internal const string Caption = "命令面板";
 
-    internal WorkspaceCommandPalette(MainWindowViewModel workspace)
+    internal WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow = null)
     {
-        _catalog = BuildCatalog(workspace);
+        _catalog = BuildCatalog(workspace, openLocalWorkflow);
         Title = UiText.T(Caption);
         Width = 530;
         Height = 420;
@@ -174,7 +174,7 @@ internal sealed class WorkspaceCommandPalette : Window
         if (item?.CanRun == true) Close(item);
     }
 
-    private static IReadOnlyList<WorkspacePaletteItem> BuildCatalog(MainWindowViewModel ws)
+    private static IReadOnlyList<WorkspacePaletteItem> BuildCatalog(MainWindowViewModel ws, Action? openLocalWorkflow)
     {
         var commands = new List<WorkspacePaletteItem>();
         void Add(string label, string category, ICommand command, string englishKeywords, string? shortcut = null,
@@ -192,6 +192,9 @@ internal sealed class WorkspaceCommandPalette : Window
         Add("侧边栏", "显示", ws.ToggleSidebarCommand, "toggle sidebar");
         Add("右侧检查器", "显示", ws.ToggleRightPanelCommand, "inspector toggle panel");
         Add("终端", "显示", ws.ToggleTerminalCommand, "terminal toggle shell", available: () => ws.ActiveThread is not null);
+
+        if (openLocalWorkflow is not null)
+            commands.Add(new(UiText.T("本地工作流"), UiText.T("工具"), "local workflow editor", null, openLocalWorkflow));
 
         foreach (var page in ws.Settings.CurrentPages)
         {

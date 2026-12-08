@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             x:Class="LiberCode.Views.AccountUsageSettingsView" x:DataType="vm:SettingsViewModel">
+    <StackPanel Spacing="6" Margin="0,0,0,15">
+        <TextBlock Classes="settingsSectionHeading" Text="{local:UiString '提供方账户'}" />
+        <Border Classes="setCard" Padding="13,11">
+            <StackPanel Spacing="7">
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="{local:UiString '仅显示所选本机 Codex 实例返回的账户窗口，不用本机执行数据推算额度、费用或用量。'}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                    <ComboBox Name="AccountUsageProviderPicker" Classes="compact" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding AccountUsageProviders}" SelectedItem="{Binding SelectedAccountUsageProvider, Mode=TwoWay}"
+                              AutomationProperties.Name="{local:UiString '用量账户实例'}">
+                        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AccountUsageProviderChoice">
+                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="1" Name="RefreshAccountUsageButton" Classes="soft"
+                            Command="{Binding RefreshAccountUsageCommand}" IsEnabled="{Binding CanReadAccountUsage}"
+                            Content="{local:UiString '读取账户用量'}" />
+                </Grid>
+                <TextBlock Name="AccountUsageStatus" Classes="muted" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" Text="{Binding AccountUsageStatus}" />
+                <ItemsControl ItemsSource="{Binding AccountUsageRows}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AccountUsageWindowRow">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,7,0,2" ColumnSpacing="11">
+                            <TextBlock FontWeight="Medium" Text="{Binding Label}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted"
+                                       TextWrapping="Wrap" Text="{Binding Detail}" />
+                        </Grid>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

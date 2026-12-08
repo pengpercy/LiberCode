@@ -6,7 +6,6 @@ using Avalonia.Markup.Xaml;
 using LiberCode.Core.Orchestration;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using LiberCode.Core.Automation;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Updates;
 using LiberCode.Helpers;
@@ -130,9 +129,7 @@ public partial class App : Application
             desktop.Shutdown(worker.ExitCode);
             return;
         }
-        if (!ScheduledWorkerRegistration.IsOptedIn(worker.DatabasePath) ||
-            !File.Exists(worker.DatabasePath) || !File.Exists(worker.DatabasePath + ".schedules.db") ||
-            ScheduledWorkerLease.IsHeld(worker.DatabasePath, ScheduledWorkerRole.Foreground))
+        if (!ScheduledWorkerBootstrap.CanAdmit(worker.DatabasePath, ScheduledWorkerRegistration.IsOptedIn))
         {
             desktop.Shutdown();
             return;

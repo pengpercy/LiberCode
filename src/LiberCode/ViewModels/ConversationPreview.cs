@@ -434,8 +434,10 @@ public sealed partial class MainWindowViewModel
             using var pipe = runPipe;
             canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && !usingMuseNative && launch.Remote is null && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule;
+            var usageCredentialProof = canAnchorUsageLimit ? ProviderSetup.UsageRecoveryCredentialProof(provider, launch) : null;
+            canAnchorUsageLimit &= usageCredentialProof is not null;
             if (usageRetry is not null &&
-                (!canAnchorUsageLimit || !UsageLimitRecoveryPolicy.MatchesRoute(usageRetry, scope, selection) ||
+                (!canAnchorUsageLimit || !UsageLimitRecoveryPolicy.MatchesRoute(usageRetry, scope, selection, usageCredentialProof) ||
                     _pendingPickerSelections.ContainsKey(id) || _archivedThreads.Contains(id) ||
                     PersistentEngine?.TryClaimUsageLimitRecovery(usageRetry, DateTimeOffset.UtcNow, Settings.AutoResumeLimitedThreads) != true))
                 throw new InvalidOperationException(UiText.T("原智能体会话不可安全续跑，未发送消息。"));
@@ -628,8 +630,10 @@ public sealed partial class MainWindowViewModel
                             ProviderSessionCheckpoint.IsNativeSessionId(sessionId) &&
                             // Initial resume arguments are not evidence by themselves. A quota
                             // turn must have acknowledged the native session before settlement.
-                            reportedSessionId == sessionId)
-                            usageLimitAnchor = new(sessionId!, exactScope, observedAt, thread.RuntimeMode, thread.InteractionMode);
+                            reportedSessionId == sessionId && usageCredentialProof is not null &&
+                            usageCredentialProof == ProviderSetup.UsageRecoveryCredentialProof(provider, launch))
+                            usageLimitAnchor = new(sessionId!, exactScope, observedAt, thread.RuntimeMode, thread.InteractionMode,
+                                usageCredentialProof);
                         throw new TerminalUsageLimitException();
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));

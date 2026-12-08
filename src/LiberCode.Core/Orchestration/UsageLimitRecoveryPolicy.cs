@@ -21,19 +21,23 @@ public static class UsageLimitRecoveryPolicy
                 {
                     Started: true, Status: ThreadStatus.Failed, IsAgentWake: false, DeliveryRunId: null,
                     Selection: { } selection, UsageLimit: { ResetAt: { } reset } limit,
-                    UsageLimitAnchor: var anchor
+                    UsageLimitAnchor: var anchor, NativeSessionConfirmed: var confirmed,
+                    SessionId: var settledNativeId, SessionScope: var settledScope
                 }
             } || selection != thread.Selection || (limit.ObservedAt ?? anchor?.FailedAt) is not { } failedAt ||
-            reset <= failedAt || reset < now - MaximumOverdue)
+            failedAt > now || reset <= failedAt || reset < now - MaximumOverdue)
             return null;
-        if (anchor is not null && (!ProviderSessionCheckpoint.IsNativeSessionId(anchor.SessionId) ||
-            string.IsNullOrEmpty(anchor.SessionScope)))
+        if (anchor is not null && (!confirmed || !ProviderSessionCheckpoint.IsNativeSessionId(anchor.SessionId) ||
+            string.IsNullOrEmpty(anchor.SessionScope) || settledNativeId != anchor.SessionId ||
+            settledScope != anchor.SessionScope || anchor.FailedAt != failedAt ||
+            anchor.CredentialProof is not { Length: 64 } proof || !proof.All(char.IsAsciiHexDigit)))
             anchor = null;
         return new(thread.ThreadId, turnId, selection, anchor, reset);
     }
 
     public static bool MatchesRoute(UsageLimitRecoveryCandidate candidate, string sessionScope,
-        ModelSelection selection) =>
-        candidate.Selection == selection && candidate.Anchor is { } anchor &&
+        ModelSelection selection, string? credentialProof) =>
+        candidate.Selection == selection && candidate.Anchor is { CredentialProof: not null } anchor &&
+        credentialProof == anchor.CredentialProof &&
         string.Equals(anchor.SessionScope, sessionScope, StringComparison.Ordinal);
 }

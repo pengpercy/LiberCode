@@ -147,8 +147,9 @@ public sealed class UsageLimitRecoverySqliteTests
     {
         var thread = db.CreateThread("project", "project", "quota", Selection, RuntimeMode.ApprovalRequired);
         db.AppendTurn(thread.ThreadId, "prompt", "partial", Selection, execution: new(Selection, null, null,
-            Status: ThreadStatus.Failed, UsageLimit: new(Reset, "Asia/Shanghai", Failed),
-            UsageLimitAnchor: native ? new("native-id", "exact-scope", Failed, RuntimeMode.ApprovalRequired, InteractionMode.Default) : null));
+            SessionId: native ? "native-id" : null, SessionScope: native ? "exact-scope" : null,
+            NativeSessionConfirmed: native, Status: ThreadStatus.Failed, UsageLimit: new(Reset, "Asia/Shanghai", Failed),
+            UsageLimitAnchor: native ? new("native-id", "exact-scope", Failed, RuntimeMode.ApprovalRequired, InteractionMode.Default, new string('A', 64)) : null));
         return Assert.IsType<UsageLimitRecoveryCandidate>(UsageLimitRecoveryPolicy.GetCandidate(
             Assert.IsType<ThreadRecord>(db.GetThread(thread.ThreadId)), Failed));
     }

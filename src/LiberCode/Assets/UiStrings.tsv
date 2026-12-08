@@ -1819,3 +1819,48 @@ SSH 服务器未提供 PTY，未开启终端。	The SSH server did not provide a
 无法连接 SSH。请检查设备、主机密钥和登录。	SSH connection failed. Check the device, host key, and login.
 无法确认 SSH PTY，未开启终端。	The SSH PTY could not be verified. No terminal opened.
 SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY 支持。	SSH PTY requires a registered device, a valid working directory, and local PTY support.
+本地工作流	Local Workflows
+每行：步骤 ID | 动作 | 值 | 可选依赖（逗号分隔）。只支持本地延迟和系统检测。	Each line: step ID | action | value | optional comma-separated dependencies. Only local delays and platform checks are supported.
+预览运行	Preview run
+确认运行	Confirm run
+请先取消运行，或等待运行结束。	Cancel the run first or wait for it to finish.
+最近运行	Recent runs
+工作流已保存。	Workflow saved.
+检查以下顺序，再确认本地运行。预览不会执行步骤。	Review the order, then confirm the local run. Preview never executes steps.
+正在运行本地工作流…	Running local workflow…
+无法保存本地工作流或运行记录。请检查数据库后重试。	Could not save the local workflow or its run log. Check the database and try again.
+无法打开本地工作流数据库。	Could not open the local workflow database.
+被阻止	Blocked
+等待依赖	Waiting for dependencies
+未运行	Not run
+这个安装包没有可验证的摘要。请前往官方发布页手动下载。	No verifiable digest is available. Download manually from the official release page.
+便携 ZIP 已验证。关闭 LiberCode 后手动解压替换；应用不会运行安装程序。	Portable ZIP verified. Close LiberCode before replacing it manually. The app will not run an installer.
+AppImage 已验证。可显示文件，退出后手动替换；应用不会运行它或修改权限。	AppImage verified. Reveal it and replace it manually after quitting. The app will not run it or change its permissions.
+软件包已验证。可显示文件，使用系统软件包管理器手动更新。	Package verified. Reveal the file and update manually using your system package manager.
+Linux 后台调度	Linux background scheduling
+开启后，当前 Linux 用户的 systemd 每分钟检查一次。不启用登出后运行。退出应用后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。	When enabled, your Linux user systemd checks every minute. This does not enable scheduling after logout. After quitting the app, only individually authorized local Codex tasks can start a new conversation in the original project checkout.
+请选择提供方实例，然后读取该账户的窗口。	Select a provider instance, then read its account windows.
+此模式不读取提供方账户。	Provider accounts are not accessed in this mode.
+暂不支持读取此实例的账户窗口。	Account windows are not supported for this instance yet.
+正在读取所选账户的用量窗口…	Reading usage windows for the selected account…
+账户 {0} · 读取于 {1:g}。不是实时余额。	Account {0} · Read at {1:g}. This is not a live balance.
+上次读取已过期。请重新读取。	The previous reading expired. Refresh to see the latest result.
+未找到 Codex CLI。请检查所选实例的配置。	Codex CLI was not found. Check this instance's configuration.
+无法确认该实例的 ChatGPT 登录。未显示用量。	This instance's ChatGPT sign-in could not be verified. No usage is shown.
+读取期间账户或登录状态已变化。请重新读取。	The account or sign-in changed during the read. Refresh to try again.
+提供方未返回可验证的 Codex 用量窗口。	The provider did not return verifiable Codex usage windows.
+无法读取所选账户的用量。请重试。	Could not read usage for the selected account. Try again.
+主用量窗口	Primary usage window
+次用量窗口	Secondary usage window
+个人限额窗口	Individual limit window
+剩余 {0:0.##}%	{0:0.##}% remaining
+已用 {0:0.##}%	{0:0.##}% used
+未提供用量	Usage not reported
+窗口长度：{0:N0} 分钟	Window length: {0:N0} minutes
+未提供窗口长度	Window length not reported
+重置：{0:g}（本机时间）	Resets at {0:g} (local time)
+未提供可验证的重置时间	No verified reset time reported
+仅显示所选本机 Codex 实例返回的账户窗口，不用本机执行数据推算额度、费用或用量。	Shows account windows from the selected local Codex instance. Local activity does not estimate quota, cost, or usage.
+用量账户实例	Usage account instance
+读取账户用量	Read account usage
+未提供	Not reported

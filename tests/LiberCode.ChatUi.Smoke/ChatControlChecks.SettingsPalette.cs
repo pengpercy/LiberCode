@@ -88,6 +88,8 @@ internal static partial class ChatControlChecks
             Press(window, Key.K, mod);
             Wait(() => window.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "ThreadSearchField" &&
                 box.IsKeyboardFocusWithin), "existing direct conversation search still opens with Mod+K");
+            Press(window, Key.Escape);
+            LocalWorkflowAcceptance(window, db.DatabasePath, mod);
         }
         finally
         {

@@ -60,6 +60,7 @@ public partial class MessagesTimeline : UserControl
         string? HeaderName, string? PlanItemId, TurnActivityGroupViewModel? Group)
     {
         public double RepairedOffset { get; set; } = InitialOffset;
+        public bool RestoreRequested { get; set; }
     }
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
@@ -787,13 +788,28 @@ public partial class MessagesTimeline : UserControl
         var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, MessageScroll.Offset.Y, headerName, planItemId, group);
         ReleaseForNavigation();
         _workDisclosureAnchor = anchor;
-        _workDisclosureEnd = DispatcherTimer.RunOnce(() =>
+        _workDisclosureEnd = DispatcherTimer.RunOnce(Finish, TimeSpan.FromMilliseconds(90));
+
+        void Finish()
+        {
+            if (!ReferenceEquals(anchor, _workDisclosureAnchor)) return;
+            var hadRestore = anchor.RestoreRequested;
+            KeepWorkDisclosureHeader();
+            // A long virtual list can evict the clicked row while measuring the
+            // expanded placeholder. Give one keyed realization pass time to
+            // arrange the same row instead of ending with its stale offset.
+            if (hadRestore || anchor.RestoreRequested)
+                _workDisclosureEnd = DispatcherTimer.RunOnce(End, TimeSpan.FromMilliseconds(180));
+            else End();
+        }
+
+        void End()
         {
             if (!ReferenceEquals(anchor, _workDisclosureAnchor)) return;
             KeepWorkDisclosureHeader();
             ClearWorkDisclosureAnchor();
             if (OwnsViewport(visit)) SyncMinimap();
-        }, TimeSpan.FromMilliseconds(90));
+        }
     }
 
     private void KeepWorkDisclosureHeader()
@@ -812,6 +828,20 @@ public partial class MessagesTimeline : UserControl
                         : button.Name == anchor.HeaderName));
             if (header?.TranslatePoint(default, TurnList) is { } current)
                 anchor.RepairedOffset = anchor.InitialOffset + current.Y - anchor.HeaderYWithinList;
+        }
+
+        else if (!anchor.RestoreRequested)
+        {
+            anchor.RestoreRequested = true;
+            // Never force layout recursively from LayoutUpdated or reuse an
+            // index from a previous thread visit or an interrupted gesture.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(anchor, _workDisclosureAnchor) || !OwnsViewport(anchor.Visit)) return;
+                var current = FindRowKey(anchor.RowKey);
+                if (current >= 0 && TurnList.ContainerFromIndex(current) is null)
+                    TurnList.ScrollIntoView(current);
+            }, DispatcherPriority.Loaded);
         }
 
         // The native scroll presenter can set Offset before arranging its child to that

@@ -24,6 +24,7 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public bool IsProviderSection => Name == "Providers";
     public bool IsProjectSection => Name == "Projects";
     public bool IsScheduledTasksSection => Name == "Scheduled Tasks";
+    public bool IsAccountUsageSection => Name == "Usage";
     // The worktree page scopes to checkouts instead of projects and environments.
     public bool UsesCheckoutScope => Name is "Worktrees";
     public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection && !IsScheduledTasksSection;
@@ -524,7 +525,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (newValue?.IsScheduledTasksSection == true && ScheduledTasks is { } scheduled)
             _ = scheduled.RefreshAsync();
         if (newValue?.Name == UsagePage)
+        {
+            RefreshAccountUsageProviders();
+            if (oldValue?.Name != UsagePage) ResetAccountUsage();
             _ = RefreshLocalUsageAsync();
+        }
+        else if (oldValue?.Name == UsagePage) ResetAccountUsage();
         if (newValue?.Name == "Maintenance")
             RefreshProviderManifestHelp();
     }

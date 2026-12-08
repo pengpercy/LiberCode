@@ -13,6 +13,8 @@ internal static partial class ChatControlChecks
 {
     internal static void ProgressiveWorkDisclosure()
     {
+        if (CaptureColdPerformanceFrame()) return;
+        LongTimelinePerformanceBaseline();
         Probe(600, expectDeferred: true);
         Probe(11, expectDeferred: true, mixed: true);
         Probe(4, expectDeferred: false);

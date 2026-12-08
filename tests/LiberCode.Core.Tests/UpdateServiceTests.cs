@@ -249,21 +249,22 @@ public sealed class UpdateServiceTests
     }
 
     [Theory]
-    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", true)]
-    [InlineData("https://github.com/another/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
-    [InlineData("https://github.com.evil.invalid/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
-    [InlineData("http://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
-    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.2/LiberCode.dmg", false)]
-    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg?redirect=1", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", true)]
+    [InlineData("https://github.com/another/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("https://github.com.evil.invalid/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("http://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.2/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg?redirect=1", false)]
     public void OnlyOfficialMatchingAssetUrlsCanBeOffered(string downloadUrl, bool allowed)
     {
-        var asset = new GitHubReleaseAssetDto("LiberCode.dmg", downloadUrl, 5);
+        var asset = new GitHubReleaseAssetDto("LiberCode_1.2.3.osx-x64.dmg", downloadUrl, 5, "sha256:" + new string('0', 64));
         var release = new AvailableUpdate(new Version(1, 2, 3), "v1.2.3", "",
             "https://github.com/pengpercy/LiberCode/releases/tag/v1.2.3", asset);
         Assert.True(UpdateService.AllowsOfficialReleasePage(release));
         Assert.False(UpdateService.AllowsOfficialReleasePage(release with { TagName = "v1.2.4" }));
         Assert.Equal(allowed, UpdateService.AllowsOfficialAsset(release));
         Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Size = long.MaxValue } }));
+        Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Digest = null } }));
         Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Digest = "sha256:bad" } }));
     }
 

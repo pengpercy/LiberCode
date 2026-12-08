@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
-using LiberCode.Core.Automation;
+using Avalonia.Headless;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
 using LiberCode.Core.Projects;
@@ -88,15 +88,13 @@ sealed partial class Program
     private static int RunScheduledWorker()
     {
         // Unsupported/manual invocations without a registered opt-in are inert.
-        if (!OperatingSystem.IsMacOS()) return 0;
+        if (!(OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())) return 0;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return 0;
         var path = Path.Combine(home, ".libercode", "libercode.db");
-        if (!ScheduledWorkerRegistration.IsInstalledForDatabase(path) || !ScheduledWorkerRegistration.IsOptedIn(path) ||
-            !File.Exists(path) || !File.Exists(path + ".schedules.db") ||
-            ScheduledWorkerLease.IsHeld(path, ScheduledWorkerRole.Foreground)) return 0;
-        using var lease = ScheduledWorkerLease.TryAcquire(path, ScheduledWorkerRole.Worker);
-        if (lease is null || ScheduledWorkerLease.IsHeld(path, ScheduledWorkerRole.Foreground)) return 0;
+        if (!ScheduledWorkerRegistration.IsInstalledForDatabase(path)) return 0;
+        using var lease = ScheduledWorkerBootstrap.TryAdmit(path, ScheduledWorkerRegistration.IsOptedIn);
+        if (lease is null) return 0;
 
         using var worker = new ScheduledWorkerBootstrap(path);
         using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal =>
@@ -153,8 +151,11 @@ sealed partial class Program
     private static AppBuilder BuildAvaloniaApp(bool preview, ScheduledWorkerBootstrap? worker = null)
     {
         var windowsOptions = OperatingSystem.IsWindows() ? new Win32PlatformOptions() : null;
-        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker })
-            .UsePlatformDetect()
+        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker });
+        // User systemd does not depend on DISPLAY, Wayland, portal or an open LiberCode window.
+        if (worker is not null && OperatingSystem.IsLinux())
+            return builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true });
+        builder = builder.UsePlatformDetect()
             .WithInterFont()
             .LogToTrace()
             .With(new MacOSPlatformOptions

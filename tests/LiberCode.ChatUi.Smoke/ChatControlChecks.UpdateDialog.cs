@@ -1,3 +1,8 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -66,7 +71,82 @@ internal static partial class ChatControlChecks
             void OpenByClick(Button button) => Click(window, button, settleMs: 0);
         }
         finally { window.Close(); }
+        VerifyManualLinuxUpdateRoute();
         Console.WriteLine("Application update: toolbar, sidebar and native menu use the same first/reopen geometry and close via Escape.");
+    }
+
+    private static void VerifyManualLinuxUpdateRoute()
+    {
+        if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64)) return;
+        var temp = Directory.CreateTempSubdirectory("libercode-headless-package-route-");
+        try
+        {
+            var architecture = RuntimeInformation.ProcessArchitecture;
+            var suffix = architecture == Architecture.Arm64 ? "aarch64" : "x86_64";
+            var machine = architecture == Architecture.Arm64 ? (ushort)0xb7 : (ushort)0x3e;
+            var appImage = new byte[64];
+            "\u007fELF"u8.CopyTo(appImage);
+            appImage[4] = 2; appImage[5] = 1; appImage[6] = 1;
+            appImage[8] = (byte)'A'; appImage[9] = (byte)'I'; appImage[10] = 2;
+            BinaryPrimitives.WriteUInt16LittleEndian(appImage.AsSpan(18), machine);
+            BinaryPrimitives.WriteUInt16LittleEndian(appImage.AsSpan(52), 64);
+            var name = $"LiberCode-9.9.9.linux.{suffix}.AppImage";
+            using var updater = MakeUpdater(includeDigest: true);
+            var vm = MakeWorkspace(updater);
+            Run(vm.CheckForUpdateCommand.ExecuteAsync(null));
+            Require(vm.UpdateCanDownload && vm.UpdateCanOpenRelease, "verified official AppImage is selectable");
+            Run(vm.DownloadUpdateCommand.ExecuteAsync(null));
+            Require(vm.UpdateCanOpenDownload && !vm.UpdateCanOpenInstallerManually && vm.UpdateStatusText.Contains("AppImage", StringComparison.Ordinal),
+                "Linux verified package is a manual handoff, never an in-place installer");
+            File.WriteAllBytes(Path.Combine(temp.FullName, "9.9.9", name), new byte[64]);
+            Run(vm.OpenDownloadedUpdateCommand.ExecuteAsync(null));
+            Require(!vm.UpdateCanOpenDownload && vm.UpdateCanDownload && vm.UpdateCanOpenRelease,
+                "an exact click revalidates the digest and rejects a replaced package before any OS handoff");
+            using var manualUpdater = MakeUpdater(includeDigest: false);
+            var manual = MakeWorkspace(manualUpdater);
+            Run(manual.CheckForUpdateCommand.ExecuteAsync(null));
+            Require(!manual.UpdateCanDownload && !manual.UpdateCanOpenDownload && manual.UpdateCanOpenRelease,
+                "an undigested release remains discoverable through its official page only");
+            Console.WriteLine("Application package route: verified manual AppImage, tamper rejection, official fallback without digest.");
+
+            UpdateService MakeUpdater(bool includeDigest)
+            {
+                var releases = new List<GitHubReleaseDto>
+                {
+                    new("v9.9.9", null, null, "https://github.com/pengpercy/LiberCode/releases/tag/v9.9.9",
+                        false, false, [new(name, $"https://github.com/pengpercy/LiberCode/releases/download/v9.9.9/{name}",
+                        appImage.Length, includeDigest ? "sha256:" + Convert.ToHexString(SHA256.HashData(appImage)) : null)])
+                };
+                var handler = new UpdateMediaFixture(JsonSerializer.SerializeToUtf8Bytes(releases, UpdateJsonContext.Default.ListGitHubReleaseDto), appImage);
+                var constructor = typeof(UpdateService).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, null,
+                    [typeof(HttpMessageHandler), typeof(string)], null)!;
+                return (UpdateService)constructor.Invoke([handler, "pengpercy/LiberCode"]);
+            }
+
+            MainWindowViewModel MakeWorkspace(UpdateService service)
+            {
+                var constructor = typeof(MainWindowViewModel).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)
+                    .Single(x => x.GetParameters().Length == 6);
+                return (MainWindowViewModel)constructor.Invoke([new InMemoryOrchestrationEngine(), false, null, service, temp.FullName, false]);
+            }
+        }
+        finally { temp.Delete(true); }
+
+        static void Run(Task operation)
+        {
+            for (var i = 0; i < 150 && !operation.IsCompleted; i++) Pump(20);
+            Require(operation.IsCompleted, "offline update command resulted");
+            operation.GetAwaiter().GetResult();
+        }
+    }
+
+    private sealed class UpdateMediaFixture(byte[] metadata, byte[] payload) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(request.RequestUri!.Host == "api.github.com" ? metadata : payload)
+            });
     }
 
     private static void AssertOpensAtStableSize(MainWindow window, MainWindowViewModel workspace, Flyout flyout,

@@ -441,6 +441,7 @@ public sealed partial class SettingsViewModel
         _allProviders.Clear();
         _allProviders.AddRange(rows);
         UpdateVisibleProviders();
+        if (SelectedPage?.Name == UsagePage) RefreshAccountUsageProviders();
         ProvidersChanged?.Invoke(rows.Select(item => item.Instance).ToArray());
     }
 

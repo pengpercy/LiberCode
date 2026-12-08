@@ -31,8 +31,9 @@ internal static partial class ChatControlChecks
             var known = engine.CreateThread(projectId, "Fixture", "Known reset", Selection);
             engine.AppendTurn(known.ThreadId, "Request", "", Selection,
                 execution: new(Selection, null, null, Status: ThreadStatus.Failed,
+                    SessionId: "fixture-native-thread", SessionScope: "fixture-scope", NativeSessionConfirmed: true,
                     UsageLimit: new(reset), UsageLimitAnchor: new("fixture-native-thread", "fixture-scope", now,
-                        RuntimeMode.ApprovalRequired, InteractionMode.Default)));
+                        RuntimeMode.ApprovalRequired, InteractionMode.Default, new string('A', 64))));
             var unknown = engine.CreateThread(projectId, "Fixture", "Unknown reset", Selection);
             engine.AppendTurn(unknown.ThreadId, "Request", "", Selection,
                 execution: new(Selection, null, null, Status: ThreadStatus.Failed, UsageLimit: new(null)));

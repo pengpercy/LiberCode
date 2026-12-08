@@ -58,6 +58,7 @@ public partial class SettingsWindow : Window
             if (_settings is not null)
             {
                 _settings.CancelPickerShortcutFilePreview();
+                _settings.ResetAccountUsage();
                 _scheduledEditor?.CancelCommand.Execute(null);
                 UnsubscribeSettings();
                 _settings.CloseOverlaysCommand.Execute(null);

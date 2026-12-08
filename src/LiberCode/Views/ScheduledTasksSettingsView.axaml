@@ -81,14 +81,14 @@
         </ItemsControl>
         <Grid ColumnDefinitions="*,Auto" Margin="0,5,0,0">
             <Button x:Name="ScheduledAdvancedButton" Classes="ghost" HorizontalAlignment="Left" Padding="7,4"
-                    Content="{local:UiString 'macOS 后台调度'}" IsVisible="{Binding CanManageBackgroundWorker}" Command="{Binding ToggleAdvancedCommand}"/>
+                    Content="{Binding BackgroundWorkerTitle}" IsVisible="{Binding CanManageBackgroundWorker}" Command="{Binding ToggleAdvancedCommand}"/>
             <Button Grid.Column="1" Classes="ghost" Command="{Binding ReloadCommand}" Content="{local:UiString '刷新'}"/>
         </Grid>
         <StackPanel Spacing="9" IsVisible="{Binding ShowAdvanced}">
             <Border Classes="setCard" Padding="12" IsVisible="{Binding CanManageBackgroundWorker}">
                 <StackPanel Spacing="6">
-                    <TextBlock Text="{local:UiString 'macOS 后台调度'}" FontWeight="SemiBold"/>
-                    <TextBlock Text="{local:UiString '开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。'}"
+                    <TextBlock Text="{Binding BackgroundWorkerTitle}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding BackgroundWorkerDescription}"
                                Classes="muted" FontSize="12" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding BackgroundWorkerStatus}" Classes="muted" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock Text="{Binding BackgroundWorkerFeedback}" Foreground="{DynamicResource WarningBrush}"
