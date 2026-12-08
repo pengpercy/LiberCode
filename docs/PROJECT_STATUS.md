@@ -4,7 +4,7 @@
 
 **看状态，不看批次完成率。** 已实现：固定范围已有可消费入口，未发现明确的同范围实现缺口；待验：该行主要缺运行证据，不应直接排成重写；部分：至少一个明确的实现缺口，可能同时待实机；仅底座：有类型/算法/测试，但主功能没有生产入口。F 组是单独的产品范围；「仅底座」不是建议现在上云，更不是降低安全限制。未定位到入口是对当前版本的结论，不是对未公开分支的断言。
 
-42 项主状态互斥：**24 部分实现、7 只有底座、9 主要待验、2 已实现**。前两类合计 31 项还有代码或产品入口差距，其中 F01–F05 是单独范围；不同专项可能指向同一个 ID，不重复计数。
+v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底座、9 主要待验、2 已实现**。前两类基线合计 31 项有实现差距；F01–F05 是单独范围。当前分支以逐项状态和各组变更为准；不同专项可能指向同一个 ID，不重复计数。
 
 ## 项目和发布边界
 
@@ -14,7 +14,7 @@
 
 ## 应先处理什么
 
-1. **P0：Git 的明确发布入口。** v0.1.35 的「提交并推送」会 `git add -A` 并向隐式目标推送。第 1 组为真实入口加精确确认；随后仍需接 PR、可重试状态、选择性暂存和多仓（D03/D04）。
+1. **P0：Git 的明确发布入口。** v0.1.35 的「提交并推送」会 `git add -A` 并向隐式目标推送。第 1–5 组已在对齐分支提供精确确认、续推送、同仓 PR 和文本片段暂存；跨仓发布及完整检查点回滚仍未完成（B04/D02–D04）。
 2. **P0：长会话与真实 Mac 回归。** 先锁定长工具组滚动锚点、首开更新卡、Codex 同线程缓存与权限、Pi 自动找 CLI。把可复现失败与「尚无实机」分开归档（A02/A08/C02/E04/E05）。用户已在 0.1.34 用显式路径看到了 Pi 模型；这不是 0.1.35 自动搜索的实机验收。
 3. **P1：桌面闭环。** 在现有布局内补 Claude/Antigravity 的同轮引导、真实语音或隐藏预览式入口、Mac/Windows PTY、工作流 UI；每项先验证生产入口，不再只增加纯核心夹具。
 4. **另立项：远程控制面。** 远程 SDK、配对、中继、公开 Webhook、Web/手机客户端、访客与外部 Secret Provider 不和桌面修复混算，先确定产品和授权边界。
@@ -32,12 +32,12 @@
 | A07 附件 | 部分 | [Composer 附件](../src/LiberCode/ViewModels/ComposerAttachment.cs)、[落盘](../src/LiberCode.Core/Persistence/SentAttachmentStore.cs)：本机校验、图片与草稿已有；跨设备附件同步/下载、完整大文件准备与取消生命周期未闭环。 |
 | A08 搜索/历史 | 待验 | [会话查找](../src/LiberCode/ViewModels/ThreadFindViewModel.cs)、[侧栏搜索](../src/LiberCode/ViewModels/SidebarSearch.cs)、[缩略轨](../src/LiberCode/Controls/TimelineMinimapRail.cs) 有真实入口；长历史的搜索到达位置、锚点、分页和实际性能待把合成回归落实到真机。 |
 | A09 计划/审批/问答 | 部分 | [计划入口](../src/LiberCode/ViewModels/ComposerProviderPlans.cs)、[控件专项](#chat-acceptance)：单题单选、自填/收起、一次性审批已有；同题多选、提问附件与更细的提供方权限能力未闭环。敏感输入和持续权限不能默认加入。 |
-| A10 键位与无障碍 | 部分 | [现有键位设置](../src/LiberCode/ViewModels/PickerShortcutSettings.cs)、[导入核心](../src/LiberCode.Core/Orchestration/PickerShortcutProfileImport.cs)：模型键位已可重绑，文件导入没有生产入口；全局命令面板不等于局部选择器，VoiceOver、非美式键盘与触控要真机验。 |
+| A10 键位与无障碍 | 部分 | [现有键位设置](../src/LiberCode/ViewModels/PickerShortcutSettings.cs)、[导入核心](../src/LiberCode.Core/Orchestration/PickerShortcutProfileImport.cs)：模型键位可重绑，已接本机 JSON 导入、预览与撤销；仍无同等全局命令面板，VoiceOver、非美式键盘与触控要真机验。 |
 | A11 分享/目标/标签 | 部分 | [提示链接](../src/LiberCode.Core/Composer/PromptSharePreview.cs)、[标签](../src/LiberCode/ViewModels/MainWindowViewModel.ThreadTags.cs)：本机标签、目标和离线推荐已有；标签筛选、提供方目标自动续跑、上下文驱动的推荐及跨端分享未接。 |
 | B01 队列与恢复 | 待验 | [SQLite 队列](../src/LiberCode.Core/Persistence/SqliteComposerQueue.cs) 有真实本机路径与已确认回执；Mac 双实例、崩溃和真实提供方时序待验。跨端队列见 F 组，不承诺外部 API exactly-once。 |
 | B02 收尾与保存 | 待验 | [结算写入](../src/LiberCode.Core/Orchestration/TurnSettlementWrite.cs)：已有提供方完成/本地收尾和重复回执防重；仍需平台写锁、退出边界实测。历史检查点回滚另归 B04。 |
 | B03 上下文交接 | 待验 | [交接](../src/LiberCode.Core/Orchestration/ConversationContextHandoff.cs)、[续接范围](../src/LiberCode.Core/Orchestration/ProviderContinuationScope.cs)：有真实路由与可见历史降级；真实 Codex↔Claude、账户边界、预算和实际保留内容未取得实测证据。 |
-| B04 检查点回滚 | 仅底座 | [Git 只读预检](../src/LiberCode.Core/Git/GitRollbackPreflight.cs) 与独立的 [会话分叉](../src/LiberCode.Core/Orchestration/ThreadFork.cs) 不是联动回滚；未接 Git 检查点捕获/持久映射、提供方恢复、变更前确认和失败保护。 |
+| B04 检查点回滚 | 部分 | [Codex 检查点](../src/LiberCode.Core/Git/ConversationCheckpoint.cs) 随同线程已确认的原生轮次落盘，可只读核验同一账户、会话、检出与分支；仅单工作区干净提交。不做 Git 写入或原生 rewind；独占预留、回滚前暂存与跨 Git/提供方/SQLite 的失败补偿仍缺。 |
 | B05 会话状态 | 待验 | [侧栏入口](../src/LiberCode/Views/WorkspaceSidebar.axaml)、[SQLite](../src/LiberCode.Core/Persistence/SqliteOrchestrationEngine.cs)：完成/归档、稍后、置顶和排序已有本机路径；旧数据库跨版本、恢复与多窗实测待签收。 |
 | B06 导入 | 待验 | [原生历史解析](../src/LiberCode.Providers/NativeSessionImport.cs)：Codex、Claude、Pi 已有本机导入路径和脱敏用例；各新版 CLI 实际历史、复杂路径迁移、导入后可续实例和跨设备不作已验承诺。 |
 | B07 委派 | 待验 | [桌面编排](../src/LiberCode/ViewModels/AgentOrchestration.cs)：本地调度、状态、问答和取消已有；真实宿主管道、父子授权和界面结算在 Mac/其他平台未签收。 |
@@ -47,13 +47,13 @@
 | C04 用量/收藏 | 部分 | [会话内用量](../src/LiberCode.Core/Persistence/SqliteLocalUsage.cs)、[额度恢复](../src/LiberCode/ViewModels/ConversationUsageLimit.cs)：模型收藏、本机用量、有限续跑已有；缺统一账户额度总览、全部提供方实时窗口及跨端偏好。 |
 | C05 SSH / OAuth | 部分 | [执行作用域](../src/LiberCode/ViewModels/ProviderExecutionScope.cs)、[启动配置](../src/LiberCode.Providers/ProviderSetup.cs)：SSH CLI 路由和本机 Codex 账号隔离已有；远程服务部署/SDK/Registry 管理和独立托管 OAuth 客户端/政策未接。 |
 | D01 项目 | 待验 | [项目作用域](../src/LiberCode.Core/Projects/SidebarProjectScope.cs)、[侧栏](../src/LiberCode/Views/WorkspaceSidebar.axaml)：现有项目/归档/排序经本机接线；主侧栏复杂多选、同名设备和真实 SSH 隔离待验，不先打成缺功能。 |
-| D02 多仓 / 工作树 | 部分 | [工作树](../src/LiberCode.Core/Projects/ManagedProjectWorktrees.cs)、[管理](../src/LiberCode.Core/Git/WorktreeManager.cs)：本机工作树及嵌套/未提交变更保护有实现；缺跨仓完整生命周期和操作/回退的一致入口；复杂 submodule/sparse 与真实 SSH 待验。 |
-| D03 Git 发布 | 部分 | [按钮真实处理器](../src/LiberCode/ViewModels/ThreadDetailsViewModel.cs) 与 [核心状态机](../src/LiberCode.Core/Git/GitPublicationWorkflow.cs) 未连接；缺生产 PR 创建/目标确认、部分成功恢复、只续 PR 和多仓编排。 |
-| D04 Diff / 审查 | 部分 | [检查器](../src/LiberCode/ViewModels/InspectorPreview.cs)、[选择性暂存](../src/LiberCode.Core/Git/GitSelectiveStage.cs)、[行锚点](../src/LiberCode.Core/Git/GitReviewAnchor.cs)：真实 Diff 可读；核心测试不能替代界面，未见与桌面 Diff 相连的 hunk 选暂存、行内评论提交和审查闭环。 |
+| D02 多仓 / 工作树 | 部分 | [多仓工作树](../src/LiberCode.Core/Projects/ManagedProjectWorktrees.cs) 避免重复检出身份和嵌套路径撞到文件、符号链接或 gitlink；创建/恢复先核验各目标，不强删未确认归属或已变更的检出。复杂 submodule/sparse、真实 SSH 和所有仓库统一回滚仍待补验。 |
+| D03 Git 发布 | 部分 | [会话详情](../src/LiberCode/ViewModels/ThreadDetailsViewModel.cs) 可仅续推送；实际目标、分支、提交和检查点均复核，不重复提交。可查看或确认创建同仓 github.com PR；发出后结果不明则只核验已有 PR。跨 fork、Enterprise 和多仓依次发布未接。 |
+| D04 Diff / 审查 | 部分 | [检查器](../src/LiberCode/ViewModels/InspectorDiffHunks.cs) 可查看「索引 → 工作区」的普通文本片段、选择性暂存；确认时复核完整索引、HEAD、文件和差异。片段备注只加到当前对话草稿，不发送；行级审查闭环与超大、二进制、路径或模式变更仍缺。 |
 | D05 终端 | 部分 | [普通终端](../src/LiberCode.Core/Terminal/TerminalSession.cs)、[Linux PTY 真实入口](../src/LiberCode/ViewModels/LocalPtyTerminal.cs)：默认流式终端和显式本机 Linux PTY 都存在。缺 Mac PTY、Windows ConPTY、SSH PTY/resize 及跨平台真实交互验证；不按全无 PTY 重做。 |
 | D06 浏览与预览 | 部分 | [预览地址](../src/LiberCode.Core/Preview/PreviewAddressPolicy.cs)、[PDF](../src/LiberCode/ViewModels/InspectorPdfPreview.cs)、[图像](../src/LiberCode/ViewModels/InspectorRasterPreview.cs)：本机有界 PDF/栅格图和 URL 状态已有；未见完整原生 WebView、端口发现/转发、页面退出/设备模拟闭环。 |
 | D07 仓库 / 工单 | 部分 | [GitHub 集成](../src/LiberCode.Core/Integrations/GitHubSourceControlService.cs)：识别 GitLab/Azure/Bitbucket 的 URL 不等于集成；缺非 GitHub 的生产适配、Jira/Linear 与共享鉴权。 |
-| D08 项目动作 | 部分 | [按范围路由](../src/LiberCode/ViewModels/ScopedProjectAction.cs)、[动作目标验证](../src/LiberCode.Core/Projects/ProjectActionRoute.cs)：手动动作和受控导入已有；T3 项目级启动/生命周期脚本的触发时机及跨机语义不等价。导入默认不自动执行应保留。 |
+| D08 项目动作 | 部分 | [本机自动动作](../src/LiberCode.Core/Projects/ProjectLifecycleConsent.cs) 须对当前项目、精确命令与工作树事件单独授权；旧配置与导入不自动运行。Linux 已验证有界输出和进程组回收；macOS 待真机验，Windows/SSH 仅手动。 |
 | D09 语音/快照/HTML | 部分 | [语音按钮](../src/LiberCode/Views/Composer.axaml) 仅联到 [状态切换](../src/LiberCode/ViewModels/ComposerViewModel.cs)；[媒体预检](../src/LiberCode.Core/Preview/LocalMediaPreviewPolicy.cs) 不是网页截图。缺真实录音、权限/转写、内联音频、网页快照与隔离 HTML 渲染。 |
 | E01 后台宿主 | 部分 | [Mac 注册](../src/LiberCode/Helpers/ScheduledWorkerRegistration.cs)、[后端入口](../src/LiberCode/Helpers/ScheduledWorkerBootstrap.cs)：显式授权的 Mac 定时运行已接；不能迁移既有前台运行，也非通用常驻后台，Win/Linux 等价宿主未见。 |
 | E02 定时任务 | 部分 | [设置](../src/LiberCode/Views/ScheduledTasksSettingsView.axaml)、[运行](../src/LiberCode/ViewModels/MainWindowViewModel.ScheduledTasks.cs)、[Webhook 监听](../src/LiberCode/Helpers/ScheduledWebhookListener.cs)：本地耐久调度、已登记 SSH、工作树、受限 Mac 后台、回环 Webhook 都已接。尚未覆盖本地 Codex 以外的后台目标、退出后接收、公开入口/中继；当前 XAML 仍有独立高级展开区，内含后台及 Webhook；对齐 T3 的触发方式入口时，只迁移任务本身的选择与配置，系统后台开关仍保持全局。 |
@@ -262,3 +262,15 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 - 4.5：Kiro 从当前会话重新确认模型支持的推理档位后才设置；Fx 的 Auto 不误映射到 Ask；Kiro/Fx/Muse 在无法验证已有原生会话时不静默另起。未宣称已实现完整 Muse 原生续聊、Kiro Agent 选择或 Fx 目录缓存。
 
 验收：合并树 Linux 严格 Release 零警告；Core 2,098 通过、5 项可选基准跳过，1 项宿主命名管道因沙箱未运行。提供方、问答、原生引导、重试、用量限制及 Composer 的深浅主题回放，以及本机 OpenCode 假进程与真实回环 HTTP 验证通过；没有连接实际外部服务。
+
+### 第 5 组变更范围
+
+**第 5 组后插入提供方补齐批次。** OpenCode 问答附件、Pi 原生 `/compact`、Muse 原生续聊不作为长期保留差异。三条实现线分别核对 T3 协议；另两线覆盖端到端验收与错误、所有权/会话隔离。未通过可复现验收前仍记为待对齐，不用普通提示词、静默新会话或任意本机路径代替。
+
+- 5.1：本机 Codex 的准确原生轮次完成后，可为同一干净 Git 检出记录提交；聊天内「查看 Git 检查点」只读，切换账户、原生会话或工作区后不放行。不保存未提交改动，不执行会话或 Git 回滚。
+- 5.2：本机多仓首轮预检覆盖重复检出、嵌套仓撞 Git 跟踪路径和已有目录；仅尝试清理由本次创建且归属、分支、提交及内容都未变化的工作树。失败时宁留痕也不强制清理，不宣称跨仓原子恢复。
+- 5.3：提交成功后以本地回执绑定目标和提交重试未完成推送。已推送的同仓 github.com 分支可查看或明确确认创建 PR；使用用户已有的 gh 权限，不要求或代为登录。结果不明时只查已有 PR，不重复 POST。
+- 5.4：检查器提供独立未暂存片段视图，可选择同一文件中的单个或非相邻普通文本片段。越界或快照过期不修改索引；片段备注加入同一会话草稿，不提交评论或发送消息。Windows 的暂存写入未启用。
+- 5.5：工作树创建/收尾事件按项目、根目录、命令和事件精确授权。不沿用导入或旧标记，切换项目不会把输出交给别的会话。输出限制长度，完成后展示；关页、撤权、取消或关闭程序会停止所拥有的 POSIX 进程组，不承诺主动脱离进程组的程序。macOS 仅编译，Windows/SSH 自动运行不启用。
+
+验收：合并树 Linux 严格 Release 零警告，Core 2,120 通过、5 项可选基准跳过，1 项沙箱禁止的宿主命名管道未跑。Diff、Git 发布、项目草稿、Composer、工作列表、消息共 12 项深浅主题回放通过。临时真实 Git 与假 GitHub/Codex 仅本机测试，没有动真实 PR、登录或跑 GitHub Actions。

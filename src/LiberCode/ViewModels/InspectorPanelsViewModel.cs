@@ -19,6 +19,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
 
+    public bool OffersUnstagedHunks => Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
     public string RemovedLabel => $"-{RemovedLines}";
     public string StatusIconKey => Status switch
@@ -299,7 +300,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshDiffFiles()
     {
-        if (IsStaticPreview) return;
+        if (IsStaticPreview || CurrentProject?.IsRemote == true) return;
+        ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
         _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
@@ -405,6 +407,7 @@ public sealed partial class MainWindowViewModel
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 InspectorDiffFiles.Clear();
+                _diffRowsRequest = request;
                 for (var i = 0; i < entries.Count; i++)
                     InspectorDiffFiles.Add(new DiffFileGroupViewModel(entries[i], expanded: i == 0));
                 InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";

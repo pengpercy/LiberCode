@@ -147,6 +147,53 @@
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
+                        <TextBlock Text="{Binding DiffHunkFeedback}" Classes="muted" TextWrapping="Wrap"
+                                   Margin="12,6" FontSize="12" IsVisible="{Binding !!DiffHunkFeedback}" />
+                        <ProgressBar Margin="12,3" Height="2" IsIndeterminate="True" IsVisible="{Binding IsDiffHunkBusy}" />
+                        <ContentControl x:Name="DiffHunkPanel" Content="{Binding InspectorHunks}" IsVisible="{Binding !!InspectorHunks}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:DiffHunkPanel">
+                                    <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding Path}" Classes="mono" FontSize="12" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button x:Name="StageDiffHunksButton" Classes="ghost" Content="{local:UiString '暂存所选片段'}"
+                                                        IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).StageSelectedDiffHunksCommand}" />
+                                                <Button Classes="ghost" Content="{local:UiString '关闭'}"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CloseDiffHunkPanelCommand}" />
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Rows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:DiffHunkRow">
+                                                        <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
+                                                            <StackPanel Spacing="5">
+                                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                                                    <CheckBox x:Name="DiffHunkCheckbox" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                              AutomationProperties.Name="{Binding Header}">
+                                                                        <TextBlock Text="{Binding Header}" Classes="mono" FontSize="11.5" TextWrapping="Wrap"/>
+                                                                    </CheckBox>
+                                                                    <ToggleButton Grid.Column="1" Classes="ghost" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
+                                                                                  Content="{local:UiString '审查片段'}" />
+                                                                </Grid>
+                                                                <SelectableTextBlock Classes="mono" Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" />
+                                                                <StackPanel Spacing="4" IsVisible="{Binding IsReviewOpen}">
+                                                                    <TextBox x:Name="DiffHunkReviewNote" Text="{Binding Note}" AcceptsReturn="True" MaxLength="4000"
+                                                                             TextWrapping="Wrap" PlaceholderText="{local:UiString '撰写审查备注'}" />
+                                                                    <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{local:UiString '添加到对话草稿'}"
+                                                                            IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
+                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDiffHunkReviewCommand}" CommandParameter="{Binding}" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                         <ItemsControl ItemsSource="{Binding InspectorDiffFiles}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffFileGroupViewModel">
                                 <StackPanel Spacing="0">
@@ -178,6 +225,10 @@
                                             </StackPanel>
                                         </Grid>
                                     </Border>
+                                    <Button x:Name="OpenDiffHunksButton" Classes="ghost" IsVisible="{Binding OffersUnstagedHunks}"
+                                            Margin="12,4" HorizontalAlignment="Left" Content="{local:UiString '未暂存片段'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffHunksCommand}"
+                                            CommandParameter="{Binding}" />
                                     <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
                                             <Grid ColumnDefinitions="3,38,*" MinHeight="21">

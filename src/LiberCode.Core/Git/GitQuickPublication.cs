@@ -6,7 +6,7 @@ namespace LiberCode.Core.Git;
 public enum GitQuickPublicationStatus
 {
     Ready, NoStagedChanges, TargetUnavailable, Stale, WorkspaceChanged, IndexBusy, CommitFailed,
-    CommittedWithoutPush, CommittedPushUnconfirmed, PushUnconfirmed, Pushed
+    CommittedWithoutPush, CommittedPushUnconfirmed, PushUnconfirmed, Pushed, ReceiptUnavailable, RemoteUnverified, AlreadyPushed
 }
 
 public sealed record GitQuickPublicationResult(GitQuickPublicationStatus Status, GitQuickPublicationPlan? Plan = null);
@@ -37,8 +37,19 @@ public sealed class GitQuickPublicationPlan
 }
 
 /// <summary>Produces a read-only confirmation plan for the checked-out branch and its unique upstream.</summary>
-public sealed class GitQuickPublication
+public sealed partial class GitQuickPublication
 {
+    private readonly GitPublicationJournal? journal;
+    private readonly GitHubPublication _github;
+
+    public GitQuickPublication(GitPublicationJournal? journal = null) : this(journal, new()) { }
+
+    internal GitQuickPublication(GitPublicationJournal? journal, GitHubPublication github)
+    {
+        this.journal = journal;
+        _github = github;
+    }
+
     private const string CommitMessage = "chore: workspace update";
     private readonly GitCommitPreparation _preparation = new();
     private readonly GitRollbackPreflight _identity = new();
@@ -77,11 +88,20 @@ public sealed class GitQuickPublication
         if (!plan.Consume()) return GitQuickPublicationStatus.Stale;
         var commitInvoked = false;
         var pushInvoked = false;
+        GitPublicationJournal.JournalLock? tracking = null;
         try
         {
             if (!isCurrent()) return GitQuickPublicationStatus.WorkspaceChanged;
             if (await ReadIdentityAsync(plan.Checkout, token) != plan.Identity || !await MatchesTargetAsync(plan, token))
                 return GitQuickPublicationStatus.Stale;
+
+            GitQuickPublicationReceipt? prior = null;
+            if (journal is not null)
+            {
+                tracking = journal.TryLock(plan.Identity);
+                if (tracking is null) return GitQuickPublicationStatus.ReceiptUnavailable;
+                prior = tracking.Read();
+            }
 
             var commit = plan.CurrentCommit;
             if (plan.Staged is { } staged)
@@ -149,22 +169,37 @@ public sealed class GitQuickPublication
                 !isCurrent())
                 return commitInvoked ? GitQuickPublicationStatus.CommittedWithoutPush : GitQuickPublicationStatus.Stale;
 
-            // Match the exact confirmed endpoint and destination, not Git's
-            // push.default, configured push refspecs, mirror or tags.
+            GitQuickPublicationReceipt? receipt = null;
+            if (journal is not null)
+            {
+                receipt = new(plan.Checkout, plan.Branch, commit, plan.Remote, plan.Endpoint, plan.RemoteBranch, false,
+                    prior?.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch ? prior.PullRequest : null);
+                if (prior is not null && prior.Commit == commit && prior.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch)
+                {
+                    // A second click on either old entry is not authority to
+                    // blindly retransmit a potentially completed first push.
+                    return prior.Pushed ? GitQuickPublicationStatus.AlreadyPushed : GitQuickPublicationStatus.PushUnconfirmed;
+                }
+                tracking!.Write(receipt);
+            }
             pushInvoked = true;
-            var pushed = await GitAsync(plan.Checkout,
-                ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--",
-                    plan.Endpoint, $"{commit}:{plan.RemoteBranch}"], token, publication: true);
-            return pushed.ExitCode == 0 ? GitQuickPublicationStatus.Pushed :
-                commitInvoked ? GitQuickPublicationStatus.CommittedPushUnconfirmed : GitQuickPublicationStatus.PushUnconfirmed;
+            if (!await PushAsync(plan.Checkout, commit, plan.Endpoint, plan.RemoteBranch, token))
+                return commitInvoked ? GitQuickPublicationStatus.CommittedPushUnconfirmed : GitQuickPublicationStatus.PushUnconfirmed;
+            if (receipt is not null) tracking!.Write(receipt with { Pushed = true });
+            return GitQuickPublicationStatus.Pushed;
         }
-        catch (Exception error) when (Expected(error) || error is OperationCanceledException)
+        catch (Exception error) when (Expected(error) || error is OperationCanceledException or System.Text.Json.JsonException)
         {
             return pushInvoked
                 ? commitInvoked ? GitQuickPublicationStatus.CommittedPushUnconfirmed : GitQuickPublicationStatus.PushUnconfirmed
                 : commitInvoked ? GitQuickPublicationStatus.CommittedWithoutPush : GitQuickPublicationStatus.Stale;
         }
+        finally { tracking?.Dispose(); }
     }
+
+    private static async Task<bool> PushAsync(string checkout, string commit, string endpoint, string destination, CancellationToken ct) =>
+        (await GitAsync(checkout, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--",
+            endpoint, $"{commit}:{destination}"], ct, publication: true)).ExitCode == 0;
 
     private async Task<bool> MatchesTargetAsync(GitQuickPublicationPlan plan, CancellationToken token) =>
         await ReadTargetAsync(plan.Identity, token) is { } target &&

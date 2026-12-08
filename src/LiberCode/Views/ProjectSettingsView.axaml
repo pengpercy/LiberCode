@@ -183,6 +183,10 @@
                                 <CheckBox IsChecked="{Binding ActionOnSettle}" Content="{local:UiString '收尾时运行'}" />
                                 <CheckBox IsChecked="{Binding ActionStopOnSettle}" Content="{local:UiString '收尾时停止'}" />
                             </WrapPanel>
+                            <CheckBox IsChecked="{Binding ActionApproveAutomatic}" IsVisible="{Binding CanApproveProjectLifecycle}"
+                                      Content="{local:UiString '允许此项目自动运行这条命令'}" />
+                            <TextBlock Classes="muted" Text="{local:UiString '此环境仅支持手动运行项目操作。'}"
+                                       IsVisible="{Binding ShowUnavailableProjectLifecycle}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                                 <Button Classes="soft" Content="{local:UiString '取消'}" Command="{Binding CancelProjectActionCommand}" />
                                 <Button Classes="primary" Content="{local:UiString '保存'}" Command="{Binding SaveProjectActionCommand}" />

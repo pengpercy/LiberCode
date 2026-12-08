@@ -206,9 +206,13 @@
                             <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="5" />
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
-                                    <StackPanel Width="140" Spacing="1">
+                                    <StackPanel Width="202" Spacing="1">
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
+                                        <Button x:Name="DetailsResumePushButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitResumePushLabel}" Click="RunGitResumeClick" />
+                                        <Button x:Name="DetailsCreatePullRequestButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitCreatePullRequestLabel}" Click="RunGitPullRequestClick" />
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '拉取远端'}" Click="RunGitPullClick" />
                                     </StackPanel>

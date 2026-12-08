@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using LiberCode.Core.Automation;
 using Avalonia.Media;
 using LiberCode.Core.Mcp;
+using LiberCode.Core.Projects;
 using LiberCode.Core.Updates;
 using LiberCode.Helpers;
 using LiberCode.Providers;
@@ -15,6 +16,12 @@ sealed partial class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (ProjectLifecycleProcess.TryRunMacLauncher(args, out var projectActionExit))
+        {
+            Environment.ExitCode = projectActionExit;
+            return;
+        }
+
         if (args.Contains(ScheduledWorkerBootstrap.Argument, StringComparer.Ordinal))
         {
             // This entry point accepts no path, prompt, credentials or other overrides.
@@ -119,6 +126,7 @@ sealed partial class Program
             var managedEntry = Path.GetFileName(host) == "dotnet"
                 ? Path.GetFullPath(Environment.GetCommandLineArgs()[0])
                 : null;
+            ProjectLifecycleProcess.ConfigureMacLauncher(host, managedEntry);
             CodexProcessSession.ConfigureDesktop(host, managedEntry,
                 (code, value) => AppDiagnostics.Event(code, value: value));
         }

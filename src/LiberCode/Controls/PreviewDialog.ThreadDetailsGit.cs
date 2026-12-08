@@ -63,6 +63,52 @@ internal static partial class PreviewDialog
         return dialog.ShowDialog<bool>(owner);
     }
 
+    internal static Task<bool> ConfirmGitResumeAsync(Window owner, GitQuickPublicationReceipt receipt)
+    {
+        static string L(string chinese, string english) => MainWindowViewModel.GitPublicationText(chinese, english);
+        return ConfirmPublicationFollowUpAsync(owner, L("确认续推", "Review Resume Push"), L("续推", "Resume Push"),
+        [
+            (L("工作区", "Checkout"), receipt.Checkout),
+            (L("已确认提交", "Reviewed commit"), receipt.Commit),
+            (L("推送目标", "Push target"), receipt.Endpoint),
+            (L("远端分支", "Destination branch"), receipt.Destination)
+        ], L("先核对远端，只在必要时推送已确认的提交，不会再创建提交。",
+            "Check the remote first. Push only the reviewed commit if needed; do not create another commit."));
+    }
+
+    internal static Task<bool> ConfirmGitPullRequestAsync(Window owner, GitPullRequestReview review)
+    {
+        static string L(string chinese, string english) => MainWindowViewModel.GitPublicationText(chinese, english);
+        return ConfirmPublicationFollowUpAsync(owner, L("确认创建拉取请求", "Review Pull Request"),
+            L("创建或检查拉取请求", "Create or Check Pull Request"),
+        [
+            (L("仓库", "GitHub repository"), "github.com/" + review.Repository),
+            (L("源分支", "Head branch"), review.Head),
+            (L("目标分支", "Base branch"), review.Base),
+            (L("提交", "Published commit"), review.Receipt.Commit),
+            (L("标题", "Title"), review.Title)
+        ], L("如果已存在匹配的拉取请求，只显示结果，不重复创建。",
+            "If a matching pull request already exists, show it without creating another."));
+    }
+
+    private static Task<bool> ConfirmPublicationFollowUpAsync(Window owner, string title, string label,
+        IReadOnlyList<(string Label, string Value)> facts, string help)
+    {
+        var dialog = Create(title, label, out var body, out var accept, out var cancel);
+        dialog.Width = 520;
+        accept.IsDefault = false;
+        var info = new StackPanel { Spacing = 4 };
+        foreach (var (name, value) in facts)
+            info.Children.Add(new TextBlock { Text = $"{name}: {DisplayGitValue(value)}", TextWrapping = TextWrapping.Wrap });
+        info.Children.Add(new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap });
+        body.Children.Insert(1, info);
+        accept.Classes.Add("gitPublicationContinuationConfirm");
+        accept.Click += (_, _) => dialog.Close(true);
+        cancel.Click += (_, _) => dialog.Close(false);
+        dialog.Opened += (_, _) => cancel.Focus();
+        return dialog.ShowDialog<bool>(owner);
+    }
+
     private static string DisplayGitValue(string value) => string.Concat(value.Select(character =>
         char.IsControl(character) || char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.Format
             ? $"\\u{(int)character:X4}" : character.ToString()));

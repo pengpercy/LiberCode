@@ -47,6 +47,7 @@ public sealed record ProjectConfiguration
     public bool OverridesActions { get; init; }
     public ProjectAction[] Actions { get; init; } = [];
     public TrackedProjectFolder[] Folders { get; init; } = [];
+    public Dictionary<string, string> ActionApprovals { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> LayoutApprovals { get; init; } = new(StringComparer.Ordinal);
 
     public const string GlobalActionsKey = "project.actions";

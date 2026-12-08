@@ -1,4 +1,5 @@
 using LiberCode.Core.Projects;
+using LiberCode.Core.Git;
 using LiberCode.Core.Lifecycle;
 using LiberCode.Helpers;
 using LiberCode.Providers;
@@ -317,6 +318,8 @@ public sealed partial class MainWindowViewModel
         string? continuationScope = null;
         string? sessionId = null;
         string? reportedSessionId = null;
+        string? reportedNativeTurn = null;
+        (string Directory, string Binding)? gitCheckpointTarget = null;
         string? requestedNativeSessionId = null;
         var carriesProvenExactAnchor = false;
         string? handoffStrategy = null;
@@ -482,6 +485,19 @@ public sealed partial class MainWindowViewModel
             if (additionalDirectories.Length > 0)
                 input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
                     string.Join('\n', additionalDirectories.Select(path => "- " + path));
+            if (!IsStaticPreview && PersistentEngine is not null && canResume && endpointReady &&
+                selection.Driver == ProviderDriverKind.Codex && launch.Remote is null && additionalDirectories.Length == 0 &&
+                inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule && usageRetry is null)
+            {
+                if (await BindCheckpointCheckoutAsync(directory, token) is { } gitBinding)
+                    gitCheckpointTarget = (directory, gitBinding);
+                if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+                RequireExecutionRoute(thread, selection, currentRoute.Route);
+                RequireTurnWorkspacePath(thread, preparedWorkspace);
+                if (!string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
+                    throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
+            }
+            token.ThrowIfCancellationRequested();
             // A long-lived Claude process is not proof of same-native-turn steering.
             // T3's SDK priority:next can cross a native result into a new native
             // turn, and its UUID lifecycle correlates input, not a required turn ID.
@@ -629,6 +645,9 @@ public sealed partial class MainWindowViewModel
                                 throw new InvalidOperationException("提供方返回了不同的原生会话，已中止本轮。");
                             }
                             reportedSessionId = sessionId = ProviderSessionCheckpoint.IsNativeSessionId(evt.Text) ? evt.Text : null;
+                            if (selection.Driver == ProviderDriverKind.Codex && reportedSessionId is not null &&
+                                ProviderSessionCheckpoint.IsNativeSessionId(evt.NativeTurnId))
+                                reportedNativeTurn = evt.NativeTurnId;
                             if (usageRetry?.Anchor is { } exact && reportedSessionId == exact.SessionId)
                                 recoveryPromptAcknowledged = true;
                         }
@@ -765,6 +784,14 @@ public sealed partial class MainWindowViewModel
 
         var retainedSession = ProviderHandoffPlanner.RetainExactSession(reportedSessionId, requestedNativeSessionId,
             carriesProvenExactAnchor, status);
+        GitTurnCheckpoint? gitCheckpoint = null;
+        if (status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
+            reportedSessionId is not null && retainedSession == reportedSessionId &&
+            reportedNativeTurn is { } nativeTurn && gitCheckpointTarget is { } target)
+        {
+            gitCheckpoint = await CaptureSettledCheckpointAsync(target, id, turn.TurnId, nativeTurn);
+            if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+        }
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
             retainedSession, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
@@ -778,7 +805,7 @@ public sealed partial class MainWindowViewModel
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
             ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null,
-            CodexUsage: model.Record.Execution?.CodexUsage);
+            CodexUsage: model.Record.Execution?.CodexUsage, GitCheckpoint: gitCheckpoint);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

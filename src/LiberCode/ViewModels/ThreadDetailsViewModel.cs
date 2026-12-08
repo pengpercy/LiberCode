@@ -199,7 +199,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private readonly GitQuickPublication _detailsPublication = new();
+    private readonly GitQuickPublication _detailsPublication = new(new GitPublicationJournal(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "git-publication")));
     private bool _detailsPublicationPending;
 
     internal async Task PublishDetailsAsync(bool includeCommit, Func<GitQuickPublicationPlan, Task<bool>> confirm,
@@ -234,6 +235,75 @@ public sealed partial class MainWindowViewModel
         finally { _detailsPublicationPending = false; }
     }
 
+    public string GitResumePushLabel => GitPublicationText("续推已确认提交", "Resume Confirmed Push");
+    public string GitCreatePullRequestLabel => GitPublicationText("创建或检查拉取请求", "Create or Check Pull Request");
+
+    internal async Task ContinueDetailsPublicationAsync(bool pullRequest, Func<GitQuickPublicationReceipt, Task<bool>> reviewPush,
+        Func<GitPullRequestReview, Task<bool>> reviewPullRequest, Func<bool> viewIsCurrent)
+    {
+        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
+            !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
+        var checkout = InspectorWorkingDirectory;
+        var checkoutThread = ActiveThread?.ThreadId;
+        var project = CurrentProject;
+        bool MatchesView() => viewIsCurrent() && ReferenceEquals(CurrentProject, project) &&
+            checkoutThread == ActiveThread?.ThreadId && LiberCode.Core.Projects.ProjectMachine.Local.SamePath(checkout, InspectorWorkingDirectory);
+
+        _detailsPublicationPending = true;
+        try
+        {
+            if (!pullRequest)
+            {
+                if (await _detailsPublication.GetCurrentReceiptAsync(checkout, _hostLifetime.Token) is not { } receipt)
+                {
+                    if (MatchesView()) DetailsGitFeedback = GitPublicationText("没有与当前工作区和分支匹配的推送记录。",
+                        "No confirmed publication matches this checkout and branch.");
+                    return;
+                }
+                if (!MatchesView()) return;
+                if (receipt.Pushed)
+                {
+                    DetailsGitFeedback = DescribeQuickPublication(GitQuickPublicationStatus.AlreadyPushed);
+                    return;
+                }
+                if (!await reviewPush(receipt) || !MatchesView()) return;
+                DetailsGitFeedback = GitPublicationText("正在核对远端并续推…", "Checking the remote before resuming…");
+                var outcome = await _detailsPublication.ResumePushConfirmedAsync(receipt, MatchesView, _hostLifetime.Token);
+                if (!MatchesView()) return;
+                DetailsGitFeedback = DescribeQuickPublication(outcome);
+                RefreshThreadDetails();
+                return;
+            }
+
+            var result = await _detailsPublication.PreparePullRequestAsync(checkout, _hostLifetime.Token);
+            if (!MatchesView()) return;
+            if (result.Review is { } review)
+            {
+                if (!await reviewPullRequest(review) || !MatchesView()) return;
+                DetailsGitFeedback = GitPublicationText("正在检查拉取请求…", "Checking the pull request…");
+                result = await _detailsPublication.CreatePullRequestConfirmedAsync(review, MatchesView, _hostLifetime.Token);
+                if (!MatchesView()) return;
+            }
+            DetailsGitFeedback = result.Status switch
+            {
+                GitPullRequestPublicationStatus.Created => GitPublicationText("已创建拉取请求：", "Pull request created: ") + result.Url,
+                GitPullRequestPublicationStatus.Existing => GitPublicationText("已存在拉取请求：", "Existing pull request: ") + result.Url,
+                GitPullRequestPublicationStatus.AwaitingConfirmation => GitPublicationText(
+                    "拉取请求结果未确认。再次检查只会查找现有请求，不会重复创建。",
+                    "Pull request creation is unconfirmed. Checking again will only look for an existing pull request."),
+                GitPullRequestPublicationStatus.Stale => GitPublicationText(
+                    "分支、GitHub 仓库或已推送提交已变化，未创建拉取请求。",
+                    "The branch, GitHub repository, or published commit changed. No pull request was created."),
+                _ => GitPublicationText(
+                    "无法确认 GitHub 上同仓库的已推送分支。请检查推送记录、gh 登录状态和仓库权限。",
+                    "Could not verify the pushed branch in the same GitHub repository. Check your push, gh sign-in, and repository permissions.")
+            };
+            RefreshThreadDetails();
+        }
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
+        finally { _detailsPublicationPending = false; }
+    }
+
     internal static string GitPublicationText(string chinese, string english) => UiText.IsEnglish ? english : chinese;
 
     private static string DescribeQuickPublication(GitQuickPublicationStatus status) => status switch
@@ -260,6 +330,9 @@ public sealed partial class MainWindowViewModel
             "无法确认推送成功。请检查远端和本地提交；不会自动重试。",
             "The push could not be confirmed. Check the remote and local commit; it was not retried."),
         GitQuickPublicationStatus.Pushed => GitPublicationText("推送成功。", "Push succeeded."),
+        GitQuickPublicationStatus.AlreadyPushed => GitPublicationText("已确认远端收到此提交，未重复推送。", "This commit is already confirmed as pushed; nothing was sent again."),
+        GitQuickPublicationStatus.RemoteUnverified => GitPublicationText("无法核对远端，未重复发送。", "Could not verify the remote. Nothing was resent."),
+        GitQuickPublicationStatus.ReceiptUnavailable => GitPublicationText("无法读取或保存本机推送记录，未执行推送。", "Could not read or save the local publication receipt. Nothing was pushed."),
         _ => GitPublicationText(
             "无法确认唯一且受支持的上游推送目标。请检查绑定的上游分支、推送地址和工作区状态。",
             "A unique supported upstream could not be confirmed. Check the upstream branch, push URL, and checkout."),

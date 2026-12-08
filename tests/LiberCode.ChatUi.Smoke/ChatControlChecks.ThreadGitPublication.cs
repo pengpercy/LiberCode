@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
+using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -34,6 +35,9 @@ internal static partial class ChatControlChecks
             var before = Git(checkout, "rev-parse", "HEAD");
 
             workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
+            typeof(MainWindowViewModel).GetField("_detailsPublication",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(workspace, new GitQuickPublication(new GitPublicationJournal(Path.Combine(sandbox.FullName, "receipts"))));
             // An empty non-preview workspace automatically opens its default
             // conversation. Use the real local project entry to switch away
             // from that unrelated (unconfigured) checkout.
@@ -99,6 +103,54 @@ internal static partial class ChatControlChecks
             Require(published != before && Git(remote, "show", $"{published}:file.txt") == "staged" &&
                     Git(remote, "diff-tree", "--no-commit-id", "--name-only", "-r", published) == "file.txt",
                 "actual accepted dialog publishes only the staged file to the displayed ref");
+            if (!OperatingSystem.IsWindows())
+            {
+                var hook = Path.Combine(checkout, ".git", "hooks", "pre-push");
+                File.WriteAllText(hook, "#!/bin/sh\nexit 1\n");
+                File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                Put("file.txt", "continuation content");
+                Git(checkout, "add", "file.txt");
+                Click(owner, entry, settleMs: 0);
+                review = FindReview();
+                Click(review, review.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("gitPublicationConfirm")), settleMs: 0);
+                WaitUntil(() => workspace.DetailsGitFeedback.Contains("无法确认推送") ||
+                    workspace.DetailsGitFeedback.Contains("push could not be confirmed", StringComparison.Ordinal), "partial commit reports uncertain push");
+                var retained = Git(checkout, "rev-parse", "HEAD");
+                Require(retained != published && Git(remote, "rev-parse", "refs/heads/review") == published,
+                    "the fixture has one durable committed-but-not-pushed step");
+                ClickMenu("DetailsResumePushButton");
+                review = FindReview();
+                Require(review.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text?.Contains(retained, StringComparison.Ordinal) == true),
+                    "resume confirmation discloses the exact original committed object");
+                Click(review, review.GetVisualDescendants().OfType<Button>().Single(x => x.IsCancel));
+                Require(Git(remote, "rev-parse", "refs/heads/review") == published, "cancelling resume never touches the remote");
+                File.Delete(hook);
+                ClickMenu("DetailsResumePushButton");
+                review = FindReview();
+                Click(review, review.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("gitPublicationContinuationConfirm")), settleMs: 0);
+                WaitUntil(() => Git(remote, "rev-parse", "refs/heads/review") == retained, "confirmed resume pushes only the existing commit");
+                Require(Git(checkout, "rev-parse", "HEAD") == retained, "resume never commits again");
+                WaitUntil(() => workspace.DetailsGitFeedback.Contains("推送成功") ||
+                    workspace.DetailsGitFeedback.Contains("Push succeeded", StringComparison.Ordinal), "resume reports verified push");
+                published = retained;
+                // A bare fixture is explicitly not a GitHub repository. The
+                // same real menu entry must refuse before any PR write/dialog.
+                ClickMenu("DetailsCreatePullRequestButton");
+                WaitUntil(() => workspace.DetailsGitFeedback.Contains("同仓库") ||
+                    workspace.DetailsGitFeedback.Contains("same GitHub repository", StringComparison.Ordinal), "local bare endpoint cannot create GitHub PR");
+            }
+
+            void ClickMenu(string itemName)
+            {
+                var dropdown = details.FindControl<Button>("GitActionsDropdownButton")!;
+                dropdown.BringIntoView();
+                Pump(100);
+                Click(owner, dropdown);
+                var item = ((StackPanel)((Flyout)dropdown.Flyout!).Content!).Children.OfType<Button>().Single(button => button.Name == itemName);
+                WaitUntil(() => item.IsEffectivelyVisible, "publication action is visible in the real flyout");
+                Click(owner, item, settleMs: 0);
+            }
+
             Put("file.txt", "popup staged");
             Git(checkout, "add", "file.txt");
             // The narrow MainWindow route uses ThreadDetails in an overlay-layer Popup.

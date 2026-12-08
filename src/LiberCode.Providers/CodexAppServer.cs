@@ -256,7 +256,7 @@ public sealed partial class CodexCliDriver
                 steerRegistered = true;
                 request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync, retainCorrelatedReceiptOnTerminal: true)));
             }
-            yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
+            yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);

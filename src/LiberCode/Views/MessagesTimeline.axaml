@@ -374,6 +374,10 @@
                                                         ToolTip.Tip="{local:UiString '从这条消息分叉'}" AutomationProperties.Name="{local:UiString '从这条消息分叉'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ForkMessageIcon" Width="14" Height="14" />
                                                 </Button>
+                                                <Button Classes="ghost tool metaAction" Click="PreviewGitCheckpoint" IsVisible="{Binding HasGitCheckpoint}"
+                                                        ToolTip.Tip="{local:UiString '查看 Git 检查点'}" AutomationProperties.Name="{local:UiString '查看 Git 检查点'}">
+                                                    <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="14" Height="14" />
+                                                </Button>
                                                 <Button Classes="ghost tool metaAction" Click="ReplyToResponse" IsVisible="{Binding !IsReadOnlyConversation}" ToolTip.Tip="{local:UiString '回复这条消息'}"
                                                         AutomationProperties.Name="{local:UiString '回复这条消息'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="14" Height="14" />

@@ -178,10 +178,16 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TurnSteerMessage>? NativeSteerMessages = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderRetryProgress? ProviderRetry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CodexTurnUsage? CodexUsage = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CodexTurnUsage? CodexUsage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GitTurnCheckpoint? GitCheckpoint = null)
 {
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
+
+// Read-only evidence of one committed checkout at turn settlement. This
+// does not authorize rollback or claim a provider snapshot can be reapplied.
+public sealed record GitTurnCheckpoint(string ThreadId, string ApplicationRunId, string CheckoutFingerprint,
+    string Commit, string NativeTurnId);
 
 public sealed record ProviderRetryProgress(int Attempt, int? MaxAttempts, string Detail, DateTimeOffset StartedAt);
 

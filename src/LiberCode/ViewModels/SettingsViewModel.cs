@@ -312,6 +312,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnSelectedProjectChanged(ProjectOption? value)
     {
+        IsProjectActionEditorOpen = false;
+        ResetLifecycleApproval();
         ProjectIconFeedback = "";
         LoadProjectSettings();
     }

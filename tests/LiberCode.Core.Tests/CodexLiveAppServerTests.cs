@@ -29,6 +29,8 @@ public sealed class CodexLiveAppServerTests
             Assert.Equal("current reply", Assert.Single(events, item => item.Kind == ProviderStreamEventKind.TextDelta).Text);
         });
         var pid = int.Parse(Assert.Single(fixture.Pids()));
+        Assert.Equal("turn-1", Assert.Single(first, item => item.Kind == ProviderStreamEventKind.SessionIdentity).NativeTurnId);
+        Assert.Equal("turn-2", Assert.Single(second, item => item.Kind == ProviderStreamEventKind.SessionIdentity).NativeTurnId);
         Assert.Equal(["app-server"], fixture.Arguments());
         var startup = fixture.Frames().Where(frame => Method(frame) is "thread/start" or "thread/resume").ToArray();
         Assert.Equal(["thread/start", "thread/resume"], startup.Select(Method));

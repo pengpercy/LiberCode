@@ -20,7 +20,7 @@ internal static class ThreadFork
                 TurnId = $"turn:{Guid.NewGuid():N}",
                 Execution = turn.Execution is { } execution ? execution with
                 {
-                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null
+                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null
                 } : null
             });
             if (turn.TurnId == target?.TurnId) break;

@@ -125,6 +125,76 @@ public sealed class GitSelectiveStageTests : IDisposable
         Assert.Equal("linked change", await RunGit(linked, "show", ":" + Selected));
     }
 
+    [PosixFact]
+    public async Task StagesNonadjacentHunksAndPreservesEarlierLineOffsetsAndOtherBlobs()
+    {
+        await CreateAsync();
+        var original = Enumerable.Range(1, 75).Select(i => $"Line {i}").ToArray();
+        await Put(Selected, string.Join('\n', original) + "\n");
+        await Git("--literal-pathspecs", "add", "--", Selected);
+        await Git("commit", "-m", "many lines");
+        await Put("other.txt", "independently staged\n");
+        await Git("add", "--", "other.txt");
+        var checkout = original.ToList();
+        checkout.InsertRange(4, ["one", "two", "three"]);
+        checkout[25 + 3] = "selected middle";
+        checkout.RemoveAt(45 + 3);
+        checkout[62 + 2] = "selected last";
+        var currentText = string.Join('\n', checkout) + "\n";
+        await Put(Selected, currentText);
+
+        var offer = Assert.IsType<GitSelectiveStageOffer>(await _service.InspectAsync(Root, Selected));
+        Assert.Equal(4, offer.Hunks.Count);
+        Assert.Contains("+selected middle", offer.Hunks[1].Text);
+        Assert.Contains("+selected last", offer.Hunks[3].Text);
+        Assert.True(await _service.IsCurrentAsync(offer));
+        Assert.Equal(GitSelectiveStageResult.Staged, await _service.StageHunksAsync(offer, [3, 1]));
+        original[25] = "selected middle";
+        original[62] = "selected last";
+        Assert.Equal(string.Join('\n', original), await Git("show", ":" + Selected));
+        Assert.Equal(currentText, await File.ReadAllTextAsync(Path.Combine(Root, Selected)));
+        Assert.Equal("independently staged", await Git("show", ":other.txt"));
+        Assert.False(await _service.IsCurrentAsync(offer));
+        Assert.False(File.Exists(Index + ".lock"));
+    }
+
+    [PosixFact]
+    public async Task InvalidSelectionOrConcurrentUnrelatedIndexUpdateCannotWriteAnything()
+    {
+        await CreateAsync();
+        await Put(Selected, "preview only\n");
+        var offer = Assert.IsType<GitSelectiveStageOffer>(await _service.InspectAsync(Root, Selected));
+        var original = File.ReadAllBytes(Index);
+        Assert.Equal(GitSelectiveStageResult.StaleOrUnsupported, await _service.StageHunksAsync(offer, []));
+        Assert.Equal(GitSelectiveStageResult.StaleOrUnsupported, await _service.StageHunksAsync(offer, [0, 0]));
+        Assert.Equal(GitSelectiveStageResult.StaleOrUnsupported, await _service.StageHunksAsync(offer, [99]));
+        Assert.Equal(original, File.ReadAllBytes(Index));
+        await Put("other.txt", "concurrent staging\n");
+        await Git("add", "--", "other.txt");
+        var concurrent = File.ReadAllBytes(Index);
+        Assert.False(await _service.IsCurrentAsync(offer));
+        Assert.Equal(GitSelectiveStageResult.StaleOrUnsupported, await _service.StageHunksAsync(offer, [0]));
+        Assert.Equal(concurrent, File.ReadAllBytes(Index));
+        Assert.Equal("original", await Git("show", ":" + Selected));
+        Assert.False(File.Exists(Index + ".lock"));
+    }
+
+    [PosixFact]
+    public async Task DoesNotOfferTextHunksThatWouldChangeFileMode()
+    {
+        await CreateAsync();
+        await Git("config", "core.filemode", "true");
+        var path = Path.Combine(Root, Selected);
+        if (OperatingSystem.IsWindows()) return;
+        File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.UserExecute);
+        await Put(Selected, "change with mode\n");
+        var offer = Assert.IsType<GitSelectiveStageOffer>(await _service.InspectAsync(Root, Selected));
+        Assert.Empty(offer.Hunks);
+        Assert.Equal(GitSelectiveStageResult.StaleOrUnsupported, await _service.StageHunksAsync(offer, [0]));
+        Assert.Equal("original", await Git("show", ":" + Selected));
+        Assert.False(File.Exists(Index + ".lock"));
+    }
+
     private async Task CreateAsync()
     {
         await Git("init", "-b", "fixture");

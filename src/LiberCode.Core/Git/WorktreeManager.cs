@@ -33,9 +33,12 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         var relativeProject = location[1].TrimEnd('\r');
         var safeBranch = SanitizeBranchSegment(branchName);
         var root = worktreesRoot ?? _machine.Resolve(".libercode/worktrees", await _machine.HomeAsync(ct));
+        var targetPath = destination ?? _machine.Resolve($"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}", root);
+        await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
+        if ((await _machine.EntryAsync(targetPath, ct)).Exists)
+            return new(false, targetPath, safeBranch, $"The checkout path is occupied: {targetPath}");
         await _machine.MakeDirectoryAsync(root, ct);
 
-        var targetPath = destination ?? _machine.Resolve($"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}", root);
         if (existingBranch)
             baseRef = safeBranch;
         string? patterns = null;
@@ -48,6 +51,9 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 return new(false, targetPath, safeBranch, patternFile.StdErr.Trim());
             patterns = patternFile.StdOut;
         }
+        var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
+        if (expectedTip is null)
+            return new(false, targetPath, safeBranch, "Could not resolve the worktree's base commit.");
         var args = new List<string> { "worktree", "add" };
         if (patterns is not null) args.Add("--no-checkout");
         if (existingBranch)
@@ -67,13 +73,9 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             args.Add(baseRef);
 
         var (code, _, stderr) = await RunGitAsync(gitRoot, args, ct);
-        if (code != 0)
-        {
-            if (await _machine.DirectoryExistsAsync(targetPath, ct) && (await _git.ListWorktreesAsync(gitRoot, ct))
-                    .Any(entry => _machine.SamePath(entry.Path, targetPath) && entry.Branch == safeBranch))
-                await RollBackAsync();
-            return new(false, targetPath, safeBranch, stderr.Trim());
-        }
+        // A failed add does not prove which process owns a newly observed
+        // registration. Do not remove anything until our own add has succeeded.
+        if (code != 0) return new(false, targetPath, safeBranch, stderr.Trim());
 
         var ready = false;
         try
@@ -111,8 +113,18 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try
             {
-                if (await RemoveWorktreeAsync(gitRoot, targetPath, force: true, cleanup.Token) && !existingBranch)
-                    await DeleteBranchAsync(gitRoot, safeBranch, cleanup.Token);
+                await _machine.EnsureWorkspacePathAsync(root, targetPath, cleanup.Token);
+                var owner = await _git.ReadWorktreeOwnershipAsync(targetPath, cleanup.Token);
+                var common = await _git.GetCommonGitDirectoryAsync(gitRoot, cleanup.Token);
+                if (owner is null || common is null || !_machine.SamePath(targetPath, owner.Root) ||
+                    !_machine.SamePath(common, owner.CommonDirectory) || owner.Reference != $"refs/heads/{safeBranch}" ||
+                    !(await _git.ListWorktreesAsync(gitRoot, cleanup.Token)).Any(item =>
+                        _machine.SamePath(item.Path, targetPath) && item.Branch == safeBranch) ||
+                    await ResolveCommitAsync(targetPath, "HEAD", cleanup.Token) != expectedTip ||
+                    await LocalCleanupBlockerAsync(targetPath, safeBranch, [], cleanup.Token, protectHiddenLocalFiles: true) is not null)
+                    return;
+                if (await RemoveWorktreeAsync(gitRoot, targetPath, force: false, cleanup.Token) && !existingBranch)
+                    await DeleteNewBranchAsync(gitRoot, safeBranch, expectedTip, cleanup.Token);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
         }
@@ -131,6 +143,14 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return string.Equals(first, second, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
+    internal async Task DeleteNewBranchAsync(string repository, string branch, string expectedTip, CancellationToken token)
+    {
+        // Non-force branch deletion retains a branch someone has already checked
+        // out elsewhere, or whose new tip is not merged into the source.
+        if (await ResolveCommitAsync(repository, $"refs/heads/{branch}", token) == expectedTip)
+            await RunGitAsync(repository, ["branch", "-d", "--", branch], token);
+    }
+
     public Task<(int ExitCode, string StdOut, string StdErr)> DeleteBranchAsync(string repoRoot, string branch, CancellationToken ct) =>
         RunGitAsync(repoRoot, ["branch", "-D", "--", branch], ct);
 
@@ -138,6 +158,26 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
     {
         var result = await RunGitAsync(repoRoot, ["rev-parse", "--verify", "--end-of-options", reference + "^{commit}"], ct);
         return result.ExitCode == 0 ? result.StdOut.Trim() : null;
+    }
+
+    internal async Task<bool> IsNestedPathUnoccupiedAsync(string repository, string commit,
+        string relative, CancellationToken token)
+    {
+        // Inspect the selected Git tree, not the source's dirty or sparse working
+        // directory. A gitlink, file or symlink cannot host another managed checkout.
+        var parts = relative.Split('/');
+        if (parts.Length > 128 || parts.Any(part => part is "" or "." or "..")) return false;
+        var parents = Enumerable.Range(1, parts.Length)
+            .Select(length => ":(literal)" + string.Join('/', parts.Take(length)));
+        var result = await ReadGitAsync(repository, ["ls-tree", "--full-tree", "-z", commit, "--", .. parents], token);
+        if (result.ExitCode != 0) return false;
+        foreach (var entry in result.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = entry.IndexOf('\t');
+            if (tab < 0 || entry[(tab + 1)..] == relative || !entry.StartsWith("040000 ", StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 
     public async Task<bool> IsAncestorAsync(string repository, string commit, string descendant, CancellationToken ct)

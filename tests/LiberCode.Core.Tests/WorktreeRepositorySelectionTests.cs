@@ -86,6 +86,126 @@ public sealed class WorktreeRepositorySelectionTests : IDisposable
         Assert.Equal("", await Git(excluded, "branch", "--list", "fixture-distinct"));
     }
 
+    [Fact]
+    public async Task AutomaticSelectionRejectsTwoCheckoutsOfTheSameRepositoryBeforePlanning()
+    {
+        var project = await InitAsync("project", "root");
+        var sibling = Path.Combine(_temp.FullName, "sibling");
+        await Git(project, "worktree", "add", "-b", "linked-fixture", sibling);
+        var storage = Path.Combine(_temp.FullName, "worktrees");
+        var manager = new ManagedProjectWorktrees(storage);
+        var error = await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(project,
+            new() { Folders = [new(sibling, "Sibling")] }, null, "fixture-duplicate", null, default));
+        Assert.Contains("share one Git repository", error.Message);
+        Assert.False(Directory.Exists(storage));
+        Assert.Equal("", await Git(project, "branch", "--list", "fixture-duplicate"));
+    }
+
+    [Fact]
+    public async Task NestedInitializedSubmoduleCannotAlsoBeMaterializedAsAnIndependentCheckout()
+    {
+        var project = await InitAsync("project", "root");
+        var moduleSource = await InitAsync("fixture-module", "module");
+        const string relative = "vendor/module fixture";
+        await Git(project, "-c", "protocol.file.allow=always", "submodule", "add", "--", moduleSource, relative);
+        await Git(project, "commit", "-m", "fixture gitlink");
+        var module = Path.GetFullPath(relative, project);
+        var storage = Path.Combine(_temp.FullName, "worktrees");
+        var error = await Assert.ThrowsAsync<IOException>(() => new ManagedProjectWorktrees(storage).CreateAsync(
+            project, new() { Folders = [new(module, "Module")] }, null, "fixture-nested-conflict", "main", default,
+            selectedRepositories: Selected(module)));
+        Assert.Contains("overlaps tracked data or a submodule", error.Message);
+        Assert.False(Directory.Exists(storage));
+        Assert.Equal("", await Git(project, "branch", "--list", "fixture-nested-conflict"));
+        Assert.Equal("module", await File.ReadAllTextAsync(Path.Combine(module, "content.txt")));
+    }
+
+    [Fact]
+    public async Task ExplicitCleanupProtectsIgnoredLocalDataJustLikeAutomaticCleanup()
+    {
+        var project = await InitAsync("project", "root");
+        await File.WriteAllTextAsync(Path.Combine(project, ".gitignore"), "*.local\n");
+        await Git(project, "add", "--", ".gitignore");
+        await Git(project, "commit", "-m", "fixture ignore");
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"));
+        var record = await manager.CreateAsync(project, new(), null, "fixture-manual-remove", null, default);
+        var ignoredFile = Path.Combine(record.ProjectPath, "only-copy.local");
+        await File.WriteAllTextAsync(ignoredFile, "manual remove may not discard local data");
+
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(record, new(), allowCustomCommand: false, default));
+        Assert.Contains("ignored local files", error.Message);
+        Assert.Equal("manual remove may not discard local data", await File.ReadAllTextAsync(ignoredFile));
+        Assert.True(await manager.IsPresentAsync(record, default));
+    }
+
+    [Fact]
+    public async Task RestoreRejectsAnOccupiedSecondRepositoryBeforeRecreatingTheFirst()
+    {
+        var project = await InitAsync("project", "first");
+        var secondary = await InitAsync("secondary", "second");
+        var storage = Path.Combine(_temp.FullName, "worktrees");
+        var manager = new ManagedProjectWorktrees(storage);
+        var settings = new ProjectConfiguration { Folders = [new(secondary, "Secondary")] };
+        var record = await manager.CreateAsync(project, settings, null, "fixture-restore-occupied", null, default);
+        var first = Assert.Single(record.Checkouts, item => item.Source == project);
+        var second = Assert.Single(record.Checkouts, item => item.Source == secondary);
+        foreach (var item in record.Checkouts)
+            await Git(item.Source, "worktree", "remove", "--", item.Path);
+        var unrelated = Directory.CreateDirectory(second.Path);
+        var localFile = Path.Combine(unrelated.FullName, "only-copy.txt");
+        await File.WriteAllTextAsync(localFile, "do not overwrite");
+
+        await Assert.ThrowsAsync<IOException>(() => manager.RestoreAsync(record, settings, default));
+        Assert.False(Directory.Exists(first.Path));
+        Assert.Equal("do not overwrite", await File.ReadAllTextAsync(localFile));
+        Assert.NotEqual("", await Git(project, "branch", "--list", record.Branch));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedSecondRepositoryRollsBackOnlyUnchangedOwnedWorktree(bool injectLocalData)
+    {
+        var project = await InitAsync("project", "first");
+        var secondary = await InitAsync("secondary-longer", "second");
+        var storage = Path.Combine(_temp.FullName, "worktrees");
+        var settings = new ProjectConfiguration { Folders = [new(secondary, "Secondary")] };
+        await File.WriteAllTextAsync(Path.Combine(project, ".gitignore"), "*.local\n");
+        await Git(project, "add", "--", ".gitignore");
+        await Git(project, "commit", "-m", "fixture ignore");
+        ManagedProjectWorktree? planned = null;
+        var audit = new ProjectMachine(command: async (directory, executable, arguments, input, environment, ct) =>
+        {
+            if (directory == secondary && arguments.Take(2).SequenceEqual(["worktree", "add"]))
+            {
+                if (injectLocalData)
+                {
+                    var firstCheckout = Assert.Single(planned!.Checkouts, row => row.Source == project);
+                    await File.WriteAllTextAsync(Path.Combine(firstCheckout.Path, "only-copy.local"), "do not discard", ct);
+                }
+                return (1, "", "fixture secondary creation failure");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, arguments, ct, input, environment);
+        });
+        var manager = new ManagedProjectWorktrees(storage, audit);
+
+        var error = await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(project, settings, null,
+            "fixture-failed-second", null, default, record => planned = record));
+        Assert.Contains("fixture secondary creation failure", error.Message);
+        var first = Assert.Single(planned!.Checkouts, row => row.Source == project);
+        if (injectLocalData)
+        {
+            Assert.Equal("do not discard", await File.ReadAllTextAsync(Path.Combine(first.Path, "only-copy.local")));
+            Assert.NotEqual("", await Git(project, "branch", "--list", planned.Branch));
+        }
+        else
+        {
+            Assert.False(Directory.Exists(first.Path));
+            Assert.Equal("", await Git(project, "branch", "--list", planned.Branch));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

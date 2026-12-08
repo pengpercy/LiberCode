@@ -20,6 +20,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     private readonly Task<TerminalSession>? _session;
     private readonly bool _isLocalLinuxPty;
     private volatile bool _disposed;
+    private Action? _cancelLifecycle;
 
     [ObservableProperty]
     private bool _isSelected;
@@ -29,9 +30,11 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public string Title { get; }
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
+    internal ProjectActionRoute? LifecycleRoute { get; private init; }
     public VtScreenBuffer ScreenBuffer { get; } = new(110, 32);
 
-    public string? TransportDescription => string.IsNullOrWhiteSpace(WorkingDirectory)
+    public string? TransportDescription => LifecycleRoute is not null
+        ? UiText.T("项目操作输出（只读）。") : string.IsNullOrWhiteSpace(WorkingDirectory)
         ? UiText.T("静态终端预览")
         : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。")
         : RemoteHost is not null
@@ -48,7 +51,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         : this(id, title, initialOutput, localPty.WorkingDirectory, remoteHost: null, localPty) { }
 
     private TerminalTab(string id, string title, string initialOutput, string? workingDirectory, string? remoteHost,
-        LocalLinuxPtyLaunchPlan? localPty)
+        LocalLinuxPtyLaunchPlan? localPty, bool projectLifecycle = false)
     {
         Id = id;
         Title = title;
@@ -59,6 +62,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _transcript.Append(initialOutput);
         _output = _transcript.ReadForPublication();
 
+        if (projectLifecycle) return;
         if (string.IsNullOrWhiteSpace(workingDirectory))
         {
             if (!string.IsNullOrWhiteSpace(initialOutput))
@@ -78,6 +82,13 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _ = AttachPtyAsync(_ptySession);
         }
     }
+
+    internal static TerminalTab ForProjectLifecycle(string id, string title, ProjectActionRoute route, Action cancel) =>
+        new(id, title, "", route.Checkout, remoteHost: null, localPty: null, projectLifecycle: true)
+        { _cancelLifecycle = cancel, LifecycleRoute = route };
+
+    internal void AppendLifecycleText(string line) => AppendLine(line);
+    internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
     private async Task AttachPtyAsync(Task<InteractivePtySession> startup)
     {
@@ -169,7 +180,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public async Task RunCommandAsync(string command)
     {
-        if (string.IsNullOrWhiteSpace(command) || _disposed) return;
+        if (string.IsNullOrWhiteSpace(command) || _disposed || LifecycleRoute is not null) return;
         if (_ptySession is { } ptyTask)
         {
             try { await (await ptyTask).WriteCommandAsync(command); }
@@ -211,6 +222,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Interlocked.Exchange(ref _cancelLifecycle, null)?.Invoke();
         if (_ptySession is { } ptyStartup)
             _ = Task.Run(async () =>
             {
@@ -538,7 +550,10 @@ public sealed partial class MainWindowViewModel
     {
         IsRightPanelOpen = !IsRightPanelOpen;
         if (!IsRightPanelOpen)
+        {
             IsRightPanelMaximized = false;
+            ResetDiffHunkPanel();
+        }
     }
 
     [RelayCommand]
@@ -658,6 +673,7 @@ public sealed partial class MainWindowViewModel
             ShowInspectorFeedback(UiText.T("工作树正在更新，请稍后再试。"));
             return;
         }
+        if (ActiveTerminal?.LifecycleRoute is not null) CreateTerminal();
         EnsureTerminal();
         if (!IsInspectorTerminal)
             IsTerminalOpen = true;
@@ -673,7 +689,10 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void SelectTerminal(TerminalTab terminal) => ActiveTerminal = terminal;
+    private void SelectTerminal(TerminalTab terminal)
+    {
+        if (CanShowActionTerminal(terminal)) ActiveTerminal = terminal;
+    }
 
     [RelayCommand]
     private void CloseTerminal()
@@ -691,13 +710,8 @@ public sealed partial class MainWindowViewModel
         if (ActiveTerminal is null)
             return;
         var closing = ActiveTerminal;
-        foreach (var key in _projectActionTerminals.Where(entry => entry.Value.Terminal == closing).Select(entry => entry.Key).ToArray())
-            _projectActionTerminals.Remove(key);
-        var index = Terminals.IndexOf(closing);
-        Terminals.Remove(closing);
-        closing.Dispose();
-        ActiveTerminal = Terminals.Count == 0 ? null : Terminals[Math.Clamp(index - 1, 0, Terminals.Count - 1)];
-        if (Terminals.Count == 0)
+        RemoveActionTerminal(closing);
+        if (!Terminals.Any(CanShowActionTerminal))
         {
             IsTerminalOpen = false;
             if (InspectorTabs.FirstOrDefault(tab => tab.Id == "Terminal") is { } tab)
@@ -787,6 +801,10 @@ public sealed partial class MainWindowViewModel
     private void RefreshInspector(bool switchedThread)
     {
         SyncPreviewProject();
+        if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
+            ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);
+        if (switchedThread && Terminals.LastOrDefault(tab => tab.LifecycleRoute is not null && CanShowActionTerminal(tab)) is { } owned)
+            ActiveTerminal = owned;
         OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {

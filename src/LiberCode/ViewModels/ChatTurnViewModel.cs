@@ -284,6 +284,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     {
         Record = Record with { Execution = execution };
         RefreshUserDelivery();
+        OnPropertyChanged(nameof(HasGitCheckpoint));
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(ShowFreshSession));
@@ -313,6 +314,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasFinalReply));
         OnPropertyChanged(nameof(CanForkResponse));
     }
+    public bool HasGitCheckpoint => !IsReadOnlyConversation && Record.Execution?.GitCheckpoint is not null;
     public bool CanForkResponse => !IsReadOnlyConversation && HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
     public string AssistantTimestamp => TimelineWorkText.Timestamp(AssistantTimestampSource);
@@ -655,6 +657,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         NotifyTerminalStatus();
         NotifyUsageLimitPresentation();
         NotifyLiveElapsed();
+        OnPropertyChanged(nameof(HasGitCheckpoint));
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(ShowFreshSession));
@@ -689,6 +692,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         NotifyTerminalStatus();
         NotifyUsageLimitPresentation();
         NotifyLiveElapsed();
+        OnPropertyChanged(nameof(HasGitCheckpoint));
         OnPropertyChanged(nameof(ExecutionChange));
         OnPropertyChanged(nameof(CommittedHandoff));
         OnPropertyChanged(nameof(ShowFreshSession));

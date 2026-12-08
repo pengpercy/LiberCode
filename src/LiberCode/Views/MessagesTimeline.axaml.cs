@@ -575,6 +575,13 @@ public partial class MessagesTimeline : UserControl
         _workspace?.ForkFromResponse(turn);
     }
 
+    private async void PreviewGitCheckpoint(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatTurnViewModel turn } || _workspace is not { } workspace) return;
+        args.Handled = true;
+        await workspace.PreviewGitCheckpointAsync(turn);
+    }
+
     private void ReplyToResponse(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;

@@ -69,6 +69,29 @@ public partial class ThreadDetails : UserControl
                 ReferenceEquals(PublicationOwner(), owner) && IsEffectivelyVisible));
     }
 
+    private async void RunGitResumeClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(false);
+    private async void RunGitPullRequestClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(true);
+
+    private async Task ContinueGitPublicationAsync(bool pullRequest)
+    {
+        GitActionsDropdownButton.Flyout?.Hide();
+        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        var reviewOpened = false;
+        await workspace.ContinueDetailsPublicationAsync(pullRequest,
+            receipt =>
+            {
+                reviewOpened = true;
+                return PreviewDialog.ConfirmGitResumeAsync(owner, receipt);
+            },
+            review =>
+            {
+                reviewOpened = true;
+                return PreviewDialog.ConfirmGitPullRequestAsync(owner, review);
+            },
+            () => owner.IsVisible && (reviewOpened || ReferenceEquals(DataContext, workspace) &&
+                ReferenceEquals(PublicationOwner(), owner) && IsEffectivelyVisible));
+    }
+
     private Window? PublicationOwner()
     {
         var root = TopLevel.GetTopLevel(this);

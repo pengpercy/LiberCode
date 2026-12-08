@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
@@ -8,18 +9,26 @@ public enum GitSelectiveStageResult { Staged, StaleOrUnsupported, IndexBusy, Fai
 /// <summary>A read-only confirmation for one tracked local text file, never a path pattern or a group.</summary>
 public sealed class GitSelectiveStageOffer
 {
-    internal GitSelectiveStageOffer(string checkout, string path, string identity, string indexPath, string patch)
+    internal GitSelectiveStageOffer(string checkout, string path, string identity, string indexPath, string indexStamp,
+        string fileIdentity, string patch, GitStagePatch? hunks)
     {
         Checkout = checkout;
         RelativePath = path;
         Identity = identity;
         IndexPath = indexPath;
         Patch = patch;
+        IndexStamp = indexStamp;
+        FileIdentity = fileIdentity;
+        Selection = hunks;
     }
 
     public string Checkout { get; }
     public string RelativePath { get; }
     public string Patch { get; }
+    public IReadOnlyList<GitStageHunk> Hunks => Selection?.Hunks ?? [];
+    internal GitStagePatch? Selection { get; }
+    internal string IndexStamp { get; }
+    internal string FileIdentity { get; }
     internal string Identity { get; }
     internal string IndexPath { get; }
 }
@@ -38,7 +47,18 @@ public sealed class GitSelectiveStage
         catch (Exception error) when (IsExpectedIo(error)) { return null; }
     }
 
-    public async Task<GitSelectiveStageResult> StageAsync(GitSelectiveStageOffer offer, CancellationToken token = default)
+    public async Task<bool> IsCurrentAsync(GitSelectiveStageOffer offer, CancellationToken token = default) =>
+        Matches(offer, await InspectAsync(offer.Checkout, offer.RelativePath, token));
+
+    public Task<GitSelectiveStageResult> StageAsync(GitSelectiveStageOffer offer, CancellationToken token = default) =>
+        StageCoreAsync(offer, offer.Patch, token);
+
+    public Task<GitSelectiveStageResult> StageHunksAsync(GitSelectiveStageOffer offer,
+        IReadOnlyCollection<int> selected, CancellationToken token = default) =>
+        offer.Selection?.Select(selected) is { } patch ? StageCoreAsync(offer, patch, token)
+            : Task.FromResult(GitSelectiveStageResult.StaleOrUnsupported);
+
+    private async Task<GitSelectiveStageResult> StageCoreAsync(GitSelectiveStageOffer offer, string patch, CancellationToken token)
     {
         string? ownedLock = null;
         string? lockIdentity = null;
@@ -74,7 +94,7 @@ public sealed class GitSelectiveStage
 
                 var stage = await GitAsync(offer.Checkout, [
                     "apply", "--cached", "--whitespace=nowarn", "-"
-                ], token, indexCopy, offer.Patch);
+                ], token, indexCopy, patch);
                 if (stage.ExitCode != 0) return GitSelectiveStageResult.Failed;
 
                 // Check the real state once more. A worktree change during the
@@ -119,7 +139,8 @@ public sealed class GitSelectiveStage
     }
 
     private static bool Matches(GitSelectiveStageOffer offer, GitSelectiveStageOffer? current) =>
-        current is not null && offer.Identity == current.Identity && offer.IndexPath == current.IndexPath && offer.Patch == current.Patch;
+        current is not null && offer.Identity == current.Identity && offer.IndexPath == current.IndexPath &&
+        offer.IndexStamp == current.IndexStamp && offer.FileIdentity == current.FileIdentity && offer.Patch == current.Patch;
 
     private static async Task<GitSelectiveStageOffer?> InspectCoreAsync(string checkout, string path, string? index,
         CancellationToken token)
@@ -127,6 +148,9 @@ public sealed class GitSelectiveStage
         if (!ValidPath(path) || !Path.IsPathFullyQualified(checkout)) return null;
         var identity = await IdentityAsync(checkout, token);
         if (identity is not { } bound || !IsOrdinaryEntry(bound.Index, directory: false)) return null;
+
+        var indexStamp = await HashIndexAsync(index ?? bound.Index, token);
+        if (indexStamp is null) return null;
 
         var entry = checkout;
         var pieces = path.Split('/');
@@ -172,15 +196,25 @@ public sealed class GitSelectiveStage
             !int.TryParse(numFields[0], out _) || !int.TryParse(numFields[1], out _)) return null;
 
         var diffResult = await GitAsync(checkout, [..diff, "--full-index", "--src-prefix=a/", "--dst-prefix=b/",
-            "--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ", "--", path], token, index);
+            "--output-indicator-new=+", "--output-indicator-old=-", "--output-indicator-context= ", "--unified=3", "--inter-hunk-context=0", "--", path], token, index);
         var patch = diffResult.StdOut;
         if (diffResult.ExitCode != 0 || patch.Length > MaximumPatchLength || patch.IndexOfAny(['\uFFFD', '\0']) >= 0 ||
             !patch.StartsWith("diff --git ", StringComparison.Ordinal) ||
             patch.IndexOf("\ndiff --git ", StringComparison.Ordinal) >= 0 ||
             !patch.Contains("\n@@ ", StringComparison.Ordinal) ||
-            await EntryIdentityAsync(entry, RegularFile, token) != fileIdentity) return null;
+            await EntryIdentityAsync(entry, RegularFile, token) != fileIdentity ||
+            await HashIndexAsync(index ?? bound.Index, token) != indexStamp ||
+            await IdentityAsync(checkout, token) != bound) return null;
 
-        return new(checkout, path, bound.Identity, bound.Index, patch);
+        return new(checkout, path, bound.Identity, bound.Index, indexStamp, fileIdentity, patch, GitStagePatch.Parse(patch));
+    }
+
+    private static async Task<string?> HashIndexAsync(string path, CancellationToken token)
+    {
+        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (input.Length > 64 * 1024 * 1024) return null;
+        return Convert.ToHexString(await SHA256.HashDataAsync(input, token));
     }
 
     private static async Task<(string Identity, string Index)?> IdentityAsync(string checkout, CancellationToken token)

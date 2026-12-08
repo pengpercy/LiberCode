@@ -61,12 +61,14 @@ public sealed partial class MainWindowViewModel
     private void RefreshLiveInspector()
     {
         if (IsStaticPreview) return;
+        ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         if (CurrentProject?.IsRemote == true)
         {
             ActiveInspectorFile = null;
             _liveFiles = [];
             _liveDiffLines = [];
+            InspectorDiffFiles.Clear();
             InspectorPullRequests = [];
             InspectorLinkedIssues = [];
             OnPropertyChanged(nameof(InspectorFiles));
@@ -248,8 +250,8 @@ public sealed partial class MainWindowViewModel
     private void EnsureTerminal()
     {
         var host = CurrentProject?.Configuration.RemoteHost;
-        if (ActiveTerminal is { } active && active.RemoteHost == host) return;
-        if (Terminals.LastOrDefault(item => item.RemoteHost == host) is { } matching)
+        if (ActiveTerminal is { } active && active.RemoteHost == host && CanShowActionTerminal(active)) return;
+        if (Terminals.LastOrDefault(item => item.RemoteHost == host && CanShowActionTerminal(item)) is { } matching)
             ActiveTerminal = matching;
         else
             CreateTerminal();

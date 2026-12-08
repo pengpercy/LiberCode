@@ -52,8 +52,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
         var root = _machine.Resolve($"workspace-{Guid.NewGuid():N}", _storage);
         var checkoutSources = projectRepository is null ? repositories : [projectRepository, ..repositories];
-        if (selected is not null && checkoutSources.Length > 0)
-            await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(checkoutSources, _machine, _workspace, token);
+        await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(checkoutSources, _machine, _workspace, token);
         var sharedFolders = checkoutSources.Concat(folders.Where(folder => !folder.IsRepository).Select(folder => folder.Path));
         var anchor = project;
         foreach (var folder in sharedFolders)
@@ -76,6 +75,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             var target = Map(repository);
             checkouts.Add(new(repository, target, commit, mode, repository == projectRepository ? file?.WorktreeSparsePatternsPath : null));
         }
+        checkouts = checkouts.OrderBy(checkout => checkout.Path.Length).ToList();
         if (file?.WorktreeLayout is { } layout)
         {
             if (!configuration.IsLayoutApproved("create", layout.Create))
@@ -86,6 +86,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             return await CreateCustomAsync(declared, configuration, layout, token);
         }
 
+        await VerifyNestedLayoutAsync(checkouts, token);
         var links = new List<ManagedWorkspaceLink>();
         if (projectRepository is null)
             await PlanLinksAsync(project, workspaceProject, repositories, links, token);
@@ -93,6 +94,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             links.Add(new(folder.Path, Map(folder.Path)));
 
         var record = new ManagedProjectWorktree(root, project, workspaceProject, branch, baseRef ?? "HEAD", checkouts.ToArray(), links.ToArray(), Host: _machine.Host);
+        await ValidateAsync(record, token);
         onPlanned?.Invoke(record);
         var created = new List<ManagedCheckout>();
         try
@@ -214,19 +216,52 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             record = await CreateCustomAsync(record, settings, layout, token, restoring: true);
         }
 
+        // Validate every existing checkout and missing checkout's branch ownership
+        // before restoring the first one. A stale path in the last repository
+        // should never leave the first repository newly checked out.
+        var missing = new List<(ManagedCheckout Checkout, string? ExistingTip)>();
         foreach (var checkout in record.Checkouts)
         {
-            if (await _machine.DirectoryExistsAsync(checkout.Path, token))
+            var entry = await _machine.EntryAsync(checkout.Path, token);
+            if (entry.IsDirectory)
             {
                 await VerifyCheckoutAsync(record, checkout, token);
                 continue;
             }
-            var exists = await _git.ResolveCommitAsync(checkout.Source, $"refs/heads/{record.Branch}", token) is not null;
-            await AddCheckoutAsync(record, checkout, exists, token);
+            if (entry.Exists) throw new IOException($"The checkout path is occupied: {checkout.Path}");
+            await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync([checkout.Source], _machine, _workspace, token);
+            var existingTip = await _git.ResolveCommitAsync(checkout.Source, $"refs/heads/{record.Branch}", token);
+            if (existingTip is not null && (await _workspace.ListWorktreesAsync(checkout.Source, token))
+                    .Any(item => item.Branch == record.Branch && !_machine.SamePath(item.Path, checkout.Path)))
+                throw new IOException($"Branch {record.Branch} is already checked out in another worktree.");
+            if (existingTip is null && await _git.ResolveCommitAsync(checkout.Source, checkout.BaseCommit, token) != checkout.BaseCommit)
+                throw new IOException($"Cannot restore the recorded base commit of {checkout.Source}.");
+            missing.Add((checkout, existingTip));
         }
-        await EnsureLinksAsync(record, token);
-        if (!await _machine.DirectoryExistsAsync(record.ProjectPath, token))
-            throw new IOException($"Missing project folder: {record.ProjectPath}");
+
+        await VerifyNestedLayoutAsync(missing.Select(item =>
+            item.Checkout with { BaseCommit = item.ExistingTip ?? item.Checkout.BaseCommit }).ToArray(), token);
+        var restored = new List<ManagedCheckout>();
+        var preservedBranches = new HashSet<string>(_machine.PathComparer);
+        try
+        {
+            foreach (var (checkout, existingTip) in missing.OrderBy(item => item.Checkout.Path.Length))
+            {
+                if (await _git.ResolveCommitAsync(checkout.Source, $"refs/heads/{record.Branch}", token) != existingTip)
+                    throw new IOException($"The branch changed during restoration: {checkout.Source}");
+                await AddCheckoutAsync(record, checkout, existingTip is not null, token);
+                if (existingTip is not null) preservedBranches.Add(checkout.Source);
+                restored.Add(checkout with { BaseCommit = existingTip ?? checkout.BaseCommit });
+            }
+            await EnsureLinksAsync(record, token);
+            if (!await _machine.DirectoryExistsAsync(record.ProjectPath, token))
+                throw new IOException($"Missing project folder: {record.ProjectPath}");
+        }
+        catch
+        {
+            await RollBackAsync(record, restored, preservedBranches, removeLayout: false);
+            throw;
+        }
     }
 
     public async Task RemoveAsync(ManagedProjectWorktree record, ProjectConfiguration settings,
@@ -244,7 +279,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             var defaultCommit = await DefaultCommitAsync(checkout.Source, token);
             if (await _git.CleanupBlockerAsync(checkout.Path, record.Branch, checkout.BaseCommit, defaultCommit, NestedUnder(checkout), token,
                     (head, ct) => _sourceControl.HasMergedHeadAsync(checkout.Path, record.Branch, head, ct),
-                    protectHiddenLocalFiles: automatic) is { } reason)
+                    protectHiddenLocalFiles: true) is { } reason)
                 throw new IOException(reason);
             safeHeads.Add(checkout.Path, tip);
         }
@@ -278,7 +313,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                          _machine.Contains(checkout.Path, item.Path)))
                 if ((await _machine.EntryAsync(nested.Path, token)).Exists)
                     throw new IOException($"The nested checkout path still contains local data: {nested.Path}");
-            if (automatic && await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], token,
+            if (await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], token,
                     protectHiddenLocalFiles: true) is { } reason)
                 throw new IOException(reason);
             // Git's non-force removal is the final check for ordinary concurrent modifications.
@@ -360,6 +395,19 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         if (result.ExitCode != 0) throw new IOException($"Worktree layout failed ({result.ExitCode}). {result.Output}");
     }
 
+    private async Task VerifyNestedLayoutAsync(IReadOnlyList<ManagedCheckout> checkouts, CancellationToken token)
+    {
+        foreach (var child in checkouts)
+        {
+            var parent = checkouts.Where(item => !_machine.SamePath(item.Path, child.Path) &&
+                _machine.Contains(item.Path, child.Path)).MaxBy(item => item.Path.Length);
+            if (parent is null) continue;
+            var relative = _machine.Relative(parent.Path, child.Path).Replace(Path.DirectorySeparatorChar, '/');
+            if (!await _git.IsNestedPathUnoccupiedAsync(parent.Source, parent.BaseCommit, relative, token))
+                throw new IOException($"A selected nested checkout overlaps tracked data or a submodule: {child.Source}");
+        }
+    }
+
     private async Task AddCheckoutAsync(ManagedProjectWorktree record, ManagedCheckout checkout, bool existingBranch, CancellationToken token)
     {
         await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
@@ -392,7 +440,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
     }
 
     private async Task RollBackAsync(ManagedProjectWorktree record, IEnumerable<ManagedCheckout> checkouts,
-        HashSet<string>? existingBranches = null)
+        HashSet<string>? existingBranches = null, bool removeLayout = true)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         foreach (var checkout in checkouts.Reverse())
@@ -400,12 +448,17 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             try
             {
                 await VerifyCheckoutAsync(record, checkout, timeout.Token);
-                if (await _git.RemoveWorktreeAsync(checkout.Source, checkout.Path, force: true, timeout.Token) &&
+                if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", timeout.Token) != checkout.BaseCommit ||
+                    await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], timeout.Token,
+                        protectHiddenLocalFiles: true) is not null)
+                    continue;
+                if (await _git.RemoveWorktreeAsync(checkout.Source, checkout.Path, force: false, timeout.Token) &&
                     existingBranches?.Contains(checkout.Source) != true)
-                    await _git.DeleteBranchAsync(checkout.Source, record.Branch, timeout.Token);
+                    await _git.DeleteNewBranchAsync(checkout.Source, record.Branch, checkout.BaseCommit, timeout.Token);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
         }
+        if (!removeLayout) return;
         try { await RemoveEmptyLayoutAsync(record, timeout.Token); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException) { }
     }
@@ -419,7 +472,10 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             if (name == ".git" || repositories.Contains(entry, _machine.PathComparer)) continue;
             var path = _machine.Resolve(name, destination);
             if (repositories.Any(repository => _machine.Contains(entry, repository)))
+            {
+                await _machine.EnsureWorkspacePathAsync(source, entry, token);
                 await PlanLinksAsync(entry, path, repositories, links, token);
+            }
             else
                 links.Add(new(entry, path));
         }
@@ -472,6 +528,20 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                 _machine.Name(record.Root).StartsWith("workspace-", StringComparison.Ordinal)) &&
             (_machine.IsRemote || !IsLegacyCheckout(record.Root, record.Branch)))
             throw new IOException("This workspace does not belong to the managed worktree directory.");
-        await _machine.EnsureWorkspacePathAsync(_storage, record.ProjectPath, token);
+        await _machine.EnsureWorkspacePathAsync(record.Root, record.ProjectPath, token);
+        await _machine.EnsureWorkspacePathAsync(_storage, record.Root, token);
+        var destinations = new HashSet<string>(_machine.PathComparer);
+        foreach (var checkout in record.Checkouts)
+        {
+            await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
+            if (!destinations.Add(checkout.Path))
+                throw new IOException($"The workspace contains a duplicate checkout path: {checkout.Path}");
+        }
+        foreach (var link in record.Links)
+        {
+            if (_machine.SamePath(link.Path, record.Root) || !destinations.Add(link.Path))
+                throw new IOException($"The workspace contains a conflicting link path: {link.Path}");
+            await _machine.EnsureWorkspacePathAsync(record.Root, _machine.Parent(link.Path)!, token);
+        }
     }
 }

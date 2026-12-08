@@ -121,6 +121,143 @@ public sealed class GitQuickPublicationTests : IDisposable
         Assert.Equal(_before, await Git(_remote, "rev-parse", "refs/heads/review"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InterruptedPushReopensTheReceiptAndNeverRecommits(bool alreadyLanded)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await InitializeAsync();
+        await StageAsync();
+        var hook = Path.Combine(_checkout, ".git", "hooks", "pre-push");
+        await ExecutableFixture.WriteAsync(hook, "#!/bin/sh\nexit 1\n");
+        var journal = new GitPublicationJournal(Path.Combine(_sandbox.FullName, "publications"));
+        var original = new GitQuickPublication(journal);
+        var plan = Assert.IsType<GitQuickPublicationPlan>((await original.PrepareAsync(_checkout, true)).Plan);
+        Assert.Equal(GitQuickPublicationStatus.CommittedPushUnconfirmed, await original.ExecuteConfirmedAsync(plan, () => true));
+
+        var reopened = new GitQuickPublication(new GitPublicationJournal(Path.Combine(_sandbox.FullName, "publications")));
+        var reviewed = Assert.IsType<GitQuickPublicationReceipt>(await reopened.GetCurrentReceiptAsync(_checkout));
+        Assert.False(reviewed.Pushed);
+        Assert.Equal(await Git(_checkout, "rev-parse", "HEAD"), reviewed.Commit);
+        Assert.Equal(_before, await Git(_remote, "rev-parse", "refs/heads/review"));
+        var pushOnly = Assert.IsType<GitQuickPublicationPlan>((await reopened.PrepareAsync(_checkout, false)).Plan);
+        Assert.Equal(GitQuickPublicationStatus.PushUnconfirmed, await reopened.ExecuteConfirmedAsync(pushOnly, () => true));
+        Assert.Equal(GitQuickPublicationStatus.Stale, await reopened.ResumePushConfirmedAsync(reviewed, () => false));
+        Assert.Equal(_before, await Git(_remote, "rev-parse", "refs/heads/review"));
+        File.Delete(hook);
+        if (alreadyLanded)
+        {
+            await Git(_checkout, "push", "target", "HEAD:refs/heads/review");
+            await ExecutableFixture.WriteAsync(hook, "#!/bin/sh\nexit 1\n");
+        }
+        Assert.Equal(alreadyLanded ? GitQuickPublicationStatus.AlreadyPushed : GitQuickPublicationStatus.Pushed,
+            await reopened.ResumePushConfirmedAsync(reviewed, () => true));
+        Assert.True((await original.GetCurrentReceiptAsync(_checkout))!.Pushed);
+        Assert.Equal(reviewed.Commit, await Git(_remote, "rev-parse", "refs/heads/review"));
+        Assert.Equal(reviewed.Commit, await Git(_checkout, "rev-parse", "HEAD"));
+        Assert.Equal("2", await Git(_checkout, "rev-list", "--count", "HEAD"));
+
+    }
+
+    [Theory]
+    [InlineData("create")]
+    [InlineData("already-exists")]
+    [InlineData("uncertain")]
+    [InlineData("repo-drift")]
+    [InlineData("foreign-head")]
+    public async Task PullRequestsUseExactGitHubTargetAndNeverDuplicateACreate(string scenario)
+    {
+        await InitializeAsync();
+        var identity = (await new GitRollbackPreflight().CaptureExpectationAsync(_checkout, _before))!;
+        const string endpoint = "https://github.com/fixture-owner/fixture-repo.git";
+        const string repository = "fixture-owner/fixture-repo";
+        const string link = "https://github.com/fixture-owner/fixture-repo/pull/25";
+        await Git(_checkout, "remote", "set-url", "--push", "target", endpoint);
+        var journal = new GitPublicationJournal(Path.Combine(_sandbox.FullName, "publications"));
+        using (var file = journal.TryLock(identity)!)
+            file.Write(new(_checkout, "refs/heads/current", _before, "target", endpoint, "refs/heads/review", true));
+
+        var writes = 0;
+        var opened = scenario == "already-exists";
+        var repositoryId = 17;
+        var paths = new List<string>();
+        var api = new GitHubPublication((start, _) =>
+        {
+            var args = start.ArgumentList;
+            Assert.Equal("gh", start.FileName);
+            Assert.Equal(_checkout, start.WorkingDirectory);
+            Assert.Equal(new[] { "api", "--hostname", "github.com", "--method" }, args.Take(4));
+            Assert.Equal("1", start.Environment["GH_PROMPT_DISABLED"]);
+            Assert.False(start.Environment.ContainsKey("GH_REPO"));
+            var path = args[5];
+            paths.Add(path);
+            Assert.StartsWith($"repos/{repository}", path);
+            var repo = new { id = repositoryId, full_name = repository, default_branch = "main",
+                archived = false, disabled = false, permissions = new { push = true } };
+            var head = new { @ref = "review", sha = _before, repo };
+            var target = new { @ref = "main", repo };
+            var pr = new { @base = target, head, state = "open", number = 25, html_url = link };
+            if (path == $"repos/{repository}")
+                return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(repo), ""));
+            if (path == $"repos/{repository}/git/ref/heads/review")
+                return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    @ref = "refs/heads/review", @object = new { sha = scenario == "foreign-head" ? new string('f', 40) : _before }
+                }), ""));
+            if (path.StartsWith($"repos/{repository}/pulls?state=open", StringComparison.Ordinal))
+            {
+                Assert.Contains("head=fixture-owner%3Areview", path);
+                Assert.Contains("base=main", path);
+                return Task.FromResult((0, opened ? System.Text.Json.JsonSerializer.Serialize(new[] { pr }) : "[]", ""));
+            }
+            Assert.Equal("POST", args[4]);
+            Assert.Equal($"repos/{repository}/pulls", path);
+            Assert.Contains("head=review", args);
+            Assert.Contains("base=main", args);
+            Assert.Contains("title=fixture", args);
+            Assert.Contains("body=", args);
+            writes++;
+            if (scenario == "uncertain") return Task.FromResult((1, "", "sensitive transport output must not be shown"));
+            opened = true;
+            return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(pr), ""));
+        });
+        var service = new GitQuickPublication(journal, api);
+        var initial = await service.PreparePullRequestAsync(_checkout);
+        Assert.Equal(0, writes);
+        if (scenario == "foreign-head")
+        {
+            Assert.Equal(GitPullRequestPublicationStatus.Stale, initial.Status);
+            return;
+        }
+        if (opened)
+        {
+            Assert.Equal(GitPullRequestPublicationStatus.Existing, initial.Status);
+            Assert.Equal(link, initial.Url);
+            return;
+        }
+        var review = Assert.IsType<GitPullRequestReview>(initial.Review);
+        if (scenario == "repo-drift") repositoryId++;
+        var result = await service.CreatePullRequestConfirmedAsync(review, () => true);
+        if (scenario == "repo-drift")
+        {
+            Assert.Equal(GitPullRequestPublicationStatus.Stale, result.Status);
+            Assert.Equal(0, writes);
+            return;
+        }
+        Assert.Equal(scenario == "create" ? GitPullRequestPublicationStatus.Created : GitPullRequestPublicationStatus.AwaitingConfirmation, result.Status);
+        Assert.Equal(1, writes);
+        var reopened = new GitQuickPublication(new GitPublicationJournal(Path.Combine(_sandbox.FullName, "publications")), api);
+        if (scenario == "uncertain")
+        {
+            Assert.Equal(GitPullRequestPublicationStatus.AwaitingConfirmation, (await reopened.PreparePullRequestAsync(_checkout)).Status);
+            opened = true; // The first request reached GitHub despite an ambiguous client result.
+        }
+        var next = await reopened.PreparePullRequestAsync(_checkout);
+        Assert.Equal(link, next.Url);
+        Assert.Single(paths, line => line == $"repos/{repository}/pulls");
+    }
+
     private async Task<GitQuickPublicationPlan> ReviewAsync() =>
         Assert.IsType<GitQuickPublicationPlan>((await _publication.PrepareAsync(_checkout, includeCommit: true)).Plan);
 
