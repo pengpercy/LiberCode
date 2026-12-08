@@ -52,6 +52,7 @@ public sealed partial class ChatTurnViewModel
             "starting" => "正在启动 {0}…",
             "connecting" => "正在连接 {0}…",
             "resume" => "正在恢复 {0} 会话…",
+            "recover-context" => "正在将上下文交接到新的 {0} 会话…",
             "plugins" => "正在加载 {0} 插件…",
             "mcp" => "正在启动 {0} MCP 服务器…",
             "hooks" => "正在加载 {0} 钩子…",

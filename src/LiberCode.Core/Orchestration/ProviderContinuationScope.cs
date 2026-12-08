@@ -67,6 +67,21 @@ public static class ProviderContinuationScope
             return null;
         }
     }
+    /// <summary>Resolve a native workspace without treating a repointed symlink as the old checkout.</summary>
+    public static string? PhysicalLocalWorkspace(string path)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(path) || HasDotSegments(path)) return null;
+            var budget = 40;
+            return ResolveExistingDirectory(path, ref budget);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     // Retain the literal path for keychain identity, and include the
     // resolved target so re-pointing a parent symlink cannot revive a checkpoint.
     private static string[] Segments(string path) =>

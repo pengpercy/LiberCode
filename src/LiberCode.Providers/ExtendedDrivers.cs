@@ -13,6 +13,7 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver, IDispo
     private readonly string _executable;
     private readonly Func<ProviderTurnRequest, IReadOnlyList<string>> _argBuilder;
     private readonly ProviderSetup.CursorSdkWorkerPool? _cursorWorkerPool;
+    private readonly MuseTurnOwners? _museTurnOwners;
 
     public ProviderDriverKind Kind { get; }
     public string DisplayName { get; }
@@ -28,6 +29,7 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver, IDispo
         _executable = executable;
         _argBuilder = argBuilder;
         if (kind == ProviderDriverKind.Cursor) _cursorWorkerPool = new();
+        if (kind == ProviderDriverKind.Muse) _museTurnOwners = new();
     }
 
     public void Dispose() => _cursorWorkerPool?.Dispose();
@@ -57,7 +59,7 @@ public sealed class GenericCliStreamingDriver : IStreamingProviderDriver, IDispo
         }
         if (Kind == ProviderDriverKind.Muse)
         {
-            await foreach (var item in ProviderSetup.ExecuteMuseTurnAsync(request, cancellationToken)) yield return item;
+            await foreach (var item in ProviderSetup.ExecuteMuseTurnAsync(request, cancellationToken, _museTurnOwners!)) yield return item;
             yield break;
         }
         if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.RuntimeMode != RuntimeMode.FullAccess)

@@ -8,11 +8,12 @@ public enum NativeSteerOutcome
     CancelledBeforeDispatch,
     Rejected,
     OutcomeUnknown,
-    Acknowledged
+    Acknowledged,
+    AcceptedInSession
 }
 
 /// <summary>A receipt for a single correlated native request, not a new turn or local commit.</summary>
-public sealed record NativeSteerReceipt(string? AcknowledgedTurnId, bool Rejected = false);
+public sealed record NativeSteerReceipt(string? AcknowledgedTurnId, bool Rejected = false, string? AcceptedSessionId = null);
 
 public sealed record NativeSteerRequest(string ThreadId, string ExpectedTurnId, string Text);
 
@@ -81,16 +82,21 @@ public sealed class NativeSteerLease(
             // not be converted into a second send. The caller still owns the original draft.
             // An exact receipt still belongs to its original run if the wire
             // retired after acknowledging it. It never authorizes a repeat send.
+            var outcome = receipt switch
+            {
+                { Rejected: true, AcknowledgedTurnId: null, AcceptedSessionId: null } => NativeSteerOutcome.Rejected,
+                { Rejected: false, AcceptedSessionId: null } when
+                    string.Equals(receipt.AcknowledgedTurnId, turn.NativeTurnId, StringComparison.Ordinal) => NativeSteerOutcome.Acknowledged,
+                { Rejected: false, AcknowledgedTurnId: null } when
+                    string.Equals(receipt.AcceptedSessionId, turn.ThreadId, StringComparison.Ordinal) => NativeSteerOutcome.AcceptedInSession,
+                _ => NativeSteerOutcome.OutcomeUnknown
+            };
             if (!ct.IsCancellationRequested && retainCorrelatedReceiptOnTerminal && Volatile.Read(ref _state) == Retired &&
-                !receipt.Rejected && string.Equals(receipt.AcknowledgedTurnId, turn.NativeTurnId, StringComparison.Ordinal))
-                return NativeSteerOutcome.Acknowledged;
-            if (ct.IsCancellationRequested || current() != admission)
+                outcome is NativeSteerOutcome.Acknowledged or NativeSteerOutcome.AcceptedInSession)
+                return outcome;
+            if (ct.IsCancellationRequested || current() != admission || outcome == NativeSteerOutcome.OutcomeUnknown)
                 return RetireUncertain();
-            if (receipt.Rejected && receipt.AcknowledgedTurnId is null)
-                return NativeSteerOutcome.Rejected;
-            return !receipt.Rejected && string.Equals(receipt.AcknowledgedTurnId, turn.NativeTurnId, StringComparison.Ordinal)
-                ? NativeSteerOutcome.Acknowledged
-                : RetireUncertain();
+            return outcome;
         }
         finally { Interlocked.CompareExchange(ref _state, Ready, Sending); }
     }

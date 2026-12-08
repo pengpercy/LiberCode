@@ -95,7 +95,7 @@ public sealed class PiTurnSelectionTests
             Command: command, ResumeSessionId: "unconfirmed-prior-session");
         var error = Assert.Single(await CaptureAsync(request));
         Assert.Equal(ProviderStreamEventKind.Error, error.Kind);
-        Assert.Contains("不支持压缩上下文", error.Text);
+        Assert.Contains("需要已确认且空闲的原会话", error.Text);
     }
 
     private static async Task<List<ProviderStreamEvent>> CaptureAsync(ProviderTurnRequest request)

@@ -16,7 +16,7 @@ internal static class OpenCodeServerTurn
 
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null,
-        int maximumNativeSessionLength = 160, bool requireSessionDirectory = false)
+        int maximumNativeSessionLength = 160, bool requireSessionDirectory = false, string? ownedQuestionAttachmentRoot = null)
     {
         if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.Launch?.Remote is not null ||
             request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits ||
@@ -129,7 +129,7 @@ internal static class OpenCodeServerTurn
                         var questionId = data.Text("id")!;
                         if (!questions.TryClaim(questionId)) break;
                         var questionRoute = "/question/" + Uri.EscapeDataString(questionId);
-                        if (!ProviderUserQuestion.TryParseOpenCode(questionId, data, out var question))
+                        if (!ProviderUserQuestion.TryParseOpenCode(questionId, data, out var question, ownedQuestionAttachmentRoot))
                         {
                             if (questions.CanReply(questionId) && !turn.IsCompleted)
                             {
@@ -156,8 +156,17 @@ internal static class OpenCodeServerTurn
                             {
                                 using var send = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
                                 send.CancelAfter(TimeSpan.FromSeconds(5));
-                                replied = await ReplyToQuestionAsync(questionRoute + (answer is null ? "/reject" : "/reply"),
-                                    answer ?? "{}", send.Token);
+                                if (answer is null)
+                                    replied = await ReplyToQuestionAsync(questionRoute + "/reject", "{}", send.Token);
+                                else if (question.TryBeginOpenCodeDelivery())
+                                {
+                                    try
+                                    {
+                                        replied = await ReplyToQuestionAsync(questionRoute + "/reply", answer, send.Token);
+                                        if (!replied) question.DiscardUnacceptedOpenCodeAttachments();
+                                    }
+                                    finally { question.ClearOpenCodeAttachmentMetadata(); }
+                                }
                             }
                             yield return new(ProviderStreamEventKind.UserQuestionResolved, replied ? "" : "retired", UserQuestion: question);
                         }

@@ -7,18 +7,7 @@ public sealed partial class ProviderSetup
 {
     private const string PiSelectionFailed = "Pi 未能确认所选模型或推理等级。请刷新提供方状态后重试，消息未发送。";
     private const string PiSelectionTimedOut = "等待 Pi 确认所选模型或推理等级超时，消息未发送。";
-    private const string PiCompactUnavailable = "当前 Pi 会话不支持压缩上下文，消息未发送。";
-
-    private static bool IsPiCompact(string? command, string prompt)
-    {
-        if (command == "compact") return true;
-        var text = prompt.AsSpan().TrimStart();
-        const string compact = "/compact";
-        return text.StartsWith(compact, StringComparison.Ordinal) &&
-            (text.Length == compact.Length || char.IsWhiteSpace(text[compact.Length]));
-    }
-
-    private static string[]? PiTurnArguments(string[] configured, ModelSelection selection)
+    private static string[]? PiTurnArguments(string[] configured, ModelSelection selection, PiSessionRoute? route = null)
     {
         var explicitModel = selection.ModelId is not ("" or "default");
         var explicitEffort = !string.IsNullOrEmpty(selection.Effort);
@@ -28,7 +17,10 @@ public sealed partial class ProviderSetup
             explicitEffort && !PiThinkingLevels.Contains(selection.Effort))
             return null;
 
-        var args = new List<string> { "--mode", "rpc", "--no-session" };
+        var args = new List<string> { "--mode", "rpc" };
+        if (route is null) args.Add("--no-session");
+        else if (route.File is { } existing) args.AddRange(["--session-dir", route.Directory, "--session", existing]);
+        else args.AddRange(["--session-dir", route.Directory]);
         if (!configured.Any(IsPiTrustOption)) args.Add("--no-approve");
         for (var index = 0; index < configured.Length; ++index)
         {
@@ -37,7 +29,8 @@ public sealed partial class ProviderSetup
             if (PiArgumentHasValue(argument))
             {
                 var value = configured[++index];
-                if (explicitModel && argument is ("--model" or "--provider") ||
+                if (route is not null && argument == "--session-dir" ||
+                    explicitModel && argument is ("--model" or "--provider") ||
                     explicitEffort && argument == "--thinking") continue;
                 args.AddRange([argument, value]);
             }

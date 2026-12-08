@@ -9,6 +9,21 @@ public sealed record ConversationHandoffPresentation(ModelSelection From, ModelS
 /// <summary>Presentation only: a draft never grants access to a provider session or initiates a transfer.</summary>
 public static class ConversationContextHandoff
 {
+    public const string MuseMissingSessionRecovery = "muse_missing_session_recovery";
+    /// <summary>Only completed, proven turns owned by the identical Muse scope and native ID may recover.</summary>
+    public static (string Context, ModelSelection Source)? PlanMuseMissingSessionRecovery(
+        IReadOnlyList<ChatTurnRecord> history, string scope, string nativeSessionId, string? credentialProof)
+    {
+        if (string.IsNullOrEmpty(scope) || !ProviderSessionCheckpoint.IsNativeSessionId(nativeSessionId) ||
+            string.IsNullOrEmpty(credentialProof)) return null;
+        var owned = history.Where(item =>
+            item.Execution is { Started: true, Status: ThreadStatus.Completed, NativeSessionConfirmed: true } execution &&
+            execution.Selection.Driver == ProviderDriverKind.Muse && execution.SessionScope == scope &&
+            execution.SessionId == nativeSessionId && execution.MuseCredentialProof == credentialProof).ToArray();
+        return ProviderHandoffPlanner.Plan(owned, scope, null).Context is { } context &&
+            owned.LastOrDefault()?.Execution?.Selection is { } source ? (context, source) : null;
+    }
+
     public static ConversationHandoffPresentation? Pending(IReadOnlyList<ChatTurnRecord> history,
         ModelSelection? target, bool targetUsable, string? confirmedContinuationScope = null,
         TurnExecutionInfo? liveExecution = null)
@@ -37,7 +52,9 @@ public static class ConversationContextHandoff
     {
         if (execution is not { Started: true, FreshContext: false, ContextTransferAttached: true,
                 PreviousSelection: { } previous } actual ||
-            string.IsNullOrWhiteSpace(actual.Handoff) || SameInstance(previous, actual.Selection) ||
+            string.IsNullOrWhiteSpace(actual.Handoff) ||
+            (SameInstance(previous, actual.Selection) &&
+                (actual.Selection.Driver != ProviderDriverKind.Muse || actual.Handoff != MuseMissingSessionRecovery)) ||
             actual.SharedContinuation || !HasValidSelection(previous) || !HasValidSelection(actual.Selection)) return null;
 
         var state = actual.Status switch

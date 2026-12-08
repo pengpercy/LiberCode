@@ -142,7 +142,8 @@ public sealed partial class MainWindowViewModel
                 var skillNames = capabilities.Actions.Where(action => action.IsSkill).Select(action => action.Name)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' &&
-                    !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name));
+                    (provider?.Driver == ProviderDriverKind.Pi && action.Name == "compact" ||
+                        !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name)));
                 var providerItems = actions.Select(action => new ComposerSuggestion(
                     action.IsSkill ? (trigger.Prefix == '/' ? "/skill:" : "$") + action.Name : "/" + action.Name,
                     action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
@@ -383,6 +384,10 @@ public sealed partial class MainWindowViewModel
         ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct)
     {
         var prompt = submission.Text;
+        if (!submission.IsAgentWake && submission.ProviderId == provider.InstanceId &&
+            provider.Driver == ProviderDriverKind.Pi && provider.Configuration?.RemoteHost is not { Length: > 0 } &&
+            ProviderSetup.TryParsePiCompact(prompt, out var instructions))
+            return (prompt, "compact", instructions, null);
         var hasCommand = ComposerSlashCommands.TryParseLeading(prompt, out var slash) &&
             !ComposerSlashCommands.IsReservedProviderCommand(slash.Name);
         if (submission.ProviderId != provider.InstanceId || !hasCommand && !prompt.Any(IsCurrencyPrefix))

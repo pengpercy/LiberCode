@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace LiberCode.Providers;
 
@@ -60,6 +61,9 @@ internal sealed class OpenCodeLocalServerPool(TimeSpan startup, TimeSpan idle) :
             start.ArgumentList.Add($"--port={port}");
             start.Environment["OPENCODE_SERVER_USERNAME"] = "opencode";
             start.Environment["OPENCODE_SERVER_PASSWORD"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            // OpenCode 2's server reads a different variable; the challenge is
+            // still fresh per child and never inherits a user's other server secret.
+            start.Environment["OPENCODE_PASSWORD"] = start.Environment["OPENCODE_SERVER_PASSWORD"];
             server = new(start, origin, port);
             lock (_lock)
             {
@@ -201,13 +205,22 @@ internal sealed class OpenCodeLocalServerPool(TimeSpan startup, TimeSpan idle) :
                 var probe = "/session/ses_" + Guid.NewGuid().ToString("N");
                 using var unauthorized = await RequestAsync(probe, withAuth: false, token).ConfigureAwait(false);
                 if (unauthorized.StatusCode != HttpStatusCode.Unauthorized || !IsRunning)
+                {
+                    if (await ConfirmsOwnedV2Async(token).ConfigureAwait(false)) throw new OpenCodeAuthenticatedNewerApiException();
                     throw new InvalidOperationException("无法确认 OpenCode 本机服务器的身份验证，未发送消息。");
+                }
                 using var authenticated = await RequestAsync(probe, withAuth: true, token).ConfigureAwait(false);
                 if (authenticated.StatusCode != HttpStatusCode.NotFound || !IsRunning)
+                {
+                    if (await ConfirmsOwnedV2Async(token).ConfigureAwait(false)) throw new OpenCodeAuthenticatedNewerApiException();
                     throw new InvalidOperationException("无法确认 OpenCode 本机服务器的 API，未发送消息。");
+                }
                 using var health = await RequestAsync("/global/health", withAuth: true, token).ConfigureAwait(false);
                 if (!health.IsSuccessStatusCode || !IsRunning)
+                {
+                    if (await ConfirmsOwnedV2Async(token).ConfigureAwait(false)) throw new OpenCodeAuthenticatedNewerApiException();
                     throw new InvalidOperationException("无法确认 OpenCode 本机服务器已就绪，未发送消息。");
+                }
                 using var stream = await health.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
                 var body = new byte[4097];
                 var count = await stream.ReadAtLeastAsync(body, body.Length, false, token).ConfigureAwait(false);
@@ -216,7 +229,10 @@ internal sealed class OpenCodeLocalServerPool(TimeSpan startup, TimeSpan idle) :
                 if (ProviderWire.Field(status, "healthy").ValueKind != System.Text.Json.JsonValueKind.True ||
                     version is not { Length: > 2 and <= 80 } ||
                     !Version.TryParse(version.Split('-', '+')[0], out var semver))
+                {
+                    if (await ConfirmsOwnedV2Async(token).ConfigureAwait(false)) throw new OpenCodeAuthenticatedNewerApiException();
                     throw new InvalidOperationException("无法确认 OpenCode 本机服务器的版本，未发送消息。");
+                }
                 if (semver.Major == 2) throw new OpenCodeAuthenticatedNewerApiException();
                 if (semver.Major != 1)
                     throw new InvalidOperationException("OpenCode 本机管理需要受支持的 v1 HTTP API，未发送消息。");
@@ -229,6 +245,29 @@ internal sealed class OpenCodeLocalServerPool(TimeSpan startup, TimeSpan idle) :
             {
                 throw new InvalidOperationException("OpenCode 本机服务器未通过连接验证，未发送消息。");
             }
+        }
+
+        private async Task<bool> ConfirmsOwnedV2Async(CancellationToken token)
+        {
+            // The official 2.x endpoint has no v1 health envelope. Check both an
+            // actual challenge and the live child returned by the authenticated response.
+            using var unauthenticated = await RequestAsync("/api/info", withAuth: false, token).ConfigureAwait(false);
+            if (unauthenticated.StatusCode != HttpStatusCode.Unauthorized || !IsRunning) return false;
+            using var authorized = await RequestAsync("/api/info", withAuth: true, token).ConfigureAwait(false);
+            if (!authorized.IsSuccessStatusCode || !IsRunning) return false;
+            using var stream = await authorized.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            var bytes = new byte[4097];
+            var read = await stream.ReadAtLeastAsync(bytes, bytes.Length, false, token).ConfigureAwait(false);
+            var info = read < bytes.Length ? ProviderWire.Parse(Encoding.UTF8.GetString(bytes, 0, read)) : default;
+            if (ProviderWire.Text(info, "version") is not { Length: > 2 and <= 80 } version ||
+                !Version.TryParse(version.Split('-', '+')[0], out var semantic) || semantic.Major != 2 ||
+                ProviderWire.Field(info, "pid") is not { ValueKind: JsonValueKind.Number } processId ||
+                !processId.TryGetInt32(out var owner) || owner != _process.Id ||
+                ProviderWire.Field(info, "urls") is not { ValueKind: JsonValueKind.Array } urls ||
+                ProviderWire.Text(ProviderWire.Field(info, "paths"), "tmp") is not { } temp || !Path.IsPathFullyQualified(temp))
+                return false;
+            return IsRunning && urls.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String &&
+                Uri.TryCreate(value.GetString(), UriKind.Absolute, out var announced) && announced == Url);
         }
 
         private async Task<HttpResponseMessage> RequestAsync(string path, bool withAuth, CancellationToken ct)

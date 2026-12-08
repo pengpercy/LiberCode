@@ -194,15 +194,55 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.SteerTexts() ?? [];
     internal IReadOnlyList<TurnSteerMessage> OrderedSteers => Record.Execution?.NativeSteerMessages ??
         (Record.Execution?.NativeFollowUps?.Select(text => new TurnSteerMessage(text, 0, 0, "")).ToArray() ?? []);
-    public IReadOnlyList<TurnSteerMessage> CollapsedSteers => OrderedSteers;
-    public bool ShowCollapsedSteers => !ShowWorkDetails && OrderedSteers.Count != 0;
+    private TurnSteerMessage? _pendingFollowUp;
+    private IReadOnlyList<TurnSteerMessage> DisplaySteers => _pendingFollowUp is { } pending
+        ? [.. OrderedSteers, pending] : OrderedSteers;
+    public IReadOnlyList<TurnSteerMessage> CollapsedSteers => DisplaySteers;
+    public bool ShowCollapsedSteers => !ShowWorkDetails && DisplaySteers.Count != 0;
 
-    internal void RecordNativeSteer(string text)
+    internal void ShowPendingNativeFollowUp(string text)
     {
-        if (Record.Execution is not { } execution) return;
+        if (Record.Execution is null) return;
+        _pendingFollowUp = new(text, VisibleActivities.Count, _liveProgress.Count,
+            DateTimeOffset.Now.ToString("O")) { Pending = true };
+        RefreshFollowUpPresentation();
+    }
+
+    internal void ClearPendingNativeFollowUp()
+    {
+        if (_pendingFollowUp is null) return;
+        _pendingFollowUp = null;
+        RefreshFollowUpPresentation();
+    }
+
+    private void RefreshFollowUpPresentation()
+    {
+        OnPropertyChanged(nameof(CollapsedSteers));
+        OnPropertyChanged(nameof(ShowCollapsedSteers));
+        RebuildWorkRows(_liveProgress);
+    }
+
+    internal TurnSteerMessage CaptureNativeFollowUpBoundary()
+    {
         if (_keyedReply.SealForUserInput())
             SyncReplyProjection(null, true, rebuild: false);
-        var marker = new TurnSteerMessage(text, VisibleActivities.Count, _liveProgress.Count, DateTimeOffset.Now.ToString("O"));
+        var boundary = new TurnSteerMessage("", VisibleActivities.Count, _liveProgress.Count,
+            DateTimeOffset.Now.ToString("O"), SessionOnly: true);
+        if (_pendingFollowUp is { } pending)
+        {
+            _pendingFollowUp = boundary with { Text = pending.Text, Pending = true };
+            RefreshFollowUpPresentation();
+        }
+        return boundary;
+    }
+
+    internal void RecordNativeSteer(string text) => RecordNativeFollowUp(text, sessionOnly: false);
+    internal void RecordNativeFollowUp(string text, bool sessionOnly, TurnSteerMessage? observedBoundary = null)
+    {
+        if (Record.Execution is not { } execution) return;
+        var captured = observedBoundary ?? CaptureNativeFollowUpBoundary();
+        var marker = captured with { Text = text, SessionOnly = sessionOnly };
+        _pendingFollowUp = null;
         SetExecution(execution with { NativeSteerMessages = [.. OrderedSteers, marker] });
         RebuildWorkRows(_liveProgress);
     }
@@ -494,7 +534,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         var activities = new List<TurnActivityViewModel>();
         var activityIndex = 0;
         var steerIndex = 0;
-        var steers = OrderedSteers;
+        var steers = DisplaySteers;
         for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
         {
             AddSteers(noteIndex);

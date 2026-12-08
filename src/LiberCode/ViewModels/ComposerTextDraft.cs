@@ -23,6 +23,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnComposerTextChanged(string value)
     {
+        if (ActiveThread is { } thread && _nativeFollowUps.GetValueOrDefault(thread.ThreadId)?.Registration?.PiCompactScope is not null)
+            OnPropertyChanged(nameof(CanSteer));
         if (_applyingComposerHistory) return;
         _composerHistoryPosition = null;
         SaveComposerDraftFields(persistImmediately: value.Length == 0);

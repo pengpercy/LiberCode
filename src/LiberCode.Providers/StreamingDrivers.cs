@@ -28,7 +28,9 @@ public enum ProviderStreamEventKind
     UserQuestionUnavailable,
     PlanUpdated,
     GeneratedImage,
-    ProviderRetryUpdated
+    ProviderRetryUpdated,
+    NativeFollowUpReplyBoundary,
+    MuseSessionRecovered
 }
 
 public sealed record ProviderStreamEvent(
@@ -77,9 +79,11 @@ public sealed record ProviderTurnRequest(
     string? CodexThreadReuseScope = null,
     Guid? NativeSteerRunId = null,
     Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false,
-    LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null);
+    LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null, string? PiSessionScope = null,
+    MuseMissingSessionRecovery? MuseRecovery = null);
 
-public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease);
+public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,
+    string? PiCompactScope = null);
 
 public interface IStreamingProviderDriver : IProviderDriver
 {
@@ -235,6 +239,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         psi.ArgumentList.Add("stream-json");
         psi.ArgumentList.Add("--verbose");
         psi.ArgumentList.Add("--include-partial-messages");
+        var enableQuerySteer = request.Launch?.Remote is null && !request.IsDelegated &&
+            request.NativeSteerRunId is { } steerRun && steerRun != Guid.Empty && request.RegisterNativeSteer is not null;
+        if (enableQuerySteer) psi.ArgumentList.Add("--replay-user-messages");
         var effort = ProviderSetup.ClaudeWireEffort(request.Selection.Effort.ToLowerInvariant(), request.Selection.ModelId);
         if (effort is not null && IsSupportedEffort(effort))
         {
@@ -314,6 +321,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         }
         using var stop = cancellationToken.Register(input.RequestCancellation);
         string? keepSessionId = null;
+        var steer = enableQuerySteer ? new ClaudeNativeSteer() : null;
+        authority.Steer = steer;
+        var steerRegistered = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -375,7 +385,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
                 yield break;
             }
-            var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken);
+            var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken, steer?.PromptUuid);
             if (!owner.BeginPrompt(authority))
             {
                 if (dynamicMcp is not null && owner.CanGrant(authority)) dynamicMcp.FallbackBeforePrompt = true;
@@ -391,7 +401,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             var streamedText = false;
             var usageLimit = new ClaudeUsageLimit();
-            while (await output.ReadAsync(cancellationToken) is { } line)
+            string? heldOriginal = null;
+            var startsSteerReply = false;
+            while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!owner.CanDispatch(authority))
@@ -400,6 +412,30 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     yield break;
                 }
                 if (string.IsNullOrWhiteSpace(line)) continue;
+                if (steer is not null && steer.TakeFilteredResult(line, out var keepOriginal))
+                {
+                    if (keepOriginal) heldOriginal = line;
+                    continue;
+                }
+                if (!steerRegistered && steer?.ProvenSession is { } steerSession && owner.CanGrant(authority))
+                {
+                    var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, steerSession, steer.PromptUuid);
+                    request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity,
+                        new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode),
+                        true, (steerRequest, ct) => steer.SendAsync(steerRequest, input, authority.Disconnected, ct),
+                        retainCorrelatedReceiptOnTerminal: true)));
+                    steerRegistered = true;
+                }
+                if (steer?.TakeAcceptance(line) == true)
+                {
+                    // Unlike a new local queue entry, this is another reply
+                    // segment in the same app run. Do not suppress its full
+                    // assistant frame because the original reply had deltas.
+                    streamedText = false;
+                    startsSteerReply = true;
+                }
+                if (heldOriginal is not null && steer?.TakeCrossedNotice() == true)
+                    yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 已在同一会话的下一段接收引导。");
                 var frame = ProviderWire.Parse(line);
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
@@ -448,13 +484,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     }
                     var approval = authority.Approvals.Begin(id, tool, DescribeAction(body, toolInput));
                     if (approval is null) continue;
-                    if (request.InteractionMode == InteractionMode.Plan) approval.Cancel();
+                    if (steer?.WaitingForContinuation == true)
+                    {
+                        approval.TryDecide(ProviderApprovalDecision.Deny);
+                    }
+                    else if (request.InteractionMode == InteractionMode.Plan) approval.Cancel();
                     else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                     var decision = await approval.WaitAsync();
                     cancellationToken.ThrowIfCancellationRequested();
                     if (owner.CanGrant(authority) && authority.Approvals.CanReply(id))
                         await SendClaudeControlAsync(input, authority, BuildApprovalReply(id, toolInput, decision),
                             cancellationToken, () => owner.CanGrant(authority) && authority.Approvals.CanReply(id));
+                    steer?.ApprovalResolved(id);
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
@@ -483,6 +524,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     if (tools.Length > 0)
                         yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 报告以下工具调用已被拒绝：" + string.Join(", ", tools));
                 }
+                if (evt is { Kind: ProviderStreamEventKind.TextDelta } && startsSteerReply)
+                {
+                    startsSteerReply = false;
+                    evt = evt with { StartsMessage = true };
+                }
+                else if (evt is { Kind: ProviderStreamEventKind.Completed, Text.Length: > 0 } && startsSteerReply)
+                {
+                    startsSteerReply = false;
+                    yield return new(ProviderStreamEventKind.TextDelta, evt.Text, StartsMessage: true);
+                }
                 if (evt is not null)
                     yield return evt;
                 if (completed)
@@ -497,6 +548,17 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 }
             }
 
+            if (heldOriginal is not null && steer?.HasAcceptedContinuation != true)
+            {
+                // An unconsumed steer does not replace the prior result or get
+                // resubmitted. The composer receives no positive ACK.
+                steer?.Retire();
+                owner.Stop();
+                if (ParseClaudeNdjsonLine(heldOriginal, streamedText, out _) is { } original)
+                    yield return original;
+                yield break;
+            }
+
             if (await WaitForClaudeExitAsync(proc, cancellationToken))
                 yield return new(ProviderStreamEventKind.Error, $"Claude 在返回结果前退出（{proc.ExitCode}）。");
             else
@@ -507,6 +569,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         }
         finally
         {
+            steer?.Retire();
+            if (steerRegistered) request.RegisterNativeSteer!(null);
             // Drain the per-turn cancellation callback before transferring ownership.
             await stop.DisposeAsync();
             if (keepSessionId is not null && liveScope is not null && !cancellationToken.IsCancellationRequested &&
@@ -576,6 +640,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         {
             ct.ThrowIfCancellationRequested();
         }
+    }
+
+    private static async Task<string?> ReadClaudeSteerLineAsync(ProviderLineReader output, ClaudeNativeSteer? steer,
+        CancellationToken token)
+    {
+        if (steer?.HoldRemaining() is not { } remaining) return await output.ReadAsync(token);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(remaining);
+        try { return await output.ReadAsync(deadline.Token); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
     }
 
     private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct)

@@ -285,6 +285,10 @@ public sealed class ProviderApprovalTests : IDisposable
             {
                 pending = Assert.IsType<ProviderUserQuestion>(evt.UserQuestion);
                 Assert.Equal("question-native", pending.WireId);
+                Assert.False(pending.SupportsAttachments);
+                await using var privateContent = new MemoryStream("must not be shared"u8.ToArray());
+                Assert.Null(await pending.ImportAttachmentAsync("0", "private.txt", privateContent, deadline.Token));
+
                 Assert.True(pending.Questions[0].Multiple);
                 Assert.False(pending.Questions[0].AllowsOther);
                 Assert.False(pending.Questions[1].Multiple);
@@ -360,17 +364,19 @@ public sealed class ProviderApprovalTests : IDisposable
             printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'
             IFS= read -r line || exit 3
             IFS= read -r line || exit 4
-            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"session":{"sessionId":"fixture-session"}}}'
+            session=${line#*'"sessionId":"'}
+            session=${session%%'"'*}
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"session":{"sessionId":"'"$session"'"}}}'
             IFS= read -r line || exit 5
             case "$line" in *'"reasoningEffort":"ultra"'*) ;; *) exit 7 ;; esac
             turn=${line#*'"commandId":"'}
             turn=${turn%%'"'*}
-            printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{}}'
-            printf '%s\n' '{"jsonrpc":"2.0","method":"approval/requested","params":{"sessionId":"fixture-session","turnId":"'"$turn"'","approvalId":"native-id","currentRequirementId":{"approvalId":"native-id","sourceIndex":7},"toolName":"Shell","rawArgs":"printf ready","availableChoices":[{"choiceId":"session-grant","decision":"approvedForSession","scope":"session"},{"choiceId":"one-time","decision":"approved","scope":"once"},{"choiceId":"deny","decision":"denied","scope":"once"}]}}'
+            printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"turnId":"'"$turn"'"}}'
+            printf '%s\n' '{"jsonrpc":"2.0","method":"approval/requested","params":{"sessionId":"'"$session"'","turnId":"'"$turn"'","approvalId":"native-id","currentRequirementId":{"approvalId":"native-id","sourceIndex":7},"toolName":"Shell","rawArgs":"printf ready","availableChoices":[{"choiceId":"session-grant","decision":"approvedForSession","scope":"session"},{"choiceId":"one-time","decision":"approved","scope":"once"},{"choiceId":"deny","decision":"denied","scope":"once"}]}}'
             IFS= read -r line || exit 6
             printf '%s\n' "$line" > reply
             printf '%s\n' '{"jsonrpc":"2.0","id":4,"result":{}}'
-            printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"fixture-session","turnId":"'"$turn"'","terminal":"completed"}}'
+            printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"'"$session"'","turnId":"'"$turn"'","terminal":"completed"}}'
             """);
         var request = Request(ProviderDriverKind.Muse, launch, RuntimeMode.Auto) with
         { Selection = new("fixture", ProviderDriverKind.Muse, "default", "ultra") };

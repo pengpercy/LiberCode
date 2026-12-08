@@ -31,6 +31,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private bool _changing;
     private bool _submitted;
     private bool _isCollapsed;
+    private CancellationTokenSource? _attachmentImport;
 
     internal ComposerProviderQuestion(ProviderUserQuestion request, Func<bool> ownsActiveRequest)
     {
@@ -54,7 +55,67 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public bool IsCollapsed => _isCollapsed;
     public string DisclosureLabel => UiText.T(IsCollapsed ? "展开问题" : "收起问题");
     public bool CanToggleQuestion => !_submitted && Request.IsPending && _ownsActiveRequest();
-    public bool IsEditable => !IsCollapsed && CanToggleQuestion;
+    public bool IsEditable => !IsCollapsed && CanToggleQuestion && _attachmentImport is null;
+    public bool SupportsAttachments => Request.CanAttachTo(Current.Id);
+    public IReadOnlyList<ProviderQuestionAttachment> Attachments => Request.AttachmentsFor(Current.Id);
+
+    internal sealed record AttachmentPick(string Question, CancellationTokenSource Lifetime)
+    {
+        public CancellationToken Token { get; } = Lifetime.Token;
+    }
+
+    internal AttachmentPick? BeginAttachmentPick()
+    {
+        if (!IsEditable || !SupportsAttachments) return null;
+        var lifetime = new CancellationTokenSource();
+        _attachmentImport = lifetime;
+        Changed();
+        return new(Current.Id, lifetime);
+    }
+
+    internal async Task AddPickedAttachmentAsync(AttachmentPick pick, string name, Stream stream)
+    {
+        if (!OwnsAttachmentPick(pick)) return;
+        try
+        {
+            var imported = await Request.ImportAttachmentAsync(pick.Question, name, stream, pick.Token);
+            if (!OwnsAttachmentPick(pick))
+            {
+                if (imported is not null) Request.RemoveAttachment(pick.Question, imported.Id);
+                return;
+            }
+            Feedback = imported is null ? UiText.T("每次问答最多添加 4 个附件。") : "";
+            OnPropertyChanged(nameof(Attachments));
+        }
+        catch (OperationCanceledException) when (pick.Token.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            if (OwnsAttachmentPick(pick)) ReportAttachmentPickFailure();
+        }
+    }
+
+    internal void ReportAttachmentPickFailure() => Feedback = UiText.T("无法添加问答附件（每个文件最多 8 MiB）。");
+
+    internal void EndAttachmentPick(AttachmentPick pick)
+    {
+        if (!ReferenceEquals(_attachmentImport, pick.Lifetime)) return;
+        _attachmentImport = null;
+        pick.Lifetime.Dispose();
+        Changed();
+    }
+
+    private bool OwnsAttachmentPick(AttachmentPick pick) =>
+        CanToggleQuestion && !IsCollapsed && Current.Id == pick.Question &&
+        ReferenceEquals(_attachmentImport, pick.Lifetime) && !pick.Token.IsCancellationRequested;
+
+    [RelayCommand]
+    private void RemoveQuestionAttachment(ProviderQuestionAttachment? attachment)
+    {
+        if (!IsEditable || attachment is null || !Request.RemoveAttachment(Current.Id, attachment.Id)) return;
+        OnPropertyChanged(nameof(Attachments));
+        Feedback = "";
+        Changed();
+    }
 
     private string _customAnswer = "";
     public string CustomAnswer
@@ -78,6 +139,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         // Disclosure belongs to this exact pending card. It never answers,
         // dismisses, or changes the provider request's existing timeout.
         _isCollapsed = !_isCollapsed;
+        if (_isCollapsed) _attachmentImport?.Cancel();
         OnPropertyChanged(nameof(IsCollapsed));
         OnPropertyChanged(nameof(DisclosureLabel));
         Changed();
@@ -157,13 +219,14 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         CustomAnswer = saved?.Custom ?? "";
         _changing = false;
         Feedback = "";
-        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit) })
+        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit), nameof(Attachments), nameof(SupportsAttachments) })
             OnPropertyChanged(name);
         Changed();
     }
 
     internal void ClearAnswers()
     {
+        _attachmentImport?.Cancel();
         _answers.Clear();
         _changing = true;
         CustomAnswer = "";
@@ -175,7 +238,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         Current.Options.Select(option => new ProviderQuestionChoice(option, Current.Multiple)).ToArray();
 
     private bool IsAnswered(ProviderUserQuestionItem question) =>
-        _answers.ContainsKey(question.Id) || question.Multiple && !question.Required;
+        _answers.ContainsKey(question.Id) || Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
 
     private void Save(Response response)
     {
@@ -183,7 +246,11 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         else _answers[Current.Id] = response;
     }
 
-    internal void RefreshAvailability() => Changed();
+    internal void RefreshAvailability()
+    {
+        if (!CanToggleQuestion) _attachmentImport?.Cancel();
+        Changed();
+    }
 
     private void Changed()
     {

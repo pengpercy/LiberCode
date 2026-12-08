@@ -1745,3 +1745,24 @@ Git 索引忙，请稍后重试。	The Git index is busy. Try again.
 Git 检查点（只读）：{0}，当前 {1}，检查点 {2}。未更改文件、分支或会话。	Git checkpoint (read-only): {0}, current commit {1}, checkpoint {2}. No files, branches, or conversation history were changed.
 工作区存在未提交的更改，未预览 Git 检查点。	The workspace has uncommitted changes. Git checkpoint preview is unavailable.
 无法核验此 Git 检查点，未更改工作区或会话。	Couldn't verify this Git checkpoint. The workspace and conversation are unchanged.
+会话跟进	Session follow-up
+Pi 压缩上下文需要已确认且空闲的原会话；未发送消息。	Pi context compaction needs a verified, idle native session. Nothing was sent.
+Pi 压缩指令过长，未压缩上下文。	Pi compaction instructions were too long. Context was not compacted.
+无法确认原 Pi 会话，未发送新消息或新建替代会话。	Couldn't verify the original Pi session. No message or replacement session was started.
+原 Pi 会话正在使用，未发送消息。	The original Pi session is in use. Nothing was sent.
+正在压缩上下文	Compacting context
+上下文压缩失败	Context compaction failed
+Pi 未确认压缩上下文。未重新发送。	Pi didn't confirm context compaction. It wasn't retried.
+等待读取	Waiting to be read
+Pi 压缩上下文不接受附件或引用消息。	Pi context compaction doesn't accept attachments or quoted replies.
+原 Pi 会话的工作区或配置已更改。未发送消息；如需继续，请明确开启新上下文。	The original Pi session’s workspace or configuration changed. Nothing was sent. To continue, explicitly start a new context.
+每次问答最多添加 4 个附件。	Attach up to four files per request.
+无法添加问答附件（每个文件最多 8 MiB）。	Could not attach this file (8 MiB per file maximum).
+此 Muse 会话仍有一轮在执行，未发送新消息。	This Muse session still has an active turn. No new message was sent.
+Muse 未确认新会话，未发送消息。	Muse did not confirm the new session. No message was sent.
+Muse 无法恢复当前会话的权限设置，未发送消息。	Muse could not restore this session's permissions. No message was sent.
+Muse 无法切换原会话的模型，未发送消息。	Muse could not change the model in this session. No message was sent.
+Muse 未确认本轮消息，未自动重发。	Muse did not confirm this turn. The message was not resent automatically.
+原 Muse 会话的运行配置已变更，未发送消息。请恢复原配置或新开会话。	The runtime configuration for this Muse session changed. No message was sent. Restore the previous configuration or start a new conversation.
+正在将上下文交接到新的 {0} 会话…	Handing context over to a new {0} session…
+当前无法在原 Pi 轮次压缩上下文，草稿已保留。	Can't compact context in the original Pi turn right now. Your draft was kept.

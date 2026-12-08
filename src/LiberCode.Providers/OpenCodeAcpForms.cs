@@ -1,0 +1,151 @@
+using System.Text.Json;
+using static LiberCode.Providers.ProviderWire;
+
+namespace LiberCode.Providers;
+
+/// <summary>OpenCode 2 forwards local native forms over ACP protocol 1.</summary>
+internal sealed class OpenCodeAcpForms
+{
+    internal sealed record Field(ProviderUserQuestionItem Question, IReadOnlyDictionary<string, string> Values,
+        int Minimum, int Maximum, bool CanAttach);
+
+    internal static Field[]? Read(JsonElement parameters)
+    {
+        if (parameters.Text("mode") != "form" || !SafeText(parameters.Text("message"), 256) ||
+            parameters.Field("requestedSchema") is not { ValueKind: JsonValueKind.Object } schema ||
+            schema.Text("type") != "object" || schema.Field("properties") is not { ValueKind: JsonValueKind.Object } properties ||
+            schema.EnumerateObject().Any(item => item.Name is not ("type" or "properties" or "required" or "_meta")))
+            return null;
+
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        var requiredWire = schema.Field("required");
+        if (requiredWire.ValueKind != JsonValueKind.Undefined)
+        {
+            if (requiredWire.ValueKind != JsonValueKind.Array || requiredWire.GetArrayLength() > 8) return null;
+            foreach (var key in requiredWire.EnumerateArray())
+                if (key.ValueKind != JsonValueKind.String || !required.Add(key.GetString()!)) return null;
+        }
+        var result = new List<Field>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in properties.EnumerateObject())
+        {
+            if (result.Count >= 8 || !SafeText(property.Name, 128) || !known.Add(property.Name)) return null;
+            var field = property.Value;
+            if (field.ValueKind != JsonValueKind.Object ||
+                field.EnumerateObject().Any(item => item.Name is not
+                    ("type" or "title" or "description" or "oneOf" or "enum" or "items" or "minItems" or "maxItems" or
+                    "minLength" or "maxLength" or "default" or "_meta")))
+                return null;
+            var title = field.Text("title") ?? property.Name;
+            var description = field.Text("description") is { Length: > 0 } detail ? detail : title;
+            if (!SafeText(title, 256) || !SafeText(description, 4096)) return null;
+            var kind = field.Text("type");
+            if (kind is not ("string" or "array")) return null;
+            var multiple = kind == "array";
+            var choices = multiple ? field.Field("items").Field("anyOf") : field.Field("oneOf");
+            var literalValues = multiple ? field.Field("items").Field("enum") : field.Field("enum");
+            if (choices.ValueKind != JsonValueKind.Undefined && literalValues.ValueKind != JsonValueKind.Undefined) return null;
+            if (multiple && (field.Field("items").ValueKind != JsonValueKind.Object ||
+                field.Field("items").EnumerateObject().Any(item => item.Name is not ("type" or "anyOf" or "enum")) ||
+                choices.ValueKind == JsonValueKind.Undefined && literalValues.ValueKind == JsonValueKind.Undefined)) return null;
+
+            var display = new List<ProviderUserQuestionOption>();
+            var native = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (choices.ValueKind != JsonValueKind.Undefined || literalValues.ValueKind != JsonValueKind.Undefined)
+            {
+                var named = choices.ValueKind != JsonValueKind.Undefined;
+                var options = named ? choices : literalValues;
+                if (options.ValueKind != JsonValueKind.Array || options.GetArrayLength() is < 1 or > 16) return null;
+                foreach (var option in options.EnumerateArray())
+                {
+                    var value = named ? option.Text("const") : option.ValueKind == JsonValueKind.String ? option.GetString() : null;
+                    var label = named ? option.Text("title") ?? value : value;
+                    var note = named ? option.Text("description") ?? "" : "";
+                    if (!SafeText(value, 256) || !SafeText(label, 256) ||
+                        note.Length > 2048 || LooksSensitive(note) || !native.TryAdd(label!, value!) ||
+                        native.Values.Count(item => item == value) != 1) return null;
+                    display.Add(new(label!, note));
+                }
+            }
+            var isRequired = required.Contains(property.Name);
+            if (!TryCount(field, multiple ? "minItems" : "minLength", isRequired && multiple ? 1 : 0,
+                    multiple ? 16 : 8192, out var minimum) ||
+                !TryCount(field, multiple ? "maxItems" : "maxLength", multiple ? display.Count : 8192,
+                    multiple ? 16 : 8192, out var maximum) || minimum > maximum) return null;
+            var freeText = !multiple && native.Count == 0;
+            result.Add(new(new(property.Name, title, description, freeText, display.AsReadOnly(), multiple, isRequired),
+                native, minimum, maximum, freeText && field.Field("maxLength").ValueKind == JsonValueKind.Undefined));
+        }
+        return result.Count > 0 && required.IsSubsetOf(known) ? result.ToArray() : null;
+    }
+
+    private static bool TryCount(JsonElement field, string name, int defaultValue, int limit, out int value)
+    {
+        var property = field.Field(name);
+        if (property.ValueKind == JsonValueKind.Undefined) { value = defaultValue; return true; }
+        value = -1;
+        return property.ValueKind == JsonValueKind.Number && property.TryGetInt32(out value) && value >= 0 && value <= limit;
+    }
+
+    private static bool SafeText(string? value, int limit) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= limit && !LooksSensitive(value);
+
+    private static bool LooksSensitive(string value) =>
+        new[] { "password", "passphrase", "secret", "token", "api-key", "api key", "api_key", "credential", "private key" }
+            .Any(word => value.Contains(word, StringComparison.OrdinalIgnoreCase));
+
+    private readonly Lock _gate = new();
+    private readonly HashSet<string> _claimed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _revoked = new(StringComparer.Ordinal);
+    private ProviderUserQuestion? _active;
+    private bool _ended;
+
+    internal bool Claim(string id)
+    {
+        lock (_gate) return !_ended && !_revoked.Contains(id) && _claimed.Count < 4096 && _claimed.Add(id);
+    }
+
+    internal bool Activate(ProviderUserQuestion question)
+    {
+        lock (_gate)
+        {
+            if (!CanReply(question.WireId)) return false;
+            _active = question;
+            return true;
+        }
+    }
+
+    internal bool CanReply(string id)
+    {
+        lock (_gate) return !_ended && !_revoked.Contains(id);
+    }
+
+    internal void Retire(ProviderUserQuestion question)
+    {
+        lock (_gate)
+        {
+            question.Retire();
+            if (ReferenceEquals(_active, question)) _active = null;
+        }
+    }
+
+    internal void Observe(JsonElement frame)
+    {
+        lock (_gate)
+        {
+            if (frame.IsResponse(3))
+            {
+                _ended = true;
+                _active?.Retire();
+                return;
+            }
+            if (frame.Text("method") == "$/cancel_request" &&
+                FormatRpcId(frame.Field("params").Field("requestId")) is { } id)
+            {
+                if (_revoked.Count >= 4096) _ended = true;
+                else _revoked.Add(id);
+                if (_ended || _active?.WireId == id) _active?.Retire();
+            }
+        }
+    }
+}

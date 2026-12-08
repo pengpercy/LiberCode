@@ -16,7 +16,7 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 
 1. **P0：Git 的明确发布入口。** v0.1.35 的「提交并推送」会 `git add -A` 并向隐式目标推送。第 1–5 组已在对齐分支提供精确确认、续推送、同仓 PR 和文本片段暂存；跨仓发布及完整检查点回滚仍未完成（B04/D02–D04）。
 2. **P0：长会话与真实 Mac 回归。** 先锁定长工具组滚动锚点、首开更新卡、Codex 同线程缓存与权限、Pi 自动找 CLI。把可复现失败与「尚无实机」分开归档（A02/A08/C02/E04/E05）。用户已在 0.1.34 用显式路径看到了 Pi 模型；这不是 0.1.35 自动搜索的实机验收。
-3. **P1：桌面闭环。** 在现有布局内补 Claude/Antigravity 的同轮引导、真实语音或隐藏预览式入口、Mac/Windows PTY、工作流 UI；每项先验证生产入口，不再只增加纯核心夹具。
+3. **P1：桌面闭环。** 验证 Claude/Antigravity 的实际同会话回执，并在现有布局内补真实语音、网页预览、Mac/Windows PTY 和工作流 UI；每项先验证生产入口，不再只增加纯核心夹具。
 4. **另立项：远程控制面。** 远程 SDK、配对、中继、公开 Webhook、Web/手机客户端、访客与外部 Secret Provider 不和桌面修复混算，先确定产品和授权边界。
 
 ## 42 项逐项复核
@@ -24,14 +24,14 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | ID | 状态 | 当前代码证据 → 实际剩余 |
 |---|---|---|
 | A01 偏好 | 已实现 | [设置与存储入口](../src/LiberCode/ViewModels/SettingsViewModel.cs)：聊天偏好已有持久化和回退；其他设备/项目选项归 A04，不重复计。 |
-| A02 引导 | 部分 | [引导协议与界面](#native-steer)：只有握手确认的本机 Codex 原生同轮纯文本引导；Claude、Antigravity、SSH 的同轮引导及附件/引用能力未接，真实 Codex 待验。显式排队不是引导。 |
+| A02 引导 | 部分 | [引导协议与界面](#native-steer)：本机 Codex 有可验证原生同轮引导；支持的本机 Claude 与 Antigravity 在活动会话接收纯文本跟进，只有正向回执才入历史。原生协议未证明同轮时显示会话跟进，不当作排队或同轮；SSH、附件和引用仍未接，真实 CLI 待验。 |
 | A03 发送键 | 已实现 | [Composer 实际输入](../src/LiberCode/Views/Composer.axaml.cs)：三种策略已接线；Mac IME、系统修饰键属于验收。 |
 | A04 设置作用域 | 部分 | [设置](../src/LiberCode/ViewModels/SettingsViewModel.cs)、[工作树选择](../src/LiberCode/ViewModels/WorktreeDraftOptions.cs)：新会话默认工作区已有设备/项目和 SSH 检出覆盖；不能从页面标记推定所有设置都按同层级读写，须逐字段建立作用域与优先级；真实 SSH 另验。 |
 | A05 编辑器 | 部分 | [草稿撤销](../src/LiberCode/Views/Composer.DraftUndo.cs)：原生文本、Markdown 围栏与撤销已有。结构化富文本编辑和同等操作粒度未完成；不是要求换成浏览器编辑器。 |
 | A06 草稿/暂存 | 部分 | [暂存](../src/LiberCode/ViewModels/ComposerStash.cs)、[新会话草稿](../src/LiberCode/ViewModels/NewThreadDraft.cs)、[旧消息操作](../src/LiberCode/ViewModels/MessageActions.cs)：同会话富内容、本项目跨会话纯文字、文件草稿及编辑分叉都有；跨会话/跨项目富内容、原会话原生检查点回退再执行未接。新会话浮层高级模型字段需要逐项验证重开及不兼容回退，不以已有模型 ID 恢复当作全部通过。 |
 | A07 附件 | 部分 | [Composer 附件](../src/LiberCode/ViewModels/ComposerAttachment.cs)、[落盘](../src/LiberCode.Core/Persistence/SentAttachmentStore.cs)：本机校验、图片与草稿已有；跨设备附件同步/下载、完整大文件准备与取消生命周期未闭环。 |
 | A08 搜索/历史 | 待验 | [会话查找](../src/LiberCode/ViewModels/ThreadFindViewModel.cs)、[侧栏搜索](../src/LiberCode/ViewModels/SidebarSearch.cs)、[缩略轨](../src/LiberCode/Controls/TimelineMinimapRail.cs) 有真实入口；长历史的搜索到达位置、锚点、分页和实际性能待把合成回归落实到真机。 |
-| A09 计划/审批/问答 | 部分 | [计划入口](../src/LiberCode/ViewModels/ComposerProviderPlans.cs)、[控件专项](#chat-acceptance)：单题单选、自填/收起、一次性审批已有；同题多选、提问附件与更细的提供方权限能力未闭环。敏感输入和持续权限不能默认加入。 |
+| A09 计划/审批/问答 | 部分 | [计划入口](../src/LiberCode/ViewModels/ComposerProviderPlans.cs)、[问答入口](../src/LiberCode/ViewModels/ComposerProviderQuestions.cs)：单选、自填、收起、一次性审批，以及 OpenCode 本机多选与受管问答附件已有；未验证外部共享存储、任意受限或凭据表单，其他提供方不据此开放附件。 |
 | A10 键位与无障碍 | 部分 | [现有键位设置](../src/LiberCode/ViewModels/PickerShortcutSettings.cs)、[导入核心](../src/LiberCode.Core/Orchestration/PickerShortcutProfileImport.cs)：模型键位可重绑，已接本机 JSON 导入、预览与撤销；仍无同等全局命令面板，VoiceOver、非美式键盘与触控要真机验。 |
 | A11 分享/目标/标签 | 部分 | [提示链接](../src/LiberCode.Core/Composer/PromptSharePreview.cs)、[标签](../src/LiberCode/ViewModels/MainWindowViewModel.ThreadTags.cs)：本机标签、目标和离线推荐已有；标签筛选、提供方目标自动续跑、上下文驱动的推荐及跨端分享未接。 |
 | B01 队列与恢复 | 待验 | [SQLite 队列](../src/LiberCode.Core/Persistence/SqliteComposerQueue.cs) 有真实本机路径与已确认回执；Mac 双实例、崩溃和真实提供方时序待验。跨端队列见 F 组，不承诺外部 API exactly-once。 |
@@ -42,7 +42,7 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | B06 导入 | 待验 | [原生历史解析](../src/LiberCode.Providers/NativeSessionImport.cs)：Codex、Claude、Pi 已有本机导入路径和脱敏用例；各新版 CLI 实际历史、复杂路径迁移、导入后可续实例和跨设备不作已验承诺。 |
 | B07 委派 | 待验 | [桌面编排](../src/LiberCode/ViewModels/AgentOrchestration.cs)：本地调度、状态、问答和取消已有；真实宿主管道、父子授权和界面结算在 Mac/其他平台未签收。 |
 | C01 驱动/模型发现 | 部分 | [检测路由](../src/LiberCode.Providers/ProviderDetectionService.cs)：主要驱动已接。Pi、OpenCode、Antigravity、Fx、Kiro、ACP 等仍有具体差距，见下表；不能按驱动数量判全对齐。 |
-| C02 Codex / Claude | 部分 | [启动和续聊记录](#provider-runtime)：兼容本机 Codex 已加载原生线程的复用已发布；没有真实缓存计量。Claude 仍以 CLI 为主，试验长驻有条件，不是完整 T3 SDK、动态权限/审批和同轮引导。 |
+| C02 Codex / Claude | 部分 | [启动和续聊记录](#provider-runtime)：兼容本机 Codex 已加载原生线程的复用已发布；没有真实缓存计量。Claude 的 CLI 已有 UUID 确认的活动会话引导；完整 T3 SDK、动态权限/审批、真实 CLI 原生段边界仍待复核。 |
 | C03 Cursor / ACP | 部分 | [Cursor SDK](../src/LiberCode.Providers/CursorSdkProvider.cs)、[ACP v2](../src/LiberCode.Providers/AcpPreviewTurn.cs)：本机安装/目录与 ACP v1 有入口；v2 为有边界的可选预览，Cursor 复用 worker 而非完整 Agent 生命周期；真实认证、各平台分发、远端安装待验或未接。 |
 | C04 用量/收藏 | 部分 | [会话内用量](../src/LiberCode.Core/Persistence/SqliteLocalUsage.cs)、[额度恢复](../src/LiberCode/ViewModels/ConversationUsageLimit.cs)：模型收藏、本机用量、有限续跑已有；缺统一账户额度总览、全部提供方实时窗口及跨端偏好。 |
 | C05 SSH / OAuth | 部分 | [执行作用域](../src/LiberCode/ViewModels/ProviderExecutionScope.cs)、[启动配置](../src/LiberCode.Providers/ProviderSetup.cs)：SSH CLI 路由和本机 Codex 账号隔离已有；远程服务部署/SDK/Registry 管理和独立托管 OAuth 客户端/政策未接。 |
@@ -75,13 +75,13 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | 提供方 | 还缺什么；哪些不能算缺 |
 |---|---|
 | Codex | 本机兼容实例保持已加载 thread，授权逐轮隔离；旧 CLI、自定义参数、SSH 仍走兼容路线。真实三轮、空闲回收、换账号/MCP 及 `cached_input_tokens` 必须单验。运行重试的真实 503 与配额续跑待验，不主动制造配额耗尽。 |
-| Claude | 本机原生初始化与 CLI resume 已有；显式试验长驻限特定配置。缺 SDK 等价的常驻查询、同轮引导确认、更完整动态 MCP/审批和网关分层配置；订阅、API Key、自定义网关需分开验。 |
-| Antigravity | 安装轻探测和人工 ACP 刷新已分开；缺 T3 托管安装、兼容公告、浏览器辅助、多候选优先策略及原生同轮引导；真正 Google 登录/代理待验。 |
-| Pi | [桌面修复](../src/LiberCode.Providers/PiProviderDetection.cs) 与 [失效链接跳过](../src/LiberCode.Providers/ProviderSetup.cs) 已进 v0.1.35；仍缺 T3 的实例环境覆盖/桌面登录 shell PATH 对齐、版本建议、独立无扩展文本生成探针、扩展服务等级、实际 `/compact` 路径。不将自定义目录失败等同于模型选择器过滤。 |
-| OpenCode | 外部 HTTP 健康/目录和本地 CLI 都有；缺 T3 所管理的本机 HTTP 进程和 OpenCode v2，原生恢复及真实登录不能由目录推定。 |
+| Claude | 本机 CLI resume、受限试验长驻、通过 UUID 回执的 priority:next 纯文本会话引导已有。未移植完整 SDK、动态 MCP、认证/网关分层或 SSH 引导；实际跨原生结果边界不标成同轮。 |
+| Antigravity | 托管本机 1.5+ 在原请求仍由本轮持有时可发同会话第二个 ACP prompt；只按成功回执记录。T3 原生传输本身没有 CAS 式原轮回执。托管安装、浏览器辅助、实际 Google 登录/代理格外待验。 |
+| Pi | v0.1.35 已跳过失效路径。对齐分支的受管本机 Pi 保存已验证的原生会话标识，`/compact` 在确切的持久会话中走原生 RPC，支持空闲调用，也支持持久会话继续生成时的调用；首轮刚启动、尚无可核验记录时不开放。配置或工作区改变时不继承权限或回放。实例环境覆盖、登录 shell、扩展探针及真实 CLI 待验。 |
+| OpenCode | 受管本机 v1 有认证回环、原生恢复和问答附件；已验证 v2 启动身份时通过私有 ACP 表单回答。外部 HTTP/SSH 不读本机私有附件，v2 不等同于全面移植 T3 原生 HTTP 客户端，真实已登录实例待验。 |
 | Cursor SDK / Grok Build | 现有 Cursor SDK worker 可复用，Agent/权限不等价于长驻复用；目录缓存、重试/版本策略仍不同。xAI Grok CLI 与 T3 Grok Build 不是同一个驱动，不可按名合并。 |
 | ACP Registry | v1 安装、探测、认证提示已有；v2 仍是可选预览，缺通用附件、实时推理、完整协议/后台/SSH 与默认迁移；部分实时文本、受限图片和当轮审批**已经有**，旧文档的文本限定是历史阶段。 |
-| Kiro / Fx / Muse | Kiro 未接 Agent 切换及推理预设；Fx 远端自定义后端目录、跨后端目录合并/缓存、权限控制未移植；Muse 的可读模型不能证明已登录，真实认证、会话恢复、兼容版本及端到端运行仍需验。 |
+| Kiro / Fx / Muse | Kiro Agent 选择、Fx 后端目录与缓存仍缺；Muse 现可续接经确认的本机 MSP 原生会话。仅严格证明确切账户/工作区且返回明确 sessionNotFound 才接续交接；真实认证、旧版本和 SSH 不算通过。 |
 
 ### 早期设计稿额外列出的承诺
 
@@ -131,7 +131,7 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 
 ### 运行中引导、上下文与额度
 
-- 本机支持的 Codex 在运行中用 `turn/steer` 接收纯文本；要明确选择排队可用发送按钮的右键菜单。只有原线程/原轮匹配并收到确认才显示「引导」；拒绝或结果不明保留原稿，不悄悄排队或重发。多模型、审批、附件、回复引用及有命令含义的文本不按该路径发送。
+- 本机 Codex 用 `turn/steer` 核对原线程/原轮；本机 Claude 用 `priority: next` 和当前会话中的消息 UUID，托管 Antigravity 用同一 ACP 会话中相关联的第二个 `session/prompt`。已发出、未被确认的消息只显示临时「等待读取」，不入历史；确认后更新标识，未证明同一原生轮次时标「会话跟进」。失败保留稿件，不排队或重发。权限/实例切换、附件、回复引用、有命令含义的文本不按该路径发送。明确选择排队仍可从发送菜单操作。
 - 首条和续聊分开验。点击发送就开始本地计时，真实运行事件才改变状态；切换跨提供方模型但不发送只展示待交接，发送后一条正式交接；切回时撤销预览。
 - 自动续跑和自动休眠各默认关闭，可按会话覆盖。需能确认原实例、模型、工作区、会话以及可信重置时间；先认领再提交固定继续消息，未知结果不重发。已关闭应用不会因额度重置单独启动进程。真实测试沿用自然出现的失败，不主动耗尽账号额度。
 - 真机最低清单：分别录下冷启动/热续聊/跨实例切换；记录同一线程三轮及空闲恢复的使用量；测试一次允许、拒绝与问题收起；用 500 轮历史验证搜索、滚动锚点与多会话切换；在浅/深主题试菜单、键盘/IME、触摸、代码、外链；分别发用户图片和接收 Codex 图片，重开历史验证保留。标注通过、失败、未触发、未测试，不合并四种状态。
@@ -218,11 +218,12 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 | 组 | 当前状态 |
 |---|---|
 | 1 | 五线已集成，Linux 验收通过 |
-| 2 | 五线已集成，Linux 验收通过；问答附件仍未接 |
-| 3 | 五线核对与已实现范围通过 Linux 验收；Claude/Antigravity 原生同轮引导未实现 |
+| 2 | 五线已集成，Linux 验收通过；OpenCode 问答附件后由提供方补齐组落实 |
+| 3 | 初次五线通过 Linux 本地验收；Claude 与 Antigravity 活动会话交付后由提供方补齐组落实 |
 | 4 | 五线通过 Linux 本地验收，尚有协议与真实账号差异 |
-| 5 | 下一组：Git 与项目五线 |
-| 6–9 | 依次等待上一组签收 |
+| 5 | Git 与项目五线已集成并通过 Linux 验收（其中检查点仅只读） |
+| 提供方补齐 | 五线已集成，按实际原生能力区分同一会话与同一轮次（见补齐批次） |
+| 6–9 | 依次推进，按组签收 |
 
 ### 第 1 组变更范围
 
@@ -234,7 +235,7 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 
 验收：合并树 Linux Release 零警告；Core 2,014 通过、5 项可选基准跳过，另 1 项受沙箱限制的命名管道未运行。Linux 浅、深主题各通过工作组锚点、长组渐进加载、快捷键文件导入、定时设置、Webhook 安全、更新卡首开、Markdown 围栏和内嵌/弹层 Git 确认。Win/macOS 原生文件选择器与真实签名更新未实测。
 
-### 第 2 组变更范围
+### 第 2 组变更范围（当时状态）
 
 - A05：Composer 加入插入 Markdown 引用和显式将纯文本剪贴板粘贴为代码块，两者均支持原生单次撤销；普通粘贴与发送键不变，不执行剪贴板内容。
 - A06：同一本机项目可在不同对话间取回暂存正文和通过 SHA-256 验证的附件；源和目标均以 SQLite 原子条件更新，不迁移在目标会话失效的原回复引用。项目模型预设的兼容高级选项一起恢复。
@@ -244,7 +245,7 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 
 验收：合并树 Linux 严格 Release 零警告；Core 2,031 通过、5 项可选基准跳过，1 项宿主命名管道因云沙箱未运行。Composer、项目暂存、问答、侧栏标签目标、工作组、渐进加载、Git 发布和定时设置的深浅主题 16 项通过。OpenCode 为协议夹具，未连接真实服务或验证系统文件选择器。
 
-### 第 3 组变更范围
+### 第 3 组变更范围（当时状态）
 
 - 3.1：Codex 只采纳当前原生线程和已确认轮次的用量通知，分别存本轮观察、最近调用和线程累计；缺数据不显示成 0，真实 0 保留。恢复或切换会话不会把旧帧和其他身份的用量归给新轮。本机进程和 SQLite 重开测试不代表真实账单或缓存率。参考 [T3 的 Codex 用量归属](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/provider/CodexTurnTokenUsage.ts)。
 - 3.2：已有 Claude 常驻查询仍需显式启用且满足账号/工作目录/权限约束。并行会话分别保留最多四个短暂闲置连接；拒绝借用其他会话的根结果或审批，撤销有问题的连接。不是完整 Claude SDK 迁移，也不是已支持原生同轮引导。
@@ -253,7 +254,7 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 
 验收：合并树 Linux 严格 Release 零警告；Core 2,050 通过、5 项可选基准跳过，1 项宿主命名管道受云沙箱限制未运行。深浅主题验证原生引导、提供方、重试、额度、Composer 与问答。CLI/ACP、账户和用量均为本机替身，没有真实服务或账单验证。
 
-### 第 4 组变更范围
+### 第 4 组变更范围（当时状态）
 
 - 4.1：Pi 发送前在同一进程校验实际加载的 provider/model 对、模型清单及必要的推理等级；名字含斜杠不再先拆一段猜提供方。不会用可能修改全局默认值的 mutating RPC 补救。当前仍没有连续的原生 Pi 会话，`/compact` 不提供，也不当作普通提示词执行。
 - 4.2：受支持的本机 OpenCode v1 启动带随机认证的仅回环 HTTP 服务。原会话恢复核对实例、凭据、工作区和会话归属；只有已认证且明确为 v2 的全新会话可在发送前回到旧 ACP 路径，不因认证失败或结果不明回退。外部 HTTP、SSH 及特殊权限保留原路径；问答附件仍未找到合适的安全原生传递方式。
@@ -265,8 +266,6 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 
 ### 第 5 组变更范围
 
-**第 5 组后插入提供方补齐批次。** OpenCode 问答附件、Pi 原生 `/compact`、Muse 原生续聊不作为长期保留差异。三条实现线分别核对 T3 协议；另两线覆盖端到端验收与错误、所有权/会话隔离。未通过可复现验收前仍记为待对齐，不用普通提示词、静默新会话或任意本机路径代替。
-
 - 5.1：本机 Codex 的准确原生轮次完成后，可为同一干净 Git 检出记录提交；聊天内「查看 Git 检查点」只读，切换账户、原生会话或工作区后不放行。不保存未提交改动，不执行会话或 Git 回滚。
 - 5.2：本机多仓首轮预检覆盖重复检出、嵌套仓撞 Git 跟踪路径和已有目录；仅尝试清理由本次创建且归属、分支、提交及内容都未变化的工作树。失败时宁留痕也不强制清理，不宣称跨仓原子恢复。
 - 5.3：提交成功后以本地回执绑定目标和提交重试未完成推送。已推送的同仓 github.com 分支可查看或明确确认创建 PR；使用用户已有的 gh 权限，不要求或代为登录。结果不明时只查已有 PR，不重复 POST。
@@ -274,3 +273,24 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 - 5.5：工作树创建/收尾事件按项目、根目录、命令和事件精确授权。不沿用导入或旧标记，切换项目不会把输出交给别的会话。输出限制长度，完成后展示；关页、撤权、取消或关闭程序会停止所拥有的 POSIX 进程组，不承诺主动脱离进程组的程序。macOS 仅编译，Windows/SSH 自动运行不启用。
 
 验收：合并树 Linux 严格 Release 零警告，Core 2,120 通过、5 项可选基准跳过，1 项沙箱禁止的宿主命名管道未跑。Diff、Git 发布、项目草稿、Composer、工作列表、消息共 12 项深浅主题回放通过。临时真实 Git 与假 GitHub/Codex 仅本机测试，没有动真实 PR、登录或跑 GitHub Actions。
+
+### 提供方补齐批次
+
+**第 5 组后插入五线提供方补齐批次，完成后再进入第 6 组。** 这五项是可交付缺口，不是长期豁免。每条以 T3 源码和具体原生请求、回执为准，通过实际入口的 Linux 替身测试后更新状态。在此之前不把排队、静默新会话、普通提示词或仅草稿保护标为通过。
+
+| 线 | 对齐项 | 验收重点 |
+|---|---|---|
+| P1 | OpenCode 问答附件 | 本机问答选择、移除、取消、附件与题目绑定；按 T3 将受管快照引用加入对应原生回复；区分 v1、v2 与未共享存储的外部路径。 |
+| P2 | Pi 原生 `/compact` | 精确原生会话所有权与恢复；用原生 compact RPC，支持空闲和已持久化会话的活动轮次；前后复查同原生 ID/文件，不降级成文本。 |
+| P3 | Muse 原生续聊 | 传回已确认的原生会话 ID；验证同账户、同工作区恢复与状态；失效时不自动清空或替换历史。 |
+| P4 | Claude 活动会话引导 | 对照 SDK priority 与用户消息回显；验证引导发往当前会话并有回执；分别记录仍在原生轮次内还是跨 SDK 结果边界。 |
+| P5 | Antigravity 活动会话引导 | 对照 ACP 的同会话在途请求；保持原始所有者，核验第二条请求及结果；明确原生协议是否能证明同一轮次，不以客户端已写入冒充接受。 |
+
+### 提供方补齐验收与能力边界
+
+- OpenCode：v1 的有序答复数组和经身份验证的本机 v2 私有 ACP 表单都传递当前问题的附件快照。取消、不支持的字段与外部 HTTP/SSH 不泄露本机路径；尚不提供 T3 的附件历史展示及文档提取附注。
+- Pi：`/compact [附加指令]` 精确交给已验证会话，不作为提示词。空闲会话可执行；已持久化会话正在生成时可在同一进程压缩，发送前后核对实际文件与会话 ID，Stop 中断该操作。[T3 的 Pi 入口](https://github.com/pingdotgg/t3code/blob/9e6c4996610c8df359b47cdd8a6ff7fa797bf348/packages/provider-pi/src/server/adapter.ts#L3701-L3727) 也允许首轮尝试；LiberCode 未能证明首轮文件归属前不开放。
+- Muse：恢复要用原生会话 ID 并核验每轮回执。仅明确返回 `sessionNotFound` 且本机运行范围与原 API 凭据均可核实，才启用 T3 式「上下文交接」；异常或结果未知不自动重发，无法核实的凭据模式可用 `/clear` 明确开启新上下文。
+- Claude 与 Antigravity：都在活动会话直接递交并显示临时「等待读取」。[T3 Claude 的 priority: next](https://github.com/pingdotgg/t3code/blob/9e6c4996610c8df359b47cdd8a6ff7fa797bf348/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts#L16066-L16105) 可跨原生结果边界，Antigravity 的第二次 ACP prompt 只有会话级关联，不声称 CAS 式同轮。只有对应原生回执确认才记入会话；失败保留草稿。
+
+验收：最终合并树 Linux 严格 Release 零警告；Core 2,170 通过、5 项可选基准跳过，1 项受限宿主命名管道未运行。引导、问答、工作日志、Composer 和提供方控件共 10 项深浅主题回放通过。测试使用实际产品驱动连接本机替身、临时文件和 SQLite，没有登录实际厂商账户，也未在 macOS/Windows 真机上验收或运行 GitHub Actions。

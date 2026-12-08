@@ -226,6 +226,7 @@ public sealed class PiProviderDetectionTests
             var instance = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", false, false, [], new(BinaryPath: cli));
             var result = await new ProviderSetup(dir.FullName).ReadComposerCapabilitiesAsync(instance, dir.FullName, "", default);
             Assert.Collection(result.Actions,
+                compact => { Assert.Equal("compact", compact.Name); Assert.False(compact.IsSkill); },
                 slash => { Assert.Equal("review", slash.Name); Assert.False(slash.IsSkill); },
                 skill => { Assert.Equal("fixture", skill.Name); Assert.True(skill.IsSkill); Assert.Equal("/fixture/SKILL.md", skill.FilePath); });
         }

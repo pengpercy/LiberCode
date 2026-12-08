@@ -38,6 +38,11 @@ internal static partial class ChatControlChecks
             Require(status.IsEffectivelyVisible && turn.LiveActivityShowsProvider &&
                 turn.LiveActivityLabel is "正在恢复 Fixture provider 会话…" or "Resuming Fixture provider session…",
                 "known continuation shows resume, not startup");
+            Apply("ApplyLiveStartupPhase", "recover-context");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && turn.LiveActivityShowsProvider &&
+                turn.LiveActivityLabel is "正在将上下文交接到新的 Fixture provider 会话…" or "Handing context over to a new Fixture provider session…",
+                "confirmed context recovery is visibly different from resuming the original native session");
             Apply("ApplyLiveStartupPhase", "ready");
             Apply("ApplyLiveStartupPhase", "starting");
             Pump(80);

@@ -1033,11 +1033,14 @@ public sealed partial class MainWindowViewModel
                 ? "正在确认原生引导…" : "上次引导结果未知，未重复发送。");
             return;
         }
-        if ((originatedDuringRun || originatingRun is not null) && mode == ComposerFollowUp.Steer)
+        var piLiveCompact = selection.Driver == ProviderDriverKind.Pi &&
+            ProviderSetup.TryParsePiCompact(submission.Text, out _);
+        if ((originatedDuringRun || originatingRun is not null) && (mode == ComposerFollowUp.Steer || piLiveCompact))
         {
             if (CanSteer && await TryDispatchSteerAsync(submission, selection, DraftStillOwned)) return;
             if (DraftStillOwned())
-                AttachmentFeedback = UiText.T("当前不能引导，草稿已保留。可选择排队。");
+                AttachmentFeedback = UiText.T(piLiveCompact ? "当前无法在原 Pi 轮次压缩上下文，草稿已保留。"
+                    : "当前不能引导，草稿已保留。可选择排队。");
             return;
         }
         if (!DraftStillOwned() && originatingThread is not null) return;

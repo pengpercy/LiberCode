@@ -12,13 +12,18 @@ internal static class ProviderAttachmentInput
         return paths.Length == 0 ? prompt : $"{prompt}\n\nAttached files (local paths):\n{string.Join('\n', paths.Select(path => $"- {path}"))}";
     }
 
-    internal static async Task<string> ClaudeMessageAsync(ProviderTurnRequest request, CancellationToken ct)
+    internal static async Task<string> ClaudeMessageAsync(ProviderTurnRequest request, CancellationToken ct, string? promptUuid = null)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
             json.WriteString("type", "user");
+            if (promptUuid is not null)
+            {
+                json.WriteString("uuid", promptUuid);
+                json.WriteNull("parent_tool_use_id");
+            }
             json.WriteStartObject("message");
             json.WriteString("role", "user");
             json.WriteStartArray("content");

@@ -52,14 +52,16 @@ public sealed partial class ProviderSetup
                     break;
                 case ProviderDriverKind.Pi:
                     if (NormalizePiArguments(launch.Arguments, out _) is not { } piArgs) break;
+                    if (launch.Remote is null)
+                        AddAction(actions, "compact", "Summarize the conversation and reduce context usage");
                     var piResponse = await ReadPiWorkspaceCommandsAsync(PiProbeLaunch(launch), piArgs, directory, ct);
                     if (Field(piResponse, "commands") is { ValueKind: JsonValueKind.Array } commands)
                         foreach (var entry in commands.EnumerateArray())
                         {
                             var name = Text(entry, "name").Trim();
                             var skill = Text(entry, "source") == "skill";
-                            // Unlike T3's retained Pi session, ephemeral turns
-                            // cannot execute a conversation compaction command.
+                            // T3 maps the built-in to its RPC, never an
+                            // extension command with a matching name.
                             if (!skill && name.TrimStart('/') == "compact") continue;
                             AddAction(actions, name, Text(entry, "description"), skill,
                                 Text(Field(entry, "sourceInfo"), "path") is { Length: > 0 } path ? path : Text(entry, "path"));

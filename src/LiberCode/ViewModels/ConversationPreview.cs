@@ -318,6 +318,7 @@ public sealed partial class MainWindowViewModel
         string? continuationScope = null;
         string? sessionId = null;
         string? reportedSessionId = null;
+        string? museCredentialProof = null;
         string? reportedNativeTurn = null;
         (string Directory, string Binding)? gitCheckpointTarget = null;
         string? requestedNativeSessionId = null;
@@ -387,6 +388,9 @@ public sealed partial class MainWindowViewModel
             // An unchanged instance registration does not prove its stored credential stayed unchanged.
             if (!string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
                 throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
+            if (selection.Driver == ProviderDriverKind.Pi && command == "compact" &&
+                (submission.ReplyTo is not null || attachments.Count > 0))
+                throw new InvalidOperationException(UiText.T("Pi 压缩上下文不接受附件或引用消息。"));
             if (submission.ReplyTo is { } reply)
             {
                 // Keep the reply reference separate from the visible user message and treat the excerpt as quoted context.
@@ -410,18 +414,25 @@ public sealed partial class MainWindowViewModel
                 (provider.Configuration?.ServerUrl is { Length: > 0 } ||
                  OpenCodeDriver.UsesOwnedServer(launch, provider.Configuration, thread.RuntimeMode, thread.InteractionMode,
                     delegatedTask is not null || inbound?.EnforceLimits == true));
+            var usingMuseNative = selection.Driver == ProviderDriverKind.Muse && ProviderSetup.SupportsMuseNativeContinuation(launch);
+            var usingManagedPi = selection.Driver == ProviderDriverKind.Pi && launch.Remote is null &&
+                PersistentEngine is not null && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !externallyTriggeredSchedule;
             var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude ||
-                usingCursorSdk || usingAcpPreview || managedAntigravity || usingOpenCodeServer;
+                usingMuseNative || usingManagedPi || usingCursorSdk || usingAcpPreview || managedAntigravity || usingOpenCodeServer;
             var canResume = supportsNative && ProviderContinuationScope.IsExactEndpoint(selection, admission.Provider);
             var endpointReady = ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
             var usageRetry = submission.UsageLimitRecovery;
             if (usageRetry is { Anchor: { } originalPermissions } && _engine.GetThread(id) is { } currentThread)
                 thread = BoundSubmittedPermissions(currentThread, originalPermissions.RuntimeMode, originalPermissions.InteractionMode);
+            if (usingMuseNative)
+                scope = ProviderSetup.MuseNativeResumeScope(scope, launch, thread.RuntimeMode, thread.InteractionMode, directory) ??
+                    throw new InvalidOperationException("无法确认原会话可续接，未发送消息，也未新建会话。");
             OrchestratorPipe? runPipe = null;
             var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
-            canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && launch.Remote is null && inbound is null && delegatedTask is null &&
+            canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && !usingMuseNative && launch.Remote is null && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule;
             if (usageRetry is not null &&
                 (!canAnchorUsageLimit || !UsageLimitRecoveryPolicy.MatchesRoute(usageRetry, scope, selection) ||
@@ -439,9 +450,17 @@ public sealed partial class MainWindowViewModel
             previous = priorExecution?.Selection;
             var previousFresh = history.LastOrDefault(item => item.Execution is { Started: true, FreshContext: true });
             var contextHistory = previousFresh is null ? history : history.SkipWhile(item => item.TurnId != previousFresh.TurnId).ToArray();
+            if (!fresh && inbound is null && !submission.IsAgentWake &&
+                ProviderSetup.HasPiScopeDrift(contextHistory, selection, usingManagedPi ? scope : null))
+            {
+                const string piScopeChanged = "原 Pi 会话的工作区或配置已更改。未发送消息；如需继续，请明确开启新上下文。";
+                if (ActiveThread?.ThreadId == id) AttachmentFeedback = UiText.T(piScopeChanged);
+                throw new InvalidOperationException(piScopeChanged);
+            }
             var checkpoint = canResume && !fresh
                 ? ProviderHandoffPlanner.FindCheckpoint(contextHistory, scope, continuationScope) ??
-                    (endpointReady && !usingAcpPreview && !managedAntigravity && !usingOpenCodeServer
+                    (endpointReady && !usingAcpPreview && !managedAntigravity && !usingOpenCodeServer &&
+                        !usingMuseNative && !usingManagedPi
                         ? ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope) : null)
                 : null;
             var handoff = usageRetry is { Anchor: { } retryAnchor }
@@ -451,6 +470,17 @@ public sealed partial class MainWindowViewModel
                 ProviderHandoffPlanner.HasKnownExactSession(contextHistory, scope))
             {
                 const string blocked = "无法确认原智能体会话。未发送消息、重放历史或新建会话。";
+                if (ActiveThread?.ThreadId == id) AttachmentFeedback = UiText.T(blocked);
+                throw new InvalidOperationException(blocked);
+            }
+            if (!fresh && selection.Driver == ProviderDriverKind.Muse && handoff.NativeSessionId is null &&
+                contextHistory.Any(item => item.Execution is { Started: true, NativeSessionConfirmed: true } prior &&
+                    prior.Selection.Driver == ProviderDriverKind.Muse && prior.Selection.InstanceId == selection.InstanceId &&
+                    ProviderSessionCheckpoint.IsNativeSessionId(prior.SessionId)))
+            {
+                // Changing the runtime scope cannot silently create a replacement
+                // or replay the saved native transcript into an unverified account.
+                const string blocked = "原 Muse 会话的运行配置已变更，未发送消息。请恢复原配置或新开会话。";
                 if (ActiveThread?.ThreadId == id) AttachmentFeedback = UiText.T(blocked);
                 throw new InvalidOperationException(blocked);
             }
@@ -465,6 +495,21 @@ public sealed partial class MainWindowViewModel
             {
                 var routeBack = orchestrator is null ? "" : " If a reply is needed, call t3_thread_send with that threadId.";
                 input = $"Message from LiberCode conversation {inbound.SenderThreadId}.{routeBack}\n\n{input}";
+            }
+            MuseMissingSessionRecovery? museRecovery = null;
+            if (usingMuseNative) museCredentialProof = ProviderSetup.MuseExactCredentialProof(launch);
+            ModelSelection? museRecoverySource = null;
+            if (usingMuseNative && carriesProvenExactAnchor && handoff.NativeSessionId is { } museId &&
+                command is null && inbound is null && delegatedTask is null && !submission.IsAgentWake &&
+                usageRetry is null && museCredentialProof is not null &&
+                ConversationContextHandoff.PlanMuseMissingSessionRecovery(contextHistory, scope, museId, museCredentialProof) is { } recoverable)
+            {
+                var recoveryPrompt = recoverable.Context + "\n\nLatest request:\n" + input;
+                if (ComposerSubmissionValidator.ValidateProviderTurn(submission.Text, providerUserInput: recoveryPrompt).CanDispatch)
+                {
+                    museRecovery = new(museId, recoveryPrompt, submission.Text, museCredentialProof);
+                    museRecoverySource = recoverable.Source;
+                }
             }
             if (!usingAcpPreview && handoff.Context is { } context)
             {
@@ -498,10 +543,10 @@ public sealed partial class MainWindowViewModel
                     throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
             }
             token.ThrowIfCancellationRequested();
-            // A long-lived Claude process is not proof of same-native-turn steering.
-            // T3's SDK priority:next can cross a native result into a new native
-            // turn, and its UUID lifecycle correlates input, not a required turn ID.
-            if (selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
+            // Live stdio/ACP alone is not proof that the provider accepts guidance.
+            // Pi only opts in for a scoped compact command on a verified native session.
+            if ((selection.Driver is (ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Antigravity) ||
+                 usingManagedPi && command != "compact" && handoff.NativeSessionId is not null) && launch.Remote is null &&
                 inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule)
             {
                 nativeFollowUpOwner = new(run, Guid.ParseExact(turn.TurnId, "N"), model);
@@ -509,7 +554,8 @@ public sealed partial class MainWindowViewModel
             }
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
-                usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) : null,
+                usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) :
+                usingManagedPi ? _providerSetup.PiSessionStorageRoot() : null,
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
                 AdditionalWorkingDirectories: additionalDirectories,
@@ -521,8 +567,12 @@ public sealed partial class MainWindowViewModel
                     steerOwner.Register(registration);
                     NotifyNativeSteerAvailability(id);
                 },
-                RequireExactResume: usageRetry is not null || managedAntigravity && handoff.NativeSessionId is not null,
-                CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null);
+                RequireExactResume: usageRetry is not null ||
+                    (managedAntigravity || usingMuseNative) && handoff.NativeSessionId is not null ||
+                    usingManagedPi && command == "compact",
+                CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
+                PiSessionScope: usingManagedPi ? scope : null,
+                MuseRecovery: museRecovery);
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;
@@ -557,6 +607,9 @@ public sealed partial class MainWindowViewModel
                 }
                 if (submission.IsUnattendedSchedule && TryRejectUnattendedProviderInteraction(evt))
                     throw new UnattendedScheduleInteractionException();
+                if (usingMuseNative && evt.Kind == ProviderStreamEventKind.Completed &&
+                    ProviderSetup.MuseExactCredentialProof(launch) != museCredentialProof)
+                    museCredentialProof = null;
                 if (selection.Driver == ProviderDriverKind.Codex && evt.CodexUsage is { } codexUsage)
                     model.SetExecution(model.Record.Execution! with { CodexUsage = codexUsage });
                 switch (evt.Kind)
@@ -631,6 +684,21 @@ public sealed partial class MainWindowViewModel
                             UiText.T(evt.Text), DateTimeOffset.UtcNow.ToString("O")));
                         model.SetLiveActivities(activities);
                         break;
+                    case ProviderStreamEventKind.MuseSessionRecovered when usingMuseNative && museRecovery is not null:
+                        if (!ProviderSessionCheckpoint.IsNativeSessionId(evt.Text) || evt.Text == requestedNativeSessionId ||
+                            reportedSessionId is not null)
+                            throw new InvalidOperationException("提供方返回了不同的原生会话，已中止本轮。");
+                        requestedNativeSessionId = null;
+                        carriesProvenExactAnchor = false;
+                        reportedSessionId = sessionId = evt.Text;
+                        previous = museRecoverySource;
+                        handoffStrategy = ConversationContextHandoff.MuseMissingSessionRecovery;
+                        contextTransferAttached = true;
+                        model.SetExecution(model.Record.Execution! with
+                        {
+                            PreviousSelection = previous, Handoff = handoffStrategy, ContextTransferAttached = true
+                        });
+                        break;
                     case ProviderStreamEventKind.SessionIdentity:
                         // These drivers publish the session only after submitting this prompt.
                         // Other adapters may publish it before sending a prompt.
@@ -673,7 +741,14 @@ public sealed partial class MainWindowViewModel
                             model.SetLiveActivities(activities);
                         }
                         break;
+                    case ProviderStreamEventKind.NativeFollowUpReplyBoundary:
+                        if (nativeFollowUpOwner is { AwaitingReceipt: true, ReplyBoundary: null } pendingFollowUp)
+                            pendingFollowUp.ReplyBoundary = model.CaptureNativeFollowUpBoundary();
+                        break;
                     case ProviderStreamEventKind.TextDelta:
+                        if (selection.Driver == ProviderDriverKind.Claude && evt.StartsMessage &&
+                            nativeFollowUpOwner?.PendingReceipt is { } steerReceipt)
+                            await steerReceipt.Task;
                         if (!string.IsNullOrWhiteSpace(evt.Text))
                             model.ObserveLiveProviderOutput("正在回复…");
                         if (evt.MessageId is { } messageId)
@@ -805,7 +880,8 @@ public sealed partial class MainWindowViewModel
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
             ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null,
-            CodexUsage: model.Record.Execution?.CodexUsage, GitCheckpoint: gitCheckpoint);
+            CodexUsage: model.Record.Execution?.CodexUsage, GitCheckpoint: gitCheckpoint,
+            MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

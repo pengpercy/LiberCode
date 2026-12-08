@@ -54,6 +54,49 @@ internal static partial class ChatControlChecks
             "a confirmed steer clears composer feedback but records one steer in the active timeline");
     }
 
+    private static void SessionFollowUpBadgeAndReceipt()
+    {
+        var at = DateTimeOffset.Now.ToString("O");
+        var model = new ChatTurnViewModel(new("follow-up-timeline", "Original", "", "Antigravity", "Fixture",
+            "", at, [], [], Execution: new(Selection, null, null))) { IsLive = true };
+        object? Live(string method, params object[] args) =>
+            typeof(ChatTurnViewModel).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(model, args);
+        Live("ApplyKeyedReply", "original", "Original reply ends here", false);
+        Live("ShowPendingNativeFollowUp", "Check the other file");
+        var pending = model.CollapsedSteers.Single();
+        Require(pending.Pending && model.NativeSteerInputs.Count == 0 && model.Record.Execution?.NativeSteerMessages is null,
+            "the pending follow-up is shown but not persisted or treated as accepted");
+        Live("ClearPendingNativeFollowUp");
+        Require(model.CollapsedSteers.Count == 0, "an unsuccessful follow-up leaves no timeline marker");
+        Live("ShowPendingNativeFollowUp", "Check the other file");
+        var boundary = (TurnSteerMessage)Live("CaptureNativeFollowUpBoundary")!;
+        Live("ApplyKeyedReply", "following", "Reply after follow-up", false);
+        Live("RecordNativeFollowUp", "Check the other file", true, boundary);
+        var marker = model.Record.Execution!.NativeSteerMessages!.Single();
+        var rows = model.PresentedWorkRows.ToArray();
+        Require(marker is { SessionOnly: true, AfterProgressCount: 1 } &&
+            rows[0] is TurnProgressViewModel previous && previous.Markdown == "Original reply ends here" &&
+            rows[1] is TurnSteerMessage confirmed && confirmed == marker,
+            "session follow-up retains the prior reply's observed boundary even after later assistant output arrives");
+        var row = new SteeredMessageRow { DataContext = pending };
+        var window = new Window { Width = 500, Height = 200, Content = row };
+        window.Show();
+        try
+        {
+            Pump(60);
+            Require(row.FindControl<StackPanel>("PendingSteerBadge")!.IsEffectivelyVisible &&
+                !row.FindControl<StackPanel>("SessionFollowUpBadge")!.IsEffectivelyVisible,
+                "pending guide shows waiting to be read and no confirmed label");
+            row.DataContext = marker;
+            Pump(60);
+            Require(!row.FindControl<StackPanel>("PendingSteerBadge")!.IsEffectivelyVisible &&
+                !row.FindControl<StackPanel>("SteerBadge")!.IsEffectivelyVisible &&
+                row.FindControl<StackPanel>("SessionFollowUpBadge")!.IsEffectivelyVisible,
+                "correlated session delivery has its own badge, never the native turn steer badge");
+        }
+        finally { window.Close(); }
+    }
+
     private static void UnconfirmedSteerKeepsDraft(ProviderDriverKind driver)
     {
         var engine = new InMemoryOrchestrationEngine();
@@ -117,6 +160,7 @@ internal static partial class ChatControlChecks
     internal static void NativeSteerTimeline()
     {
         NativeSteerComposerFeedback();
+        SessionFollowUpBadgeAndReceipt();
         UnconfirmedSteerKeepsDraft(ProviderDriverKind.Claude);
         UnconfirmedSteerKeepsDraft(ProviderDriverKind.Antigravity);
         var now = DateTimeOffset.Now;

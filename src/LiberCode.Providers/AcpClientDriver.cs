@@ -41,10 +41,21 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
     public static bool CanAttemptManagedAntigravityResume(ProviderLaunch? launch) =>
         AntigravityUsageLimit.ManagedProfile(launch) is not null;
 
-    public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
-        ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
+        CancellationToken cancellationToken = default) => ExecuteAcpTurnAsync(request, null, cancellationToken);
+
+    // Called only after OpenCodeDriver authenticated its own local v2 server process.
+    internal IAsyncEnumerable<ProviderStreamEvent> ExecuteOpenCodeFormsTurnAsync(ProviderTurnRequest request,
+        string ownedQuestionAttachmentRoot, CancellationToken ct) =>
+        ExecuteAcpTurnAsync(request, ownedQuestionAttachmentRoot, ct);
+
+    private async IAsyncEnumerable<ProviderStreamEvent> ExecuteAcpTurnAsync(ProviderTurnRequest request,
+        string? ownedQuestionAttachmentRoot,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var openCodeForms = Kind == ProviderDriverKind.OpenCode && ownedQuestionAttachmentRoot is not null &&
+            OpenCodeDriver.UsesOwnedServer(request.Launch, request.Configuration, request.RuntimeMode,
+                request.InteractionMode, request.IsDelegated) ? new OpenCodeAcpForms() : null;
         if ((Kind is ProviderDriverKind.Fx or ProviderDriverKind.Kiro) &&
             (request.RequireExactResume || !string.IsNullOrEmpty(request.ResumeSessionId)))
         {
@@ -147,13 +158,34 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
             var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
             var promptTerminalObserved = 0;
+            AntigravityPromptFollowUp? followUp = null;
             await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, (line, approvals) =>
             {
-                if (!Parse(line).IsResponse(3)) return;
+                var frame = Parse(line);
+                openCodeForms?.Observe(frame);
+                if (!frame.IsResponse(3)) return;
+                var live = Volatile.Read(ref followUp);
+                live?.ObserveInitialTerminal();
+                if (live?.HasCommittedFollowUp == true) return;
                 approvals.Close();
                 Volatile.Write(ref promptTerminalObserved, 1);
             });
             var writer = proc.StandardInput;
+            // Serialize running writes including server-request replies and session/prompt.
+            // This semaphore does not allocate an OS handle or outlive its run's references.
+            var runningWrites = new SemaphoreSlim(1);
+            async Task<bool> WriteRunningAsync(string wire, Func<bool> canWrite, CancellationToken ct)
+            {
+                await runningWrites.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!canWrite()) return false;
+                    await SendAsync(writer, wire, ct).ConfigureAwait(false);
+                    return true;
+                }
+                finally { runningWrites.Release(); }
+            }
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -161,7 +193,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
                 using var setup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 setup.CancelAfter(TimeSpan.FromSeconds(60));
-                await SendAsync(writer, BuildInitializeRequest(1), setup.Token);
+                var initialize = openCodeForms is null ? BuildInitializeRequest(1)
+                    : WrapRequest(1, "\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"elicitation\":{\"form\":{}}}}");
+                await SendAsync(writer, initialize, setup.Token);
                 var initialized = await ReadResponseAsync(output, writer, 1, setup.Token);
                 if (!SupportsInitializeResponse(initialized))
                 {
@@ -338,10 +372,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     // ACP slash commands are sent as prompt content.
                     request = request with { Prompt = "/" + command + " " + (request.CommandArguments ?? "") };
                 }
-                // Do not register an Antigravity steer lease here. Agy 1.5+ can interpret another
-                // session/prompt as steering, but that request carries no expected turn ID.
-                // If this prompt ends in transit, the same request can start a new turn.
-                // A write or ordinary prompt completion cannot acknowledge same-turn delivery.
+                if (Kind == ProviderDriverKind.Antigravity && CanAttemptManagedAntigravityResume(request.Launch) &&
+                    request is { IsDelegated: false, ConversationOwnerId.Length: > 0, RegisterNativeSteer: not null,
+                        NativeSteerRunId: { } run } && run != Guid.Empty &&
+                    ProviderSessionCheckpoint.IsNativeSessionId(sessionId) && AntigravityPromptFollowUp.IsSupported(initialized))
+                    Volatile.Write(ref followUp, new(request, sessionId, WriteRunningAsync, output.Disconnected));
                 using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId);
                 await SendAsync(writer, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
                 if (canResumeAntigravity && ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
@@ -349,6 +384,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 setup.CancelAfter(Timeout.InfiniteTimeSpan);
 
                 var approvalWriteUncertain = false;
+                JsonElement initialResult = default;
                 while (await output.ReadAsync(cancellationToken) is { } line)
                 {
                     if (approvalWriteUncertain) cancellationToken.ThrowIfCancellationRequested();
@@ -358,9 +394,51 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         // Once delivery is uncertain, read only; there is no
                         // authority to replay the reply or start another approval.
                         if (approvalWriteUncertain) continue;
+                        if (method == "elicitation/create" && openCodeForms is not null)
+                        {
+                            if (!openCodeForms.Claim(rpcId)) continue;
+                            var input = root.Field("params");
+                            var question = root.Text("jsonrpc") == "2.0" && input.Text("sessionId") == sessionId
+                                ? ProviderUserQuestion.ParseOpenCodeElicitation(rpcId, input, ownedQuestionAttachmentRoot!)
+                                : null;
+                            if (question is null)
+                            {
+                                if (openCodeForms.CanReply(rpcId))
+                                    await SendAsync(writer, RpcResult(rpcId, "{\"action\":\"cancel\"}"), cancellationToken);
+                                yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "unsupported");
+                                continue;
+                            }
+                            if (!openCodeForms.Activate(question)) continue;
+                            using var wait = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected, cancellationToken);
+                            wait.CancelAfter(TimeSpan.FromMinutes(5));
+                            using var revoke = wait.Token.Register(question.Retire);
+                            try
+                            {
+                                if (question.IsPending)
+                                    yield return new(ProviderStreamEventKind.UserQuestionRequired, "", UserQuestion: question);
+                                var answer = await question.TakeAnswerAsync(CancellationToken.None);
+                                var replied = false;
+                                if (!output.Disconnected.IsCancellationRequested && openCodeForms.CanReply(rpcId) &&
+                                    (answer is null || question.TryBeginOpenCodeDelivery()))
+                                {
+                                    var wire = RpcResult(rpcId, answer ?? "{\"action\":\"cancel\"}");
+                                    try
+                                    {
+                                        replied = await SendApprovalReplyOnceAsync(token => SendAsync(writer, wire, token),
+                                            output.Disconnected, cancellationToken,
+                                            () => !openCodeForms.CanReply(rpcId) || Volatile.Read(ref promptTerminalObserved) != 0);
+                                        approvalWriteUncertain = !replied;
+                                    }
+                                    finally { if (answer is not null) question.ClearOpenCodeAttachmentMetadata(); }
+                                }
+                                yield return new(ProviderStreamEventKind.UserQuestionResolved, replied ? "" : "retired", UserQuestion: question);
+                            }
+                            finally { openCodeForms.Retire(question); }
+                            continue;
+                        }
                         if (method != "session/request_permission")
                         {
-                            await SendAsync(writer, RpcUnsupported(rpcId), cancellationToken);
+                            await WriteRunningAsync(RpcUnsupported(rpcId), static () => true, cancellationToken);
                             continue;
                         }
                         var body = root.Field("params");
@@ -380,13 +458,23 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         var decision = await approval.WaitAsync();
                         if (output.Approvals.CanReply(rpcId))
                             approvalWriteUncertain = !await SendApprovalReplyOnceAsync(
-                                token => SendAsync(writer, BuildApprovalReply(rpcId, body, decision), token),
+                                token => WriteRunningAsync(BuildApprovalReply(rpcId, body, decision), static () => true, token),
                                 output.Disconnected, cancellationToken, () => Volatile.Read(ref promptTerminalObserved) != 0);
+                        if (approvalWriteUncertain) followUp?.ObserveInitialTerminal();
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         continue;
                     }
                     if (root.IsResponse(3))
+                        initialResult = root;
+                    else if (followUp?.ObserveFollowUpResponse(root) == true)
                     {
+                        if (initialResult.ValueKind == JsonValueKind.Undefined) continue;
+                        output.Approvals.Close();
+                        Volatile.Write(ref promptTerminalObserved, 1);
+                    }
+                    if (initialResult.ValueKind != JsonValueKind.Undefined && followUp?.HasCommittedFollowUp != true)
+                    {
+                        root = initialResult;
                         var responseError = root.Field("error");
                         var registryLimit = AcpRegistryUsageLimit.ReadPromptError(Kind, request.Configuration?.RegistryAgentId, root);
                         var usageLimit = root.Text("jsonrpc") == "2.0" && responseError.ValueKind == JsonValueKind.Undefined
@@ -406,6 +494,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     }
                     // Only notifications in this prompt's session belong to the
                     // visible turn. Do not surface unrelated JSON-RPC errors.
+                    if (followUp?.ObserveReplyBoundary(root) == true)
+                        yield return new(ProviderStreamEventKind.NativeFollowUpReplyBoundary, "");
+                    followUp?.ObserveProgress(root);
                     if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
                         ParseAcpNotificationLine(line) is { } evt)
                         yield return evt;
@@ -418,6 +509,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             }
             finally
             {
+                followUp?.Dispose();
                 ProviderProcess.Stop(proc);
             }
         }

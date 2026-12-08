@@ -14,10 +14,16 @@ public sealed class OpenCodeDriver : IStreamingProviderDriver, IDisposable
     private const string ManagedIdPrefix = "ocm_";
     private readonly AcpClientDriver _acp = new(ProviderDriverKind.OpenCode, "OpenCode", "opencode");
     private readonly OpenCodeLocalServerPool _servers;
+    private readonly string _questionAttachmentRoot;
     private readonly ConcurrentDictionary<string, byte> _resuming = new(StringComparer.Ordinal);
 
     public OpenCodeDriver() : this(TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30)) { }
-    internal OpenCodeDriver(TimeSpan startup, TimeSpan idle) => _servers = new(startup, idle);
+    internal OpenCodeDriver(TimeSpan startup, TimeSpan idle, string? questionAttachmentRoot = null)
+    {
+        _servers = new(startup, idle);
+        _questionAttachmentRoot = questionAttachmentRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".libercode", "opencode-question-attachments");
+    }
 
     public ProviderDriverKind Kind => ProviderDriverKind.OpenCode;
     public string DisplayName => "OpenCode";
@@ -63,7 +69,8 @@ public sealed class OpenCodeDriver : IStreamingProviderDriver, IDisposable
             // Only a positive, authenticated v2 identification can take this
             // compatibility route. No session, prompt or other payload was sent.
             yield return new(ProviderStreamEventKind.PermissionNotice, "此 OpenCode 版本使用 ACP 启动新会话。");
-            await foreach (var item in _acp.ExecuteTurnAsync(request, operation.Token)) yield return item;
+            await foreach (var item in _acp.ExecuteOpenCodeFormsTurnAsync(request, _questionAttachmentRoot, operation.Token))
+                yield return item;
             yield break;
         }
         using var lease = candidate;
@@ -81,7 +88,8 @@ public sealed class OpenCodeDriver : IStreamingProviderDriver, IDisposable
         if (!lease.Reused) yield return new(ProviderStreamEventKind.StartupPhase, "starting");
         var completed = false;
         await foreach (var item in OpenCodeServerTurn.ExecuteAsync(owned, operation.Token, lease.Server.Client,
-            maximumNativeSessionLength: 160 - prefix.Length, requireSessionDirectory: true))
+            maximumNativeSessionLength: 160 - prefix.Length, requireSessionDirectory: true,
+            ownedQuestionAttachmentRoot: _questionAttachmentRoot))
         {
             if (item.Kind == ProviderStreamEventKind.StartupPhase) continue;
             if (item.Kind == ProviderStreamEventKind.SessionIdentity)

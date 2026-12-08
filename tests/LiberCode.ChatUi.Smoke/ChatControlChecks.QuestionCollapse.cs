@@ -129,6 +129,62 @@ internal static partial class ChatControlChecks
             Require(multiModel.Choices[0].IsSelected && !multiModel.Choices[1].IsSelected && multi.IsPending,
                 "returning to a multi-question restores its exact selection without auto-submitting");
 
+            using var fixture = System.Text.Json.JsonDocument.Parse("""
+                {"questions":[{"header":"Fixture","question":"Attach the selected file",
+                "options":[],"custom":true}]}
+                """);
+            var spool = Directory.CreateTempSubdirectory("libercode-question-card-");
+            try
+            {
+                var parse = typeof(ProviderUserQuestion).GetMethod("TryParseOpenCode", BindingFlags.Static | BindingFlags.NonPublic)!;
+                object?[] parameters = ["files-wire-id", fixture.RootElement, null, spool.FullName];
+                Require(parse.Invoke(null, parameters) is true && parameters[2] is ProviderUserQuestion,
+                    "owned OpenCode wire question produces a file-capable card");
+                owned = (ProviderUserQuestion)parameters[2]!;
+                var attachmentModel = NewModel(owned);
+                panel.DataContext = attachmentModel;
+                workspace.ProviderQuestion = attachmentModel;
+                Pump(100);
+                var picker = panel.FindControl<Button>("QuestionAttachmentPicker")!;
+                Require(picker.IsEffectivelyVisible && picker.IsEffectivelyEnabled && !attachmentModel.CanSubmit,
+                    "owned pending question shows its own file picker, not the ordinary composer attachment control");
+
+                ImportPickedFile("remove-me.txt");
+                var remove = panel.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "RemoveQuestionAttachmentButton" && button.IsEffectivelyVisible);
+                remove.BringIntoView();
+                Pump(50);
+                Click(window, remove);
+                Require(attachmentModel.Attachments.Count == 0 && !attachmentModel.CanSubmit,
+                    "actual remove button removes only the current question attachment");
+
+                ImportPickedFile("chosen.txt");
+                Require(attachmentModel.CanSubmit && owned.IsPending &&
+                    workspace.ComposerText == "Unsent ordinary draft" && engine.GetThread(thread.ThreadId)?.Turns.Count == 0,
+                    "attachment-only answer is ready without dispatching a message or changing the composer");
+                Click(window, ButtonFor(attachmentModel.SubmitCommand));
+                Require(!owned.IsPending, "actual submit button accepts the exact question attachment once");
+
+                void ImportPickedFile(string name)
+                {
+                    // Headless's native picker cannot produce a file; run the same
+                    // selection token and post-picker stream import used by the real handler.
+                    var begin = typeof(ComposerProviderQuestion).GetMethod("BeginAttachmentPick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    var add = typeof(ComposerProviderQuestion).GetMethod("AddPickedAttachmentAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    var end = typeof(ComposerProviderQuestion).GetMethod("EndAttachmentPick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    var token = begin.Invoke(attachmentModel, null)!;
+                    using var source = new MemoryStream("selected fixture bytes"u8.ToArray());
+                    var importing = (Task)add.Invoke(attachmentModel, [token, name, source])!;
+                    var deadline = System.Diagnostics.Stopwatch.StartNew();
+                    while (!importing.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(4)) Pump(15);
+                    Require(importing.IsCompleted, "the picked stream was copied");
+                    importing.GetAwaiter().GetResult();
+                    end.Invoke(attachmentModel, [token]);
+                    Pump(80);
+                }
+            }
+            finally { spool.Delete(recursive: true); }
+
             Button ButtonFor(System.Windows.Input.ICommand command) =>
                 panel.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
 

@@ -179,7 +179,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderRetryProgress? ProviderRetry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CodexTurnUsage? CodexUsage = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GitTurnCheckpoint? GitCheckpoint = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GitTurnCheckpoint? GitCheckpoint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null)
 {
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
@@ -191,7 +192,13 @@ public sealed record GitTurnCheckpoint(string ThreadId, string ApplicationRunId,
 
 public sealed record ProviderRetryProgress(int Attempt, int? MaxAttempts, string Detail, DateTimeOffset StartedAt);
 
-public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int AfterProgressCount, string Timestamp);
+public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int AfterProgressCount, string Timestamp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SessionOnly = false)
+{
+    [JsonIgnore] public bool Pending { get; init; }
+    [JsonIgnore] public bool ShowNativeBadge => !Pending && !SessionOnly;
+    [JsonIgnore] public bool ShowSessionBadge => !Pending && SessionOnly;
+}
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

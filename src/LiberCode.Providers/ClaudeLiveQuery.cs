@@ -47,6 +47,7 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         public string? NativeSessionId { get; set; } = expectedSession;
         public ProviderApprovals Approvals { get; } = new(lifetime.Token);
         public CancellationToken Disconnected => lifetime.Token;
+        public ClaudeNativeSteer? Steer { get; set; }
         public bool PromptStarted { get; set; }
         public bool RunningSeen { get; set; }
         public bool IdleSeen { get; set; }
@@ -56,6 +57,7 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         public TaskCompletionSource IdleAfterTerminal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void Dispose()
         {
+            Steer?.Retire();
             Approvals.Close();
             lifetime.Dispose();
         }
@@ -89,7 +91,7 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         lock (_gate)
         {
             if (_invalid || _turn != turn) return false;
-            if (!_trackLiveState || session is null) return true;
+            if ((!_trackLiveState && turn.Steer is null) || session is null) return true;
             if (turn.NativeSessionId is { } expected && expected != session) return false;
             turn.NativeSessionId = session;
             return true;
@@ -209,10 +211,23 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
                         _invalid = kill = true;
                     }
                 }
-                if (kill) turn.Approvals.Close();
+                if (!_trackLiveState && turn.Steer is not null && nativeSession is not null)
+                {
+                    if (turn.NativeSessionId is { } bound && nativeSession != bound)
+                        _invalid = kill = true;
+                    else if (type == "system" && frame.Text("subtype") == "init" &&
+                        ProviderOrchestrationEvents.IsSessionId(nativeSession))
+                        turn.NativeSessionId = nativeSession;
+                }
+                if (kill)
+                {
+                    turn.Steer?.Retire();
+                    turn.Approvals.Close();
+                }
                 if (!kill && type == "control_cancel_request" && frame.Text("request_id") is { Length: > 0 } id)
                     turn.Approvals.Cancel(id);
-                if (!kill && type == "result" && !child)
+                var held = !kill && turn.PromptStarted && turn.Steer?.Observe(line, frame, child, turn.NativeSessionId) == true;
+                if (!kill && !held && type == "result" && !child)
                 {
                     turn.TerminalSeen = true;
                     turn.Input.MarkCompleted();
