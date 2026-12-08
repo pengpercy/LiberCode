@@ -575,21 +575,12 @@ public sealed partial class MainWindowViewModel
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
-                using var reader = new StreamReader(full);
-                var buffer = new char[64 * 1024 + 1];
-                var length = await reader.ReadBlockAsync(buffer.AsMemory());
-                // Discard the text if the previously reviewed file was replaced
-                // during the asynchronous read; do not publish its contents.
+                var preview = await ReadInspectorTextAsync(full);
+                // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
                     text = UiText.T("无法读取当前项目文件");
                 else
-                {
-                    var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
-                        .ReplaceLineEndings("\n").Split('\n');
-                    text = string.Join('\n', lines.Take(200).Select((line, index) => $"{index + 1,4}  {line}"));
-                    if (length == buffer.Length || lines.Length > 200)
-                        text += "\n预览已截断。";
-                }
+                    text = FormatInspectorText(preview);
             }
             else text = UiText.T("无法读取当前项目文件");
         }

@@ -140,7 +140,7 @@ public sealed partial class SettingsViewModel
             _ => "个人限额窗口"
         });
         var value = window.Percent is { } percent
-            ? TimelineWorkText.Format(individual ? "剩余 {0:0.##}%" : "已用 {0:0.##}%", percent)
+            ? string.Format(UiText.UsageNumberCulture, UiText.T(individual ? "剩余 {0:0.##}%" : "已用 {0:0.##}%"), percent)
             : UiText.T("未提供用量");
         var duration = window.DurationMinutes is { } minutes
             ? TimelineWorkText.Format("窗口长度：{0:N0} 分钟", minutes) : UiText.T("未提供窗口长度");

@@ -95,6 +95,7 @@ public sealed class T3ServerSqlitePersistenceTests : IDisposable
         // to fail, after baseline tables and several additive columns already ran.
         var failure = Assert.Throws<SqliteException>(() => new SqliteOrchestrationEngine(Database));
         Assert.Equal(19, failure.SqliteErrorCode);
+        Assert.Equal(new(DatabaseSchemaStatus.Pending, 0), SqliteOrchestrationEngine.ReadSchemaPreflight(Database));
         using (var unchanged = Connect())
         {
             Assert.Equal("legacy draft", Value(unchanged, "SELECT body FROM composer_drafts WHERE thread_id='legacy-thread';"));
@@ -136,6 +137,76 @@ public sealed class T3ServerSqlitePersistenceTests : IDisposable
         }
         Assert.Equal(committed, engine.ReadLocalUsage());
         Assert.Equal(schema, Value(writer, "PRAGMA schema_version;"));
+    }
+
+    [Fact]
+    public void CurrentOnlyPreflightDoesNotCreateMissingDatabaseOrParentDirectory()
+    {
+        var missing = Path.Combine(_fixture.FullName, "not-created", "missing.db");
+        Assert.Equal(new(DatabaseSchemaStatus.Missing), SqliteOrchestrationEngine.ReadSchemaPreflight(missing));
+        Assert.Throws<InvalidOperationException>(() => SqliteOrchestrationEngine.OpenCurrentSchema(missing));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(missing)));
+    }
+
+    // Behavioral subset of T3 Sqlite.test.ts:108–124. SQLite writer reservation,
+    // not T3's CLI/server-home process ownership handshake.
+    [Fact]
+    public void PendingDatabaseRefusesCurrentOnlyOpenWithoutWritingOrMigrating()
+    {
+        SeedLegacy();
+        using var writer = Connect();
+        using (var owned = writer.BeginTransaction(deferred: false))
+        {
+            Execute(writer, "UPDATE composer_drafts SET body = 'uncommitted';", owned);
+            Assert.Equal(new(DatabaseSchemaStatus.Pending, 0), SqliteOrchestrationEngine.ReadSchemaPreflight(Database));
+            Assert.Throws<InvalidOperationException>(() => SqliteOrchestrationEngine.OpenCurrentSchema(Database));
+            Assert.Equal(0L, Value(writer, "PRAGMA user_version;", owned));
+            Assert.Equal(0L, Value(writer, "SELECT COUNT(*) FROM sqlite_schema WHERE name='events';", owned));
+            owned.Rollback();
+        }
+
+        using var desktop = new SqliteOrchestrationEngine(Database);
+        AssertLegacyValues(desktop);
+        Assert.Equal(new(DatabaseSchemaStatus.Current, SqliteOrchestrationEngine.CurrentSchemaVersion),
+            SqliteOrchestrationEngine.ReadSchemaPreflight(Database));
+    }
+
+    // Behavioral subset of T3 Sqlite.test.ts:127–133.
+    [Fact]
+    public void VersionedDatabaseOpensWithoutSchemaWritesEvenWithAnActiveOwner()
+    {
+        using var desktop = new SqliteOrchestrationEngine(Database);
+        desktop.WriteSetting("fixture", "committed");
+        using var writer = Connect();
+        using (var owned = writer.BeginTransaction(deferred: false))
+        {
+            Execute(writer, "UPDATE app_settings SET value='uncommitted' WHERE key='fixture';", owned);
+            var initial = Value(writer, "PRAGMA schema_version;", owned);
+            using var current = SqliteOrchestrationEngine.OpenCurrentSchema(Database);
+            Assert.Equal("committed", current.ReadSetting("fixture"));
+            Assert.Equal(initial, Value(writer, "PRAGMA schema_version;", owned));
+            owned.Rollback();
+        }
+        using var currentWriter = SqliteOrchestrationEngine.OpenCurrentSchema(Database);
+        currentWriter.WriteSetting("fixture", "still writable");
+        Assert.Equal("still writable", desktop.ReadSetting("fixture"));
+    }
+
+    [Fact]
+    public void FutureReceiptRefusesBothOpenModesWithoutDdlOrJournalChange()
+    {
+        using (var fixture = Connect())
+            Execute(fixture, "CREATE TABLE keep(value TEXT); INSERT INTO keep VALUES ('retained'); PRAGMA user_version=125;");
+        var before = File.ReadAllBytes(Database);
+
+        Assert.Equal(new(DatabaseSchemaStatus.Unsupported, 125), SqliteOrchestrationEngine.ReadSchemaPreflight(Database));
+        Assert.Throws<InvalidOperationException>(() => SqliteOrchestrationEngine.OpenCurrentSchema(Database));
+        Assert.Throws<InvalidOperationException>(() => new SqliteOrchestrationEngine(Database));
+        Assert.Equal(before, File.ReadAllBytes(Database));
+        using var check = Connect();
+        Assert.Equal("retained", Value(check, "SELECT value FROM keep;"));
+        Assert.Equal("delete", Value(check, "PRAGMA journal_mode;"));
+        Assert.Equal(0L, Value(check, "SELECT COUNT(*) FROM sqlite_schema WHERE name='events';"));
     }
 
     private void SeedLegacy(bool duplicateTokens = false)

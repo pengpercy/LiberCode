@@ -9,14 +9,14 @@ public sealed partial class MainWindowViewModel
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null);
 
     private static ExtendedInspectorFormat? GetExtendedInspectorFormat(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() switch
+        PreviewFileFormat.LiteralKind(path) switch
         {
-            ".ipynb" => ExtendedInspectorFormat.Notebook,
-            ".rtf" => ExtendedInspectorFormat.Rtf,
-            ".ods" => ExtendedInspectorFormat.Ods,
-            ".odt" => ExtendedInspectorFormat.Odt,
-            ".odp" => ExtendedInspectorFormat.Odp,
-            ".epub" => ExtendedInspectorFormat.Epub,
+            PreviewFileKind.Ipynb => ExtendedInspectorFormat.Notebook,
+            PreviewFileKind.Rtf => ExtendedInspectorFormat.Rtf,
+            PreviewFileKind.Ods => ExtendedInspectorFormat.Ods,
+            PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
+            PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
+            PreviewFileKind.Epub => ExtendedInspectorFormat.Epub,
             _ => null
         };
 

@@ -117,5 +117,34 @@ public sealed class LocalUsageTests : IDisposable
         Assert.Equal(new(0, 0, 0), engine.ReadLocalUsage());
     }
 
+    [Fact]
+    public void KeepsKnownLocalActivityWhenARecentEventIsMalformed()
+    {
+        using var engine = new SqliteOrchestrationEngine(Database);
+        var thread = engine.CreateThread("fixture", "Fixture", "Known activity", _model);
+        engine.AppendTurn(thread.ThreadId, "input", "reply", _model,
+            execution: new(_model, null, null), workLog: new("", 1250, [], "reply"));
+
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString());
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            INSERT INTO events(thread_id, event_type, occurred_at, payload_json) VALUES
+                ($thread, 'turn.completed', $now, '{'),
+                ($thread, 'turn.completed', $now, '{"execution":{"started":true},"workLog":{"durationMilliseconds":"unknown"}}'),
+                ($thread, 'turn.completed', $past, '{');
+            """;
+        var now = DateTimeOffset.UtcNow;
+        command.Parameters.AddWithValue("$thread", thread.ThreadId);
+        command.Parameters.AddWithValue("$now", now.AddMinutes(-1).ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$past", now.AddDays(-8).ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(3, command.ExecuteNonQuery());
+
+        Assert.Equal(new LocalUsageSummary(2, 1, 1250, MalformedEvents: 1), engine.ReadLocalUsage());
+        // Reading the summary must not silently erase or rewrite the original rows.
+        command.CommandText = "SELECT COUNT(*) FROM events WHERE payload_json = '{';";
+        Assert.Equal(2L, command.ExecuteScalar());
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
 }

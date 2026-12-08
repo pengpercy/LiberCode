@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 namespace LiberCode.Core.Persistence;
 
 /// <summary>Activity recorded by this LiberCode workspace, not token or account usage.</summary>
-public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long ProviderMilliseconds);
+public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long ProviderMilliseconds, long MalformedEvents = 0);
 
 public sealed partial class SqliteOrchestrationEngine
 {
@@ -22,17 +22,21 @@ public sealed partial class SqliteOrchestrationEngine
         conn.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            WITH local_runs AS (
-                SELECT CASE
-                    WHEN json_type(payload_json, '$.workLog.durationMilliseconds') = 'integer'
-                    THEN json_extract(payload_json, '$.workLog.durationMilliseconds')
-                END AS duration
+            WITH local_events AS (
+                SELECT CASE WHEN json_valid(payload_json) THEN payload_json END AS body
                 FROM events
                 WHERE event_type = 'turn.completed' AND occurred_at >= $from AND occurred_at <= $through
-                    AND json_extract(payload_json, '$.execution.started') = 1
+            ), local_runs AS (
+                SELECT body,
+                    json_extract(body, '$.execution.started') = 1 AS started,
+                    CASE WHEN json_type(body, '$.workLog.durationMilliseconds') = 'integer'
+                         THEN json_extract(body, '$.workLog.durationMilliseconds') END AS duration
+                FROM local_events
             )
-            SELECT COUNT(*), COUNT(CASE WHEN duration >= 0 THEN 1 END),
-                COALESCE(SUM(CASE WHEN duration >= 0 THEN duration ELSE 0 END), 0)
+            SELECT COUNT(CASE WHEN started THEN 1 END),
+                COUNT(CASE WHEN started AND duration >= 0 THEN 1 END),
+                COALESCE(SUM(CASE WHEN started AND duration >= 0 THEN duration ELSE 0 END), 0),
+                COUNT(CASE WHEN body IS NULL THEN 1 END)
             FROM local_runs;
             """;
         var now = DateTimeOffset.UtcNow;
@@ -40,6 +44,6 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$through", now.ToString("O", CultureInfo.InvariantCulture));
         using var reader = cmd.ExecuteReader();
         reader.Read();
-        return new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
+        return new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
     }
 }

@@ -8,13 +8,18 @@ c77aab7aa7937627	apps/desktop/scripts/main-process-bundle.test.mjs	119	platform_
 3c12384f3b5fe170	apps/desktop/src/app/DesktopExitChildren.test.ts	18	platform_specific		Chromium zygote；不能用 LiberCode 通用进程清理充数。
 15d76594f16c0581	apps/desktop/src/app/DesktopWebLinks.test.ts	63	partial_verified	ChatControlChecks.DesktopWebLinkActivation	真实主窗口就绪后按 FIFO 显示，显式确认以前不打开外部浏览器；未覆盖 Electron 渲染器重载/唤起次数和真实 OS URI 投递。
 fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verified	ChatControlChecks.DesktopWebLinkActivation	还在运行的收件器持有待处理链接，等已有替代主窗口后显示；关闭主窗口即退出时不重启进程，也不自动建窗。
+0a4f342d9a7f91f9	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	18	platform_specific		T3 移动端使用倒计时；本机原生显示经验证的重置绝对时间，并不承诺同一倒计时。
+c6eeb0fcd2853988	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	25	platform_specific		T3 移动端对已过或临近重置有特殊倒计时文案；本机拒绝把已过/未知时间显示为已确认重置。
+db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	partial_verified	ChatControlChecks.AccountUsageSettings	实际额度卡片无可验证重置时不声称有重置时刻；原生文案和移动端返回值不同。
+2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
+9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
 b656c8c777f8be33	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	19	partial_verified	UsageLimitRecoveryWakeGateTests.IdleTicksAndStreamingDoNotWakeUntilResetOrRunSettlement	确定性时间 0/60/95 秒验证生产门控，普通流式消息不唤醒；本机桌面启动首个定时 Tick 仍非 T3 启动即时扫描，跨窗口临近或已到期凭据仍重新读 SQLite。
 e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	96	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价拒绝：失败 5 天、重置 4 天前，未预先授权的旧失败不会因开启自动恢复或到期午睡被重新启用。
 0ddb8c980a8e566c	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	102	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价允许：失败 6 小时、重置 1 小时前，在现有授权范围创建本机 SQLite 恢复凭据；重启仍可领取且不重复。上游 JS 命令名换成生产持久化凭据。
 cdda3f5fc7f33f68	apps/server/src/persistence/Sqlite.test.ts	37	partial_verified	T3ServerSqlitePersistenceTests.LegacyWalDatabaseUpgradesThroughProductionAndRemainsWritable	Linux 真实 WAL 旧库升级、写入和重开通过；Node worker 启动选项与 T3 迁移清单不是本项目的实现，未计入。
-a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	gap_confirmed		T3 用真实服务器持有家目录，且 CLI 只读预检发现待迁移后拒绝修改。LiberCode 没有对应 CLI/持有协议，SQLite 事务和现有调度租约不能冒充；需仅在真的待迁移时增加实际角色所有权防护。
-1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.LocalUsageOpensReadOnlyDuringAnActiveWriteAndDoesNotMigrate	真实活跃 WAL 写入期间读取已提交数据、且不迁移；未覆盖 T3 CLI 所有权协议。
+a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	partial_verified	T3ServerSqlitePersistenceTests.PendingDatabaseRefusesCurrentOnlyOpenWithoutWritingOrMigrating	显式本机当前版本专用打开拒绝未迁移库，验证无 DDL/内容写入；桌面启动真实事务原子记录版本。尚未接入运行中 worker 或 T3 CLI/服务器所有权协议。
+1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.LocalUsageOpensReadOnlyDuringAnActiveWriteAndDoesNotMigrate; T3ServerSqlitePersistenceTests.VersionedDatabaseOpensWithoutSchemaWritesEvenWithAnActiveOwner	生产 SQLite 在真实活跃写入期间可读取已提交的当前版本；显式当前版本只读预检不触发 DDL。不等于 T3 CLI 的进程所有权协议。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 c091776c20dbbd04	apps/server/src/provider/TurnTokenUsage.test.ts	28	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	已恢复同一原生会话，重复帧不计入、历史线程累计不计入，当前主智能体完整测量 30/15/8，思考 0，外部轮次不置子智能体标记。
 f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	压缩后累计值重置，保留重置前用量，当前失败轮次部分测量 120/45/23，承认已认证原生轮次的子智能体。
@@ -35,7 +40,21 @@ c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verif
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
-5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	gap_confirmed		没有等价的文件批注范围随差异映射重锚定；本机仅文件及行导航。
+5bee21d7cf397440	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	390	gap_confirmed		安全本机文字没有 T3 浏览器渲染的 HTML 表格和嵌入栅格；不能以不执行脚本冒充完整渲染。
+258af3dab4993d85	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	408	platform_specific		签名浏览器资产对象更新时沿用 URL；本机文件路径不使用授权链接。
+4d0461ac9a224804	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	430	verified	ChatControlChecks.WorkspaceFilePreviewRoute	实际两个参数（草稿和已有会话）的无大小提示文件都从授权路径读取后显示二进制警告，而非空文档；另保留本机 UTF-16 BOM 文本。
+1217aeb3993b919d	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	462	platform_specific		浏览器流式资产授权续签与重试不是本机查看器路径。
+78368b4a452f2fa1	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	502	gap_confirmed		无附件全部内容的独立复制入口及剪贴板拒绝文案。
+550fe6fba3a78d0a	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	523	gap_confirmed		当前文件预览文本有限幅，未支持复制完整已索引文件。
+1a0e5275ae37cdde	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	541	gap_confirmed		通用本机文本/CSV 预览没有上游表格尺寸和计数状态。
+774c89147cd0b61e	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	555	platform_specific		未引入跨浏览器资产授权恢复；本机文件使用 scoped 路径。
+fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	607	gap_confirmed		发送后的 Mermaid 附件尚无首开加载及图/源切换的实控件。
+6fe5e3f8c3dfb771	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	638	gap_confirmed		现有对话查找不是在实际 Markdown 附件渲染面板内查找。
+397bcde0b836fa92	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	672	platform_specific		T3 嵌入 PDF 对象跨签名资产续期且随修订加载；本机只在验证后显式交给外部阅读器。
+30eb8a3a4f43c792	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	739	platform_specific		T3 嵌入活动 HTML 页保留加载及资产续签；本机不会把未信任的附件当活动网页重放。
+909b5d93ff442dda	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	836	gap_confirmed		本机不是嵌入式 PDF 渲染，无法承诺修订后恢复页、滚动偏移与缩放。
+14b9448efef62b68	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	931	gap_confirmed		七组都同时要求保留小嵌入栅格和移除过大栅格并显示说明；本机独立栅格上限不等价，文档预览不加载嵌入图像。
+5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	gap_confirmed		源码已核对：本机只保留 scoped Git 工作区及快照过期保护，没有能持久化行范围、原定位及新定位的文件批注，不能用临时行号计算冒充。
 9d233a6f3487a0dc	apps/web/src/components/files/FilePreviewPanel.test.ts	52	verified	T3WorkspaceFilePreviewTests.WorkspaceRootOpensExplorerAndNestedAbsoluteFileKeepsItsPath	两参数实测：当前检出根打开文件树；其绝对路径的子文件精确选择对应标签。
 427dfd1bf0fe60e0	apps/web/src/components/files/FilePreviewPanel.test.ts	78	platform_specific		T3 Web 宿主签名资产种类与工作区外 fallback；本机文件预览不因聊天链接扩展授权到根目录外。
 276906996216d6f4	apps/web/src/components/files/FilePreviewPanel.test.ts	89	platform_specific		T3 Web 草稿环境与 cwd 签名资产传输没有相同的本机接口，包括工作区外文件路径。
@@ -74,6 +93,19 @@ c62c7e07ebf266c5	packages/provider-muse/src/server/protocol.test.ts	6	verified	T
 c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	28	verified	T3ProviderOpenCodeFileTests.OnlySupportedBoundedAttachmentsEnterTheActualMessageRequest	本机离线 HTTP 路由验证已配置服务与受管服务两种传递。
 65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
+0cdb28262c283dbe	packages/shared/src/filePreview.test.ts	17	platform_specific		上游实际生成同源签名浏览器 EPUB URL，本机通过既有授权的普通文件句柄与 ZIP 路径预览，不生成和续签 HTTP 资产。
+f923e1c319afba2d	packages/shared/src/filePreview.test.ts	28	verified	T3PreviewFileFormatTests.LiteralEntryAndMimeNormalizeWithoutOpeningAnything	ZIP 与 SQLite 两组，各含六种通用 MIME、显式 MIME、真路径 #、查询尾缀和 host MIME 查询。元数据测试不表示二进制查看器齐备。
+c44fcc216b8b2d4e	packages/shared/src/filePreview.test.ts	48	verified	T3PreviewFileFormatTests.AttachmentKindUsesTrustedMetadataPrecedenceNotJustExtension	操作系统给 .ts 标 video/mp2t 时，真实格式分类保留源代码文本。
+57cb80e0af830a53	packages/shared/src/filePreview.test.ts	51	verified	T3PreviewFileFormatTests.LiteralEntryAndMimeNormalizeWithoutOpeningAnything	TTF 类型、路径、查询拒绝、字体 MIME 和签名 ZIP 类型优先，都是词法元数据断言；不提供字体 URL 传输或查看器。
+bde65a2e3621c234	packages/shared/src/filePreview.test.ts	64	verified	T3PreviewFileFormatTests.LiteralEntryAndMimeNormalizeWithoutOpeningAnything	DOCX 与 XLSX 的原始字面路径和正确 MIME，六种通用 MIME，明确 ZIP 优先。原生渲染能力另记。
+090323dc9af3454f	packages/shared/src/filePreview.test.ts	93	verified	T3PreviewFileFormatTests.ImageAndHostMetadataDoNotPromiseAViewerOrServeAnAsset	同一 photo.heic 识别为图片元数据，未声称 HEIC 原生解码。
+09ac9531b7377593	packages/shared/src/filePreview.test.ts	98	verified	T3PreviewFileFormatTests.ImageAndHostMetadataDoNotPromiseAViewerOrServeAnAsset	四个音视频 MIME 与四个空值精确映射；T3 测试只断言 MIME 且本机不创建远程资产服务。
+b63bf689f60fd538	packages/shared/src/filePreview.test.ts	112	verified	T3PreviewFileFormatTests.AuthoredMediaUsesOnlyTheDecodedPathNotQueryOrFragment	四个原始数据参数；匹配解码后的路径，不把查询或片段当文件类型，不会打开 URL。
+3e51cd995e7e9de0	packages/shared/src/filePreview.test.ts	123	verified	T3PreviewFileFormatTests.AttachmentKindUsesTrustedMetadataPrecedenceNotJustExtension	十二个 MIME/扩展组合基于纯元数据精确分类，分类不是授权或渲染检查。
+4eddc6c2b90d7fbe	packages/shared/src/filePreview.test.ts	139	verified	T3PreviewFileFormatTests.RejectsBinaryAndMalformedTextAndPrefersUtf8	拒绝 NUL 和无效样本。原生额外保留显式 BOM 的 UTF-16/32 阅读入口。
+3a4ebb60297fbc35	packages/shared/src/filePreview.test.ts	143	verified	T3PreviewFileFormatTests.DetectsGbkEvenWhenCodePage949AlsoDecodesIt; ChatControlChecks.WorkspaceFilePreviewRoute	GBK 原始字节及可能解成韩语的单次与重复短词仍优先正确中文，真实文件界面读取。
+de0adf8b00ffceab	packages/shared/src/filePreview.test.ts	159	verified	T3PreviewFileFormatTests.DetectsCp949ForFullTextAndShortSlices; ChatControlChecks.WorkspaceFilePreviewRoute	CP949 全文与两个原始切片稳定解为韩文，不走错误的 GB18030，真实文件界面读取。
+fe8543fb620874ef	packages/shared/src/filePreview.test.ts	170	verified	T3PreviewFileFormatTests.RejectsBinaryAndMalformedTextAndPrefersUtf8	有效 UTF-8 优先，不触发旧编码猜测。
 7ef193e2cef5750b	packages/shared/src/gitPatchPath.test.ts	6	verified	T3SharedGitPatchPathTests.LeavesPrintableNamesAsTheyAre	保留输入及转义契约；另验证真实 diff 元数据解析。
 eebbd9edc6f0701c	packages/shared/src/gitPatchPath.test.ts	17	verified	T3SharedGitPatchPathTests.HeaderRoundTripsEvenWhenAParserRemovedQuotes	保留输入及转义契约；另验证真实 diff 元数据解析。
 ff06fdc205e01bfc	packages/shared/src/gitPatchPath.test.ts	26	verified	T3SharedGitPatchPathTests.ReassemblesEscapedBytesAsUtf8	保留输入及转义契约；另验证真实 diff 元数据解析。
@@ -100,3 +132,16 @@ f32dfcc5c51a6507	packages/shared/src/markdownLinks.test.ts	190	verified	T3Markdo
 7181652930afa3a8	packages/shared/src/markdownLinks.test.ts	196	verified	T3MarkdownLinksTests.NetworkPathRequiresTheExplicitWorkspaceShareAndStillDoesNotGrantAnOpen	等价词法分类：同共享根才可解析，对其他共享根拒绝；产品实际不凭链接打开网络路径。
 bc65342a848df88e	packages/shared/src/markdownLinks.test.ts	207	verified	T3MarkdownLinksTests.ResolutionIsLexicalAcrossPlatformsAndPreservesAbsoluteSymlinkSegments	Windows 盘符前斜杠规范化，保留行号。
 f0637c801d927774	packages/shared/src/markdownLinks.test.ts	219	partial_verified	T3MarkdownLinksTests.PortableInlineMatcherAcceptsBracketedRouteNaming	可移植带方括号路由已匹配；iOS ICU 正则源检查未在 .NET 运行。
+b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	gap_confirmed		本机跳过坏记录的提示不同于跨环境合并多类被跳过记录。
+2af35282165746ad	packages/shared/src/usageFormat.test.ts	39	partial_verified	ChatControlChecks.AccountUsageSettings	本机实际额度卡片使用选定应用语言的小数点或系统小数逗号，不把 0 当缺失；不是上游 token/费用微型格式化向量。
+99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	gap_confirmed		本机汇总最近七天执行时间，没有分钟对齐的 24 小时用量请求。
+e53c2a465840e62f	packages/shared/src/usageMerge.test.ts	85	gap_confirmed		本机仅汇总当前 SQLite；无跨环境 transcript 路径去重及来源记录。
+f12859b89a1e349f	packages/shared/src/usageMerge.test.ts	102	gap_confirmed		无跨环境按提供方去重并保留其余提供方的物理源聚合。
+60b54e1385716f37	packages/shared/src/usageMerge.test.ts	135	gap_confirmed		无重叠 transcript 根识别与保留独立根统计。
+5a6f03e9d5eca506	packages/shared/src/usageMerge.test.ts	160	gap_confirmed		无跨环境同根快照比较、择新与重复源标注。
+1289ddc466f7580c	packages/shared/src/usageMerge.test.ts	180	gap_confirmed		无跨来源完整快照优先于新部分扫描的支持。
+fd9b1e902ea2b02e	packages/shared/src/usageMerge.test.ts	202	gap_confirmed		无部分来源按天单元补齐及精确来源标志。
+d013b7c162b63e90	packages/shared/src/usageMerge.test.ts	253	gap_confirmed		无用量跨端合约版本及分范围降级兼容路径。
+2c1b632aab9f7a65	packages/shared/src/usageMerge.test.ts	282	gap_confirmed		本机坏事件隔离另有专项回归；没有合并未知提供方、价格或新分桶的跨源用量合约。
+4ed08a33b6d13749	packages/shared/src/usageMerge.test.ts	309	gap_confirmed		无跨设备主机名冲突及物理卷区分。
+fca1184605ec8577	packages/shared/src/usageMerge.test.ts	344	gap_confirmed		无 Windows 与 WSL 报告的同一物理来源身份对齐。

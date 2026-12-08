@@ -14,6 +14,7 @@ public sealed partial class SettingsViewModel
     private const string UsageRefreshing = "正在刷新；当前显示 {0:g} 读取的记录。";
     private const string UsageStale = "本次读取失败。以下是 {0:g} 的上次读取结果，不代表当前用量。重新打开本页可重试。";
     private const string UsageCurrent = "已读取本机记录 · {0:g}";
+    private const string UsagePartial = "已读取部分本机记录 · {0:g}（跳过 {1:N0} 条无法读取的记录）";
     private const string NoWorkspaceUsage = "此模式不读取本机工作区记录。";
     private Func<LocalUsageSummary>? _localUsageReader;
     private int _localUsageVersion;
@@ -70,7 +71,10 @@ public sealed partial class SettingsViewModel
             if (version != _localUsageVersion) return;
             var snapshot = new UsageSnapshot(summary, DateTimeOffset.UtcNow);
             _lastLocalUsage = snapshot;
-            status.SetInformationalHelp(UsageCurrent, snapshot.ReadAt.ToLocalTime());
+            if (summary.MalformedEvents > 0)
+                status.SetInformationalHelp(UsagePartial, snapshot.ReadAt.ToLocalTime(), summary.MalformedEvents);
+            else
+                status.SetInformationalHelp(UsageCurrent, snapshot.ReadAt.ToLocalTime());
             runs.SetInformationalHelp("本机现存会话中有 {0:N0} 次已开始并落盘的提供方执行，不含导入记录或复制的历史。",
                 summary.StartedRuns);
             if (summary.TimedRuns == 0)

@@ -1941,3 +1941,6 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 打开网页链接	Open web link
 在浏览器中打开	Open in browser
 此文件夹不是工作树。请添加其中一个工作树作为项目。	This folder holds worktrees but is not a checkout itself. Add one of its worktrees as the project instead.
+此文件包含二进制数据，无法以文本显示。	This file contains binary data and cannot be shown as text.
+已读取部分本机记录 · {0:g}（跳过 {1:N0} 条无法读取的记录）	Read partial local activity at {0:g} ({1:N0} unreadable records skipped)
+无法识别文件的文本编码。请用其他应用查看。	The text encoding could not be recognized. Open the file in another app to view it.

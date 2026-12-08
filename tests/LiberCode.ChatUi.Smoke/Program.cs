@@ -71,6 +71,7 @@ if (only is null or "usage-limit")
 {
     ChatControlChecks.UsageLimitHistory();
     ChatControlChecks.UsageLimitSettings();
+    ChatControlChecks.LocalUsageWithUnreadableRecords();
     ChatControlChecks.UsageLimitComposer();
 }
 if (only is null or "provider-retry") ChatControlChecks.ProviderRetryTimeline();

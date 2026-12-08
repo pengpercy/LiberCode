@@ -34,6 +34,14 @@ internal static partial class ChatControlChecks
                     ]}
                 ]}
                 """);
+            var binary = Path.Combine(directory.FullName, "binary.txt");
+            File.WriteAllBytes(binary, "invalid\0text"u8.ToArray());
+            var utf16 = Path.Combine(directory.FullName, "utf16.txt");
+            File.WriteAllText(utf16, "Valid UTF-16 文", System.Text.Encoding.Unicode);
+            var chinese = Path.Combine(directory.FullName, "gbk.txt");
+            File.WriteAllBytes(chinese, Convert.FromHexString("2F2F20D6D0CEC4D7A2CACD0A696E742061203D20313B0A"));
+            var korean = Path.Combine(directory.FullName, "cp949.csv");
+            File.WriteAllBytes(korean, Convert.FromHexString("B9E8C1A4B9F8C8A32CB0C7C1B62031C1B8204F500A3130323431302C37352E363634380A"));
             var foreign = Path.Combine(fixture.FullName, "private.txt");
             File.WriteAllText(foreign, "outside workspace");
             store.WriteSetting("project.location:preview-route", directory.FullName);
@@ -43,7 +51,11 @@ internal static partial class ChatControlChecks
             var fileChip = Chip(file, "main.ts");
             var foreignChip = Chip(foreign, "private.txt");
             var notebookChip = Chip(notebook, "exercise.ipynb");
-            var panel = new StackPanel { Children = { rootChip, fileChip, foreignChip, notebookChip } };
+            var binaryChip = Chip(binary, "binary.txt");
+            var utf16Chip = Chip(utf16, "utf16.txt");
+            var chineseChip = Chip(chinese, "gbk.txt");
+            var koreanChip = Chip(korean, "cp949.csv");
+            var panel = new StackPanel { Children = { rootChip, fileChip, foreignChip, notebookChip, binaryChip, utf16Chip, chineseChip, koreanChip } };
             window = new Window { Width = 750, Height = 435, DataContext = vm, Content = panel };
             window.Show();
             Pump(200);
@@ -78,6 +90,43 @@ internal static partial class ChatControlChecks
                     vm.InspectorFileLines.Any(line => line.Text.Contains("<img src=", StringComparison.Ordinal)) &&
                     !vm.InspectorFileText.Contains("unused fallback", StringComparison.Ordinal),
                 "workspace preview shows saved Jupyter source/output and leaves preferred HTML as inert text");
+
+            // T3 AttachmentFilePreview.browser.test.tsx:430, thread/draft.
+            // These chips deliberately have no size label. The native viewer
+            // reads the scoped file rather than assuming empty or fetching URL grants.
+            VerifyUnknownSizeBinary();
+            Click(window, (Button)utf16Chip.Content!);
+            for (var i = 0; i < 50 && !vm.InspectorFileText.Contains("UTF-16 文", StringComparison.Ordinal); i++) Pump(25);
+            Require(vm.InspectorFileText.Contains("Valid UTF-16 文", StringComparison.Ordinal),
+                "binary detection preserves the established BOM-aware Unicode text reader");
+
+            VerifyLegacyText(chineseChip, "// 中文注释");
+            VerifyLegacyText(koreanChip, "배정번호,건조 1존 OP");
+            Console.WriteLine("T3 text previews: actual local GBK and CP949 paths, explicit BOM preservation, no binary source rendered.");
+
+            typeof(MainWindowViewModel).GetMethod("OpenProjectDraft", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(vm, [vm.Projects.Single(project => project.Id == thread.ProjectId)]);
+            Require(vm.IsProjectDraftOpen && vm.ActiveThread is null, "the independently scoped project draft is active");
+            VerifyUnknownSizeBinary();
+
+            void VerifyLegacyText(InlineFileChip chip, string expected)
+            {
+                Click(window, (Button)chip.Content!);
+                for (var i = 0; i < 60 && !vm.InspectorFileText.Contains(expected, StringComparison.Ordinal); i++) Pump(25);
+                Require(vm.InspectorFileText.Contains(expected, StringComparison.Ordinal),
+                    "scoped native preview uses the exact strict decoded legacy text");
+            }
+
+            void VerifyUnknownSizeBinary()
+            {
+                Click(window, (Button)binaryChip.Content!);
+                for (var i = 0; i < 50 && !vm.InspectorFileText.Contains("二进制", StringComparison.Ordinal) &&
+                     !vm.InspectorFileText.Contains("contains binary data", StringComparison.Ordinal); i++) Pump(25);
+                Require(vm.ActiveInspectorFile?.FullPath == binary && vm.IsFileViewerVisible &&
+                        vm.InspectorFileText is "此文件包含二进制数据，无法以文本显示。" or
+                        "This file contains binary data and cannot be shown as text.",
+                    "unknown-size binary workspace file shows the binary warning and never publishes its text or an empty state");
+            }
         }
         finally
         {

@@ -27,40 +27,48 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     public ComposerQueueFiles QueuedFiles { get; }
     private readonly Lock _sync = new();
 
-    public SqliteOrchestrationEngine(string dbPath)
+    public SqliteOrchestrationEngine(string dbPath) : this(dbPath, allowMigration: true) { }
+
+    private SqliteOrchestrationEngine(string dbPath, bool allowMigration)
     {
         DatabasePath = Path.GetFullPath(dbPath);
         QueuedFiles = new ComposerQueueFiles(DatabasePath + ".queue-files");
         var dir = Path.GetDirectoryName(DatabasePath);
-        if (!string.IsNullOrWhiteSpace(dir))
+        if (allowMigration && !string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
+            Mode = allowMigration ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
             Cache = SqliteCacheMode.Shared
         }.ToString();
 
         var index = (uint)DatabasePathComparer.GetHashCode(DatabasePath) % (uint)SchemaInitializationGates.Length;
         lock (SchemaInitializationGates[index])
+        {
+            var schema = ReadSchemaPreflight(DatabasePath);
+            if (!allowMigration || schema.Status == DatabaseSchemaStatus.Unsupported)
+            {
+                RequireCurrentSchema(schema);
+                return;
+            }
             InitializeSchema();
+            EnsureJournalMode();
+        }
     }
 
     private void InitializeSchema()
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
-        // SQLite's connection/journal configuration lives outside the migration.
-        cmd.CommandText = "PRAGMA journal_mode = WAL;";
-        _ = cmd.ExecuteScalar();
-        cmd.CommandText = "PRAGMA synchronous = NORMAL;";
-        cmd.ExecuteNonQuery();
-
         // Own one write reservation for the whole schema upgrade. A failed
         // column/index step must not leave an earlier CREATE or migration receipt behind.
         using var migration = conn.BeginTransaction(deferred: false);
         cmd.Transaction = migration;
+        // Another desktop process could have committed after our read-only preflight.
+        var schema = CheckSchemaVersion(cmd);
+        if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS threads (
                 thread_id TEXT PRIMARY KEY,
@@ -237,7 +245,28 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             CREATE UNIQUE INDEX IF NOT EXISTS idx_composer_stash_token ON composer_stash(entry_token) WHERE entry_token <> '';
             """;
         cmd.ExecuteNonQuery();
+        if (schema.Status == DatabaseSchemaStatus.Pending)
+        {
+            cmd.CommandText = FormattableString.Invariant($"PRAGMA user_version = {CurrentSchemaVersion};");
+            cmd.ExecuteNonQuery();
+        }
         migration.Commit();
+    }
+
+    private void EnsureJournalMode()
+    {
+        // Repair a crash between committed schema and WAL configuration on next open.
+        // Use no-create here even for desktop: removal after the schema check must
+        // not recreate an empty database.
+        var settings = new SqliteConnectionStringBuilder(_connectionString) { Mode = SqliteOpenMode.ReadWrite };
+        using var conn = new SqliteConnection(settings.ToString());
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        RequireCurrentSchema(CheckSchemaVersion(cmd));
+        cmd.CommandText = "PRAGMA journal_mode;";
+        if (string.Equals(cmd.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase)) return;
+        cmd.CommandText = "PRAGMA journal_mode = WAL;";
+        _ = cmd.ExecuteScalar();
     }
 
     private SqliteConnection OpenConnection()
