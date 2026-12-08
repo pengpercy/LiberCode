@@ -47,7 +47,7 @@ public sealed record ProviderStreamEvent(
     string? MessageId = null,
     bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
     ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null, ProviderUsageLimit? UsageLimit = null,
-    ProviderRetryProgress? ProviderRetry = null, CodexTurnUsage? CodexUsage = null, string? NativeTurnId = null, ProviderNativeFileChange? NativeFileChange = null);
+    ProviderRetryProgress? ProviderRetry = null, CodexTurnUsage? CodexUsage = null, string? NativeTurnId = null, ProviderNativeFileChange? NativeFileChange = null, ClaudeTurnUsage? ClaudeUsage = null);
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
 
@@ -405,6 +405,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             var usageLimit = new ClaudeUsageLimit();
             string? heldOriginal = null;
             var startsSteerReply = false;
+            var crossedSteer = false;
+            var hasSubagents = false;
             while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -434,7 +436,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     // segment in the same app run. Do not suppress its full
                     // assistant frame because the original reply had deltas.
                     streamedText = false;
-                    startsSteerReply = true;
+                    startsSteerReply = crossedSteer = true;
                 }
                 if (heldOriginal is not null && steer?.TakeCrossedNotice() == true)
                     yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 已在同一会话的下一段接收引导。");
@@ -445,6 +447,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var rootSessionMatches = !isChildFrame &&
                     (sessionId is null || frameSession is null || frameSession == sessionId);
                 if (rootSessionMatches) usageLimit.Observe(frame);
+                if (isChildFrame && sessionId is not null && frameSession == sessionId)
+                    hasSubagents = true;
+                // Snapshot identity before processing a result: a terminal frame cannot
+                // grant itself authority by being the first report of a native session.
+                var mayReportUsage = completed && sessionId is not null && frameSession == sessionId;
                 var limitTerminal = completed && rootSessionMatches ? usageLimit.Terminal(frame, DateTimeOffset.UtcNow) : null;
                 var canDrain = true;
                 if (completed && dynamicMcp is not null)
@@ -520,6 +527,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var partialText = false;
                 var evt = limitTerminal ?? ParseClaudeNdjsonLine(line, streamedText, out partialText);
                 streamedText |= partialText;
+                if (mayReportUsage && evt is { Kind: ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error })
+                    evt = evt with { ClaudeUsage = ClaudeTokenAccounting.Report(frame, hasSubagents,
+                        evt.Kind == ProviderStreamEventKind.Completed, crossedSteer) };
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {
                     var tools = denials.EnumerateArray().Select(denial => denial.Text("tool_name")).OfType<string>().Distinct().ToArray();
@@ -777,6 +787,19 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         "{\"type\":\"control_response\",\"response\":{\"subtype\":" + ProviderWire.Quote(subtype) +
         ",\"request_id\":" + ProviderWire.Quote(id) + "," + payload + "}}";
 
+    private static string RemoveClaudeMetering(JsonElement diagnostic)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var property in diagnostic.EnumerateObject())
+                if (property.Name is not ("usage" or "modelUsage")) property.WriteTo(writer);
+            writer.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
     public static ProviderStreamEvent? ParseClaudeNdjsonLine(string jsonLine) =>
         ParseClaudeNdjsonLine(jsonLine, false, out _);
 
@@ -803,7 +826,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, thought.GetString() ?? "");
             }
             if (type == "result" && root.TryGetProperty("is_error", out var failed) && failed.ValueKind == JsonValueKind.True)
-                return new ProviderStreamEvent(ProviderStreamEventKind.Error, root.GetRawText());
+                return new ProviderStreamEvent(ProviderStreamEventKind.Error,
+                    RemoveClaudeMetering(root));
             if (type == "assistant" &&
                 root.TryGetProperty("message", out var msg) &&
                 msg.TryGetProperty("content", out var content) &&

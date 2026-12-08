@@ -365,16 +365,21 @@
                                                 Content="{local:UiString '用系统阅读器打开 PDF'}" Click="OpenInspectorPdf"
                                                 IsVisible="{Binding CanOpenInspectorPdf}" />
                                     </StackPanel>
-                                    <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
-                                                  IsVisible="{Binding !IsInspectorPdfSelected}">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                            <Grid ColumnDefinitions="37,*" MinHeight="20">
-                                                <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
-                                                <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
-                                                <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
-                                            </Grid>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
+                                        <local:InspectorRtfTextBlock x:Name="InspectorRtfPreview" Margin="10,8"
+                                            Document="{Binding InspectorRtfDocument}" IsVisible="{Binding HasInspectorRtfDocument}"
+                                            FontSize="12" TextWrapping="Wrap" />
+                                        <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
+                                                      IsVisible="{Binding !HasInspectorRtfDocument}">
+                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
+                                                <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                                    <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
+                                                    <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                                    <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                </Grid>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Panel>
                                 </Panel>
                             </Border>
                         </StackPanel>

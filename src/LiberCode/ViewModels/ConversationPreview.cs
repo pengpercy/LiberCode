@@ -622,6 +622,8 @@ public sealed partial class MainWindowViewModel
                     museCredentialProof = null;
                 if (selection.Driver == ProviderDriverKind.Codex && evt.CodexUsage is { } codexUsage)
                     model.SetExecution(model.Record.Execution! with { CodexUsage = codexUsage });
+                if (selection.Driver == ProviderDriverKind.Claude && evt.ClaudeUsage is { } claudeUsage)
+                    model.SetExecution(model.Record.Execution! with { ClaudeUsage = claudeUsage });
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.StartupPhase:
@@ -892,7 +894,7 @@ public sealed partial class MainWindowViewModel
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
             ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null,
-            CodexUsage: model.Record.Execution?.CodexUsage, GitCheckpoint: gitCheckpoint,
+            CodexUsage: model.Record.Execution?.CodexUsage, ClaudeUsage: model.Record.Execution?.ClaudeUsage, GitCheckpoint: gitCheckpoint,
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;

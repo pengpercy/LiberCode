@@ -530,6 +530,7 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         ResetInspectorPdf();
+        InspectorRtfDocument = null;
         _liveFileText = "";
         var previous = InspectorImage;
         InspectorImage = null;
@@ -558,6 +559,7 @@ public sealed partial class MainWindowViewModel
     private async Task LoadInspectorFileAsync(string root, string path, int request, string[] allowedRoots)
     {
         Bitmap? image = null;
+        RtfTextDocument? richText = null;
         string text = "";
         try
         {
@@ -566,6 +568,11 @@ public sealed partial class MainWindowViewModel
                 text = UiText.T("无法读取当前项目文件");
             else if (LocalMediaPreviewSource.IsRasterCandidate(full))
                 (image, text) = await LoadInspectorRasterAsync(full, allowedRoots);
+            else if (GetExtendedInspectorFormat(full) is { } format)
+            {
+                var content = await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
+                (text, richText) = (content.Text, content.Rtf);
+            }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
                 using var reader = new StreamReader(full);
@@ -600,11 +607,18 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorRtfDocument = richText;
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));
         });
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInspectorRtfDocument))]
+    private RtfTextDocument? _inspectorRtfDocument;
+
+    public bool HasInspectorRtfDocument => InspectorRtfDocument is not null;
 
     public string InspectorFileText
     {

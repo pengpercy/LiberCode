@@ -18,11 +18,11 @@ a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	gap_confirmed		�
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 c091776c20dbbd04	apps/server/src/provider/TurnTokenUsage.test.ts	28	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	已恢复同一原生会话，重复帧不计入、历史线程累计不计入，当前主智能体完整测量 30/15/8，思考 0，外部轮次不置子智能体标记。
 f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	压缩后累计值重置，保留重置前用量，当前失败轮次部分测量 120/45/23，承认已认证原生轮次的子智能体。
-880f6bd3e9f09187	apps/server/src/provider/TurnTokenUsage.test.ts	65	gap_confirmed		Claude CLI 运行链未采集可持久化用量。100 未缓存、40 命中、10 写入缓存，以及思考次数上限尚未投影。
-4b08936e7a872597	apps/server/src/provider/TurnTokenUsage.test.ts	93	gap_confirmed		Claude 三项终态参数缺少早期已确认引导片段的累计；现有额度提示不是实际用量。
-f22b5cc20622cd68	apps/server/src/provider/TurnTokenUsage.test.ts	117	gap_confirmed		Claude 缺少已区分不可用、部分测量和最终测量的生产报告。
-4dcfd6c13bfcb114	apps/server/src/provider/TurnTokenUsage.test.ts	127	gap_confirmed		Claude 没有精确所有者和会话范围的非递减模型账本基线，用量增长不应从未知或重置的基线计算。
-d10200e55d2efd3a	apps/server/src/provider/TurnTokenUsage.test.ts	136	gap_confirmed		Claude 未将已确认的同一应用轮次引导分段与最终结果各累计一次。
+880f6bd3e9f09187	apps/server/src/provider/TurnTokenUsage.test.ts	65	verified	ClaudeTokenAccountingTests.OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen	通过模拟但真实 CLI 协议、只认已验证根轮次；150 输入包含命中 40 与写入 10，输出及思考上限 20，子智能体已识别，SQLite 重开不丢失。
+4b08936e7a872597	apps/server/src/provider/TurnTokenUsage.test.ts	93	gap_confirmed		Claude 可以保留已确认末段为 partial，但失败/中断/完成后三条件的较早引导分段累计仍未证实，不能从不同回调拼账。
+f22b5cc20622cd68	apps/server/src/provider/TurnTokenUsage.test.ts	117	verified	ClaudeTokenAccountingTests.OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen	真实 CLI 路径没有用量、也没有已确认分段时明确 Unavailable，不能当零消费；SQLite 保持未知。
+4dcfd6c13bfcb114	apps/server/src/provider/TurnTokenUsage.test.ts	127	gap_confirmed		Claude 同进程原生模型账本没有可验证的增长基线。
+d10200e55d2efd3a	apps/server/src/provider/TurnTokenUsage.test.ts	136	gap_confirmed		Claude 没有把可证实的较早引导分段与最终结果各累计一次。
 f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	51	verified	T3ServerScheduledParityTests.PersistsElapsedInterval	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 6bdd55cc61e6a85b	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	95	verified	T3ServerScheduledParityTests.PersistsFixedTimeAcrossLocalDstTransitions	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 70ed851d0546f4d9	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	130	verified	T3ServerScheduledParityTests.EarlyManualRunLeavesSlotButManualRunWithinDueConsumesItAtomically	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
@@ -39,9 +39,9 @@ a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	veri
 9d233a6f3487a0dc	apps/web/src/components/files/FilePreviewPanel.test.ts	52	verified	T3WorkspaceFilePreviewTests.WorkspaceRootOpensExplorerAndNestedAbsoluteFileKeepsItsPath	两参数实测：当前检出根打开文件树；其绝对路径的子文件精确选择对应标签。
 427dfd1bf0fe60e0	apps/web/src/components/files/FilePreviewPanel.test.ts	78	platform_specific		T3 Web 宿主签名资产种类与工作区外 fallback；本机文件预览不因聊天链接扩展授权到根目录外。
 276906996216d6f4	apps/web/src/components/files/FilePreviewPanel.test.ts	89	platform_specific		T3 Web 草稿环境与 cwd 签名资产传输没有相同的本机接口，包括工作区外文件路径。
-aff0b828d48927dd	apps/web/src/components/files/FilePreviewPanel.test.ts	104	gap_confirmed		本机预览没有结构化 RTF；纯文本不覆盖格式、Unicode 逃逸或隐藏目标过滤。
-92422aa3fb936104	apps/web/src/components/files/FilePreviewPanel.test.ts	156	gap_confirmed		无提取保存 notebook 单元格和输出偏好且不执行的生产渲染器。
-0df85205496351e6	apps/web/src/components/files/FilePreviewPanel.test.ts	357	gap_confirmed		无 ODS 有界重复单元格和工作表名、值渲染器。
+aff0b828d48927dd	apps/web/src/components/files/FilePreviewPanel.test.ts	104	verified	T3RtfTextPreviewParityTests.PreservesTheExactInertFormattingFromT3Fixture; ChatControlChecks.WorkspaceExtendedInspectorPreviews	七个格式和 Unicode 样例：跳过隐含/对象目的地、保留明文结果，上下标、粗斜体、下划线、删除线由原生文字控件呈现；没有 HTML 和 RTF 对象执行。
+92422aa3fb936104	apps/web/src/components/files/FilePreviewPanel.test.ts	156	partial_verified	T3SavedNotebookPreviewTests.SavedCellsPreferAvailableDisplayAndMergeStreamsInTheirOriginalOrder; ChatControlChecks.WorkspaceFilePreviewRoute	已排序还原保存的单元和输出、流合并、CR/ANSI、语言/异常与格式上限；HTML 只按惰性源码显示，不复刻 T3 HTML 渲染。
+0df85205496351e6	apps/web/src/components/files/FilePreviewPanel.test.ts	357	verified	T3OdsPreviewTests.BoundsRepeatedOpenDocumentSpreadsheetCellsAndKeepsSheetNamesAndValues; ChatControlChecks.WorkspaceExtendedInspectorPreviews	准确复现原表名、25,000 个缓存单元的 XML 转义值、500×50 限幅及截断，真实本机文件预览读取，不计算公式、不提取 ZIP、不加载外部数据。
 d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	gap_confirmed		无 ODP 可见/打印专属图层区分。
 6dfca889a7687fe1	apps/web/src/components/files/FilePreviewPanel.test.ts	405	gap_confirmed		无 ODT 文本、脚注、索引和安全 XML 解析。
 8d91f7b97e557e2d	apps/web/src/components/files/FilePreviewPanel.test.ts	434	gap_confirmed		无 ODT 局部取消下划线或删除线。
@@ -81,15 +81,15 @@ ff06fdc205e01bfc	packages/shared/src/gitPatchPath.test.ts	26	verified	T3SharedGi
 241d585e879bf84b	packages/shared/src/markdownLinks.test.ts	18	verified	T3MarkdownLinksTests.FileLabelsOnlyReplaceTheFilenameWhenTheyNameTheFile	两种链接标签区分描述与文件名。
 6c2235dff7aeff1a	packages/shared/src/markdownLinks.test.ts	28	verified	T3MarkdownLinksTests.InlineCodeDistinguishesFilesFromCommandsVersionsAndBranchNames	九组原始路径、分支、模型 ID 和命令分类。
 222daf08bc433332	packages/shared/src/markdownLinks.test.ts	46	verified	T3MarkdownLinksTests.MarkdownDestinationsDecodePathsWithoutErasingRoutingPunctuation	四组路径保留括号、路由和百分号转义信息。
-a41eea63d909ded9	packages/shared/src/markdownLinks.test.ts	55	partial_verified	T3MarkdownLinksTests.MarkdownDestinationsDecodePathsWithoutErasingRoutingPunctuation	两组编码链接在消费者解码，未覆盖 composer 生产端串行化。
-fd62fd3b7b2befc7	packages/shared/src/markdownLinks.test.ts	64	partial_verified	T3MarkdownLinksTests.EscapedHashInExplicitRelativeTargetIsPartOfThePath	解析带显式 ./ 的编码 #，未覆盖 composer 自动补 ./。
+a41eea63d909ded9	packages/shared/src/markdownLinks.test.ts	55	verified	T3ComposerFileLinkTests.ReadsBackTheComposersLink; ChatControlChecks.T3ComposerWorkspaceFileLinks	两个原输入通过真实生成与新读取器，原文件名含方括号、空格和括号；实际编辑器选择后保留草稿其余部分。
+fd62fd3b7b2befc7	packages/shared/src/markdownLinks.test.ts	64	verified	T3ComposerFileLinkTests.ResolvesTheComposersCSharpDirectoryAgainstItsWorkspace; ChatControlChecks.T3ComposerWorkspaceFileLinks	含 # 的 C# 目录可从原生生成、编码并按工作区精确还原。
 3b61fc2d93b5c7f5	packages/shared/src/markdownLinks.test.ts	71	verified	T3MarkdownLinksTests.WebEmailsUnqualifiedAnnotationsAndSandboxNetworkPathsAreNotFiles	六组不应视为文件的链接均拒绝。
 bf6ecd7ea349e54c	packages/shared/src/markdownLinks.test.ts	82	verified	T3MarkdownLinksTests.SandboxAbsolutePathRetainsLineColumnAndEscapedHash	纯字符串解析绝对路径、空格、#、行与列；不会扩大本机打开授权。
 fa45f1fa375f2d4c	packages/shared/src/markdownLinks.test.ts	95	verified	T3MarkdownLinksTests.RecognizesUnicodeRelativePaths	保留三种非 ASCII 路径及解码后的重音。
 6ace6a3436600a8e	packages/shared/src/markdownLinks.test.ts	103	verified	T3MarkdownLinksTests.ReadsLineRangesButResolvesToTheFirstLine	两种行范围语法保留区间，打开位置为首行。
 fdd6c4b63d1a2ad1	packages/shared/src/markdownLinks.test.ts	118	verified	T3MarkdownLinksTests.InlineCodeHonorsWholeDelimitersAndSkipsCodeAndDefinitionBlocks	匹配反引号的完整长度。
 6efd5f42adc40563	packages/shared/src/markdownLinks.test.ts	125	verified	T3MarkdownLinksTests.InlineCodeHonorsWholeDelimitersAndSkipsCodeAndDefinitionBlocks	两组代码围栏/脚注定义不当作可见行内代码。
-c1e96f4e3ace8862	packages/shared/src/markdownLinks.test.ts	134	partial_verified	T3MarkdownLinksTests.MarkdownTokensRespectParagraphsCodeAndBalancedDestinations	七组输入经过真实提取器；其中一组使用标准 composer 结果样本，未直接调用生产端。
+c1e96f4e3ace8862	packages/shared/src/markdownLinks.test.ts	134	verified	T3MarkdownLinksTests.MarkdownTokensRespectParagraphsCodeAndBalancedDestinations; T3ComposerFileLinkTests.ExtractsDestinationFromRealComposerTextWithoutEatingSurroundingProse	七组提取断言均覆盖，其中必须来自 composer 的 L140 已改为实际生成再提取；既有文字保留。
 3cecd86dc8a3d503	packages/shared/src/markdownLinks.test.ts	146	verified	T3MarkdownLinksTests.MarkdownTokensRespectParagraphsCodeAndBalancedDestinations	多行和行内代码里的链接语法不会变成链接。
 d651dfca36d5c5b0	packages/shared/src/markdownLinks.test.ts	153	verified	T3MarkdownLinksTests.MarkdownTokensRespectParagraphsCodeAndBalancedDestinations	两个带括号的目录都解析为完整链接目标。
 225a315c24634dda	packages/shared/src/markdownLinks.test.ts	165	verified	T3MarkdownLinksTests.ResolutionIsLexicalAcrossPlatformsAndPreservesAbsoluteSymlinkSegments	Windows cwd 两种路径分隔符的纯字符串解析。

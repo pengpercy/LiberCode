@@ -180,7 +180,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CodexTurnUsage? CodexUsage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GitTurnCheckpoint? GitCheckpoint = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaudeTurnUsage? ClaudeUsage = null)
 {
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }

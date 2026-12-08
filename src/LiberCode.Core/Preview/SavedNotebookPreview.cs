@@ -1,0 +1,229 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace LiberCode.Core.Preview;
+
+public enum SavedNotebookCellKind { Raw, Markdown, Code }
+public enum SavedNotebookOutputKind { Text, HtmlSource }
+public sealed record SavedNotebookOutput(SavedNotebookOutputKind Kind, string Text);
+public sealed record SavedNotebookCell(SavedNotebookCellKind Kind, string Source, IReadOnlyList<SavedNotebookOutput> Outputs);
+public sealed record SavedNotebookDocument(string Language, IReadOnlyList<SavedNotebookCell> Cells);
+
+/// <summary>A bounded parser for already-saved Jupyter 4 data. No kernel, links, images, or renderer.</summary>
+public static class SavedNotebookPreview
+{
+    public const int MaximumBytes = 4 * 1024 * 1024;
+    public const int MaximumCells = 500;
+    public const int MaximumOutputGroups = 100;
+    public const int MaximumSegmentChars = 256_000;
+    private const int MaximumDocumentChars = 1_048_576;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    public static bool IsCandidate(string path) => Path.GetExtension(path).Equals(".ipynb", StringComparison.OrdinalIgnoreCase);
+
+    public static SavedNotebookDocument Parse(ReadOnlyMemory<byte> bytes)
+    {
+        if (bytes.Length is 0 or > MaximumBytes) throw new InvalidDataException("notebook-size");
+        if (bytes.Span.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) bytes = bytes[3..];
+        _ = StrictUtf8.GetCharCount(bytes.Span);
+        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 32 });
+        var root = json.RootElement;
+        var cells = Property(root, "cells");
+        if (!Property(root, "nbformat").ValueEqualsNumber(4) || cells.ValueKind != JsonValueKind.Array ||
+            cells.GetArrayLength() > MaximumCells) throw new InvalidDataException("notebook-unsupported");
+
+        var metadata = Property(root, "metadata");
+        var kernel = Property(metadata, "kernelspec");
+        var kernelName = String(Property(kernel, "name"))?.ToLowerInvariant();
+        var language = FirstNonempty(String(Property(Property(metadata, "language_info"), "name")),
+            String(Property(kernel, "language"))) ??
+            (kernelName == "python3" ? "python" : kernelName is not null &&
+             (kernelName == "julia" || kernelName.StartsWith("julia-", StringComparison.Ordinal)) ? "julia" : "");
+        language = new string(language.Where(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '#' or '-').Take(40).ToArray());
+
+        var parsed = new List<SavedNotebookCell>(cells.GetArrayLength());
+        var chars = 0;
+        foreach (var cell in cells.EnumerateArray())
+        {
+            var kind = String(Property(cell, "cell_type")) switch
+            {
+                "markdown" => SavedNotebookCellKind.Markdown,
+                "code" => SavedNotebookCellKind.Code,
+                _ => SavedNotebookCellKind.Raw
+            };
+            var source = Text(Property(cell, "source"));
+            var outputs = new List<SavedNotebookOutput>();
+            ReadOutputs(Property(cell, "outputs"), outputs);
+            chars += source.Length + outputs.Sum(output => output.Text.Length);
+            if (chars > MaximumDocumentChars) throw new InvalidDataException("notebook-too-much-text");
+            parsed.Add(new(kind, source, outputs.AsReadOnly()));
+        }
+        return new(language.Length == 0 ? "text" : language, parsed.AsReadOnly());
+    }
+
+    private static void ReadOutputs(JsonElement items, List<SavedNotebookOutput> outputs)
+    {
+        if (items.ValueKind != JsonValueKind.Array) return;
+        string? stream = null;
+        var count = 0;
+        var pending = new StringBuilder();
+        foreach (var item in items.EnumerateArray())
+        {
+            var type = String(Property(item, "output_type"));
+            var name = String(Property(item, "name"));
+            var chunk = Property(item, "text");
+            var isStream = type == "stream" && name is "stdout" or "stderr" &&
+                chunk.ValueKind is JsonValueKind.String or JsonValueKind.Array &&
+                Property(item, "data").ValueKind == JsonValueKind.Undefined;
+            if (stream is not null && (!isStream || stream != name)) FinishStream();
+            if (isStream)
+            {
+                stream = name;
+                pending.Append(Text(chunk));
+                if (pending.Length > MaximumSegmentChars) throw new InvalidDataException("notebook-cell-too-large");
+                continue;
+            }
+
+            Count();
+            var data = Property(item, "data");
+            var html = Text(Property(data, "text/html"));
+            if (!string.IsNullOrWhiteSpace(html))
+            {
+                outputs.Add(new(SavedNotebookOutputKind.HtmlSource, html));
+                continue;
+            }
+            var plain = Text(Property(data, "text/plain"));
+            var markdown = Property(data, "text/markdown");
+            var raw = chunk.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? Text(chunk) :
+                !string.IsNullOrWhiteSpace(Plain(plain)) ? plain :
+                markdown.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? Text(markdown) :
+                Traceback(Property(item, "traceback"));
+            var text = type == "stream" ? StreamText(raw) : Plain(raw);
+            if (type == "error" && string.IsNullOrWhiteSpace(text))
+                text = string.Join(": ", new[] { "ename", "evalue" }.Select(field => Plain(Text(Property(item, field))))
+                    .Where(value => !string.IsNullOrWhiteSpace(value)));
+            if (!string.IsNullOrWhiteSpace(text)) outputs.Add(new(SavedNotebookOutputKind.Text, text));
+        }
+        if (stream is not null) FinishStream();
+
+        void Count()
+        {
+            if (++count > MaximumOutputGroups) throw new InvalidDataException("notebook-too-many-outputs");
+        }
+
+        void FinishStream()
+        {
+            Count();
+            var text = StreamText(pending.ToString());
+            if (!string.IsNullOrWhiteSpace(text)) outputs.Add(new(SavedNotebookOutputKind.Text, text));
+            pending.Clear();
+            stream = null;
+        }
+    }
+
+    private static string Traceback(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array) return Text(value);
+        var result = new StringBuilder();
+        var previous = false;
+        foreach (var frame in value.EnumerateArray())
+        {
+            if (frame.ValueKind != JsonValueKind.String) continue;
+            if (previous && (result.Length == 0 || result[^1] != '\n')) result.Append('\n');
+            result.Append(Plain(Text(frame)));
+            previous = true;
+            if (result.Length > MaximumSegmentChars) throw new InvalidDataException("notebook-cell-too-large");
+        }
+        return result.ToString();
+    }
+
+    private static string Text(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString()!;
+            if (text.Length <= MaximumSegmentChars) return text;
+            throw new InvalidDataException("notebook-cell-too-large");
+        }
+        if (value.ValueKind != JsonValueKind.Array) return "";
+        var result = new StringBuilder();
+        foreach (var part in value.EnumerateArray())
+        {
+            if (part.ValueKind != JsonValueKind.String) continue;
+            result.Append(part.GetString());
+            if (result.Length > MaximumSegmentChars) throw new InvalidDataException("notebook-cell-too-large");
+        }
+        return result.ToString();
+    }
+
+    private static readonly Regex Osc = new(@"(?:\x1b\]|\x9d)[^\x07\x1b\x9c\x9d]*(?:\x07|\x1b\\|\x9c)",
+        RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(500));
+    private static readonly Regex Csi = new(@"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]",
+        RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(500));
+
+    private static string Plain(string value) => Csi.Replace(Osc.Replace(value, ""), "");
+
+    private static string StreamText(string raw)
+    {
+        var text = Plain(raw).Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!text.Contains('\r')) return text;
+        var output = new StringBuilder();
+        var line = new List<string?>();
+        var cursor = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value == '\r') { cursor = 0; continue; }
+            if (rune.Value == '\n') { EndLine(); output.Append('\n'); continue; }
+            var width = Width(rune);
+            if (width == 0)
+            {
+                var prior = cursor - 1;
+                if (prior >= 0 && line[prior] is null) prior--;
+                if (prior >= 0) line[prior] += rune.ToString();
+                else { if (line.Count == 0) line.Add(""); line[0] = rune.ToString() + line[0]; }
+                continue;
+            }
+            while (line.Count < cursor + width) line.Add(" ");
+            for (var column = cursor; column < cursor + width; column++)
+            {
+                if (line[column] is null && column > 0) line[column - 1] = " ";
+                if (column + 1 < line.Count && line[column + 1] is null) line[column + 1] = " ";
+                line[column] = " ";
+            }
+            line[cursor] = rune.ToString();
+            if (width == 2) line[cursor + 1] = null;
+            cursor += width;
+        }
+        EndLine();
+        return output.ToString();
+
+        void EndLine()
+        {
+            foreach (var column in line) if (column is not null) output.Append(column);
+            line.Clear();
+            cursor = 0;
+        }
+
+        static int Width(Rune rune)
+        {
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format) return 0;
+            var v = rune.Value;
+            return v is >= 0x1100 and <= 0x115F or >= 0x2E80 and <= 0xA4CF or >= 0xAC00 and <= 0xD7A3 or
+                >= 0xF900 and <= 0xFAFF or >= 0xFE10 and <= 0xFE6F or >= 0xFF01 and <= 0xFF60 or
+                >= 0xFFE0 and <= 0xFFE6 or >= 0x1F000 and <= 0x1FAFF or >= 0x20000 and <= 0x3FFFD ? 2 : 1;
+        }
+    }
+
+    private static JsonElement Property(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
+
+    private static string? String(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string? FirstNonempty(string? first, string? second) =>
+        first is { Length: > 0 } ? first : second is { Length: > 0 } ? second : null;
+
+    private static bool ValueEqualsNumber(this JsonElement value, int number) =>
+        value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var actual) && actual == number;
+}

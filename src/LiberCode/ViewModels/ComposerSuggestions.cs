@@ -13,6 +13,7 @@ public sealed record ComposerSuggestion(string Label, string Detail, string Inse
 {
     public string DisplayDetail => UiText.T(Detail);
     public bool IsSelected { get; internal set; }
+    internal string? SelectedFilePath { get; init; }
 }
 
 public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
@@ -132,7 +133,8 @@ public sealed partial class MainWindowViewModel
                 if (CurrentProject?.IsRemote == true && remote is null) throw new InvalidOperationException();
                 var paths = await ComposerFilesAsync(directory, remote).WaitAsync(ct);
                 candidates = paths.Select(path => new ComposerSuggestion("@" + path.Split('/')[^1], path,
-                    "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon"));
+                    "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon")
+                    { SelectedFilePath = path });
             }
             else
             {
@@ -317,6 +319,16 @@ public sealed partial class MainWindowViewModel
             RunComposerCommand(item.InsertText);
             return before.Length;
         }
+        if (trigger.Prefix == '@' && item.SelectedFilePath is { } path &&
+            ComposerFileLink.SerializeReadableSelection(path) is { } fileLink)
+        {
+            // Like T3, replace only the trigger and at most one following
+            // ASCII space. Leave all other whitespace and author text intact.
+            var trailing = after.StartsWith(' ') ? after[1..] : after;
+            ComposerText = before + fileLink + " " + trailing;
+            return before.Length + fileLink.Length + 1;
+        }
+
         var insertion = item.InsertText + (after.Length == 0 || !char.IsWhiteSpace(after[0]) ? " " : "");
         ComposerText = before + insertion + after;
         return before.Length + insertion.Length;

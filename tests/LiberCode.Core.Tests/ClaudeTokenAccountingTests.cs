@@ -1,0 +1,109 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
+using LiberCode.Providers;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class ClaudeTokenAccountingTests
+{
+    private const string Session = "70cd36ea-804c-4d12-aaa1-cee2312067e8";
+    private const string Foreign = "70cd36ea-804c-4d12-aaa1-cee2312067e9";
+    private const string Counters = ""","usage":{"input_tokens":100,"cache_read_input_tokens":40,"cache_creation_input_tokens":10,"output_tokens":20,"output_tokens_details":{"thinking_tokens":25},"private":"METER-SENTINEL"},"modelUsage":{"secret":"LEDGER-SENTINEL"}""";
+
+    // T3 TurnTokenUsage.test.ts:65-91,117-124; additional native transport boundaries.
+    [Theory]
+    [InlineData("measured", ClaudeUsageStatus.Complete)]
+    [InlineData("unknown", ClaudeUsageStatus.Unavailable)]
+    [InlineData("failed", ClaudeUsageStatus.Partial)]
+    [InlineData("other-session", null)]
+    [InlineData("unconfirmed", null)]
+    [InlineData("unattributed", null)]
+    public async Task OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen(
+        string scenario, ClaudeUsageStatus? status)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("libercode-claude-token-");
+        try
+        {
+            var own = scenario == "unconfirmed"
+                ? ":"
+                : $$"""printf '%s\n' '{"type":"system","subtype":"init","session_id":"{{Session}}"}'""";
+            var terminalSession = scenario switch
+            {
+                "other-session" => ",\"session_id\":\"" + Foreign + "\"",
+                "unattributed" => "",
+                _ => ",\"session_id\":\"" + Session + "\""
+            };
+            var error = scenario == "failed" ? "true" : "false";
+            var charges = scenario == "unknown" ? "" : Counters;
+            var fixture = await ExecutableFixture.WriteAsync(Path.Combine(root.FullName, "claude-fixture"), $$$$"""
+                #!/bin/sh
+                IFS= read -r init || exit 2
+                printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+                IFS= read -r prompt || exit 3
+                {{{{own}}}}
+                printf '%s\n' '{"type":"assistant","parent_tool_use_id":"child","session_id":"{{{{Session}}}}","message":{"content":[]}}'
+                printf '%s\n' '{"type":"result","parent_tool_use_id":"child","session_id":"{{{{Session}}}}","subtype":"success","result":"child","usage":{"input_tokens":9999,"output_tokens":9999}}'
+                printf '%s\n' '{"type":"result"{{{{terminalSession}}}},"subtype":"success","is_error":{{{{error}}}},"result":"root"{{{{charges}}}}}'
+                """);
+            var selection = new ModelSelection("fixture", ProviderDriverKind.Claude, "test", "default");
+            using var driver = new ClaudeCliDriver();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var events = await ExecutableFixture.RunAsync(async () =>
+            {
+                var received = new List<ProviderStreamEvent>();
+                var request = new ProviderTurnRequest(root.FullName, "fixture prompt", selection,
+                    RuntimeMode.ApprovalRequired, InteractionMode.Default, new(fixture, [], new Dictionary<string, string>()));
+                await foreach (var item in driver.ExecuteTurnAsync(request, timeout.Token)) received.Add(item);
+                return received;
+            });
+
+            var terminal = Assert.Single(events, entry => entry.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+            Assert.Equal(status, terminal.ClaudeUsage?.Status);
+            Assert.All(events, entry =>
+            {
+                Assert.DoesNotContain("METER-SENTINEL", entry.Text);
+                Assert.DoesNotContain("LEDGER-SENTINEL", entry.Text);
+                if (!ReferenceEquals(terminal, entry)) Assert.Null(entry.ClaudeUsage);
+            });
+            if (status is ClaudeUsageStatus.Partial or ClaudeUsageStatus.Complete)
+                Assert.Equal(new ClaudeTurnUsage(status.Value, true, 150, 40, 10, 20, 20), terminal.ClaudeUsage);
+            if (status == ClaudeUsageStatus.Unavailable)
+                Assert.Equal(new ClaudeTurnUsage(ClaudeUsageStatus.Unavailable, true), terminal.ClaudeUsage);
+
+            var path = Path.Combine(root.FullName, "test.sqlite");
+            string threadId;
+            using (var db = new SqliteOrchestrationEngine(path))
+            {
+                threadId = db.CreateThread("project", root.FullName, "fixture", selection).ThreadId;
+                db.AppendTurn(threadId, "fixture prompt", "saved", selection,
+                    execution: new(selection, null, null, ClaudeUsage: terminal.ClaudeUsage));
+            }
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var saved = Assert.Single(reopened.GetThread(threadId)!.Turns).Execution;
+            Assert.Equal(terminal.ClaudeUsage, saved!.ClaudeUsage);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("""{"input_tokens":9007199254740991,"cache_read_input_tokens":1,"output_tokens":0}""", null)]
+    [InlineData("""{"input_tokens":5,"cache_creation_input_tokens":"2","output_tokens":3}""", null)]
+    [InlineData("""{"input_tokens":5,"output_tokens":-1}""", 5L)]
+    public void InvalidTotalsRemainUnknownRatherThanZero(string usage, long? input)
+    {
+        var report = ClaudeTokenAccounting.Report(ProviderWire.Parse("""{"subtype":"success","usage":""" + usage + "}"),
+            hasSubagents: false, completed: true, crossedSteer: false);
+        Assert.Equal(ClaudeUsageStatus.Partial, report.Status);
+        Assert.Equal(input, report.InputTokens);
+    }
+
+    [Fact]
+    public void AVerifiedSteeredFinalSegmentCannotMasqueradeAsWholeTurnBilling()
+    {
+        var report = ClaudeTokenAccounting.Report(ProviderWire.Parse("""{"subtype":"success","usage":{"input_tokens":5,"output_tokens":3}}"""),
+            hasSubagents: false, completed: true, crossedSteer: true);
+        Assert.Equal(new ClaudeTurnUsage(ClaudeUsageStatus.Partial, false, 5, OutputTokens: 3), report);
+    }
+}
