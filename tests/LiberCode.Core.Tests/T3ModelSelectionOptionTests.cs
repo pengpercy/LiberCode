@@ -66,7 +66,8 @@ public sealed class T3ModelSelectionOptionTests
     public void NativeComposerPreservesMultilineCodeAndItsIntentionalRawCommand()
     {
         Assert.Equal("    if ready:\n        print(\"go\")",
-            ComposerSlashCommands.TextForSubmission("\n    if ready:\n        print(\"go\")\n\n"));
+            ComposerSlashCommands.TextForSubmission("\n  \n    if ready:\n        print(\"go\")\n\n"));
+        Assert.Equal("one line", ComposerSlashCommands.TextForSubmission("  one line  "));
         const string raw = " /compact  keep recent errors ";
         Assert.Same(raw, ComposerSlashCommands.TextForSubmission(raw));
     }

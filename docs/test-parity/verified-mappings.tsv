@@ -14,6 +14,29 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
 9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+81446e19dc8b88cf	apps/server/src/orchestration-v2/ProjectionStore.test.ts	293	partial_verified	T3NativeProjectionStoreTests	现有原生独立 SQLite 读只看提交前后整行，不做 Effect reader/writer 路由和未提交 writer 可见。
+89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
+8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
+9fd977280956ec51	apps/server/src/orchestration-v2/ProjectionStore.test.ts	9712	partial_verified	T3NativeProjectionStoreTests	按原生轮次复制后的 fork 不被来源后续追加修改，不覆盖 T3 来源回滚、继承 IDs 或分页机制。
+7ed846ae047262ce	apps/server/src/orchestration-v2/ThreadStop.test.ts	176	gap_confirmed		孤儿 follow-up 和绑定历史图无等价原生投影。
+30e3cdc9d0463b09	apps/server/src/orchestration-v2/ThreadStop.test.ts	521	gap_confirmed		读取不了子任务后的服务端回执模型缺失。
+c9962e8add742913	apps/server/src/orchestration-v2/ThreadStop.test.ts	545	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生区分停止和结算、持久化队列与子取消，有别于 T3 的 watch/hold 级联。
+d8df1e542cb9166e	apps/server/src/orchestration-v2/ThreadStop.test.ts	622	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生按拥有范围记账，不具备归档与跨提供方子任务图。
+f1ca80a6ff9736b6	apps/server/src/orchestration-v2/ThreadStop.test.ts	735	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生持久化待发队列，不做相同 outbox wake 投影。
+e190cf1a0f9e3eb3	apps/server/src/orchestration-v2/ThreadStop.test.ts	791	gap_confirmed		原生没有用户消息独占对已 hold 主队列的解锁。
+8040d52d0a5669e6	apps/server/src/orchestration-v2/ThreadStop.test.ts	880	gap_confirmed		无上游自动发送等待 stopping 的投影协调。
+bd0ac25715034ed5	apps/server/src/orchestration-v2/ThreadStop.test.ts	972	gap_confirmed		无原生 watch 通过 Stop 结束的持久 provenance。
+81da4a4bad09da7d	apps/server/src/orchestration-v2/ThreadStop.test.ts	1028	gap_confirmed		无 T3 Stop 后禁止启动 watch/委派的图。
+34a29e3dccbd061d	apps/server/src/orchestration-v2/ThreadStop.test.ts	1109	gap_confirmed		无特定 restart continuation outbox。
+0d115f81afce2110	apps/server/src/orchestration-v2/ThreadStop.test.ts	1161	gap_confirmed		无异步子任务问题结局的对应状态机。
+7bc58fd86b159e7a	apps/server/src/orchestration-v2/ThreadStop.test.ts	1229	gap_confirmed		无非可打断先标记供迟到 watch veto 的分支。
+cb27476075a60ad5	apps/server/src/orchestration-v2/ThreadStop.test.ts	1274	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生只跟踪已确认所属子任务结算，未覆盖四类确认提供方报告。
+0e4e57d802113dbb	apps/server/src/orchestration-v2/ThreadStop.test.ts	1571	gap_confirmed		无目标自行结束时的强制停止前置回执 race 合同。
+297a4d91ad036626	apps/server/src/orchestration-v2/ThreadStop.test.ts	1623	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生明确 pending vs terminal，没有独立 durable unresponsiveAt 或 Force 理由。
+e004471d38da282c	apps/server/src/orchestration-v2/ThreadStop.test.ts	1735	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生区分提供方完成与本机仍在收尾，不做 T3 Stop/Force 投影回放。
+6ee04a3a90cb6488	apps/server/src/orchestration-v2/ThreadStop.test.ts	1813	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生旧回执不干扰新 run，非四类 Force Stop 的 session 保存判定。
+ae61f9250b1de3b3	apps/server/src/orchestration-v2/ThreadStop.test.ts	2071	gap_confirmed		无恢复子任务后前一 Stop 批次唤醒关系。
+04b59c3bd3c49abd	apps/server/src/orchestration-v2/ThreadStop.test.ts	2171	gap_confirmed		无相同 outbox 抢占一个正在运行 steer 的策略。
 b656c8c777f8be33	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	19	partial_verified	UsageLimitRecoveryWakeGateTests.IdleTicksAndStreamingDoNotWakeUntilResetOrRunSettlement	确定性时间 0/60/95 秒验证生产门控，普通流式消息不唤醒；本机桌面启动首个定时 Tick 仍非 T3 启动即时扫描，跨窗口临近或已到期凭据仍重新读 SQLite。
 e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	96	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价拒绝：失败 5 天、重置 4 天前，未预先授权的旧失败不会因开启自动恢复或到期午睡被重新启用。
 0ddb8c980a8e566c	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	102	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价允许：失败 6 小时、重置 1 小时前，在现有授权范围创建本机 SQLite 恢复凭据；重启仍可领取且不重复。上游 JS 命令名换成生产持久化凭据。
@@ -125,6 +148,33 @@ f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.te
 bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	verified	T3ServerScheduledParityTests.LoadsOnlyDueRowsAndDoesNotExposeCorruptPromptsOrCredentials	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
 da6a31f641b3f35b	apps/server/src/storageCleanup.test.ts	2871	partial_verified	T3StorageCleanupRetentionTests	原生诊断日志保留两个当次分段并整组选择旧运行；只用元数据，非 T3 的文件年龄和应用全局清理。
+1b35bc5aa8a65e26	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	281	gap_confirmed		无订阅初始 snapshot 状态回放。
+bb5ba74affb276e2	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	325	gap_confirmed		无 VcsStatusBroadcaster 的慢消费者有界队列。
+d50fc83c14340ae2	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	381	gap_confirmed		无订阅 snapshot 被阻塞的队列。
+3fd5e1bd6b6f2576	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	418	gap_confirmed		无 cwd watch 引用计数生命周期。
+5c5763852299a74d	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	471	gap_confirmed		无多个请求共用下一个 Git status 的合并。
+febad872e70c11db	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	512	partial_verified	T3LocalVcsRefreshBoundaryTests	一次性本机分支读取覆盖临时仓库、切换、detach 与非仓库，不是订阅开关或 T3 null/标志。
+38985214f6614d91	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	608	gap_confirmed		无分支更新先于详细状态推送。
+9ad4e267721c7c3c	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	638	partial_verified	T3LocalVcsRefreshBoundaryTests	真实本机新读取反映分支正确，没有终端刷新发布或共享缓存。
+62f4ade720fb680b	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	704	gap_confirmed		无远端版本与本机缓存保留合同。
+46e20ccfb2ea35fd	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	732	gap_confirmed		未加入检测落后后自动 pull。
+aff68de0d14a0441	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	797	gap_confirmed		无该广播器 PR 缓存分支切换。
+dff14fb0b2b13c9c	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	843	gap_confirmed		无 checkout 返回前发布分支的推送时间。
+5e57eed6a0c91e6b	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	886	gap_confirmed		无远端 ref 未移动时本机轮询跳过。
+dc54ec4046584c82	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	953	gap_confirmed		无表征订阅客户端只在细节可见时触发读取。
+6686ccb15e6804e7	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1014	gap_confirmed		无按 ref 的该显式刷新协调。
+dad310a72981fe58	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1095	gap_confirmed		无远端错误前推送本机内容的时序。
+72214f0a91905b88	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1157	gap_confirmed		无该 turn-end 重新查找回收。
+89ad3e9a4ec0a265	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1206	partial_verified	T3LocalVcsRefreshBoundaryTests	合成本机 checkout 后下一次按需读取正确，不是等待事件广播。
+f18301d495f037ad	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1265	partial_verified	T3LocalVcsRefreshBoundaryTests	同分支提交或 soft reset 后局部读取变化可见，不触发远端或 watcher。
+f9084254fc7d4f2a	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1349	gap_confirmed		无 index.lock 与 checkout 失败的自动重试广播。
+fbc0c3595aaa8f77	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1409	gap_confirmed		无 HEAD watch 共享订阅。
+aac321753649cee8	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1464	gap_confirmed		无 HEAD watch 目录删除回收。
+015c2c3036233727	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1508	gap_confirmed		无被动订阅与主动远端 polling 分离的需求。
+0f4e6e28bbc1b009	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1606	gap_confirmed		无共享后续刷新请求。
+66e89349860ab557	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1666	gap_confirmed		无多次并发分支广播按顺序提交。
+ab3afc562ccfeeca	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1696	gap_confirmed		无按订阅投影缩减文件列表和共享缓存。
+990e7508241a2d80	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	1794	gap_confirmed		无分支-only 慢订阅状态队列。
 ad48eb985f137231	apps/server/src/workspace/TaskFolders.test.ts	106	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	临时 marker 目录确切发现，原生只确认已登记键，不沿父路径推断拥有权。
 0120e399c8b0e9ed	apps/server/src/workspace/TaskFolders.test.ts	185	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	独立预登记的兄弟目录展示，不执行工作树创建或删除。
 d8769299d3e2dbb2	apps/server/src/workspace/TaskFolders.test.ts	254	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	精确读取原生注册目标，无 T3 服务端建任务目录路线。
@@ -171,6 +221,28 @@ f8b83e82c5d60c48	apps/web/src/components/ChatMarkdown.browser.test.tsx	952	verif
 89aa9a3bd2f2707a	apps/web/src/components/ChatMarkdown.browser.test.tsx	976	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	不安全链接协议作为惰性文字，非浏览器 HTML/Windows 组合。
 d6730e2ce4237394	apps/web/src/components/ChatMarkdown.browser.test.tsx	992	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	保留原文标签，非三个自定义编辑器链接复制属性。
 68322ed908ade56e	apps/web/src/components/ChatMarkdown.browser.test.tsx	1017	verified	markdown	原生选取原文保留确切的单个 LF。
+bb5be943ea8b5c5f	apps/web/src/components/ChatView.logic.test.ts	109	gap_confirmed		无较晚结算后台轮次的服务端 ACK。
+85669c9514e41938	apps/web/src/components/ChatView.logic.test.ts	135	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生队列支持精确 active receipt，无服务端投影 ACK。
+bc6de8d1a6fdc5aa	apps/web/src/components/ChatView.logic.test.ts	168	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生仅认精确活动范围，无上游 run 确认投影。
+bf0c31dbdbe2899d	apps/web/src/components/ChatView.logic.test.ts	213	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生保留精确 steer receipt，不等同网页投影 ACK。
+bad838e60396e38c	apps/web/src/components/ChatView.logic.test.ts	251	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生按线程重新加载，无预加载网页集合投影。
+73b01cc674bafbd4	apps/web/src/components/ChatView.logic.test.ts	296	partial_verified	ComposerViewModel; ComposerNativeFollowUp	记住原生实例的模型，无导入 Claude 网页选择矩阵。
+570cc2252839ccba	apps/web/src/components/ChatView.logic.test.ts	322	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生严格实例和 driver，不验证旧草稿对 T3 投影权威顺序。
+940c3a15704a3cb1	apps/web/src/components/ChatView.logic.test.ts	344	partial_verified	ComposerViewModel; ComposerNativeFollowUp	保留不可用模型选择，不复刻 Antigravity 的文案。
+55d6367633009dd5	apps/web/src/components/ChatView.logic.test.ts	363	partial_verified	ComposerViewModel; ComposerNativeFollowUp	匹配精确原生提供方实例；删除旧配置的矩阵未对齐。
+a29c0dfb0f94c9a9	apps/web/src/components/ChatView.logic.test.ts	446	gap_confirmed		无网页回退后的提及恢复。
+2edcf35c9d77cd2e	apps/web/src/components/ChatView.logic.test.ts	515	gap_confirmed		无浏览器等待失败回退时的投影原因。
+327f6a42173d162b	apps/web/src/components/ChatView.logic.test.ts	532	gap_confirmed		无网页过滤掉历史时等待回退后缀。
+1d81e3b00a9be003	apps/web/src/components/ChatView.logic.test.ts	640	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生新会话校验指定工作树分支，无上游 planner。
+94f8177dab9f02ca	apps/web/src/components/ChatView.logic.test.ts	648	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生验证目标分支，不覆盖网页 null/HEAD/scratch 矩阵。
+96614e0797fa3dac	apps/web/src/components/ChatView.logic.test.ts	665	gap_confirmed		无上游自动过期会话压缩 planner。
+6c303e457119d5dd	apps/web/src/components/ChatView.logic.test.ts	683	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生支持明确引导和显式排队，不覆盖 T3 planner 全组合。
+3b80a31206900734	apps/web/src/components/ChatView.logic.test.ts	764	gap_confirmed		无 V2 检查点专用编辑选项。
+27b37065f266e9a9	apps/web/src/components/ChatView.logic.test.ts	864	gap_confirmed		无提供方活动线程检查点编辑入口。
+b599c0fd459c23b7	apps/web/src/components/ChatView.logic.test.ts	891	gap_confirmed		原生部分作用域可显示背景任务，无完整上游 roster。
+d80107015769f15c	apps/web/src/components/ChatView.logic.test.ts	911	gap_confirmed		无跨轮次保留网页背景终端与当前前台状态的投影。
+5a4a926212cccc41	apps/web/src/components/ChatView.logic.test.ts	949	gap_confirmed		无网页运行来源和草稿出错条件持久 dismissed 标记。
+2b6b89b9b56b87aa	apps/web/src/components/ChatView.logic.test.ts	987	verified	T3ModelSelectionOptionTests.NativeComposerPreservesMultilineCodeAndItsIntentionalRawCommand	原生提交使用真实文本规范化入口；单行普通空白去除且多行首行缩进原样保留。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
@@ -270,6 +342,44 @@ d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	veri
 e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
+c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
+34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
+2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
+0d1fbc815f2d6399	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	143	gap_confirmed		无 reviewer 最后一票的归并。
+19b31514c1873aaa	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	175	gap_confirmed		无网页 conversation 按事件拆段。
+c1a08649ee603d9e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	251	gap_confirmed		无 finding + replies 网页行组合。
+c8fafd40f5c96b32	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	282	gap_confirmed		原生排序纯评论，不按 conversation 页保留可编辑基底。
+93e890cd0a6fae50	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	309	gap_confirmed		无按组中任意成员匹配的 resolved/dismissed 筛选。
+6376f47e2371f873	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	375	gap_confirmed		无网页版 review 作为 annotation 注入。
+4f210981946a5326	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	395	gap_confirmed		无网页 review handoff body 限长状态机。
+f8dcce359ded4ba0	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	443	gap_confirmed		无仅正文无行号 review 附件。
+7bbd861b24ce23c7	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	483	gap_confirmed		无该 web PR 文案信任状态投影。
+14d38ab8b0ec11e3	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	510	gap_confirmed		无阅读者请求/所选行组合到编辑器。
+f66d503ffbaa0677	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	554	gap_confirmed		无按 remark 作者组的 web 交接投影。
+4d9fea0029522ddc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	564	gap_confirmed		无 GitHub review 摘要关联行评论生成。
+f364e3846eb15bc2	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	660	gap_confirmed		无网页过滤 bots bookkeeping 的对应输入。
+529b0bb00c1b8939	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	696	gap_confirmed		无持续追加保留早先 finding/芯片。
+ce34b2dc98218aba	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	711	gap_confirmed		无多个旧 diff 选择交接合并。
+911a95bdc7c9080a	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	736	gap_confirmed		无去重同一 review handoff 状态。
+d73258bc8ea890b1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	745	gap_confirmed		无同 T3 意图保留 read request 的空行约束。
+0ac99249c66ba42a	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	806	gap_confirmed		无 thread stack PR 各层独立选择。
+72ae70ce1332dd74	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	813	gap_confirmed		无 web 按 thread link 判断 PR 页面。
+9e25da41ae59b1c6	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	828	gap_confirmed		无网页先命中非 legacy PR stack 链接。
+0517b53bdf490414	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	840	gap_confirmed		无 T3 stack 参考与 legacy host 竞争策略。
+38affc8e955fdf7a	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	852	gap_confirmed		无兼容网页的 branch PR fallback。
+f0f4b0e8a4d7fd7a	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	887	gap_confirmed		无 T3 冲突/草稿/检查状态动作排序。
+6cfc46ea19886070	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	970	gap_confirmed		无按已读 PR 更新时间筛选的持久 top-20 明细缓存。
+e1a768b5fed2a00e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	983	partial_verified	T3PullRequestDetailProjectionTests	详情模型保留只读返回的显式链接主机；不做网页地址路由或真实打开。
+f3703b97a70804dd	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1023	gap_confirmed		无上游多 host 同编号 PR 明细缓存。
+5ba49604a8f34e41	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1061	gap_confirmed		无该 web merge capability 矩阵。
+dc96663a3de7c1d6	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1078	gap_confirmed		无 hosted PR 首个 settled head latch。
+80f9a17c7c2bae7f	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1098	gap_confirmed		无 web restamp-only 相等比较。
+09a3ac1a0bca176d	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1108	gap_confirmed		无该 T3 浏览细节比较。
+736d535aacd17554	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1121	gap_confirmed		无仅指南 tab 时延后数据的前端协调。
+4d1c81ac1e13dadd	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1131	gap_confirmed		无 web tab activation 专用活动加载器。
+d050855f296fe702	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1138	gap_confirmed		无指南意图/展开/前 tab 所获载入链。
+2014fa1c01365708	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1161	gap_confirmed		无后台隐藏会话的浏览器渲染加载策略。
+87aa0972b6b1115e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1175	gap_confirmed		无 web 在途与失败刷新合并的 TTL。
 9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
 8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
 17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。

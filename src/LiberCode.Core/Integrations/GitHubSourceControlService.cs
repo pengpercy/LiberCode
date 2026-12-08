@@ -83,7 +83,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return (ParsePullRequestDetailsJson(stdout, repoDisplay), null, repo);
     }
 
-    private static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
+    internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try
@@ -147,8 +147,14 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var comments = new List<PullRequestCommentItem>();
                 if (Property(pr, "comments") is { ValueKind: JsonValueKind.Array } cmtArr)
                 {
+                    var seenCommentIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var cmt in cmtArr.EnumerateArray())
                     {
+                        if (cmt.ValueKind != JsonValueKind.Object) continue;
+                        // Only a provider's exact comment identity can suppress a copy.
+                        // Do not collapse distinct replies with matching author, text or time.
+                        var commentId = Value(cmt, "id");
+                        if (!string.IsNullOrWhiteSpace(commentId) && !seenCommentIds.Add(commentId)) continue;
                         var cAuthor = Value(Property(cmt, "author"), "login") ?? "GitHub";
                         var cBody = Value(cmt, "body") ?? "";
                         DateTimeOffset? cTime = Value(cmt, "createdAt") is { } cts && DateTimeOffset.TryParse(cts, out var cp) ? cp : null;

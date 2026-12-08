@@ -54,7 +54,14 @@ public sealed partial class SqliteOrchestrationEngine
                 if (child.Status != state)
                 {
                     var updated = child with { Status = state };
-                    UpsertThreadInternal(conn, tx, updated, JsonSerializer.Serialize(updated, LiberCodeJsonContext.Default.ThreadRecord));
+                    // Background task status belongs in the thread projection, but it is not a
+                    // new conversation action. Leave the durable ordering columns untouched.
+                    using var updateStatus = conn.CreateCommand();
+                    updateStatus.Transaction = tx;
+                    updateStatus.CommandText = "UPDATE threads SET payload_json = $payload WHERE thread_id = $thread;";
+                    updateStatus.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(updated, LiberCodeJsonContext.Default.ThreadRecord));
+                    updateStatus.Parameters.AddWithValue("$thread", childId);
+                    updateStatus.ExecuteNonQuery();
                 }
             }
             tx.Commit();
