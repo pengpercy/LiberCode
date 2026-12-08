@@ -899,16 +899,34 @@ public sealed partial class CodexCliDriver
                 return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit, ChangedFiles: paths);
             case "mcpToolCall":
                 var tool = item.Text("tool") ?? "mcpToolCall";
-                var result = complete && item.Text("server") == "libercode" &&
+                var isLiberCode = item.Text("server") == "libercode";
+                var result = complete && isLiberCode &&
                     tool is "t3_thread_send" or "t3_thread_wait" or "t3_thread_read"
                     ? TimelineToolOutput.CompactThreadResult(item.Field("result")) : default;
-                return new(kind, tool, tool, result.Preview, ActivityId: itemId, ToolFailed: complete &&
+                return new ProviderStreamEvent(kind, tool, tool, result.Preview, ActivityId: itemId, ToolFailed: complete &&
                     (item.Text("status") == "failed" || item.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ||
-                     result.Failed));
+                     result.Failed))
+                {
+                    ToolDisplayName = isLiberCode ? NativeMcpToolDisplayName(tool) : null,
+                };
             case "webSearch":
                 var searchName = item.Text("tool") ?? "webSearch";
                 return new(kind, searchName, searchName, ActivityId: itemId);
             default: return null;
         }
     }
+
+    // Labels for the native orchestrator catalog, not aliases or permission checks.
+    private static string? NativeMcpToolDisplayName(string tool) => tool switch
+    {
+        "orchestrator_capabilities" => "Get orchestration capabilities",
+        "delegate_task" => "Delegate a child task",
+        "task_status" => "Get delegated task status",
+        "task_cancel" => "Cancel a delegated task",
+        "lc_thread_list" or "t3_thread_list" => "List conversations",
+        "lc_thread_read" or "t3_thread_read" => "Read a conversation",
+        "t3_thread_send" => "Send to a conversation",
+        "t3_thread_wait" => "Wait for a conversation",
+        _ => null,
+    };
 }

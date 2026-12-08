@@ -89,9 +89,9 @@ public sealed partial class MainWindowViewModel
         }
         var prefix = ComposerText[..trigger.Start];
         var suffix = ComposerText[trigger.End..];
-        if (suffix.StartsWith(' ')) suffix = suffix[1..];
+        var separator = suffix.StartsWith(' ') || suffix.StartsWith('\t') ? "" : " ";
         DismissComposerSuggestions();
-        ComposerText = prefix + selected.Markdown + " " + suffix;
+        ComposerText = prefix + selected.Markdown + separator + suffix;
         if (ComposerContextId is { } context)
         {
             var draft = linked ?? new(context, _composerDraftVisit, snapshot.Scope, []);

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -16,7 +17,14 @@ internal static partial class ChatControlChecks
 {
     internal static async Task StreamingCopyBoundary()
     {
-        const string oldReply = "Already completed **other** reply.";
+        const string oldReply = """
+            Created :codex-file-citation{path="outputs/report.xlsx" purpose="output"}.
+
+            ::artifact-template{skill_name="artifact-template-fixture" skill_directory="/fixture/templates" display_name="Hello World" artifact_kind="document"}
+
+            - :codex-followup[Review **document**]{prompt="Unshown prompt"}
+            """;
+        const string copiedOldReply = "Created [report.xlsx](<outputs/report.xlsx>).\n\nHello World (Document template)\n\n- Review **document**";
         const string visibleDraft = "Current **authored** preview.";
         const string settledReply = "Current **final** answer.";
         const string progress = "Earlier commentary stays in its separate work row.";
@@ -50,10 +58,19 @@ internal static partial class ChatControlChecks
             Require(SettledCopyFor(live) is null, "T3 does not offer the row copy action on active authored or work text");
 
             var historical = workspace.ActiveTurns.Single(x => x.Record.TurnId == previous.TurnId);
+            var settledBody = timeline.GetVisualDescendants().OfType<MarkdownBody>()
+                .Single(body => ReferenceEquals(body.Turn, historical) && body.SourceText == oldReply && body.IsEffectivelyVisible);
+            Require(settledBody.GetVisualDescendants().OfType<TextBlock>().Any(block =>
+                    block.Classes.Contains("codexArtifactTemplateLabel") && block.Text == "Hello World (Document template)"),
+                "native template is a passive card with the same caption as clipboard");
+            Require(settledBody.GetVisualDescendants().OfType<FindTextBlock>().Any(block =>
+                    block.Inlines?.OfType<Avalonia.Controls.Documents.Span>().Any(span =>
+                        span.Inlines.OfType<Run>().Any(run => run.Text == "document" && run.FontWeight == Avalonia.Media.FontWeight.SemiBold)) == true),
+                "native follow-up displays literal label emphasis without exposing the prompt action");
             var previousCopy = SettledCopyFor(historical) ?? throw new InvalidOperationException("Completed reply lost its copy action.");
             Click(window, previousCopy);
-            Require(await clipboard.TryGetTextAsync() == oldReply,
-                "another run's completed assistant row remains copyable during the active response");
+            Require(await clipboard.TryGetTextAsync() == copiedOldReply,
+                "another run's completed assistant row remains copyable as safe directive presentation during the active response");
 
             var at = DateTimeOffset.Parse(Time, System.Globalization.CultureInfo.InvariantCulture);
             var settlingExecution = adding.Execution! with { ProviderCompletedAt = at, LocalSettlementStartedAt = at };

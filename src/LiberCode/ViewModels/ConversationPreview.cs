@@ -979,8 +979,10 @@ public sealed partial class MainWindowViewModel
             var kind = evt.Activity ?? ToolActivityProjection.Classify(evt.ToolName);
             var changedFiles = TimelineToolOutput.RetainChangedFiles(evt.ChangedFiles);
             var title = changedFiles?.FirstOrDefault() ??
-                (kind == ActivityKind.Command && evt.Text.Length > 0 ? evt.Text : evt.ToolName ?? evt.Text);
-            var detail = changedFiles is null && evt.Text == title ? "" : TimelineToolOutput.RetainTail(evt.Text) ?? "";
+                (kind == ActivityKind.Command && evt.Text.Length > 0 ? evt.Text : evt.ToolDisplayName ?? evt.ToolName ?? evt.Text);
+            var detail = changedFiles is null &&
+                (evt.Text == title || evt.ToolDisplayName is not null && evt.Text == evt.ToolName)
+                ? "" : TimelineToolOutput.RetainTail(evt.Text) ?? "";
             var completed = evt.Kind == ProviderStreamEventKind.ToolCallCompleted;
             var incoming = new TurnActivityItem("tool:" + Guid.NewGuid().ToString("N"), kind,
                 TimelineToolOutput.RetainTail(title, maxCharacters: 4096, maxLines: 50) ?? "", detail, timestamp,

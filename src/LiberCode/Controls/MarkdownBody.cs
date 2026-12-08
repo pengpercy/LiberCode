@@ -246,6 +246,21 @@ public sealed partial class MarkdownBody : ContentControl
                 var code = ReadFenceBody(lines, fence, ref lineIndex);
                 body.Children.Add(BuildCode(fence.Language, code, openingLine));
             }
+            else if (TryReadCodexArtifactCard(lines[lineIndex], 0, out var template))
+            {
+                var preview = new FindTextBlock
+                {
+                    Text = template.CopyLabel, SelectionOwner = this, FindQuery = FindQuery,
+                    FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
+                    Classes = { "codexArtifactTemplateLabel" },
+                };
+                _findBlocks.Add(preview);
+                var card = new Border { Child = preview, CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(9, 5), BorderThickness = new Thickness(1) };
+                card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
+                body.Children.Add(card);
+                lineIndex++;
+            }
             else if (ReadInsight(lines, ref lineIndex) is { } insight)
             {
                 body.Children.Add(BuildInsight(insight));
@@ -281,7 +296,8 @@ public sealed partial class MarkdownBody : ContentControl
                 var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       ReadFence(lines[lineIndex]) is null && !IsGithubAlertStart(lines, lineIndex) &&
+                       ReadFence(lines[lineIndex]) is null && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
+                       !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
@@ -568,6 +584,7 @@ public sealed partial class MarkdownBody : ContentControl
             var end = index;
             Inline? inline = null;
             string? inlineLabel = null;
+            int? textLength = null;
             if (!inert && threadLiteralLines is not null &&
                 TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
             {
@@ -620,6 +637,30 @@ public sealed partial class MarkdownBody : ContentControl
                 end = link.End;
             }
 
+            else if (!inert && TryReadCodexFollowUp(text, index, out var followUpLabel, out var followUpEnd))
+            {
+                var span = new Avalonia.Controls.Documents.Span();
+                var length = 0;
+                for (var labelAt = 0; labelAt < followUpLabel.Length;)
+                {
+                    var bold = followUpLabel.IndexOf("**", labelAt, StringComparison.Ordinal);
+                    var close = bold < 0 ? -1 : followUpLabel.IndexOf("**", bold + 2, StringComparison.Ordinal);
+                    if (close <= bold + 2)
+                    {
+                        var rest = followUpLabel[labelAt..];
+                        span.Inlines.Add(new Run(rest));
+                        length += rest.Length;
+                        break;
+                    }
+                    if (bold > labelAt) span.Inlines.Add(new Run(followUpLabel[labelAt..bold]));
+                    span.Inlines.Add(new Run(followUpLabel[(bold + 2)..close]) { FontWeight = FontWeight.SemiBold });
+                    length += close - labelAt - 2;
+                    labelAt = close + 2;
+                }
+                inline = span;
+                textLength = length;
+                end = followUpEnd;
+            }
             else if (!inert && TryReadCodexFileCitation(text, index, out var citation))
             {
                 var citedFile = ResolveCodexFileCitation(citation, files);
@@ -677,7 +718,7 @@ public sealed partial class MarkdownBody : ContentControl
             }
             if (inlineLabel is not null) block.AddInlineLabel(offset, inlineLabel);
             block.Inlines!.Add(inline);
-            offset += inline is Run run ? run.Text?.Length ?? 0 : 1;
+            offset += textLength ?? (inline is Run run ? run.Text?.Length ?? 0 : 1);
             index = end;
         }
         if (plain.Length > 0)

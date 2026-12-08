@@ -49,7 +49,10 @@ public sealed record ProviderStreamEvent(
     bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
     ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null, ProviderUsageLimit? UsageLimit = null,
     ProviderRetryProgress? ProviderRetry = null, CodexTurnUsage? CodexUsage = null, string? NativeTurnId = null, ProviderNativeFileChange? NativeFileChange = null, ClaudeTurnUsage? ClaudeUsage = null,
-    string? PromptReceiptId = null);
+    string? PromptReceiptId = null)
+{
+    public string? ToolDisplayName { get; init; }
+}
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
 

@@ -43,18 +43,28 @@ public static class ComposerTriggerDetection
         if (pound < 0 || pound > 0 &&
             CharUnicodeInfo.GetUnicodeCategory(text, start + PreviousScalar(token, pound)) != UnicodeCategory.OpenPunctuation)
             return null;
+        // Never replace only the left half of an existing PR reference.
+        // Native prose completions still permit closing punctuation after it.
+        if (cursor < text.Length && (text[cursor] == '#' ||
+            Rune.DecodeFromUtf16(text.AsSpan(cursor), out var next, out _) == System.Buffers.OperationStatus.Done &&
+            IsPullRequestQueryRune(next, leading: false)))
+            return null;
         var pr = token[(pound + 1)..];
         var leading = true;
         foreach (var rune in pr.EnumerateRunes())
         {
-            var category = Rune.GetUnicodeCategory(rune);
-            if (!(Rune.IsLetter(rune) || category is UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber) &&
-                (leading || !(category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark ||
-                    rune.Value is '_' or '-')))
-                return null;
+            if (!IsPullRequestQueryRune(rune, leading)) return null;
             leading = false;
         }
         return new('#', pr.ToString(), start + pound, cursor);
+    }
+
+    private static bool IsPullRequestQueryRune(Rune rune, bool leading)
+    {
+        var category = Rune.GetUnicodeCategory(rune);
+        return Rune.IsLetter(rune) || category is UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber ||
+            !leading && (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark ||
+                rune.Value is '_' or '-');
     }
 
     public static bool TryParseSideChat(string text, out string prompt)

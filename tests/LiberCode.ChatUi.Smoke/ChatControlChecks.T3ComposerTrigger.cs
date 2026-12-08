@@ -47,6 +47,16 @@ internal static partial class ChatControlChecks
                 var editor = composer.FindControl<TextBox>("MessageInput")!;
                 var chat = vm.Settings.VisibleGroups.SelectMany(group => group.Pages).Single(page => page.Name == "Chat");
                 chat.Cards.SelectMany(card => card.Rows).Single(row => row.Name == "发送消息").Value = "Enter";
+                EnterDraft("see #8737 tail", "see #87".Length);
+                Require(!vm.IsComposerMenuOpen && vm.ComposerText == "see #8737 tail",
+                    "caret in the middle of a PR reference cannot offer destructive partial completion");
+                EnterDraft("see #87\ttail", "see #87".Length);
+                Require(vm.IsComposerMenuOpen && vm.ComposerSuggestions.Single().Label == "#8737",
+                    "existing tab separates the authorized native PR query");
+                Press(Key.Tab, PhysicalKey.Tab);
+                var inserted = $"see [#8737]({good})\t";
+                Require(vm.ComposerText == inserted + "tail" && editor.CaretIndex == inserted.Length,
+                    "native PR insertion keeps exactly the existing tab and positions the caret after it");
                 EnterDraft("日本語　(#87) tail", "日本語　(#87".Length);
                 Require(vm.IsComposerMenuOpen && vm.ComposerSuggestions is [var pr] && pr.Label == "#8737",
                     "real native hash input after U+3000 offers only a valid PR already in the current repository snapshot");

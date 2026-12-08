@@ -133,7 +133,7 @@ public sealed class GitLabReviewService
         return json.RootElement.Clone();
     }
 
-    private static IReadOnlyList<GitLabReviewItem> Decode(GitLabCheckout checkout, long project,
+    internal static IReadOnlyList<GitLabReviewItem> Decode(GitLabCheckout checkout, long project,
         JsonElement data, GitLabReviewKind kind)
     {
         if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() > PageSize)

@@ -39,6 +39,23 @@ public sealed class T3ComposerTriggerTests
     public void ProvidesExactNativeTriggerOffsets(string text, int caret, char kind, string query, int start) =>
         Assert.Equal(new ComposerTrigger(kind, query, start, caret), ComposerTriggerDetection.Detect(text, caret));
 
+    [Theory] // Frozen packages/shared/src/pullRequestComposerTrigger.test.ts:18-20, for native # only.
+    [InlineData("see #12", 4, "12")]
+    [InlineData("#crash", 0, "crash")]
+    public void NativeHashTriggerKeepsExactRange(string text, int start, string query) =>
+        Assert.Equal(new ComposerTrigger('#', query, start, text.Length), ComposerTriggerDetection.Detect(text, text.Length));
+
+    [Theory]
+    [InlineData("see #123", 7)]
+    [InlineData("#follow-up", 7)]
+    [InlineData("#a\u0301", 2)]
+    [InlineData("#a𐐀", 2)]
+    [InlineData("## Heading", 1)]
+    [InlineData("## Heading", 2)]
+    [InlineData("after !5", 8)]
+    public void NativeHashTriggerDoesNotSplitAReferenceOrOpenAnUnsupportedSigil(string text, int caret) =>
+        Assert.Null(ComposerTriggerDetection.Detect(text, caret));
+
     [Fact]
     public void ChecksTheSlashWordBeyondTheCaret()
     {

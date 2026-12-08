@@ -34,8 +34,13 @@ public static class ComposerPullRequestMatches
             item.Url.IndexOfAny(['(', ')']) >= 0) return null;
 
         var number = item.Number.ToString(CultureInfo.InvariantCulture);
-        if (url.AbsolutePath.Trim('/').Split('/') is not [var owner, var repository, "pull", var leaf] ||
-            leaf != number || !scope.Path.Equals(owner + "/" + repository, StringComparison.OrdinalIgnoreCase)) return null;
+        // Compare the supplied spelling, not Uri's normalized AbsolutePath.
+        // A detail permalink or an alias must not be admitted as the confirmed root.
+        if (url.AbsolutePath.TrimEnd('/').Split('/') is not ["", _, _, "pull", var leaf] || leaf != number)
+            return null;
+        var root = $"https://{scope.Host}/{scope.Path}/pull/{number}";
+        if (!item.Url.Equals(root, StringComparison.OrdinalIgnoreCase) &&
+            !item.Url.Equals(root + "/", StringComparison.OrdinalIgnoreCase)) return null;
 
         return new(new(scope, item.Number), item.Title, item.HeadRefName, item.UpdatedAt, $"[#{number}]({url.AbsoluteUri})");
     }

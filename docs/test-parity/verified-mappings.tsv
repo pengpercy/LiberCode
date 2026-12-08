@@ -179,6 +179,13 @@ e2ef78dcf6848f75	packages/shared/src/cloneUrl.test.ts	127	partial_verified	T3Clo
 7a49ae4e43d7f6d7	packages/shared/src/codexFileCitations.test.ts	38	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
 32305e336c465ba1	packages/shared/src/codexFileCitations.test.ts	52	verified	T3CodexFileCitationTests.SupportedLexicalPathSpellingsArePreservedWithoutGrant	对齐声明验证的 HTTPS 和 Windows 路径拼写；拼写本身不授权，网址引用不启动浏览器。
 0e5e19a3376b62ff	packages/shared/src/codexFileCitations.test.ts	61	partial_verified	T3CodexFileCitationTests.UnlistedAbsoluteCitationsAreLexicalOnlyAndUnapprovedRootsRemainClosed	绝对及无扩展名的路径和行号词法保留；明确不移植越界打开行为，界面验证范围外不可点击。
+39758865f126099e	packages/shared/src/codexMarkdownDirectives.test.ts	44	verified	T3CodexMarkdownDirectiveTests.CitationPresentationKeepsExactSourcePosition	同一合成文件引用的显示名、字面本机目标和源文偏移一致。
+815fc8d200189e2f	packages/shared/src/codexMarkdownDirectives.test.ts	59	partial_verified	T3CodexMarkdownDirectiveTests.LiteralTemplateMetadataRetainsOffsetsAndDoesNotExposeSkillDirectory; streaming-copy	本机展示名称和类型，不生成 T3 HAST，也不保留或执行目录。
+7b2075c9f9ab64a0	packages/shared/src/codexMarkdownDirectives.test.ts	75	verified	T3CodexMarkdownDirectiveTests.OrdinaryColonSyntaxAndLiteralCodeStayUnchanged	同一普通时间冒号保持不变，另检验代码中的字面指令。
+999ad3f1dd8bc153	packages/shared/src/codexMarkdownDirectives.test.ts	85	verified	T3CodexMarkdownDirectiveTests.BothCopyAndInlineAdaptersPreserveLiteralPathAndSourceLine	两个适配器、两种原样路径和第 7 行可逆。
+07d62168a629adad	packages/shared/src/codexMarkdownDirectives.test.ts	98	verified	T3CodexMarkdownDirectiveTests.FollowUpUsesOnlyShownLabelAndKeepsTheMarkdownEmphasis; streaming-copy	相同两个提示标签和粗体 Markdown，标签不隐式执行。
+420d6b995a924dea	packages/shared/src/codexMarkdownDirectives.test.ts	106	partial_verified	T3CodexMarkdownDirectiveTests.LiteralTemplateMetadataRetainsOffsetsAndDoesNotExposeSkillDirectory	本机读取并显示明确卡片、保留源码位置，不输出 T3 公共分段对象或技能目录。
+919ffcf082c36b6d	packages/shared/src/codexMarkdownDirectives.test.ts	129	verified	T3CodexMarkdownDirectiveTests.SettledCopyContainsTheSamePresentationAsItsChipsAndCards; streaming-copy	对同一输入生成完全相同的复制文本；真实复制由新烟测覆盖。
 8c03d890779e8e31	packages/shared/src/composerContextClipboard.test.ts	11	partial_verified	T3ComposerContextClipboardTests.DecodesContextCarriedByRichBrowserHtmlButDoesNotInterpretOrRepublishIt	读取冻结 rich 包装的上下文信息，不重新发布外部 rich HTML，不能算富文本原样往返。
 16df445d1aca1783	packages/shared/src/composerContextClipboard.test.ts	22	verified	T3ComposerContextClipboardTests.EscapesCapturedTerminalTextAndRejectsInvalidEncoding; ChatControlChecks.T3NativeClipboardContext	冻结转义、损坏百分号和无元数据拒绝；实际原生合成剪贴板只带匹配的字面上下文，不解释 HTML。
 a11944978a6bd534	packages/shared/src/composerContextClipboard.test.ts	49	verified	T3ComposerContextClipboardTests.RetainsApostropheInEitherWrapperQuoteStyle; ChatControlChecks.T3NativeClipboardContext	真实编解码同时保留撇号和两种属性引号写法，实际 paste/copy 验证同一选区。
@@ -588,6 +595,21 @@ e25aec9af4c055a5	packages/shared/src/proposedPlanText.test.ts	4	verified	T3Propo
 b8219d097a1468ee	packages/shared/src/proposedPlanText.test.ts	20	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生标题独立，CRLF 标题与紧随 Summary 从可查找正文省略；复制、保存仍保留原文。
 10aac04678ec5320	packages/shared/src/providerAuthReturnUrl.test.ts	5	partial_verified	ChatControlChecks.T3ProviderReturnBoundary	实际原生设置点击选定提供方实例；没有 T3 Welcome 校验或 callback URI 重建。
 c2a79af64678ef14	packages/shared/src/providerAuthReturnUrl.test.ts	13	partial_verified	ChatControlChecks.T3ProviderReturnBoundary	控件不把自定义方案或通用 HTTPS 审阅当成本机授权回跳，不能导航到其他实例；未实现 T3 sanitizer。
+ef9b7ad09b055583	packages/shared/src/pullRequestAnchor.test.ts	18	partial_verified	T3PullRequestAnchorBoundaryTests	泛用网页链接按原样保留评论锚点；本机 PR 提示不把锚点当作已提交确认的 PR，不解码评论别名。
+d735e2d03f323f04	packages/shared/src/pullRequestAnchor.test.ts	25	partial_verified	T3PullRequestAnchorBoundaryTests	保留原链接 timeline 片段；不定位原生 review timeline。
+d38300564b236136	packages/shared/src/pullRequestAnchor.test.ts	28	partial_verified	T3PullRequestAnchorBoundaryTests	差异与行区段保留为网页链接字面；不计算本机 old/new range。
+e9b04e48d5deb108	packages/shared/src/pullRequestAnchor.test.ts	45	gap_confirmed		没有原生 PR 内置 diff 哈希到文件的索引或 GitHub/GitLab digest 匹配。
+603be369fb94c429	packages/shared/src/pullRequestAnchor.test.ts	59	partial_verified	T3PullRequestAnchorBoundaryTests	普通链接保留提交 URL；接纳的 PR 提示只接受已确认根地址，不创建 commit scope。
+ee8794e2f8ce6dd5	packages/shared/src/pullRequestAnchor.test.ts	74	partial_verified	T3PullRequestAnchorBoundaryTests	已确认 GitLab MR 保留根身份，通用链接保留原 hash；没有 removed old line 解析。
+b85162b516e239cc	packages/shared/src/pullRequestAnchor.test.ts	107	partial_verified	T3PullRequestAnchorBoundaryTests	通用链接保留不识别的 hash，不改变 PR 根身份；没有原生 tab scope。
+92979f445d096cb3	packages/shared/src/pullRequestAnchor.test.ts	130	gap_confirmed		没有拉取原生 review 评论以定位最早一条的路径。
+be2ca1d3f26b71b5	packages/shared/src/pullRequestComposerTrigger.test.ts	14	partial_verified	T3ComposerTriggerTests	实际通用 Composer 仅支持 # 内容，正确识别 UTF-16 范围；@ 为文件，无 !。
+c898b43539dbadfd	packages/shared/src/pullRequestComposerTrigger.test.ts	32	partial_verified	T3ComposerTriggerTests	忽略 Markdown 标题边界和光标位于既有词中的情形；没有独立 PR 评论编辑器。
+45b68b3ff1ff2e2d	packages/shared/src/pullRequestComposerTrigger.test.ts	40	partial_verified	T3ComposerTriggerTests; composer	原生只用已核对仓库缓存，不支持按托管提供方打开 ! 或 actor 列表。
+419249010c1233fa	packages/shared/src/pullRequestComposerTrigger.test.ts	49	partial_verified	T3ComposerTriggerTests; composer	明确选择 # 结果时替换整个范围并保留现有空格或制表符；插入原生 Markdown 链接，不补 @actor。
+7acbb698dfe8d479	packages/shared/src/pullRequestComposerTrigger.test.ts	60	gap_confirmed		本机路径仅消费已有仓库快照，没有独立按键触发远端 PR 搜索。
+b9cfe46de152f8e5	packages/shared/src/pullRequestComposerTrigger.test.ts	69	gap_confirmed		不存在本机 PR actor 自动填充入口；@ 文件不算。
+8ec598be74766605	packages/shared/src/pullRequestComposerTrigger.test.ts	84	partial_verified	T3ComposerPullRequestMatchesTests	已核对单仓库内按编号和大小写不敏感文字命中；保留通用 Composer 本机排名，不实现 # 与 ! 的独立策略。
 9ee9bf3d71320cfb	packages/shared/src/readAloud.test.ts	16	partial_verified	T3ReadAloudVisibleTranscriptTests	原生可见文本和标识不含普通链接目标，仍保留可选择代码，无朗读。
 16af867011d436e3	packages/shared/src/readAloud.test.ts	29	partial_verified	T3ReadAloudVisibleTranscriptTests	原生以文本显示图示源码和 TeX，没有语音省略或音读。
 ed6a79a7ffdb74a6	packages/shared/src/readAloud.test.ts	46	partial_verified	T3ReadAloudVisibleTranscriptTests	原生已知文件的可见标签与裸网址保留，没有语音格式化。
@@ -679,6 +701,8 @@ fcba4be255720576	packages/shared/src/speech.test.ts	42	partial_verified	T3Native
 f7a1ea63168fa3a7	packages/shared/src/speech.test.ts	56	gap_confirmed		无 T3 拼写和提示词汇映射。
 58f086bf7bd87fda	packages/shared/src/speech.test.ts	101	gap_confirmed		无 T3 语音模型基准路线。
 368794e5b14230af	packages/shared/src/speech.test.ts	158	gap_confirmed		无按语言推荐模型与角色。
+eb0eec5fdfe6a2da	packages/shared/src/t3McpToolPresentation.test.ts	10	partial_verified	T3McpToolPresentationTests	实际 Codex 通知仅为原生已登记工具生成亲和标签，保留原始身份；不模拟 T3 的完整工具表、别名匹配或徽标。
+c3814b0856059204	packages/shared/src/t3McpToolPresentation.test.ts	37	gap_confirmed		已登记委派工具使用固定标签；不存在 T3 对队列、转交、配置、定时任务按动作和参数归纳的集成路径。
 65590ae3df6eed8f	packages/shared/src/t3ProjectFile.test.ts	9	verified	ProjectFilePathTests.T3ProjectJsoncPreservesIconAndInertScriptCandidateWithNestedTrailingCommas	原生真实 t3.json 支持注释及嵌套尾逗号，完整字段精确，不执行命令或扩大授权。
 240bd28d5ecbf86c	packages/shared/src/terminalLabels.test.ts	8	verified	TerminalLabelNumbersTests; ChatControlChecks.TerminalLabels	实际原生标签占用 1/2/3、1/3、2/3 时依次分配 4、2、1；会话身份不回用。
 0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
@@ -700,6 +724,7 @@ c04f79c84bdb40e1	packages/shared/src/terminalOutput.test.ts	170	platform_specifi
 5d694cb9378734c4	packages/shared/src/themeCss.test.ts	28	gap_confirmed		没有 CSS 文本或 import 规则解析；原生设置不加载自定义主题 CSS。
 c968a56d84839540	packages/shared/src/themeCss.test.ts	39	gap_confirmed		原生主题无 CSS 声明枚举或候选回调。
 7d9aaeedb406a13d	packages/shared/src/themeCss.test.ts	56	gap_confirmed		不实现选择性 CSS 改写；原生整体拒绝非主题枚举，已有配色持续生效。
+66f20d31af0bf5af	packages/shared/src/thirdPartyLicenses.test.ts	30	gap_confirmed		原生设置仅显示编译时确定的许可标题，不含来源链接入口或清单解码，不能代替不安全清单来源校验。
 ed48a7a171d02d1d	packages/shared/src/threadFindText.test.ts	4	gap_confirmed		LiberCode 没有同型的结构化审阅附件上下文胶囊；不在搜索时隐藏仍会显示的用户文字。
 b3b77ad27d6f6331	packages/shared/src/threadFindText.test.ts	21	gap_confirmed		没有上游结构化 context 附件模型和其段落隔离规则。
 468c8cf11f32940a	packages/shared/src/threadFindText.test.ts	35	partial_verified	T3ThreadFindTextTests.UsesRegisteredFileChipButNeverIndexesItsHiddenDestination	已授权原生文件胶囊使用可见标签/行范围，不索引隐藏目标；自动识别远程或未注册路径未移植。
