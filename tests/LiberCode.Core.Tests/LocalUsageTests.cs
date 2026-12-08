@@ -146,5 +146,37 @@ public sealed class LocalUsageTests : IDisposable
         Assert.Equal(2L, command.ExecuteScalar());
     }
 
+    [Fact]
+    public void KeepsVerifiedLocalMeasurementsAcrossRestartAndRejectsNumericStartOrOutOfRangeTiming()
+    {
+        using (var engine = new SqliteOrchestrationEngine(Database))
+        {
+            var thread = engine.CreateThread("fixture", "Fixture", "Usage shapes", _model);
+            engine.AppendTurn(thread.ThreadId, "input", "reply", _model,
+                execution: new(_model, null, null), workLog: new("", 1250, [], "reply"));
+
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString());
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = """
+                INSERT INTO events(thread_id, event_type, occurred_at, payload_json) VALUES
+                    ($thread, 'turn.completed', $now, '{"execution":{"started":1},"workLog":{"durationMilliseconds":33}}'),
+                    ($thread, 'turn.completed', $now, '{"execution":{"started":true},"workLog":{"durationMilliseconds":9223372036854775808}}'),
+                    ($thread, 'turn.completed', $now, '{"execution":{"started":true},"workLog":{"durationMilliseconds":13.5}}'),
+                    ($thread, 'turn.completed', $future, '{"execution":{"started":true},"workLog":{"durationMilliseconds":10}}');
+                """;
+            var now = DateTimeOffset.UtcNow;
+            command.Parameters.AddWithValue("$thread", thread.ThreadId);
+            command.Parameters.AddWithValue("$now", now.AddMinutes(-1).ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$future", now.AddMinutes(5).ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(4, command.ExecuteNonQuery());
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(Database);
+        var summary = new LocalUsageSummary(3, 1, 1250);
+        Assert.Equal(summary, reopened.ReadLocalUsage());
+        Assert.Equal(summary, reopened.ReadLocalUsage());
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
 }

@@ -28,8 +28,9 @@ public sealed partial class SqliteOrchestrationEngine
                 WHERE event_type = 'turn.completed' AND occurred_at >= $from AND occurred_at <= $through
             ), local_runs AS (
                 SELECT body,
-                    json_extract(body, '$.execution.started') = 1 AS started,
+                    json_type(body, '$.execution.started') = 'true' AS started,
                     CASE WHEN json_type(body, '$.workLog.durationMilliseconds') = 'integer'
+                           AND typeof(json_extract(body, '$.workLog.durationMilliseconds')) = 'integer'
                          THEN json_extract(body, '$.workLog.durationMilliseconds') END AS duration
                 FROM local_events
             )

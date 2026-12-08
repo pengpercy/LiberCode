@@ -33,6 +33,21 @@ dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
 8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
 9fd977280956ec51	apps/server/src/orchestration-v2/ProjectionStore.test.ts	9712	partial_verified	T3NativeProjectionStoreTests	按原生轮次复制后的 fork 不被来源后续追加修改，不覆盖 T3 来源回滚、继承 IDs 或分页机制。
+cbe73fc8dd0124fd	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	169	partial_verified	T3NativeThreadSettlementTests	原生有界 snooze 唤醒并在完成后仍可明确停放，无自动服务。
+de63bffc4905df98	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	206	gap_confirmed		无对应服务端自动结算边界。
+34376e45ad62c675	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	238	gap_confirmed		无 T3 活动后的自动结算撤销逻辑。
+17fec9f2650ff4c0	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	267	gap_confirmed		无该服务端重开条件。
+b1d1c81c2fe0d40c	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	290	gap_confirmed		无并发自动 inactivity 窗口。
+5800c5090d005fcd	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	313	gap_confirmed		有本机 snooze 解除，不重启 T3 自动结算时钟。
+baba4d075fa38d89	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	333	partial_verified	T3NativeThreadSettlementTests	原生活动与结算标记分开，并非 PR 或 merge 计时器。
+9a4c90733e54b672	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	779	gap_confirmed		无 T3 专属自动结算门槛。
+80ed240469ecb685	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	820	gap_confirmed		无该服务端合并状态自动结算。
+ff90eddc848d769d	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	901	gap_confirmed		无上游自动收尾的提供方例外。
+bc8b7028e54b14a3	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1044	partial_verified	T3NativeThreadSettlementTests	原生父会话置顶不阻止子项终态单独可读，无自动收尾。
+9038f0c709aeeeda	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1185	gap_confirmed		无该自动结算运行跟踪。
+cc6a8cf48c55ecdc	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1241	gap_confirmed		无 T3 后台 gate 的自动评估。
+732fd7f8d7c2a2a8	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1544	gap_confirmed		没有上游该定时收尾服务语义。
+c114f4dd673494f7	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1938	partial_verified	T3NativeThreadSettlementTests	原生处理有界的手动停放与唤醒，无服务器终态控制。
 7ed846ae047262ce	apps/server/src/orchestration-v2/ThreadStop.test.ts	176	gap_confirmed		孤儿 follow-up 和绑定历史图无等价原生投影。
 30e3cdc9d0463b09	apps/server/src/orchestration-v2/ThreadStop.test.ts	521	gap_confirmed		读取不了子任务后的服务端回执模型缺失。
 c9962e8add742913	apps/server/src/orchestration-v2/ThreadStop.test.ts	545	partial_verified	ComposerRunStopStateTests; ProviderTurnPresentationTests; ComposerQueueRecoveryTests	原生区分停止和结算、持久化队列与子取消，有别于 T3 的 watch/hold 级联。
@@ -130,6 +145,19 @@ aa64001b29475fbb	apps/server/src/project/AgentSessionScanner.test.ts	1839	verifi
 d35d60aa30ef65a0	apps/server/src/project/AgentSessionScanner.test.ts	1951	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	真正读取选取权威 Codex 用户事件，不复制该轮生成的响应上下文。
 6bafe6a7763f1408	apps/server/src/project/AgentSessionScanner.test.ts	2026	gap_confirmed		无裸命令无回复时的上游请求判定矩阵。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
+309d8345762bc6a9	apps/server/src/provider/ProviderRegistry.test.ts	762	gap_confirmed		未有 T3 的机器和资料夹清单 freshness 分离。
+4b2d17010dd111f6	apps/server/src/provider/ProviderRegistry.test.ts	830	gap_confirmed		无该按阶段 native catalog 的目录状态 contract。
+5963321518bcd89f	apps/server/src/provider/ProviderRegistry.test.ts	967	partial_verified	T3RegistryCatalogPresentationTests	通用原生清单更新不完全时保留同一 scope 模型，不是网页全部 ready 状态。
+08142bd36a779748	apps/server/src/provider/ProviderRegistry.test.ts	1026	partial_verified	T3RegistryCatalogPresentationTests	失败快照保留同一实例模型，不混入其他实例。
+e3bc26796ba7f5e0	apps/server/src/provider/ProviderRegistry.test.ts	1080	partial_verified	T3RegistryCatalogPresentationTests	完整 Cursor 结果覆盖旧列表，不是残缺错误路径。
+23cba60df28553d8	apps/server/src/provider/ProviderRegistry.test.ts	1120	partial_verified	T3RegistryCatalogPresentationTests	错误快照保留已知标签但非 ready，没有 T3 checkedAt 标记。
+947b74b57f2594a6	apps/server/src/provider/ProviderRegistry.test.ts	1172	gap_confirmed		未发现 ready+incomplete 的同类 Kiro/Claude 合并。
+203c981442b2e091	apps/server/src/provider/ProviderRegistry.test.ts	1205	partial_verified	T3RegistryCatalogPresentationTests	原生已完成 Claude 清单可删除旧项，不走 gateway。
+c2241ed7d1979f96	apps/server/src/provider/ProviderRegistry.test.ts	1248	partial_verified	T3RegistryCatalogPresentationTests	原生不完整 OpenCode 保留已知标签，不表示完整空列表可等同。
+fbee419eeed44565	apps/server/src/provider/ProviderRegistry.test.ts	1605	partial_verified	T3RegistryCatalogPresentationTests	原生完整 Codex 模型更新在内存中权威，非重开与协议验收。
+901c7a88aafc5320	apps/server/src/provider/ProviderRegistry.test.ts	1904	gap_confirmed		无该通用同名模型补能力规则。
+813e058e8c215ef8	apps/server/src/provider/ProviderRegistry.test.ts	2762	partial_verified	T3RegistryCatalogPresentationTests	完成的 OpenCode 清单更新保持权威，未运行提供方。
+7e9596818bf468fe	apps/server/src/provider/ProviderRegistry.test.ts	2897	partial_verified	T3RegistryCatalogPresentationTests	失败清单时保留既有标签，无手工注册表与 RPC 容错。
 c091776c20dbbd04	apps/server/src/provider/TurnTokenUsage.test.ts	28	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	已恢复同一原生会话，重复帧不计入、历史线程累计不计入，当前主智能体完整测量 30/15/8，思考 0，外部轮次不置子智能体标记。
 f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	压缩后累计值重置，保留重置前用量，当前失败轮次部分测量 120/45/23，承认已认证原生轮次的子智能体。
 880f6bd3e9f09187	apps/server/src/provider/TurnTokenUsage.test.ts	65	verified	ClaudeTokenAccountingTests.OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen	通过模拟但真实 CLI 协议、只认已验证根轮次；150 输入包含命中 40 与写入 10，输出及思考上限 20，子智能体已识别，SQLite 重开不丢失。
@@ -163,6 +191,9 @@ f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.te
 bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	verified	T3ServerScheduledParityTests.LoadsOnlyDueRowsAndDoesNotExposeCorruptPromptsOrCredentials	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
 da6a31f641b3f35b	apps/server/src/storageCleanup.test.ts	2871	partial_verified	T3StorageCleanupRetentionTests	原生诊断日志保留两个当次分段并整组选择旧运行；只用元数据，非 T3 的文件年龄和应用全局清理。
+91b6bb9dacfc994c	apps/server/src/usage/UsageService.test.ts	746	partial_verified	LocalUsageTests	本机 fork 不重复计入已有单次活动；未读取或核验 Pi 计费。
+79af8c7a7e0c8ec3	apps/server/src/usage/UsageService.test.ts	2328	partial_verified	LocalUsageTests	原生 SQLite 本机用量跨重开可见，删除后不会保留上游 transcript 统计。
+8f30ee940d0dc527	apps/server/src/usage/UsageService.test.ts	2757	partial_verified	LocalUsageTests	本机合法布尔标记与有效数值参与计量，非法的数据形态不计，非上游模型别名、价格和每日汇总。
 1b35bc5aa8a65e26	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	281	gap_confirmed		无订阅初始 snapshot 状态回放。
 bb5ba74affb276e2	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	325	gap_confirmed		无 VcsStatusBroadcaster 的慢消费者有界队列。
 d50fc83c14340ae2	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	381	gap_confirmed		无订阅 snapshot 被阻塞的队列。
@@ -419,6 +450,26 @@ a7daea5c1678277b	apps/web/src/components/onboarding/WelcomePage.agents.browser.t
 ac96c652841bd680	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	698	gap_confirmed		无终端登录向导。
 c5e7689ef122e3d1	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	712	partial_verified	provider; T3NativeProviderStatus	原生最新就绪/退出状态独立于缓存，不含 Pro 展示或自动换授权模式。
 81bf9f9ded192fe6	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	756	gap_confirmed		无自动安装器及模式切换同步。
+c08e922095265b02	apps/web/src/components/preview/agentOpenedPreviews.test.ts	92	gap_confirmed		无异步移动端设备基线。
+770cbfea663cdcea	apps/web/src/components/preview/agentOpenedPreviews.test.ts	102	gap_confirmed		无移动端会话的状态关闭事件。
+ee80c61f75d415f2	apps/web/src/components/preview/agentOpenedPreviews.test.ts	118	gap_confirmed		无打开外部预览后归不同线程浮窗。
+e00e4041f2e8e8f4	apps/web/src/components/preview/agentOpenedPreviews.test.ts	150	gap_confirmed		无网页自动显示与 panel-close 浮窗。
+5d0a65c0efe3bbcd	apps/web/src/components/preview/agentOpenedPreviews.test.ts	172	gap_confirmed		无网页浏览会话 re-dock，原生仅本机显式预览。
+d9c9193cc5a7b061	apps/web/src/components/preview/agentOpenedPreviews.test.ts	207	gap_confirmed		无外部 Reveal 强制浮窗偏好组合。
+a62df6ce19bc2eaf	apps/web/src/components/preview/agentOpenedPreviews.test.ts	238	gap_confirmed		无多远端预览 tab reconciliation。
+3c9fa90920165c6e	apps/web/src/components/preview/agentOpenedPreviews.test.ts	245	gap_confirmed		无服务端首列表初始化调控。
+3376f60c5981a541	apps/web/src/components/preview/agentOpenedPreviews.test.ts	296	gap_confirmed		无网页首列表与后来 opened 事件的对比。
+2671a70c267ec919	apps/web/src/components/preview/agentOpenedPreviews.test.ts	319	gap_confirmed		无浏览器 reveal ID 替换。
+35942acf70d59e52	apps/web/src/components/preview/agentOpenedPreviews.test.ts	337	gap_confirmed		无 self/desktop/失败关闭三态事件。
+1fcd0422ebed40ec	apps/web/src/components/preview/agentOpenedPreviews.test.ts	348	gap_confirmed		无后台区分精确浏览器关闭。
+5267e9e1bc18bc5f	apps/web/src/components/preview/agentOpenedPreviews.test.ts	400	gap_confirmed		无 opener 跨面板状态恢复。
+b3d82342d6c36a66	apps/web/src/components/preview/agentOpenedPreviews.test.ts	420	gap_confirmed		无 opener 的浮窗恢复。
+38b833aa6a810db2	apps/web/src/components/preview/agentOpenedPreviews.test.ts	444	gap_confirmed		无上游设备与浮窗 watch 需求跟踪。
+a05f97d25bc9d6e2	apps/web/src/components/preview/agentOpenedPreviews.test.ts	467	gap_confirmed		无该网页 reactive watch 状态。
+608f32ba68a6741e	apps/web/src/components/preview/agentOpenedPreviews.test.ts	552	gap_confirmed		无原生 baseline 随需求衰减。
+37e7ee2cc1849414	apps/web/src/components/preview/agentOpenedPreviews.test.ts	634	gap_confirmed		无服务端会话短暂断联时基线差异。
+6cbd086bc6c1f39b	apps/web/src/components/preview/agentOpenedPreviews.test.ts	705	gap_confirmed		无重入 watch 跟踪/释放。
+f85b0ed47205aabc	apps/web/src/components/preview/agentOpenedPreviews.test.ts	794	gap_confirmed		无外部设备最后一个浮窗关闭的 baseline 重置。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
@@ -457,6 +508,24 @@ dc96663a3de7c1d6	apps/web/src/components/pullRequest/pullRequestDetail.logic.tes
 d050855f296fe702	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1138	gap_confirmed		无指南意图/展开/前 tab 所获载入链。
 2014fa1c01365708	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1161	gap_confirmed		无后台隐藏会话的浏览器渲染加载策略。
 87aa0972b6b1115e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1175	gap_confirmed		无 web 在途与失败刷新合并的 TTL。
+353174bcdcbe95c6	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	65	gap_confirmed		无 T3 请求批或 stats 缓存。
+361c80f8a66698c0	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	98	gap_confirmed		无网页 checks 筛选。
+50aa1cbf28d6180d	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	118	gap_confirmed		无网页 PR 关键词搜索结果回退。
+7120c2cdb6c8e53a	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	133	gap_confirmed		没有该浏览器 scope 搜索。
+9a80c5aad4d5d3b0	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	170	gap_confirmed		无按 host 替代搜索的前端列表。
+7c97de2f33d0db95	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	179	partial_verified	T3PullRequestListProjectionTests	真正本机 PR 投影按可证已通过/开放状态和差异量重新排序，不含草稿、冲突、批准等合并信息。
+8b3b7206764fa801	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	232	gap_confirmed		无按作者或 viewer 路由。
+eda8bc9c144c5860	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	277	gap_confirmed		无 per-environment 来源归因矩阵。
+bb7ce08307222304	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	288	partial_verified	T3PullRequestListProjectionTests	精确仓库/主机 URL/编号只在同次读取去重，保持不同主机；无多工作树批合并。
+dfad5a830f3ef193	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	307	gap_confirmed		无上游 cursor 下一页。
+bbeb611815738a30	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	328	gap_confirmed		无沉浸分页继续当前视图状态。
+4a42300b3727faf1	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	352	gap_confirmed		无该主机的 authored 分类。
+e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	374	gap_confirmed		无 per-host review requested 列表分区。
+17a309e1c01269dc	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	406	gap_confirmed		没有评论写入或网页 overlay 状态。
+99198fdb8f1afa98	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	428	gap_confirmed		无上游写入后 overlay 列表合并。
+27cb3c97545c1582	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	456	gap_confirmed		无按 host 的网页快捷操作。
+13626d976c858459	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	484	gap_confirmed		无多环境 PR 同时选择。
+5189263433e46138	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	525	gap_confirmed		无跨主机作者列表。
 9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
 8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
 17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。

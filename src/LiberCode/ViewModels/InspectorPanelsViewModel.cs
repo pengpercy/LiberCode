@@ -490,13 +490,18 @@ public sealed partial class MainWindowViewModel
                 if (request != _workspaceRequest) return;
                 RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
                 InspectorRecentPullRequests.Clear();
-                foreach (var pr in prs)
+                foreach (var pr in PullRequestListProjection.Rank(prs))
                     InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
                 InspectorGitHubStatus = error is not null
                     ? UiText.T(error)
                     : prs.Count == 0 ? UiText.T("此仓库暂无拉取请求。") : "";
-                if (surface == "PR" && SelectedPullRequest is null && InspectorRecentPullRequests.Count > 0)
-                    SelectedPullRequest = InspectorRecentPullRequests[0];
+                // Sorting the list is only presentation; preserve the existing
+                // initial-detail target from the source snapshot when present.
+                if (surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
+                    SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
+                        ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
+                        item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
+                        InspectorRecentPullRequests.FirstOrDefault();
             });
         }
         catch (Exception error)
