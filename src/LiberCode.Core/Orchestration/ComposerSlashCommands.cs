@@ -72,11 +72,34 @@ public static class ComposerSlashCommands
             .Where(pair => atPromptStart || (!pair.Candidate.LeadingOnly && pair.Candidate.Kind != ComposerSlashCandidateKind.Provider));
         if (normalized.Length == 0) return candidates.Take(limit).Select(pair => pair.Item).ToArray();
 
-        return candidates.Select(pair => (pair.Item, pair.Candidate, Score: Score(pair.Candidate, normalized)))
-            .Where(pair => pair.Score is not null)
-            .OrderBy(pair => pair.Score).ThenBy(pair => pair.Candidate.Kind)
-            .ThenBy(pair => Fold(pair.Candidate.Name), StringComparer.Ordinal)
-            .Take(limit).Select(pair => pair.Item).ToArray();
+        var ranked = new List<RankedCandidate<T>>(Math.Min(limit, 25));
+        foreach (var (item, candidate) in candidates)
+            if (Score(candidate, normalized) is { } score)
+                InsertRankedCandidate(ranked, new(item, score, candidate.Kind, Fold(candidate.Name)), limit);
+        return ranked.Select(value => value.Item).ToArray();
+    }
+
+    internal readonly record struct RankedCandidate<T>(T Item, int Score, ComposerSlashCandidateKind Kind, string TieBreaker);
+
+    /// <summary>Retains only the best rows and preserves source order for identical ranking keys.</summary>
+    internal static void InsertRankedCandidate<T>(List<RankedCandidate<T>> ranked, RankedCandidate<T> candidate, int limit)
+    {
+        if (limit <= 0) return;
+        var low = 0;
+        var high = ranked.Count;
+        while (low < high)
+        {
+            var mid = low + (high - low) / 2;
+            var existing = ranked[mid];
+            var order = candidate.Score.CompareTo(existing.Score);
+            if (order == 0) order = candidate.Kind.CompareTo(existing.Kind);
+            if (order == 0) order = string.CompareOrdinal(candidate.TieBreaker, existing.TieBreaker);
+            if (order < 0) high = mid;
+            else low = mid + 1;
+        }
+        if (low >= limit) return;
+        if (ranked.Count == limit) ranked.RemoveAt(limit - 1);
+        ranked.Insert(low, candidate);
     }
 
     private static int? Score(ComposerSlashCandidate candidate, string query)
@@ -109,10 +132,10 @@ public static class ComposerSlashCommands
         catch (ArgumentException) { return text.ToLowerInvariant(); }
     }
 
-    private static int? ScoreText(string value, string query, int exact, int prefix, int boundary, int includes,
+    internal static int? ScoreText(string value, string query, int exact, int prefix, int boundary, int includes,
         int? fuzzy, string markers)
     {
-        if (value.Length == 0) return null;
+        if (value.Length == 0 || query.Length == 0) return null;
         if (value == query) return exact;
         var penalty = Math.Min(64, Math.Max(0, value.Length - query.Length));
         if (value.StartsWith(query, StringComparison.Ordinal)) return prefix + penalty;
@@ -126,8 +149,15 @@ public static class ComposerSlashCommands
             i = next < 0 ? -1 : offset + next;
         }
         if (index >= 0) return includes + index * 2 + penalty;
-        if (fuzzy is null || !Rune.TryGetRuneAt(query, 0, out var nextRune)) return null;
+        return fuzzy is { } baseScore && ScoreSubsequence(value, query) is { } subsequence
+            ? baseScore + subsequence : null;
+    }
 
+    internal static int? ScoreSubsequence(string value, string query)
+    {
+        if (query.Length == 0) return 0;
+        if (!Rune.TryGetRuneAt(query, 0, out var nextRune)) return null;
+        var penalty = Math.Min(64, Math.Max(0, value.Length - query.Length));
         var queryIndex = 0;
         var first = -1;
         var previousEnd = -1;
@@ -143,7 +173,7 @@ public static class ComposerSlashCommands
             previousEnd = i;
             queryIndex += nextRune.Utf16SequenceLength;
             if (queryIndex == query.Length)
-                return fuzzy + first * 2 + gaps * 3 + (i - first - query.Length) + penalty;
+                return first * 2 + gaps * 3 + (i - first - query.Length) + penalty;
             if (!Rune.TryGetRuneAt(query, queryIndex, out nextRune)) return null;
         }
         return null;

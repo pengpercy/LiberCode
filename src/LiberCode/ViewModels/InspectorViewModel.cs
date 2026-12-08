@@ -34,6 +34,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public string Id { get; }
     public string Title { get; }
+    internal int? DisplayNumber { get; init; }
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
     internal ProjectActionRoute? LifecycleRoute { get; private init; }
@@ -111,9 +112,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
     }
 
-    internal static TerminalTab ForUnavailableSsh(string id, string title) => new(id, title,
+    internal static TerminalTab ForUnavailableSsh(string id, string title, int displayNumber) => new(id, title,
         UiText.T("SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY 支持。"))
-        { _transportFailed = true };
+        { _transportFailed = true, DisplayNumber = displayNumber };
 
     internal static TerminalTab ForProjectLifecycle(string id, string title, ProjectActionRoute route, Action cancel) =>
         new(id, title, "", route.Checkout, remoteHost: null, localPty: null, projectLifecycle: true)
@@ -764,12 +765,17 @@ public sealed partial class MainWindowViewModel
         IsTerminalSplitVertical = true;
     }
 
+    private int NextTerminalDisplayNumber() =>
+        TerminalLabelNumbers.NextAvailable(Terminals.Select(tab => tab.DisplayNumber).OfType<int>());
+
     private TerminalTab CreateDetachedTerminal()
     {
-        var number = _nextTerminal++;
+        // A retired display slot is reusable. A session ID is not: async output
+        // and project action ownership may still refer to the closed tab.
+        var number = NextTerminalDisplayNumber();
+        var id = $"terminal-{_nextTerminal++}";
         var cwd = IsStaticPreview ? DemoConversation.Root : InspectorWorkingDirectory;
         var initial = $"LiberCode Shell · {cwd}";
-        var id = $"terminal-{number}";
         var title = $"Terminal {number}";
         TerminalTab terminal;
         if (!IsStaticPreview && CurrentProject?.Configuration.RemoteHost is { Length: > 0 } host)
@@ -777,12 +783,12 @@ public sealed partial class MainWindowViewModel
             var registered = Settings.ProviderDevices.Any(device => string.Equals(device.Host, host, StringComparison.Ordinal));
             if (InteractivePtySession.CanStartControlledSsh &&
                 ProviderSetup.PrepareControlledSshProjectTerminal(host, cwd, registered) is { } plan)
-                terminal = new TerminalTab(id, title, initial, plan);
+                terminal = new TerminalTab(id, title, initial, plan) { DisplayNumber = number };
             else
-                terminal = TerminalTab.ForUnavailableSsh(id, title);
+                terminal = TerminalTab.ForUnavailableSsh(id, title, number);
         }
         else
-            terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd);
+            terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd) { DisplayNumber = number };
         Terminals.Add(terminal);
         return terminal;
     }

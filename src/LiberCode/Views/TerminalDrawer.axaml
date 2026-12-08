@@ -6,16 +6,17 @@
             BorderThickness="{Binding #DrawerRoot.TopBorderThickness}">
         <Panel Height="{Binding #DrawerRoot.ContentHeight}">
             <local:TerminalCanvas x:Name="PrimaryTerminalCanvas" Session="{Binding ActiveTerminal}"
+                                  AutomationProperties.Name="{Binding ActiveTerminal.Title}"
                                   IsVisible="{Binding IsTerminalSinglePane}" />
             <Grid ColumnDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitHorizontalView}">
-                <local:TerminalCanvas Grid.Column="0" Session="{Binding ActiveTerminal}" />
+                <local:TerminalCanvas Grid.Column="0" Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
                 <Border Grid.Column="1" Background="{DynamicResource WindowDividerBrush}" />
-                <local:TerminalCanvas Grid.Column="2" Session="{Binding SecondaryTerminal}" />
+                <local:TerminalCanvas Grid.Column="2" Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
             </Grid>
             <Grid RowDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitVerticalView}">
-                <local:TerminalCanvas Grid.Row="0" Session="{Binding ActiveTerminal}" />
+                <local:TerminalCanvas Grid.Row="0" Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
                 <Border Grid.Row="1" Background="{DynamicResource WindowDividerBrush}" />
-                <local:TerminalCanvas Grid.Row="2" Session="{Binding SecondaryTerminal}" />
+                <local:TerminalCanvas Grid.Row="2" Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
             </Grid>
             <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
                     Background="{DynamicResource SurfaceCardBrush}"
@@ -40,7 +41,7 @@
                         <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
                     </Button>
                     <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
-                    <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
+                    <Button x:Name="TerminalCloseButton" Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
                             ToolTip.Tip="{local:UiString '关闭活动终端'}" AutomationProperties.Name="{local:UiString '关闭活动终端'}"
                             Command="{Binding CloseTerminalCommand}">
                         <local:SymbolIcon Classes="icon" IconKey="TrashIcon" Width="13" Height="13" />

@@ -43,7 +43,15 @@ internal static partial class ChatControlChecks
             var first = new ProviderComposerAction("design", "First current descriptor", true, DisplayName: "Design");
             var duplicate = new ProviderComposerAction("design", "Do not show duplicate", true, DisplayName: "Other design");
             var pdf = new ProviderComposerAction("pdf:pdf", "Current PDF", true, DisplayName: "PDF");
-            var capability = new ProviderComposerCapabilities([first, duplicate, pdf], null);
+            ProviderComposerAction[] searchActions =
+            [
+                first, duplicate, pdf,
+                new("highfixci", "", false), new("gh-fix-ci", "", false),
+                new("github-fix-ci", "", false), new("ghfixci", "", false),
+                .. Enumerable.Range(0, 29).Reverse().Select(i => new ProviderComposerAction($"rank-{i:D2}", "", false)),
+                new("rank", "", false)
+            ];
+            var capability = new ProviderComposerCapabilities(searchActions, null);
             typeof(MainWindowViewModel).GetField("_composerInventory", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .SetValue(vm, (currentProvider, currentDirectory, DateTimeOffset.UtcNow.AddMinutes(5), Task.FromResult(capability)));
             vm.IsQueueExpanded = true;
@@ -67,6 +75,33 @@ internal static partial class ChatControlChecks
                 Pump(100);
                 Require(vm.ComposerText == "Use $design " && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
                     "accepting the suggestion only edits the draft, never installs or runs a skill");
+
+                Search("/fix");
+                Require(Place("/gh-fix-ci") < Place("/highfixci"),
+                    "native slash menu ranks a command boundary before a generic contains hit");
+                Search("/gfc");
+                Require(Place("/ghfixci") < Place("/github-fix-ci"),
+                    "native slash menu ranks the tighter fuzzy subsequence before the spread match");
+                Search("/rank");
+                Require(vm.ComposerSuggestions.Count == 25 && vm.ComposerSuggestions[0].InsertText == "/rank" &&
+                    vm.ComposerSuggestions[^1].InsertText == "/rank-23" &&
+                    engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                    "native slash menu keeps 25 highest-ranked commands without opening or dispatching one");
+
+                int Place(string name)
+                {
+                    var index = vm.ComposerSuggestions.ToList().FindIndex(row => row.InsertText == name);
+                    Require(index >= 0, $"native provider command {name} is visible in the result set");
+                    return index;
+                }
+
+                void Search(string text)
+                {
+                    editor.Text = text;
+                    editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = editor.Text.Length;
+                    Pump(180);
+                    WaitFor(() => vm.ComposerSuggestions.Count > 0, $"native provider query {text} returns cached candidates");
+                }
 
                 const string authored = "Use $design then $missing and $pdf:pdf, $pdf:pdf $design";
                 editor.Text = authored;

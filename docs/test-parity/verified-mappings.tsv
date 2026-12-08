@@ -419,6 +419,9 @@ a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelection
 3544ce72e3cf33f4	packages/shared/src/orchestrationTiming.test.ts	6	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	实际原生运行控件显示 12m 16s 与 1h 1m 0s 的冻结样例。
 8225f5c528c8fe19	packages/shared/src/orchestrationTiming.test.ts	18	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	真实终态停止计时、有效 10 秒保留，未知起止不会伪造值。
 c938e1ca3b3d548e	packages/shared/src/orchestrationTiming.test.ts	25	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	恢复后的活动状态忽略旧完成戳，按本轮起点计时，缺失不伪造。
+32cf88b9994955d6	packages/shared/src/orchestrationV2BoundedSnapshot.test.ts	87	partial_verified	T3BoundedSnapshotWireTests	实际原生 wire 序列化由独立客户端解回精确原文；不含 T3 fork/interrupt 行。
+aa637af48ede8a7c	packages/shared/src/orchestrationV2BoundedSnapshot.test.ts	95	gap_confirmed		没有 T3 inherited/source-thread 的本地行与继承来源分类结构。
+9f7ed6599d2a1eb4	packages/shared/src/orchestrationV2BoundedSnapshot.test.ts	103	partial_verified	T3BoundedSnapshotWireTests	同水位冲突、缺失、重复、非法结构和有损 Unicode 均拒绝，保留可信快照和回执。
 f109ff09c62e5c87	packages/shared/src/orchestrationV2DedupedBodies.test.ts	160	gap_confirmed		无 T3 规范消息、子智能体与检查点的重复文本包。
 7e636d3292676f19	packages/shared/src/orchestrationV2DedupedBodies.test.ts	173	gap_confirmed		无 T3 visibleTurnItems/turnItems 对象共享包。
 4259cc7d5935527a	packages/shared/src/orchestrationV2DedupedBodies.test.ts	181	partial_verified	T3DedupedBodyPreviewTests	真实 SQLite 重开后从原记录重算有界预览、省略标志，原文不变；没有 T3 恢复索引。
@@ -500,8 +503,22 @@ a273b3468553fb9b	packages/shared/src/projectSettings.test.ts	221	partial_verifie
 186df55461d0c495	packages/shared/src/projectSettings.test.ts	277	gap_confirmed		没有 T3 旧逐键补丁翻译。
 417ddd5e1dc5f2b4	packages/shared/src/projectSettings.test.ts	294	gap_confirmed		本机按项目保存已授权清理选择；无 T3 机器规则自定义继承。
 e2f9612362b0c44d	packages/shared/src/projectSettings.test.ts	344	gap_confirmed		没有 T3 机器自定义规则补全或保持语义。
+4f0889565b41494b	packages/shared/src/promptLinks.test.ts	18	verified	T3PromptLinkParityTests; ChatControlChecks	现有生产复制/识别对五类不可见字符及 U+2028/U+2029 的确切本地断言通过。
+a19b270d183b42ba	packages/shared/src/promptLinks.test.ts	30	verified	T3PromptLinkParityTests; ChatControlChecks	本机链接复制和审阅保留多行首行缩进，只有单行去掉首尾空白。
+5f8e252acd5f48d0	packages/shared/src/promptLinks.test.ts	45	partial_verified	T3PromptLinkParityTests; ChatControlChecks	已有链接提取明确请求的提示词；不承接外部模型/提供方。
+be315b0df7f0054d	packages/shared/src/promptLinks.test.ts	60	gap_confirmed		无 GitHub 短写、仓库或 PR 地址扩展。
+13625cd4129105d3	packages/shared/src/promptLinks.test.ts	84	partial_verified	T3PromptLinkParityTests; ChatControlChecks	恶意形式和超限 fail-closed，额外 repo 参数仅丢弃，不授予任何目标。
+f5a776de6797d4d3	packages/shared/src/promptLinks.test.ts	95	gap_confirmed		无其他 Git 托管站点的仓库名称补全。
+2d0f6cb88fe65f2f	packages/shared/src/promptLinks.test.ts	103	partial_verified	T3PromptLinkParityTests; ChatControlChecks	只提取受限的本机提示词，不重写浏览器参数或携带线程。
+e1df5d60fea537dd	packages/shared/src/promptLinks.test.ts	114	partial_verified	T3PromptLinkParityTests; ChatControlChecks	同提示词转义可往返，未携带 Bitbucket、模型和外部 app 路径。
+55f515f6e22fa713	packages/shared/src/promptLinks.test.ts	137	gap_confirmed		共享提示词不操控 Hosted 会话或自动跨机打开。
+f956bb1bf48200c1	packages/shared/src/promptLinks.test.ts	149	partial_verified	T3PromptLinkParityTests; ChatControlChecks	只接受已授权的本机新提示词审阅，拒绝非支持会话或设置 URI。
+18e9be43a66c59bd	packages/shared/src/promptLinks.test.ts	169	gap_confirmed		Safari 浏览器 URL.canParse 分支没有原生运行时等价。
 e25aec9af4c055a5	packages/shared/src/proposedPlanText.test.ts	4	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生提取标题避开不同围栏、短结束标记、制表符缩进和未闭代码；确切六向量通过。
 b8219d097a1468ee	packages/shared/src/proposedPlanText.test.ts	20	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生标题独立，CRLF 标题与紧随 Summary 从可查找正文省略；复制、保存仍保留原文。
+714a332160581ce7	packages/shared/src/searchRanking.test.ts	10	verified	T3ComposerSearchRankingTests; ChatControlChecks	实际原生 Composer 边界匹配优于一般子串，冻结同输入断言。
+6eac7a3ac1ca2829	packages/shared/src/searchRanking.test.ts	37	verified	T3ComposerSearchRankingTests; ChatControlChecks	相同原生候选紧凑子序列得分更高，保留已有平分次序。
+f9b4a53d9c4e6b0c	packages/shared/src/searchRanking.test.ts	48	verified	T3ComposerSearchRankingTests; ChatControlChecks	有上限的原生候选保留确切最优结果，实际已授权建议入口验证。
 350465f04c8bb1bb	packages/shared/src/semver.test.ts	6	gap_confirmed		没有动态 npm 范围组，保留原生 .NET 稳定发布版本。
 73af1a417127d139	packages/shared/src/semver.test.ts	17	partial_verified	UpdateServiceTests.StableUpdateComparesNumericReleasePartsWithoutChangingOfferPolicy	真实稳定更新入口数值排序，18.0 与 18.0.0 不重复更新；不接受单段版本或改变包身份。
 6421e143d363f48e	packages/shared/src/semver.test.ts	22	gap_confirmed		稳定发布检查不接收预发布标签，不提供 T3 的预发布比较。
@@ -510,6 +527,8 @@ b0f6dc090525e3aa	packages/shared/src/semver.test.ts	42	gap_confirmed		未引入 
 7d64d7c10fb5b163	packages/shared/src/semver.test.ts	57	gap_confirmed		没有独立 JavaScript 范围引擎序列化或远端执行。
 7912d0834cfd9c44	packages/shared/src/sourceControl.test.ts	6	verified	T3SourceControlMetadataTests	逐条核对现有源码地址对带用户、无用户 SSH 样式和显式 ssh 元数据。
 133eb5efcf15e207	packages/shared/src/sourceControl.test.ts	14	partial_verified	T3SourceControlMetadataTests	HTTPS 与 Windows 样例确切；选项形态用不执行的无害替身拒绝，不新增 SSH。
+65590ae3df6eed8f	packages/shared/src/t3ProjectFile.test.ts	9	verified	ProjectFilePathTests.T3ProjectJsoncPreservesIconAndInertScriptCandidateWithNestedTrailingCommas	原生真实 t3.json 支持注释及嵌套尾逗号，完整字段精确，不执行命令或扩大授权。
+240bd28d5ecbf86c	packages/shared/src/terminalLabels.test.ts	8	verified	TerminalLabelNumbersTests; ChatControlChecks.TerminalLabels	实际原生标签占用 1/2/3、1/3、2/3 时依次分配 4、2、1；会话身份不回用。
 0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
 f5b961a9ccd44e97	packages/shared/src/terminalOutput.test.ts	36	partial_verified	T3SharedTerminalOutputTests.CarriageReturnProgressKeepsOnlyTheCurrentFrame	可见进度只保留末帧，原生 CRLF 明确回到列首；裸 LF 保持 VT 列。
 674f77f6abe5db24	packages/shared/src/terminalOutput.test.ts	40	partial_verified	T3SharedTerminalOutputTests.MovesUpAndReplacesTwoPreviouslyRenderedRows	同两个可见进度行向上光标、抹行后被替换；原生收到 CRLF，不使用上游文本通道裸 LF 规范化。

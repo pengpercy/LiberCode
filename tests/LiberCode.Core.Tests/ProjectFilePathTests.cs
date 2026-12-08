@@ -59,5 +59,29 @@ public sealed class ProjectFilePathTests : IDisposable
         Assert.False(new ProjectConfiguration().IsLayoutApproved("create", file.WorktreeLayout.Create));
     }
 
+    [Fact]
+    public void T3ProjectJsoncPreservesIconAndInertScriptCandidateWithNestedTrailingCommas()
+    {
+        File.WriteAllText(Path.Combine(_workspace.FullName, "t3.json"), """
+            {
+              // team scripts
+              "iconPath": "assets/logo.svg",
+              "scripts": [
+                { "name": "Dev", "command": "pnpm dev", "stopOnSettle": true, },
+              ],
+            }
+            """);
+        var result = ProjectFileResult.Read(_workspace.FullName);
+        Assert.Null(result.Error);
+        var file = Assert.IsType<ProjectFile>(result.File);
+        Assert.Equal("assets/logo.svg", file.IconPath);
+        var script = Assert.Single(Assert.IsType<ProjectAction[]>(file.Scripts));
+        Assert.Equal("Dev", script.Name);
+        Assert.Equal("pnpm dev", script.Command);
+        Assert.True(script.StopOnSettle);
+        Assert.StartsWith("project-file:", script.Id);
+        Assert.False(script.AsManualImport("local-inert-fixture").StopOnSettle);
+    }
+
     public void Dispose() => _workspace.Delete(recursive: true);
 }
