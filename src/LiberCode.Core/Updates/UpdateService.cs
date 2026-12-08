@@ -354,9 +354,11 @@ public sealed class UpdateService : IDisposable
         }
     }
 
-    private static bool IsCanonicalTag(AvailableUpdate update) =>
-        string.Equals(update.TagName, $"v{update.Version}", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(update.TagName, update.Version.ToString(), StringComparison.Ordinal);
+    private static bool IsCanonicalTag(AvailableUpdate update) => IsCanonicalTag(update.TagName, update.Version);
+
+    private static bool IsCanonicalTag(string tag, Version version) =>
+        string.Equals(tag, $"v{version}", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(tag, version.ToString(), StringComparison.Ordinal);
 
     private static bool IsPlainFileName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && name is not ("." or "..") &&
@@ -383,7 +385,10 @@ public sealed class UpdateService : IDisposable
         {
             if (rel.Draft || rel.Prerelease)
                 continue;
-            if (Version.TryParse(rel.TagName?.TrimStart('v', 'V'), out var ver) && CompareKey(ver) > installed)
+            // Do not let a higher malformed tag hide an offer that the
+            // existing canonical release/asset checks would actually allow.
+            if (rel.TagName is { } tag && Version.TryParse(tag.TrimStart('v', 'V'), out var ver) &&
+                IsCanonicalTag(tag, ver) && CompareKey(ver) > installed)
                 candidates.Add((ver, rel));
         }
 

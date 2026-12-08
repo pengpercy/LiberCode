@@ -132,6 +132,9 @@ de539231c8f5430e	packages/shared/src/KeyedLock.test.ts	48	verified	T3WorktreeKey
 959e6697899b12cc	packages/shared/src/KeyedLock.test.ts	66	verified	T3WorktreeKeyedLockTests	实际生产锁等待者和持有者离开后清除键，验证失败和取消释放。
 ec8126580b434b41	packages/shared/src/KeyedLock.test.ts	97	partial_verified	T3WorktreeKeyedLockTests	生产 caller-task 同键顺序和跨键不阻塞覆盖；不等同 T3 Effect 脱离调用者 runner。
 f894024d6c72cd51	packages/shared/src/KeyedLock.test.ts	125	partial_verified	T3WorktreeKeyedLockTests	原生在调用者取消域内，等待后重验已有授权；没有 Effect 资源 finalizer API。
+def9e887bbf483e3	packages/shared/src/Net.test.ts	54	gap_confirmed		原生回环仅现有 IPv4 入口，不检查可选 IPv6 或用户自选主机探测。
+52fd3c85cae9e098	packages/shared/src/Net.test.ts	94	partial_verified	T3LocalFrameNativeTests	实际两个 IPv4 回环端点临时端口不冲突且拒绝合成主体；无显式占用探测。
+8d3113405d420f14	packages/shared/src/Net.test.ts	109	gap_confirmed		无绑定通配和首选端口回退机制；没有实际通配或外部监听。
 829d9b85a8968746	packages/shared/src/String.test.ts	6	partial_verified	T3AgentResultGraphemeTests; ChatControlChecks.AgentResultGrapheme	实际原生智能体浮层不会截断 emoji 或复合字素；原生有自己的 UTF-16 显示上限。
 a9fa8b401f7a13f2	packages/shared/src/String.test.ts	11	partial_verified	T3AgentResultGraphemeTests; ChatControlChecks.AgentResultGrapheme	真实有界摘要在省略标志前去除空白；原生使用单字省略号，不声称完全复刻 JS API。
 fe753e6dfe23b96d	packages/shared/src/agentAwareness.test.ts	52	gap_confirmed		没有 T3 monitor wake 与用户触发的后台区别，不新增唤醒作业。
@@ -144,6 +147,11 @@ c88785d94be68298	packages/shared/src/agentAwareness.test.ts	173	verified	LocalTh
 56b25e492d76a82f	packages/shared/src/agentAwareness.test.ts	196	partial_verified	LocalThreadActivityTests.OwnedChildKeepsParentActivityVisibleAndExactChildApprovalTakesPriority; ChatControlChecks.LocalAgentActivity	实际本机活动子会话维持父行，缺少 T3 后台命令、开发及登录事件。
 b4a17244a1bd6e01	packages/shared/src/agentAwareness.test.ts	226	verified	LocalThreadActivityTests.ExplicitRequestHasPriorityOverTerminalOrLiveRunStatus; ChatControlChecks.LocalAgentActivity	实际本机合成问题优先显示为输入等待，运行状态未被停止。
 1f0d7b69032636ae	packages/shared/src/agentAwareness.test.ts	245	gap_confirmed		没有本机侧栏对应的 typed auth-refresh 活动，不把普通状态当作已验身份刷新。
+0aaa92b1caa856df	packages/shared/src/agentTools.test.ts	33	gap_confirmed		本机不存在 T3 的环境与项目命名 MCP 服务映射级联。
+4bb4822e612929e4	packages/shared/src/agentTools.test.ts	75	gap_confirmed		本机没有按环境和项目对技能禁用再启用的覆盖模型。
+96529cd5a5b4fa3f	packages/shared/src/agentTools.test.ts	101	gap_confirmed		本机线程设置未定义 T3 会话覆盖服务器或技能的图。
+b4ce0dda4302cc79	packages/shared/src/agentTools.test.ts	115	gap_confirmed		现有范围注册工具不是可按服务名覆写或 null 删除的 T3 设置。
+29d09d3f26088551	packages/shared/src/agentTools.test.ts	130	gap_confirmed		原生工具审批不等价于 T3 定义服务和仅按项目开启服务的权限分层。
 fefdcbf7c159c24c	packages/shared/src/appLinks.test.ts	6	partial_verified	AppLinkClassificationTests.RecognizesCustomApplicationSchemesButDoesNotAdmitThemToBrowserHandoff	识别三个冻结应用 URI 的纯词法类型，不生成可执行目标、不移植通用系统打开。
 48731f9af87d7936	packages/shared/src/appLinks.test.ts	14	verified	AppLinkClassificationTests.BrowserUrlsAndNonUrlsNeverBecomeExternalApplicationCandidates; ChatControlChecks.ChatBrowserLinks	冻结 12 种浏览器/内部/无效文本不会成为应用候选；原生渲染离线验证不触发外部应用。
 d52ce5026feef1fa	packages/shared/src/assistantCitations.test.ts	47	gap_confirmed		旧 v1 地址仅能作惰性文字，未加入字节级编码解码。
@@ -168,6 +176,9 @@ eb5be08711d94ac1	packages/shared/src/cliArgs.test.ts	54	gap_confirmed		没有对
 fda584020ef2c5a4	packages/shared/src/cliArgs.test.ts	61	gap_confirmed		没有新增先解析 flag 和 positional 再重写提供方参数的通用规则。
 0417586568b4edce	packages/shared/src/cliArgs.test.ts	68	gap_confirmed		生产 tokenizer 会原样保留 -- 和剩余向量，未移植 T3 通用长选项终止语义。
 7c1b0d6982ac2b2d	packages/shared/src/cliArgs.test.ts	78	gap_confirmed		没有 T3 任意布尔长选项的值用途声明层；既有 Pi/Codex 验证不放开。
+ab7b2f4f8d3e379e	packages/shared/src/cliRelease.test.ts	6	partial_verified	T3CliReleaseNativeOverlapTests	原生验证类型化摘要和大小写十六进制，不解析 sha256sum 多文件清单或二进制模式标记。
+a50497d0cdc59d54	packages/shared/src/cliRelease.test.ts	20	gap_confirmed	T3CliReleaseNativeOverlapTests	现有原生缓存校验可不解包验证字节和容器，无 T3 CLI 对 System32 bsdtar 的选择。
+024d8c951ce8ce35	packages/shared/src/cliRelease.test.ts	28	partial_verified	T3CliReleaseNativeOverlapTests	真实更新查找挑最高规范稳定非草稿版本；不含 T3 的 preview/nightly 或自定义草稿渠道。
 7079cd144d42b407	packages/shared/src/cloneUrl.test.ts	10	partial_verified	T3CloneRemoteMetadataTests	冻结 22 个脱敏输入验证生产 Git 分组元数据的隐私边界；元数据不是可传输 clone URL，主动省略查询。
 b4db6d3e71ec5448	packages/shared/src/cloneUrl.test.ts	48	gap_confirmed		原生没有 Azure SSH 转 HTTPS 克隆选项，不为通过添加传输或远端请求。
 43300f5f3e18fc5e	packages/shared/src/cloneUrl.test.ts	57	gap_confirmed		原生没有 Azure HTTPS 转 SSH 克隆选项，不为通过添加传输或远端请求。
@@ -351,6 +362,10 @@ b83f0d9afb169de5	packages/shared/src/keybindingMatching.test.ts	48	verified	T3Ke
 dc7e064b0e3789c4	packages/shared/src/keybindings.test.ts	297	partial_verified	T3KeybindingProfilesTests.DistinctKeysMatchedByTheSamePhysicalEventKeepTheirOrder	共享按键匹配和有序数据保留冻结两种别名；设置仍只支持已知单规则，不是完整配置模型。
 3f65f5d2d790fb77	packages/shared/src/logging.rotation.test.ts	78	partial_verified	T3DiagnosticRotationRecoveryTests	生产诊断写入复现两个磁盘布局、移动受阻及完整提交恢复；保留原有双段和同步写入，不声称等价于 T3 异步和三备份序列。
 f3501560aa77a78d	packages/shared/src/logging.test.ts	27	partial_verified	T3DiagnosticConcurrentWriterTests	实际生产每轮诊断路径在并发写入、轮换和重开时保留严格 UTF-8 与各生产者顺序；没有第二个仅供测试的稳定路径、多份数字备份或全局 FIFO 契约。
+e7d0f4bb9fac60ca	packages/shared/src/managedPolicyFile.test.ts	119	gap_confirmed		没有原生 macOS MDM/profile 或管理员 policy JSON 路径、拒绝两边冲突的入口。
+35d0a4b692b6c2e9	packages/shared/src/managedPolicyFile.test.ts	172	gap_confirmed		没有原生 Win32 策略注册表或文件来源冲突判定。
+b0f76b64500dda6c	packages/shared/src/managedPolicyFile.test.ts	218	gap_confirmed		未原生读取 Group Policy schema、注册表布尔控件及不明字段。
+a26f523c5faa4809	packages/shared/src/managedPolicyFile.test.ts	333	gap_confirmed		Windows 上游专属；本机无需调用该管理员策略读取接口，Linux 不运行实机用例。
 ac8a91b94637cc31	packages/shared/src/markdownChunks.test.ts	27	partial_verified	ChatControlChecks.T3NativeCommittedMarkdown	实际流式界面保留稳定控件并重绘可变边界，普通块和围栏顺序验证；无 T3 原文按目标体积打包及每块行数。
 253694a76a6e480a	packages/shared/src/markdownChunks.test.ts	66	verified	ChatControlChecks.T3NativeCommittedMarkdown	原生四字符代码围栏不被短围栏结束，真假边界和随后正文实际显示及查找通过。
 55d0769d11c2e259	packages/shared/src/markdownChunks.test.ts	71	partial_verified	ChatControlChecks.T3NativeCommittedMarkdown	原生围栏和正文显示支持 CRLF 分次追加及空格、制表符；不等同 T3 的 HTML 大块分割。
@@ -711,6 +726,9 @@ f0c4146cea80b86a	packages/shared/src/shell.test.ts	610	partial_verified	T3ShellP
 11a692746a91baaf	packages/shared/src/shell.test.ts	672	gap_confirmed		无按组件缺失自动加载 PowerShell profile。
 dfc3da23dc94c124	packages/shared/src/shell.test.ts	727	partial_verified	T3ShellPathProjectionTests	原生 AppImage 环境清理/继承局部语义，不包含 T3 shell 更新或 SSH 设置。
 d37cb619ad3df866	packages/shared/src/shell.test.ts	772	gap_confirmed		未移植 T3 五类 shell 的 PATH 更新命令。
+f034c05c19592b84	packages/shared/src/socketFrameParts.test.ts	41	partial_verified	T3LocalFrameNativeTests	现有本机长度帧可靠重组多字节消息，不声称等价于 48 KiB WebSocket 分块或 Pong。
+0f6752865339bc3e	packages/shared/src/socketFrameParts.test.ts	61	partial_verified	T3LocalFrameNativeTests	原生完整处理两个交替分段的严格 JSON 消息，无 T3 的 WebSocket 二进制透传。
+840506da6656ed52	packages/shared/src/socketFrameParts.test.ts	113	gap_confirmed	T3LocalFrameNativeTests	原生拒绝无效或超大的帧长，无 T3 ACK 窗口 query。
 7912d0834cfd9c44	packages/shared/src/sourceControl.test.ts	6	verified	T3SourceControlMetadataTests	逐条核对现有源码地址对带用户、无用户 SSH 样式和显式 ssh 元数据。
 133eb5efcf15e207	packages/shared/src/sourceControl.test.ts	14	partial_verified	T3SourceControlMetadataTests	HTTPS 与 Windows 样例确切；选项形态用不执行的无害替身拒绝，不新增 SSH。
 fefb354b3854a2eb	packages/shared/src/speech.test.ts	13	partial_verified	T3NativeSpeechFramingTests; ComposerMediaCaptureTests	现有 WAV 入参保留非零 offset 的完整本机 PCM 数据，非 T3 Float32+JSON envelope。
@@ -781,6 +799,9 @@ f2be8784f4c468de	packages/shared/src/toolOutput.test.ts	88	verified	T3ToolOutput
 7043e1b928067ecd	packages/shared/src/toolOutput.test.ts	125	verified	T3ToolOutputTests	长输出尾部失败能识别，成功长文本仍保留，未拓宽已有截断。
 50e88dab55b40c1c	packages/shared/src/toolOutput.test.ts	140	gap_confirmed		未新增通用 MCP/Claude 图片抽取、排序或本地资产服务。
 d7ad048a2219dc6d	packages/shared/src/toolOutput.test.ts	158	partial_verified	T3ToolOutputTests	SVG、HTML 与网址保持惰性；已有专用生成 PNG 路径验证，非通用图片识别。
+e389e4d3879abdad	packages/shared/src/triagePrompt.test.ts	13	gap_confirmed		原生不解析或跨机器重写排查手册指令；不会从普通草稿复制冒充迁移。
+b9cefd4af602d1eb	packages/shared/src/triagePrompt.test.ts	22	gap_confirmed		无既有准备好 playbook 目标与来源范围的重写入口。
+1663dfe9d3a8faf8	packages/shared/src/triagePrompt.test.ts	34	gap_confirmed		原生普通草稿不认排查手册提示类型；无匹配的原生识别器可验。
 b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	gap_confirmed		本机跳过坏记录的提示不同于跨环境合并多类被跳过记录。
 2af35282165746ad	packages/shared/src/usageFormat.test.ts	39	partial_verified	ChatControlChecks.AccountUsageSettings	本机实际额度卡片使用选定应用语言的小数点或系统小数逗号，不把 0 当缺失；不是上游 token/费用微型格式化向量。
 99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	gap_confirmed		本机汇总最近七天执行时间，没有分钟对齐的 24 小时用量请求。
