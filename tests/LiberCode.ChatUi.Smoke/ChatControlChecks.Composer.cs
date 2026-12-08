@@ -21,6 +21,7 @@ internal static partial class ChatControlChecks
     {
         ComposerQueueRace();
         T3NativeTypingGuard();
+        T3NativeLiteralComposerInput();
         T3ComposerWorkspaceFileLinks();
         T3NativeComposerInlineSkills();
         var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");

@@ -46,6 +46,13 @@ dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 0594ca2ab223be2c	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3538	gap_confirmed		无上游服务端 live 发布入口。
 78d4f46a35749c8a	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3645	partial_verified	T3NativeFoundationPersistenceTests	原生占用写锁时还能读已提交事务，不等价 T3 shell 路线。
 726edd86e44ba1f9	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3677	partial_verified	T3NativeFoundationPersistenceTests	诱发失败后已有本机写入能继续，不是取消/发布的处理。
+67e863c6fab6d0b6	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	139	partial_verified	T3NativeProjectionRecoveryTests	本机真实重开仍保留未认领待办，不发起或终态化任务。
+0130a114ed661c16	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	298	partial_verified	T3NativeProjectionRecoveryTests	原生选取活动会话与精确回执读取时不解析已结束的损坏历史；不覆盖 T3 的全部恢复种类或索引计划。
+8b1889d584146d47	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	430	gap_confirmed		无服务端跨线程结果 transfer 缺失时选择恢复 run。
+14bfdea560ed387e	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	504	gap_confirmed		无该跨 context-transfer 的持久投影。
+934874b638e00695	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	583	gap_confirmed		无该完整共享会话和 provider roster 的合并恢复模型。
+c13896f685f10912	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	772	gap_confirmed		无该服务端流恢复的有界 wire 读取与排列。
+53aa45f80b600d05	apps/server/src/orchestration-v2/ProjectionRecovery.test.ts	879	gap_confirmed		无 provider-thread ownership scoped 服务端恢复 SQL。
 81446e19dc8b88cf	apps/server/src/orchestration-v2/ProjectionStore.test.ts	293	partial_verified	T3NativeProjectionStoreTests	现有原生独立 SQLite 读只看提交前后整行，不做 Effect reader/writer 路由和未提交 writer 可见。
 89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
 8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
@@ -344,6 +351,24 @@ b3a27c3aec90dd20	apps/web/src/components/CommandPalette.logic.test.ts	258	partia
 04ce48b87b909ce1	apps/web/src/components/CommandPalette.logic.test.ts	284	partial_verified	WorkspaceCommandPalette	没有授权项目时本机不搜索临时别名，未测试上游 scratch 可见标题。
 ba1a5ece5b1b2d7a	apps/web/src/components/CommandPalette.logic.test.ts	313	gap_confirmed		无已链接 thread 的 PR URL/编号索引。
 c2e978b702f8b3a9	apps/web/src/components/CommandPalette.logic.test.ts	355	gap_confirmed		无嵌套 palette view 堆栈/查询恢复。
+9876bfc75998c1a1	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	179	verified	composer	真实原生消息编辑器按键保留下划线原文。
+36c50245a31f314f	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	195	gap_confirmed		无 rich Mod+I 结构编辑。
+6e21b20bef3430ad	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	218	gap_confirmed		无 ProseMirror Android 输入事件回放。
+e1b2801a37e9c156	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	243	partial_verified	composer; Composer source	原生有各范围的应用快捷键，缺 T3 Mod+E 仲裁。
+75baaae7eb044dd3	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	287	partial_verified	composer; Composer source	原生输入法预编辑优先，未模拟上游 UMLAUT 的 Android/DOM。
+54216568a087492d	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	307	gap_confirmed		无网页选区自动用富格式标记包裹。
+d3033827bc24f2b1	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	321	verified	composer	真实原生编辑器加载草稿仍保持下划线字面。
+8e1b1942a01f54d0	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	329	partial_verified	composer; Composer source	原生编辑字面货币符号和选择技能可显示文字，无整套网页 token 状态。
+145d3260105fccec	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	351	verified	composer	真实 Headless 合成粘贴的两个输入均逐字保持。
+6aaf0993eb05e818	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	366	verified	composer	原生多行粘贴保留前后文和下一次字面键入的 caret 位置。
+8534789260398863	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	389	gap_confirmed		无拖放文本的富内容 DOM 解析。
+99fe80df37012778	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	414	gap_confirmed		无在已同步富芯片旁的网页链接粘贴建模。
+9f7b046ebec7087a	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	453	partial_verified	composer; Composer source	原生可编辑字面内容并分行，无 T3 富标记结构转换。
+f0f6b36d9fca4902	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	560	gap_confirmed		无按富文本嵌套视觉标记映射编辑光标。
+f60eddce7934cee8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	669	partial_verified	composer; Composer source	有原生撤销与附件路径，非网页富 chip 和 bytes 原子生命周期。
+963b73fc111da36a	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	687	partial_verified	composer; Composer source	切换原生草稿会清撤销，未验证网页删除 chip 的字节释放。
+796d50c61bc17b18	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	725	gap_confirmed		无浏览器下一行 RTL 视觉坐标光标推断。
+15e074bda5ec6ec8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	738	gap_confirmed		无网页录音解除后恢复精确 caret/focus 的机制。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
@@ -710,6 +735,28 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 1e7be0bd274bd615	apps/web/src/lib/assistantTextSelection.test.ts	313	gap_confirmed		无该标准化前后文引用。
 b20e2cfae58d2c53	apps/web/src/lib/assistantTextSelection.test.ts	323	gap_confirmed		无网页引用歧义重定位。
 2fd7904fef4b6112	apps/web/src/lib/assistantTextSelection.test.ts	327	gap_confirmed		无选择内容引用规范上下文。
+93522bb69fd8eebe	apps/web/src/lib/backgroundActivityReporter.test.ts	39	gap_confirmed		无按环境保持的远程 VCS 活动订阅和释放。
+324efc1c50181ffc	apps/web/src/lib/backgroundActivityReporter.test.ts	98	gap_confirmed		无远端报送被中断的恢复。
+c3b15f597da970d3	apps/web/src/lib/backgroundActivityReporter.test.ts	127	gap_confirmed		无未确认 reporter 超时及按环境禁用发送。
+3de1bfea52a92d60	apps/web/src/lib/backgroundActivityReporter.test.ts	166	gap_confirmed		无 120 秒服务端授权租期、报送周期和目标。
+14ddaee388b544d0	apps/web/src/lib/backgroundActivityReporter.test.ts	198	gap_confirmed		原生前台状态不触发网页 visibility/focus lease。
+6949201e96de3391	apps/web/src/lib/backgroundActivityReporter.test.ts	265	gap_confirmed		无按远端环境发送合并。
+b0994f98ae4fa371	apps/web/src/lib/backgroundActivityReporter.test.ts	303	gap_confirmed		无 WebSocket 重新连接后的上报续传。
+0302f00c44405a78	apps/web/src/lib/backgroundActivityReporter.test.ts	351	gap_confirmed		无网页晚到 ACK 时重发隐藏状态。
+3f1eaadb045092a8	apps/web/src/lib/backgroundActivityReporter.test.ts	479	gap_confirmed		无 reporter 去抖重新确认。
+610acaa2adf58fa7	apps/web/src/lib/backgroundActivityReporter.test.ts	524	gap_confirmed		无按环境查询超时与活动更新并发合同。
+15718c6980c03038	apps/web/src/lib/backgroundActivityReporter.test.ts	612	gap_confirmed		无远端后台 lease 续期和有限重试。
+1fefe0fc35f58f1c	apps/web/src/lib/composerContextRecords.test.ts	59	gap_confirmed		没有网页附件上传 ready 和服务端身份晋升。
+86abdeae3e04ca7b	apps/web/src/lib/composerContextRecords.test.ts	105	gap_confirmed		无网页截图与同生产者 ID 冲突处理。
+1361efbecd951cf3	apps/web/src/lib/composerContextRecords.test.ts	167	gap_confirmed		无多个富样式结构数组编辑合并。
+f621e485e9a549b6	apps/web/src/lib/composerContextRecords.test.ts	185	partial_verified	T3ComposerContextRecordsBoundaryTests	原生标签边界不截断字素，不过是本机 200 UTF-16，不是网页注释 45+省略。
+8a74b432c402253b	apps/web/src/lib/composerContextRecords.test.ts	197	gap_confirmed		无 T3 格式的 annotation 元数据截断。
+b2d8c30820c29f4d	apps/web/src/lib/composerContextRecords.test.ts	248	gap_confirmed		无结构样式字段级限制矩阵。
+9ac169f02ed8b314	apps/web/src/lib/composerContextRecords.test.ts	270	partial_verified	T3ComposerContextRecordsBoundaryTests	纯原生解码有 64,000 审定文本上限，保留原文字素并拒绝超出；没有网页 review diff envelope。
+d9824fe2618eba75	apps/web/src/lib/composerContextRecords.test.ts	308	gap_confirmed		无 legacy annotation 绘图区域摘要。
+cd4160b6f4ab978e	apps/web/src/lib/composerContextRecords.test.ts	316	gap_confirmed		无结构 lookup 与嵌入 legacy 标识升级。
+d5652c574f4b6bec	apps/web/src/lib/composerContextRecords.test.ts	346	gap_confirmed		无网页 review ID 归并。
+ba5a2f1e6db1a8d7	apps/web/src/lib/composerContextRecords.test.ts	397	gap_confirmed		无 reference selection chip 同步富片段。
 1c894e39371d9c0f	apps/web/src/lib/imageCompression.test.ts	147	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	本机文件快照和头有像素上限；不是上传 URL 字符预算。
 201b198b07d99c61	apps/web/src/lib/imageCompression.test.ts	161	gap_confirmed		无 WebP 重新编码。
 fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		无 JPEG 白色底回退编码。
@@ -721,6 +768,17 @@ fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		�
 02b5b6162d06c5cf	apps/web/src/lib/imageCompression.test.ts	321	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	原生 JPEG 方向读取在预览生效，不重新编码。
 f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	对合成 2000×1200 头做原生元数据验收且原字节不变，不绕过原生编解码器。
 210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
+f11d802ecca982d0	apps/web/src/markdown-clipboard.test.ts	170	gap_confirmed		无网页多行 heading DOM 反序列化。
+e8269fa415a08bc6	apps/web/src/markdown-clipboard.test.ts	187	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生独立复制代码内容免去围栏；不是浏览器 DOM 选区合同。
+180385cfe5816154	apps/web/src/markdown-clipboard.test.ts	194	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生保留作者源 Markdown 实字节；不做 DOM 的通用重转义。
+e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生复制适配器仅保护新增的生成标签开头，非 DOM inline/verbatim 通用导出。
+4bcfb9a7714be94a	apps/web/src/markdown-clipboard.test.ts	279	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	保留已写入的 Unicode 链接文本，不生成浏览器规范目标。
+5f7891a69f269e37	apps/web/src/markdown-clipboard.test.ts	290	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	保留作者原来的链接及转义，不做 DOM anchor roundtrip。
+997ad32813e1b03c	apps/web/src/markdown-clipboard.test.ts	308	gap_confirmed		无截取代码同时拼接网页选区周边的 HTML 序列器。
+8d9f8e3cc603d260	apps/web/src/markdown-clipboard.test.ts	317	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	较长原生代码围栏的内外空白及 CRLF 在源文复制保持，不做网页列表引用序列。
+152ffd23c28e11a2	apps/web/src/markdown-clipboard.test.ts	390	gap_confirmed		原生表格 TSV 不提供 T3 表格 HTML 导出。
+35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	gap_confirmed		无网页表格 CSV 复制。
+1a51a4dca6c11e5e	apps/web/src/markdown-clipboard.test.ts	467	gap_confirmed		无网页表格列对齐复制。
 920b5bcd5d3c8bc2	apps/web/src/modelSelection.test.ts	72	gap_confirmed		无按实例 hiddenModels 的同类回退。
 ed5b7d3a0b4bc3d8	apps/web/src/modelSelection.test.ts	108	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生精确实例、模型、driver 偏好和可用 fallback，不复刻整个 Web 选择定义。
 dc94ac7d603b1e4f	apps/web/src/modelSelection.test.ts	157	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生保留已保存的不可用线程项，但无通用 preserveUnavailableSelection。

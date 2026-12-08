@@ -93,7 +93,11 @@ public static partial class TranscriptMarkdown
             }
             else if (line.StartsWith("    ", StringComparison.Ordinal) || line.StartsWith('\t')) rendered.Append(line);
             else if (copy && TryReadCodexArtifactCard(line, 0, out var card))
-                rendered.Append(line.AsSpan(0, card.SourceOffset)).Append(EscapeCodexCopyLabel(card.CopyLabel)).Append(line.AsSpan(card.End));
+            {
+                rendered.Append(line.AsSpan(0, card.SourceOffset));
+                AppendProjectedLabel(rendered, EscapeCodexCopyLabel(card.CopyLabel), blockStart: true);
+                rendered.Append(line.AsSpan(card.End));
+            }
             else for (var i = 0; i < line.Length;)
             {
                 if (TryReadInlineCode(line, i, out _, out var literalEnd))
@@ -123,10 +127,13 @@ public static partial class TranscriptMarkdown
                 }
                 else if (line[i] == ':' && TryReadCodexFollowUp(line, i, out var label, out var labelEnd))
                 {
-                    // Don't turn a label into a new block heading on paste.
-                    if (!copy && i <= 3 && line.AsSpan(0, i).Trim().IsEmpty && HeadingLevel(label) > 0)
-                        rendered.Append('\\');
-                    rendered.Append(label);
+                    var blockStart = i <= 3 && line.AsSpan(0, i).Trim().IsEmpty;
+                    if (copy) AppendProjectedLabel(rendered, label, blockStart);
+                    else
+                    {
+                        if (blockStart && HeadingLevel(label) > 0) rendered.Append('\\');
+                        rendered.Append(label);
+                    }
                     i = labelEnd;
                 }
                 else rendered.Append(line[i++]);
@@ -135,6 +142,23 @@ public static partial class TranscriptMarkdown
             start = next;
         }
         return rendered.ToString();
+    }
+
+    private static void AppendProjectedLabel(StringBuilder target, string label, bool blockStart)
+    {
+        // Only the generated label needs protection; genuine source blocks
+        // and Markdown emphasis inside an inline label retain their spelling.
+        var marker = -1;
+        if (blockStart)
+        {
+            var visible = label.TrimStart(' ');
+            var indent = label.Length - visible.Length;
+            if (indent <= 3 && HeadingLevel(visible) > 0) marker = indent;
+            else if (indent <= 3 && ListMarker(visible) is { Indent: 0 } list)
+                marker = list.Number is null ? indent : indent + visible.TakeWhile(char.IsAsciiDigit).Count();
+        }
+        if (marker < 0) target.Append(label);
+        else target.Append(label.AsSpan(0, marker)).Append('\\').Append(label.AsSpan(marker));
     }
 
     private static string EscapeCodexCopyLabel(string label)
