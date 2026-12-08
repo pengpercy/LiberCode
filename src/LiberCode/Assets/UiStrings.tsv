@@ -1279,7 +1279,7 @@ ACP v2 预览	ACP v2 Preview
 附件不在此设备	Attachment is not on this device
 附件不可用	Attachment unavailable
 未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。	Could not save the local draft. Your input was kept and the saved draft was not overwritten.
-提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。	The prompt is {0} characters over the {1}-character limit. Shorten or split it before sending.
+提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。	Prompt is {0} characters over the {1}-character limit. Shorten or split it before sending.
 准备排队消息时输入有改动，请再发送一次。	The input changed while preparing a queued message. Send it again.
 请在空闲的已有本机会话中单独输入 /clear，不带附件或引用。	Use /clear alone, without attachments or quotes, in an idle existing local conversation.
 新上下文等待当前轮次结束，请稍后发送或取消。	The new context is waiting for the current turn to finish. Send later or cancel it.
@@ -1936,3 +1936,5 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 正在读取 GitLab…	Reading GitLab…
 草稿	Draft
 正在识别本机仓库…	Identifying the local repository…
+错过计划时段（未运行）	Scheduled time missed (not run)
+提示词超出 1 个字符（上限 {0}）。请缩短或分开发送。	Prompt is 1 character over the {0}-character limit. Shorten or split it before sending.

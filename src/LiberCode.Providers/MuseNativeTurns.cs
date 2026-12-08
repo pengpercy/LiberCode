@@ -148,7 +148,11 @@ public sealed partial class ProviderSetup
         }
         var prompt = ProviderAttachmentInput.WithFilePaths(
             recovering ? request.MuseRecovery!.RenderedPrompt : request.Prompt, request.Attachments ?? []);
-        var effort = MuseEffortLabels.ContainsKey(request.Selection.Effort) ? ",\"reasoningEffort\":" + Quote(request.Selection.Effort) : "";
+        var effectiveModel = model.Length == 0 ? Text(descriptor, "modelId") : request.Selection.ModelId;
+        var matchingModel = launch.MuseModelCatalog.FirstOrDefault(candidate =>
+            candidate.Driver == ProviderDriverKind.Muse && candidate.Id == effectiveModel);
+        var resolvedEffort = ResolveMuseReasoningEffort(matchingModel, request.Selection.Effort);
+        var effort = resolvedEffort is null ? "" : ",\"reasoningEffort\":" + Quote(resolvedEffort);
         var roots = resumeId is null ? "" : ",\"workspaceRoots\":[" +
             string.Join(',', (request.AdditionalWorkingDirectories ?? []).Prepend(request.WorkingDirectory)
                 .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
@@ -231,15 +235,14 @@ public sealed partial class ProviderSetup
                 {
                     var requirement = Field(body, "currentRequirementId");
                     if (Text(requirement, "approvalId") != approvalId) break;
-                    var allow = MuseChoice(body, "approved");
-                    var deny = MuseChoice(body, "denied") ?? MuseChoice(body, "abort");
+                    var choices = MuseApprovalChoices(body);
                     var approval = output.Approvals.Begin(approvalId, Text(body, "toolName") is { Length: > 0 } tool ? tool : Text(Field(body, "subject"), "kind"),
                         Text(body, "rawArgs") is { Length: > 0 } inputs ? inputs : ProviderWire.Describe(Field(body, "subject")));
                     if (approval is null) break;
-                    if (plan || allow is null || deny is null) approval.Cancel();
+                    if (plan || choices.Allow is null || (choices.Deny ?? choices.Cancel) is null) approval.Cancel();
                     else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
                     var decision = await approval.WaitAsync();
-                    var choice = decision == ProviderApprovalDecision.AllowOnce ? allow : deny;
+                    var choice = choices.Resolve(decision, plan);
                     if (output.Approvals.CanReply(approvalId))
                     {
                         if (choice is null) throw new InvalidOperationException("Muse 未提供一次性拒绝或取消选项，已停止会话。");
@@ -253,8 +256,12 @@ public sealed partial class ProviderSetup
                 }
                 case "item/completed":
                     var item = Field(body, "item");
-                    if (Text(item, "turnId") != turnId || !seen.Add(Text(item, "itemId"))) break;
-                    if (Text(item, "kind") == "agentMessage") yield return new(ProviderStreamEventKind.TextDelta, Text(item, "text"), StartsMessage: true);
+                    if (Text(item, "turnId") != turnId || Text(item, "itemId") is not { Length: > 0 } itemId ||
+                        !seen.Add(itemId)) break;
+                    if (Text(item, "kind") == "agentMessage")
+                        yield return new(ProviderStreamEventKind.TextDelta, Text(item, "text"), StartsMessage: true);
+                    else if (PresentMuseItem(item, itemId) is { } activity)
+                        yield return activity;
                     break;
                 case "turn/completed" when Text(body, "turnId") == turnId:
                     yield return MuseTerminalOutcome(body, lastSubscriptionUsage, DateTimeOffset.UtcNow);
@@ -340,6 +347,21 @@ public sealed partial class ProviderSetup
     private static double? ReadMuseNumber(JsonElement obj, string key) =>
         Field(obj, key) is { ValueKind: JsonValueKind.Number } value &&
         value.TryGetDouble(out var number) && double.IsFinite(number) ? number : null;
+
+    internal static MuseApprovalOptionSet MuseApprovalChoices(JsonElement body) => new(
+        MuseChoice(body, "approved"), MuseChoice(body, "denied"), MuseChoice(body, "abort"));
+
+    internal sealed record MuseApprovalOptionSet(string? Allow, string? Deny, string? Cancel)
+    {
+        internal string? Resolve(ProviderApprovalDecision decision, bool plan = false) => decision switch
+        {
+            ProviderApprovalDecision.AllowOnce => Allow,
+            ProviderApprovalDecision.Deny => Deny ?? Cancel,
+            // Plans should reject a tool without ending the entire read-only turn when possible.
+            ProviderApprovalDecision.Cancelled when plan => Deny ?? Cancel,
+            _ => Cancel ?? Deny
+        };
+    }
 
     private static string? MuseChoice(JsonElement body, string decision) => Field(body, "availableChoices") is { ValueKind: JsonValueKind.Array } choices
         ? choices.EnumerateArray().Where(choice => Text(choice, "decision") == decision && Text(choice, "scope") == "once")

@@ -141,9 +141,12 @@ public sealed class LocalScheduledTaskStoreTests
             Assert.Equal(1, command.ExecuteNonQuery());
         }
 
+        store.Upsert(new("healthy", "Another elapsed interval", "", ScheduleTriggerKind.Interval, true, IntervalMs: 60_000));
         clock.Now = clock.Now.AddMinutes(2);
         var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
-        Assert.Throws<InvalidDataException>(() => reopened.PreviewDue());
+        // T3's scheduler isolates an unreadable occurrence. A direct targeted
+        // claim still rejects the corrupt state and must never run it.
+        Assert.Equal("healthy", Assert.Single(reopened.PreviewDue()).TaskId);
         Assert.Throws<InvalidDataException>(() => reopened.TryClaimDue("interval"));
     }
 

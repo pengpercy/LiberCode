@@ -973,8 +973,12 @@ public sealed partial class MainWindowViewModel
         var validation = ComposerSubmissionValidator.ValidateProviderTurn(prompt, ReplyDraft);
         if (!validation.CanDispatch)
         {
-            AttachmentFeedback = TimelineWorkText.Format("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。",
-                validation.ExcessCharacters, ComposerSubmissionValidator.ProviderTurnLimit);
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(UiText.IsEnglish ? "en-US" : "zh-CN");
+            var limit = ComposerSubmissionValidator.ProviderTurnLimit.ToString("N0", culture);
+            AttachmentFeedback = validation.ExcessCharacters == 1
+                ? TimelineWorkText.Format("提示词超出 1 个字符（上限 {0}）。请缩短或分开发送。", limit)
+                : TimelineWorkText.Format("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。",
+                    validation.ExcessCharacters.ToString("N0", culture), limit);
             return;
         }
         var submission = SnapshotComposer(prompt, selection);

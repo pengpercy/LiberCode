@@ -105,6 +105,8 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         ComposerStructuredEditing();
+        T3UiComposerSubmission();
+        T3UiModelPickerComposition();
     }
 
     private static Color BrushColor(IBrush? brush) => brush is ISolidColorBrush solid ? solid.Color : default;

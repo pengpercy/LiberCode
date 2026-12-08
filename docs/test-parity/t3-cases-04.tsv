@@ -1,0 +1,951 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+6d103aff86e0c88b	643	5508	it.effect		not_reviewed	negotiates and executes optional native session forks through the ACP runtime
+572e089837f5a65e	643	5706	it.effect		not_reviewed	answers fs requests method-not-found when the flavor does not opt into client fs
+95214ca86e39d039	643	5797	it.effect		not_reviewed	does not turn an unknown permission approval into an execute grant
+5aa0d06678a124ba	643	5924	it.live		not_reviewed	Stop closes an MCP-over-ACP call stalled on its SSE response
+55fcd79f36203e45	643	6046	it.effect.each	4	not_reviewed	$label
+8d1dc79bf4440d78	643	6211	it.effect.each	2	not_reviewed	$label
+0aa2aa0477388471	643	6498	it.effect		not_reviewed	auto-accepts an edit inside the thread's folder and asks about one outside it
+1724b42f1d159cd5	643	6540	it.effect		not_reviewed	asks about an edit named by id whose tool call named another folder before an update
+77b0a7e5c470c476	643	6555	it.effect		not_reviewed	asks about an edit named by id whose content chunk changes another folder
+3b7dcba1ee22b329	643	6571	it.effect		not_reviewed	auto-accepts an edit named by id whose updates from the agent were all read
+99c346a30b4af49d	643	6617	it.effect.each	1	not_reviewed	asks about an edit named by id after an update the agent sent could not be read: $update
+35e0d79f8a27af0c	643	6677	it.effect		not_reviewed	replaces the ACP session and clears conversation state on rollback
+3bb2a05edab722b9	643	6856	it.effect		not_reviewed	closes the ACP runtime when the agent never answers session/close
+e504e0bd667df46e	643	6914	it.live		not_reviewed	terminalizes an empty successful foreground Bash tool when the turn completes
+781dc335e4cd4fff	643	7052	it.effect		not_reviewed	drains native ACP cancellation before admitting the next prompt
+d89f079366cfcb09	643	7218	it.effect		not_reviewed	cancels pending permission requests while interrupting an ACP turn
+79c0a8bc7643c8c2	643	7309	it.live		not_reviewed	asks form fields with their fixed choices and answers in the declared types
+3e943096709196fc	643	7428	it.live		not_reviewed	cancels a form whose required answer does not fit, or that is dismissed
+3c97ff2222a542d6	643	7450	it.live		not_reviewed	declines a form with a field it cannot ask for, without asking
+f901f2c30a4d7b1b	643	7468	it.live		not_reviewed	auto-approves tagged MCP elicitations under full-access policy
+e3ac4ce2c36ae4e3	643	7526	it.live		not_reviewed	treats a second hard Stop as success when the turn is already gone
+3b6c7e7ed991e4e8	643	7615	it.effect		not_reviewed	session/load replay does not leave post-settle background work pending
+32b728ce6a0faf6a	643	7703	it.effect		not_reviewed	projects completed-root carryover eagerly and drain cannot resurrect it
+9454db3ef56e3b5b	643	7939	it.effect		not_reviewed	preserveRuntimeOnSettledInterrupt keeps the process alive and carries subagents through a settled steering interrupt
+8482397e1343b255	643	8097	it.live		not_reviewed	preserveRuntimeOnSettledInterrupt does not soften a mid-prompt steering interrupt
+6ff2fb6646986afd	643	8170	it.effect		not_reviewed	keeps a buffered continuation current when a user turn starts before dispatch
+56d7f6b29cd1c4bc	643	8369	it.effect.each	2	not_reviewed	staggered pre-settle completion waits for native wake output when task B is %s
+d2c1903152ea3bca	643	8592	it.effect		not_reviewed	two-turn in-turn monitors never open a wake run or retain turn-1 injected-turn ack chatter
+7adb81b775ea43ca	643	8953	it.live		not_reviewed	durably poisons start and resume when required hard teardown is unavailable
+8a7f3f6d42d3220e	643	9033	it.live		not_reviewed	holds concurrent startTurn behind successful hard teardown and reloads once
+cd981713080df61c	643	9137	it.live		not_reviewed	lets a caller abandon Stop while hard teardown stalls, and finishes the teardown
+085eb165dea14693	643	9224	it.effect		not_reviewed	direct Stop on a deferred subagent hold terminalizes the subagent and does not carry it forward
+37d325d8b7ce7bb1	643	9370	it.live		not_reviewed	delivers MCP appContext once per session, skips slash commands, and resends after unsuccessful turns, compaction, or runtime restart
+89ba8fb26dad428d	643	9664	it.live		not_reviewed	sends an image to an agent without image prompts as a file path
+57415b6f1a679026	643	9754	it.live.each	2	not_reviewed	marks a prompt steer with the flavor's _meta and resends it plain unless stopped (%s)
+6afc1838204fbde9	643	9894	it.live		not_reviewed	delivers changed appContext on native flavor.steering and preserves undelivered notes on failure
+b02c96aa5ebd123d	644	463	it.effect.each	2	not_reviewed	continues late output only for agy ($commandPath)
+d5f3a90b1ec1bf13	644	533	it.effect.each	1	not_reviewed	continues an agy permission request after the prompt settles (%s)
+3db121e1e11f85bc	644	845	it.effect		not_reviewed	switches an agent that only advertises modes with session/set_mode
+5457a0f11256c046	644	861	it.effect		not_reviewed	switches a mode config option under its own id
+7966701d96d60704	644	878	it.effect		not_reviewed	applies the selected provider before checking the model it offers
+288ae6337755091c	644	956	it.effect		not_reviewed	discovers session models and switches through live model configuration changes
+446647183a90d945	644	1058	it.effect		not_reviewed	writes the selected Copilot model and the shown effort when session/new reports defaults
+507d21338ea93e52	644	1134	it.effect.each	6	not_reviewed	rejects an unavailable explicit model in a %s catalog before inference
+7623ab738ac1eb3a	644	1197	it.effect		not_reviewed	keeps unadvertised default and auto selections agent-controlled
+e8205300c642603a	644	1248	it.effect		not_reviewed	launches Claude Agent on ACP v2 unless its instance environment decides
+7d4e0efafee81fd1	644	1343	it.effect		not_reviewed	never steers Copilot by cancelling its prompt
+bc522b670e34a379	644	1378	it.effect		not_reviewed	gives HTTP-capable agents T3's MCP server over HTTP
+8578c65b2467ef06	644	1564	it.effect		not_reviewed	the agent process env names the thread it serves
+eb87c169803009ce	644	1643	it.effect.each	2	not_reviewed	reconciles a full prompt echo %s acknowledgment
+d46cfbe2a283dd49	644	1736	it.effect		not_reviewed	settles Claude's accepted foreground reply while retaining child output
+ecbc1deb14d7cf1b	644	1942	it.effect		not_reviewed	settles Copilot's reply on assistant.idle while an async shell holds the prompt
+d74d09c0d371f94c	644	2030	it.effect		not_reviewed	does not drop Copilot's root reply when a finished background agent wakes it
+7d9878a6ad5a5d1b	644	2125	it.effect.each	2	not_reviewed	clears Copilot background work and allows session replacement after $trigger
+56a3708a01720cf8	644	2250	it.effect.each	1	not_reviewed	does not drop Hermes' reply after a background process finishes ($launch)
+56c1a9d1fe2b138c	644	2331	it.effect.each	1	not_reviewed	keeps Copilot's MCP and %s identity
+81e76dfaa7716c1c	644	2432	it.effect.each	2	not_reviewed	continues Claude's background $kind and preserves $status idle
+df0207f87e666815	644	2617	it.effect		not_reviewed	replaces streamed root tool output with a later content list
+98fe62939fba9979	644	2680	it.effect		not_reviewed	approves Devin's plan without choosing a bypass option it lists first
+af1deabd3a0df7f3	644	2777	it.effect.each	2	not_reviewed	hands live Claude child tools to the next run after %s and keeps nested output in the child
+af9b5b2b833d2570	644	3073	it.effect		not_reviewed	fails active Claude work and releases its children when the process exits
+f4e77581e6b3b95b	644	3143	it.effect.each	2	not_reviewed	fails Claude's turn and child and closes its running tool when they stop with $stopReason via $childUpdate
+f5d4dac3715373da	644	3202	it.effect		not_reviewed	keeps Claude activity after a refused Stop and closes it on retry
+6d18b29d3cf3aada	644	3320	it.effect.each	2	not_reviewed	runs Copilot's next message after $failure
+de557e286fa00d57	645	99	it		not_reviewed	keeps a successful subagent launch running until the parent turn becomes idle
+81986e8a68d3e0ac	645	142	it		not_reviewed	routes interaction_* permission requests to the question card
+b6cb38876ca8d176	645	177	it.live.each	2	not_reviewed	negotiates native goals ($nativeGoals) and advertised compaction ($compact)
+edbfce2db91b784b	645	335	it.effect		not_reviewed	Stop during the wait settles the prompt without sending it to agy
+b0edc2a2a79659af	645	383	it.effect.each	3	not_reviewed	classifies $name during session open
+2270ec1e03b706f9	645	439	it.effect		not_reviewed	serves confined reads and leaves edits to the agent's diff tools
+8240a472f5333a12	645	611	it.effect		not_reviewed	confines file requests to the workspace of the turn in progress
+18145c3fec0f42be	645	779	it.effect		not_reviewed	reads the folders the policy adds until they change or are removed
+12520bee354c83f3	645	932	it.effect		not_reviewed	completes a silent prompt whose session log already records the finished reply
+8c390bc45d5a8759	645	1062	it.effect		not_reviewed	shows the page html_render published when the agent reports only a summary
+584bb715c528a06e	645	1434	it.effect		not_reviewed	recovers T3 MCP tool results across omitted outputs, replays, errors, and turn boundaries
+02b119a1cb8e010c	645	2157	it.effect		not_reviewed	continues in one run when a finished daemon wakes the agent
+a21bc393d5cad0bb	645	2228	it.effect		not_reviewed	keeps the run open while a command the agent waits for still runs
+cff3358aaa0669ae	645	2268	it.effect		not_reviewed	settles a silent background command after the post-settle hold timeout
+469be249d2620d9c	645	2303	it.effect.each	1	not_reviewed	handles two parallel background commands finishing 500 ms apart ($case)
+8f4ada0ba4ec9c8d	645	2522	it.effect		not_reviewed	ends the run when t3_background_wait releases a running command
+10ca397b38091a41	645	2581	it.effect		not_reviewed	steers a running prompt with the next one and leaves its work running
+bbbb76d2cdff2c5f	645	2663	it.effect		not_reviewed	steers a continuation run that keeps working after its wake
+02feb4a65e5387e6	645	2791	it.effect		not_reviewed	orders a mid-reasoning steer after the first final reply in persisted projections
+a324daba133f040d	645	2964	it.effect.each	1	not_reviewed	$label
+73f4808e6c5db66c	645	3049	it.effect		not_reviewed	leaves a deferred steer pending on Stop so orchestration reports delivery unconfirmed
+4fb9657177697291	645	3098	it.effect.each	2	not_reviewed	keeps a detached subagent running until it reports $reports
+e3e35c2d98d830ac	645	3158	it.effect		not_reviewed	projects Antigravity subagent transcript thinking, typed tools, and assistant reply live and keeps them when Idle
+f4dcc96997ef0537	645	3396	it.effect		not_reviewed	captures a subagent's closing assistant reply written shortly after send_message marks it Idle
+50dffa1b1225967d	645	3519	it.effect		not_reviewed	reactivates a parked swarm worker in a later turn, streams new transcript items without duplication, and settles back to idle
+689de36c49926450	645	3790	it.effect		not_reviewed	releases a post-settle held turn when a reactivated swarm worker parks without another root update
+9fd9ad411424d81d	645	3965	it.effect.each	3	not_reviewed	ends a run held open by a running command on $ending
+20f0c5d36ed0d853	645	3998	it.effect		not_reviewed	records the model agy's transcript reports on the completed provider turn
+416cccf0e2c66a30	645	4109	it.effect		not_reviewed	does not apply a picked session mode above the thread's runtime mode
+8801f082fda6ace7	645	4129	it.effect		not_reviewed	leaving Plan keeps the permission mode the thread has now
+035ff0976e16eeba	645	4306	it.effect		not_reviewed	resumes the session when loading it would drop the model list
+9a3133c745d9f974	645	4314	it.effect		not_reviewed	activates the session again on the send after its model was rejected
+15ac51b9bfbd762b	645	4326	it.effect.each	1	not_reviewed	carries PR linking once per turn on %s, which does not advertise a system prompt append
+4e2c251034df4f16	645	4452	it.effect		not_reviewed	shows agy's update_steps calls as the thread's task list, not tool rows
+ccebae37c6759c05	645	4616	it.effect		not_reviewed	records a completed run_command with a nonzero exit code as failed
+09a469e3ea19abd3	646	246	it.each	3	not_reviewed	selects the native history head for $name
+66bbfd0dc7635dd1	646	272	it		not_reviewed	does not resume at a steer Claude absorbed mid-turn
+883afa57438bd68d	646	292	it.each	2	not_reviewed	folds %s into the SDK permission mode
+e981f07fa8deb839	646	309	it		not_reviewed	passes the thread's other folders and every --add-dir and --plugin-dir launch directory to Claude
+ae03257cac657006	646	359	it		not_reviewed	makes a resumed Claude session wait for its MCP servers before the first request
+c75527ee7c17d208	646	375	it		not_reviewed	maps canonical read-only never policy to Claude dontAsk with read-only tools
+a7fcbd1612c6e5ec	646	398	it		not_reviewed	does not auto-allow reads for canonical restricted read-only never policy
+8b9ced55145a8ce3	646	424	it		not_reviewed	maps default full-access policy to Claude bypass permissions
+33e5530f12b7d41d	646	440	it		not_reviewed	asks about tools Claude sends back in Auto
+bf471b8b666b8674	646	453	it		not_reviewed	keeps approval-required mode interactive with danger-full-access sandboxing
+180284ff24066379	646	497	it		not_reviewed	pre-approves only read-only t3-code tools in a read-only sandbox
+c90bad847f3f7b49	646	516	it		not_reviewed	invalidates live-query reuse when MCP credentials rotate or tracked folders change
+a4662b5943a8d803	646	560	it		not_reviewed	adds the user's servers and skill switches next to t3-code, and reopens when they change
+974e6f30e5f6fb81	646	638	it		not_reviewed	matches the read-only allowlist to the orchestrator toolkit annotations
+8869eedf276c602a	646	664	it		not_reviewed	injects thread-scoped MCP configuration without logging the credential
+efc494984e7d8417	646	723	it		not_reviewed	logs --settings key names without their values
+7e2c7544406c4ef5	646	761	it		not_reviewed	gives a session with device access the device block and the ToolSearch line to load it
+772758864571bb5f	646	767	it		not_reviewed	gives native subagents the device block only in a session with device access
+508b551177185855	646	813	it		not_reviewed	marks asks that full access could not auto-allow and keeps the CLI's reason
+119d9ad5a484b2a9	646	835	it		not_reviewed	keeps explicit user refusals classified as user_reject
+a0aea7e336678d17	646	865	it		not_reviewed	forces suggested permission updates to session scope
+232e6c962c74e7fa	646	921	it		not_reviewed	adds a whole-tool session rule when Claude offers no suggestion
+d16bd0486e33a6da	646	945	it.effect		not_reviewed	asks before a command instead of allowing it
+7254b0316a523b5d	646	1171	it.effect		not_reviewed	sends append launch arguments to Claude after the T3 instructions
+eabf93f57a8dc490	646	1203	it.effect.each	1	not_reviewed	merges %s beneath T3's settings
+10e0a977a7570046	646	1234	it.effect.each	1	not_reviewed	reads %s from the home directory
+3bb696826c4d295c	646	1271	it.effect.each	2	not_reviewed	fails the turn before opening Claude for %s
+a99184669b1e3656	646	1310	it.effect		not_reviewed	opens each turn's Claude process inside the installation gate
+a35aee30424a5083	646	1431	it.effect		not_reviewed	opens the turn's query with the user's servers and skill switches
+6316fd48a319453a	646	1556	it		not_reviewed	picks the one-time choice however the server spells it
+9dfa7719e73bfbcd	646	1576	it		not_reviewed	has no answer for URL mode or a form asking for a value
+9be5f8f821d207c1	646	1669	it.effect		not_reviewed	follows a bare claude on Windows to the npm package executable
+634b26292304e048	646	1697	it.effect		not_reviewed	fails for a transcript without messages so a fresh session replaces it
+e9f322578ffc0682	646	1801	it.effect		not_reviewed	resolves and cancels the SDK resume dialog through structured runtime input
+632db0d44f22eb69	646	2090	it.effect.each	3	not_reviewed	preserves $name with native PDFs, images, and paths on sends and steering
+da5fdf0d4b95e216	646	2676	it.effect		not_reviewed	forks a session from its original directory after the workspace root changes
+e950fd7a36214b05	646	3003	it.effect		not_reviewed	sends MCP servers over stdin, not argv or the environment
+67a7e9dd309525f4	646	3169	it.effect		not_reviewed	resumes the native session on a fresh session instance when prior provider turns exist
+613fc3dc553babfd	646	3181	it.effect		not_reviewed	creates a fresh native session despite earlier provider-thread turns
+b32cee33616143b5	646	3190	it.effect		not_reviewed	resumes an imported native session on its first T3 turn
+0ce82ef771e7081f	646	3749	it.effect		not_reviewed	renames the native session only when the thread title changed
+4182fd7a2e869b49	646	3779	it.effect		not_reviewed	a rename blocked past the deadline still offers the prompt and retries next turn
+7727516fbadb7bd1	646	3819	it.effect.each	4	not_reviewed	resumes a stopped query with empty SDK content and a fresh native process, buffered: $buffered, adopted: $adopted, exitedBeforeResume: $exitedBeforeResume
+8d4f8dd0c13904a4	646	3909	it.effect		not_reviewed	resumes the session a /clear selected after the Claude process is replaced
+25f4b1e4d0b59e41	646	4008	it.effect.each	dynamic	not_reviewed	restores retained attachment counters after %s
+25981afb75900592	646	4234	it.effect		not_reviewed	resolves cached managed policy from the configured home through the real SDK
+08f2c36c78542158	646	4331	it.effect		not_reviewed	asks before restricted Full access tools and follows policy across turns
+a2b8e30469641a29	646	4625	it.effect		not_reviewed	combines a normalized custom home with project policy without reading the ambient user tier
+d5a83cff3a2bbae8	646	4679	it.effect		not_reviewed	distinguishes missing custom settings from unreadable, malformed, or unresolved policy
+c8b4b1ce281c2c3c	646	4824	it.effect.each	2	not_reviewed	asks before $toolName in $runtimeMode Plan, then respects $decision
+3dc87b2fa6416476	646	4876	it.effect		not_reviewed	denies Plan writes without asking when approvals are never allowed
+b1ad4833f3004309	646	4898	it.effect		not_reviewed	returns approval feedback to the requesting tool without sending a parent prompt
+90b31c607fec7789	646	4959	it.effect.each	2	not_reviewed	asks about a tool Claude sends back when the thread $when
+a96ba5da83b67ac1	646	5049	it.effect		not_reviewed	carries earlier user-only skill instructions on sends with attachments
+99d5f2a4c1069922	646	5108	it.effect		not_reviewed	declines a steer that names an installed skill so it runs as the next turn
+c6e8c51bcfff2906	646	5178	it.effect.each	2	not_reviewed	$title
+a653b9a699622fa4	646	5322	it.effect		not_reviewed	keeps a steer pending until Claude starts it
+b8a78b845933b17c	646	5469	it.effect		not_reviewed	dispatches only skills from the user's text, not from inline handoff history
+d45c4ea64d810b96	646	5518	it.effect.each	1	not_reviewed	keeps late MCP display metadata with %j
+853b9519e4075548	646	5778	it.effect		not_reviewed	renders a Claude MCP tool's ui:// resource as an app and serves its tool calls
+3bb5cae3802baee0	646	5832	it.effect.each	2	not_reviewed	keeps a plain MCP tool row when $name
+ecbe1a59bdb0e9c5	646	5883	it.effect.each	22	not_reviewed	applies Claude's permission rules to MCP app calls with $case
+c61ce0a033c9a79b	646	6073	it.effect		not_reviewed	keeps a plain MCP tool row when reading its ui:// resource times out
+9851d0caa7355482	646	6097	it.effect		not_reviewed	asks to sign in to a configured MCP server, but not to a claude.ai connector
+da9118e7ead1cab3	646	6160	it.effect		not_reviewed	asks to sign in to a server T3 relays when it failed for want of T3's sign-in
+93c3e70562b9309f	646	6231	it.effect		not_reviewed	asks to sign in to an MCP server once per lost sign-in, even after an idle release reopens Claude
+d34bfb5e548100a7	646	6334	it.effect		not_reviewed	sends MCP app model context with the next Claude turn
+95eb1ce099af610e	646	6440	it.effect		not_reviewed	sends the model id Claude Code reported for the selected catalog model
+a2bfae163787c4d9	646	6588	it.effect		not_reviewed	shows an approval-only form and accepts only after Approve
+377e4594d8e0beba	646	6628	it.effect		not_reviewed	shows what T3 Code's own tool asks without naming a server
+ce938907272456c7	646	6667	it.effect		not_reviewed	asks the person every time T3 Code's own tool asks
+5694dda4ae6a69cd	646	6734	it.effect.each	1	not_reviewed	answers %s with that action
+59fa6c8558772745	646	6744	it.effect		not_reviewed	answers a repeated prompt from a session grant without a card
+7201176dd1b0fe4b	646	6768	it.effect		not_reviewed	cancels URL and value forms without a card
+5333e28b3af79d5a	646	6788	it.effect		not_reviewed	withdraws an open card when the SDK cancels while the session continues
+514e17231450240c	646	6814	it.effect		not_reviewed	applies model, effort and Fast changes to a process running a background shell, but not thinking or a cleared effort
+72a08545275865da	646	6904	it.effect		not_reviewed	keeps a process running a background shell when the project's repositories change
+e6a605087ad55ebd	646	6961	it.effect		not_reviewed	applies a model change sent with a steer to the running turn
+b6e6f5b0b36c48fe	646	7013	it.effect.each	2	not_reviewed	projects Claude thinking blocks when %s
+4aa5e8e03272dc48	646	7152	it.effect.each	1	not_reviewed	shows $model thinking $texts before a tool call as $expected
+5b117b4a7ea685ad	646	7254	it.effect		not_reviewed	starts the new version, and only for the model change
+d22a4a2951ae271e	646	7308	it.effect		not_reviewed	streams Claude assistant text deltas before the completed snapshot
+df40b6ddd126c929	646	7396	it.effect.each	2	not_reviewed	preserves native tool non-execution metadata %s without inferring a denial from text
+afa56289f8dc6b2a	646	7475	it.effect		not_reviewed	completes a turn after the resume dialog without a failed tool row
+5c7eba18d58cf432	646	7541	it.effect.each	dynamic	not_reviewed	handles $terminalReason (steered=$steered, exits=$queryExits)
+c3b22380187dc586	646	7712	it.effect		not_reviewed	announces usage-limit pauses once per window and again on a new turn
+c1397abaca29aeb8	646	7786	it.effect.each	dynamic	not_reviewed	reports terminal API error text for $name
+00b44a991d3c4569	646	7932	it.effect		not_reviewed	names an expired Claude login instead of the terminal API error
+ec15f2efe3b5005e	646	7998	it.effect.each	2	not_reviewed	rolls back the first run of a $kind
+2aeeadd392e18a71	646	8100	it.effect		not_reviewed	rolls back to the main-thread assistant message when a subagent frame comes last
+0c3b99e71db0e39f	646	8166	it.effect		not_reviewed	an interrupted turn after a rollback stops resuming at the rolled-back head
+6a87559f3172128d	646	8240	it.effect		not_reviewed	an interrupted turn with no assistant output keeps the rolled-back head
+5a5a16c5fa2d155d	646	8308	it.effect		not_reviewed	never records a subagent uuid for a turn with no main-thread assistant message
+7235d083c5b0f941	646	8490	it.effect.each	4	not_reviewed	$name
+7f6fe48fee7da5d8	646	8657	it.effect.each	2	not_reviewed	classifies retried terminal API failures after $name
+0d767fd1a62cfea8	646	8735	it.effect.each	14	not_reviewed	recovers wrapped gateway limits with status $status and cooldown $cooldown
+1e90a1d453df2dd5	646	8854	it.effect.each	2	not_reviewed	keeps a gateway's reset on a direct 429 with cooldown '$cooldown'
+071f3a33d91a38ea	646	8942	it.effect.each	5	not_reviewed	a resumed process's first result charges only its own growth (%s)
+047e0fd1304d1eae	646	9088	it.effect.each	1	not_reviewed	measures $model outside the catalog against the window Claude reports
+0896975edaa9627f	646	9151	it.effect.each	4	not_reviewed	asks Claude for suggestions only on threads a person drives (%s)
+02a6d3332f742c43	646	9246	it.effect		not_reviewed	merges cumulative stream usage into the message_start counts
+1ccf24c0537b2c44	646	9328	it.effect.each	22	not_reviewed	ignores stale snapshots after compaction and reports threshold $autoCompactWindow for $model
+45bc2e483263cdd8	646	9654	it.effect.each	1	not_reviewed	replaces a warm process when $name
+b6dc7b7a1ce66e28	646	9668	it.effect.each	3	not_reviewed	keeps the warm process when $name
+a07f0333eeaed06b	646	9710	it.effect		not_reviewed	shows a hook-dropped Claude prompt once and skips info-level lines
+b05d0f3b191811a5	646	9787	it.effect		not_reviewed	runs native compaction and keeps its context watermark separate from billed usage
+22bda5661af209cd	646	9892	it.effect		not_reviewed	shows automatic compaction before its boundary and completes the same item
+12bb5a61b9306ed3	646	10124	it.effect.each	4	not_reviewed	settles unfinished compaction before the $outcome terminal receipt
+7ffacc4102da4135	646	10237	it.effect.each	2	not_reviewed	renegotiates auto only when switching API models after fallback to default: %s
+20b2319635764008	646	10307	it.effect		not_reviewed	preserves typed Claude plans and todos through generic tool completion
+83c8ddc08ed20792	646	10714	it.effect		not_reviewed	projects TaskCreate and TaskUpdate into one plan per turn and supersedes it later
+926668ca63152c3b	646	10762	it.effect.each	2	not_reviewed	recovers persisted tasks from the $store store on the first $tool.name after restart
+f9fc3e91f893234c	646	10823	it.effect		not_reviewed	applies subagent task tools to the parent turn's shared task list
+5277f8990ae26e18	646	10875	it.effect		not_reviewed	resolves API retries on resumed assistant activity
+8a31c7f123535bcc	646	10997	it.effect.each	6	not_reviewed	fails a turn whose API retries outlast the retry budget: %s
+bfdb84f07a7ec39b	646	11112	it.effect		not_reviewed	keeps a turn whose API retries keep arriving past the retry budget
+a9d1510bb89df541	646	11172	it.effect.each	2	not_reviewed	fails a success-shaped Claude result with %s
+41717d48129ec9d6	646	11228	it.effect.each	2	not_reviewed	classifies blocking_limit by its rate-limit evidence ($windowStatus window)
+c5e630df7e86233f	646	11307	it.effect		not_reviewed	uses task_started as an incremental roster fallback, keeps its tool call, and clears internal work on empty snapshot
+4f6aafbcb06c095a	646	11598	it.effect		not_reviewed	holds only the background tasks the agent marks awaited, until they end
+461b05d53b3bcd54	646	11749	it.effect		not_reviewed	matches background waits, pending-work checks, wakes, and restarts after init adopts a new session id
+c06aeab1f77a42f3	646	11915	it.effect		not_reviewed	clears adopted-session background work when interrupting the turn that adopted a new id
+03e507be1de3cb5f	646	12000	it.effect		not_reviewed	settles a partial wake as interrupted when its adopted-session process exited before the result
+b9cea558fcbc0625	646	12130	it.effect.each	3	not_reviewed	tags a Claude Monitor event wake as a monitor update (it $monitorWake, later wake $laterWake)
+64f1eb6d28739de8	646	12401	it.effect		not_reviewed	a pending session cron keeps the idle Claude session from being released
+f2538b5b9d5bc14c	646	12464	it.effect.each	3	not_reviewed	a fired ScheduleWakeup holds completion only while its wake turn reschedules (rescheduled=$rescheduled, fired after $firedAfter)
+8ffa78ef63140684	646	12530	it.effect		not_reviewed	a user turn before the wakeup fires keeps the pending wakeup's hold
+4b384734dfa677ca	646	12569	it.effect		not_reviewed	a task that finishes during the turn's last model request keeps the session for its wake turn
+644eca53411bfa81	646	12639	it.effect		not_reviewed	a task that finishes before the turn's next tool round owes no wake turn
+02a03c098808d7e0	646	12776	it.effect		not_reviewed	a model change made during a turn applies before the wake that follows it
+025ce69c112cbf1d	646	12801	it.effect.each	1	not_reviewed	an early wakeup after an idle task notification releases its hold (empty result: $emptyResult)
+166bb10cf8a2f1ae	646	12893	it.effect		not_reviewed	clears background tasks when the Claude process exits mid-turn
+cf69bb07967eab8c	646	12929	it.effect		not_reviewed	wakes the idle thread when a task outlives a turn that failed on a live process
+6f3df414ba51e976	646	12964	it.effect		not_reviewed	ScheduleWakeup stop:true releases the pending wakeup's hold
+55ad11ee465d5b0d	646	13009	it.effect		not_reviewed	Stop on a thread waiting for a ScheduleWakeup closes Claude and drops the hold
+ae4da674ff4bed82	646	13045	it.effect		not_reviewed	lets the native SDK acknowledge Stop before closing its own query
+517c66091c40da55	646	13191	it.effect		not_reviewed	bounds an unacknowledged native Stop and settles its turn once
+f94c73349fac2913	646	13250	it.effect		not_reviewed	preserves settled background work until an explicit stop
+f8631373a6a35f04	646	13435	it.effect		not_reviewed	resumes in a fresh session after Claude Code reports its conversation gone
+04184935e6f653a3	646	13480	it.effect		not_reviewed	fails the resume of a conversation Claude Code reported gone in a later provider session
+87dfb5154cadf6fd	646	13531	it.effect		not_reviewed	fails a turn whose Claude query ends before its first frame
+c817c6111cfba54d	646	13683	it.effect		not_reviewed	marks an attached turn promptDropped and opens fresh when a new Claude process exits before init
+67aeeac325bd8656	646	13740	it.effect		not_reviewed	stores a Bash result's stdout and stderr as command output
+cef2fba750e86ff8	646	13830	it.effect.each	2	not_reviewed	stores the diff panel patch for $case
+f794be0db306e2d5	646	13965	it.effect		not_reviewed	answers an approval a held wake turn raises without waiting for the echo
+cf388e392dae6af2	646	14084	it.effect.each	2	not_reviewed	closes $card card when Claude withdraws its request
+46ee2f817796f202	646	14177	it.effect		not_reviewed	fails a prompt Claude completes without starting a turn for it
+96d63bd20330a624	646	14221	it.effect.each	5	not_reviewed	does not keep a turn silently running when Claude goes quiet $case
+ab97cc2f6f62e082	646	14341	it.effect.each	2	not_reviewed	$case
+80942c3af8cdb50f	646	14431	it.effect		not_reviewed	keeps a started prompt running until its result
+55bfd7ec775fdc7d	646	14487	it.effect		not_reviewed	buffers wake output and requests a single continuation run
+850b1d628cbbb720	646	14536	it.effect		not_reviewed	starts the wake run when Claude opens the wake turn, before its output
+f36354ca141835ad	646	14598	it.effect		not_reviewed	does not offer a wake again when it is cancelled before its first root frame
+de2785e53f8dcf59	646	14645	it.effect.each	4	not_reviewed	keeps an exited background command on the roster until its wake run starts (empty level %s notification)
+e017049adaed4ccb	646	14807	it.effect.each	1	not_reviewed	carries a rejected wake rate limit into the continuation failure (event=%s)
+d6f470605b5d554e	646	14922	it.effect		not_reviewed	leaves buffered wake messages for the continuation queued behind a user turn
+6c94d2ef38722022	646	15066	it.effect		not_reviewed	settles a continuation whose wake turn a user turn absorbed
+279dc7989a968b74	646	15143	it.effect		not_reviewed	ignores a zero-turn task-notification origin result during a normal user turn
+388db03f19a2b78b	646	15226	it.effect		not_reviewed	does not count the echo of a live model switch as background work
+4e29e39c638401ae	646	15290	it.effect		not_reviewed	settles a continuation turn immediately when no wake output is buffered
+520ac0066dea9987	646	15436	it.effect.each	1	not_reviewed	keeps the wake run open for the turn Claude opens right after $label
+5903d2188dd9edc0	646	15728	it.effect		not_reviewed	ends a subagent whose process a Stop closed while a new turn replaced it
+7c9922b9556901a6	646	15765	it.effect		not_reviewed	streams a background subagent's work while the root turn is idle
+ade988fd8d0b2ea0	646	15968	it.effect		not_reviewed	drops a subagent's finished background command while the root turn is idle
+5bbc37b090384636	646	16124	it.effect		not_reviewed	keeps a background subagent's card on the turn that launched it
+767bd6f64aee16f6	646	16250	it.effect		not_reviewed	reopens a completed background subagent that resumes while the root is idle
+dc0af948c9d8e9d9	646	16467	it.effect		not_reviewed	keeps a nested subagent's launch in order while the root turn is idle
+29314d274117f510	646	16654	it.effect.each	2	not_reviewed	settles a plain background subagent and its open call on %s after the root turn completes
+f6a3ceb319bf99f3	646	16737	it.effect.each	3	not_reviewed	keeps a subagent's frames in order when a late progress names its tool use while the root is idle%s
+edb0dce9eec1a23f	646	16906	it.effect		not_reviewed	holds subagent frames that precede task_started and shows its result once
+db4b96bb5f4779ef	646	17003	it.effect.each	2	not_reviewed	stops one native subagent while its sibling keeps running, owner settled %s, outcome %s
+0317ff3320548556	646	17119	it.effect.each	6	not_reviewed	records the subagent model from %s without inheriting the parent override
+6882c38df94f5bbb	646	17246	it.effect		not_reviewed	shows a forked skill's commands and reply in its subagent thread
+df3a691b2f7d18e6	646	17369	it.effect.each	1	not_reviewed	sends Ultracode with any effort on a model from the $source
+93ff668e2b8f678a	646	17432	it.effect		not_reviewed	reports a running subagent's effort once its transcript records the first reply
+fb79e24ca56771b8	646	17552	it.effect.each	2	not_reviewed	$label
+423692fcb1cccf69	646	17657	it.effect		not_reviewed	releases the idle pin when a post-settle subagent stops without completing
+6b302af45ad89f5f	646	17757	it.effect		not_reviewed	refuses a thinking change that would kill a running background subagent
+1805e1f82abbc4fd	646	18145	it.effect.each	1	not_reviewed	keeps a workflow running after its %s launch reply without an async flag
+d9c1a7276e23a063	646	18233	it.effect		not_reviewed	stops only a live workflow task and waits for its stopped notification
+d5e7bb83a09c2681	646	18341	it.effect		not_reviewed	projects each workflow member as its own subagent thread
+a11484779f91a812	646	18590	it.effect.each	2	not_reviewed	stops the run's live workflow after root result %s, continuation=%s, pending Stop=%s
+351069a0b41907ed	646	18696	it.effect		not_reviewed	answers settled workflow members from a transcript, or the snapshot excerpt
+59186ee438cf392a	646	19010	it.effect		not_reviewed	streams a running workflow member's conversation from its transcript
+c0719034ced53319	646	19130	it.effect		not_reviewed	reads a settled workflow member's transcript to its end past the read cap
+cb2e452d30cd8f81	646	19184	it.effect		not_reviewed	re-reads a workflow member's transcript after a restart without new items
+c805eaf1eb5b9b73	646	19299	it.effect.each	1	not_reviewed	keeps the answer a Stop hook continued past, active goal=$activeGoal
+665b1671407840f7	646	19350	it.effect		not_reviewed	tracks a /goal through unmet checks until Claude stops on its own
+19f5748c1b09a207	646	19399	it.effect		not_reviewed	keeps the CLI's goal confirmation out of the conversation
+17eaba5ffa57f699	646	19456	it.effect		not_reviewed	closes the query when the message stream is interrupted mid-read
+7021bf4130a26935	647	77	it.effect		not_reviewed	forks a session stored under the instance's own CLAUDE_CONFIG_DIR
+e44e50571af03b8a	647	147	it.effect		not_reviewed	resumes a session whose history exceeds the status-probe output limit
+071af9ebef41d07c	647	176	it.effect		not_reviewed	reopens a stalled MCP registration before delivering the resumed prompt
+5e1efaaf5b448d10	647	241	it.effect.each	2	not_reviewed	reads Claude's permission rules only when no settings file was skipped: $case
+346101e511b86706	647	270	it.effect.each	1	not_reviewed	%s
+741c91cd8340deaa	647	346	it.effect		not_reviewed	stops what the CLI left running when the session closes
+b0f15f2f4ffb1f4e	647	394	it.effect		not_reviewed	stops a job the CLI started in its own process group when the session closes
+98f850a3cae5bdc2	647	428	it.effect		not_reviewed	stops a job the CLI detached before a poll saw it when the session closes
+f7a910df1def2f1d	647	466	it.effect		not_reviewed	stops at exit only what the CLI left running, never a process that took a job's pid
+4bf0705d3de5efbe	647	497	it.effect		not_reviewed	reads the process table once per poll for every working CLI
+74ee17f05feba96d	647	555	it.effect		not_reviewed	keeps other startup stderr out of the turn failure
+17c3f1df267d3d75	647	578	it.effect		not_reviewed	names a resumed conversation Claude Code cannot find
+f4e0d40e46529183	647	616	it.effect		not_reviewed	stops the CLI when the server that started it goes away
+73b3a57ffb850609	647	650	it.effect		not_reviewed	enters the cwd in the child, so a missing one fails the CLI and not the spawn
+a1af7718fd298b23	647	681	it.effect		not_reviewed	marks the CLI's jobs with its thread and counts it as an agent until it exits
+1a99edfead4f270f	648	24	it.live		not_reviewed	follows a file that appears after the task starts, across split characters
+75c09ed963ed8182	648	50	it.live		not_reviewed	skips ahead when the command writes faster than it is read
+a1658f6fb1896df8	648	79	it.effect.skipIf		conditional	uses the temp dir Claude Code resolves from its environment on each platform
+218248672a0cdef2	649	90	it		not_reviewed	uses the current context rather than cumulative processed tokens
+f2a68e9fe5e5c9ed	649	125	it.effect		not_reviewed	flushes buffered text synchronously before item and turn completion
+29e15494b212f3dd	649	155	it.effect.each	2	not_reviewed	selects native collaboration modes without prompt overrides with hasT3Mcp=%s
+322326bc0f737bb2	649	191	it.effect		not_reviewed	derives concrete Codex turn policies from every T3 runtime mode
+087001af71e8eebb	649	238	it.effect		not_reviewed	grants a multi-folder thread's other folders only to a writable sandbox
+02ba97bfd786331e	649	269	it.effect		not_reviewed	sends MCP app model context as untrusted Codex context
+09899cdc00550752	649	302	it.effect		not_reviewed	logs decoded app-server frames once with credentials redacted
+112cdc0f375fdf55	649	419	it.effect		not_reviewed	derives native rollback count from durable provider turns
+3db125de7230d43a	649	531	it.effect		not_reviewed	resolves the selected provider turn to an inclusive native fork boundary
+ecbdaf7f65455df0	649	551	it.effect		not_reviewed	keeps the rollback-count fallback when the boundary turn lacks a native id
+73e67c397ca68b39	649	933	it.effect.each	2	not_reviewed	retires the shared session after $exit (active turn: $active)
+4b5a291217860293	649	1159	it.effect		not_reviewed	sends one initialize when two threads start on a fresh session at once
+a6f60f3856e2bb82	649	1225	it.effect		not_reviewed	refuses to open a session on a Codex version marked broken
+ec14f1cc28ed9b49	649	1278	it.effect		not_reviewed	fails the open when initialize never answers during open
+da78949d97cce183	649	1340	it.effect		not_reviewed	fails and retires a shared app-server that never answers thread/start
+553d3d0e9adc8697	649	1402	it.effect.each	2	not_reviewed	fails a turn whose $method the shared app-server never answers
+f840d33ff8f2e303	649	1660	it.effect.each	3	not_reviewed	shows an approval from $serverName (asked by T3 Code: $asked) as T3 Code's own: $expected.own
+6df05628edf3790a	649	1784	it.effect.each	1	not_reviewed	shows what T3 Code's own tool asks to the person in a Full access turn (%s mode)
+e1897f33c0597684	649	1892	it.effect.each	2	not_reviewed	handles MCP access approvals in $runtimeMode with a $turnIdKind turn id
+e4644543b64e52fc	649	2021	it.effect.each	2	not_reviewed	full access asks about a $name: $asks
+cf086716cf8e15a9	649	2111	it.effect.each	1	not_reviewed	resumes Codex without a prompt only for an existing conversation (%s)
+cbb179e40de08f34	649	2186	it.effect.each	1	not_reviewed	a steer that changes the service tier still steers when Codex $codex the settings update
+8d52c700734bab13	649	2281	it.effect.each	3	not_reviewed	a steer stays pending until Codex records it: Codex $codex
+2e83fda6422fb84b	649	2406	it.effect		not_reviewed	stops a partial proposed plan when its turn is interrupted
+1bd3a1e064c0bc39	649	2504	it.effect.each	2	not_reviewed	rejects a previous run's native turn when it completes %s the new start response
+4f8808cb6f6db006	649	2608	it.effect.each	3	not_reviewed	delivers native history with %s app-server protocol
+b1beef7909be4345	649	2723	it.effect		not_reviewed	adds the session MCP server and gives stdio servers the thread id
+d72127f40c106573	649	2820	it.effect		not_reviewed	adds the user's MCP servers and skill switches as their own config keys
+c690f231edbe3df8	649	2922	it.effect		not_reviewed	waits for native start before interrupting an acknowledged queued turn
+7b1f60a4fa4718d4	649	3026	it.effect		not_reviewed	keeps an accepted turn stoppable when Stop interrupts its start
+139b85ecf6254d91	649	3125	it.effect.each	1	not_reviewed	never samples a suggestion for a %s thread
+645ea59cf1ed33f3	649	3234	it.effect		not_reviewed	samples a next-prompt suggestion after a completed root turn
+6c9599de0098b764	649	3338	it.effect		not_reviewed	keeps an asynchronous Codex question actionable after the turn completes
+fb86711be1c0483d	649	3479	it.effect		not_reviewed	returns a Codex question's answer under its native question id
+19b126374e087aa3	649	3566	it.effect		not_reviewed	signs a Codex MCP server in only while it isn't connected in the thread
+a2cf2ac2214a14ab	649	3662	it.effect.each	2	not_reviewed	surfaces a user MCP server that fails to start %s the turn, with a sign-in when it needs one
+b86a807c6b86b940	649	3775	it.effect		not_reviewed	stops asking for commands the user allowed for the session
+3133f16e1c10c3dc	649	3985	it.effect		not_reviewed	preserves T3 context on the wire and restores it after compaction
+ba5ded966d09a861	649	4141	it.effect		not_reviewed	does not restore T3 context that Codex kept through compaction
+484f23f03c72021a	649	4245	it.effect		not_reviewed	compacts Codex with the native RPC and completes the compaction turn
+b42036b4430df4f7	649	4328	it.effect.each	4	not_reviewed	settles unfinished $itemType on $outcome without changing completed items
+0e6d0caddf16d9b6	649	4495	it.effect.each	9	not_reviewed	correlates $hook hook output with a $status turn only
+8ea8a736d3c97809	649	4611	it.effect		not_reviewed	runs an unselected effort at the catalog default on thread/start and turn/start
+4f8ff9dc665e7742	649	4707	it.effect		not_reviewed	resumes a provider thread without requesting or decoding its history
+a0e3def74da5db53	649	4836	it.effect		not_reviewed	resumes and forks a thread at the selected reasoning effort
+88655b2e67ecefa9	649	4917	it.effect.each	dynamic	not_reviewed	$name
+fe9f286b004b556a	649	5049	it.effect.each	1	not_reviewed	$name
+5bf1f23ac927434a	649	5148	it.effect.each	12	not_reviewed	handles terminal Codex capacity failures when retries %s
+8f99ef46d05a9afa	649	5644	it.effect		not_reviewed	reports a thread another Codex client is writing to as in use
+cc01744db3669ff7	649	5714	it.effect		not_reviewed	resolves retryable app-server errors on resumed provider activity
+baa804fcdf9908cc	649	5893	it.effect		not_reviewed	marks a command Auto-review denied as declined with the reviewer's reason
+3ff1dba2f297e2f3	649	5987	it.effect		not_reviewed	fails a stalled 429 provider retry as a usage limit and stops the Codex turn
+0a928ab6cc7cc3f9	649	6088	it.effect.each	2	not_reviewed	retains Codex reasoning parts when the turn is %s
+c63750897b1a7469	649	6378	it.effect.each	2	not_reviewed	persists only the completed reply after stream retries (completed item: %s)
+cfeacbd48b210b6e	649	6451	it.effect.each	1	not_reviewed	preserves a final answer that repeats a preceding partial answer (streamed: %s)
+9b19ce755742c93e	649	6557	it.effect.each	1	not_reviewed	marks a reply cut off by Stop interrupted (image: %s)
+0ff4056be321f287	649	6651	it.effect.each	2	not_reviewed	projects generated images: $name
+82eaf61e9c03b8ab	649	6775	it.effect.each	1	not_reviewed	retains generating images after settlement until %s
+28674737a6ccd252	649	7037	it.effect		not_reviewed	marks a root command it wakes the agent for once the command finishes
+650fe96cef841915	649	7083	it.effect.each	2	not_reviewed	wakes for every command but the one the user stopped ($stop)
+e65b024206a33529	649	7166	it.effect		not_reviewed	settles a command Codex never completed once its terminal is gone
+07ce734457117db6	649	7247	it.effect.each	1	not_reviewed	keeps commands interrupted after native thread closure (persistent tool: %s)
+bb234514c57ee439	649	7381	it.effect.each	2	not_reviewed	$name
+c0e7b379f54b294d	649	7564	it.effect.each	dynamic	not_reviewed	stops a command after root completion when termination returns %s
+e24b222600addbf9	649	7633	it.effect		not_reviewed	stops a completed run's background command without a client-supplied run
+3308ea25e0cd5391	649	7761	it.effect		not_reviewed	ends a background command when its Codex process is gone
+a9e16d75ae0d386b	649	8018	it.effect		not_reviewed	contains commands that start before and after the interrupt response
+36998986f1c11ffa	649	8315	it.effect		not_reviewed	contains descendant commands and keeps Stop authoritative
+8cdfaf4bdacad524	649	8507	it.effect		not_reviewed	rolling back a thread interrupts a native subagent still running after its parent turn
+78a6ffcf08549af0	649	8633	it.effect		not_reviewed	keeps reading notifications while interrupting a child turn that starts after Stop
+13f8b61dc9efe777	649	8702	it.effect.each	dynamic	not_reviewed	classifies Codex terminal failures from $name evidence
+9e9ce0bc7b78547a	649	9285	it.effect.each	2	not_reviewed	honors $code completion HTTP status from $notificationStatus to $completionStatus (retry: $willRetry)
+9568f7e8f96fc576	649	9396	it.effect		not_reviewed	fails the turn when Codex reports an error info the schema does not list
+cd54d3c11e46bae4	649	9542	it.effect		not_reviewed	terminalizes running command items before turn.terminal on failed turns
+462c0ca23f732084	649	9681	it.effect		not_reviewed	resumes an unloaded native thread and retries an MCP resource read
+1d6f1378b6cbe0b1	649	9810	it.effect		not_reviewed	captures an MCP app's resource and holds the turn open until it lands
+73c4caaf1567a7dc	649	10022	it.effect		not_reviewed	terminalizes leftover nonpersistent dynamic tools when a completed turn never closes them
+96c03f517a2ee8ca	649	10292	it.effect		not_reviewed	wakes the parent when a native child finishes after the parent's turn
+b7bdb8279c944467	649	10360	it.effect.each	5	not_reviewed	handles a late native child after the capacity retry %s
+eb5fad371422ccd4	649	10505	it.effect		not_reviewed	leaves a late child's result to the root's next turn when one is running
+8ff6d4055030a618	649	10586	it.effect.each	3	not_reviewed	creates a child from %s without the parent's effort
+328116d6766be217	649	10684	it.effect		not_reviewed	preserves a subagent result across a trailing empty final and resume
+a4b66663b011544c	649	10750	it.effect.each	5	not_reviewed	normalizes subagent %s without losing its lifecycle
+cad4e33ec610436a	649	10976	it.effect		not_reviewed	unarchives an unloaded Codex thread before rolling it back
+b3f9bd735a1b03d2	649	11094	it.effect.each	2	not_reviewed	rewinding Codex twice $name
+56b0c988640b072c	649	11248	it.effect		not_reviewed	unarchives an archived Codex source thread before forking it
+f696a8faa719999d	649	11327	it.effect.each	4	not_reviewed	keeps a turn open after an unconfirmed Stop until %s
+b40ac60b5d8852ba	649	11572	it.effect		not_reviewed	keeps a /goal run open across the turns Codex continues on its own
+4f8e7751ef1e1206	649	11671	it.effect		not_reviewed	moves a Stop that names an earlier goal turn to the turn Codex continued with
+b34a6aa334501057	649	11757	it.effect		not_reviewed	pauses a goal Codex does not continue before its run settles
+ab63cf3257e452d3	649	11825	it.effect		not_reviewed	pauses a goal at once while a delegated task will wake the thread
+a3320fb30963b203	649	11968	it.effect.each	2	not_reviewed	handles a persisted goal after adapter restart: $name
+f9fa5975de0f45aa	649	12053	it.effect		not_reviewed	pauses an active goal before Stop interrupts its turn
+26bc8919043dd339	649	12125	it.effect.each	1	not_reviewed	pauses a goal turn Codex starts on a resumed thread whose response is %s
+8c3fda0c01b47238	649	12356	it.effect		not_reviewed	answers without waiting for late paths or borrowing another item's paths
+6bc0e51110bc483a	649	12400	it.effect		not_reviewed	matches file paths to items approved out of order
+8980a668c1b233c6	649	12442	it.effect		not_reviewed	keeps every path of a completed multi-file patch
+7c9618b148ad82f5	649	12498	it.effect		not_reviewed	records a lone added file's patch-like contents as added lines
+14b84281872c3cdf	649	12542	it.effect		not_reviewed	shows what an approval grants apart from the reason the model gave
+7929ee52846df68c	649	12656	it.effect		not_reviewed	classifies permission requests that only list sandbox entries
+974c5ad43de92e11	650	280	it.effect		not_reviewed	runs Auto as `code` on 0.0.13, and Auto and Full access as fx names them later
+12782d824c9088a5	650	315	it.effect		not_reviewed	keeps supervised sessions in the mode set by their runtime policy
+d212887e1c86f342	650	336	it.effect		not_reviewed	switches the session's backend, then its model, for a backend's model
+d1ba50039baa9e94	650	389	it.effect		not_reviewed	sends a custom model fx does not list, and leaves it for Default
+b771ea0f8b2ffb64	651	483	it.effect		not_reviewed	opens a session and refuses compaction on a deployment with no Kiro extensions
+cd86c97c87c95d9a	651	515	it.effect		not_reviewed	switches back to Kiro's default model after a named one
+b471e451a26f40b6	651	563	it.effect		not_reviewed	sets the thread's effort once the model write advertises it, and after a switch
+b4de56c9e1f528ce	651	644	it.effect		not_reviewed	waits for Kiro to advertise the model before setting its effort
+c506200b361ec836	651	694	it.effect		not_reviewed	answers a stale 'this session' approval with Kiro's allow_once
+3f21940b82426f4d	651	765	it.effect		not_reviewed	selects the thread's agent before its model, which the agent would replace
+03392562bf626e4a	651	955	it.effect		not_reviewed	holds Stop past Kiro's message-id echo until its turn_start
+2f0fa56a377d60ce	651	973	it.effect		not_reviewed	cancels 2 s after the prompt when Kiro shows nothing but the echo
+dc10a8927d3baf8d	651	1001	it.effect		not_reviewed	fails a Stop Kiro never acknowledges after the 10 s wait and keeps the turn
+e6627824ef2c2cb2	651	1025	it.effect		not_reviewed	shows T3's html_render as T3's tool with the page T3 published
+f914990c663044b2	651	1108	it.effect		not_reviewed	fails the turn with Kiro's own unavailable-model message
+35690baa2a3f388a	651	1171	it		not_reviewed	keeps Autopilot on only for an unrestricted Full access thread
+290b2379075b7872	651	1195	it		not_reviewed	never lets a policy approval persist Kiro's workspace-wide allow_always
+5c8a17ccc73a811a	652	518	it.effect		not_reviewed	switches the session's model and variant before a turn that changed them
+861dbcec160f5001	652	547	it.effect		not_reviewed	never sends a saved variant the catalog model does not list
+b3a3a48795081934	652	562	it.effect		not_reviewed	keeps the first line's indentation of a multi-line prompt
+4d0e7834ea7a52d7	652	580	it.effect		not_reviewed	resumes through OpenCode with an empty native prompt
+13b091fa78318297	652	594	it.effect		not_reviewed	ends a turn on the provider thread it started on
+b848afb981a996d5	652	613	it.effect.each	3	not_reviewed	classifies $name as $failureClass
+8a4fea9f7da025ca	652	684	it.effect		not_reviewed	classifies a Claude weekly limit as a usage limit that resets at its reported time
+72f8cf4429e9f055	652	712	it.effect		not_reviewed	ends the turn when its terminal event is one this build cannot decode
+68edbf1d4cb0c595	652	725	it.effect		not_reviewed	stops running turns on an external server when the session closes
+671f796feec7efd7	652	823	it.effect.each	7	not_reviewed	tracks native background shells through launch, retained output, stop=%s
+1609f0184fc0619f	652	1033	it.effect.each	8	not_reviewed	recovers only owned native shells using %s inventory
+4dfa68f99bebf7e6	652	1233	it.effect.each	4	not_reviewed	continues recovering and stopping native work when shell %s fails
+b4fede253685d3ae	652	1365	it.effect		not_reviewed	keeps background subagents running when a turn is interrupted to restart it
+5d4194ad18205222	652	1395	it.effect		not_reviewed	stops background subagents on a user Stop
+8449f6449bb11bdf	652	1418	it.effect		not_reviewed	gives a background subagent the rules of a mode changed while it runs
+5d3524c8fa942390	652	1596	it.effect.each	1	not_reviewed	settles a failed background subagent with recovered child=%s
+1f90d04116c6cce8	652	1711	it.effect		not_reviewed	settles every call that joined a running subagent with its one report
+64ac73294f8b7579	652	1735	it.effect		not_reviewed	keeps a call to a finished subagent for its own run's report
+608ccf7cfd94209b	652	1886	it.effect		not_reviewed	stops a foreground subagent's background subagent after the turn ended
+6958feece264e2e4	652	1962	it.effect		not_reviewed	reports a Stop OpenCode never answers as an interrupt timeout
+eae764f4a4003e85	652	1979	it.effect		not_reviewed	never lets a timed-out Stop's late end finish the next turn
+a48134740a3e3e1a	652	2020	it.effect		not_reviewed	checks the server before prompting again after a prompt request failed
+b2034da6a00e5658	652	2042	it.effect		not_reviewed	moves the session when the thread's worktree changed
+03f0889fa3faf405	652	2062	it.effect		not_reviewed	breaks the thread and forgets it when the session was deleted outside T3
+b45ba4f371423a10	652	2086	it.effect		not_reviewed	ends the turn when an answer to its request cannot be delivered
+ee497897947bf73b	652	2125	it.effect		not_reviewed	declines a form T3 cannot show with the reason, instead of leaving it open
+8cf50186904aac62	652	2163	it.effect		not_reviewed	asks a subagent's permission request on the parent thread's turn
+0385900bce676365	652	2209	it.effect		not_reviewed	keeps 'allow this session' in the session's rules, not OpenCode's saved grants
+9dfba66233e9e15b	652	2246	it.effect		not_reviewed	allows a thread's other folders, except ones whose path would match siblings
+b24590210eaed1a0	652	2344	it.effect.each	2	not_reviewed	reconciles a %s steer after reconnect without losing its execution
+ee2e6c7d0e668cdd	652	2429	it.effect		not_reviewed	ends a turn that finished while the stream was down with the server's outcome
+254259e3f38da769	652	2474	it.effect.each	2	not_reviewed	finishes a workspace command with no execution after an HTTP %s status check
+1da09a51c1ad488b	652	2521	it.effect		not_reviewed	ends a command from execution events that arrive after its reply
+ad3d2c5693c47cde	652	2564	it.effect		not_reviewed	sends a $skill that appears once OpenCode finishes scanning the directory
+8920bfc1d403a284	652	2600	it.effect.each	1	not_reviewed	recovers an owned server after more than five HTTP %s reconciliation replies
+a34dfc294bcb785b	652	2644	it.effect.each	2	not_reviewed	bounds recovery when $server
+4ddd2fcbc558ead6	652	2685	it.effect.each	2	not_reviewed	restores approvals and questions from %s after slow recovery
+96b2efbcb1b54c5e	652	2771	it.effect		not_reviewed	honors a confirmed Stop during recovery and ignores its late backfill
+53e057ce8ebcb7f7	652	2840	it.effect		not_reviewed	keeps a background child's question open past its parent's turn end
+7ebab66c597ec82c	652	2872	it.effect.each	1	not_reviewed	lets a background child carry on when its question is dismissed with %s
+a959db5eb552c165	652	2891	it.effect		not_reviewed	keeps a turn still running after a reconnect open for its next events
+9c15bd5efe84b7d8	652	2934	it.effect		not_reviewed	continues a reply still streaming at reconnect from the text already shown
+a529203dbc08020a	652	2977	it.effect		not_reviewed	shows a permission asked while the stream was down, and answers it
+2ef79ed04cc98a6a	652	3005	it.effect.each	2	not_reviewed	keeps MCP %s as a dynamic tool through its lifecycle
+94256f2e53384806	652	3068	it.effect.each	3	not_reviewed	retains native image job %s after its launch returns
+501e73486bc289ea	652	3177	it.effect		not_reviewed	projects successful native todo updates into one checklist
+fc281fbc4d9fbe21	652	3302	it.effect		not_reviewed	shows each page a Code Mode script published, whatever the script returned
+d2e81ee6e816effe	652	3367	it.effect		not_reviewed	shows send_to_user messages a Code Mode script sends without returning them
+7523e1e34dfbbe32	652	3470	it.effect		not_reviewed	stores a shell command that exits non-zero as failed
+8b9454506a530402	652	3521	it.effect		not_reviewed	keeps the answer and shows a shell report delivered into the turn after it
+5fd2cec1b31ec88d	652	3573	it.effect		not_reviewed	re-registers T3 MCP each turn and drops its instructions when adding fails
+d79c9320f1ba40cf	652	3695	it.effect		not_reviewed	keeps a thread's own MCP servers and skill switches in step with settings
+036f81287db8b90a	652	3766	it.effect		not_reviewed	names each thread's MCP server within OpenCode's limits, one name per thread
+ce82ca54a8e3e83f	652	3789	it.effect.each	2	not_reviewed	$name
+a4d04ee4e5968b81	652	3905	it.effect.each	6	not_reviewed	rejects a steer stopped during attachment resolution (held end: %s, lookup: %s, cancel: %s)
+4866ffab6fc741b9	652	4074	it.effect		not_reviewed	reads user and assistant text from the session's message list
+e540b38e47169549	652	4098	it.effect		not_reviewed	reports cache writes as cache creation, not only as input
+9b38ffe6c091a2fd	652	4194	it.effect.each	1	not_reviewed	$name
+ca3101dfbb8e7377	652	4231	it.effect		not_reviewed	replaces a provider retry with the error that failed the turn
+09a9afd47cb3c38b	652	4314	it.effect		not_reviewed	rolls back by reading only the cut prompt and the new head, not the history
+9f5ee90eab116e19	652	4351	it.effect.each	3	not_reviewed	%s, then starts the next turn
+90523e91d5ea9be9	652	4436	it.effect.each	1	not_reviewed	skips a cut turn whose prompt %s and reverts at the next one
+1792e5fd86c06955	652	4474	it.effect		not_reviewed	clears a staged revert whose commit failed, before the next prompt too
+c3949ffb9146d6c5	652	4535	it.effect		not_reviewed	reports the shared session's status only when it changes
+49168c08be8958bd	652	4598	it.effect		not_reviewed	reverts OpenCode at the prompt of the first turn a rollback cuts
+d1a202a236f8f29c	652	4652	it.effect		not_reviewed	starts a turn sent during a rollback only once the cut is made
+afcb264d30f3b8fa	652	4698	it.effect.each	1	not_reviewed	%s
+7ea785c760e59886	652	4765	it.effect		not_reviewed	forks a stopped session whose interrupted event never arrived
+e2b46f162e121ec8	652	4810	it.effect		not_reviewed	moves a fork into its target thread's worktree before the first prompt
+5eb72dbabda4f12d	652	4840	it.effect		not_reviewed	replays only its own background reply into a continuation turn
+16df5233f94c8fc7	652	4941	it.effect		not_reviewed	shows a second prompt another client sent while its continuation was pending
+2ba025cd3604c0a8	652	5024	it.effect		not_reviewed	shows a question asked while OpenCode wakes for a background reply
+4fb21f5e14f4f428	652	5132	it.effect		not_reviewed	ends a follow-up turn a steer joined exactly once
+514674736a3cf655	652	5232	it.effect.each	1	not_reviewed	preserves older OpenCode goal command execution for /goal %s
+88d9d101a409d68b	652	5280	it.effect		not_reviewed	reads an existing OpenCode 2.2.5 goal when resuming a session
+a98d258f624864a2	652	5315	it.effect.each	2	not_reviewed	keeps an OpenCode goal turn open until $status, with reconnect $reconnect and silent $silent
+6552f6289cff846a	652	5414	it.effect.each	3	not_reviewed	settles OpenCode /goal %s without waiting for an execution
+87af4d06455d3de3	653	30	it		not_reviewed	maps provider agent states and per-member metrics
+db898289adb3a58d	653	77	it		not_reviewed	keeps the roster through a usage-only frame
+0680740acc6bb125	653	97	it.each	2	not_reviewed	keeps member state when the same attempt regresses from %s to %s
+40d0462eed765b77	653	116	it		not_reviewed	retains member fields omitted by a later frame in the same attempt
+e1d5ef7c28a101a1	654	46	it.effect		not_reviewed	claims a pending upload into the thread store and rewrites the id
+6cfc4b3897726692	654	73	it.effect		not_reviewed	rejects a size mismatch and cleans up earlier claims from the batch
+80c44bcb1bf3a197	655	1113	it.effect		not_reviewed	Stop reaches background work an earlier provider thread still runs
+65a7519f01d18307	655	1117	it.effect		not_reviewed	Stop settles workflow members without subagent turn items
+d2d6b44155e2da21	655	1121	it.effect.each	2	not_reviewed	%s stops background work when a later message is queued
+71bd90194591c5dd	655	1126	it.effect.each	1	not_reviewed	Stop recovers a stalled run after %s without changing a newer attempt
+a0437a1c20af3301	655	1131	it.effect		not_reviewed	Stop holds a provider wake that queues before the stopped turn ends
+6ef09a563ba3df0a	656	84	it.effect.each	2	not_reviewed	captures without decoding history or losing newer delegated completion, ordinal=$ordinal, ref lookup fails=$refLookupFails
+56e8d0bb62eba27a	656	439	it.effect		not_reviewed	ends a waiting run as interrupted when Stop was accepted before capture
+27af32e4d5e4d899	656	684	it.effect.each	1	not_reviewed	attributes the baselines a late capture materializes to the stopped run %i
+69cefe1826f7fd30	656	881	it.effect.each	1	not_reviewed	records the checkpoint and keeps a run cancelled, cancelled during capture=%s
+de39b15b89b1a4af	656	1167	it.effect		not_reviewed	completes a side chat run with a missing checkpoint and never touches git
+06af8d85176cf23a	656	1685	it.effect		not_reviewed	captures a turn without re-reading the previous checkpoint
+a6a9b6417c1d50bf	656	1753	it.effect		not_reviewed	checkpoints the repositories a folder that is not a repository holds
+0ca6147d429c3ac9	656	1868	it.effect		not_reviewed	keeps a clone inside a Git project folder out of that folder's checkpoint
+d70406caa2c7119c	657	31	it.effect.each	6	not_reviewed	preserves overlapping workspace files, owner=%s
+2a307175fbcd5d44	657	197	it.effect		not_reviewed	lets rollback recreate a worktree storage cleanup removed
+d8e499f6902ceb44	657	220	it.effect		not_reviewed	counts a task folder's repository worktrees as part of what a restore changes
+9e20261ac73581b3	657	270	it.effect.each	3	not_reviewed	a side chat $sideChat shares the parent's worktree: $isolated
+c985f6255088b4df	657	320	it.effect.each	21	not_reviewed	parent file restore with $name: $isolated
+ac882ee304177748	658	502	it.live.each	1	not_reviewed	rewinds the project folder and every repository a discarded turn changed, symlinked worktrees directory=$symlinkedWorktrees
+2a4af01babdc647d	658	555	it.live		not_reviewed	rewinds a linked project folder's repositories to how each was before the turn
+9d37f8d649288529	658	590	it.live.each	1	not_reviewed	names the repositories a rewind could not restore: one $label
+cb0a89f08943f051	658	638	it.live		not_reviewed	puts restored folders back when a later folder's restore fails
+00fc237661d9e9bf	658	676	it.live.each	1	not_reviewed	restores a task folder storage cleanup removed before rewinding it, project is a repository=$projectIsRepository
+4925ae21473b0130	659	68	it.effect.each	1	not_reviewed	rejects a non-ready checkpoint from %s before opening a session or restoring files
+e8ed75fabf04a33d	659	181	it.effect.each	10	not_reviewed	locks rollback with %s
+92353f31acea9ce8	659	462	it.effect.each	1	not_reviewed	holds turn starts inside the worktree during rollback with restoreFiles $restoreFiles to a $status checkpoint
+583a7d7899219f65	659	948	it.effect		not_reviewed	rolls back later terminal runs despite obsolete unrelated SQLite payloads
+6b54213622c2c003	659	1020	it.effect		not_reviewed	retires the task list and proposed plan of a rolled-back run
+4e81ac5a2d4e2d02	659	1082	it.effect		not_reviewed	rewinds the conversation to a run whose snapshot capture failed
+b3cd2a8d84f3d33e	659	1097	it.effect		not_reviewed	rewinds stopped runs repeatedly without counting discarded provider turns again
+8826b2f793258d81	660	35	it.effect		not_reviewed	resolves the thread baseline after a second root run replaces scope ownership
+037472e2ad3cfafe	661	39	it.effect		not_reviewed	skips unsupported baseline and turn checkpoints without swallowing capture failures
+8bccc89539f114e0	661	119	it.effect		not_reviewed	bounds a slow baseline snapshot but waits for an in-flight capture of the same ref
+cbf020495a1a8646	661	205	it.effect.each	2	not_reviewed	baselines a turn after steered queued messages with $label
+873a062062d59176	661	256	it.effect		not_reviewed	asks Git about a tracked repository once a turn and snapshots it only when changed
+69de4614cff7f454	661	434	it.effect		not_reviewed	copies the baseline of a repository whose uncommitted work a turn left alone
+70b8ab93c1141442	662	135	it.effect.each	dynamic	not_reviewed	delivers %s without Claude cancelling the pending tool calls in its batch
+1c44bbcf2c90586c	662	538	it.effect		not_reviewed	offers a continuation for a later wake after a queued continuation is cancelled
+bdfb1947531c414a	662	780	it.effect.each	2	not_reviewed	handles an unread steer when %s
+5650a68e4c69c957	662	1353	it.effect		not_reviewed	wakes the agent when Claude's process exits while it awaits background work
+a83fe8542623ec91	662	1357	it.effect		not_reviewed	records but does not wake for an unawaited shell lost when Claude's process exits
+663d2eab121f1eac	663	180	it.effect		not_reviewed	a late subscriber gets the running tail, then live appends, then the final output
+5ce588e6c8bd5341	663	231	it.effect		not_reviewed	a finished command sends only its bounded final output
+12bdfee64d8e7afe	663	247	it.effect		not_reviewed	providers that only report output in item snapshots still stream
+0942e27129de4e47	663	265	it.effect		not_reviewed	an interrupted command ends the stream with the output it printed
+5eb1306ff9e5964e	664	67	it		not_reviewed	resolves automatic message delivery from authoritative provider capabilities
+e34c7464f2daaeee	664	122	it.each	1	not_reviewed	queues an automatic message while the handoff run is %s
+5d5dbe1170359641	664	137	it.each	2	not_reviewed	queues only automatic delivery when the active run's provider turn %s
+649ef45aa4cba347	664	167	it		not_reviewed	queues a steer for a provider that cannot steer either way
+bd625b732d663d6a	664	214	it.each	2	not_reviewed	steers %j only when it is not a slash command
+aef9dc31a965dc9c	664	232	it.each	1	not_reviewed	queues a steer sent while %s runs
+c6cf707929cec43f	664	268	it.effect		not_reviewed	falls back to portable context when Cursor cannot fork natively
+2c9eb6979459ed7c	664	289	it.effect.each	4	not_reviewed	forks a busy $provider source with hasNativeTurnBoundary=$hasNativeTurnBoundary as $busyStrategy
+233e60400e8b4bb4	665	99	it		not_reviewed	keeps old preview handoffs readable and delivery history off the wire
+92f971232fce21b3	665	119	it		not_reviewed	carries command outcomes as attributed activity and excludes reasoning
+f3ca4d4a9ffe4b6f	665	175	it		not_reviewed	omits oversized multilingual items whole, preserves original constraints and recent work
+b318a02416da4e12	665	241	it		not_reviewed	keeps every plan ahead of capped command output, and the latest command outcome
+f240012c4dadb170	665	255	it		not_reviewed	points history recovery at the omitted items instead of a read from the thread's start
+5f7b62650ad3369a	665	270	it		not_reviewed	counts JSON escaping and UTF-8 bytes across many messages
+2e8035296419a03c	665	285	it		not_reviewed	subtracts native usage, input, attachments, instructions and space for work
+b6e9a6e7a72d6db3	665	350	it		not_reviewed	keeps measured occupancy across a model change
+98c2639c5c646b87	665	448	it.effect.each	1	not_reviewed	records omitted recovery coverage separately from $label text
+5026cc3e5b1b4add	665	496	it.effect		not_reviewed	persists successful injection before turn start and skips it on retry
+36c6a2a723aca5b8	665	526	it.effect		not_reviewed	uses the same selection on explicit native fallback, marking only accepted input
+6f1d8d1fbcdbf828	665	550	it.effect		not_reviewed	defers unsupported compaction history until a normal turn without marking delivery uncertain
+3fed286f137b41c2	665	585	it.effect		not_reviewed	does not redeliver after ambiguous injection failure
+8243856a44975ad9	665	612	it.effect		not_reviewed	budgets multiple handoffs together and skips previously delivered items
+af0c00f11dbaf97b	665	644	it.effect		not_reviewed	fits a short retry handoff into a large window that has not reached compaction
+b9757451004410c8	665	669	it.effect		not_reviewed	fails before delivery when even the coverage marker cannot fit
+8c8543481df61bff	665	690	it.effect		not_reviewed	keeps slash commands quoted in inline history from reading as commands
+bf1accbca19b10db	666	75	it.effect		not_reviewed	prepares imported history for the first native v2 turn
+1c077886499d31fe	666	102	it.effect		not_reviewed	drops older turns once a newer turn is truncated
+e10339bc789b2dc6	666	129	it.effect		not_reviewed	retains a long reply within the configured token cap
+0e4b782ef045ce33	666	158	it.effect		not_reviewed	caps the side chat context block without summarizing discarded parent history
+b7d22b6713376db3	666	240	it.effect		not_reviewed	inherited history stops at a missing fork ancestor
+6dfaa65f46e236af	666	407	it.effect		not_reviewed	portable fork history stops at /clear (freshContext) and drops ancestor history
+bb33d0d6946f2ebb	667	300	it.effect		not_reviewed	a delegated child that fails to start reaches its parent after a failed read
+b147f8c129200b2f	667	309	it.effect		not_reviewed	stopping a delegated child with a queued message does not report the task ended
+80964be554d88ba4	668	332	it.effect.each	3	not_reviewed	holds an idle parent on a pending finished task only while $name
+07bea84754c29d7a	668	394	it.effect		not_reviewed	interrupting a completion wake disposes both cohorts without reviving them on late results
+4d28e803f19f8e3b	668	540	it.effect		not_reviewed	acceptance batches pending siblings without acknowledging their results
+8557f2b646c3dc98	668	672	it.effect		not_reviewed	builds completion text and metadata from the same live cohort
+91716d34a49e6ac5	668	723	it.effect.each	1	not_reviewed	uses task_status for $name beyond the inline budget
+cdcfbb16820a3177	668	809	it.effect		not_reviewed	treats repeated acknowledge and dispose with distinct command IDs as successful no-ops
+7457f9b1865a3dfe	668	961	it.effect		not_reviewed	acknowledging a queued wake's results rewrites it, then cancels it
+b5ef1831dc59f611	668	1028	it.effect.each	4	not_reviewed	keeps a $after run that settled between $command's read and commit
+2f275b6fc7eaf2e7	668	1501	it.effect.each	3	not_reviewed	$name a completion wake's other siblings
+f0f892edb3a4a631	668	1748	it.effect		not_reviewed	keeps an idle parent waiting until each finished task's wake is dispatched
+eb6f7e129a4e3fe8	668	1855	it.effect		not_reviewed	recovers a reserved delivery without loading conversation history
+dfd027dab10f3bb5	668	1925	it.effect		not_reviewed	keeps a checkpoint completion committed between finalize's read and write
+e034cf7d30af31f2	668	2066	it.effect.each	1	not_reviewed	delivers the run a background command's wake starts after the original result (%s)
+8e0f8d5d02c44bdd	668	2449	it.effect.each	2	not_reviewed	holds a follow-up open while the child's awaited background command runs (%s)
+34b12dfb8299bb85	668	2690	it.effect		not_reviewed	waits for a run the follow-up's child queued on its own thread
+6aba480df9ac1f07	668	2728	it.effect.each	dynamic	not_reviewed	delivers a %s follow-up independently of the original task
+704813b7ab53b8b6	668	3102	it.effect		not_reviewed	tracks a child's usage-limit auto-resume as a follow-up
+c1155443a98ac622	668	3210	it.effect.each	2	not_reviewed	queues a child result without creating a provider history handoff and $name its process
+37dcd1bbaa157aeb	668	3345	it.effect		not_reviewed	holds a restart-cancelled child for its continuation's result
+281f294f92f6be86	668	3506	it.effect		not_reviewed	settles a restart-cancelled child whose continuation declines to start
+220c5b2da3d7a0a6	668	3611	it.effect		not_reviewed	re-offers a cut delivery even when a continuation resumes its turn
+3af1ff358e195e27	668	3701	it.effect		not_reviewed	settles a child whose provider failure holds its queued wakes
+ea30a8974b84c8cb	668	3819	it.effect.each	1	not_reviewed	wakes the parent for a settled_only result with a running continuation: %s
+355002d5769ddda6	668	3899	it.effect.each	2	not_reviewed	finalizes a child whose run ended before %s settled
+4efb4c49f3cc2b83	669	65	it.effect		not_reviewed	refuses a limited command on a thread its user raised, and records nothing
+f7a4597ecf39a6f4	669	102	it.effect		not_reviewed	refuses to fork a source thread its user raised
+71a2f6751a063750	669	200	it.effect		not_reviewed	refuses the user's own thread and mode changes above the ceiling
+f88a26aab6b8517a	669	245	it.effect		not_reviewed	narrows an MCP caller's limit to the ceiling inside the lock
+a94c39e0d291ec5c	669	277	it.effect		not_reviewed	refuses turns on a thread above the ceiling until its mode is lowered
+8281f7eea4219648	670	189	it.effect.each	2	not_reviewed	$name
+bad98218873d1423	670	261	it.effect.each	1	not_reviewed	reports a rollback blocked by $name only after the last attempt
+2a649c50a1bd026b	670	301	it.effect		not_reviewed	keeps requeueing a failed claim while the database is locked
+338c18ddf9b6e0a3	670	376	it.effect		not_reviewed	arms cancellation before the durable pre-execution check
+9560c3da5084dd97	670	440	it.effect		not_reviewed	terminalizes a process-bound claim when success settlement fails
+881931e2129e5781	670	508	it.effect		not_reviewed	settles a delegated child once its restart continuation fails for good
+5cd3cbeb525df746	670	550	it.effect.each	3	not_reviewed	a native subagent stop only repairs %s provider evidence
+980a1731716bc203	670	619	it.effect.each	2	not_reviewed	enforces process-loss count %s after 22 minutes through the executor
+68c2c16f7c39c235	671	33	it.effect		not_reviewed	rejects a planned fork whose source was deleted before it committed
+10005045a1a4db75	671	119	it.effect		not_reviewed	skips a project command's pre-commit write when a thread command owns its id
+a8b559db5d65809f	672	184	it.effect		not_reviewed	commits an ordered provider batch atomically and publishes only after the outer commit
+a6502dc59700eee4	672	300	it.effect		not_reviewed	commits other threads' writes ahead of a thread's queued provider snapshots
+7017a2ce55eab700	672	410	it.effect.each	dynamic	not_reviewed	shares the writer and isolates failure=$failure across $streams independent consumers
+352eecd5d1f0e442	672	580	it.effect.each	1	not_reviewed	groups shutdown commits with rollback=%s
+70488ad352cfb42f	672	734	it.effect		not_reviewed	projects oversized tool bodies once before replay and live RPC retention
+e90288686f8c3ee4	672	841	it.effect.each	1	not_reviewed	bounds live events while the V2 %s query is blocked
+0e40499d3c38e7c8	672	895	it.effect		not_reviewed	keeps internal streams subscribed while replay is blocked beyond the RPC buffer cap
+37c20de9f08d4cd8	672	943	it.effect		not_reviewed	filters worker replay and live queues without losing matching events
+6804c7cc7d443fd3	672	1032	it.effect		not_reviewed	paginates catch-up beyond the event-store read limit
+30a4f4b1e93f26c4	672	1069	it.effect		not_reviewed	does not lose or duplicate events while transitioning from catch-up to live
+a69b1ecacf0d7d25	672	1106	it.effect		not_reviewed	prunes covered history, imported v1 events, and legacy receipts
+828088a10b56a4d0	672	1318	it.effect		not_reviewed	verifies and rebuilds projections with cross-thread subagent relations
+420cdc7ed6433ef6	672	1498	it.effect		not_reviewed	rolls back events, projections, receipts, and effects after a projection failure
+6b75d2d42a15aae3	672	1575	it.effect		not_reviewed	keeps one durable effect across command retries and executes it after recovery
+de5a38c126131dd3	672	1648	it.effect		not_reviewed	does not publish a stale provider start after an interrupt wins
+34193d9e88621fc7	672	1780	it.effect		not_reviewed	refuses a run-current write once an unpaired interrupt request is stored
+27ba381206ea77e4	672	1881	it.effect		not_reviewed	guards post-terminal provider-thread writes by attempt and run ordinal
+c989b237f2217e45	672	2104	it.effect		not_reviewed	interrupts a running process-bound effect when it is cancelled
+6854432e0aef22f9	672	2165	it.effect		not_reviewed	does not start an effect that was cancelled during claim registration
+e8c470f5e4fd2910	672	2218	it.effect		not_reviewed	allows only one worker to claim an available effect
+7c1537cf4709edf8	672	2251	it.effect		not_reviewed	wakes a settle waiter when its effect finishes
+1c28aa4a142e180f	672	2280	it.effect		not_reviewed	prunes settled effects past retention in batches and keeps the rest
+cf57fafc88225ab7	672	2330	it.effect		not_reviewed	wakes claimers when cancellation unblocks same-thread work
+20e41db58817a519	672	2385	it.effect		not_reviewed	keeps later thread effects behind an earlier effect waiting to retry
+2df4d83245d21fec	672	2453	it.effect		not_reviewed	runs distinct threads concurrently while serializing effects within a thread
+554424ea19ac37b7	672	2564	it.effect		not_reviewed	starts a provider turn while slow title generations are running
+9f30824e8786be4c	672	2636	it.effect.each	1	not_reviewed	starts later thread work behind a delegated-task stop that never returns (replayed: $replayed)
+3ca4ad1640690c75	672	2720	it.effect		not_reviewed	starts another thread's turn while every worker holds a start that never returns
+556bae62ad00e1c1	672	2812	it.effect		not_reviewed	persists shutdown continuation intent through the real event sink without domain events
+84d82bf51bb92949	672	2890	it.effect		not_reviewed	leaves restart continuation pending until normal worker claims are enabled
+16818a4df86b711e	672	2938	it.effect.each	1	not_reviewed	retires live provider effects and requeues $type after process loss
+0a961f5db234c92c	672	2987	it.effect		not_reviewed	atomically cancels stale runs and their process-bound effects
+5e8ed80ed0358f0f	672	3070	it.effect		not_reviewed	settles a native subagent's child thread when its provider process is gone
+dc01c812089ae2af	672	3293	it.effect		not_reviewed	allocates collision-free positions beyond 100 items and rebuilds equivalently
+63c0678372e37f25	672	3440	it.effect.each	3	not_reviewed	publishes live events in commit order across concurrent writers with %s
+0594ca2ab223be2c	672	3538	it.effect.each	2	not_reviewed	allows writes while compaction waits for the reader to discover obsolete %s
+78d4f46a35749c8a	672	3645	it.effect		not_reviewed	loads a shell snapshot while the writer connection is occupied
+726edd86e44ba1f9	672	3677	it.effect.each	3	not_reviewed	preserves event consistency and allows later writes after %s
+a601846ea1ace6db	673	92	it.effect		not_reviewed	redeems a guest link once and sends each guest message once, with its turn
+a9302f21771cf4a8	673	156	it.effect		not_reviewed	rejects guest messages until the link is redeemed and after archive
+3107c1a2f7649d85	673	179	it.effect		not_reviewed	brings a settled thread back when its guest sends a request
+82ec10ca1d72deb2	674	151	it		not_reviewed	skips small contexts, unknown expiry, other providers, switched threads, compactions, and side chats
+94b4bd7e8fcc33ca	674	196	it.effect.each	6	not_reviewed	loads history only for eligible idle compaction: $mode/$override/$enabled/$projectDisabled/$instance/$unconfigured
+f59171acca6eeea1	674	321	it.effect		not_reviewed	keeps the latest run's compaction when an earlier run reports completed again
+456010760fc0b550	675	17	it.effect		not_reviewed	closes the source without releasing a batch still waiting for an ACK
+499ab206e94e2815	675	54	it.effect.each	2	not_reviewed	replays the undelivered tail after a %s overflow without losing or duplicating events
+2fe9d44e875ff42d	675	109	it.effect		not_reviewed	lets a fast reader replay a database page larger than both buffer limits
+17931d5093086476	675	130	it.effect		not_reviewed	filters unrelated events before buffering and deduplicates the replay/live overlap
+80123a3b018f18dd	676	112	it.effect		not_reviewed	weighs only batches from the same agent session
+ca2727af89448247	677	308	it.effect.each	2	not_reviewed	switches the session's model before the next prompt when changed from the %s
+c1cc8617c044a678	677	362	it.effect		not_reviewed	rewrites the session's rules when the thread's mode changes between turns
+2df7e33a52c8a24e	677	413	it.effect		not_reviewed	denies edits outside the plan directory in plan mode and lifts it after
+339d65a4bca4abdd	677	455	it.effect.each	1	not_reviewed	forks before the next %s
+c7f209d7e1a041d7	677	564	it.effect		not_reviewed	never sends OpenCode a queued message that was cancelled
+2b90960f1d34959c	677	706	it.effect		not_reviewed	settles a background subagent whose end was lost with the stream, and takes the next turn
+46a43b796b624b59	677	807	it.effect		not_reviewed	settles a background subagent whose report OpenCode delivers into the launching turn
+d2e247560765c943	678	88	it.effect.each	dynamic	not_reviewed	$type $selectionChange ($active)
+94d59431a2777b48	678	279	it.effect		not_reviewed	records approval feedback and targets only its runtime request without dispatching a parent turn
+39b20fbc170f0ebc	678	415	it.effect		not_reviewed	a change to a thread's tool overrides waits for its work and replaces its session
+7707b6920cd7abaf	678	507	it.effect		not_reviewed	marks a never-visited thread's first completion unread
+1f6301e86d5db32c	678	620	it.effect		not_reviewed	mark unread leaves a future snooze untouched
+e67b1362ef57842c	678	650	it.effect		not_reviewed	dispatches metadata, queue resume and request controls without hydrating unrelated history
+611be9ca2721fb7a	678	991	it.effect		not_reviewed	implements a proposed plan that the command projection leaves out
+ae3050f0ad52e50d	678	1045	it.effect		not_reviewed	settles only the stopped run's background work, once
+588ea9804d15df14	678	1239	it.effect		not_reviewed	wakes the parent once when its delegated task asks a question
+b84811dd8224d425	678	1572	it.effect.each	1	not_reviewed	drops a stale question wake (missed terminal event: %s)
+7a150eb68e0a2e8b	678	1795	it.effect.each	1	not_reviewed	preserves distinct provider-thread records when importing the same native session %s
+85ddaac10a5cd360	678	1883	it.effect.each	1	not_reviewed	rejects thread.create for an existing id (deleted: %s)
+b49fd1383fcc3764	678	1951	it.effect		not_reviewed	starts, finishes and follows up a task without reading the parent's history
+045a6aa2d9706500	678	2194	it.effect		not_reviewed	replays a thread.create receipt without changing the thread
+0ce3559007150365	678	2224	it.effect		not_reviewed	explicit settle clears snooze atomically and stays idempotent after re-snoozing
+7444d9ca01e92322	678	2669	it.effect.each	1	not_reviewed	queue commands and %s do not walk a long thread's history
+6e1174ef70169a2e	678	2674	it.effect		not_reviewed	binding a worktree while a run is active does not detach the run's provider session
+45188c79979cbb8f	678	2815	it.effect		not_reviewed	a message waits for the worktree a launch is still preparing
+fe64c64d8d8e28db	678	2868	it.effect		not_reviewed	refuses a live question answer keyed by an unknown question id
+a27f69228eb8cf83	679	33	it		not_reviewed	keeps a visible, watched companion duplicate over a dismissed first link
+e15196707b97629f	679	44	it		not_reviewed	moves a duplicate's watch onto the first visible link
+39d15fc5c3444f82	680	48	it.effect		not_reviewed	a command id reused concurrently for two threads succeeds for only one
+f8b4cf7a9335e4dc	681	15	it.effect		not_reviewed	keeps a queued settle script across restarts until it is settled
+b26f5635160c3489	682	55	it		not_reviewed	keeps the first pin and archive time, and clears both on undo
+f65e0bde116b8cab	682	87	it		not_reviewed	rejects a workspace root held by another active project
+3bfa863b2588158f	682	123	it		not_reviewed	requires the project to exist, and to be absent on create
+e6ad49acdcb4f63b	683	183	it.live		not_reviewed	keeps project settings through the V2 migrations and the first V2 boot
+d609de47317654e6	684	13	it.effect		not_reviewed	keeps pin and archive times and tracked folders across later updates
+aaf4c81d52ce81ee	684	60	it.effect		not_reviewed	finds a Windows workspace root in any letter case, preferring the exact spelling
+81b77894080a1d71	685	206	it.effect.each	dynamic	not_reviewed	$storage: finds the active root turn without an attempt reverse link
+4a01efa9cb3cab6b	685	228	it.effect.each	dynamic	not_reviewed	$storage: controls and replies read only their exact durable targets
+40110bd45f01f5db	686	252	it.effect		not_reviewed	prunes events the projections cover once the retained day has passed
+c349c722111ff4ee	686	309	it.effect		not_reviewed	keeps the anchor a retained stream head borrows from
+b6e50e4ef12eee90	686	409	it.effect		not_reviewed	a deleted thread keeps only its tombstone
+e35186caf8006136	686	456	it.effect		not_reviewed	a deleted run-fork source stays until its last live fork is deleted
+154530efd4e41bfd	686	479	it.effect		not_reviewed	the maintenance pass purges threads deleted before purging existed
+c0fdc7b0235c22a0	686	541	it.effect		not_reviewed	an interrupted purge leaves a stream that still decodes
+67e863c6fab6d0b6	687	139	it.effect.each	2	not_reviewed	%s cancels queued buffered wakes and holds durable messages
+71efdc8cdb3d4499	687	215	it.effect.each	1	not_reviewed	stops a detached session and its orphaned active provider thread on %s
+0130a114ed661c16	687	298	it.effect		not_reviewed	selects unfinished recovery work without reading settled thread histories
+8b1889d584146d47	687	430	it.effect		not_reviewed	recovers terminal subagent results until their cross-thread transfer exists
+14bfdea560ed387e	687	504	it.effect		not_reviewed	recovers only recorded follow-up results with SQLite projections
+934874b638e00695	687	583	it.effect		not_reviewed	includes shared sessions and provider-owned background rosters in recovery
+c13896f685f10912	687	772	it.effect		not_reviewed	bounds streaming recovery reads by candidate runs and preserves message ordering
+53aa45f80b600d05	687	879	it.effect		not_reviewed	bounds runtime provider-thread reads by ownership and preserves recovery liveness
+f1802a9e69933e9f	687	1035	it.effect.each	1	not_reviewed	wakes the run whose subagent lost its shell, past %s
+5e8374076f60f1fb	687	1115	it.effect		not_reviewed	wakes a settled run whose native subagent ran on its own provider thread
+f5aab6d66413461b	687	1252	it.effect		not_reviewed	startup ends the provider turn of a native child root it cancels
+e7c078a7663962c2	688	145	it.effect		not_reviewed	sql: discovers settlement work with the same activity and background semantics as the shell
+134bfb84c426f547	688	310	it.effect		not_reviewed	sql: lists only active threads with pull request links, oldest first
+bfe66836f01a8960	688	379	it.effect		not_reviewed	sql: pull request sweeps decode only threads written since the last read
+18c47ec8a5dcdbdd	688	430	it.effect		not_reviewed	sql: a subagent thread becomes a candidate once its parent is done
+99e6a6d17725d092	688	472	it.effect		not_reviewed	sql: a finished subagent waits for its active parent to hold the result
+81446e19dc8b88cf	689	293	it.effect		not_reviewed	routes full projection reads to readers and retains uncommitted writer state
+bd563513fb329c70	689	430	it.effect		not_reviewed	record reads restrict provider histories to delivery identities
+37b23d0f192353a6	689	578	it.effect		not_reviewed	idle compaction filters keep the latest run, live work and the newest usage
+f07dd6488dcf95d6	689	958	it.effect		not_reviewed	command reads narrow records and prompts without compaction
+46db69c56d47e5ce	689	1539	it.effect		not_reviewed	record reads filter notification sources without dropping matching message bodies
+0ad6893d1ce26cc4	689	1639	it.effect		not_reviewed	reads a delegated child's recent, unfinished and task runs without its history
+5a3fcf2507710063	689	1688	it.effect		not_reviewed	SQL queue readiness skips held runs without bypassing active work
+1e58984f2ffc2469	689	1720	it.effect		not_reviewed	SQL and memory shells count active subagents during a running turn without counting owed deliveries
+89e66c218a73f64f	689	2596	it.effect		not_reviewed	SQL projection keeps background thread updates out of updatedAt
+735534f26bccb52b	689	2826	it.effect		not_reviewed	reads message ordinals through their index
+0c58c20785168c62	689	2982	it.effect		not_reviewed	SQL shells read a subagent family and a worktree's threads
+8f9a3fca4bd00ba0	689	3110	it.effect		not_reviewed	SQL list older settled threads below a cursor
+5e935b8c2dffe7d9	689	3204	it.effect		not_reviewed	a new settlement of a worktree thread queues its settle script in the same write
+a200adb26c2c744f	689	3283	it.effect		not_reviewed	SQL snapshot windows keep cards for requests still pending
+68c43500ae0b9cb7	689	3502	it.effect		not_reviewed	SQL snapshot windows leave handoff bodies in SQLite without changing the wire
+4fe417513aa70121	689	3640	it.effect		not_reviewed	indexes streamed payload timestamps without parsing the payload JSON
+2932a00ce576c840	689	3728	it.effect		not_reviewed	SQL recovery selects unfinished runless native subagents
+30247451312780d2	689	3732	it.effect		not_reviewed	worktree path and title lookups skip deleted threads, and can include archived ones
+370e5d8f3c635776	689	3736	it.effect		not_reviewed	keeps a run's explicit queue marker through a run.updated that omits it
+b33b1b5759c018d4	689	3759	it.effect		not_reviewed	records restart-cancelled work without regressing a run that completed since
+268e8b08d83e1513	689	3794	it.effect		not_reviewed	command reads skip finished leaf nodes of finished runs
+a8d2c2b1eee4c8ce	689	3798	it.effect		not_reviewed	preserves stored provider usage when a terminal update omits it
+5d89e79fc24984ed	689	3905	it.effect		not_reviewed	reads a fixed SQL turn-item window for long histories and repeated clients
+981e3956137100f0	689	5771	it.effect		not_reviewed	pages a whole thread without re-reading its full timeline for every page
+c2c8e4600be7cd81	689	6231	it.effect		not_reviewed	a page read from a window equals the page read from the full index
+f0375a35988faea4	689	6604	it.effect		not_reviewed	scopes actionable provider state to the requested bounded thread
+d15bef272a665f6b	689	6705	it.effect		not_reviewed	reads the shell snapshot first and decodes it in a separate step
+b6a7e148d3d7c63c	689	6848	it.effect		not_reviewed	reads only the requested project's threads into a scoped shell snapshot
+510fa6d2cf3b0cba	689	6875	it.effect		not_reviewed	reads a run's turn-start items by thread and run, not by walking thread history
+0865341873e5c8ed	689	7085	it.effect		not_reviewed	a turn start reads a long thread's deferred commands, routable tasks and fork by index
+e05e0a0cb9185203	689	7275	it.effect		not_reviewed	counts each shell's own runless and live-run items, skipping rolled back and missing runs
+c806cdb20e3e88eb	689	7440	it.effect		not_reviewed	does not treat visited or marked-unread state as thread activity
+8c9858cd7d9a6863	689	7509	it.effect		not_reviewed	dates thread activity by a run event and leaves the rest of the thread alone
+c280c8863db43f23	689	7601	it.effect		not_reviewed	preserves delegated completion ownership across stale run and task updates
+0200c8990ee072c9	689	7777	it.effect.each	3	not_reviewed	keeps the shell on the user's last turn only during %s
+0a9b3a3d531421d3	689	7975	it.effect		not_reviewed	only exposes interruptible runs through the shell activeRunId
+8d795d9c88eca448	689	8263	it.effect		not_reviewed	selects only threads with runtime state that needs recovery
+a77d598d54317fd9	689	8457	it.effect		not_reviewed	projects only the latest failed root turn's limit into SQL and memory shells
+4e5cd7759ea08f4c	689	8848	it.effect		not_reviewed	projects one shared provider session into multiple thread bindings
+48cd637d889e2e0a	689	8973	it.effect		not_reviewed	selects the latest waiting secret only from active runs
+3ca84fb0263ddc6b	689	9132	it.effect		not_reviewed	counts history inherited by fork shells, but not by side chats
+7ee4c54590ec970d	689	9302	it.effect		not_reviewed	removes rolled back runs from the active visible projection
+9fd977280956ec51	689	9712	it.effect		not_reviewed	keeps fork visible items stable after a source run is rolled back
+83a7f2e627ebd9cb	689	10673	it.effect		not_reviewed	hides source turns rewound before the fork from a fork's visible items
+5e9d27c3f027421b	689	10883	it.effect		not_reviewed	a pull request watch keeps a finished thread working until it ends
+8862c2d4a816b09b	689	11007	it.effect		not_reviewed	dates a completion released by held background work at the release
+7af427fb468cf2e4	689	11169	it.effect		not_reviewed	getCheckpointRefresh matches repository checkpoints for one run without scanning checkpoint history
+8926ddfe3e37e3cb	689	11381	it.effect		not_reviewed	getInheritedBackgroundTurnItems matches active items from earlier settled runs on the same provider thread
+3579f238f4fe36b5	689	11541	it.effect		not_reviewed	getProviderSwitchHistory skips ineligible payloads while preserving boundary item IDs
+6c632386d99d8f9a	689	11692	it.effect		not_reviewed	getAgentAwarenessSnapshot filters catch-up candidates by live work and completedAfter cutoff
+934df6e9c0e805a9	689	11988	it.effect		not_reviewed	getThreadRecords filters a message's current run and first user_message item through the message index
+e5d1f509e4c1afcc	689	12362	it.effect		not_reviewed	prunes off-window running messages via indexed lookups while retaining pending-task, checkpoint, handoff, and delegated references
+390124edec3fcf09	689	12930	it.effect		not_reviewed	opens pruned bounded snapshot with 520 queued runs without hitting SQLite's compound-SELECT limit
+d2e831893a3160c7	689	13311	it.effect		not_reviewed	defers full folded turns under deferWork=turn and restores items, messages, and subagents on view=work
+de569273febba5b3	689	14232	it.effect		not_reviewed	expands a fork's inherited turn fold after the source undoes that run
+a8a0964b8512fc95	689	14469	it.effect		not_reviewed	preserves turn deferral invariants across >500-reply turns, anchored snapshots, backing attachments, detached reads, and backing message budgets
+192e42883903ab48	690	89	it.effect		not_reviewed	refuses a session only when a fresh probe still rates the version broken
+a90a008b5b813631	690	104	it.effect		not_reviewed	blocks a new session while another instance changes their shared provider credentials
+b0fc18899b603573	691	81	it.effect		not_reviewed	publishes preceding snapshots before a control
+d24c3e639b83cf97	691	126	it.effect		not_reviewed	runs a snapshot that does not batch in stream order, outside the shared commit
+89ae999627b714d1	691	164	it.effect		not_reviewed	bounds transactions by count and bytes, including the final partial group
+e8b6e1c6279ed271	691	208	it.effect.each	1	not_reviewed	shares bounded transactions across $streams streams with $updates updates each
+7e84457ba737ad5f	691	266	it.effect		not_reviewed	does not hold the shared worker while one consumer checks background work
+ca72d04634d41420	691	291	it.effect.each	2	not_reviewed	isolates a %s failure at its transaction boundary
+36e5f02c7de4f231	691	336	it.effect		not_reviewed	allows a command holding the thread lock to commit while a provider control waits for it
+4af2f4285397fe44	691	374	it.effect.each	2	not_reviewed	batches work accumulated behind a busy writer with cancellation=%s
+52c6a48193bea0bc	691	422	it.effect.each	3	not_reviewed	runs another stream's control during a busy commit; splits slow backlogs only for a write waiting on the writer (%s)
+7a865c765af2a4e8	691	495	it.effect.each	2	not_reviewed	combines superseded snapshots queued behind a busy commit: $keys
+24329e113c3955ed	691	532	it.effect		not_reviewed	makes streams wait to read more once the shared backlog is full
+423a1eed90e5f3d2	691	569	it.effect.each	1	not_reviewed	orders a backlog by focus, thread kind and a finishing control with starved=%s
+4b469ea2d3ee968a	691	626	it.effect.each	2	not_reviewed	flushes the prefix and respects a source %s barrier
+e8a6d49818c7705d	692	117	it.effect		not_reviewed	recovers an unaccepted persisted steer using the same delivery identity
+69392ec434eb40d3	692	166	it.effect		not_reviewed	delivers a message_text wake as a real prompt, not a buffered wake
+79df9d86c9d4888a	692	205	it.effect		not_reviewed	dispatches a current delegated completion as one server-owned queued message
+99f7889a020347f5	692	257	it.effect		not_reviewed	a project-disabled instance refuses a delegated-completion wake exactly once, disposes it, and never retries
+49306c8211ac54b7	692	333	it.effect		not_reviewed	clears a sticky continuation offer when a non-delegated wake dispatch fails generically
+e55019c1365bc9c6	692	370	it.effect		not_reviewed	drops stopped and disposed delegated completions instead of reviving them after recovery
+ffeb7c93f524908d	692	407	it.effect		not_reviewed	does not redispatch a persisted delegated completion message during recovery
+972344312c392246	692	443	it.effect		not_reviewed	does not revive an old request when a later generation is current
+2c886396ebcd3f37	692	481	it.effect		not_reviewed	a wake held by another thread's parent lock does not delay other threads' wakes
+266059d83ec9777f	693	229	it.effect		not_reviewed	normalizes provider events through the real event log and projection store
+a1ea296e5e9c3d37	693	310	it.effect		not_reviewed	skips a node update only when it matches the stored node
+a0df8968e372a141	693	373	it.effect		not_reviewed	rolls back runs a provider rewound off its active branch
+aff3440c5564511b	693	619	it.effect		not_reviewed	persists an interrupted run's inherited terminal through the live run router
+01b3a0c0f9abcaaa	693	733	it.effect.each	2	not_reviewed	dismisses only native questions when a provider turn ends with %s
+8493aaae931ac1eb	693	928	it.effect		not_reviewed	preserves an answer committed after terminal normalization reads a pending question
+645d696b067b3a5e	693	1098	it.effect		not_reviewed	persists a failed provider terminal as one expected error item
+3c8d5f6cf749e02b	693	1174	it.effect		not_reviewed	stores tool image bytes only where a tool-output-image asset serves them
+1bf6dbecf75f109e	693	1265	it.effect.each	2	not_reviewed	orders a pending steer when read (%s)
+ac743a875f4e192c	693	1365	it.effect		not_reviewed	stores a bounded copy of a large file-change diff in both SQLite tables
+0f0704063e3a6f3e	693	1443	it.effect		not_reviewed	routes provider-owned child artifacts to their child app thread
+2d46cf100013ac25	693	1534	it.effect.each	1	not_reviewed	rechecks a pending native child's branch after the rename scan: %j
+932fa319d6355bd9	693	1665	it.effect.each	1	not_reviewed	preserves a native child's branch when the checkout needs no correction: %s
+8cb6a966cd528ee6	693	1729	it.effect		not_reviewed	updates provider child metadata without recreating its saved thread
+e64ee7dd6fccef2c	693	1813	it.effect		not_reviewed	applies an agent's mode change without undoing newer thread settings
+5dbea85e1a489ef6	693	1867	it.effect		not_reviewed	moves a native subagent's thread to its later model through a database lock
+b24b25928a2c1ccc	693	2047	it.effect.each	3	not_reviewed	a provider event $route outlasts a brief database lock
+aa9a7d48c6ecd0b6	694	29	it.effect		not_reviewed	expires orphaned runtime requests before command readiness
+b2f5479658a14150	694	100	it.effect		not_reviewed	preserves async questions across startup and shutdown
+a7de52f00ed9b277	694	151	it.effect		not_reviewed	preserves a replayable waiting run while cancelling its process-bound background work
+66be9ef9abe59ab9	694	269	it.effect		not_reviewed	cancels a stale waiting run when no checkpoint capture can finish it
+a1a684b4af768892	694	328	it.effect		not_reviewed	recovery closes a secret card but leaves link and feedback cards and an unread steer open
+402bb10958ae1273	694	448	it.effect.each	13	not_reviewed	recovers $0 work after restart
+09f0267d2f078ec4	694	741	it.effect		not_reviewed	cancels the complete in-flight subtree and stops its persisted session without reopening it
+65e7de4c00fea631	694	904	it.effect		not_reviewed	cancels workflow members and child roots without run ids after restart
+199d8c587b6debbb	694	995	it.effect		not_reviewed	clears persisted pendingBackgroundTasks and terminalizes stale background items on settled runs
+22478b9a3342e12f	694	1202	it.effect		not_reviewed	terminalizes the linked subagent and node for a stale subagent item on a settled run
+25bb4b7c6a6ed9b5	694	1348	it.effect		not_reviewed	leaves delegated tasks to their own child threads after process loss
+3405f430810b9cb0	695	1178	it.effect		not_reviewed	ProviderSessionManagerV2 opens independent sessions concurrently
+73961f243ba7701e	695	1255	it.effect		not_reviewed	ProviderSessionManagerV2 closes every live session for a provider instance
+cce633942661d3f5	695	1316	it.effect		not_reviewed	ProviderSessionManagerV2 releases sessions when their provider instance retires
+5c9079a7f7761de1	695	1350	it.effect		not_reviewed	ProviderSessionManagerV2 opens a duplicate session only once
+33369f3a1ea3b9f8	695	1410	it.effect		not_reviewed	ProviderSessionManagerV2 cleans up an open interrupted mid-handshake
+24bfa14064712911	695	1486	it.effect		not_reviewed	ProviderSessionManagerV2 keeps a shared session busy when a stopped start still ends its turn
+ea58d1dfd0101d3d	695	1600	it.effect		not_reviewed	ProviderSessionManagerV2 gives up on a provider that never confirms a Stop
+d4d727ac978b26ae	695	1640	it.effect		not_reviewed	ProviderSessionManagerV2 resumes a thread natively again after its start failed
+b178d466322993f6	695	1719	it.effect		not_reviewed	ProviderSessionManagerV2 keeps a shared session a sibling is busy on when releasing
+c5113f94ccd2b89e	695	1834	it.effect.each	4	not_reviewed	ProviderSessionManagerV2 releases an idle session with $resume after $minutes minutes
+5ee13663e4d254c3	695	1980	it.effect.each	2	not_reviewed	ProviderSessionManagerV2 keeps a session through a $run that outlasts the idle timeout
+4d86297ff1ce22cb	695	1988	it.effect.each	3	not_reviewed	ProviderSessionManagerV2 expires idle sessions according to %s
+348ee93e11cdfe79	695	2103	it.effect		not_reviewed	ProviderSessionManagerV2 interrupts event subscriptions on server shutdown
+a970262d9fc636f0	695	2146	it.effect		not_reviewed	ProviderSessionManagerV2 drains subscribers when the provider stops
+87bf0b60f00cb61c	695	2216	it.effect		not_reviewed	ProviderSessionManagerV2 fails a turn whose provider retry never resumes
+3937a48e53dc88fe	695	2406	it.effect		not_reviewed	ProviderSessionManagerV2 issues MCP credentials before opening and revokes them on close
+68fee2a9f4846175	695	2470	it.effect.each	1	not_reviewed	ProviderSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent)
+9ed45cbefac7e9a5	695	2520	it.effect		not_reviewed	ProviderSessionManagerV2 withholds the preview capability when agent browser access is off
+b2832fd4ff38ff44	695	2578	it.effect		not_reviewed	ProviderSessionManagerV2 honors a project browser-access opt-out
+57564e4f6dd2ca78	695	2589	it.effect		not_reviewed	ProviderSessionManagerV2 fills MCP servers' environment variables and leaves out one that isn't set
+ec0fdc5d96814379	695	2635	it.effect		not_reviewed	ProviderSessionManagerV2 revokes MCP credentials when release persistence fails
+03162c1c367f9159	695	2688	it.effect		not_reviewed	ProviderSessionManagerV2 duplicate detach preserves replacement MCP credentials
+df96dce542bb4be1	695	2774	it.effect		not_reviewed	ProviderSessionManagerV2 keeps a thread's MCP credential stable across detach and re-attach on a shared session
+be1012409e277268	695	2846	it.effect		not_reviewed	ProviderSessionManagerV2 ends a reused credential's gateway route when re-attaching fails
+3fbb75dc56ee6d51	695	2913	it.effect		not_reviewed	ProviderSessionManagerV2 terminal detach revokes the thread's MCP credential
+6ac76f65decca6f9	695	3189	it.effect.each	4	not_reviewed	ProviderSessionManagerV2 clears background work after queued events drain on %s
+4daf0a3c873a631d	695	3302	it.effect.each	2	not_reviewed	ProviderSessionManagerV2 keeps the background work after the release of %s
+92ff13ff6015ba52	695	3334	it.effect.each	2	not_reviewed	ProviderSessionManagerV2 notes and wakes the run whose background work a %s cancels
+b8af76b640aa6449	695	3429	it.effect		not_reviewed	ProviderSessionManagerV2 does not idle-release a session that turns busy during the pending-work check
+2e17f39f7aacb5f3	695	3552	it.effect		not_reviewed	ProviderSessionManagerV2 releases sessions when provider event streams fail
+a24d249ed87daf0d	695	3615	it.effect		not_reviewed	ProviderSessionManagerV2 marks pending runtime requests non-live on release
+5a7f0983f3cf8050	695	3708	it.effect		not_reviewed	ProviderSessionManagerV2 retries release records that failed to persist
+ad9818dc1fc30618	695	3769	it.effect		not_reviewed	ProviderSessionManagerV2 a release status write in flight does not overwrite a replacement
+791e0fece4040c98	695	3819	it.effect.each	2	not_reviewed	ProviderSessionManagerV2 preserves questions only for server shutdown (%s)
+7b16481d8851df58	695	3905	it.effect		not_reviewed	ProviderSessionManagerV2 persists session-scoped requests and recovered commands without a run
+9476e7e9c7cd1ebb	695	4106	it.effect.each	2	not_reviewed	ProviderSessionManagerV2 opens one shared runtime, broadcasts events, and detaches threads independently ($name)
+f34f18e2e2e8a535	695	4396	it.effect		not_reviewed	ProviderSessionManagerV2 detaching a parent keeps an attached delegated child's thread loaded
+e8b11ce4080607ea	695	4543	it.effect		not_reviewed	ProviderSessionManagerV2 invalidates only errored threads and keeps reusable session errors cached
+063906a0753ec681	695	4664	it.effect		not_reviewed	ProviderSessionManagerV2 keeps an attached native child loaded when its parent detaches
+7eb3914febb2e880	695	4685	it.effect.each	1	not_reviewed	ProviderSessionManagerV2 idle-unloads a parent's unattached native child (child attached: $childAttached)
+34e580a8a0e951fe	695	4758	it.effect.each	4	not_reviewed	ProviderSessionManagerV2 archives an idle delegated child once its parent has the result (session kept open: $keptOpen, archive $archive)
+ffba28fd4d71de04	695	4921	it.effect		not_reviewed	ProviderSessionManagerV2 detaches an idle-unloaded thread so later session updates skip it
+b827ed71673e967a	695	5036	it.effect		not_reviewed	ProviderSessionManagerV2 rejects a second thread when the provider runtime is exclusive, and reopens it when Linked environments changes
+6dd85bea54f19b8b	695	5114	it.effect.each	2	not_reviewed	rejects a %s workspace before opening a provider session
+c5df42d79e11eccc	695	5162	it.effect		not_reviewed	ProviderSessionManagerV2 applies project device access independently of browser access
+11093214944cf84c	695	5185	it.effect		not_reviewed	ProviderSessionManagerV2 withholds device tools while device support is off
+bd2d0e37c4344fbe	695	5222	it.effect		not_reviewed	ProviderSessionManagerV2 keeps silent process-bound background work past the pin cap
+172f1e4b1c759dbb	695	5288	it.effect		not_reviewed	ProviderSessionManagerV2 defers idle release while an attached thread has a listening agent server, and releases on stop or detach
+86841078d10dca45	695	5374	it.effect		not_reviewed	ProviderSessionManagerV2 keeps an idle thread loaded in a shared session while it has a listening agent server
+d462ff61674aa70a	696	17	it		not_reviewed	reuses compatible sessions and treats interaction mode as turn-scoped
+8ee6e01053ac17b7	697	107	it.effect		not_reviewed	releases the newest live session, not the newest record overall
+9673bba3617dce25	697	136	it.effect		not_reviewed	creates a fresh session with handoff when every recorded session is dead
+97ebcbd23178393f	697	197	it.effect		not_reviewed	falls back to the native provider thread when every recorded session is dead
+3d60304143220d29	697	213	it.effect.each	1	not_reviewed	applies a model change on next turn when a %s session negotiated model switching
+fe6622a9be331567	697	233	it.effect		not_reviewed	applies a model change on next turn after a settled thread's session detached
+409df39cffa56c8e	697	251	it.effect		not_reviewed	rejects a model change the dead record never negotiated support for
+1b6e5c5162725cd8	697	270	it.effect		not_reviewed	distinguishes compatible and incompatible instances of the same driver
+0b0f57db2f35bac6	697	296	it.effect		not_reviewed	applies a next-turn selection change when a shared session's cwd is another thread's
+c0a6832129078890	698	236	it.effect		not_reviewed	interrupts the historical session only for the exact committed restart replacement
+758910e731218017	698	391	it.effect		not_reviewed	steers a running turn with its sender and the thread's MCP app model context
+cae4d67db9f87f45	699	283	it.each	7	not_reviewed	recreates a missing worktree only at the managed location: $label
+acde8eab5092044a	699	367	it.effect		not_reviewed	restores a missing worktree before a send only under the workspace lease
+b6cb92f3b57c118d	699	398	it.effect		not_reviewed	hands a checkout left by a failed recreate to the next restore for setup
+afaecc53e0901585	699	475	it.each	2	not_reviewed	recreates a pruned No project folder only $label
+63fce74771d8c40b	699	1619	it.effect		not_reviewed	settles an exhausted start effect without claiming an external turn stopped
+99275b1f58025206	699	1686	it.effect		not_reviewed	recovers the local or newest pushed thread tip, else the current branch, remote default, or detached HEAD
+9e641338a01055dc	699	1885	it.effect		not_reviewed	leaves a managed worktree folder without .git that holds user files
+143b60437fab6592	699	1906	it.effect.each	3	not_reviewed	restored setup respects async=$async, exitCode=$exitCode, clearFails=$clearFails
+10aa9d0611e1350e	699	1996	it.effect		not_reviewed	runs setup for a worktree a send recreated before dispatch
+1cf21c42690fae92	699	2020	it.effect		not_reviewed	preserves recreation interrupts and retries, then fails the final attempt before provider start
+e79afb162c9e1ccd	699	2083	it.effect		not_reviewed	recovers an abandoned failed turn before continuing its native conversation
+a4c3a5cc0b996acd	699	2105	it.effect		not_reviewed	recovers a running turn its interrupted run left behind on a superseded attempt
+4ffd0d65b1abf6cb	699	2135	it.effect.each	6	not_reviewed	starts a turn from the last turn's checkpoint after $label
+041977631333206c	699	2217	it.effect		not_reviewed	sends new steering text when restarting a manual continuation
+668c3e77299520e6	699	2232	it.effect		not_reviewed	refuses unsupported resume instead of manufacturing a user prompt
+fb4b81c4d986c197	699	2258	it.effect.each	6	not_reviewed	sends side chat context inline once, for the first turn that reaches the provider: %j
+0f24d6081ed87181	699	2319	it.effect.each	3	not_reviewed	runs a planned native side chat fork when the parent is $nativeForkFrom with canForkWhileSourceRunning=$canForkWhileSourceRunning, sourceBoundary=$sourceBoundary and exposesNativeTurnId=$exposesNativeTurnId
+df878d61c4f0d682	699	2379	it.effect.each	3	not_reviewed	continues without interrupting when recovery does not apply: %j
+0aa67b950fe8fc3e	699	2394	it.effect		not_reviewed	leaves delegated children to their own runs when the parent starts a turn
+ecff9ccdaf68e769	699	2438	it.effect		not_reviewed	does not start another turn when abandoned-turn cleanup fails
+4a6299bbaa872db8	699	2453	it.effect.each	2	not_reviewed	coordinates provider startup with %s
+888a45de19b6426e	699	2542	it.effect.each	2	not_reviewed	does not start provider work in $overlap until the restore finishes
+6996c8683814efa8	699	2608	it.effect		not_reviewed	reads current startup state after waiting for the workspace lease
+d0e312527612f4df	699	2641	it.effect.each	2	not_reviewed	does not continue startup when $loss during $boundary
+6af544ab576e1a86	699	2702	it.effect		not_reviewed	starts another provider in the same checkout while a turn is pending
+5ffa9a6f12edfab6	699	2730	it.effect		not_reviewed	terminalizes a starting run when its provider session cannot open
+bd826be6f1e8540a	699	2765	it.effect		not_reviewed	leaves the run starting when a session-open failure will be retried
+4799e874b75d9cec	699	2780	it.effect		not_reviewed	fails the run without a retry when the provider needs sign-in
+4f952ef78522e444	699	2808	it.effect		not_reviewed	fails the run instead of replacing a native thread another client holds
+6012505bdaeba757	699	2842	it.effect.each	1	not_reviewed	signs out the existing native provider before opening the newly selected provider with status %s
+c091768cf477d5df	699	2888	it.effect.each	2	not_reviewed	does not let $name sign a provider out
+a9fc9efa24db6f7b	700	445	it.effect		not_reviewed	snapshots an unsynced link once and writes it to the thread
+aafa562baaefed72	700	494	it.effect		not_reviewed	asks the host once for a pull request shared by two threads in one project
+973918cec4cc74b5	700	525	it.effect		not_reviewed	dispatches nothing when the host snapshot is unchanged
+c160adb315677ab9	700	548	it.effect		not_reviewed	keeps the known mergeability while the host recomputes it
+9d416a8619647799	700	587	it.effect		not_reviewed	stops asking the host once a pull request is merged
+0034ed353b3b5443	700	621	it.effect		not_reviewed	syncs a pull request a reader saw merge without waiting for the sweep
+a96489156cb6420a	700	661	it.effect		not_reviewed	preserves a refresh requested while an older host read is in flight
+43dd7313ec7b4d31	700	699	it.effect		not_reviewed	reads a settled thread's links once when it settles, then until unsettled
+2a5d5da2f739da5e	700	778	it.effect		not_reviewed	auto-links missing native stack layers on active threads only
+2a1d246933310875	700	838	it.effect		not_reviewed	keeps existing snapshots and continues when the host fails
+3f85409176307baf	700	865	it.effect		not_reviewed	caps the failed-read backoff at the slow cadence and restarts it after a success
+b21c24bf993b6b3e	700	907	it.effect		not_reviewed	reads a backed-off link at once when a refresh asks, then keeps backing off
+cb5d4b4d2a1f93c3	700	935	it.effect.each	1	not_reviewed	reads open links fresh only for a thread that ran `%s`
+61ad103865578708	700	988	it.effect		not_reviewed	reopens a watch's checks when its thread's agent pushes
+03f87c12184d156f	700	1037	it.effect.each	13	not_reviewed	links what the command created: $name
+23ac739f8c83344b	700	1146	it.effect		not_reviewed	links a created pull request once its command settles, with one command id
+2d510231a9d7c114	701	14	it		not_reviewed	delivers completions and queued messages in request order, keeping manual queue order
+07e58da90d2a17b0	702	198	it.effect		not_reviewed	is recorded on its parent without a child thread here, once

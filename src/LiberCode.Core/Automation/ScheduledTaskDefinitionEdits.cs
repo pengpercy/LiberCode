@@ -79,6 +79,12 @@ public sealed partial class ScheduledTaskService
                 !SameDefinition(existing.Record, baseline.Definition))
                 return (existing, ScheduledDefinitionEditStatus.Stale);
 
+            // Resuming a spent one-time schedule in the desktop editor is not
+            // a fresh run; require the user to choose a future time explicitly.
+            if (!existing.Record.Enabled && edited.Enabled && edited.TriggerKind == ScheduleTriggerKind.Once &&
+                edited.RunAt is { } runAt && runAt <= _clock.GetUtcNow())
+                return (existing, ScheduledDefinitionEditStatus.Invalid);
+
             var currentRuntime = edited with
             {
                 LastRunAt = existing.Record.LastRunAt,

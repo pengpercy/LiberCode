@@ -95,6 +95,7 @@ internal static partial class ChatControlChecks
                 "settlement stops live group following and preserves manual selection");
         }
         finally { window.Close(); }
+        T3UiLongActiveTools();
         Console.WriteLine("Live work: real phase / actual tool group / mouse+keyboard / manual fold preserved / pause and settlement");
 
         Button? HeaderOrNull() => log.GetVisualDescendants().OfType<Button>()

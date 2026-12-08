@@ -1,0 +1,204 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+51a148ac0b0b14cb	2220	40	it		not_reviewed	links commits followed by sentence punctuation
+ef442fae0baab591	2221	49	it		not_reviewed	hands SRC_TOKEN only to the host src itself sends it to
+6efbbeeeb79dc81d	2221	59	it.effect		not_reviewed	puts a saved token before SRC_TOKEN, and SRC_TOKEN before the src login
+b2d53407a74c38b3	2221	81	it.effect		not_reviewed	asks src for the account picked in Settings, then its active login
+ae52d9a8244f6324	2221	110	it.effect		not_reviewed	refuses a host turned off in Settings and any host that is not Source's
+9cf86a71bf179761	2222	49	it.effect		not_reviewed	lists open and closed issues together, newest first, under one cursor each
+9b98ac3766b7e7e3	2222	94	it.effect		not_reviewed	reads comments, events and the pull requests that fix it, hiding held entries
+c946fd848bab0186	2222	149	it.effect		not_reviewed	writes each changed field on its own route, clearing labels and assignees
+81c09238a4f2ab78	2222	164	it.effect		not_reviewed	sends nothing for a key that is not an issue number
+16d61253e3541d84	2223	100	it.effect.each	2	not_reviewed	reads a private pull request of %s
+d38bf1a756294e12	2223	124	it.effect		not_reviewed	reads the comments of a timeline that also holds events
+84d0f9abfc77ca4a	2224	138	it.effect		not_reviewed	refuses a pr-<n> branch T3 did not make for this pull request, and leaves it alone
+2275282c75f4bbdd	2224	154	it.effect		not_reviewed	moves the branch it made for the pull request up to the new head
+26d418dd26a6a719	2224	165	it.effect		not_reviewed	keeps local commits on its own branch rather than moving it
+e2d049124b78202f	2224	175	it.effect		not_reviewed	takes a private pull request's branch from the companion repository
+cade52709e3861b8	2224	197	it.effect		not_reviewed	takes a public pull request's branch from the public repository
+cb5e98f1afc37bc9	2224	213	it.effect		not_reviewed	asks Source for the companion and opens the pull request as private
+d0098c1ed001e7fc	2224	297	it.effect		not_reviewed	spawns nothing for an src that is not on PATH
+0d5b59c543f234a9	2225	19	it		not_reviewed	reads every login with its active flag, and never a token line
+9223508f3f4cc27c	2226	6	it		not_reviewed	records the id-only frames Source opens with and reports only frames with an event
+40c1ebb5d3c6c02b	2227	6	it.each	3	not_reviewed	reads %s as %s
+ddaa7f7b849c43d9	2227	16	it.each	1	not_reviewed	resolves the clone URL %s
+8ce20f76e9d5ac7f	2228	26	it		not_reviewed	names Source CI jobs by workflow, links their log, and keeps a re-run's newest result
+c2b2ecaefbd29ba8	2228	72	it		not_reviewed	anchors added and right-side lines on new, deleted and left-side lines on old
+74ef41f83043e71d	2228	96	it		not_reviewed	splits a unified patch by the path each section changes
+917b854a0b98a936	2228	107	it		not_reviewed	tells conversation comments, line comments and reviews apart, and hides held ones
+f71ffda3e034fb0b	2229	25	it.effect		not_reviewed	holds back a row until every state with more pages is read past it
+84affd4f5d2726f6	2229	48	it		not_reviewed	writes cursors the pull request service accepts, and reads them back
+5dfa813cec77e1c3	2230	63	it.effect		not_reviewed	reads a private repository's asset with the reader's Source token
+06b30da12bee6558	2230	73	it.effect		not_reviewed	keeps the token off any host a redirect leads to
+3cb3a6c3823b4862	2230	89	it.effect		not_reviewed	returns upstream 304 Not Modified directly and after redirects
+9379c30f69cda57b	2231	6	it		not_reviewed	reads pull requests and commits only on its own host
+0903c4cb5edf504b	2231	26	it		not_reviewed	files a private pull request's companion link under the public repository
+10bad7455764147e	2231	45	it.each	2	not_reviewed	keys %s as the API's owner/name
+1cfa028235ffd107	2231	55	it		not_reviewed	claims repository assets on its own host, so private ones load through the server
+19c92a2c1f22d8c9	2232	16	it.effect		not_reviewed	detects ssh auth failures from common permission denied messages
+20a1abd06eacaeb6	2232	32	it.effect		not_reviewed	creates askpass env for cached password prompts
+9526829c0ba4de96	2232	56	it.effect		not_reviewed	picks the Windows askpass helper that the installed ssh client can start
+2dfefbe96c7ff16e	2232	149	it.effect		not_reviewed	reuses the default askpass directory across interactive commands
+c8e586d0ba36cd70	2233	38	it.effect		not_reviewed	parses resolved ssh config output into a target
+3edf548c826460b9	2233	55	it.effect		not_reviewed	passes an option-shaped alias to ssh as the destination
+0a8b42e4aa67897d	2233	79	it.effect		not_reviewed	derives a stable remote state key
+32898d8933a92506	2233	102	it.effect		not_reviewed	redacts credentials from stdout in non-zero command failures
+d92ab1914ff54f23	2233	131	it.effect		not_reviewed	keeps redacted output the command emitted before timing out
+d2be6ad137a0e54f	2234	17	it.effect		not_reviewed	discovers ssh config hosts across included files
+536b7dfd0877eeb7	2234	122	it.effect		not_reviewed	parses known_hosts entries without hashed, revoked or unknown-marker hosts
+d75f72ac197b344b	2235	112	it		not_reviewed	rejects archive versions that are not a single exact version segment
+acbbebb0312715fb	2235	134	it		not_reviewed	names a mirror without its credentials when its download fails
+6232596e95ce8937	2235	166	it.each	2	not_reviewed	reuses a host t3 only at exactly the requested version: installed $installed, status $status
+414750e5afaae34c	2235	207	it.effect		not_reviewed	accepts launch JSON after remote shell startup noise
+63e705fc9bb7ff3b	2235	229	it.effect.skipIf		conditional	loads login settings without changing the POSIX bootstrap or its state key
+7945e05482523457	2235	341	it.effect		not_reviewed	waits for a tunnel whose ssh connection outlasts the readiness timeout
+15c0043bef02adb6	2235	415	it.effect.each	2	not_reviewed	connects and reuses a tunnel whose $condition
+e00de0ac548671dc	2235	496	it.effect		not_reviewed	replaces a forward whose ssh exited without probing its old port
+293bb4631d25be7f	2235	554	it.effect.each	1	not_reviewed	releases the failed add's tunnel with $name
+dd5eee1bf17a58c5	2235	620	it.effect		not_reviewed	fails with a readiness error when ssh never connects
+ec416365ac651942	2235	675	it.effect.each	2	not_reviewed	$name
+783e1355fb85de43	2235	745	it.effect.each	2	not_reviewed	waits for %s shutdown before reconnecting the same target
+353c3f24bbfd9401	2235	849	it.effect.each	1	not_reviewed	when the tunnel cannot sign in again, $name
+3d0c550e2de5d120	2235	1024	it.live		not_reviewed	a reconnect replaces a previous server stuck shutting down
+1dde41b311e2e62a	2235	1060	it.live		not_reviewed	another desktop with the same connection details neither owns nor stops the server
+5577c287b08f7000	2235	1116	it.live.each	dynamic	not_reviewed	disconnecting does not signal %s named by the managed pid file
+e1e4870805b82451	2235	1309	it.live.skipIf		conditional	a reconnect from an older client keeps a newer managed server running
+37d7b904843a73aa	2235	1327	it.live.skipIf		conditional	a newer client still replaces an older managed server
+1e92e35b91eecab6	2235	1341	it.effect		not_reviewed	archive launcher reuses the replacement without host Node
+9a578863b14e7f42	2235	1355	it.effect		not_reviewed	reuses a recorded managed server without runtime metadata or an update wait
+7cbc339cca7be283	2235	1368	it.effect		not_reviewed	starts a server instead of adopting a recorded external port nothing vouches for
+47fea7e4dc7eb3ad	2235	1379	it.effect.each	2	not_reviewed	starts a server instead of trusting a runtime record whose server is %s
+fc0db09b71408c33	2235	1399	it.effect.each	2	not_reviewed	starts a server instead of trusting a managed record whose PID another account %s
+1327ac188c97f008	2235	1415	it.effect.skipIf		conditional	checks a runtime record's server through /proc where ps has no -p
+04d690385584ae58	2235	1429	it.effect		not_reviewed	keeps a recorded external port while the runtime record names it
+a6a021adff417434	2235	1440	it.effect		not_reviewed	starts immediately without a marker
+618629563d4c0421	2235	1455	it.live		not_reviewed	disconnecting stops a managed server whose exit is never reaped
+25f3e6408c54e74f	2236	106	it.effect		not_reviewed	does not treat another T3 server behind the Serve URL as this server
+b38637333a49b28f	2236	134	it		not_reviewed	finds the Serve routes that forward to the bound address, and only those
+ffd5c33e475f4f81	2236	229	it		not_reviewed	finds what holds a Serve port's root
+16dd421c176d8757	2236	262	it.effect		not_reviewed	parses status facts
+34d41da0327fdf43	2236	274	it.effect		not_reviewed	reads the HTTPS serve capability from the status capability map
+8172f26329d5a16c	2236	286	it.effect		not_reviewed	keeps nonzero exit diagnostics structured
+a23a0c4b7bb79a58	2236	313	it.effect		not_reviewed	fails serve when the tailnet has not enabled HTTPS
+36dd0702c23f8bc7	2236	334	it.effect		not_reviewed	manageTailscaleServe preserves a live third-party route and takes over once that listener dies
+8beb4bbd19250d04	2236	443	it.effect		not_reviewed	manageTailscaleServe claims an empty Serve port after a failed startup read
+521cd9e84911c525	2236	459	it.effect		not_reviewed	manageTailscaleServe retries after a transient startup configure failure
+bddf4b4026a501c6	2236	475	it.effect		not_reviewed	manageTailscaleServe waits out a slow startup Serve status read
+1630bac547fa9eb0	2237	36	it.live.each	5	not_reviewed	updates architecture-specific sources: %j
+61052efd5bc3c089	2238	80	it.effect		not_reviewed	records a deferred submission without waiting, then gates on Accepted
+83afe6b4de0a659e	2238	116	it.effect		not_reviewed	fails the gate unless Apple accepted the submission
+be8ef838a63bef70	2238	203	it.effect		not_reviewed	fails a standalone build whose waited submission is not Accepted
+c80c538f7c0b7eff	2239	237	it.effect		not_reviewed	builds web, server and desktop with the resolved version, restores changed manifests and preserves edits to matching ones
+21168de56dccdc0c	2239	316	it.effect		not_reviewed	omits update feeds for pull request preview builds
+e5c3be106d665f49	2239	366	it.effect		not_reviewed	packages every platform with Node inspector flags off and run-as-Node left on
+d45b8c82f121a3e2	2239	394	it.effect		not_reviewed	names updatable AppImages without a version and apart per channel
+ed37bf1e80c8ea97	2239	418	it.effect		not_reviewed	decodes the repo allowBuilds and every file: tarball it names exists
+f025e09af6736a20	2239	435	it		not_reviewed	stages only the externals of both bundles in merged packages
+57b251d7903bde8b	2239	481	it.effect		not_reviewed	ships Cursor platform assets outside asar for spawning and native loading
+3857336676ca7c33	2239	533	it		not_reviewed	drops the other architecture's Darwin prebuilds from single-architecture Mac builds
+50f5309ae22d691a	2239	557	it.effect		not_reviewed	unpacks target Windows natives while excluding the other architecture
+beec9d4c4f5076b8	2239	623	it.effect		not_reviewed	validates every ASAR-unpacked native in the packaged Windows payload
+6529d2521f84b09a	2239	655	it.effect.each	1	not_reviewed	accepts an embedded archive with the Linux %s node-pty prebuild
+3db8659904b9a7bf	2239	679	it.effect.each	1	not_reviewed	rejects a node-pty prebuild for the wrong architecture in a Linux %s archive
+3647f3d740557b9d	2239	704	it.effect		not_reviewed	rejects a Windows package missing its expected WSL runtime
+0ac867eaf1dd82c0	2239	722	it.effect		not_reviewed	rejects an embedded archive without the Linux node-pty binary
+62f83c8e55ffaad6	2239	747	it.effect		not_reviewed	rejects a packaged sidecar whose ASAR-unpacked native is missing
+bc0fe9413c7f4a8d	2239	767	it.effect		not_reviewed	rejects a Windows payload that regresses above the file-count budget
+be2e4aa434640dbd	2239	786	it.effect		not_reviewed	rejects a sidecar whose extracted server bundle cannot resolve
+df06dc39e616d3e7	2239	805	it.effect		not_reviewed	rejects a Linux x64 app whose unpacked native is an aarch64 ELF
+0e7fe499c62ed7e3	2239	823	it.effect		not_reviewed	rejects a macOS app whose packaged server bundle cannot resolve
+081a91334eec16ff	2239	839	it.effect		not_reviewed	never runs an untrusted macOS bundle
+9339cc11141fbb54	2239	860	it.effect		not_reviewed	packages the macOS preview's PR bundle as untrusted
+d3e45700bab820c7	2239	890	it		not_reviewed	derives macOS passkey signing configuration from the Clerk publishable key
+171bfe6fedb18ed9	2239	905	it		not_reviewed	normalizes explicit macOS passkey RP domains and renders required entitlements
+a3e1fc3aba99d004	2239	935	it		not_reviewed	grants in-app browser passkey entitlements only when the provisioning profile does
+c32ae5a670c695ca	2239	1002	it.effect		not_reviewed	signs Windows builds with signtool on Windows and the jsign hook elsewhere
+4516e3003b6df7cb	2239	1036	it.effect		not_reviewed	stages the Linux CLI archive verbatim with its SHA-256 sidecar
+49dc65708fead697	2240	115	it.effect.skipIf		conditional	publishes a launcher that downloads, verifies, caches, and runs the release executable
+36e19a5b394f268b	2241	23	it.effect		not_reviewed	keeps weighted steps within the budget, in order, and serial steps one at a time
+43e1bc23d7eefb77	2241	85	it		not_reviewed	opens the built desktop app only for startup, settlement, and sidebar changes
+c3e042327a77fda9	2241	269	it		not_reviewed	checks changed source paths through the Windows launcher
+edb603280bf02b3c	2241	286	it.each	1	not_reviewed	reports a failing %s step with its output
+a978ab4d635b4c0a	2241	311	it		not_reviewed	extracts the first diagnostic line in compactStepOutput and handles non-diagnostic walls
+2e9afcea3b2a1f40	2241	335	it		not_reviewed	names changed cache categories
+0ca531a92d5d0115	2241	350	it		not_reviewed	'--compact omits passing step output, shows failing diagnostics, preserves exit code, and reports cache status
+b13b106f06644b60	2241	377	it		not_reviewed	'--format formats changed files before running checks and caches the post-format state
+d25e08cb70491c5f	2241	408	it		not_reviewed	'--format rebuilds the check plan after formatting so concurrent edits are checked before caching
+450f1510802e757f	2241	423	it		not_reviewed	reports which input category changed when files mutate during a passing run
+c0637518bef70e00	2242	72	it.effect.each	3	not_reviewed	pins Vite to the host of the URL it announces in %s mode
+c6df99c318080d5b	2242	95	it.effect		not_reviewed	turns product analytics off unless the developer opts in
+ae6c87a946fd552a	2242	120	it.effect.each	1	not_reviewed	leaves the client backend URLs unset in %s mode
+2e0f77c004739e30	2242	150	it.effect		not_reviewed	drops an inherited T3CODE_HOST and T3CODE_LAN from a parent T3 server
+93b8a979c276f6ab	2242	174	it.effect		not_reviewed	uses a shared fallback offset for dev mode
+e12cbd77aca0c615	2242	191	it.effect		not_reviewed	expands a home-relative T3 home the way the server does
+4a07e463afc88508	2242	302	it.effect		not_reviewed	'--built --host :: targets the IPv6 loopback a v6-only wildcard answers on
+f25c13bb4387462e	2242	311	it.effect		not_reviewed	'--built --host localhost targets the backend's numeric loopback
+0ae457ea38f2152b	2242	367	it.effect		not_reviewed	prefers the worktree .t3 over an ambient T3CODE_HOME
+55a9563420415604	2242	380	it.effect		not_reviewed	seeds a worktree database from ~/.t3 only when it has none
+d4a77888c046eb08	2243	21	it.each	2	not_reviewed	finds %s %s behind nightlies and %i HTTP 504s
+38444ebc2f2d4e96	2243	122	it		not_reviewed	replaces only this home's own launchers and prints a PATH command
+a96cca5c34ba59e6	2243	237	it		not_reviewed	replaces only its own t3.cmd, also in non-ASCII and bracketed paths
+df02813621f3a786	2243	320	it.each	dynamic	not_reviewed	verifies home $homeName with valid checksum $validChecksum
+bd267fa7eab6eb2b	2244	12	it		not_reviewed	reuses individual results across unrelated directories, invalidates filesystem inputs, and never caches failures
+2fa770dd4efc935c	2245	33	it		not_reviewed	leaves native addons and their dlopen wrappers external
+24fc012f9817fc71	2245	92	it.effect		not_reviewed	keeps every runtime dependency of an external package external too
+d7934d26cda937e2	2245	128	it.effect		not_reviewed	stages a provider for every required peer of a staged external
+707ba563ca6c6434	2245	170	it		not_reviewed	flags an external package that was inlined
+a2b7eee4a4b0d7b2	2245	184	it		not_reviewed	flags static and dynamic imports of file-backed packages
+dab58ecb604413a1	2246	10	it.effect		not_reviewed	refuses a second runner on the same state directory and names the owner
+ff9f37af282b71c6	2247	82	it.effect		not_reviewed	proxies to the numeric loopback Vite binds, not the localhost name
+b14b63f546b3dfde	2247	94	it.effect		not_reviewed	leaves a mapping that another running server holds alone
+25b7d17ac4fb95e4	2248	25	it		not_reviewed	rejects the relocated SEA note from nightly 3512
+12be54f2d7297e9f	2248	33	it		not_reviewed	accepts congruent offsets even with a smaller declared alignment
+3c8e9176e3e86165	2248	44	it		not_reviewed	rejects segments that share a 64 KiB page
+f362c08db26b4ace	2249	18	it		not_reviewed	applies process, root local, and root precedence in that order
+9b035b84cf1b5b00	2250	8	it		not_reviewed	resolves bare, named and override-selector catalog specs like pnpm
+e4801610eba54823	2251	9	it.each	2	not_reviewed	skips cache generation for $reason
+14b90f261f660257	2251	38	it.each	2	not_reviewed	prepares $platform/$hostArch cache
+c578e8e76a5de91e	2251	117	it		not_reviewed	seeds relocated cache entries without allowing writes into shipped resources
+fd694d8e456d0b1f	2251	162	it.each	1	not_reviewed	generates %s.asar cache with the consumer engine and falls back after damage
+7979d85d0133723d	2252	8	it		not_reviewed	uses the configured sequencer and discovers every file exactly once
+6058ae69080f7287	2253	29	it		not_reviewed	reports the single stable tag on HEAD unless a release manifest was edited
+9342c1f988caa1f5	2254	71	it		not_reviewed	collects production packages and custom asset notices
+8bdf08acd8ef524a	2254	103	it		not_reviewed	fails when a production package has no distributable notice text
+e93b1bd9b4f8bc0a	2255	109	it.effect		not_reviewed	retries transient Azure errors on a fresh copy and keeps only the signed file
+c1aff64e18c2f543	2255	129	it.effect		not_reviewed	fails once without retrying on errors that are not transient
+7a0593477451d77a	2256	11	it		not_reviewed	removes group and other write access from the packed app only
+4eba1975fd56bcd3	2257	11	it.each	2	not_reviewed	reads required %s without counting newer definitions
+3cb3e91b79e52a03	2257	29	it		not_reviewed	does not count weak requirements
+6a7e6af4c6344f91	2257	83	it.each	1	not_reviewed	checks executable, addon and extensionless ELF requirements for machine %s
+5d03547dc4357b1c	2258	18	it.effect		not_reviewed	merges complete macOS and Windows architecture pairs
+289912022eb78fc0	2258	49	it.effect.each	2	not_reviewed	refuses a one-architecture $platform release
+280d11b7d9d49062	2259	10	it		not_reviewed	merges arm64 and x64 macOS update manifests into one multi-arch manifest
+690b1a45295e5bb4	2259	64	it		not_reviewed	rejects mismatched manifest versions
+24115ab577d0f760	2260	21	it		not_reviewed	times a tap from its touch end, and counts only what happened after it
+a38f374bd5693387	2260	46	it		not_reviewed	takes each run's median as one sample, so steps of one launch never pass for runs
+d371cb110cfde17b	2261	43	it.each	3	not_reviewed	one run each: %s
+1d2b23d27218293c	2261	63	it		not_reviewed	flags repeated runs only when the whole interval clears the limit
+fc08e380610810fb	2261	103	it.each	1	not_reviewed	%s
+86f714b52ef707c0	2261	114	it		not_reviewed	sums what each object alone keeps alive and names only code on the way to it
+3d79421e55fcea34	2261	164	it		not_reviewed	reports the deepest object holding the growth, and only growth at every snapshot
+41bfa758ef98ded3	2262	39	it		not_reviewed	calls a change worse only past the threshold and the floor
+ef097e4a27c7887b	2262	67	it		not_reviewed	gates only across runs, never on samples from one page
+915d876c950ebdd9	2262	87	it		not_reviewed	does not call a warm-up that settles a leak
+6b78d7e5887b066d	2262	92	it		not_reviewed	calls steady growth a leak
+ca9bf700d0bf6d1a	2262	186	it		not_reviewed	splits each marked step's input task into forced work and JS by source
+11ac49905ff21d94	2263	138	it		not_reviewed	normalizes standalone server, standalone client, and combined snapshots
+bdd44e3b3bd5e905	2263	168	it		not_reviewed	formats a readable summary for combined snapshots and surfaces per-scenario ceiling failures
+f1b5b61acba47a18	2263	193	it		not_reviewed	ignores tiny remote compression jitter while flagging real regressions and improvements
+298f3e502110cc90	2263	332	it		not_reviewed	flags a removed server scenario in both modes even when totals are recalculated
+e13e52c254bddfb9	2264	4	it		not_reviewed	fails a case when half or more of its graded samples fail
+c8588aa0dbcc69b0	2265	21	it		not_reviewed	flags broken chrome but not scrolled content, nested controls or duplicates
+cae4fc3dedac4bee	2266	31	it.effect		not_reviewed	the marker wins over T3_NATIVE_CLIENT_BUILD=local
+b96413fe9ca7a650	2266	47	it.effect		not_reviewed	keeps local builds off if the marker cannot be checked
+e789fc3cf76386cf	2266	58	it.effect		not_reviewed	fails with next steps instead of building after a miss
+90d8dff078d8b83c	2266	72	it.effect		not_reviewed	still uses a client that is already cached here
+ac0daed5089462a5	2267	81	it		not_reviewed	keeps stable announcements short even when a long changelog is provided
+78c9f3830bf79d7c	2267	103	it		not_reviewed	splits long notes at line boundaries without dropping changes or the comparison link
+25ee93224d9d9e27	2267	137	it		not_reviewed	suppresses everyone, here, user, and role mentions on every message
+f65bb817c475e7d1	2267	162	it.effect		not_reviewed	retains safe request context without leaking the webhook URL or nested cause
+b76785e3750323f7	2267	217	it.effect		not_reviewed	passes the published nightly body from the workflow to ordered sends
+677e77e4c7fd6218	2268	40	it.each	4	not_reviewed	reports $verdict
+2146bb5d47fbd799	2269	6	it.effect		not_reviewed	selects the latest earlier stable tag and ignores nightlies
+9ee50a16fd18fcb6	2269	19	it.effect		not_reviewed	accepts legacy nightly tags when selecting the previous nightly
+0846a21443415d6d	2269	30	it.effect		not_reviewed	keeps preview tags in their own series
+2a3e74561f428030	2270	58	it.effect		not_reviewed	updates all release package versions under the provided root

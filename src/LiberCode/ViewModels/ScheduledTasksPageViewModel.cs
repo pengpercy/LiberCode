@@ -308,7 +308,8 @@ public sealed partial class ScheduledTasksPageViewModel(
                     "running" => live ? "正在运行" : "结果未确认",
                     "completed" => "已完成", "failed" => "失败", "interrupted" => "已中断", _ => ""
                 };
-                var last = t.LastRunAt is null ? UiText.T("尚未运行") : Format("上次：{0} · {1}", DateLabel(t.LastRunAt), UiText.T(lastStatus));
+                var last = t.LastRunStatus == "missed" ? UiText.T("错过计划时段（未运行）") :
+                    t.LastRunAt is null ? UiText.T("尚未运行") : Format("上次：{0} · {1}", DateLabel(t.LastRunAt), UiText.T(lastStatus));
                 var mode = t.WorkspaceMode switch
                 {
                     WorktreeMode => Format("新工作树：{0}", t.WorkspaceBaseBranch ?? ""),

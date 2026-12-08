@@ -1,0 +1,951 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+852eb6914ec8ce21	1807	51	it		not_reviewed	replaces a repeated row with the page's newer words
+1d752c8a49c43fe1	1807	72	it		not_reviewed	drops older pages once a refresh lands, including one still loading, and pauses paging until it ends
+a18d49d8ea5fc08d	1807	131	it		not_reviewed	refreshes the open listings of the environment written to
+1365cdc7dfcf155c	1808	84	it		not_reviewed	lists rows at or above the highest frontier still loading
+e48b5c1475b748eb	1808	99	it		not_reviewed	counts older threads the client does not hold, once
+515439511c401ea7	1808	164	it		not_reviewed	reads the next page of the environment holding the shelf back
+00d6493866318a55	1808	183	it		not_reviewed	waits for pending pages and stops at a short page or a closed shelf
+dc2a124fc24640ca	1808	322	it.effect		not_reviewed	reads pages in order until a short one, and retries a failed page
+18f8da499fca260b	1808	393	it.effect		not_reviewed	searches read once per generation, and nothing before the first snapshot
+8fdf5cb44bc4e8ab	1809	118	it		not_reviewed	applies a compact PR sync without replacing other links or thread metadata
+92365b5dadc68c9f	1809	148	it.each	1	not_reviewed	keeps the thread's activity time on %s
+db19ec97a49932de	1809	163	it		not_reviewed	applies thread lifecycle payloads instead of leaving stale metadata
+545dd13cced1fc09	1809	178	it		not_reviewed	replaces only the updated visible item and retains its deferred work cursor
+c2e7d7421d354bc2	1809	220	it		not_reviewed	inserts live turn items by authoritative ordinal
+cc7a10c239c21ac6	1809	253	it		not_reviewed	moves an updated item to its new ordinal and renumbers the rows it passes
+80218c317bf742e8	1809	362	it		not_reviewed	shows a queued run that starts after a newer steer raised the watermark
+9376a599278cc3e3	1809	397	it		not_reviewed	keeps a running run's item when the window starts after its earlier items
+788ad3a42d99d64f	1809	417	it.each	2	not_reviewed	$name that arrives below the watermark
+fe60713cc88ce9f2	1809	442	it		not_reviewed	hides a steer that fell back to the queue until its run starts
+3594bb908758c8af	1809	547	it		not_reviewed	removes only hidden local items while preserving inherited rows
+32408a43a7b695d6	1809	585	it		not_reviewed	does not scan every row against every run for a streaming item update
+7b0b552df425e56d	1809	622	it		not_reviewed	does not scan ordering or positions for a streamed replacement
+c0d05127104a07e8	1809	663	it		not_reviewed	restores deduped bodies from the records it already holds, also in a partial timeline
+9fd0f64bedc135f6	1809	773	it		not_reviewed	moves the thread's active provider thread to the new one
+119c731f361781b0	1809	796	it		not_reviewed	keeps the active provider thread for queued placeholders and other threads
+27f63098355bca6c	1809	926	it		not_reviewed	applies fused message+reply deltas, preserves O(1) array replacement hints, and completes on done
+7204186db6b18c38	1809	981	it		not_reviewed	applies reasoning turn-item deltas while retaining deferredWork, and fused plan deltas
+8346dc370539495a	1809	1017	it		not_reviewed	returns null without mutating when base record, offset, type, or link mismatches
+7117d8a313a65107	1809	1093	it		not_reviewed	preserves pending background task nativeItemRef and retained messages across live updates
+26012039d46a38d6	1809	1260	it.each	2	not_reviewed	%s
+342398c8bf21b8c7	1810	28	it.effect		not_reviewed	keeps loaded messages when a linked thread retries and reopens on the same snapshot
+95e43885d5b7af92	1810	164	it		not_reviewed	offers only machines another environment reaches over a full-access link that answers
+2fd64973b9363a67	1811	35	it		not_reviewed	prefers a custom answer over selected options
+3cab0ca66a2031b1	1811	44	it		not_reviewed	lets an optional text question stay blank
+8c22a918685e03cb	1811	58	it		not_reviewed	selects and removes options with the same label independently
+8ddc56457fdd36a5	1811	77	it		not_reviewed	submits raw option values and leaves the draft alone for an unknown option
+8723572e6b48483c	1811	95	it		not_reviewed	rejects arbitrary text when the provider only accepts offered options
+652bbc291511927d	1811	117	it		not_reviewed	returns a canonical answer map for complete prompts
+bd427cfb4e74daee	1811	129	it		not_reviewed	answers a multi-select question with no options checked as an empty list
+d52009299e1188b8	1812	59	it		not_reviewed	tracks loaded configs across environments, config loss and removal
+d9143930fab678a7	1812	98	it		not_reviewed	leaves out disabled connections until they are re-enabled
+988649019ecdb5f5	1812	123	it		not_reviewed	orders pinned environments first and re-emits when pin state changes
+5f36147c6ac0c1a2	1813	151	it.effect		not_reviewed	reads the file afresh when it is reopened after another client changed it
+294c94842212b76e	1813	182	it.effect		not_reviewed	retires a saved overlay after an equal read succeeds, preserving newer drafts
+e5ef0ed2e587eedf	1813	224	it.effect		not_reviewed	resolves once the created project reaches the client store
+23b7de54fabaaccb	1814	58	it		not_reviewed	updates a loaded project when config arrives, preserving unrelated projects and snapshots
+f39f1cc58faa13a8	1815	26	it		not_reviewed	compares three machines using free capacity and preference
+2e116598c808d4a3	1815	36	it		not_reviewed	rejects stale, unknown, excluded and saturated machines
+217c9968bb7c4b55	1815	111	it.each	1	not_reviewed	coalesces scratch homes in %s mode without merging ordinary same-title projects
+4241cdd7508d31f9	1815	166	it		not_reviewed	preserves every physical clone as a selectable member in repository modes
+64f49c1d756fd056	1815	185	it		not_reviewed	represents a repository group by its root checkout, even when it was added last
+e1cddb650e16d3b1	1815	243	it		not_reviewed	keeps a fork apart from its upstream checkout and labels it by its own remote
+496a236e3cbecd41	1815	267	it		not_reviewed	applies a physical-project override without dropping its siblings
+3271079318be6205	1815	286	it		not_reviewed	dedupes stale registrations at one physical path using the freshest project
+811ee55203e006f1	1815	312	it		not_reviewed	keeps a project visible while its machines disagree
+a37fd6a37c92f5b4	1816	6	it		not_reviewed	keeps tracked folders a scan did not return and skips ones already tracked
+30484f414ed4b699	1817	6	it		not_reviewed	collapses dot segments in a typed absolute path so the project is not named ..
+7956b34c1f40c640	1818	81	it.effect.each	13	not_reviewed	%s
+0af7ef2fa04f2c59	1818	259	it.effect.each	4	not_reviewed	preserves a shared $probe probe's other reader when the $cancelled cancels
+58d1a47849462075	1818	431	it.effect.each	6	not_reviewed	preserves source requests when routing to another environment is blocked by %s
+f94fef955fb99ba7	1818	529	it.effect.each	dynamic	not_reviewed	checks the current $side SSH profile before routing with $stored storage
+a11dd6f705f41ed7	1818	644	it.effect.each	1	not_reviewed	keeps source workspace metadata and reports draft %s when an alternate answers a detail read
+91a40e7ff3812e99	1818	706	it.effect		not_reviewed	refreshes identity before writes and invalidates prior readers across router instances
+263df962e8490204	1818	786	it.effect.each	5	not_reviewed	rejects an unsafe quick merge with %s and keeps later actions running
+8acaaec6fb8b28cd	1818	839	it.effect		not_reviewed	pins a quick merge to the head it judged mergeable unless the caller showed one
+3de2407f82626393	1818	913	it.effect		not_reviewed	shows an action's reply in loaded readers and moves list rows without reads
+ae5973643ab3526a	1818	1004	it.effect		not_reviewed	keeps an action's reply when a refresh started before the action answers late
+7f12f84a80bda7ea	1818	1054	it.effect		not_reviewed	shares one refresh stream between independently created pull request readers
+e198fca0502a6b2b	1818	1105	it.effect		not_reviewed	shares close, reopen, and merge with an untouched client's mounted PR readers
+9fdc4ecee03df86a	1818	1225	it.effect		not_reviewed	denies a routed write when only the origin has source-control permission
+ebe624dc17aa3fd6	1818	1283	it.effect.each	6	not_reviewed	shows %s in loaded readers before the host replies
+ca4d39c19010e2dc	1818	1370	it.effect		not_reviewed	puts readers back when the host refuses an action, and saves nothing it guessed
+457236c88ab3e749	1818	1441	it.effect.each	2	not_reviewed	shows a title edit at once and keeps it only when the host takes it (%s)
+aef36c4f9820a5b9	1818	1551	it.effect.each	2	not_reviewed	keeps a label change on retained rows only when the host takes it (%s)
+9c9fde4913522a7f	1818	1642	it.effect.each	1	not_reviewed	shows a close in the checks read the panel takes its state from (%s)
+114885a077195bc4	1818	1689	it.effect		not_reviewed	paints a saved stack answer at once while the host read is out
+fbaf43d67447598a	1818	1738	it		not_reviewed	filters scoped pull request refresh events, handles reconnect gaps, and survives ring wraparound
+9da06e5fb50b5650	1818	2150	it.effect		not_reviewed	refetches only matching scoped PR queries while preserving legacy unscoped signals
+004bf0a90fb0a567	1818	2343	it.effect		not_reviewed	refreshes sibling checkout PR lists and cross-project references routed to another serving project
+c5c7eef09271a8ec	1818	2515	it.effect		not_reviewed	refreshes standalone cross-project stack readers before detail answers and narrows once serving project is known
+5fb99515dbc5b8df	1818	2647	it		not_reviewed	matches Azure DevOps URL, legacy, shorthand, and selector panels against canonical mutation notifications
+f180003fb81d065a	1818	2874	it.effect		not_reviewed	refreshes standalone preview and activity readers on same-host turns before serving project is known and narrows once preview answers
+742b7bff4eedb480	1818	3025	it.effect		not_reviewed	keeps cross-project linked summaries refreshable after alternate-routed rewrites and narrows on origin fallback
+8dac8fad7d50e7bb	1818	3227	it.effect		not_reviewed	shares one linked-thread refresh stream across pull request and issue atoms and skips identical emissions
+64f9f2cc83adc178	1819	23	it.effect		not_reviewed	ignores corrupt or incompatible records
+fbc4884fc873da67	1820	40	it		not_reviewed	continues the limited run before resuming its held queue
+8669f0aec35e4e87	1820	52	it		not_reviewed	does not resume the queue when the continuation fails
+be934ccf659c6ff9	1820	60	it		not_reviewed	saves changed modes to the thread before continuing
+ca3224e36de8cc58	1820	77	it		not_reviewed	resumes a held queue directly when no run needs continuing
+9731e5132ef6d224	1821	28	it		not_reviewed	rereads the Uncommitted list when Git status reports a commit no mutation made
+6a2193d9d8a37529	1821	51	it		not_reviewed	rereads the Uncommitted list when filesOmitted uses filesDigest at the same totals
+920838053cc4582a	1822	189	it.effect		not_reviewed	keeps complete review metadata visible while a refresh is held
+9f459e0648cdce50	1822	244	it.effect		not_reviewed	re-reads a file patch read while its preview revalidated to a new fingerprint
+873a62d25269459f	1822	348	it.effect		not_reviewed	refreshes a waiting file patch when an overlapping preview sees a changed fingerprint
+6670133bcd3319ef	1822	477	it.effect		not_reviewed	refreshes a file patch started before a preview refresh even if it completes after the refresh starts
+e8145c574c73d216	1822	622	it.effect		not_reviewed	does not double-read file patches mounted simultaneously with an initial diff preview
+fa0d959a4e59abdc	1822	784	it.effect		not_reviewed	refreshes waiting and older settled patches when an initially failed diff preview succeeds on retry
+cb358fce03cd60e0	1822	940	it.effect		not_reviewed	does not double-read tracked or untracked file patches across trackedOnly and completionDelta cold load
+f6416bb6b370281e	1822	1141	it.effect		not_reviewed	refreshes only files whose fingerprint changed across diff preview refreshes
+abea1348fa7383c3	1822	1272	it.effect		not_reviewed	re-reads a patch read at B once its preview returns to A, and on Refresh
+727a380f9fb0bcda	1822	1374	it.effect		not_reviewed	re-reads a patch read during a pending preview once the user Refreshes
+816fe5d56e5ff164	1822	1470	it.effect		not_reviewed	merges completionDelta unchanged, append-files, and legacy pass-2 preview responses
+482d17b5030fbf38	1822	1621	it.effect		not_reviewed	delivers every open and close when RPC events arrive in batches
+0543c0e1f6c0c832	1822	1695	it.effect		not_reviewed	exposes early values and settles on the terminal value without waiting for a reconnect
+20b401d116095a0f	1822	1761	it.effect		not_reviewed	terminal metadata retains known sessions until a new snapshot and keeps the manager identity
+2a453f52fb8f6c8f	1822	1844	it.effect		not_reviewed	terminal attach resubscribes with resume only after the stream replied
+b3039fe934823761	1822	1920	it.effect.each	2	not_reviewed	terminal $name detaches as soon as its last viewer leaves
+be40c5fd9f225d80	1822	1963	it.effect		not_reviewed	hides a session replacement, reports the relay backoff, and recovers on reconnect
+cbb80d561d17ca50	1822	2056	it.effect		not_reviewed	fails a query that reports unavailable while its session is still live
+2da6c67f43bf1ead	1822	2073	it.effect.each	2	not_reviewed	settles as unavailable $condition
+80be170ead805d49	1822	2117	it.effect		not_reviewed	retains the last successful value while reconnecting
+cf70ffa798f82bae	1822	2186	it.effect		not_reviewed	refreshes on its trigger while read, and once on its next read when idle
+cfde6a197171824e	1822	2212	it.effect		not_reviewed	stops interval polling and reconnect refetches while unmounted
+af3fbf89356e4c81	1822	2270	it.effect		not_reviewed	refetches a stale query on remount while another view keeps the cache live
+af940efd1f28544c	1822	2320	it.effect		not_reviewed	serializes a lane, and skips a queued command its caller stopped waiting for
+9b14500b792aab7c	1822	2364	it.effect		not_reviewed	shares a single-flight run, which stops once its last caller stops waiting
+9d611dadf776cd8b	1822	2399	it.effect		not_reviewed	gives every single-flight caller the shared result
+7bb3adc9a357273f	1822	2422	it.effect		not_reviewed	coalesces queued latest-value commands, and drops one nobody waits for
+87ebcbd776ea8c15	1822	2462	it.effect		not_reviewed	restores cached data in a new registry while offline, then refreshes on reconnect
+276c021c8a700552	1823	9	it.each	9	not_reviewed	%s
+243c2de56b1d9e16	1824	113	it.effect		not_reviewed	retries a desktop commit that was lost before delivery
+9a5ff189cf709035	1824	144	it.effect		not_reviewed	retries rejected credentials only while the update restart is in progress
+a00d6ee014e39e85	1824	170	it.effect.each	9	not_reviewed	handles $loss with $method, unary=$unary and recovery=$resumes
+a38efcaf08416412	1824	360	it		not_reviewed	keeps a running server update after the screen showing it closes
+eb6e69cd4a2cc396	1824	435	it.effect		not_reviewed	caches the lists a cwd snapshot loaded for a catalog digest
+476ce3668a6142db	1824	521	it		not_reviewed	only treats a legacy transport interruption as an unacknowledged handoff
+0de2a47d3e3017d5	1824	559	it.effect		not_reviewed	resumes after the progress stream disconnects following completion
+5e09b3456a803605	1824	578	it.effect		not_reviewed	correlates launcher outcomes and fails immediately after rollback
+bfa5107017e5f855	1824	626	it.effect		not_reviewed	clears a welcome until the reconnected session sends its own
+9d7365f00fc8b31c	1824	701	it		not_reviewed	prefers an active session config over cache until a live event arrives
+a8b4823e2f0ec0a5	1824	745	it		not_reviewed	merges fetched workspace snapshots only from servers that omit them
+4efdccf5990e61d4	1824	853	it.effect.each	2	not_reviewed	starts from cached configuration and writes only a changed live projection (changed: %s)
+d92f7fe3ba1ed9a5	1824	1072	it.effect		not_reviewed	fails promptly when a server the launcher did not start comes back
+a46e0e1382f20c0c	1824	1087	it.effect		not_reviewed	waits for this update's outcome when a reconnect lands between the baseline and the request
+ebffcb38f40398a3	1824	1119	it.effect		not_reviewed	opens one subscribeServerLifecycle stream per environment for welcome, updateOutcome, and legacyThreadMigration
+e39dbba11b6f82dd	1824	1317	it.effect		not_reviewed	polls every 15s while mounted and stops immediately on unmount
+545771e4f78384d2	1824	1407	it.effect		not_reviewed	preserves mcpGatewayServers and mcpServerIcons triggers alongside the shared lifecycle stream
+8be7f9aea10879f8	1824	1563	it.effect.each	2	not_reviewed	%s merges recomputed leading partial and trailing incremental buckets, and falls back to full reads when leading buckets are missing
+c0b6c742c461e333	1824	1776	it		not_reviewed	requests full history after a read with no retained samples so recovered samples backfill
+8cb4d3fa3558cda0	1824	1789	it		not_reviewed	rejects incremental merge when windowStartMs cuts through a retained bucket without replacement
+1ba2f896ab794573	1824	1819	it.effect		not_reviewed	passes ifRevision across provisional, plain, and awaitRefresh reads and hydrates cached buckets
+4f069a856bee20a5	1824	2018	it		not_reviewed	hydrateUsageSummary reuses cached buckets only when notModified matches base.revision
+2269c86f7e674fe5	1824	2087	it.effect		not_reviewed	keeps toolsList and mcpGatewayServers stable across unrelated config updates
+e8f5d688738c5a3e	1825	30	it		not_reviewed	takes the new value when keys or lengths change
+1227f6f746bb58b1	1825	58	it		not_reviewed	keeps held slash commands and skills when the server sends a digest in their place
+206780e88862c3f0	1825	98	it		not_reviewed	puts profiled option descriptors back on a compact snapshot and a provider delta
+565577c86606d778	1825	145	it		not_reviewed	expands compactSnapshot, settingsPatched, modelCapabilityProfiles, and keybinding overrides
+7471c4c9e3fb2614	1825	268	it		not_reviewed	does not merge client default keybindings when server omits overridesOnly markers
+93eed7de01ec2388	1825	301	it		not_reviewed	merges discovery fields without disturbing unrelated config sections and clears stale reveal fields
+270c4f192fcb6fc3	1825	371	it		not_reviewed	advances provider and usage-limit checkedAt stamps while keeping catalogs and unchanged entries by reference
+4194d3ae83f89ef1	1826	268	it.effect		not_reviewed	restarts a pending usage read after a price change
+4dff5324098c8e14	1826	296	it.effect		not_reviewed	keeps the cached usage summary when the awaited refresh fails
+ae83f7774368211e	1826	328	it.effect		not_reviewed	persists settled daily usage summaries, skips provisional RPC when cached, and skips hourly persistence
+1f3029752a97546d	1827	109	it.effect		not_reviewed	fetches permissions again when the connection is re-established
+c48c6eb73d484dfb	1827	122	it.effect		not_reviewed	retries a failed permission check with backoff that restarts per connection
+45e011f86dfa2639	1827	141	it.effect		not_reviewed	denies a scope only once the host has answered without it
+613a8f054495b4b0	1828	11	it.each	4	not_reviewed	shares a custom model only when its target provider is enabled (%s)
+f09bd5461733d599	1829	138	it.effect.each	2	not_reviewed	batches $bufferSize events (existing: $existingRows)
+7c4e2b2469d1f0ea	1829	320	it.effect		not_reviewed	skips unchanged shell writes, persists resets and flushes changed rows
+d82367f88e6d1d48	1829	386	it.effect		not_reviewed	publishes only the connection stages that change the shell
+706583498124925b	1829	459	it.effect		not_reviewed	opts in to shell omissions and counts authoritative snapshots and removals
+c1c387a6ad8a1c10	1829	772	it.effect.each	5	not_reviewed	starts from a cache with $label (resumes: $resumes)
+07104caae0404f2a	1829	816	it.effect.each	5	not_reviewed	asks for the shell once the connection is prepared, with $label
+df96ca89ae614b9e	1829	923	it.effect		not_reviewed	resumes held rows as soon as the socket is ready while HTTP is pending
+8c8ef1e8851019aa	1829	958	it.effect		not_reviewed	takes a socket snapshot when the early HTTP load stalls without a usable cursor
+767291a33b55a070	1829	993	it.effect		not_reviewed	keeps syncing row status after a shell stream defect
+f82efd21ab653cf8	1829	1060	it.effect		not_reviewed	reloads over HTTP when the server answers a resume with snapshot-required
+8944ed9a409896d5	1829	1091	it.effect		not_reviewed	buffers opening-session snapshots until initialConfig validates environmentId and discards mismatches
+e0601b4db3e1ff34	1829	1339	it.effect		not_reviewed	recovers from a hung subscribeShell without staying stuck in synchronizing on a connected session
+6afe500ca6848c5e	1829	1432	it.effect		not_reviewed	recovers when subscribeShell ends cleanly before synchronized or sends synchronized without a snapshot
+6fa44b724d8207c6	1829	1518	it.effect		not_reviewed	preserves the active subscription for a promoted session when prepared updates on a relay route
+ca59da6a89932d16	1829	1616	it.effect		not_reviewed	advances cursor on synchronized throughSequence without rewriting unchanged rows, ignores enrichment, and never regresses
+2185da18dce17297	1829	1799	it.effect		not_reviewed	never advances cursor on partial, failed, snapshot-required, disconnected, timed-out, or stale-attempt streams
+bf39b9df521b5787	1829	2194	it.effect		not_reviewed	reloads a full HTTP snapshot after a missing active thread.patched while ignoring stale patches
+72158b236023a019	1829	2261	it.effect		not_reviewed	invalidates a same-chunk missing thread.patched batch before a following synchronized throughSequence advances the cursor
+843511aa97e5321c	1830	38	it		not_reviewed	ignores stale project updates without mutating the snapshot
+138e3ebb3a5527de	1830	58	it		not_reviewed	keeps prior repositoryIdentity when a delta arrives with null identity
+43dbb9e47c8164a4	1830	75	it		not_reviewed	authoritative lower-sequence reset replaces client-ahead structural state
+f8cac1504fcd3991	1830	104	it		not_reviewed	takes identity from a lower-sequence enrichment without reverting live thread state
+60ce7fda64524273	1830	142	it		not_reviewed	keeps the previous object for an unchanged row, even without its deferred links
+bf73da1a5bf415be	1830	177	it		not_reviewed	matches sequential mixed deltas, including remove/reinsert order and stale events
+cb119b8744a2676b	1830	224	it		not_reviewed	keeps collection identities for equal rows and rejects stale deltas without indexing
+cc6114bae7b6daed	1830	238	it		not_reviewed	handles cursor heartbeats and sparse thread.patched deltas preserving untouched fields
+fa76c648bebfc469	1830	308	it		not_reviewed	flags missing active thread.patched targets without advancing snapshotSequence past them
+3c923bf006d7e1d5	1830	367	it.live		not_reviewed	preserves absent pullRequests separately from [] so reuseUnchangedThreadShells retains prior links
+035f7d8c6e74be3d	1831	99	it		not_reviewed	shows cached rows at once and holds server rows until the environment is synchronized
+b095628190978db8	1831	118	it		not_reviewed	shows a connection's server snapshot when it arrives, and the events after it when live
+0ebc8a320de6b438	1831	129	it		not_reviewed	shows the cache of an environment that was first seen before its cache was read
+712309c1a83386d2	1831	138	it		not_reviewed	stops waiting for a slow environment when the window ends, then shows it on its own
+11dde16570b59447	1831	159	it		not_reviewed	holds only the rows a late environment changed, until the trailing update
+ec9463ca3db7ff71	1831	230	it		not_reviewed	shows requests and removals while the rest waits, once a host's rows are complete
+670e99e452fffd5a	1831	268	it		not_reviewed	follows a synchronized environment, and holds its rows again while it reconnects
+a6e6031a1688ce94	1831	282	it		not_reviewed	follows an environment's live rows once the user moves or removes a row there
+e7faac7a75b3c0db	1831	320	it		not_reviewed	holds the update for a socket that reads live after a resume until it answers
+ec5db92ca24a9478	1831	360	it		not_reviewed	shows rows as they come while no list is on screen, then holds catch-ups again
+5feea632e2be00d1	1831	390	it		not_reviewed	shows sockets kept open in the background that answer late in two updates
+4df06cba7c63e065	1831	535	it		not_reviewed	holds rows for a retry that is connecting, and shows them when the window ends
+e35e7c5ea07ac1b2	1831	545	it		not_reviewed	waits for a retry that starts within the window, and not for one that starts later
+bc5161812a53d025	1831	556	it		not_reviewed	shows rows that missed the update when the trailing window ends
+67b9f53f668a267b	1832	6	it		not_reviewed	prefers progress for live work and results for settled work
+e952c8bda71bb0b2	1833	56	it		not_reviewed	uses a settled member's wall-clock completion separately from its execution duration
+aa03028ea38d0e9e	1833	116	it.each	1	not_reviewed	settles unfinished members when the coordinator is %s
+f924b1a7e1d6bd27	1833	154	it		not_reviewed	groups members under their phases and counts the run
+de6cbac77e534d6e	1833	216	it		not_reviewed	opens a marked thread with the coordinator's plan and members
+d185e1629281ec3d	1833	242	it		not_reviewed	leaves an ordinary subagent thread and other threads alone
+4d201aa78eb9044b	1833	280	it		not_reviewed	cuts a long prompt without splitting a flag or joined emoji
+4eefa8ed75170d8a	1834	69	it		not_reviewed	reopens an ended terminal on an explicit visit, once until it runs again
+004fae065da3a41c	1834	200	it		not_reviewed	replays the measured grid on every new attachment generation
+21900d1ea43f73b3	1834	225	it		not_reviewed	writes the launch's initial input once, after the measured resize lands
+2f61fad51d0f5164	1834	262	it.each	3	not_reviewed	keeps launch input pending after a %s until a running shell is successfully resized
+47427e8a48b41ce2	1834	301	it		not_reviewed	closes and reports a shell that exits while attached
+a95a34e9f58665ea	1834	312	it		not_reviewed	does not reopen an ended shell after a viewer is granted operate
+538af32d5eb23b76	1834	325	it		not_reviewed	reopens instead of closing a shell that ended while detached
+68a7ec27714e13b3	1834	338	it		not_reviewed	forwards stopOnSettle and providerInstanceId when reopening an ended shell
+3a9ac8cd7b1b616e	1834	370	it		not_reviewed	replays the measured grid on incremental re-attach when only attachGeneration advances
+e448e42490c25708	1834	506	it.effect		not_reviewed	attach resumes cached live sessions incrementally across remounts and stream generations, and clears resume after close
+9cb3c7895f479b90	1834	654	it.effect		not_reviewed	observe sends cached incremental cursor on remount without emitting stale state
+8a57531edb6b456c	1834	843	it.effect		not_reviewed	does not lose output when an activity event with a higher sequence arrives before detach and reattach
+29d3eb7f9b87dfdd	1834	956	it.effect		not_reviewed	fresh project-script launch over a cached live buffer omits resume initially, then resumes on reconnect
+9b67ff04f6608714	1834	1104	it.effect		not_reviewed	re-attaching an exited cached buffer with restartIfNotRunning omits resume so the server restarts it
+60010686b724bbe8	1834	1222	it.effect		not_reviewed	attach drops stale queued output from a replaced attempt before applying incremental replay
+2bf0c6ecf572c3be	1835	43	it.each	6	not_reviewed	skips a continuation after $title
+79d93beca98ffb20	1835	125	it		not_reviewed	prefers live attach status over stale metadata after the attach stream starts
+55b2ab1f51b47f73	1835	158	it		not_reviewed	follows the shared PTY grid from snapshots and activity without disturbing output
+9b85ae072b61a2cc	1835	182	it		not_reviewed	does not retain the tail of a control sequence whose introducer was trimmed
+cd473243a3505110	1835	223	it		not_reviewed	delivers all output when several events arrive before a renderer reads
+5af5f7304e145583	1835	243	it		not_reviewed	bounds historical chunk inspection when reading new tail output
+b219841538926683	1835	283	it		not_reviewed	preserves the byte-limited tail and resets a cursor before a partially trimmed chunk
+8f160813da754a1a	1835	316	it		not_reviewed	resets for repeated snapshots and restart even when output text repeats, and erases on clear
+fe2688a12a6ebdae	1835	366	it		not_reviewed	does not reuse a renderer cursor when a fresh attach has matching counters
+90c15b8606a6d7e8	1835	385	it		not_reviewed	appends every unread character across a compaction boundary
+8f4a1ae05e0b0fe8	1835	407	it		not_reviewed	appends incremental snapshots without resetting output generation or lifecycleVersion
+869ff7186a2b3743	1835	509	it		not_reviewed	does not advance lastSequence on activity, exited, or error events
+ba259a727cfd37bf	1836	36	it		not_reviewed	follows a turn from start to finish
+e1d2a90e51357f14	1836	42	it		not_reviewed	stays silent when a thread opens mid-turn or after one
+0c709072200a8b67	1836	47	it		not_reviewed	announces each request once without repeating that work resumed
+aac899a8fca29c3c	1837	61	it		not_reviewed	preserves checkpoint order, status, file references and ISO dates while filtering null keys
+baffcf0c351065a2	1837	96	it		not_reviewed	selects the last assistant in array order across interleaved runs and duplicate checkpoints
+4966c12d53b30411	1837	128	it.each	1	not_reviewed	visits message run metadata at most once for %i eligible checkpoints
+6c3bac80ad6848f4	1838	209	it.effect		not_reviewed	sends a message on the thread while earlier history is loading
+1e837744b4245825	1838	278	it.effect		not_reviewed	reconciles pending work when the server rejects the interrupt
+e54a3a4c08fd5d4d	1838	325	it.effect		not_reviewed	resolves Stop without waiting for the pending work lookup
+ade37171778dbc79	1838	347	it.effect.each	dynamic	not_reviewed	shows %s before a delayed remote reply and rolls back a rejection
+af33ff3f3af692a4	1838	397	it.effect.each	1	not_reviewed	shows restored placement after %s
+3e442bde4dfe04b9	1838	426	it.effect		not_reviewed	keeps the preview after acknowledgement until the matching shell update arrives
+12c4fd74d6855986	1838	515	it.effect.each	2	not_reviewed	shows a %s at once and sends it once the shell is live
+4ab58e054ed7e7b7	1838	545	it.effect.each	1	not_reviewed	drops a queued settle when %s on the server meanwhile
+47f32dd5e791fc7f	1838	571	it.effect		not_reviewed	un-settling a queued settle cancels it without contacting the server
+f7f2ff618ddeff25	1838	587	it.effect		not_reviewed	sends a settle queued before a restart
+9ee15d816bf26d96	1839	178	it.effect		not_reviewed	expands matching loaded deferredTurn anchors when hasMoreHistory is false and restores deferred messages
+b72269e65865d438	1839	407	it.effect		not_reviewed	bounds untargeted jumps without runId, handles transient retry, and aborts cleanly on replacement snapshot
+f1e1ad68eff22da1	1839	641	it.effect		not_reviewed	completes an in-flight deferredTurn jump cleanly when reconcilePendingWork settles active items mid-fetch
+59a65f051b774895	1839	819	it.effect		not_reviewed	reloads the bounded snapshot without deferTurns when a downgraded server ignores deferred-turn work expansion
+7aad0390f4f67508	1839	1018	it.effect		not_reviewed	pages back through the requested fold when the downgrade reload leaves it outside the legacy window
+5ef8f8f874bd0442	1839	1174	it.effect		not_reviewed	ignores a stale downgrade-reload 404 after a newer snapshot replaced the thread
+62cfb38edafde37a	1839	1325	it.effect		not_reviewed	invalidates the prior stream attempt when downgrade recovery rewinds lastSequence so a queued live batch cannot skip updates
+7b8889e2e2a7bd40	1840	106	it		not_reviewed	sees a new item
+f393f76ce811e260	1840	111	it		not_reviewed	holds through a recorded open
+f3cd5be847b735a8	1840	125	it		not_reviewed	sees other thread changes
+6872b7d9f8589e65	1840	130	it		not_reviewed	sees changes outside the turn items
+fe6561ffbf1f1bc3	1840	136	it		not_reviewed	follows a visit mark the quiet thread holds through
+860d2f6b667e5ce0	1840	186	it		not_reviewed	keeps the same value through streamed text
+4f57e78d5a6e2fb7	1840	194	it		not_reviewed	passes a structure change on
+838c9c2f8198a49b	1840	208	it		not_reviewed	holds through streamed assistant text while the message reads its own text
+a330df826ce772f1	1840	244	it		not_reviewed	follows a streaming reply's first visible text
+9e89109f9b2fef1b	1840	273	it		not_reviewed	holds quiet and timeline atoms steady across text-delta chunks until done
+5630588e755c1bea	1840	338	it		not_reviewed	only compares replaced entries in a streamed reducer delta
+a2fe6b90645c6e71	1840	477	it		not_reviewed	keeps the queue workflow through streamed text and follows a queued message edit
+bc1246faab5db1e9	1840	488	it		not_reviewed	keeps checkpoint summaries through streamed text and follows new assistant messages and checkpoints
+f135dd71b5181daa	1840	512	it		not_reviewed	blocks promoting a queued message when only the Stop marker arrives
+db628321731c4a66	1840	558	it		not_reviewed	matches full structure comparisons across streamed, batched, and reordered updates
+6937bd75551069eb	1840	630	it		not_reviewed	keys on the latest finished command or file change and the latest checkpoint
+871efc5436f689e4	1840	649	it		not_reviewed	changes when an earlier background tool finishes after a later one
+6b0b0698f755e3db	1841	71	it		not_reviewed	derives the current root failure without inheriting errors from children or previous runs
+ee55076911101b17	1841	158	it.each	4	not_reviewed	offers to resume an interrupted run on $name
+038e85d664c8786a	1841	191	it		not_reviewed	keeps a subscription limit visible while later messages stay queued
+f60041172e4f7348	1841	253	it		not_reviewed	keeps live activity attached to an executing run when a newer run is queued
+a94a7828d24f7e94	1841	272	it		not_reviewed	marks an open run whose provider turn already ended
+675803df7a1e67ce	1841	300	it		not_reviewed	presents a held queue as the stopped run instead of queued work
+b932cd12c14baa9c	1841	325	it.each	4	not_reviewed	decides whether Resume can start with $name
+a70c0b5aec00d927	1841	358	it		not_reviewed	does not expose a queued-only run as interruptible
+89c589529aed7e3a	1841	398	it.each	5	not_reviewed	presents $name
+64d49fe8d2bd0c9f	1841	438	it		not_reviewed	ends once the stopped tasks leave, even if new work starts
+ed9d14a46415303b	1842	43	it		not_reviewed	merges mounted rows behind shell rows until released
+de2ffedf3816c34d	1842	86	it.effect		not_reviewed	reads a family per shell generation and retries a failed read
+98621647e97b6b37	1843	18	it		not_reviewed	reports upload progress and clears the draft before the upload finishes
+ee7372b563b54cf6	1844	32	it.effect		not_reviewed	does not let an older finalizer delete a newer registration
+467fb88bb22e51df	1845	73	it		not_reviewed	keeps each seam at its canonical ordinal when rendered rows fold or disappear
+88907c04f376e54c	1845	93	it		not_reviewed	fills activity around partial messages in canonical order and preserves live edits
+7151568be920e759	1845	161	it		not_reviewed	places pages beside gaps by ordinal and tracks what each leaves unloaded
+513c48eecb0aa2fb	1845	232	it		not_reviewed	prepends older rows and dedupes by source identity
+5bc904820c910ccb	1845	256	it		not_reviewed	adds older subagent records and keeps the newer record of one already held
+bbdd1ad847c9d391	1845	272	it		not_reviewed	fills inherited activity without confusing identical item IDs from different source threads
+c7a7e540f518e148	1845	298	it		not_reviewed	retains merged older rows when a live turn-item update arrives
+a703b13fb9d34226	1845	327	it.each	2	not_reviewed	keeps a pending question actionable when paging a %s run
+39dd43e138a692c6	1845	422	it		not_reviewed	keeps paging across notifications and agent turns when hasEarlierUserMessage is set, within per-click bounds
+e646e2434fd223f6	1845	537	it		not_reviewed	restores pruned backing messages from history pages without clobbering retained pending-task or workflow references
+f8f6dd99f0d3bca9	1845	834	it		not_reviewed	skips rolled-back runs and orders restored messages ahead of queued prompts while keeping workflowScript first
+49ba92d86a89d252	1845	1049	it		not_reviewed	linearly merges 1,000 existing and 1,000 restored messages in exact ordinal order
+b746bf2ca1093ae4	1845	1179	it		not_reviewed	merges deferred assistant messages in turn-item ordinal order while preserving held records
+79dd833ff45b4ff7	1845	1380	it		not_reviewed	places older detached-page prompts before a held queued prompt with no visible row
+3e84fb488fbd7bc9	1845	1525	it		not_reviewed	never triggers on initial open, suppressed restore, or a small nudge near the bottom, then prefetches on deeper upward scroll
+a116370c44ab879e	1845	1596	it		not_reviewed	scales base lookahead to short scroll ranges and expands during fast upward flings
+84861d54558d99df	1845	1630	it		not_reviewed	loads top history on explicit intent-up when already resting at offset 0
+3c35948a0052876c	1845	1640	it		not_reviewed	ignores maintainVisibleContentPosition prepend shifts so they do not trigger downward gap loads
+2019f0ea7c5bec50	1845	1659	it		not_reviewed	loads detached gaps in scroll direction and never lets a visible gap below viewportTop starve top
+30f5dfc38cce42b3	1845	1740	it		not_reviewed	waits for layout settle before continuing multi-page gaps and bounds consecutive auto-loads
+c53704d8ce9c29b4	1845	1818	it		not_reviewed	cancels automatic continuation on user scroll reversal without treating prepend anchoring as a reversal
+673c84937020007a	1845	1983	it		not_reviewed	recovers from settling after the settle timeout and clears lastScroll when layout-settled arrives while suppressed
+8e7b07dd2b8da90b	1845	2039	it		not_reviewed	pauses on error, clears when error resolves, and recovers if a load never starts
+335fa5bc53c3b3b4	1845	2101	it		not_reviewed	drops stale scroll baseline across suppressed restores and manual content resizes
+8b0c0166b974bfa5	1845	2157	it		not_reviewed	ignores iOS top and bottom rubber-band overscroll rebound
+9c53a56ac7e6d341	1846	46	it		not_reviewed	stamps a thread when it stops working, but never on the first observation
+507974d3fb08485f	1846	63	it		not_reviewed	holds only placement, then expires and notifies without another shell event
+45dafa8c0d0745fe	1846	82	it		not_reviewed	cancels a transient return on resume and grants a fresh grace after the next finish
+cbd3b946c5da54a0	1846	100	it.each	2	not_reviewed	ends a grace immediately for attention or manual placement: %j
+4e21d2c3b42c547f	1846	113	it		not_reviewed	keeps manual placement until the next return, even above a thread moved to the top
+62a05c53d7ff0b40	1846	148	it		not_reviewed	stamps only stable returns and sorts them in their actual return order
+d339c2072ab4eb02	1846	178	it		not_reviewed	prioritizes awaiting input over a running runtime, below approval
+26cfc11d7d0b3ed4	1846	198	it		not_reviewed	reports worktree setup as preparing, and failed only while the latest run failed
+fff30223b9d060d4	1847	41	it		not_reviewed	keeps the 8 unaffected collections stable as 12 hosts connect one at a time
+4f927cc244dd8563	1847	120	it		not_reviewed	propagates real provider, machine, capability, settings, and membership changes without churning unaffected collections
+14d6894599561638	1848	17	it		not_reviewed	starts each shelf where its rows begin and keeps the open thread under a collapsed one
+a15d16e5aee6225d	1849	14	it.each	1	not_reviewed	keeps parent %s independent of child %s
+3723d85d9f796892	1849	44	it.each	2	not_reviewed	keeps the parent edge of an opened %s omitted from the shell
+9c1593719f0e5dc5	1849	78	it		not_reviewed	combines subagent and transfer edges with archived shell state
+85b6d38855e7aeaa	1849	136	it		not_reviewed	resolves merge-back only for forks and prefers the recorded fork source
+c64603d40cc51b9a	1849	186	it		not_reviewed	prefers a newer pending follow-up over a completed task, but keeps a running task over a queued follow-up stamped later
+cf142dc22da7467a	1850	113	it		not_reviewed	lists repository scopes by name, then path, relative to the thread's folder
+60168aaac23d2d6d	1850	136	it		not_reviewed	puts pins first, drops the thread's own folder, and folds the rest away
+201e4430fe0e19e0	1850	184	it		not_reviewed	offers Git changes of every repository a thread reaches, changed ones first
+78103429f0033651	1850	208	it		not_reviewed	lists a task folder's worktrees, changed first, and never a shared checkout
+1ddc0ddcbb43a247	1850	273	it.each	5	not_reviewed	$why
+dc1f28ad6d893d48	1850	310	it.each	2	not_reviewed	%j relative to %j is inside: %j
+ff39798dcb70f404	1850	328	it		not_reviewed	offers tracked Git folders with their place inside the project folder
+5543f7167b7aaac1	1850	336	it		not_reviewed	takes every repository by default and sends nothing until the user chooses
+bbcc2563205716da	1850	345	it		not_reviewed	sends the chosen repositories the project still tracks, and an empty choice as none
+c48a73e74db31429	1850	364	it		not_reviewed	groups each run's repository checkpoints and marks a repository without a baseline
+5dfa7db69f54345a	1850	397	it		not_reviewed	attaches repositories to the thread's own turn summary and no summary of their own
+83a4c03b151660e0	1850	428	it		not_reviewed	puts the thread folder first and drops empty patches
+8e83b192cb57eaab	1850	439	it		not_reviewed	maps a thread-relative path back to the innermost repository
+42b49479f114a07a	1850	468	it		not_reviewed	uses workingTree.fileCount when files are omitted and falls back to files.length
+2a80b389f69a4884	1851	53	it		not_reviewed	declines every pending approval before the send continues
+48d66fb620e5105f	1851	73	it.each	1	not_reviewed	does not send when a decline is unsuccessful: %s
+1272f01d87199c83	1851	82	it		not_reviewed	skips approvals the provider can no longer answer
+a8d759bf7836278c	1851	93	it		not_reviewed	sends feedback only to the displayed request, leaving other approvals pending
+e98e06f1e270c280	1851	129	it		not_reviewed	drops only the thread's requests that are no longer pending
+1e96fc31902026a1	1851	150	it		not_reviewed	announces the first projection, then only when a request leaves pending
+09f52d31274d9d2d	1851	180	it		not_reviewed	seeds editable answers and preserves edits and selections on later snapshots
+de768f6ed815b8d5	1851	249	it		not_reviewed	keeps message responses available after the originating runtime exits
+684735733397ef96	1851	325	it		not_reviewed	matches a full projection through streamed rows, request changes and answers
+cfd710f2afd2b6ea	1851	421	it		not_reviewed	loads only child approvals and retains their destination across environments
+db919df0776cbb61	1851	477	it		not_reviewed	names the characters of an approval that a screen would not draw
+b3b2ad123018d924	1851	504	it		not_reviewed	shows the beginning and the end of approval text that passes its limit
+48d5130caf5f9cbc	1852	28	it		not_reviewed	merges successful environments, and reports a failure only when none answered
+4e1701ccd05968dc	1852	72	it		not_reviewed	asks environments that omit older settled threads for their rows, with the caller's scope
+b4363a57bbfb8812	1852	144	it		not_reviewed	ranks word matches by recent use, then lists message matches once
+054ec4bea787aceb	1852	151	it		not_reviewed	matches project titles and environment labels when provided
+795ee7fe041bf50f	1852	166	it		not_reviewed	keeps message matches visible when titleLimit trims overflow title matches
+2603961b3e13fd6b	1852	175	it		not_reviewed	filters out subagents, remote delegates, side chats, workflow steps, archived, and departed threads
+07b4db0738f468d3	1852	234	it		not_reviewed	skips environments outside projectIdsByEnvironment
+d3900d8fc6108207	1852	266	it		not_reviewed	reranks freely while nextShownOrder is unlocked, then locks on settlement
+7d48a02125b76df6	1852	287	it		not_reviewed	marks untouched automated threads and settled/pinned flags in subjects
+24daf13e8bbae48d	1853	73	it		not_reviewed	reads a machine's threads as ungrouped while its Thread groups setting is off
+4961064f92a96992	1853	97	it		not_reviewed	updates cached point and list reads on connection loss and recovery without changing runtime
+b2fb7fe7632cb23c	1853	147	it		not_reviewed	preserves ordered reference arrays when a middle thread changes
+1af0825c59500c80	1853	170	it		not_reviewed	keeps navigation stable on hidden subagent updates and retains user forks
+21ef44faec5d8b90	1853	202	it		not_reviewed	keeps a live subagent question inside the parent without flagging its thread
+20f8c61b727b70a8	1853	252	it		not_reviewed	flags the parent while a live subagent waits on a secret card
+fdd63e671e5d61f8	1853	282	it		not_reviewed	rolls a side chat's questions and approvals up to its parent row
+c4c9b828f7dd6c96	1853	372	it		not_reviewed	asks for input while the agent waits on work only the user can finish
+7ee7428f304c60e7	1853	429	it		not_reviewed	brings a parent back from Working while a hidden child waits on the user to act
+e1f046c715fe35f9	1853	479	it		not_reviewed	brings a parent back from Working while a nested subagent waits for approval
+cb5c77d248d6ff58	1853	542	it		not_reviewed	lists a task a linked environment runs for a listed thread under that thread
+a8ddce2b3f4d5e1c	1853	647	it.each	1	not_reviewed	leaves $reason environments out of navigation until restored
+7be62457d85f613d	1853	677	it		not_reviewed	preserves project memberships on updates and keeps the same thread separate per environment
+80a6abb4c330f5c0	1853	725	it		not_reviewed	keeps the quiet shell through streaming ticks and follows every change once the run stops
+9b80b314e21367ba	1853	774	it		not_reviewed	keeps the navigation list through streaming ticks and follows the run's end
+9c28e1724484dc16	1853	816	it		not_reviewed	holds quiet and navigation shells through recorded opens while live shells update
+a7e0a7da692a5639	1853	902	it		not_reviewed	lists a moved thread once, where it continues
+e646694bfd469d67	1853	950	it		not_reviewed	propagates live count changes while streaming and falls back for older servers
+0f87b41712855987	1854	72	it		not_reviewed	defers an existing question until the timer, but wakes for a new question
+c2293d83e8a41543	1854	89	it.each	1	not_reviewed	snoozes existing source questions with blocking=%s and wakes for newer ones
+7ccf9f0065b8b8d3	1854	130	it.each	2	not_reviewed	uses the wake event time for $reason despite newer metadata
+c4c28305ef18f13e	1854	158	it		not_reviewed	stays snoozed when a run requested after the snooze completes
+362d7c579192fd17	1854	175	it		not_reviewed	dates a failure by its run, falling back to the run's start when it never completed
+25f7fd47e22357cf	1854	200	it		not_reviewed	allows deferring user input while refusing approvals and subagent requests
+ec5cac7b63d780a6	1854	220	it		not_reviewed	reports the timer wake even after an already-requested run completes
+38d90c0f269f7b10	1854	230	it.each	3	not_reviewed	reports $reason activity instead of an already-requested completion
+a114abff421ef0b4	1854	253	it		not_reviewed	lists custom presets soonest first and names the day when the label does not
+2daf4f4bbb338aac	1854	265	it		not_reviewed	drops a today preset once its time passes and moves a weekday on that day to next week
+b9b13e92fed95803	1854	279	it		not_reviewed	dismisses a wake at its timestamp without hiding a later wake
+6877acc698e50308	1854	293	it		not_reviewed	unsnoozes instead of restoring snooze when a snoozed thread woke early on a question or failure
+9e1d0958f01013cd	1854	341	it		not_reviewed	detects expired snooze restore rejections from server errors or elapsed deadlines
+d4318e22f341f6ce	1855	31	it		not_reviewed	prefers the persisted settlement stamp over later activity
+2669a60bcb727974	1855	58	it		not_reviewed	counts a turn completion as activity for auto-settled threads
+5b66750bba254393	1855	80	it.each	1	not_reviewed	preserves references, input order and descending id ties for %s
+6a9060de38507d35	1855	96	it		not_reviewed	orders last user message by what the user wrote, not agent messages in the user role
+c50e43201481ef31	1855	118	it		not_reviewed	materializes keyless rows without overwriting hidden slots
+dfb161f38a0583ab	1855	136	it.each	2	not_reviewed	leaves unique, insertable keys for %i threads
+a41f68630104c871	1855	154	it		not_reviewed	keeps new and reopened threads ahead of the saved order
+3b0e3f1ed729b2d7	1855	186	it		not_reviewed	places an arranged thread between unarranged ones without arranging them
+e078bde091016ffd	1856	102	it		not_reviewed	applies matching text-deltas and leaves state intact on mismatch
+e9e969bf2263397b	1856	136	it		not_reviewed	restores pruned messages via applyThreadHistoryPage without overwriting live records
+4ac8c756f6b69823	1856	371	it.effect		not_reviewed	opts into acceptTextDeltas and forces a snapshot resync on offset mismatch
+3874500d0c2b9797	1856	448	it.effect		not_reviewed	keeps a failed catch-up replay batch in synchronizing without flickering live before repair
+52411c0fa7142463	1856	520	it.effect		not_reviewed	falls back to non-delta subscriptions and backs off on repeated delta mismatches
+8cdccb2286f0fffa	1856	606	it.effect		not_reviewed	resumes mid-turn after a socket drop with afterSequence and matches legacy projection
+1fc50990af690386	1856	755	it.effect		not_reviewed	drops live to synchronizing when a warm resume receives a mismatched delta and synchronized in one chunk
+7359acf0376c6dec	1857	63	it.each	1	not_reviewed	keeps finished workflows after a later %s turn
+2e444d1f8b5978ff	1857	87	it		not_reviewed	scopes the roster to the active run and orders it by start time
+7cf382cedc88cc00	1857	102	it		not_reviewed	lists every live agent from earlier turns once no turn is running
+c6cb4626864234bf	1857	138	it		not_reviewed	keeps the active turn's roster and adds a live agent from an earlier turn
+03b9503a8db4d206	1857	159	it		not_reviewed	lists a workflow coordinator's members, which carry no run
+5edb16b0c47b0697	1857	177	it		not_reviewed	keeps the finished agents reachable while their turn is the latest
+39a5b2069c667fe3	1857	189	it		not_reviewed	drops finished agents from the pill once a later turn ran without any
+cd65b48d2df2c2ac	1857	198	it		not_reviewed	keeps the latest turn's agents when an earlier turn's background agent finishes later
+8126590fe0bc3bb0	1857	229	it.each	3	not_reviewed	stops the parent task and child of an app-owned %s agent
+8eaee33f4b158d37	1857	240	it.each	5	not_reviewed	offers no Stop for a %s agent
+a6f31a0684de30a4	1857	259	it		not_reviewed	targets a supported native task without interrupting its parent run
+7c6cbea7268100a4	1857	266	it		not_reviewed	hides native Stop when the task cannot be identified or stopped
+4b7407cd191a2128	1857	287	it		not_reviewed	stops the whole workflow through its own command
+1e642427adf075e6	1858	56	it		not_reviewed	hides a tagged thread with its subagents and linked tasks, but not its forks
+784c60ca42c9b923	1858	66	it		not_reviewed	judges an archive page against live hidden parents
+4eed038609fb741f	1858	74	it		not_reviewed	hides a child whose parent is not loaded while any environment hides tags
+7672ce2f4c96ffc6	1858	87	it		not_reviewed	applies each environment's own tags
+6355044ba696a159	1858	91	it		not_reviewed	judges loaded PR rows by visibility and leaves out unloaded rows while hiding
+daf0f6c41a362d04	1859	94	it		not_reviewed	records the open once, then throttles streaming visits
+884c7e698ea95fa8	1859	112	it		not_reviewed	sends an unseen completion without waiting for the throttle
+0563e1c3939ef29d	1859	123	it		not_reviewed	keeps a mark-unread on the open thread until new activity lands
+7588e75fd2abb363	1859	135	it		not_reviewed	waits for the shell and records local visits for servers without tracking
+a136ba1fb17ba122	1859	145	it		not_reviewed	drops a pending visit when the thread is no longer viewed
+3dc92cddba05b321	1859	154	it		not_reviewed	retries a failed visit when the same shell returns after reconnect
+6836384d99b2f615	1859	171	it		not_reviewed	retries rejected opens only once per connection generation
+8db394cf2ea7351f	1859	195	it		not_reviewed	coalesces streaming updates to at least 60s while clearing unseen completions immediately
+a635920e84a50483	1859	220	it		not_reviewed	retries a failed non-open visit after the 10s retry cooldown without waiting for the 60s streaming throttle
+135993759398da42	1859	271	it		not_reviewed	bypasses throttling for unvisited wakes even when wokeAt equals updatedAt, and re-throttles once visited
+b8d740b730bbc62c	1860	36	it.each	6	not_reviewed	gates composer steering for %s
+3c7dd39ea9b1c745	1860	69	it		not_reviewed	allows a completed thread to switch providers after its session detaches
+2f50dbe3f9ed59ae	1860	105	it		not_reviewed	sorts queued messages and gates promotion from capabilities
+0be2cd92d5a1a3a5	1860	178	it.each	2	not_reviewed	gates promoting %s
+17cb6982d5bd1de9	1860	214	it.each	1	not_reviewed	allows sending a held message after a %s turn without a live session
+839d40a859b53cb9	1860	236	it.each	1	not_reviewed	does not offer send now while a turn is %s
+6be0eaa9fc780640	1860	250	it		not_reviewed	keeps held messages visible and clears the hold when they leave the queue
+86ee380691e28ea6	1860	268	it		not_reviewed	hides automatic completion delivery from the visible queue
+1713f2f196aac691	1860	326	it		not_reviewed	removes only the promoted head from the visible queue
+c3424646fb648bc0	1860	363	it.each	2	not_reviewed	defers steering during setup and blocks it while waiting (%s)
+add3cfa98fde984d	1860	407	it		not_reviewed	allows native, portable, and capability-unknown exact-run forks
+80800528861f0998	1860	434	it		not_reviewed	merges the newest provider-finished run while checkpoint capture is pending
+234076c3ffffd5d8	1860	446	it.each	1	not_reviewed	does not merge older history while a newer run is %s
+153dc1b28b82c3c0	1861	271	it.effect		not_reviewed	keeps warm data and resumes a completed cursor without loading another snapshot
+22a897a998a76097	1861	302	it.effect		not_reviewed	cancels older-page work on unmount and permits it again on a warm return
+c26dd1761959f31a	1861	336	it.effect		not_reviewed	opens from the bounded socket snapshot without HTTP and merges older history
+2c60feab7bc84092	1861	417	it.effect		not_reviewed	keeps snapshot boundaries and completion markers ordered inside a replay batch
+29c1f5b93f75dea7	1862	442	it.effect.each	4	not_reviewed	recovers a %s cache only when its pending question card is missing: %s
+db8b5e364761a173	1862	498	it.effect.each	2	not_reviewed	loads the server thread after a %s
+775f16a0f6c630bf	1862	525	it.effect		not_reviewed	does not resume past a canceled event whose data was not applied
+3d1dce04c5d1f95b	1862	577	it.effect		not_reviewed	prevents an old scope from replacing its successor's cached data
+51e3cd6acc6baaed	1862	620	it.effect		not_reviewed	asks the server again after an HTTP miss, since the thread may not exist yet
+44af00c416a9df9b	1862	645	it.effect		not_reviewed	keeps asking a mounted thread over HTTP after a miss until it exists
+29eb5f0ba6cd7ea1	1862	666	it.effect.each	3	not_reviewed	after a cold open fails, $label
+c6b0ed3accb55795	1862	723	it.effect		not_reviewed	resumes a warm cache via afterSequence without an HTTP fetch
+d7810dba565e89c3	1862	743	it.effect		not_reviewed	opens a cached live subagent with a snapshot instead of resuming (#44183)
+29e586327504fa59	1862	846	it.effect		not_reviewed	loads a long unwrapped turn through its user message and resumes failed pages
+4fda9d2aac9f210d	1862	933	it.effect.each	2	not_reviewed	stops paging earlier history at %s
+3f555a85549a530f	1862	966	it.effect		not_reviewed	caps automatic history continuation per Load earlier click and resumes on the next click
+3931253c5d8942b1	1862	1036	it.effect		not_reviewed	loads deferred work on demand and resumes a failed page
+67359ab3bd7c0866	1862	1085	it.effect		not_reviewed	does not revert live status to synchronizing when history merge races with synchronized
+12ca6b58b345437d	1862	1243	it.effect		not_reviewed	settles an item the server finished without any new event, keeping history
+c8dd7e309280995e	1862	1269	it.effect		not_reviewed	keeps items the server still runs or does not return
+8037338ded3027c7	1862	1287	it.effect		not_reviewed	keeps events that land while the server is asked
+d99061e27b370772	1862	1317	it.effect		not_reviewed	keeps an in-flight earlier-history load valid during reconcilePendingWork while replacement snapshots abort it
+2e47ba4d2cfc8179	1862	1417	it.effect.each	3	not_reviewed	holds the pages of a jump until its target loads, then handles %s
+c25af2950739d872	1862	1568	it.effect.each	1	not_reviewed	fills gaps with history start reached: %s
+f458cf6ec8b53661	1862	1714	it.effect		not_reviewed	restores compact socket snapshot turnItems before reducing and caching
+697c30a675c95622	1862	1818	it.effect		not_reviewed	installs bounded snapshot history meta and resumes via afterSequence
+fdc21a3dd80c4f1e	1862	1858	it.effect.each	2	not_reviewed	retains paging support through a complete bounded %s cache
+5c1f2b1afea40f6f	1862	1916	it.effect		not_reviewed	socket snapshot clears progressive history meta left from a bounded window
+eeebe61257cde150	1862	1967	it.effect		not_reviewed	installs and advances latestLocalTurnOrdinal for partial progressive windows
+6e7b9ea212207d26	1862	2048	it.effect		not_reviewed	falls back to the socket when the HTTP snapshot is only unavailable
+223955bf6e7877da	1862	2077	it.effect		not_reviewed	does not recreate a deleted cache from a queued save or finalizer
+8b6d92f4d5f052c6	1862	2107	it.effect		not_reviewed	caches a running thread once when its view closes, not on each update
+548601fb3df54b53	1862	2152	it.effect		not_reviewed	preserves data after a domain failure and resumes on a replacement session
+e123912148d70ce2	1862	2191	it.effect		not_reviewed	resubscribes after a snapshot decode defect ends the thread subscription (#23041)
+5370bad14a05ecd4	1862	2228	it.effect		not_reviewed	publishes a 20-event catch-up as one state change at its marker
+f4a05f49ef95998c	1862	2266	it.effect		not_reviewed	announces request resolution only from a synchronized projection
+7f777fc82bd89456	1862	2302	it.effect		not_reviewed	does not apply a replaced attempt's snapshot after the next attempt reads its cursor
+da0e7dc8096c0889	1862	2352	it.effect		not_reviewed	skips an unknown event type and resumes after it
+a059b5ffee05d576	1863	72	it		not_reviewed	offers a retry while the run still ends in its failed preparation
+e2c152e10aaf9ded	1864	99	it.each	1	not_reviewed	waits for the rescan after a pricing %s
+75de05d9d50d8427	1864	122	it		not_reviewed	rescans each environment with its own configured model filter
+d92252a94823c4b2	1864	141	it		not_reviewed	runs a manual refresh after an automatic one and shares it with later refreshes
+c2a19f462999e7f5	1865	12	it.each	1	not_reviewed	reports %s connections without a session instead of keeping totals pending
+cfaa29c7799b786e	1865	25	it.each	1	not_reviewed	waits for a session check while %s
+b68d58d168d3996c	1865	33	it		not_reviewed	distinguishes a failed check from a resolved grant without diagnostics access
+6229f2b53ec68db3	1865	81	it		not_reviewed	asks about live agents that have no saved answer
+02145080f3006180	1865	89	it		not_reviewed	drops an agent answered since the summary was scanned
+640e7be56caabf29	1866	121	it.effect.each	2	not_reviewed	shares and releases branch streams across session replacement (capability %s)
+70a5a583a1cd93f4	1866	198	it.effect		not_reviewed	reload ref lists when the server's ref revision moves
+56d239a2c6db3d58	1866	260	it.effect		not_reviewed	defaults omitWorkingTreeFiles to true and allows opting out
+aae83988e7369cf0	1866	355	it.effect		not_reviewed	bypasses the server ref snapshot when a mounted list is invalidated
+f999b4517be1c609	1866	445	it.effect		not_reviewed	invalidates persisted refs when ref-affecting commands settle
+da9dd29d31e17dc0	1866	580	it.effect		not_reviewed	cancels an in-flight refresh and restarts when the RPC session changes
+5ba1967bde2c2450	1866	632	it.effect		not_reviewed	emits persisted refs before a live refresh
+304a0b1f0e735c92	1866	661	it.effect		not_reviewed	invalidates cached refs when refreshStatus omits the status body
+31d15117c15c9bd4	1866	748	it.effect		not_reviewed	hands off between local-only, full, and full-files status streams with at most one live subscription
+1aa043d5a17c4a75	1866	1061	it		not_reviewed	commits local changes without pushing when the branch is behind upstream
+5c22819640779d22	1867	117	it		not_reviewed	projects phase and hook progress without owning the async operation
+29d4d84cebf90421	1867	186	it.effect		not_reviewed	consumes progress through the terminal event and returns its result
+51fd2094d5ee7ee4	1867	248	it.effect		not_reviewed	retains structural remote failure context without copying the remote payload
+3c254e4b6e2deea8	1867	289	it.effect		not_reviewed	reports a missing terminal event as a protocol failure
+64e0746e1ea27f19	1867	327	it		not_reviewed	tracks finite mutations without letting an older completion clear newer state
+b16e7702eaf7aab9	1867	381	it.effect		not_reviewed	invalidates persisted refs after successful and failed stacked actions
+418f4986e55390a0	1868	35	it		not_reviewed	refreshes once per connection, shared by every subscriber, and again on reconnect
+abf29db11ded0995	1868	54	it		not_reviewed	debounces wake signals and stops listening with the last subscriber
+6d4a6e8b35346526	1868	78	it		not_reviewed	forwards custom refresh inputs built by makeInput
+912f16cd400ddcee	1869	1035	it.effect		not_reviewed	measures client wire efficiency metrics and enforces regression ceilings
+a48d62e96a0178ff	1870	10	it		not_reviewed	excludes failed and unfinished sends even if the provider reports completed
+a9d375b22e8f8d6d	1870	32	it		not_reviewed	does not confuse a child's failure or wait timeout with failure of the orchestration call
+77c9bc97704029ea	1871	20	it		not_reviewed	plans link and unlink commands
+c25b75be8718e150	1872	70	it		not_reviewed	folds a TanStack Source companion link into its pull request
+c2ca9a426e5b2e81	1872	91	it		not_reviewed	prefers the single open link over terminal ones
+091b47b30ad436ef	1872	100	it		not_reviewed	reports a stack when several links are open and puts the highest layer on top
+a1b24f6806fef0ba	1872	124	it		not_reviewed	chains links by base → head within a repository, bottom to top
+2e80a4091b017174	1872	137	it		not_reviewed	uses the native stack order when the host provides one
+d8ea256b4713b6ed	1872	165	it.each	2	not_reviewed	targets the top of a derived %s chain despite a later bottom update and link
+1a3d72e8cfe51e99	1872	187	it		not_reviewed	uses aggregate state and distinguishes unrelated work from a stack
+a2e4436b57ba3904	1872	212	it		not_reviewed	drops a branch PR that duplicates a titled link
+9ea70c68a3286b02	1872	232	it		not_reviewed	keeps a branch PR the links do not include
+ac43da6fb5924fd5	1872	246	it		not_reviewed	includes completed and unsynced links but excludes dismissed links
+27f2b6b61c7ac51a	1872	264	it		not_reviewed	orders chains by latest layer update, preserves ties, and treats invalid timestamps as zero
+c33c6e4e0656a983	1872	302	it		not_reviewed	orders open chains ahead of done-only chains, caps inline at 3, and ignores dismissed tombstones
+17499dc3ff9a5309	1872	367	it		not_reviewed	keeps an open stack tip inline after three merged layers
+45908364a4f7cbaa	1872	385	it.each	2	not_reviewed	deduplicates a linked PR ending in %s
+e787ef45b9200e8c	1872	405	it		not_reviewed	maps PR states to native Apple SF Symbols and formats short labels
+058005666aeb7d85	1872	424	it		not_reviewed	truncates long strings without splitting surrogate pairs, combining marks, or flags
+6e8fbd748640b6af	1873	28	it		not_reviewed	prefers the open panel pull request over the thread pull request
+0fe5beb0b81b8265	1873	43	it		not_reviewed	copies a thread chip that pastes back as the same thread on its machine
+7c42055ac9b9d9eb	1874	21	it.each	1	not_reviewed	tolerates $name and fills in what it never mentions
+090d6649d73474f3	1874	55	it		not_reviewed	keep every item once, the title visible, and survive a save after any edit sequence
+d2d7923f76272e07	1875	11	it		not_reviewed	keeps the assistant context immediately before an answered question
+a86e50c283595c52	1875	43	it		not_reviewed	keeps the answer when only housekeeping separates them
+041158471f853e57	1875	66	it		not_reviewed	excludes delivery=async messages from terminal selection and keeps them inline
+7a9cbd75365644af	1876	26	it		not_reviewed	shows file cards for bare attachments and bound file references
+39104ba91046d6ca	1876	39	it		not_reviewed	keeps words and unavailable or non-file references in the bubble
+597288732d7d1e17	1876	77	it		not_reviewed	shows a guest's own words and name, not the attributed text the agent reads
+3cc7ffcb79555040	1877	86	it		not_reviewed	retries failed batch audio without recording again, then deletes it
+d996e9f147066457	1877	111	it		not_reviewed	deletes retained failed audio when the user cancels instead of retrying
+0ff59e2b7e04372e	1877	127	it		not_reviewed	flushes capture before finishing a stream and commits once without a file
+f49b6c141c5da47c	1877	150	it		not_reviewed	commits the raw transcript once when cleanup is skipped
+e3e8ff07ca33ac6a	1877	172	it		not_reviewed	falls back to the raw transcript and reports a cleanup failure
+32c97649cfc4cdd2	1877	190	it.each	2	not_reviewed	preserves script boundaries with an autodetected language: %s + %s
+04d2cad98fa2b6af	1877	204	it.each	3	not_reviewed	inserts at a caret with the recorded language's word spacing: %s
+7aadb1c3c15e4e67	1877	219	it.each	2	not_reviewed	keeps text inserted %s while recording
+df9bb57bbe79c1ba	1877	242	it		not_reviewed	checks support and permission before recording
+87f9c59d536e8cc0	1877	275	it		not_reviewed	uses the native five-minute cap and commits one final transcript
+58f9559170054d44	1877	304	it.each	3	not_reviewed	queues the next recording after %s until transcription and audio cleanup settle
+0b3ddce566028dd5	1877	367	it		not_reviewed	starts streaming transcription during recording and commits only after stopping
+52a7bc35e70fffa0	1877	391	it		not_reviewed	stops recording after a live inference failure and preserves the draft for retry
+73e0c69ccd6e91fa	1877	421	it		not_reviewed	ignores a late transcript after the draft owner changes
+d69f1d6aa3aa2c41	1877	444	it		not_reviewed	discards recorder errors and audio interruptions without transcribing
+3046ca5e6bd8aa0c	1878	48	it.effect.each	1	not_reviewed	$name
+2b049d1f282dbef2	1878	105	it.effect		not_reviewed	returns the environment's stream URL and token for the started synthesis
+ee72e9d516a36c38	1878	114	it.effect		not_reviewed	fails with the environment's speech error instead of a fetch failure
+5599302731fa5b84	1879	48	it		not_reviewed	drains ordered PCM before finishing and replaces tentative hypotheses
+47cb310d0e56fd80	1879	71	it.each	2	not_reviewed	does not send queued frames after %s
+2a4eb35bb9be6658	1879	85	it		not_reviewed	fails on disconnect and times out stalled inference
+fa056aaa4905cf6e	1880	10	it.each	9	not_reviewed	unwraps shell scripts without executing them: %s
+e360e9a7005f8be9	1880	28	it.each	4	not_reviewed	preserves ordinary programs and actual shell launches: %s
+4ce24f15f744ab9f	1880	37	it.each	3	not_reviewed	reads bare backslash paths as Windows paths on a Windows host: %s
+3bfea28e4cc64200	1880	45	it.each	3	not_reviewed	does not take a PowerShell stdin marker for a program: %s
+03bd3a963f480b08	1880	52	it.each	1	not_reviewed	falls back for shell syntax and internal control commands: %s
+f002e37ee0a7c503	1880	59	it.each	1	not_reviewed	uses the first executable-looking program: %s
+18f47d3bed3bea23	1880	66	it.each	1	not_reviewed	skips leading cd commands and uses the next useful program: %s
+539d406d3acb2a10	1880	73	it.each	2	not_reviewed	skips shell setup commands and uses the next useful program: %s
+0fd3b7126bfd1eec	1880	80	it.each	3	not_reviewed	unwraps process-launch wrappers: %s
+455eeae4f79b5287	1880	88	it.each	1	not_reviewed	does not treat shell lookup and commandless wrapper forms as executions: %s
+e66c0382de1e065a	1880	95	it.each	8	not_reviewed	skips redirections, including empty quoted targets, before the program: %s
+651c36558deeb565	1880	111	it		not_reviewed	uses the command after leading shell comments
+a9547037955946c9	1880	117	it.each	1	not_reviewed	shows %j as %j
+139502bc1c4247cb	1880	128	it		not_reviewed	unwraps a redacted command whose quoting is intact
+666d893141e88bac	1880	138	it.each	3	not_reviewed	shows %j as %j
+7199d07cf153b1ef	1880	151	it.each	4	not_reviewed	detects %s as %s
+bec7ed1cf69a40a7	1881	29	it		not_reviewed	finds the script inside a Codex login-shell wrapper and the script inside that
+db0bd9250ce47b67	1881	38	it		not_reviewed	highlights a heredoc fed to an interpreter in that interpreter's language
+f53979611fa489b1	1881	43	it.each	10	not_reviewed	finds the inline script in %s
+1f1248780fdf1cd6	1881	58	it.each	2	not_reviewed	takes a heredoc's language from %s
+a8da13e62c19bd2c	1881	65	it.each	4	not_reviewed	finds nothing for %s
+f8ae6b980fcf52ce	1881	99	it		not_reviewed	colors each nested script with its own grammar, keeping the text
+9dfa04d5c7dce3da	1881	107	it		not_reviewed	keeps the surrounding colors where a grammar is missing
+c0bf6f4d6f081c52	1882	26	it.each	2	not_reviewed	classifies %j as JSON: %s
+9af07ae3c5540679	1882	34	it		not_reviewed	highlights JSON scalars inline and keeps structured JSON in blocks
+5392b93c93f7f50d	1882	88	it.each	3	not_reviewed	keeps the original indentation, blank lines, and offset in %j
+74d3c6400e339ed9	1882	110	it.each	9	not_reviewed	shows a whole $name read without line numbers
+984224240efe6159	1882	170	it		not_reviewed	keeps a Pi continuation note separate from the numbered file content
+aa50a0bb5634fe58	1882	180	it		not_reviewed	shows the available lines from an fx preview clipped before the closing tag
+a3f0f8c7034ae87e	1882	193	it		not_reviewed	leaves tab-separated values in the source of an unnumbered read
+71f616a4107897f3	1882	206	it		not_reviewed	removes line prefixes from OpenCode reads without an EOF footer
+7417cd40c2f6a306	1882	225	it		not_reviewed	omits startLine for an empty file read
+130a32df188d0ae4	1882	235	it.each	3	not_reviewed	keeps unrecognized output available as text: %j
+f36237821f2af2fa	1882	246	it.each	3	not_reviewed	keeps structured fields beside %s content
+f3a8d0bdd1f852cf	1882	294	it		not_reviewed	shows a Claude MCP result's JSON text once when the envelope includes metadata
+86ffb1bb70186ca6	1882	304	it.each	1	not_reviewed	keeps %j as returned when parsing would change a number
+d0fc67ac3662084d	1882	313	it		not_reviewed	shows the text of ACP content entries, not their JSON
+de87eb37f7e14e93	1882	326	it		not_reviewed	shows the tool result, not the app wrapper
+9d011315554ebc10	1882	355	it		not_reviewed	prints matches under one heading per file
+b294f7a1d3aa88d1	1882	367	it		not_reviewed	keeps a plain file list one path per line
+c7deea02a13fdf88	1882	391	it		not_reviewed	triggers detail fetch for omitted reasoning, subagent, and checkpoint items
+98b7054dfcf13d85	1882	464	it		not_reviewed	marks childless subagents with omitted prompt or result as expandable
+30bac2734e7ef1c8	1883	18	it.each	17	not_reviewed	strips bold markers and keeps literal double asterisks in %j
+a563c0ead7004571	1883	93	it.each	2	not_reviewed	preserves command failure state after removing displayed output: %j
+0050b8d9c49841b3	1883	112	it.each	1	not_reviewed	trusts a zero exit code over failure text in the output and command: %s
+677aee9d27a50684	1883	130	it		not_reviewed	shows returned MCP errors as failures even in the live activity row
+8171569778c4756d	1883	152	it.each	2	not_reviewed	recognizes browser tool names across providers: %s
+67959ec0188e3b4c	1883	178	it		not_reviewed	marks an image pending until a Read of it finishes
+80d3688019761fe8	1883	229	it		not_reviewed	counts a file read in several chunks once, as edits do
+c9617a088022d0cb	1884	43	it.each	4	not_reviewed	renders %s system notice severity
+24f288f946a06140	1884	60	it		not_reviewed	shows a captured MCP app for a failed deferred write
+52cabdcd7850ed13	1884	81	it		not_reviewed	keeps an MCP app call's tool activity beside its app card
+f025828db797d59d	1884	107	it		not_reviewed	keeps historical plan detail accessible from its paged turn item
+ba98a78e2df76829	1884	148	it		not_reviewed	shows a compact command as one mobile divider before, during, and after compaction
+790e178531c6ffe6	1884	187	it		not_reviewed	shows a skipped compaction as one stopped row, without a separate interrupted row
+24dc0b69afaf52c5	1884	226	it		not_reviewed	keeps the interrupted row for a compaction stopped before its provider started
+80032924ca702456	1884	258	it		not_reviewed	folds a stopped run once a newer run has finished after it
+616eb1569647183a	1884	314	it.each	2	not_reviewed	keeps a completed compaction divider visible while other settled work folds for %s
+1a243e0aae6398a3	1884	359	it		not_reviewed	keeps only the latest compaction divider visible when a turn that compacted twice folds
+7f62f74389b35c1d	1884	396	it		not_reviewed	binds a persisted resume answer only to the next compaction in its run
+11d9cf7a3c4b1fd1	1884	518	it		not_reviewed	hides a withdrawn reply after its replacement completes
+f33c9144bf45471a	1884	531	it		not_reviewed	times a run from its own rows when the prompt above it is another run's
+d5d7144eb0e51a80	1884	545	it		not_reviewed	keeps async answers in question history instead of user bubbles
+20d2c75284f0b2a9	1884	568	it.each	2	not_reviewed	shows an async answer that started a later run where that run begins (cache: %s)
+5efe7d935962bf4c	1884	610	it		not_reviewed	returns the cached feed when its rows have not changed
+17934d4cce689b56	1884	626	it.each	2	not_reviewed	keeps answered questions outside settled work (attachments only: %s)
+b38cd5126cb0adc0	1884	676	it		not_reviewed	omits cached tool output and patch bodies from expanded and copied activity
+1b5e42b9601ee4db	1884	711	it		not_reviewed	counts every file of a multi-file patch
+19067eeba3dc8e90	1884	729	it		not_reviewed	labels a running command without command text by its status
+0ad6dd73ac98e259	1884	760	it		not_reviewed	anchors feedback before later committed turns
+542ffbfd349b483d	1884	814	it		not_reviewed	preserves authoritative V2 order instead of sorting reconstructed collections
+362e218f5b9fc258	1884	833	it		not_reviewed	keeps adjacent work from different V2 attempts in separate groups
+f0dc1ff30c4f842a	1884	884	it		not_reviewed	retains inherited and synthetic rows with their original projected identity
+dd3dfe3398500975	1884	914	it.each	4	not_reviewed	labels a %s fork row with title %s without exposing its target ID
+189ce098ad9b2bbb	1884	948	it		not_reviewed	names the fold that hides a progress message, with or without a run
+aefced5ea95d1a91	1884	978	it		not_reviewed	folds progress messages while keeping the final assistant answer visible
+52825489085fbd1b	1884	1057	it		not_reviewed	folds progress even when a response has no tool calls
+5970cd084103fedc	1884	1080	it		not_reviewed	drops blank replies and treats subagent items as real work
+31270b6f4e3ab550	1884	1123	it		not_reviewed	keeps a substantive reply visible before a trailing watch_pull_request wrap-up
+fe43c8160f3361fc	1884	1164	it		not_reviewed	splits a settled turn's work fold at a steer
+3fd83f33b08c94c3	1884	1224	it		not_reviewed	folds subagents while keeping created-thread and fork cards visible
+82209c0253944915	1884	1300	it		not_reviewed	keeps a settled run's still-running subagents visible while its other work folds
+84c060c14509b5a5	1884	1367	it		not_reviewed	folds each run of a provider-native subagent thread like a normal turn
+09753542b1030be4	1884	1452	it		not_reviewed	keeps imported V1 turns folded once the thread's first V2 run starts
+140367d3167afe46	1884	1507	it		not_reviewed	keeps a provider-native subagent's runless tool call live while it works
+e6398fc36e27cb17	1884	1538	it		not_reviewed	keeps waiting on running subagents after the parent's finished status
+231cdf0323cca563	1884	1604	it		not_reviewed	does not show Thinking once the provider turn has ended or its reply is streaming
+d6dc02e8e5671961	1884	1626	it		not_reviewed	hides tool calls or everything but the final answer
+626c0a9e04599f44	1884	1739	it		not_reviewed	retains unchanged rows while the assistant streams
+2bd6e05a96120670	1884	1781	it.each	3	not_reviewed	folds matched $envelope delegations without hiding pending, failed or unmatched calls
+e11d2cb3d9ebea44	1884	1866	it		not_reviewed	groups only adjacent subagents in the same run, keeping their child links
+f7b62d86f32f2896	1884	1973	it		not_reviewed	keeps each turn's fold between its own prompt and answer
+1b7cb56cf3da179a	1884	2006	it		not_reviewed	puts the live fold after a plan the settled fold leaves in view
+5c3f11eff1e5a5e2	1884	2038	it		not_reviewed	stops stranded thinking after a steer and follows the next thought or tool
+79057b51b6375dc5	1884	2095	it.each	dynamic	not_reviewed	keeps a $failureClass failure visible while preceding $toolStatus work collapses and reopens cleanly
+1b7d13e1481af38a	1884	2205	it.each	dynamic	not_reviewed	keeps trailing $statuses tools after the final reply visible while preceding work collapses
+7d1b3f7e358dfb73	1884	2325	it		not_reviewed	keeps contiguous mid-turn tool calls in one group across a non-zero command failure
+18d5a86df3d9db95	1884	2390	it		not_reviewed	settles superseded reasoning before splitting a settled trailing activity group
+0950386f1bd9c2cb	1884	2648	it.each	2	not_reviewed	matches a fresh build after every update with $folds runs
+bdbeedb9814e4aa8	1884	2662	it		not_reviewed	hides a delegation once its child reaches back into the earlier run
+8a459f6632977283	1884	2674	it.each	2	not_reviewed	caps live approval headers while preserving the prompt (grouped: %s)
+2a8c8763c6137ebd	1884	2722	it		not_reviewed	caps live thought previews while preserving reasoning detail
+e42222eb3f12e4b7	1884	2752	it		not_reviewed	marks compacted reasoning as expandable detail-fetch and preserves checkpoint changed-file counts
+4fead2cbd3e0ec07	1884	2815	it		not_reviewed	fetches full detail on unexpanded long-press copy for compacted reasoning and subagent items and falls back cleanly on failure or abort
+beb2e9ac40fe2c5d	1884	3013	it		not_reviewed	aborts row A and ignores its late resolution after a newer synchronous copy of row B completes
+7ae5b2dfb45938c3	1884	3061	it		not_reviewed	ignores a slow detail fetch for row A that resolves after a newer async copy of row B starts or completes
+709a28cb869c8bbe	1884	3143	it		not_reviewed	drops an already-resolved fetch for row A when row B starts before A's continuation runs, and cancels cleanly on feed teardown
+7077046073137bd0	1884	3200	it		not_reviewed	prevents a slow work-row copy from overwriting a newer non-work-row clipboard action
+6f13d9bdfea60a62	1884	3270	it		not_reviewed	cancels another screen's pending work-row copy via shared clipboard-start notifications without cancelling itself
+cea035953086d4fe	1884	3415	it.each	2	not_reviewed	keeps a deferredTurn run-fold reachable under %s without leaking the hidden tool row
+12cc4da6f3300ec8	1885	17	it		not_reviewed	shows the picked option labels, not the submitted values
+6d07da9863d28fb2	1886	87	it		not_reviewed	puts what waits on a person first, then each workflow with its own runs
+fb93e858253bed6b	1886	138	it		not_reviewed	gives a run the word the thread list would, and says what it is at
+d73baa6eb8f3aa72	1886	160	it		not_reviewed	sorts runs into what waits on a person, what is under way, and everything
+29a3a5fc2978713b	1886	196	it		not_reviewed	keeps the list a fresh snapshot would show, newest run and oldest question first
+47ddd9466a4a47cb	1886	220	it		not_reviewed	reads an ended run again only when it changes, and one under way on any change
+96862d28b7732554	1886	231	it		not_reviewed	tells an agent's words apart from the facts of its result
+39541ba6ae2108ac	1886	253	it		not_reviewed	cuts at a paragraph whatever the line endings
+940d44c1bb2dc4ef	1886	263	it		not_reviewed	keeps the beats of a run and folds the bookkeeping between them
+a6cb03e6de307baf	1886	343	it		not_reviewed	keeps invoked runs the list has dropped, and prefers the list's live copy
+bc34a8b79debcb49	1886	358	it		not_reviewed	reads the title, the choices and the body, and drops parts of another shape
+83a3105f154fbe49	1886	377	it		not_reviewed	reads what each choice does, which need a reason, and the links that open on the web even where URL.parse is missing
+53654d2fcbce0914	1886	411	it		not_reviewed	reads a reply's first sentence as plain words
+b7c95f1845122c0e	1887	11	it		not_reviewed	enforces xmlLimit case-insensitively on unencrypted and encrypted ZIP entries
+d1ff79b6f79701ef	1887	33	it.each	2	not_reviewed	opens a password-protected ZIP (ZipCrypto: %s)
+465ab241af0de1bd	1888	15	it		not_reviewed	accepts only official Registry icon URLs and safe agent IDs
+dbaf6b803c5fb3d8	1888	37	it		not_reviewed	decodes managed binary uninstall payloads and rejects unsafe agent IDs
+a70607f99b72eced	1889	16	it		not_reviewed	decodes legacy review credentials without offering them in new grants
+a70c469b46d21bd7	1889	42	it.each	dynamic	not_reviewed	keeps %s permission errors decodable by old clients
+cbc284f574ab045c	1889	51	it		not_reviewed	keeps old clients able to decode grants with new permissions
+64e0365f5873995d	1889	58	it		not_reviewed	ignores unknown response permissions without falling back to broader scopes
+8360f242e8738795	1889	77	it.each	7	not_reviewed	sessionGrantsScope accepts $label
+5077619fd8f1fff2	1890	25	it		not_reviewed	decodes elements through their own codec and drops ones it cannot read
+4a528a4c5d355fd9	1890	50	it		not_reviewed	encodes back to JSON after dropping a value it cannot read
+920993cf953093fd	1890	58	it		not_reviewed	decodes a member from a newer server as unknown
+511f35bda8cd045f	1890	64	it		not_reviewed	still fails a known member whose payload is broken
+ded0ba25967ee6e4	1890	72	it		not_reviewed	drops members a newer server added and keeps the rest
+a12aac6de3b0d085	1891	9	it.effect		not_reviewed	tolerates attachment types from newer builds
+753d0956a5c5d686	1892	145	it		not_reviewed	keeps unknown kinds with their payload
+d13f41e8c84f6b2c	1892	163	it		not_reviewed	drops undecodable records and keeps valid siblings
+932aec2b92131852	1893	17	it		not_reviewed	marks the Expo access token as a secret setting
+1fd214a132b88de2	1893	46	it		not_reviewed	sends Expo and Simlock hosts where an older client does not look, and reads them back
+ecbcf09702405bae	1894	17	it		not_reviewed	decodes old, recognized and future manual installation descriptors
+ca69e2fcd0315d69	1895	9	it		not_reviewed	accepts a one-line name and rejects names that break the attribution line
+f751dbd351ac7994	1896	26	it.effect		not_reviewed	drops resolved rules with commands this build does not know
+40fbd3e4a9dce529	1897	11	it.effect		not_reviewed	ModelSelection migrates legacy `provider` field to `instanceId`
+2ab62c8c8b70ee9b	1897	24	it.effect		not_reviewed	ModelSelection prefers explicit instanceId over legacy provider
+02a1b3b68576218d	1897	35	it.effect		not_reviewed	normalizes legacy object-shaped options on decode and re-encodes as a canonical array
+2ab16ff395e1a1f8	1898	48	it		not_reviewed	decodes thread event types from a newer server as skippable items
+f329dac92d8ca59d	1898	93	it		not_reviewed	skips turn item types from a newer server in snapshots and turn-item events
+83dcc760ce48fc3b	1898	237	it		not_reviewed	keeps shell synchronized completion markers wire-compatible across old and new peers
+d9516a230c1d932c	1898	265	it		not_reviewed	decodes persisted capability snapshots that predate runtimePolicy
+086aaef775d3d493	1898	367	it		not_reviewed	decodes historical provider-thread JSON without pendingBackgroundTasks as empty roster
+c0cd9175ea5c3fe2	1898	439	it		not_reviewed	decodes notification sources stored before specific kinds existed
+688c384e241b5b9c	1898	451	it		not_reviewed	sends and stores sources that clients from before specific kinds still decode
+35a6683eb058268f	1898	488	it		not_reviewed	decodes a notification source kind from a newer server as generic background work
+5e75f4a0f37e8e54	1898	495	it		not_reviewed	decodes rosters stored before kinds existed, and kinds from a newer server, as generic tasks
+9f59c4d878e55a66	1898	558	it		not_reviewed	returns the attempt's highest-ordinal turn, as a Codex goal run spans several
+ca2eae5eacc3cb01	1898	589	it.each	7	not_reviewed	a rewind to run $target restores $why
+7e19c01b2a001cb2	1898	614	it.each	7	not_reviewed	labels %j's message %j for the provider
+54b821c47d8a0e9c	1898	653	it		not_reviewed	round-trips message, turn-item, and plan text-delta frames
+83c82266a91fcb29	1898	695	it		not_reviewed	accepts acceptTextDeltas as an additive opt-in on subscribeThread
+0ecbdccc277e6a25	1899	25	it		not_reviewed	interns record ID slots and restores them exactly, numbers included
+c2ddae3a99162a46	1899	46	it		not_reviewed	sends and reads the plain form without the marker
+2b1f049c8106ace7	1900	138	it		not_reviewed	compacts and interns a 27-thread HTTP shell snapshot with >=65% byte savings and exact parity
+af37f313ae8afa14	1900	237	it		not_reviewed	round-trips shell stream items and keeps thread.patched sparse without array defaults
+ba6c2455ca97e28f	1900	316	it		not_reviewed	round-trips archived snapshots, thread families, and older settled pages including empty arrays
+41c9df5853883d51	1900	378	it		not_reviewed	rejects out-of-bounds idTable indices
+9f1f2623fa244d0e	1900	394	it		not_reviewed	keeps wire policy maps and thread patch fields exhaustive against shell schemas
+80a1292f17bcf0e1	1900	458	it		not_reviewed	preserves optional lineage flags and rejects unknown compactShell versions or non-string ids
+6f31f60e7e0dd750	1900	502	it		not_reviewed	preserves runningSubagentCount (omitted, explicit 0, and > 0) in compact snapshots and sparse patches
+6554618fc2528be3	1900	553	it		not_reviewed	preserves pullRequests (omitted, explicit [], and non-empty) across compact round-trips
+faa7fc1ad686ff70	1901	10	it.effect		not_reviewed	project favicon paths accept only supported image files
+b42e5a3dc55347b7	1901	23	it.effect		not_reviewed	an icon kind from a newer server shows the default icon
+fee434b4ce0090ed	1902	9	it		not_reviewed	treats a stored reference as sensitive even when the flag is missing or false
+f28a346e44b50bd9	1903	9	it		not_reviewed	drops auth variants from newer servers instead of rejecting the state
+29a8e0ae6ba2789b	1903	34	it		not_reviewed	refuses sign-in URLs that are not web pages
+6717db0f6693588e	1904	79	it		not_reviewed	round-trips through the JSON codec the RPC serializes with
+acd46afe7c15fca6	1904	99	it		not_reviewed	loads a newer server's detail response, dropping unknown options in order
+0ddbdd3ecc627d2b	1904	146	it		not_reviewed	reads me as the signed-in account on the host
+e83b82b3eacfe159	1905	10	it		not_reviewed	only accepts asset and upload URLs on their own server routes
+1ea77a0a1e8af4da	1905	44	it		not_reviewed	rejects server-internal commands sent to dispatchCommand
+33cc9d6d521f195a	1905	73	it		not_reviewed	lets the server pick a new worktree's folder
+e625370838c6d9da	1906	8	it		not_reviewed	accepts a one-time run only with an offset
+424e5e60c997a71b	1906	25	it.each	3	not_reviewed	rejects invalid dedupe template %s
+82796688d476fc3d	1907	6	it		not_reviewed	opens only http and https pages
+22a5bbf17589d1bd	1908	65	it		not_reviewed	send a provider's lists only when they change and rebuild the full list
+cd5868e98bee602e	1908	96	it		not_reviewed	extracts, round-trips, and reapplies provider and usage-limit check stamps
+5c26bb8a0c1e24c1	1908	205	it		not_reviewed	matches usage-limit account check stamps by unique id even when wire decode drops an empty-id account
+bf7c9d33eab9954c	1908	334	it		not_reviewed	drops providers this build cannot decode instead of failing the whole array
+f1fec746dc1c21bd	1908	344	it		not_reviewed	round-trips discoveryUpdated events and drops unknown future discovery entries
+16125ae2d8f648c8	1908	391	it		not_reviewed	drops a machine kind this build does not know instead of failing the descriptor
+a9685e93cb2c5936	1908	433	it		not_reviewed	send repeated option descriptors once and expand to the original models
+b77c916ca4146b1c	1908	452	it		not_reviewed	expand a delta that carries only some providers' models
+4f244859468b0762	1908	475	it		not_reviewed	skips unknown future option descriptor kinds in hoisted profiles without rejecting stream events
+0a541a3aac6476dd	1908	627	it		not_reviewed	computes a key-order-independent hex digest that changes when defaults change
+337a94622c726f68	1908	665	it		not_reviewed	strips default fields and restores defaults and derived legacy maps identically
+8083268c1bc8a6a0	1908	773	it		not_reviewed	diffs and applies single-field updates and resets back to defaults
+4f77684c8805e67e	1908	803	it		not_reviewed	encodes ServerSettingsUpdateResult sparsely only when opted in and decodes both forms
+67d0feb3696d2c4e	1908	829	it		not_reviewed	expands CompactServerConfig with sparseSettings and modelCapabilityProfiles
+39ff757ef26416a5	1908	864	it		not_reviewed	rejects compactSnapshot payloads that omit both settings and sparseSettings
+8072dde4bce13885	1909	41	it		not_reviewed	keeps cleanup disabled for existing installations
+4fa49ce2a63a7dfa	1909	55	it		not_reviewed	decodes older custom rules with the default local-file policy
+8e7eb67e2794f7f0	1909	80	it		not_reviewed	stores a provider environment secret reference in a layout older builds still decode
+2b38d6fbe572a6ae	1909	134	it		not_reviewed	accepts legacy bare slugs alongside full entries
+1b2f53a33f76f99b	1909	146	it		not_reviewed	lets a Claude instance override the global default
+9cd6bfcda470006f	1909	161	it		not_reviewed	keeps the legacy switch a boolean, as shipped clients decode it
+b2880bc607267da7	1909	175	it.each	2	not_reviewed	migrates the legacy %s value to %s
+85e29cdf0a7d251b	1909	187	it		not_reviewed	resolves instance enabled state with explicit false winning
+049761ee4a362132	1909	214	it.each	2	not_reviewed	normalizes legacy writing style $legacy in snapshots only
+0f16c012bdc88f95	1909	240	it		not_reviewed	validates remote device hosts and rejects ambiguous host ids
+452c4b5201a0062b	1909	255	it		not_reviewed	sends back an override key from a newer server when an older client edits the entry
+1e144cbe249fc04a	1909	279	it		not_reviewed	lets a project disable an instance the machine enabled
+ff10710e965ad392	1909	294	it		not_reviewed	adds the settings scope only when a mutation carries scripts
+be70efb9ce548d78	1909	312	it		not_reviewed	distinguishes unmigrated lists from deliberately cleared lists
+13fd3e84f795e006	1909	323	it.each	2	not_reviewed	disables retired %s read aloud without resetting other preferences
+aa48597a4f48b3c4	1910	8	it.each	1	not_reviewed	keeps speech benchmark $wire compatible with old and new clients
+eac4ef297ee85d5c	1911	13	it		not_reviewed	keeps line breaks the terminal executed inside the CSI
+e328fa23f130f146	1911	40	it		not_reviewed	keeps a new escape sequence after a clipped sequence and still consumes ST
+8398b7d505373c3c	1911	51	it		not_reviewed	splits oversized writes so every chunk fits the contract
+4417906c82bdebb0	1912	119	it.effect		not_reviewed	transforms fragmented stdout before parsing and preserves UTF-8
+a5a4774d99359c47	1912	148	it.effect		not_reviewed	preserves stdout transform errors without logging rejected input
+5f6db59098aa950d	1912	188	it.effect		not_reviewed	retains only transformed session updates in raw notifications and handlers
+33a177b4a5b77720	1912	244	it.effect		not_reviewed	reports idle child termination and rejects later requests and notifications
+99e7dd21f4063648	1912	286	it.effect		not_reviewed	initializes, prompts, receives updates, and handles permission requests
+f0c9d1ccb5ab398c	1912	412	it.effect		not_reviewed	preserves registry env-var authentication extensions
+346467d0d4b12b5e	1912	435	it.effect		not_reviewed	replays buffered notifications to handlers registered after they arrive
+9771fd90cf98b33e	1912	520	it.effect		not_reviewed	keeps RPC ids within int32 and apart from extension ids
+0d49ff85f7d7234d	1912	609	it.effect.each	1	not_reviewed	keeps legacy wire behavior with version %s
+c9cca9719ebefa7c	1912	880	it.effect.each	3	not_reviewed	gates session/delete for $shape with delete=$deleteCapability
+8b5fc108ead96865	1912	973	it.effect		not_reviewed	preserves exact ids for parallel requests with identical payloads
+d9f3e7120bbf2f59	1912	1030	it.effect		not_reviewed	answers each request whose handler dies, and keeps reading
+92147edae776352f	1912	1137	it.effect		not_reviewed	routes a standard prompt response after Grok extension notifications in the same batch
+c250d2e70e3b874d	1912	1233	it.effect		not_reviewed	returns the ACP v2 idle error as the prompt result
+9a29128edf19109d	1912	1264	it.effect		not_reviewed	routes MCP-over-ACP connect, message, notification, and disconnect callbacks
+511971eb7f1e1576	1912	1322	it.effect		not_reviewed	normalizes ACP v1 session notices and null tool names to v2 semantics
+e498590ca4bf8d9b	1912	1393	it.effect.each	2	not_reviewed	returns a flat %s action to the SDK and preserves the legacy response
+cfabc59de38e297e	1913	12	it.effect		not_reviewed	keeps invalid extension payload values only in the exact schema cause
+0fc0cb7cfd08c836	1914	55	it.effect		not_reviewed	emits exact JSON-RPC notifications and decodes inbound session/update and elicitation completion
+dfc46e9f4c8282fe	1914	154	it.effect		not_reviewed	keeps only recent raw notifications after their callbacks run
+7f344c500efa5e7f	1914	191	it.effect		not_reviewed	drops a session/update that fails to decode and keeps reading
+fb88c20a8c93f0c9	1914	278	it.effect		not_reviewed	terminates when a callback on the reader dies
+9829cf8d845bd1d5	1914	314	it.effect		not_reviewed	logs outgoing notifications when logOutgoing is enabled
+95ee46cd8adc5c64	1914	353	it.effect		not_reviewed	skips blank lines between agent messages
+8a126dca76ba0fea	1914	378	it.effect		not_reviewed	correlates extension response errors with the originating request
+b1fc343ceb1ec67e	1914	432	it.effect		not_reviewed	preserves application error data in outgoing extension responses
+b314c500076519e4	1914	466	it.effect.each	3	not_reviewed	emits a standard ACP error for a core $name
+2c324330e7482032	1914	507	it.effect		not_reviewed	preserves zero-valued ids for inbound core client requests
+1df1711fe071d55a	1914	590	it.effect		not_reviewed	acknowledges a response only after the stdout write completes
+63f291ed0b437fe9	1914	629	it.effect		not_reviewed	fails current, queued, and future responses when the stdout writer fails
+1a46170f7b7d77a0	1914	680	it.effect		not_reviewed	drops agent-internal JSON-RPC responses with non-numeric request ids
+f68a6d71e98747a9	1914	735	it.effect		not_reviewed	fails pending and later requests when input ends before the process exits
+2d64483b5884bf5f	1914	767	it.effect.each	5	not_reviewed	reports the right termination when $name after the child died
+79ac8de8d6c4a8ac	1915	8	it		not_reviewed	validates known content variants without accepting malformed ones as future content
+1c2757673a0597e0	1915	16	it		not_reviewed	decodes titled multi-select form fields in v1 and v2
+05b6720690f27fad	1915	37	it		not_reviewed	accepts any v1 config value tag except a boolean tag on a value id
+0a2c38a9fb6a68e2	1916	12	it.effect		not_reviewed	keeps invalid payload values only in the exact schema cause
+c1efb9760efb712d	1917	22	it.effect		not_reviewed	retains exit diagnostics when stderr stays open after stdout ends
+fa20fe47e18561a5	1917	64	it.effect		not_reviewed	keeps the bare exit message when stderr is empty
+1987235cade79015	1917	82	it.each	6	not_reviewed	$name
+5490c8ad5e6ab346	1917	140	it		not_reviewed	keeps the Rust panic location ahead of the trailing backtrace hint
+9a3a970f6b0431a0	1917	152	it		not_reviewed	keeps only the newest stderr
+5d3b5e11fd3d77d5	1918	39	it.effect		not_reviewed	initializes, handles typed server requests, and reads account and skills data
+abf3a6c7f9ee0fa3	1918	134	it.effect		not_reviewed	drains child stderr so large diagnostics cannot block protocol responses
+bd8500ac54627c30	1918	166	it.effect		not_reviewed	warns once about a notification that fails to decode and keeps dispatching
+10099bf56f39ca1e	1918	214	it.effect		not_reviewed	a dying notification handler leaves no request waiting on a live app-server
+64b2f130ad912c43	1918	273	it.live		not_reviewed	reports the stderr error when the process exits before initialize
+809230681424b86e	1919	29	it.effect		not_reviewed	encodes requests without a jsonrpc field and routes inbound requests and notifications
+949a525088473a2d	1919	191	it.effect.each	2	not_reviewed	preserves JSONL framing and UTF-8 across %i-byte input chunks
+da1de15a20117a89	1919	237	it.effect.each	1	not_reviewed	rejects an oversized %s message using UTF-8 bytes before logging or parsing
+fcd950af82b77fb7	1919	311	it.effect		not_reviewed	keeps processing protocol messages while an approval is pending
+4042e4b756c22840	1919	351	it.effect.each	1	not_reviewed	answers an incoming request whose handler $outcome, keeping its text out of logs
+fd1ff3269a705ab0	1919	396	it.effect		not_reviewed	releases a waiting request handler when Codex resolves its request
+d9e5bdfb41f45867	1919	436	it.effect		not_reviewed	fails pending requests before interrupted handler cleanup completes
+d6888ca8702be0de	1919	476	it.effect		not_reviewed	correlates response errors with the originating request
+70da55e0d32892e7	1919	512	it.effect		not_reviewed	fails pending requests when input ends while the process is still running
+9666e3f7525d8574	1919	537	it.effect		not_reviewed	does not report normal scope shutdown as a transport failure
+1f0be8487f3e691a	1919	556	it.effect		not_reviewed	fails pending requests when a write fails while input stays open
+84107dd5e9acd2e1	1919	593	it.effect		not_reviewed	reports the process exit when a write fails because the process exited
+5e3633eb87f735ae	1920	13	it		not_reviewed	accepts generated images identified by fileId without inline result
+3395aacf30426438	1920	35	it		not_reviewed	keeps partial answers in notifications and persisted thread histories
+f81421a412916e41	1920	81	it		not_reviewed	accepts Codex misalignment policy errors for thread responses
+f16c44214be56093	1920	138	it		not_reviewed	accepts account plan slugs newer than the pinned protocol
+eaef868f501799f7	1920	163	it		not_reviewed	accepts a Google Cloud account, which the pinned protocol does not list
+e0da1ab6b9b4128b	1921	128	it.effect		not_reviewed	vets a credential against its own site before anything is stored
+ffe1989da17de999	1921	161	it.effect		not_reviewed	lists a project's issues with every filter in the query
+7736a3adefa1ac72	1921	212	it.effect		not_reviewed	reads an issue with the moves its workflow offers and what the account may do
+7fd3328a04bb9247	1921	321	it.effect		not_reviewed	moves an issue by the transition that leads to the named status
+33f3b56443dc02ee	1921	362	it.effect		not_reviewed	files an issue as a Task with names turned into what Jira addresses
+a012a1045b970e1f	1921	405	it.effect		not_reviewed	refuses to rewrite a description markdown would lose part of
+cd935451b74b82da	1921	427	it.effect		not_reviewed	posts a service desk comment as an internal note unless it replies to the customer
+ab1300d3bd9940f7	1922	26	it		not_reviewed	writes markdown as a Jira document and reads it back unchanged
+7ace035cbc866459	1922	36	it		not_reviewed	reads what markdown cannot say as text and reports it as unwritable
+54b07a4ccfdb458f	1923	142	it.effect		not_reviewed	parses Linear issue links with their workspace and team
+dd0ba42e8b99a61b	1923	176	it.effect		not_reviewed	lists a team's issues as summaries keyed by identifier
+a3f981c91ba6aea6	1923	267	it.effect		not_reviewed	reads an issue with its comments, reactions, history and linked pull requests
+dd5f947549cdf69b	1923	369	it.effect		not_reviewed	closes through the team's completed state, without a key or outside the team
+4abdd69fb8caf18d	1924	12	it.effect		not_reviewed	interrupts an active background probe when foreground startup begins
+2aa8fff098a57d85	1924	40	it.effect		not_reviewed	replays and replaces late command advertisements per provider instance
+61cc90b8cd6be954	1924	88	it.effect		not_reviewed	requires matching user consent before accepting URL authentication
+9b4c02a80be00f12	1925	152	it		not_reviewed	selects the preferred compatible distribution
+6472b8e13bcfb1ed	1925	236	it.effect		not_reviewed	resolves a local command on the selected environment without the registry
+99c14f96e241387e	1925	288	it.effect		not_reviewed	reports missing or non-executable local commands without registry fallback
+4ec3637621cf8ed2	1925	331	it.effect		not_reviewed	resolves command overrides while preserving registry args and environment
+fffd3429fc7a0ea5	1925	413	it.effect		not_reviewed	downloads the musl build instead of the glibc build
+cd6a842e4d07b0df	1925	431	it.effect		not_reviewed	installs into T3 home a package and launches its exposed command
+85a2d69aadcf07c2	1925	490	it.effect		not_reviewed	launches the managed uv command over a PATH command named after the agent
+cc5bd7bb7bf0f360	1925	528	it.effect		not_reviewed	installs and reuses a registry binary in the managed cache
+03d495f04388fe35	1925	585	it.effect		not_reviewed	keeps a prepared binary ready after the registry advances its version
+64f4ed00b4796c3f	1925	649	it.effect		not_reviewed	prepares the registry version despite an older PATH binary and permits explicit overrides
+f06ff44b8b524890	1925	733	it.effect		not_reviewed	installs a tar archive with a root entry and a listing larger than 1 MiB
+0cbb61264743d9f1	1925	803	it.effect.skipIf		conditional	leaves the mode of a file outside the install root when the command links to it
+f362ddad9c858201	1925	870	it.effect		not_reviewed	searches compatible agents with deterministic ranking and bounded metadata
+65020d6291485042	1925	943	it.effect		not_reviewed	discards registry agents with blank names or unsafe versions
+3fb542260dc19ee3	1925	986	it.effect		not_reviewed	ignores unpinned runner recipes from the registry
+194f5f568a74dc38	1925	1011	it.effect		not_reviewed	verifies declared SHA-256 before installing a binary
+c584ad764801b4f1	1925	1053	it.effect		not_reviewed	falls back to a valid cached registry index when refresh fails
+497cfc411e211e09	1925	1092	it.effect		not_reviewed	rejects unsafe command paths before downloading an archive
+086387351888b058	1925	1129	it.effect		not_reviewed	uses the effective provider environment for inspection and resolution
+9ecd28fac009d24d	1925	1169	it.effect.each	2	not_reviewed	checks $name references before uninstalling only managed binaries
+cf927be2d91c3074	1925	1235	it.effect		not_reviewed	resolves an installed agent while another agent's download is still running
+83d60dcc88c1b3a2	1925	1305	it.effect		not_reviewed	refreshes stale disk indexes with max-age, offline backoff, and invalidation
+a12b356ec9666716	1925	1400	it.effect		not_reviewed	lists managed package and binary command directories
+c984403c6cd8cdfa	1925	1504	it.effect		not_reviewed	never builds a Node diagnostic report to detect Linux libc
+33ec5339daeb09e7	1926	224	it.effect		not_reviewed	keeps local credentials separate from a matching registry agent ID
+be99ffc677ab6a07	1926	244	it.effect		not_reviewed	discovers methods without signing in, then waits for browser consent and session verification
+6c3c995e0565809a	1926	278	it.effect		not_reviewed	runs terminal auth directly with the resolved environment and reconnects to verify
+ac4f8c6c0af35c5b	1926	328	it.effect		not_reviewed	cancels the login PTY and rejects further terminal input
+2c2d1b360b20b277	1926	349	it.effect		not_reviewed	does not report authentication when post-login verification fails
+aa032d9b3c554c43	1926	367	it.effect		not_reviewed	surfaces what the login command printed when it exits non-zero
+9fa4e2586edc0e09	1926	383	it.effect		not_reviewed	surfaces the agent error message when authenticate fails with AcpRequestError
+c2b50cf81de8c05d	1926	407	it.effect		not_reviewed	surfaces error.data.details when authenticate fails with a generic message
+735d2cd66c79918b	1926	431	it.effect		not_reviewed	surfaces the agent error message when post-sign-in verification fails for agent auth
+7094f9531ef5e766	1927	16	it.effect		not_reviewed	restores explicit sign-in across driver recreation and server restart
+a1022f23e121a9d8	1927	41	it.effect		not_reviewed	does not carry confirmation to a different agent, method, executable, or credential environment
+ed49afcff40b6e6f	1927	76	it.effect		not_reviewed	ignores damaged confirmation and keeps another instance independent
+1755b408b28e5557	1928	101	it		not_reviewed	keeps authentication unknown when an agent permits a discovery session before sign-in
+126c5b413324b648	1928	138	it		not_reviewed	overlays live configuration without dropping probe-owned session capabilities
+6ac6928f3dcb61b5	1928	311	it		not_reviewed	projects discovery without claiming authentication when no login methods are advertised
+ff2d75e8c0d50f89	1928	372	it		not_reviewed	keeps a default model only when the agent advertises none
+edce68a023f89200	1928	403	it.each	2	not_reviewed	reports failed authentication after successful %s inspection
+f852b0c1e943d885	1928	455	it		not_reviewed	keeps a richer probed catalog when a live session reports one provisional model
+7d823a48e97cc482	1928	495	it		not_reviewed	reuses a local probe until expiry even when inspection has no version
+ebbdef24c969ea77	1928	513	it		not_reviewed	updates the cache and promotes the expiry when live configuration discovers a catalog
+15b8aabb961e3248	1928	639	it.effect		not_reviewed	creates without inspecting the agent, which may fetch the registry
+96a0fdb32ead48e6	1928	660	it.effect		not_reviewed	drops cached and session-reported models when its caches are invalidated
+e18d9a66b68f01f0	1928	727	it.effect		not_reviewed	keeps options learned for each model across a refresh
+4c48a4fda404487c	1928	905	it.effect		not_reviewed	reads each visible model's own reasoning levels before its first session
+9a4b6ff589a2be46	1928	952	it.effect		not_reviewed	refreshes stale registry indexes in the background for installed and uninstalled agents
+7543ba0187ddfd55	1929	35	it.effect		not_reviewed	fails only the turn this prompt ended, once Kimi writes its outcome
+3b6501ce343a0bcd	1930	13	it		not_reviewed	uses HTTP for the vendored Command Code launcher
+8eade55f49260946	1930	29	it		not_reviewed	keeps the stdio bridge for other local agents
+fa7b2d60b45183e0	1931	46	it		not_reviewed	folds the custom-answer companion into its question
+fee23447330d73be	1931	80	it		not_reviewed	sends a free-form answer to the companion field
+255217dd5e44fbe7	1931	91	it.each	2	not_reviewed	leaves %s to the generic mapping
+c905b383d415798a	1932	57	it.effect		not_reviewed	passes agent pages and their cursors through exactly, even ones shaped like ours
+6327a36458c555a4	1933	8	it		not_reviewed	reaches gateway-routed servers over the stdio bridge when the agent takes no HTTP
+f3acb5bb8ed5473f	1933	56	it		not_reviewed	treats closed code and plain text as safe to split
+d921970521a58aa4	1934	47	it		not_reviewed	auto-allows mutations only when every location is in cwd or an additional writable root
+3553772edfca79f9	1934	81	it		not_reviewed	auto-accept-edits approves file changes inside the thread's folders and asks for the rest
+fc6b862d6c2937a7	1934	138	it		not_reviewed	asks about a file change whose path may mean another file to the agent
+06cf630140913e69	1934	175	it		not_reviewed	reads a request's diffs and raw input as well as its locations
+ea60094610f9ee1d	1934	223	it		not_reviewed	auto-allows read-kind permission requests under on-request approval
+26e4d4f24241a3a5	1934	238	it.effect		not_reviewed	denies mutations through workspace symlinks that escape the writable roots
+50609484ac06f2e3	1934	290	it.effect		not_reviewed	allows existing and new files beneath canonical writable roots
+8ce4b0706dec96c1	1934	336	it		not_reviewed	applies runtime policy only to explicitly tagged MCP approval elicitations
+8a12bb6edd35a4ec	1934	409	it		not_reviewed	asks in approval-required and auto-accept-edits, allows in auto and full access
+d4b22e8dc79d4344	1934	416	it		not_reviewed	denies terminals under explicit read-only and workspace-write sandboxes
+db7ffe4d3cf6237f	1934	435	it		not_reviewed	grants terminals only from execute approvals, never from any other approved kind
+cb3c94c5cea2ee9d	1934	447	it		not_reviewed	keeps accept-for-session command grants across turns
+24d4322823ff7d4e	1935	28	it.live		not_reviewed	runs a command, buffers output, and reports the exit status
+07c72b8bcbd79bcc	1935	54	it.live		not_reviewed	resolves terminal environment from the requesting ACP session
+b2bc7e5defb51356	1935	111	it.live		not_reviewed	runs Devin shell source with arguments, pipes, and session fallback variables
+ded85e9857371031	1935	130	it.live.each	1	not_reviewed	truncates buffered output from the beginning at the $limit byte limit
+b4387a04dc50feef	1935	155	it.live		not_reviewed	kills long-running commands and rejects released terminal handles
+b61d57b81808677e	1935	187	it.effect		not_reviewed	answers wait_for_exit when a background child keeps the output pipes open
+502ba59c5d2caefe	1935	228	it.effect.each	1	not_reviewed	waits for the $deadline deadline before force-killing a SIGTERM-ignoring terminal
+b9b371dd9b18d1d0	1935	290	it.live		not_reviewed	rejects terminal handles from a different ACP session
+01ee71b68c0b5df3	1935	322	it		not_reviewed	rewrites terminal content into text from the buffered snapshot
+2e722383610f61e6	1936	6	it		not_reviewed	asks each question once when a choice has a free-text companion field
+ef2f192375ce51ad	1936	86	it		not_reviewed	requires a multi-select only for a required minimum and accepts none otherwise
+99be54754b59e1d2	1936	118	it		not_reviewed	marks optional number and integer fields as not required and omits blank answers
+c5d42926ec9b2ebe	1936	149	it		not_reviewed	lets optional boolean and single-choice fields be skipped

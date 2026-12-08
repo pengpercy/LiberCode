@@ -99,6 +99,50 @@ public sealed partial class ScheduledTaskService
             return rows;
         }
 
+        public IReadOnlyList<ScheduleState> ReadDue(DateTimeOffset now, bool fixedOnly = false)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            // Only decode candidate rows. All persisted timestamps use UTC round-trip text.
+            command.CommandText = $"""
+                SELECT {Fields} FROM local_scheduled_tasks
+                WHERE enabled = 1 AND next_at IS NOT NULL AND next_at <= $now
+                    AND last_run_status IS NOT 'running'
+                    AND ($fixedOnly = 0 OR trigger_kind = $fixed);
+                """;
+            command.Parameters.AddWithValue("$now", StoreDate(now));
+            command.Parameters.AddWithValue("$fixedOnly", fixedOnly);
+            command.Parameters.AddWithValue("$fixed", (int)ScheduleTriggerKind.FixedTime);
+            var rows = new List<ScheduleState>();
+            var corrupt = 0;
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    try { rows.Add(Decode(reader)); }
+                    catch (Exception error) when (error is InvalidDataException or InvalidOperationException or
+                        FormatException or OverflowException)
+                    { corrupt++; }
+                }
+            }
+            if (corrupt > 0 && !fixedOnly)
+                System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable due schedule records; stored data was not modified.", corrupt);
+            return rows;
+        }
+
+        public int MarkOrphanedRunsInterrupted()
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            // Recovery owns only the last-run marker. It must not requeue consumed occurrences
+            // or rewrite definitions; otherwise a provider prompt could be delivered twice.
+            command.CommandText = """
+                UPDATE local_scheduled_tasks SET last_run_status = 'interrupted'
+                WHERE last_run_status = 'running' AND last_run_at IS NOT NULL AND length(last_thread_id) > 0;
+                """;
+            return command.ExecuteNonQuery();
+        }
+
         public T Mutate<T>(string taskId, Func<ScheduleState?, (ScheduleState? State, T Result)> apply)
         {
             using var connection = Open();
@@ -136,7 +180,7 @@ public sealed partial class ScheduledTaskService
         {
             var record = new ScheduledTaskRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2),
                 (ScheduleTriggerKind)reader.GetInt32(3), reader.GetBoolean(4),
-                reader.IsDBNull(5) ? null : reader.GetInt64(5),
+                ReadInteger(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6), ReadDate(reader, 7), LastRunAt: ReadDate(reader, 8),
                 WeekdayMask: reader.IsDBNull(13) ? null : reader.GetInt32(13), ProjectId: ReadText(14), ProviderId: ReadText(15),
                 ModelId: ReadText(16), ProviderDriver: ReadText(17), DestinationThreadId: ReadText(18),
@@ -145,6 +189,12 @@ public sealed partial class ScheduledTaskService
                 AllowBackground: !reader.IsDBNull(25) && reader.GetInt64(25) == 1,
                 AllowLinuxBackground: !reader.IsDBNull(26) && reader.GetInt64(26) == 1);
             string? ReadText(int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
+            long? ReadInteger(int column) => reader.GetValue(column) switch
+            {
+                DBNull => null,
+                long value => value,
+                _ => throw new InvalidDataException("Invalid stored schedule integer.")
+            };
             try { ValidateLocalDefinition(record); }
             catch (ArgumentException error) { throw new InvalidDataException("Invalid stored schedule definition.", error); }
             if (record.TriggerKind == ScheduleTriggerKind.FixedTime && reader.GetString(11) != _zoneId)

@@ -1,0 +1,951 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+46c11129d080db1d	1360	21	it		not_reviewed	edits and removes the shared host while preserving unrelated hosts
+4b5765bc2c2690be	1361	6	it		not_reviewed	keeps each environment's own token when a save leaves the token unchanged
+eaacd0497cca2e0d	1362	148	it		not_reviewed	draws each saved route as its own edge and reads its state from what the client knows
+528d6b7f28d62c79	1362	176	it		not_reviewed	keeps unknown, off, loading and failed link lists apart from an empty one
+0ff4bcf4cefcac2e	1362	202	it		not_reviewed	collapses many machines under one host and one access level, and nothing smaller
+6470f751e3ce24bc	1362	243	it		not_reviewed	links without a code only where the client can mint one on the target
+26fb6ac20f12deaa	1362	260	it		not_reviewed	links again at every address the source saved, not one another host reports
+bac925a4b3464b63	1362	290	it		not_reviewed	names no machine at another host's address while the source's links are unknown
+4ddd48be806f40cb	1362	308	it		not_reviewed	links through a machine that holds a full-access link there and whose access the client manages
+48e0beca9a4bbd90	1362	359	it		not_reviewed	links to the selection when the drop lands on it, or the handle is pressed with one
+9267dd86c98b0a52	1362	372	it		not_reviewed	finds machines by name wherever they are drawn, in name order
+7c263cb91c0d9bc7	1362	384	it		not_reviewed	places one environment, and a large setup, with nothing overlapping or out of bounds
+6af37c1029d423e3	1363	17	it		not_reviewed	keeps a saved secret, moves it on a rename, and keeps what the form doesn't edit
+2afd743c1c8f6fec	1363	36	it		not_reviewed	keeps arguments exactly unless they're edited
+7f23f0f66df256a2	1363	45	it		not_reviewed	saves a registered OAuth client, keeping its saved secret
+a5d54949b797dc76	1363	65	it		not_reviewed	asks for a value an import left behind
+f3ff47d5f938c786	1363	74	it		not_reviewed	accepts a URL that comes from an environment variable
+db023981548c1a2f	1364	10	it		not_reviewed	uses direct backend pairing URLs for HTTP endpoints
+ce160d9621fd72da	1364	17	it		not_reviewed	uses hosted pairing URLs for HTTPS endpoints
+28504f91260b5de0	1365	21	it		not_reviewed	does not hide a provider error behind a previous authenticated state
+b18dab19c68eff05	1365	34	it		not_reviewed	keeps authentication failures actionable when their provider status is error
+6361c46ad7b725b0	1365	49	it		not_reviewed	does not suggest copying a command that installs an incompatible latest version
+64a6f08f2dc49528	1365	78	it		not_reviewed	shows compatibility in the version popover even when the installed version is current
+a0d308b900c1b659	1366	82	it.each	4	not_reviewed	lists only matching tasks for $search
+0ed8ee82f08467fc	1366	121	it		not_reviewed	keeps a fixed run time and rejects a cleared one
+05133a404db813b2	1366	135	it		not_reviewed	round-trips the run time through the local date-time input
+24eabb7bab267807	1366	145	it		not_reviewed	rejects a time skipped by daylight saving
+da7b21bdfd90ab6d	1366	154	it		not_reviewed	keeps the saved offset when an edit stays in an hour that repeats
+dc94f9fc9a6dcca0	1366	176	it		not_reviewed	keeps a stored secret when the secret field is left blank
+3709ee41c5ea2db3	1366	194	it		not_reviewed	sends filters only when the form changed them
+9f109bcfa2e8ff36	1367	105	it		not_reviewed	uses the named environment even when a different primary is available
+8657a810182463e7	1367	111	it		not_reviewed	keeps an offline named environment selected without falling back to primary
+17c4254ac118a661	1367	125	it		not_reviewed	resolves each member's effective settings and source at project scope
+bb8a7d3fee4b3fd6	1367	145	it		not_reviewed	edits the effective machine policy without changing other machines' rules
+fa642fb85b68e590	1367	194	it		not_reviewed	writes an aggregate preference only to connected environments with loaded configuration
+f29245adc0aa5815	1367	235	it		not_reviewed	reports a dropped toggle
+d35e9b6ffeab6f20	1367	244	it		not_reviewed	accepts a write that matches what the environment already had
+00d1032310f85e9d	1367	254	it		not_reviewed	persists client keys locally at any scope alongside server keys
+42c9f381b393d799	1367	272	it		not_reviewed	writes project overrides into each member's entry on its environment
+90e5243006da8f37	1367	307	it		not_reviewed	keeps each project's other cleanup rules when changing one rule across machines
+a32108f6ce9ce19b	1367	390	it		not_reviewed	refuses environment-wide keys at project scope
+0de7a101b5243115	1367	400	it		not_reviewed	refuses client-only keys at project scope
+7c6064a31d35b26a	1367	424	it		not_reviewed	clears overrides per member and removes an emptied entry
+da06e8fdf7353c3e	1367	450	it		not_reviewed	never substitutes an environment-default write for an invalid scope
+0a6982dd833b3014	1367	458	it		not_reviewed	waits for every target and identifies both RPC failures and rejected writes
+a1f44114a4273253	1367	509	it		not_reviewed	keeps every edit and reset while the client's copy trails its saves
+1be53c4731d347b8	1367	542	it		not_reviewed	keeps a state another client restores once its own saves have come back
+baa1327efab426b5	1367	570	it		not_reviewed	keeps later saves when a repeated response's first echo arrives
+1238856c75f75d28	1367	603	it		not_reviewed	plans from a copy that changed after the last save, and saves again after a failure
+969d94b39647058e	1367	636	it		not_reviewed	completes a writing style field patch from the target's effective value
+d7c743fd7c87ffbb	1367	720	it		not_reviewed	replaces old options when changing model selections
+92f1e9116d73f1b4	1368	65	it		not_reviewed	keeps all physical members in a project aggregate, including several on one environment
+9ae191bac25db612	1368	74	it		not_reviewed	narrows a checkout target to exactly one member, deriving its environment when omitted
+5995061a5ebd4aab	1368	91	it.each	4	not_reviewed	never widens an invalid or stale target: %j
+255e6a12422b1916	1369	5	it		not_reviewed	drops a checkout narrowing from older links when either axis changes
+b994ac15030a29d5	1370	76	it		not_reviewed	clears a checkout when selecting all environments and all projects
+7b794d950e1f0146	1370	88	it		not_reviewed	preserves the checkout through category and settings-search navigation
+7793bd9a1a05be7f	1370	101	it.each	1	not_reviewed	keeps %s when regrouping or selecting a target from the shared settings layout
+81421d5917e28bcb	1370	147	it		not_reviewed	honors an explicit provider environment and drops its instance on category navigation
+d5320fc09b314a53	1370	168	it		not_reviewed	opens a task link on its owning environment, then clears the task when changing filters
+71a56ee9a0512d61	1371	47	it		not_reviewed	matches titles, sections, and remembered setting details
+2bb888bd06516739	1371	85	it		not_reviewed	shows the Tools page in nav and search only when an environment has the Labs MCP gateway on
+37647b8c217f161a	1371	105	it		not_reviewed	matches query words across fields and ranks the strongest result first
+098dc36911260557	1371	116	it		not_reviewed	hides settings whose controls are unavailable
+f89564c69a3e9314	1371	149	it		not_reviewed	finds keybinding commands by label, command id, and default key
+8433db90119f7212	1371	159	it		not_reviewed	opens Labs search results under All environments
+2fed572cc6227a07	1371	187	it		not_reviewed	opens commit and pull request writing targets from project and checkout scopes
+9b7be37666d5008a	1372	17	it		not_reviewed	saves the shared fields everywhere and each environment's own token, if it has one
+f762255af83a419e	1373	65	it		not_reviewed	combines text, all selected languages, and completed downloads without retaining the active model
+f9d173d0006763e4	1374	6	it.each	3	not_reviewed	resolves %s
+c79040894ca71b7e	1375	50	it		not_reviewed	installs the checked release or a newer one on the track, never an older one
+c3eca7704ec511f8	1376	136	it.each	2	not_reviewed	preserves the shortcut for %s action name and command edits
+2d1f3bce09c1ad48	1377	37	it		not_reviewed	keeps draft previews current through edits, promotion and removal
+cc6cb5b476174c77	1378	76	it		not_reviewed	names the machine when only one of several is strained
+ad57f2be63f1db86	1378	83	it		not_reviewed	stays hidden until the problem clears, then shows its return
+73463a3cd0c35d22	1379	48	it		not_reviewed	replaces a finished update's spinner with success, then dismisses it
+a7cc4e73ca06435c	1380	100	it		not_reviewed	checks this app too when it has no update on offer
+0216f9aeb94266e0	1380	116	it		not_reviewed	avoids an empty 0-machine table and disables Update when only skipped machines remain
+e8fd9d74a2856bda	1381	38	it		not_reviewed	closes Usage without leaving the current document when the app started with history
+cf2bc47739593e93	1381	52	it		not_reviewed	leaves no stop on Settings for history back after it closes
+104fbd50641b9e3d	1382	36	it		not_reviewed	scrolls an off-screen row into view when the route opens its thread
+c4656aa1092001e5	1382	52	it		not_reviewed	leaves the list where it is when the user clicked the row that opened the thread
+d8909868c0d82b6e	1382	70	it		not_reviewed	reveals the active row when it mounts after the shells arrive
+ae18b8317232989c	1382	88	it		not_reviewed	reveals a distant row nested inside a content-visibility:auto item, including after a hidden sheet opens
+66ec40471d20fda5	1383	64	it		not_reviewed	moves servers to a newer release on this app's track only
+c8231e778f2f831a	1383	76	it		not_reviewed	updates remote servers that can move to the target and names every skipped one
+48f445d643e271fa	1383	139	it		not_reviewed	moves nightly hosts to stable only when stable knows their database
+18b8e954056e3e4d	1383	198	it		not_reviewed	moves stable hosts to nightly only when nightly knows their database
+7e96e9ebcaeeaa19	1383	234	it		not_reviewed	checks every server this app hosts, and only while connected
+836d2f9fb8af12b9	1383	276	it		not_reviewed	still updates remote machines when the local download fails
+4bf25fa5f18e473c	1383	307	it		not_reviewed	rebuilds the target from the server as it is now, so the capsule offers Retry
+7d81be02271b12cf	1384	54	it		not_reviewed	keeps a server that is still restarting from looking idle after the app relaunches
+9c1664b197aea195	1384	71	it		not_reviewed	clears the restored state when the server never comes back
+207830a5da00df70	1384	86	it		not_reviewed	reports this update's rollback instead of restarting until the timeout
+6aec83ca4713a00d	1384	130	it		not_reviewed	settles a failed server that already restarted on the target and retries only the others
+da12dc06a91faabb	1385	16	it		not_reviewed	keeps a closing terminal's ID out of reach until its last close settles
+02e76548ebb68d92	1386	41	it		not_reviewed	delivers a bracketed paste over the limit as writes the server accepts
+45a012243b4e18a0	1386	54	it		not_reviewed	sends one chunk per round trip and holds later input behind a split write
+502dbf060d3b6a98	1386	81	it		not_reviewed	dispatches small writes without waiting for acknowledgements and queues a paste behind them
+60841ba136669fe1	1386	109	it.each	1	not_reviewed	sends %j past a split write and cancels the rest of it
+05ebeae4db346d84	1386	132	it		not_reviewed	drops the rest of a split write after a failed chunk and keeps later input
+019cfaf9a6a17169	1386	152	it		not_reviewed	only reports an interrupted split write once a chunk was dispatched
+3a19a61d5b0d68ed	1387	30	it.each	2	not_reviewed	disables both lifecycle directions without permission (reversed: %s)
+4ed6c1152d48af4c	1387	69	it		not_reviewed	disables archive, moving and turning into a project while the thread is running
+f4a80a8f1bd5317a	1388	23	it		not_reviewed	matches accents written as a separate mark in the label or the query
+f31b9481c12398dc	1389	9	it.each	2	not_reviewed	focuses $focused for a $label confirmation
+248d4240628be691	1390	6	it		not_reviewed	keeps a short last path segment whole
+56ff13ce4d837028	1391	9	it		not_reviewed	restores collapsed and expanded desktop state after remounting
+09a1d56c604f7c20	1392	8	it		not_reviewed	shows a toast added before any provider mounted
+a9c2a2bb776be4f1	1392	16	it		not_reviewed	clamps a long error description unless the toast asks for all of it
+841cbffcdc2e5ce1	1393	27	it		not_reviewed	allows pointer selection in a path tooltip opened by a direct trigger
+412fa1bc03440ffb	1393	50	it.each	4	not_reviewed	scrolling with a $focus-focused hovered trigger (shared: $shared) keeps it open: $keptOpen
+69e2e21203395586	1393	90	it		not_reviewed	closes a nested tooltip when exiting both nested and enclosing triggers directly
+0de01d79785e7910	1394	41	it		not_reviewed	says what each agent's access reads and saves only the agents left on
+7d199b492caf6b9e	1395	6	it		not_reviewed	keeps free cache tokens distinct from blank cache prices
+5970829288990a7f	1395	22	it.each	2	not_reviewed	rejects invalid required prices: %j
+3674a9065914b4a2	1395	34	it		not_reviewed	rejects positive prices too small to represent instead of saving them as free
+021bf65292ec007a	1396	26	it		not_reviewed	changes only edited columns while preserving each environment's other prices and models
+18cd43082a1219ba	1396	47	it		not_reviewed	batches new rows and resets, and distinguishes blank cache rates from explicit zero
+17801fd525c9ce05	1397	17	it		not_reviewed	sends all table changes in one patch per environment and skips unchanged destinations
+ef7ad80f78ef9342	1398	6	it.each	3	not_reviewed	%s
+d9919cafc1dfe1a8	1398	29	it.each	6	not_reviewed	%s
+0f32000423ca0c05	1399	203	it		not_reviewed	answers only on confirm, stays put on failure, advances on success, and ends clear
+efa5a841ef94d867	1400	49	it		not_reviewed	reads a subject's kind before its address, and only the address's path
+7f3fab08878765dc	1400	67	it		not_reviewed	advances to the next open row, then back, then to nothing at the end
+4a1d3d1d27ef893f	1401	15	it		not_reviewed	opens a tab once, shows it, and closing one shows the tab beside it
+b1cef8a1b86d001b	1402	12	it.each	3	not_reviewed	%s
+9e6df343442fd6af	1403	94	it		not_reviewed	joins a line after a numbered list into its last item, like Backspace
+7e45172b6e3baddb	1403	102	it.each	2	not_reviewed	joins the converted line into the neighbouring list in %j
+0f7e3596da24242d	1403	116	it.each	3	not_reviewed	converts %j inserted in front of existing text
+1a05b5001f271973	1403	127	it.each	2	not_reviewed	leaves %j as a paragraph
+396e089fa29be41e	1403	134	it		not_reviewed	keeps the dash gesture available until a task marker is complete
+8923ed92e0bac090	1403	145	it.each	2	not_reviewed	does not convert paragraphs inside %j
+7af91dffcc4526be	1403	164	it		not_reviewed	waits for a non-composition transaction before changing paragraph structure
+97df14a44cf4ec5f	1403	192	it.each	2	not_reviewed	keeps the typed %j when Backspace follows its list shortcut
+fbd4da6b00bf1e8d	1404	55	it		not_reviewed	carries the current indentation onto the new line
+572401ad73d1f62a	1404	73	it		not_reviewed	leaves the block once two blank lines end it
+03ec325407d7c013	1404	88	it		not_reviewed	ends the block at a typed closing fence and starts a line after it
+c2a7cf961a502665	1404	100	it		not_reviewed	indents every line a selection touches
+8cd555b8920f9b31	1404	106	it		not_reviewed	outdents every line a selection touches
+118f79a88bae130d	1404	112	it.each	2	not_reviewed	leaves %s blank lines empty when indenting imported code
+36c4a0508e31dcb6	1404	128	it		not_reviewed	reports handled when outdenting can go no further, so Tab never escapes the editor
+8bfbe174643edcf5	1404	134	it.each	2	not_reviewed	maps selection endpoints when shifting %j from %i to %i %s
+237afe6e260ce362	1404	161	it.each	2	not_reviewed	turns %s into a code block
+1aa033f4d851f6f8	1405	5	it		not_reviewed	ranks the language an alias names first when filtering the picker
+156af3e11886db4e	1406	24	it		not_reviewed	splits mention tokens followed by whitespace into mention segments
+4d75496f080bce6f	1406	32	it		not_reviewed	splits quoted mention tokens containing whitespace
+d2d2e7c992bc817a	1406	40	it		not_reviewed	splits generated markdown file links into mention segments
+2b6e405f4ea3be2b	1406	56	it		not_reviewed	does not turn normal web links into file mention segments
+55ac1d4e574dc928	1406	62	it		not_reviewed	parses citations alongside file mentions, skills, and context references
+7ce8f9e739ecb950	1406	91	it		not_reviewed	splits skill tokens followed by whitespace into skill segments
+d99a023c165fa0d3	1406	101	it		not_reviewed	returns true when selection includes the whitespace after a mention
+1ebceb2196c36a58	1406	111	it		not_reviewed	returns false when selection starts after the mention boundary whitespace
+380774453d7c6341	1407	15	it		not_reviewed	continues bullets and keeps indentation
+aa704b56c55dd702	1407	20	it		not_reviewed	continues tasks unchecked
+8e15ef3c6a461fe8	1407	26	it		not_reviewed	splits mid-line items
+47aef190a7dfc242	1407	32	it		not_reviewed	does not treat a ten-digit number as a list marker
+cdc7d67ddfda833b	1407	36	it		not_reviewed	exits the list on an empty item
+cf20a0acab0749f7	1407	47	it		not_reviewed	lifts an empty nested item one level per press before leaving the list
+7a9cc1dfa58794f9	1407	62	it.each	2	not_reviewed	nests %j as a first child and keeps the caret on its text
+b6a6e43345d97f5f	1407	72	it.each	2	not_reviewed	undoes Tab on %j with Shift+Tab and keeps the caret on its text
+18a2cc0797e70a2d	1407	86	it.each	2	not_reviewed	counts %s up to %s
+ca0498d319d6018d	1407	96	it.each	2	not_reviewed	stops renumbering at %s
+3a74a62c5cd4b203	1408	63	it.each	1	not_reviewed	removes the fence of %j rather than joining its code up
+0d743e6ccf6ede34	1408	75	it		not_reviewed	puts lines pasted at the end of an item after the list
+997f8c4e106399f7	1408	85	it.each	2	not_reviewed	continues or leaves the task list from %j
+59fac3d276a2e84c	1409	58	it.each	7	not_reviewed	honors %s for %j
+bb0eba44d26aed3d	1409	77	it.each	1	not_reviewed	starts a new thread in the foreground on Mod+Enter with %s
+97e027b901d5212e	1409	93	it.each	1	not_reviewed	uses remapped keys and removes the old action bindings with %s
+18f73842385d9401	1409	152	it.each	2	not_reviewed	keeps modifier submission available with the software keyboard open on %s
+307ea2a75f25f9fc	1409	171	it.each	5	not_reviewed	does not submit with %j
+045ad8bd4421a735	1409	181	it		not_reviewed	falls through Ctrl+Enter to foreground submit when no queued message intercepted it
+f8d1535663824dc6	1409	212	it.each	1	not_reviewed	detects completion after Unicode space %j
+be0a377081e4273b	1409	230	it.each	2	not_reviewed	keeps the path in %j out of the slash menu
+007ee53b1d093a91	1409	237	it.each	1	not_reviewed	detects inline slash skills after %j
+de8e92bd1aec3c41	1409	248	it.each	2	not_reviewed	does not trigger for %j
+bd1fab1229d09294	1409	252	it.each	2	not_reviewed	does not detect a skill trigger for the amount in %j
+83f6bff39e39901a	1409	259	it		not_reviewed	detects a pull request number at a token boundary
+3355ff287ea9de29	1409	270	it		not_reviewed	does not keep pull request completion active for headings or embedded hashes
+c0272843ade7fea8	1409	276	it		not_reviewed	detects @path trigger in the middle of existing text
+48b6294ae9bfec36	1409	291	it		not_reviewed	maps collapsed mention cursor to expanded text cursor
+1311ac311e87739d	1409	303	it		not_reviewed	collapses mention chips so the next keystroke lands after the draft
+1ff7e897f1d69357	1409	313	it		not_reviewed	roundtrips every collapsed offset across citations, mentions, skills, and Unicode
+a60bccde3dd69a1b	1410	97	it.each	1	not_reviewed	keeps TeX editable and round trips its source: %s
+78def842bc0ff540	1410	172	it.each	1	not_reviewed	preserves the complete answer through selection and serialization
+345d6aad86c26e51	1410	191	it.each	1	not_reviewed	canonicalizes %s skill aliases while preserving amounts
+8f5d3b7bcc3ebbd6	1410	198	it.each	14	not_reviewed	round-trips %s through a real ProseMirror document
+da4e11156b24f19e	1410	217	it.each	3	not_reviewed	maps editable positions in %s
+0ba81b86fba48181	1410	234	it.each	2	not_reviewed	keeps boundary whitespace outside emphasis in $expected
+91bdbcf009f9a0f7	1410	269	it.each	3	not_reviewed	round-trips %s byte-identically in plain mode
+60e5f2a14c244c0e	1410	277	it.each	10	not_reviewed	round-trips the list %s through a real ProseMirror document
+e6321e8019cb3855	1410	292	it		not_reviewed	keeps a ten-digit number at line start as a paragraph, not an ordered list
+14fd84d7836c4e0e	1410	297	it.each	4	not_reviewed	round-trips the quote %s through a real ProseMirror document
+de80fd208c414c3a	1410	322	it		not_reviewed	is written after a blank line, or Markdown folds it into the quote
+566190435c212af2	1410	331	it		not_reviewed	keeps every offset mapped through the blank line
+0ed8d195ae15ee2b	1410	347	it.each	2	not_reviewed	is written after a blank line after %s, or Markdown folds it into the last item
+ad888229fb8ba243	1410	372	it.each	2	not_reviewed	round-trips the rule %s through a real ProseMirror document
+31926605ba27282f	1410	379	it.each	4	not_reviewed	round-trips the heading %s through a real ProseMirror document
+3f80525a471ba69d	1410	388	it.each	7	not_reviewed	round-trips the fenced block %s
+d7c2bccce3cf05f7	1410	400	it		not_reviewed	writes code holding a closing fence inside a longer fence
+a659b6896212a7a2	1410	417	it		not_reviewed	keeps a chip's source in a fence as literal text
+27740a22f3b2a81a	1410	454	it		not_reviewed	keeps the markers of the list items it spans
+f06d4b857cf1cf46	1410	474	it.each	2	not_reviewed	chips only a known reference followed by whitespace: %s
+8f890895cb214e85	1410	518	it.each	1	not_reviewed	keeps %s literal after @ so file search can match it
+103299694119d251	1410	541	it		not_reviewed	lets the caret step out in front of bold that starts the line
+335e903bd494f537	1410	557	it		not_reviewed	lets the caret step out after bold that ends the line
+2ba5c51d7d8edde8	1410	609	it.each	1	not_reviewed	formats a filled pair after %j, leaves following text plain, and keeps the normal input rule
+c4b7fed0ab71cdf6	1410	647	it.each	1	not_reviewed	%s whose backticks came from a dead key
+eb36f86183e2134a	1410	689	it.each	1	not_reviewed	keeps a $mark delimiter inside an earlier code span literal
+7ee88a8571d6f361	1410	701	it.each	2	not_reviewed	keeps typed double underscores literal in %j
+77a0dc04e9aa5931	1410	713	it.each	2	not_reviewed	formats a selection with %s like typed markers (%j)
+fd905c2b8cec60ee	1411	6	it		not_reviewed	preserves unmatched markers, escaped markers, and identifiers
+f7c61c47a6fbc20e	1411	21	it		not_reviewed	renders triple markers and nested styles
+b382d41cec93f8fb	1411	51	it		not_reviewed	keeps underscores inside URLs, paths, and filenames literal
+03fc9b6b88907135	1411	104	it		not_reviewed	keeps code span contents literal
+cecd2b7322289be1	1412	43	it		not_reviewed	keeps a code block left to right inside Arabic text
+f50a4aa86b0372ab	1413	104	it		not_reviewed	starts a new step when typing turns into deleting, and back
+60e04ac9d5d7fbfe	1413	112	it		not_reviewed	gives a paste its own step
+2666eab6be393e48	1414	213	it		not_reviewed	deduplicates byte-identical images across calls and keeps distinct bytes
+0d37546f9464fcba	1414	238	it		not_reviewed	replaces an edited image's bytes in place and drops its stale persisted copy
+cdd140010e4dad77	1414	281	it		not_reviewed	persists uploaded file references without including file contents
+ad7429a0af5a097f	1414	329	it		not_reviewed	persists a pending file as a needs-reattach marker instead of dropping it
+5b134511cabd0d80	1414	371	it		not_reviewed	enforces the combined file and image limit across separate updates
+7fac4ebb68f967b5	1414	397	it		not_reviewed	replaces a needs-reattach marker when the same file is picked again
+7cba7919b6659403	1414	427	it		not_reviewed	keeps two selections of the same terminal rows that hold different text
+5177590bb61ac09a	1414	452	it		not_reviewed	inserts terminal contexts at the requested inline prompt position
+dc1f157a954907ff	1414	489	it		not_reviewed	sanitizes malformed persisted drafts during merge
+944a3d3dfd1cd7bd	1414	538	it		not_reviewed	preserves snapshots and inline positions through repeated persistence and hydration
+4e1b9c144e3e42ba	1414	565	it		not_reviewed	keeps a draft another tab saved after this tab loaded
+f4ce33811b92e779	1414	607	it		not_reviewed	attaches once per thread, appends one chip, and survives persistence
+f78c39464d93cf0f	1414	641	it		not_reviewed	mentions a machine once, survives persistence, and sends only its identity
+a3f183e547d99958	1414	701	it		not_reviewed	clears composer data for one environment without touching another
+a2cc82d285052403	1414	755	it		not_reviewed	keeps a group draft apart from the project's ordinary draft, through a reload
+3857545b6cf27b9b	1414	790	it		not_reviewed	rotates a failed bootstrap thread id without losing its draft
+299912fbb3e45561	1414	827	it		not_reviewed	keeps invested composer drafts alive unmapped when remapping a project to a new draft thread
+762df46ac99d01b0	1414	841	it		not_reviewed	does not clear composer drafts for existing server threads during promotion cleanup
+85a1eed29030a081	1414	852	it		not_reviewed	restores a failed draft without changing the fresh draft
+09a9cf1b2c7d8ba8	1414	872	it		not_reviewed	clears branch and worktree but keeps env mode when remapping a draft to another environment
+14884c5038d5c88f	1414	896	it.each	1	not_reviewed	clears stale upload metadata when retargeting a draft to another environment via %s
+c9b2f9504eba1432	1414	1130	it		not_reviewed	stays on the draft until the server owns the send
+dd03e86dafdd2815	1414	1162	it		not_reviewed	marks a draft promoting when its reserved thread arrives, then finalizes into it
+0999c40731d8d7e1	1414	1187	it		not_reviewed	holds a background submission on its draft until the send settles
+01627c402566b1fa	1414	1207	it		not_reviewed	does not finalize a draft whose send failed and was restored
+497131c8af0d0d3e	1414	1233	it		not_reviewed	retains a pick matching cached state until the live shell confirms it
+695bac011c44a13c	1414	1253	it.each	3	not_reviewed	releases only the latest accepted pick after %s picks
+033bef32066bf9a8	1414	1293	it		not_reviewed	releases an inactive thread pick only after its queued model becomes durable
+92d610b6a7f7d24c	1414	1349	it		not_reviewed	replaces only the targeted provider options on the current model selection
+72ee7db5d637306c	1414	1432	it		not_reviewed	applies the seed only until the thread starts, then only an explicit pick wins
+cc0611751b5ae3cf	1414	1459	it		not_reviewed	keeps the thread's model when traits change over a seed
+3d2d5ba77ee826c2	1414	1485	it		not_reviewed	remembers sticky options per model and restores them on model switch
+405b84c47b5d2eef	1414	1515	it		not_reviewed	applies sticky activeProvider to new drafts
+16318bce112a88fd	1414	1568	it		not_reviewed	strips seeded models only from empty draft sessions when upgrading storage
+2a2ea3bad430c467	1414	1683	it		not_reviewed	flush serializes and writes the pending value immediately
+ad3343074c85914d	1414	1719	it		not_reviewed	appends a link when a review comment is added and strips it on removal
+7e9d00fe2fb485f4	1414	1741	it		not_reviewed	strips references when an image or file is removed
+1c0c30e268371370	1414	1796	it		not_reviewed	still links after a local checkout the live branch sync briefly reverts
+53035e8fa2d7c20a	1414	1810	it		not_reviewed	does not link once the draft has moved to another branch
+9e821bcac45ceab6	1415	26	it		not_reviewed	serializes concurrent confirmations
+89d9b4c7fb4b0842	1416	7	it		not_reviewed	reuses snapshots when polling returns fresh objects for the same topology
+612cb58e3f4cdfaa	1416	32	it.each	4	not_reviewed	publishes bootstrap changes: %j
+e71e1ef9aaf7a2ba	1416	57	it		not_reviewed	filters the primary bootstrap from successful topology reads
+e3ecc0f61746b28c	1416	79	it		not_reviewed	retains the last successful snapshot only until another read succeeds
+74de9c5cffb955ad	1417	126	it.effect		not_reviewed	releases the tunnel without consuming the credential when adding a route to a different machine
+b8bcc2ecd3bf2d09	1417	144	it.effect.each	1	not_reviewed	releases the tunnel when interrupted during %s
+6fac48b3792a06d2	1417	164	it.effect		not_reviewed	exchanges one setup credential after repeated interrupted provisions
+7dc137ef48d4ebb8	1417	193	it.effect		not_reviewed	starts fresh after an abandoned setup settles in success or failure
+51743ff70099eddf	1417	239	it.effect		not_reviewed	blocks with both versions when a server on another build rejects pairing
+712060add2d5eb66	1417	249	it.effect		not_reviewed	keeps retrying pairing failures that are not a version mismatch
+9f7966fe526798d9	1417	261	it.effect		not_reviewed	reconnects with the saved token while it holds every standard scope
+2265e97499c38879	1417	279	it.effect		not_reviewed	pairs again when the host no longer accepts the saved token
+d9358d183e190988	1417	297	it.effect		not_reviewed	pairs again when the saved token predates a standard scope
+2721493ba92e41c3	1417	317	it.effect		not_reviewed	stops before sending the saved token or pairing on a different machine
+bc6b6b31c2b1e703	1417	336	it		not_reviewed	retains only unexpired secondaries after a topology read failure
+bb9599531ca231b8	1417	365	it		not_reviewed	treats a successful empty topology as authoritative removal
+6ffe21fba7d8ff9d	1417	389	it		not_reviewed	retries at once when the token or endpoint changes
+dbb69db21fcf8ee0	1417	402	it		not_reviewed	keeps a live bearer when only the bootstrap token rotates
+29dd4fae67f08700	1418	16	it		not_reviewed	connects to no environment on the guest page
+de2db4532cf68a2b	1419	11	it.effect		not_reviewed	round trips per environment and clears with the environment
+764a1158565d9cc1	1420	35	it.effect		not_reviewed	quarantines malformed catalogs and starts from an empty document
+eda20857f40860fa	1420	52	it.effect		not_reviewed	does not hide catalog read failures
+018b8874e81235e5	1420	67	it.effect		not_reviewed	a write keeps what another tab stored after this tab last read
+772ea8b250831766	1420	93	it.effect		not_reviewed	reopens after a forced close and finalizes the current connection
+913de106f05327c5	1420	149	it.effect		not_reviewed	revokes across runtimes before storage events and resists stale catalog writes
+b59b4c66ed4c2eb5	1421	46	it		not_reviewed	opens and cancels one submenu level at a time, then returns to the thread
+7066c00cfd8d3a7a	1421	65	it		not_reviewed	activates the focused action with Space or Enter
+9c06e148b422da23	1422	224	it		not_reviewed	ignores a click from the gesture that opened the menu
+ce5316ec10c2bae9	1423	39	it		not_reviewed	waits for a created project before it opens the thread
+bfa9586c1bb910c0	1424	18	it		not_reviewed	opens repository-relative diff files from a nested project
+4ba25ebbe354188f	1424	38	it		not_reviewed	preserves repository-relative paths in a separate worktree
+b61b96feaf38f27a	1424	48	it.each	1	not_reviewed	resolves $filePath in $workspaceRoot
+28948b8115813c26	1424	64	it.each	1	not_reviewed	opens absolute diff paths inside the workspace: $filePath
+a675ff99ef98835d	1424	79	it.each	4	not_reviewed	does not open an out-of-project diff path: %s
+67e220089a609a62	1425	26	it		not_reviewed	keeps a tool call selection independent of checkpoints and allows returning to Git changes
+b687dd863241ebd8	1425	47	it		not_reviewed	refreshes a live tool-call target when its source item completes
+ae5cbe58d0109953	1425	93	it		not_reviewed	retains fold choices when a panel consumer returns with fresh defaults
+4ad71a0d699012c9	1425	128	it		not_reviewed	keeps a thread's Git repository until another checkout is chosen or the thread is removed
+66dda296f08a76e9	1426	42	it		not_reviewed	does not use another environment's grant or change preferences when denied
+31c5d019e2152301	1426	55	it.each	2	not_reviewed	sends a plain exact path for %s to compatible and older servers
+b0ec90af75450276	1426	71	it		not_reviewed	opens a saved Devin preference
+d0728f0c3937101b	1427	43	it		not_reviewed	dedupes stale project rows before logical grouping
+f36f80c5905171a4	1427	94	it		not_reviewed	keeps the current environment when available and falls back otherwise
+0dfb28be1749de59	1428	28	it		not_reviewed	uses https descriptor urls when the primary environment uses wss
+37f9616c3964cb28	1429	25	it.effect		not_reviewed	uses cookie credentials for browser primary environments
+ed84618493e6ebaa	1429	47	it.effect		not_reviewed	uses bearer auth without cookies for desktop-managed primaries
+1487ac274e67bc90	1430	45	it.each	2	not_reviewed	offers no open actions when remote open is %s
+a1f2abf532b0f094	1430	59	it		not_reviewed	opens files over SSH remote links instead of on the server host
+4923732e204e5deb	1430	85	it		not_reviewed	opens files on the server host when remote open is local-exec
+eb7d5c52c0e2cb69	1431	6	it		not_reviewed	labels only relative paths, not Windows paths outside the workspace
+5f778f7728c5503f	1432	37	it		not_reviewed	drops invalidated claims immediately and rejects a captured stale undo
+9d1dd65a8132dccb	1432	50	it		not_reviewed	claims mod+z from text fields until the user types, then again for a new notice
+5fd7bf86b6e4e68c	1433	6	it		not_reviewed	does not revive the first Undo after a later pin and unpin
+9b19bc4be6f1f77f	1434	8	it		not_reviewed	preserves an external update when an untouched field loses focus
+79f7acebb0f4963a	1435	12	it		not_reviewed	keeps caller-built rich HTML when attaching a context fragment
+7cb33cf7b9cf90fa	1435	44	it		not_reviewed	starts the write before the image is ready, so the click still counts
+edcb77e6a44b3884	1436	46	it		not_reviewed	does not replay a generation it already applied
+16785eaab264dcec	1436	88	it.each	1	not_reviewed	$name
+57b8c68f16a749ab	1437	31	it		not_reviewed	keeps seeds, partial palettes, and usable alternate appearances
+db5e443fe568f350	1437	56	it		not_reviewed	resolves published themes without a React subscriber mounted
+47125766d09fd4f6	1438	18	it.each	2	not_reviewed	stats the literal chip path %s in %s
+e3ae8d85cf87ca81	1438	25	it		not_reviewed	still strips line positions from terminal link references
+0ce6cd2685516b53	1439	300	it		not_reviewed	opens the draft before the project file is read, then applies its workspace default
+0d0db0f513cbffea	1439	332	it		not_reviewed	seeds the prompt into the empty draft that is already open
+e8791b560c2edfb4	1439	353	it.each	4	not_reviewed	$name reuses the open empty draft: $reuses
+508acec2c2b951f0	1439	381	it		not_reviewed	prefers the last used project in its environment and falls back when unavailable
+205580a81fca4f39	1440	23	it		not_reviewed	with refreshOnShow, reads on every show unless it read within the floor
+8c6eff5a98da8864	1440	45	it		not_reviewed	with intervalMs null, never refreshes on a timer
+0c2f915042e6875d	1441	6	it		not_reviewed	keeps the opening order and puts new items after it
+0c36dc1f01e89284	1442	25	it		not_reviewed	follows a responsive default until the user saves a width
+cfbdfc2f7dd04d22	1443	113	it.each	2	not_reviewed	keeps a pending $mode close on its original environment and thread, fallback=$failClose
+c6893e6a256f8977	1443	137	it.each	4	not_reviewed	leaves both sessions intact when $mode confirmation is $outcome
+2d96158d87313dc8	1444	38	it		not_reviewed	prefers the primary environment over the one on screen
+59e0863969b78925	1445	203	it.each	1	not_reviewed	toggles twice before any server echo when initially favorited=%s
+883077ab6c8fd070	1445	230	it.each	2	not_reviewed	waits for connection and retries only after reconnect when the first save %s
+0a26e5970d7988c5	1446	45	it		not_reviewed	waits for saved model preferences before applying the first server edit
+5180dac277e8d942	1446	72	it		not_reviewed	rejects completion after a failed read and preserves saved preferences on retry
+f9b256d3cbd30ee4	1446	89	it		not_reviewed	holds patches until a pending read supplies the saved preferences
+74bdf547ba8c23ab	1446	116	it		not_reviewed	waits for settings writes in request order
+09a11d8a27c43022	1446	146	it		not_reviewed	keeps a setting another tab saved after this tab loaded
+cc42f15d5f2b0de2	1446	169	it		not_reviewed	keeps server settlement settings when legacy client data contains retired keys
+15d9a539f63861b7	1446	189	it		not_reviewed	keeps onboarding incomplete after a failed save and preserves preferences on retry
+8717de9b9c04c313	1446	225	it		not_reviewed	uses the environment's model preferences after migration, including empty lists
+19c83285417a872a	1447	55	it		not_reviewed	keeps the thread that opened Settings or Usage shown until the user leaves for another page
+48f7ec9f0034d865	1448	187	it.each	1	not_reviewed	%s rechecks after the native menu closes
+6c3a3cd225d6e6e8	1449	319	it.each	dynamic	not_reviewed	$name requires the target environment's grant
+670d32368eea814b	1449	326	it.each	dynamic	not_reviewed	$name works after the target gains only task permission
+b24b62ef821b98b5	1449	339	it		not_reviewed	names an archived thread in its delete confirmation and preserves it on cancel
+0b454526fd287d5f	1449	351	it		not_reviewed	deletes an archived thread only with its own environment's grant
+3094ec1ed1653493	1449	402	it.each	1	not_reviewed	deletes a worktree thread and keeps its worktree $reason
+079479f3bbbdfd9e	1449	460	it		not_reviewed	offers to delete the worktree that only its side chats and subagents share
+ecec464654a07d3f	1449	480	it		not_reviewed	offers to delete the worktree when idle subagents are omitted from the shell, and keeps it if family lookup fails
+16cdc21c4c845b8a	1449	504	it		not_reviewed	keeps the worktree when a regular fork child shares it
+7e5d7d0a31c2ce2a	1450	141	it		not_reviewed	restores the original snooze after restoring the pin
+16af3f3b2109bf71	1450	163	it.each	1	not_reviewed	unarchives and $name
+b0c5d9e17f4e1b1c	1450	207	it.each	1	not_reviewed	ends at $expected after a $type to $destination while archiving
+d3c99a4ee07f0ebb	1450	233	it.each	1	not_reviewed	falls back: $fallsBack after $by while deleting
+3003c794f895bd6a	1450	252	it		not_reviewed	re-pins and re-snoozes a thread that settling had cleared
+62eaaeb83a268a90	1450	271	it		not_reviewed	wakes the thread from the snooze notice
+f48ec1a7580d36b1	1451	64	it		not_reviewed	preserves mark unread when a client with a newer local visit reloads
+771edbe9e250f760	1451	70	it		not_reviewed	seeds unset visits once per environment and thread
+5effc296f25c3ec2	1452	14	it		not_reviewed	keeps the visit's revision for the mutation id the history loads with, not for a later one
+d0539b9880fdba94	1452	28	it		not_reviewed	treats the first mutation of a thread whose history loaded without one as a change
+f3e43e07037b6045	1453	14	it		not_reviewed	reads hosted pairing host and query token parameters
+acf29a780bac4b08	1453	25	it		not_reviewed	prefers hash tokens so generated hosted links do not put credentials in search params
+4c744a56dab81a44	1454	6	it.each	2	not_reviewed	%s with browser languages %j
+6f4616aae16582d3	1454	16	it		not_reviewed	system follows the desktop OS languages over the pinned browser list
+4a4e1472cd83accb	1455	40	it.each	1	not_reviewed	leaves Ctrl+Arrow to the terminal encoder on %s
+ac5d263d8e986111	1455	46	it.each	2	not_reviewed	preserves Alt+Arrow word navigation on %s
+8eb5e342c2f275ba	1455	201	it		not_reviewed	leaves native undo alone inside text fields and terminals
+288b2ee99dd87a10	1455	218	it		not_reviewed	supports when expressions
+fc15bd607e66da79	1455	254	it		not_reviewed	keeps default thread jumps off the web so the browser can switch tabs
+af03414dbeec85bd	1455	293	it		not_reviewed	keeps default model jumps off the web even while the picker is open
+0cde2d27652cfd3a	1455	319	it		not_reviewed	preserves a user-configured thread panel shortcut instead of its default
+bc0a1d7cc86b1d1d	1455	346	it		not_reviewed	uses when + order so a later focused rule overrides a global rule
+654c3e6131a49baa	1455	386	it		not_reviewed	runs the active environment's script shortcut instead of the primary environment's
+6407a9054d209e13	1455	403	it		not_reviewed	keeps app shortcuts on the primary environment when the active environment remaps them
+14e12f66c632148e	1455	422	it		not_reviewed	matches punctuation shortcuts by physical key across keyboard layouts
+3c007432dba66c90	1455	444	it		not_reviewed	matches Option-modified letters using the physical key code on macOS
+3a04efd3e3e72f4a	1455	455	it		not_reviewed	matches non-Latin layout letters using the physical key code
+f4a15eaeed622fc3	1455	466	it		not_reviewed	ignores the physical key code when the layout types a different Latin letter
+4599c42ba7408289	1455	484	it		not_reviewed	leaves the chord to the sidebar toggle when no text is selected
+2a65ba3150cb8813	1455	492	it		not_reviewed	leaves Ctrl+B to a focused terminal, where it is the tmux prefix
+975732b2f7c7ab9e	1455	508	it		not_reviewed	keeps Cmd+B toggling the sidebar from a focused terminal on macOS
+19ce0922a5c93e95	1455	519	it.each	1	not_reviewed	reserves the alternate send chord for the focused composer on %s
+95c16ee81d78530c	1455	568	it		not_reviewed	binds Ctrl+Enter to send the first queued message without hijacking other inputs
+2c4124bb6bb34683	1455	626	it		not_reviewed	leaves AltGr text entry alone with a custom Alt binding
+9b869387eda2f243	1455	645	it		not_reviewed	reads context only once a binding the caller handles matches the key
+a9826242eee25386	1456	40	it.each	1	not_reviewed	honors !editableFocus for %s without a caller-provided focus context
+0cf7fcf7590280a5	1456	58	it		not_reviewed	keeps shortcuts without an editable-focus condition active while editing
+73d962f57a3f7922	1457	16	it.each	1	not_reviewed	records Option symbols and refreshes the current layout (keyboard events: %s)
+06d599079f58c24f	1458	6	it.each	3	not_reviewed	%s
+2d47beff7c1a8fb5	1459	13	it		not_reviewed	waits for focus to settle, then speaks waiting messages together
+e970ea4112088446	1460	42	it		not_reviewed	preserves encoded quote whitespace through router navigation and reload
+f18ece005695462f	1460	70	it		not_reviewed	opens a side chat citation as a tab of its parent thread
+b1ad0559cbb1a4a9	1460	80	it		not_reviewed	keeps quotes from forks on their own thread
+0060cbe4d67526e6	1461	201	it.each	2	not_reviewed	captures a paragraph ending at $boundary, backwards=$backwards
+6e746e2dd3a727dc	1461	230	it.each	1	not_reviewed	rejects actual overlap with another response, backwards=%s
+8666a30fa2fd959a	1461	240	it		not_reviewed	accepts a control endpoint only when none of its text is selected
+45f9ad150b375c51	1461	253	it		not_reviewed	keeps exact multiline Unicode text and omits interior controls and hidden text
+79597082c70f9b3f	1461	269	it		not_reviewed	keeps exact selected whitespace while normalizing its UTF-16 positions
+290f48ad898a9ed3	1461	282	it		not_reviewed	preserves multiline quotes and their matching location through a citation URL
+692bbc22b039f446	1461	304	it		not_reviewed	finds a unique quote when insertion before it shifts its offsets
+1e7be0bd274bd615	1461	313	it		not_reviewed	uses both context sides when each side alone matches several repeated quotes
+b20e2cfae58d2c53	1461	323	it		not_reviewed	does not guess between quotes without context, even at the saved position
+2fd7904fef4b6112	1461	327	it		not_reviewed	matches multiline code after indentation, tabs, and line endings change
+9b48e749d0b0a404	1462	246	it		not_reviewed	reuploads an expired image while retaining other ready images
+5d50dd5d049b732c	1462	285	it		not_reviewed	uploads images immediately and sends attachment references
+d9e45b13922e0076	1462	339	it		not_reviewed	persists a background completion's ids to the draft with no composer mounted
+dbb66a30e1983ffc	1462	368	it		not_reviewed	turns an expired persisted file into a marker that a re-pick can replace
+54f973c3cf9bcbd7	1462	438	it		not_reviewed	keeps the persisted upload when retrying after a transient verification failure
+10c3416da472b04d	1462	497	it		not_reviewed	does not let stalled uploads block another environment
+e64f45af56aac668	1462	524	it		not_reviewed	checks the HTTP origin on transport error and auto-retries after route failover, not on HTTP status rejection
+93522bb69fd8eebe	1463	39	it.effect		not_reviewed	retains an observed subscription until its returned finalizer runs
+324efc1c50181ffc	1463	98	it.effect		not_reviewed	keeps reporting after a report is interrupted
+c3b15f597da970d3	1463	127	it.effect		not_reviewed	keeps reporting after a report never settles
+3de1bfea52a92d60	1463	166	it.effect		not_reviewed	stays within the 120s server lease TTL while cutting 5-minute steady-state TX by >=60%
+14ddaee388b544d0	1463	198	it.effect		not_reviewed	keeps renewing hidden tab leases within the 120s TTL while reporting visibility changes immediately
+6949201e96de3391	1463	265	it.effect		not_reviewed	skips redundant sends to unchanged environments when another environment changes scope
+b0994f98ae4fa371	1463	303	it.effect		not_reviewed	re-reports immediately on WebSocket reconnect even within the unchanged-skip window
+0302f00c44405a78	1463	351	it.effect		not_reviewed	re-reports foreground immediately after a hidden report times out and re-asserts if a slow hidden report settles late
+3f1eaadb045092a8	1463	479	it.effect		not_reviewed	re-asserts once and then goes quiet when every report takes longer than the debounce
+610acaa2adf58fa7	1463	524	it.effect		not_reviewed	does not stall a healthy environment behind a hanging state lookup on another environment and cleanly interrupts lookups on shutdown
+15718c6980c03038	1463	612	it.effect		not_reviewed	retries a failed or timed-out active renewal once within 2s before the 120s lease expires without looping
+476331a6ab5ac89f	1464	6	it		not_reviewed	finds a Greek branch when the uppercase query prefix ends in sigma
+7003158421908efd	1465	17	it		not_reviewed	prefers t3 on PATH, then the desktop launcher
+5aa3022883f66c8f	1465	36	it		not_reviewed	drops hosts and tokens from URLs in the error
+4c4463f0ed5b83f6	1466	31	it		not_reviewed	reloads on the first failure and lets the second one surface
+e5b328864a82c531	1466	44	it.each	2	not_reviewed	%s
+5e58db67a6dcd477	1466	72	it		not_reviewed	suppresses vite:preloadError reload only for a failing speculative hover preload
+c385a1611383ffee	1466	101	it		not_reviewed	still reloads for an unrelated untracked import failing while a speculative preload is pending
+4069aacec20af652	1466	122	it		not_reviewed	still reloads when a required load rejects with the same error as a speculative preload
+8df189f28042059b	1467	6	it.each	4	not_reviewed	round trips %s through HSV without changing the persisted color
+1fefe0fc35f58f1c	1468	59	it		not_reviewed	copies only ready or persisted server-side attachment IDs
+86abdeae3e04ca7b	1468	105	it		not_reviewed	scopes colliding producer ids and links the annotation to its screenshot record
+1361efbecd951cf3	1468	167	it		not_reviewed	restores multiple edits on one target without parsing display strings
+f621e485e9a549b6	1468	185	it.each	2	not_reviewed	drops %s that would cross the annotation label limit whole
+8a74b432c402253b	1468	197	it		not_reviewed	keeps an annotation whose element metadata exceeds the contract limits
+b2d8c30820c29f4d	1468	248	it		not_reviewed	keeps an annotation with more selected elements and style changes than a record holds
+9ac169f02ed8b314	1468	270	it		not_reviewed	clamps oversized review and terminal selections so the records still encode
+d9824fe2618eba75	1468	308	it		not_reviewed	keeps marked regions and drawings that older messages list only in their summary
+cd4160b6f4ab978e	1468	316	it		not_reviewed	resolves structured context directly and upgrades legacy text otherwise
+d5652c574f4b6bec	1468	346	it		not_reviewed	folds review comment ids and keeps the raw id in the draft shape
+ba5a2f1e6db1a8d7	1468	397	it		not_reviewed	carries only records for chips inside the selection
+36f73d598d714022	1469	43	it		not_reviewed	prefers a completed compaction over usage reported before it
+899a193032d3020d	1469	90	it		not_reviewed	prefers the provider's live report over compaction items
+cd2d60722fd50b79	1469	113	it		not_reviewed	picks the newest report, not the last turn in snapshot order
+343e55ed02024c86	1469	166	it		not_reviewed	keeps fork-point context and its cache expiry before the fork reports usage
+b60b8f762bdbd995	1469	184	it		not_reviewed	rounds exact half-step token counts up in both units
+ffa6204b0d6fa093	1469	192	it		not_reviewed	uses the formatting locale's decimal separator for fractional values
+1f1d6449adc0aea8	1470	20	it		not_reviewed	cycles drawer tabs and split panes in display order, wraps both ways, and focuses the target
+83b2ab52e2276be6	1470	63	it		not_reviewed	cycles panel terminal surfaces and splits without changing the drawer
+592ef381d3ae21d7	1471	59	it		not_reviewed	loads contents that still reproduce the patch
+8b3e22ae4c10c9aa	1471	68	it.each	2	not_reviewed	rejects contents that $name
+965dbaca586feed7	1471	85	it		not_reviewed	loads a whitespace-ignored patch whose context shows one side's whitespace
+720e6bcf4dcce08e	1472	15	it		not_reviewed	hides indentation changes around inserted JSX without moving review lines
+b797bce9e8e47625	1472	103	it.each	2	not_reviewed	filters whitespace in %j to %j
+9dee6a6a44a8ba3c	1472	122	it		not_reviewed	keeps a pure insertion where git placed it when hiding whitespace
+69d23cb0c7fefb42	1472	143	it.each	2	not_reviewed	preserves repository paths from %s to %s
+49836573bd5f3889	1472	170	it		not_reviewed	compacts partial hunk render offsets for virtualized review diffs
+2c42b6836a762d44	1472	205	it		not_reviewed	retains source-file offsets for checkpoint diffs
+5e9591f597c456bf	1472	223	it		not_reviewed	keeps identities stable and versions local to the changed file
+2db6ccf38ecd130b	1472	289	it		not_reviewed	reads the octal a host with core.quotePath on writes for a name outside ASCII
+5b4112858c0bedfb	1472	306	it		not_reviewed	names each repository's files from the shared folder and keeps equal paths apart
+147700209eb8cc18	1473	56	it		not_reviewed	restores a discarded new-thread draft with its project mapping and a usable preview
+b345fb6aec0bb345	1473	83	it		not_reviewed	keeps newer draft content and releases the discarded preview when Undo is refused
+2c1b7d29460563e7	1474	35	it		not_reviewed	clamps oversized htmlPreview / styles so we don't blow localStorage
+77a5c8d9109cd875	1475	13	it.each	3	not_reviewed	formats %d bytes as %s
+797e07764c73ff22	1476	43	it		not_reviewed	decodes, resizes and encodes off the main thread
+cb0faf3a95111b50	1476	67	it.each	2	not_reviewed	keeps a downscaled %s in its own color space
+1c894e39371d9c0f	1477	147	it		not_reviewed	keeps the exact data URL budget boundary and original bytes
+201b198b07d99c61	1477	161	it		not_reviewed	re-encodes an oversized image to WebP within the budget
+fc17e7709bc42d98	1477	175	it		not_reviewed	falls back to JPEG with a white matte when WebP encoding is unavailable
+0d3f716dad94af21	1477	185	it		not_reviewed	steps quality down until the encoded image fits
+50d35a67f0b8a697	1477	195	it		not_reviewed	reports too-large when even the smallest encoding overflows the budget
+2460a444c6b2943d	1477	204	it		not_reviewed	compressImageToByteLimit refuses sources above the decode-safety ceiling
+6169ad47920338b7	1477	219	it		not_reviewed	converts a HEIC photo with a missing MIME type into a named JPEG
+12b15b5f833a45d0	1477	305	it		not_reviewed	scales a large PNG screenshot under the byte cap to 2000px and keeps it a PNG
+02b5b6162d06c5cf	1477	321	it		not_reviewed	scales a rotated JPEG by its displayed size and keeps it a JPEG
+f5ebcccccfe10a3b	1477	333	it.each	1	not_reviewed	passes $label through without decoding it
+210ad8149f690e97	1477	375	it.each	1	not_reviewed	rescales the source and restores it with the compressed %s image
+ac7fe43fb00a1aa6	1478	31	it.each	dynamic	not_reviewed	matches full HTML at every streaming prefix in %s
+9097e1b5751022cd	1478	51	it		not_reviewed	resets after edits and truncation, including edits to a completed line
+00269c1521546306	1478	79	it		not_reviewed	creates a document for a language the highlighter has not loaded
+974e1e13a9e89b7e	1479	5	it		not_reviewed	promotes on get and evicts least recently used
+b221765c7ea2523f	1479	17	it		not_reviewed	evicts by memory budget
+47403aa969073a32	1480	55	it		not_reviewed	moves a draft the user wrote in, leaving no draft behind in its old project
+4fe3315a873b21fb	1480	66	it		not_reviewed	applies the destination's workspace default, which a send waits for
+6304fb368a30bfa1	1481	41	it		not_reviewed	shares one observer across elements with the same root and options
+d27f7fb0348cebcb	1482	54	it		not_reviewed	opens a plain click on a bound repository's issue beside the thread
+1955b2b785b63f5b	1483	106	it		not_reviewed	opens an available commit in the closed Diff pane without the pane resetting it
+908c6359624d10ed	1483	125	it		not_reviewed	opens a thread's pull request beside it when its project is a folder with no remote
+e7927f2eef23e459	1484	31	it		not_reviewed	keeps React committing after page translation replaced its text nodes
+99c90615bef98d20	1485	6	it		not_reviewed	keeps the reader's line through a resize that lands before the first layout report
+4517c52b5bcc7af6	1486	30	it		not_reviewed	preserves the PNG bytes, MIME type, and filename without fetching
+e7f3efc1600867fb	1487	6	it		not_reviewed	finds existing projects even when the input formatting differs
+2e657a4a100102cf	1488	6	it.each	7	not_reviewed	$name
+088c3df616cff5f3	1489	23	it		not_reviewed	brings pierre-light's faint colors to 4.5:1 on every light code surface
+013ecc52f0df933b	1490	19	it		not_reviewed	reopens the existing panel and selects a running terminal in its split
+3a82b673a0e2dec4	1491	20	it.each	5	not_reviewed	applies $surface before the first relay span
+17062ada6059cdd7	1492	9	it.each	2	not_reviewed	$name -> $expected
+69536aa29c4a7740	1493	5	it		not_reviewed	consumes Escape only while an action element is shown
+0b31d2a2dfb0db43	1494	13	it		not_reviewed	routes a side chat to its parent with the side chat tab active
+9676adbcbbb37b80	1494	30	it		not_reviewed	opens a side thread beside the thread the click was in, or in its place
+a452e6a14339ce99	1495	37	it		not_reviewed	moves focus without activating rows, clamps at the ends, and keeps every row in the Tab order
+bc67b5727a6a5409	1495	58	it		not_reviewed	expands a group before entering its first child and returns to the parent
+d2a5a70f4ba289a0	1495	82	it		not_reviewed	does not pull focus back after a click outside the rows
+d8375af37d164794	1496	6	it.each	2	not_reviewed	formats %s using the shared keycap labels
+ab93bcff23a0077f	1497	29	it		not_reviewed	follows native keyboard geometry even when the viewport does not resize
+81802e0783ca849a	1497	46	it.each	2	not_reviewed	falls back to viewport changes with native API present: %s
+23e8c65a7903d86e	1497	61	it		not_reviewed	detects a docked keyboard when subscribing after it has opened
+4b0a787003e4af51	1497	71	it		not_reviewed	ignores small height changes such as the browser toolbar
+ecb75131bc66ea1a	1497	81	it		not_reviewed	bypasses both native geometry and viewport detection on desktop
+1912f01bd6afd55f	1498	36	it.each	2	not_reviewed	returns the cached file %s
+8be41dccc5d18a7c	1498	56	it.each	2	not_reviewed	%s
+64697c288755a835	1499	41	it		not_reviewed	closes single and multiple terminals immediately when confirmation is disabled
+50df36cff0509cee	1500	56	it		not_reviewed	keeps held close repeats from closing the browser after the last terminal unmounts
+2ff9f1a9f6747105	1501	48	it		not_reviewed	keeps a request made while the drawer is hidden until it shows
+07a71a82773a2abc	1501	118	it.each	4	not_reviewed	restores %s focus when returning to a thread with both terminals open
+0335b1781bd7ab8e	1501	160	it		not_reviewed	keeps an explicit terminal navigation request ahead of remembered composer focus
+c19dcae3080e1d3e	1501	175	it		not_reviewed	falls back to the composer when the remembered drawer terminal was closed
+470145019663e669	1501	188	it.each	3	not_reviewed	cancels a waiting terminal focus request on composer %s before mount
+9a69e8d0545a8581	1502	27	it		not_reviewed	waits for the requested terminal to mount, then consumes the request
+e55f10074a34a22b	1502	58	it		not_reviewed	keeps only the newest request for a thread
+d5e0d89bbfcc944a	1502	82	it		not_reviewed	entering a thread with its drawer open focuses the active drawer terminal
+36234d2e67eadc57	1502	95	it		not_reviewed	refocuses the panel terminal only when closing changed the active surface
+88d710ed59051391	1503	9	it		not_reviewed	preserves full inherited history and structured context without exposing runtime state
+2757b3198dc0c058	1503	65	it		not_reviewed	keeps filenames stable per snapshot and distinct across environments and updates
+33301df019940c3c	1504	6	it		not_reviewed	builds a diff from the before and after snippets of a completed edit
+e90240a6521407af	1504	24	it		not_reviewed	renders recorded hunks without reading a repository, including renamed paths
+89009869c188d514	1504	44	it		not_reviewed	renders added and deleted file contents as a file diff
+529b5c962adbb427	1504	81	it		not_reviewed	removes transport truncation markers before converting file contents
+c81cfdf7da598908	1504	105	it		not_reviewed	names files under the workspace relative to it in headers only
+ce58f7e424b143bb	1504	167	it		not_reviewed	keeps multi-file OpenCode patches whole but wraps a lone added file's Index: contents
+9fa339d0bc28c2e7	1504	216	it		not_reviewed	preserves complete patches and unsupported provider output
+09561f3a5cf50b76	1505	6	it		not_reviewed	skips a primary machine whose server lacks triage
+d2c3f2d5c345dd7d	1506	6	it		not_reviewed	builds nested directory nodes with aggregated stats
+25e17cad6585155d	1506	51	it		not_reviewed	compacts only single-directory chains and stops at branch points
+f70364d1c58e8c4b	1507	44	it		not_reviewed	cycles in workspace order in both directions, independent of DOM order
+e7fced53ce8c3cb7	1507	64	it		not_reviewed	skips hidden, inert, and maximized-away areas
+2ee042d8ba45bda4	1507	80	it		not_reviewed	keeps focus inside a dialog or an open popup
+aaecc0ca0c9c0cf7	1507	99	it.each	3	not_reviewed	recovers focus from a %s control to the %s when %s
+4c05402b28cbc40d	1507	125	it		not_reviewed	falls back to the main content when the whole area disappears
+550127c464d3d5ce	1507	134	it		not_reviewed	focuses a side chat's message input when the panel opens on it
+a2defcaf41c870e9	1507	157	it		not_reviewed	waits for a requested area to mount
+a76971af56467f8a	1508	32	it		not_reviewed	reloads only once when a lazy chunk fails after every boot
+c38147fccd21dc71	1509	5	it.each	4	not_reviewed	keeps $case
+f11d802ecca982d0	1510	170	it.each	3	not_reviewed	keeps a multi-line %s as one copied heading
+e8269fa415a08bc6	1510	187	it		not_reviewed	keeps a multi-line code selection plain instead of inline-wrapping it
+180385cfe5816154	1510	194	it.each	5	not_reviewed	copies prose that parses back unchanged: %s
+e7afabc3212f7f42	1510	207	it		not_reviewed	escapes literal block starts across containers without escaping real blocks or verbatim spans
+4bcfb9a7714be94a	1510	279	it		not_reviewed	copies a bare web address as shown when its destination is the normalized spelling
+5f7891a69f269e37	1510	290	it.each	4	not_reviewed	keeps the link label and destination: %s
+997ad32813e1b03c	1510	308	it		not_reviewed	copies a command and the prose after it as shown, without code fences
+8d9f8e3cc603d260	1510	317	it		not_reviewed	keeps blank lines inside a code block in a list item, quote, or longer fence
+152ffd23c28e11a2	1510	390	it		not_reviewed	escapes text and keeps column alignment from the style or the align attribute
+35a88c55388dd04e	1510	433	it		not_reviewed	separates line breaks and block edges, and leaves out hidden elements
+1a51a4dca6c11e5e	1510	467	it		not_reviewed	aligns columns with spaces inside a code fence for chat apps
+993e2573f43ad85c	1511	15	it		not_reviewed	accepts absolute file deep links of known editors
+5f2dd0911741b6df	1511	26	it		not_reviewed	rejects other hosts, userinfo, relative paths, and unknown schemes
+b99c1f826527d4d2	1511	46	it		not_reviewed	anchor to the file's directory while workspace membership follows cwd
+ae3c52028e8d6b9d	1511	62	it		not_reviewed	links bare filenames only when a line suffix marks them as file references
+9a0bcaaa7fad0ef0	1511	70	it		not_reviewed	ignores hosts, ports, and versions
+c7a7a020b28c361e	1511	90	it		not_reviewed	opens and copies the indexed file for a bare filename, preserving its line and column
+34c772303389c765	1512	89	it.each	dynamic	not_reviewed	renders %j as the remark pipeline did
+a607d831320ae6f7	1512	93	it		not_reviewed	breaks soft lines as remark-breaks did
+a4b63999acbcbb1d	1512	124	it		not_reviewed	keeps the composer's tildes and list numbers in user messages
+94db800bc90d0205	1512	149	it		not_reviewed	gives elements the source positions components read
+f662f0a8af6165b7	1512	182	it		not_reviewed	drops the line ending right after a raw HTML <pre>, as an HTML parser does
+8fbd4be82a506beb	1512	195	it		not_reviewed	shows raw HTML as its text when asked
+4660995fa1e51775	1512	201	it		not_reviewed	keeps escaped asterisks literal in a preview without touching formulas
+6425003bfe7bf84b	1512	217	it		not_reviewed	makes a saved file's Markdown inert
+be586015795620c6	1512	228	it		not_reviewed	links a change request's references and resolves its root-relative media
+b4dc4a05b3be0b3f	1512	247	it		not_reviewed	renders math as SVG, and keeps money as text
+78aa2a6b64dd7bd6	1512	272	it		not_reviewed	keeps control bytes, blank lines, unclosed blocks, shell vars, and table dollars intact in math
+beb80a4485e32e3f	1512	292	it.each	2	not_reviewed	breaks lines next to images and hard breaks as remark did: %j
+e735fa97f5538225	1512	311	it		not_reviewed	treats only Words' own directives as directives
+cc6136cdcac80cc6	1512	326	it.each	1	not_reviewed	finds the reference definitions in %j as Words reads them
+878c70bc8251da83	1512	333	it		not_reviewed	keeps only math's own SVG elements and attributes
+920b5bcd5d3c8bc2	1513	72	it		not_reviewed	falls back when the selected model is hidden
+ed5b7d3a0b4bc3d8	1513	108	it		not_reviewed	falls back instead of resolving a custom slug against the wrong instance
+dc94ac7d603b1e4f	1513	157	it		not_reviewed	preserves a selected model when a catalog refresh no longer contains it
+cd653bcfec4629a6	1513	186	it		not_reviewed	falls back from an explicit draft with a missing model on a static catalog
+42870053ee5cc90b	1513	218	it		not_reviewed	keeps a Codex thread's stored model when a catalog refresh omits it
+04e6b7c8cbd94247	1513	242	it		not_reviewed	preserves an explicit draft OpenCode selection while the catalog is empty
+3abf9bfc5c7834a8	1513	268	it		not_reviewed	preserves saved options through dispatch when the model is absent from the catalog
+33641c225e443ae7	1513	353	it		not_reviewed	does not inherit settings options for an optionless existing thread
+af7e40cc87b91b97	1513	358	it		not_reviewed	keeps the options it was saved with
+b05cf1a2e9e5b3a4	1513	365	it		not_reviewed	leaves the settings default's options in place before a thread exists
+9c9785239ba3cd47	1513	370	it		not_reviewed	keeps a custom-instance draft model while dropping unsupported options
+127ac4d1f953bdef	1513	408	it		not_reviewed	keeps the default instance's draft model off a custom instance of the same driver
+788b49729c633d67	1513	440	it		not_reviewed	does not select a provider that cannot generate system text
+c8d0540ecce366a2	1513	466	it		not_reviewed	skips a provider the project turned off
+8015343a23c4b626	1513	510	it.each	3	not_reviewed	resolves the %s default and its traits
+ed11dce4c6ff2dc1	1513	667	it		not_reviewed	keeps the requested instance's effort on the fallback instance
+384b5d9ca1f8fd25	1513	683	it		not_reviewed	does not carry options picked with another model
+9e873d593110f007	1514	71	it.effect		not_reviewed	waits for stable recovery and samples queued routine work before gzip encoding
+28e3d5264f968f16	1514	102	it.effect		not_reviewed	bounds offline work, keeps failures first and serializes uploads even across retries
+8e9cff923e33cefe	1514	133	it.effect		not_reviewed	honors the reconnected server's policy if the connection drops during gzip
+6967cdce1639016c	1514	161	it.effect		not_reviewed	flushes multiple batches on close before the first scheduled upload
+08a292c70ca43d21	1515	26	it		not_reviewed	opens the wizard for an authoritative fresh workspace
+bc5e7c07aa6810b3	1515	33	it		not_reviewed	backfills completion once existing projects are confirmed by the server
+744eb4b092d8fd74	1515	46	it		not_reviewed	waits when the initial welcome is pending and opens the wizard after completion
+44d044f3e1c26c67	1515	70	it		not_reviewed	does not wait for server data after onboarding is already complete
+f9ce41965ef2e39e	1515	87	it.each	1	not_reviewed	updates $previous to $decision when authoritative workspace evidence changes
+78b681209e1c1960	1515	101	it.each	1	not_reviewed	preserves state identity for unchanged %s evidence
+605db06168215147	1515	123	it		not_reviewed	accepts only the unused project and thread created from the server cwd
+adbd68bc7123e106	1515	138	it		not_reviewed	rejects an existing unused cwd project and thread reused by startup
+a198e2bfb49f1488	1516	35	it		not_reviewed	keeps projects older than 30 days out of the default selection
+58205acece9901d6	1516	49	it		not_reviewed	groups clones by origin, keeps local repos separate, and folds non-git folders away
+c2d649c0dd9e4e02	1516	106	it		not_reviewed	finds an existing project by normalized root in the target environment
+6dac40992f811b2f	1516	127	it		not_reviewed	does not reuse a project from another environment
+ed427340d4968377	1517	29	it		not_reviewed	treats authenticated providers as ready only when their provider status is ready
+a7348f51b69d1130	1517	49	it		not_reviewed	offers sign-in only when the server reports an authentication failure
+1f297c710e9f7418	1517	61	it		not_reviewed	offers installation only when an enabled provider is missing
+840f21898f0b27db	1517	69	it		not_reviewed	quotes a Codex path with spaces for PowerShell
+b0a2e53a4b3cf816	1518	29	it		not_reviewed	lists agents on the computer by state, then name, and everything else by name
+930e9f765c0605bd	1518	53	it		not_reviewed	puts Claude Code, Codex, and Antigravity first in that order, whatever their state
+513577018d7230b9	1519	91	it		not_reviewed	installs and signs in in the app when the agent can, and in a terminal when it cannot
+4fb2bc1274ff6cc4	1519	109	it		not_reviewed	turns the agent on first, and waits while it is checked
+94f38a5d4744a5cb	1519	114	it		not_reviewed	leaves nothing to do for a ready agent, a broken version, or one signed in but unwell
+bb8060d72d85f1a8	1519	130	it		not_reviewed	moves a signed-out ChatGPT account instance to the CLI unless policy holds its mode
+1d6205667a11201b	1519	153	it		not_reviewed	turns the agent on and out of ChatGPT account mode unless policy holds the mode
+7570f280fd05fe99	1519	166	it		not_reviewed	settles only on the started operation's end
+3f74378804ab596e	1519	208	it		not_reviewed	pastes a code after opening the page when the page gives one
+381019dfbd0c7d97	1519	234	it		not_reviewed	has two steps when the page finishes the sign-in by itself
+79b1a542ea0b8253	1519	241	it		not_reviewed	copies a device code, then enters it at the vendor's page
+7a848ae56b834d09	1519	257	it		not_reviewed	fills in a form with no page, such as an API key
+72b02adfab763ee7	1519	262	it		not_reviewed	keeps install current until the CLI is installed, with the sign-in to come
+467d245bc4739802	1519	271	it		not_reviewed	falls back to a terminal for what an older server cannot do
+afece29f0172d063	1519	284	it		not_reviewed	opens queued agents one at a time in list order, then the next once one is done
+1da8b6f65bb5dada	1520	67	it		not_reviewed	reads token colors from a packaged TextMate theme file
+9989ab21c69b58be	1521	40	it		not_reviewed	searches theme extensions and keeps only supported open-source licenses
+f4d8f691e589a176	1521	183	it		not_reviewed	downloads a verified VSIX, reads JSONC includes, and pairs contributed variants
+11ac725687c3892c	1521	379	it		not_reviewed	rejects a package whose Open VSX checksum does not match
+45ce2ad84e0817ba	1522	24	it		not_reviewed	sends thread draft chips with their full content
+5c66c5348d7476e3	1522	69	it		not_reviewed	preserves option values and exact answer text
+47b4271c38e3244e	1522	106	it		not_reviewed	derives the active question and advancement state
+5d1347390e861a85	1522	130	it		not_reviewed	advances past an unselected optional single choice
+c4282f79140c9fac	1522	164	it		not_reviewed	moves the typed answer into an empty thread draft
+4e52bd9403b565c8	1522	170	it		not_reviewed	appends the typed answer after an existing thread draft
+f4accadaaff1874e	1522	179	it		not_reviewed	takes set-aside text back out of the thread draft and leaves the rest
+35d75d38a4a7b609	1523	6	it		not_reviewed	ships every custom icon referenced by the extended resolver
+2f6ce99990a585f6	1524	7	it		not_reviewed	keeps subscription payloads within the discovery RPC bounds
+636d5efa27e0c930	1525	60	it		not_reviewed	resized event updates tab viewport without changing the active tab
+9b6ebaa842bc0056	1525	88	it		not_reviewed	optimistically removes a session before the server close event arrives
+b18ba134b1359c47	1525	105	it		not_reviewed	does not resurrect an intentionally closed tab from a stale list snapshot
+66c18157185f92f8	1525	117	it		not_reviewed	does not publish duplicate desktop browser state
+3f73174848d69d58	1525	172	it		not_reviewed	retains multiple tabs and switches active desktop state
+fbf5f4cca006cbaf	1525	200	it		not_reviewed	reconciles an authoritative session list without focusing a background tab
+7c430346556997cd	1525	233	it		not_reviewed	ignores a list response older than the latest server event
+2179295e9c0175ee	1525	261	it		not_reviewed	accepts a lower revision from a newly restarted server
+14cd51a2ddec66cf	1525	285	it		not_reviewed	does not replace a streamed snapshot with older SWR data
+2e221be438566318	1526	11	it.each	1	not_reviewed	omits the shortcut for legacy script ID %j without crashing script menus
+7f2e8ee54e6b6b2e	1526	24	it		not_reviewed	slugifies and dedupes project script ids
+8174c09bdab45b0f	1526	30	it		not_reviewed	moves the setup and settle roles to the script that claims them
+dc1d4ac774482308	1527	47	it		not_reviewed	keeps attachments within the budget and reports dropped names in order
+7a02dfc2c01cfc1c	1527	85	it		not_reviewed	distinguishes a memory-only write (written, not durable) from a failed one
+f39bf57284de92f3	1527	95	it		not_reviewed	takeEntry returns images and drop metadata finalized after a menu snapshot
+d6337033d032236a	1527	136	it		not_reviewed	keeps an entry another tab stashed after this tab loaded
+0f820a1f49e3ea04	1527	186	it		not_reviewed	restores the records behind a persisted prompt's chips
+3f9c8f031d6dcbc4	1528	7	it.each	1	not_reviewed	keeps an exact-fit preview with %s in the code example
+02939fba16b2e2bc	1528	20	it		not_reviewed	closes a code block the preview cuts through, so the ellipsis stays outside it
+abca1aa069973f39	1529	53	it		not_reviewed	rejects a disabled instance even while its last probe status is ready
+368f8bea27801bf3	1529	66	it		not_reviewed	offers a warning provider's models on its usable sub-providers only
+13e3a8bf61a39e64	1529	91	it		not_reviewed	keeps offering the models a refresh retained when the catalog did not arrive in time
+1fb512f2a44307d5	1529	111	it		not_reviewed	offers a failed provider's models only while the server marks them retained
+37254d95d0bbe692	1529	128	it		not_reviewed	uses settings when a streamed snapshot still reports a disabled default as enabled
+565a25f88c3f62c0	1529	151	it		not_reviewed	falls back to the first enabled and available instance
+d592b3d4dd1352e4	1529	166	it		not_reviewed	prefers a ready instance over an enabled one whose driver cannot start
+cc5fa9c39cee96a9	1529	181	it		not_reviewed	keeps a requested instance even when its probe errored
+ab02f7ecda56acaf	1529	196	it		not_reviewed	does not invent an errored instance as a new-user default
+f6311a5badfe011e	1529	211	it		not_reviewed	uses the instance's own models, not the default instance of the kind
+a06debd61f4627be	1529	230	it		not_reviewed	honors the instance's declared default before model-list order
+f7b1be7f4d3de3f9	1529	247	it.each	1	not_reviewed	uses the only available %s instance
+8797c6149117715a	1529	265	it		not_reviewed	preserves a valid stored selection including its options
+a14d12138f3897c3	1529	282	it		not_reviewed	replaces a stale stored instance with the first ready instance and its model
+88981e7131995767	1529	305	it		not_reviewed	returns no selection for empty, disabled, unavailable, or error-only profiles
+92e5de755e1ec84f	1530	34	it		not_reviewed	resolves model-declared aliases
+1d3de2347f1de08b	1531	17	it.each	1	not_reviewed	searches skills with a %s prefix
+e4f2a7736ae421c6	1531	22	it		not_reviewed	uses fuzzy ranking for abbreviated queries
+b558cc8518671769	1532	32	it		not_reviewed	keeps question files separate from the normal draft and other questions
+b2ae3e57cc7881a6	1532	71	it		not_reviewed	keeps a download held before its attachments were set aside out of the next answer
+3ea0c58a6bfc49a6	1532	87	it		not_reviewed	clears attachment drafts for requests the thread resolved, wherever they were answered
+e5bfb778e23c4327	1532	121	it.each	1	not_reviewed	returns typed answers and their thread chips to the thread draft when a question is %s
+f7930a9b5011a085	1533	38	it.each	dynamic	not_reviewed	compiles %s
+285b2f09f7f7f524	1533	40	it.each	dynamic	not_reviewed	compiles %s
+4fc9c3df4c4008d9	1534	41	it		not_reviewed	keeps exec behavior for a loopback primary target
+1ca52bbddb6ad3d6	1534	53	it		not_reviewed	uses deep links for a primary target reached over the network
+e786558294a814b1	1534	68	it		not_reviewed	leaves a bare desktop SSH alias for the editor to resolve through SSH config
+ab9c877b118e2d9d	1534	93	it.each	2	not_reviewed	keeps one login username in editor links for $alias (username: '$username')
+683645a767d65d44	1534	119	it		not_reviewed	reports unavailable when a remote environment advertises no hosts
+dab948e5c4a2ed0b	1534	135	it		not_reviewed	keeps the VS Code fallback for remote links on a Mac
+2044e2efc2718c58	1534	148	it		not_reviewed	adds a file position only for confirmed VS Code-family file targets
+8ca04f56e9a5fdde	1535	45	it.each	1	not_reviewed	restores the captured file or folder tab at '$relativePath'
+3b7ebf0edf6c894a	1535	95	it		not_reviewed	recreates a server browser tab with its saved URL, viewport, profile, zoom and appearance, then selects its new ID
+4e5900c76269fb6e	1535	142	it.each	2	not_reviewed	%s
+b173dee5ebc3a96f	1536	29	it		not_reviewed	keeps attribute-like and closing-block text as data in file comments
+ab24398bf7fdef9e	1536	46	it		not_reviewed	quotes the commented lines of a file that breaks lines with a lone CR or CRLF
+feb0ac5f5008cf01	1536	60	it		not_reviewed	does not render a file comment on a .diff file as a patch
+f516e945cade8b24	1536	73	it		not_reviewed	formats mixed diff-side selections with the mobile review-comment contract
+11808246064263e6	1536	127	it		not_reviewed	labels a comment on an unchanged diff line with its line number, as for changed lines
+04b0ed4f07b0d2bd	1536	160	it		not_reviewed	anchors review comments only on lines inside the host's hunks
+3e227fa03c93898b	1536	234	it		not_reviewed	keeps a selection's first line only for a ranged host and within one hunk
+fa4ea67e3ebd60fb	1536	266	it		not_reviewed	distinguishes user-typed PR Code-tab comments from generated PR context and imported findings
+c98114e3a7ee9254	1537	44	it		not_reviewed	opens a hosted side chat's panel actions in its parent's panel until unhosted
+085cc898a7f22fd3	1537	61	it		not_reviewed	records single and bulk tab closes, newest first
+e44cd5f188cf2e59	1537	82	it		not_reviewed	gives each host/device its own tab and preserves renamed tabs
+63014e27c2feb006	1537	115	it.each	1	not_reviewed	keeps device tabs dismissed across reload after closing %s
+75ac4a68239d3015	1537	154	it.each	2	not_reviewed	prioritizes $surface.kind over browser and diff with $order delivery
+d27856702539d085	1537	176	it.each	2	not_reviewed	keeps a later $choice choice when automatic requests arrive
+e510bbf21676d215	1537	202	it		not_reviewed	offers each completed diff once across dismissal, panel changes, and reload
+12777f6579bcbc51	1537	274	it		not_reviewed	does not treat resource reconciliation as a manual choice
+f9634096eb4d67ea	1537	285	it		not_reviewed	keeps saved linked threads it can show and drops surfaces it cannot
+8ea68fd179599517	1537	328	it		not_reviewed	opens a side chat or subagent once per thread, and never the panel's own thread
+cbdccd5a1228c7ec	1537	341	it		not_reviewed	takes a host-less pull request's host from its URL
+9ee2c0d6666e3f6a	1537	389	it		not_reviewed	keeps side chat tabs saved before they became thread surfaces
+c2bff23850f8d386	1537	415	it		not_reviewed	walks a folder browser up and back down in one tab
+03180debb27d4a59	1537	452	it		not_reviewed	replaces the standalone explorer with peer file surfaces
+eb2cac9f20e9b391	1537	480	it		not_reviewed	reuses a file preview while preserving files opened permanently
+b385a0d49d453452	1537	511	it		not_reviewed	keeps hosted and trailing-slash file previews consistently with openFile
+acbb2ae9ab7b6156	1537	533	it		not_reviewed	validates persisted file tabMode values and caps preview tabs to one per thread
+db2a01a5daa0f702	1537	612	it		not_reviewed	keeps a workspace file preview when an attachment shares its name
+34383e0b22e4b2ec	1537	633	it		not_reviewed	updates line reveal requests when reopening a file surface
+b5bb3330c5f121c0	1537	678	it		not_reviewed	tracks one surface per pull request
+a002f2a4c83ac59e	1537	700	it		not_reviewed	tracks split panes and the active pane within a terminal surface
+a35f0f429e8ed4e5	1537	723	it		not_reviewed	closing the final terminal pane removes its surface and closes the panel
+c21691e3778e6cb2	1537	734	it		not_reviewed	closing the active surface activates a neighboring surface
+212168e8e4aa74ea	1537	744	it		not_reviewed	hides the panel when browser reconciliation removes its last session tab
+e319ec00af87bcaf	1537	762	it		not_reviewed	skips the store write when browser reconciliation changes nothing
+28df4dffb62ccb10	1537	776	it		not_reviewed	drops panel terminals the server stopped listing, even behind another tab
+e62592ea30b55050	1537	827	it		not_reviewed	moves a surface to a new index and keeps it there through browser reconciliation
+29d3740d2275b4e5	1537	853	it		not_reviewed	promotes a moved preview file tab without altering unmoved previews
+81391aa6fda97f80	1538	65	it		not_reviewed	shows the retained error message in place of a generic row label
+64e5de9e3fa426f0	1538	72	it		not_reviewed	keeps retry progress visible while retaining its diagnostic detail
+1e09a5ec0e7b8939	1538	85	it		not_reviewed	keeps a diagnostic separate from adjacent tool summaries
+b4947bcaaa946f4a	1539	65	it		not_reviewed	uses run status as the settlement boundary
+d4788e25afb8b57d	1539	92	it		not_reviewed	offers Stop while a run is preparing/starting, not just once it's running (#13392)
+b3baae1530428bb7	1539	123	it		not_reviewed	assigns run rollback to the turn-start message instead of a later steer
+21323d51be25386d	1539	234	it		not_reviewed	keeps rewound and stopped runs editable at the previous visible checkpoint
+91ac5c56fec106da	1539	254	it		not_reviewed	preserves a notification-only wake run while ignoring inherited and unrelated work
+e9523e09cd88b57a	1539	321	it		not_reviewed	hides edit when the predecessor is unavailable or the run is unsettled
+d6d6708086d74ede	1539	333	it		not_reviewed	hides edit for the first run after a history gap until its predecessor loads
+9695eacafe7d4287	1539	374	it		not_reviewed	can edit a cancelled run but cannot target its checkpoint without a provider turn
+095f7cf9bbc91ffd	1539	390	it		not_reviewed	never rewinds to a tracked repository's checkpoint
+ee028fe168a7d64e	1539	434	it		not_reviewed	leaves inherited history uneditable and restores the first local run to thread start
+48cdbf122ecc4335	1539	454	it		not_reviewed	uses visible turn item order and keeps provider errors in the work log
+b07ce55b87ec04cd	1539	616	it		not_reviewed	waits for a dispatched turn item before adding queued input to the timeline
+b89714ecf314cd05	1539	706	it		not_reviewed	anchors feedback before later committed turns without reordering canonical history
+0fedcd00ac5cd467	1539	809	it		not_reviewed	uses projected plan status and file contents in timeline entries
+1b17ed3f07bf7528	1539	886	it		not_reviewed	resolves attempt identity through V2 execution nodes
+41fb4f9a06df93cd	1539	1049	it		not_reviewed	keeps async answers in the question row, including incrementally appended replies
+97c55b3e1551972c	1539	1096	it		not_reviewed	excludes checkpoint-only work from the timeline
+4768d5e0b786aa4e	1539	1133	it.each	1	not_reviewed	keeps completed command failures visible without exposing output: %j
+bf16a1879043f61f	1539	1245	it		not_reviewed	shows a completed render in place, above the reply, through the turn fold
+49d32e6e52d26482	1539	1265	it		not_reviewed	shows a sent message in place through the turn fold, and only once sent
+d44d087d99951168	1539	1288	it		not_reviewed	hosts a captured MCP app after its tool row, from any provider's tool
+717838643aacafbe	1539	1307	it.each	1	not_reviewed	keeps a %s call in the work log
+0b1849899846205b	1539	1317	it		not_reviewed	retains history and attachment previews through decoded streaming updates
+e8a707e098a7d893	1539	1391	it		not_reviewed	appends committed items in canonical order even when their timestamps go backwards
+f740420c31c0700e	1539	1415	it.each	5	not_reviewed	rebuilds entries for a %s change instead of retaining stale v2 metadata
+aa35f2f9fb5546ca	1539	1458	it		not_reviewed	deduplicates optimistic sends when committed items arrive and retains anchored ordering
+480a50e575e647e6	1539	1501	it		not_reviewed	keeps every other entry when streaming plan text changes
+ad9802b48eb37eb1	1539	1536	it		not_reviewed	rebuilds the plan entry when only its artifact status changes
+02488e8471f0e45c	1539	1571	it		not_reviewed	requests the whole row's gallery and crops without signing local preview IDs
+717c937f40c74674	1539	1593	it		not_reviewed	renders automatic completion as a work entry instead of a user bubble
+c495c75687b8fb6a	1540	28	it		not_reviewed	tracks bare modifier keydown and keyup events explicitly
+3b27b2f4cbbd73f3	1541	58	it		not_reviewed	stays out of the way off the chat route and under modal pages
+8ecef7227ce8f5b4	1541	75	it		not_reviewed	leaves browser shortcuts to the app unless the focused right panel shows a browser
+d7842d9133e79f0e	1541	97	it		not_reviewed	leaves Find unclaimed on Diff but routes it to Files and Browser on a thread
+714e734000885c93	1542	31	it.each	3	not_reviewed	$mode sidebar, $count projects, $command: picker=$picker
+51f762335afba5d4	1543	27	it		not_reviewed	open the palette while it is mounted, keep it open on repeat, and it closes when it unmounts
+0f876eb989a78a1a	1544	38	it		not_reviewed	runs the newest scope's handler and nothing below it
+6edbd33f19a6dfdc	1544	54	it		not_reviewed	falls through scopes that return false, skip the command, or fail their guard
+bdd491b665196df1	1544	71	it		not_reviewed	stops once a handler prevents default, and unregisters on cleanup
+0135d3a5d89a54b6	1544	90	it.each	1	not_reviewed	leaves a composing keydown to the IME: %o
+bbcc662167ed8407	1544	110	it		not_reviewed	consumes a command chord pressed inside a confirmation without running its handler
+630ee2fecfe195df	1544	129	it		not_reviewed	routes a menu action to its newest handler
+52476c225828047f	1545	39	it		not_reviewed	accumulates repeat drops onto the same thread instead of replacing
+aae8bc1b76d93e34	1546	5	it		not_reviewed	records from the chosen microphone, cancels an unanswered prompt, and stops a late stream
+da5bbd211d9e29b6	1546	40	it		not_reviewed	falls back to the system default when the saved microphone is gone, and reports other failures
+5c907f835912ada0	1547	104	it		not_reviewed	retains all PCM until stop, retries batch audio, and captures preferences before status resolves
+01454b36e429b0db	1547	197	it		not_reviewed	streams the opening audio in order when the destination becomes ready during capture
+61a94e5da1b35982	1547	237	it.each	4	not_reviewed	selects the destination model's processing path: %j
+86dda47661b09163	1548	3	it		not_reviewed	meters microphone-only capture like transcription without emitting PCM
+aea2155d1eca2f01	1549	9	it		not_reviewed	reads rendered formulas the way screen readers say them, and TeX when math shows as text
+ea8a72b78eeb6ca2	1550	26	it.each	1	not_reviewed	reopens the Linux desktop microphone once after %s
+7420c7f9ac900eff	1551	57	it		not_reviewed	stops on a new press when the OS omitted keyup, but ignores autorepeat
+04c38fb7408178e2	1551	71	it		not_reviewed	finishes a released hold after startup even if the chord was pressed again while preparing
+ca747dc641811d19	1551	92	it.each	3	not_reviewed	ends a $mode press held $heldMs ms when a chord modifier is released without the letter keyup
+1574ceecd0a166f1	1551	122	it		not_reviewed	cancels the recording on Escape outside other shown dictation editors
+7afce300b7de388e	1552	321	it.each	1	not_reviewed	opens destination setup without sending audio when %s
+6f8e4eb9bace7490	1552	342	it.each	1	not_reviewed	sends audio with silence filtering %s only to the chosen environment
+73b7106042248b6b	1552	363	it.each	2	not_reviewed	does not fall back to another environment when the chosen one %s
+a24fa4dc39c73541	1552	378	it.each	1	not_reviewed	abandons an in-progress recording when consent is %s
+1b74d0abdc725455	1552	395	it.each	1	not_reviewed	transcribes on this Mac with Apple Speech, never an environment, when available is %s
+a384006185e5678f	1552	418	it.each	1	not_reviewed	when the editor switches owner mid-recording, %s
+a4b9e2a921ca3a4e	1552	487	it.each	1	not_reviewed	offers and downloads a German-capable model when %s
+28a2040e197ef6e9	1552	522	it.each	1	not_reviewed	%s
+7b783cb18cc01090	1552	558	it		not_reviewed	revokes across windows even before the storage event and survives stale preference writes
+2f4eadb5f652647f	1552	593	it		not_reviewed	sends audio to OpenRouter only under a device grant naming the exact model
+4b3e400fcf73ad8b	1552	616	it		not_reviewed	cleans text on a cloud-only draft environment only while cleanup is separately enabled
+8a6d3d57ddd03b70	1552	644	it		not_reviewed	delivers a queued submission for a persistent draft after switching owners
+91a3e4ea66728e3b	1553	55	it		not_reviewed	baselines the first device snapshot without reopening dismissed devices
+d093a63832822b11	1554	9	it		not_reviewed	reads null without mounting device.subscribeState when unloaded
+38430fbfee0f5e54	1554	18	it		not_reviewed	derives setup requirement from server settings when unloaded and prefers loaded state
+079fa0bfd5b351ca	1555	19	it		not_reviewed	keeps the thread, its parent, its children and the threads its projection names
+d70e8dbdbc03159d	1556	52	it.each	3	not_reviewed	respects the panel when the user $choice during pairing
+95d9f0065724bb0f	1557	21	it		not_reviewed	splits locked instance paths into config keys and environment names
+044e0e289e9b78fa	1558	69	it.effect		not_reviewed	resolves track metadata through the primary environment and follows primary changes
+61109dd901075992	1559	31	it		not_reviewed	uses the connected background service sharing the app's T3 home when there is no primary
+89507e5781852a1c	1559	38	it		not_reviewed	recognizes the desktop host service and direct browser loopback, excluding remote primaries
+ea0e68ff41550011	1560	92	it		not_reviewed	orders same-dated snapshots by the server's read time, not by arrival
+f9af3c966e76d57b	1560	107	it		not_reviewed	keeps known status when a newer snapshot omits it, and clears it when told to
+61d5d4c1d971502f	1560	121	it		not_reviewed	treats merged as final and otherwise prefers the later host update
+c0eaabf49f93a98f	1560	150	it		not_reviewed	keeps a newer list's mergeability when a checks read lands after it
+27727dce86342f41	1560	293	it.effect		not_reviewed	shares live observations between GitLab checkout and hosted references
+721bb3b228171a65	1560	321	it		not_reviewed	restores every environment's first page as one merged list without stale failures or cursors
+b87e020691e80dc8	1560	353	it		not_reviewed	names the environment whose list failed while the others' rows still show
+5f689b749d3fe816	1561	102	it.each	1	not_reviewed	bounds the path search request while preserving query identity: $query
+bf039797590a5c2f	1561	118	it		not_reviewed	shows content-search denial before typing and never issues an unauthorized request
+6301afadf5f367dc	1561	134	it		not_reviewed	keeps confirmed content access during revalidation and drops results when it is revoked
+461bdcbc00a5dfbc	1561	156	it		not_reviewed	fails closed after a session check fails, even with a cached grant and matches
+cce6c3284cd4160c	1562	12	it		not_reviewed	holds through a refetch that brings the same data back, and passes a change on
+4f0849db1d9d37dd	1563	39	it		not_reviewed	refetches once per new revision, not on the first read or a remount
+d16b319a8bcc093e	1563	52	it		not_reviewed	does not ping-pong while readers of the old and new revision overlap
+828414aecfe3031e	1563	62	it		not_reviewed	refetches the query when the reader is refreshed
+539e6d6f14abbb06	1564	95	it		not_reviewed	updates shortcuts from the first connected, configured environment without a primary
+86b776191a9b59d7	1564	132	it		not_reviewed	uses the primary config or defaults until the primary is removed
+8e00b82aa86c5eea	1564	151	it		not_reviewed	produces identical shortcuts for overrides-only defaults, custom bindings, and unbinds
+356db10bec372530	1564	279	it		not_reviewed	clears relay tracing permission when the primary session ends
+df71f33e37722c7e	1564	313	it		not_reviewed	enables on-demand provider catalogs, digests, and status deltas for web and desktop
+6b3ccf31067db9eb	1564	324	it		not_reviewed	subscribes to environmentThemes only for the primary target unless desktop local env is disabled
+ca11e3255b94fa3c	1564	359	it		not_reviewed	reflects manual refresh when server checkedAt stays unchanged and yields to newer server updates
+e02331f6ac64ae1d	1565	17	it		not_reviewed	takes the new list when providers are added or reordered
+b9ed4cdc38a5c8ac	1566	78	it		not_reviewed	waits for primary discovery even if a persisted remote is already live
+daf8caf36fa01513	1566	91	it		not_reviewed	allows a hosted client to load projects without a primary environment
+468d850cc3222c99	1566	100	it		not_reviewed	waits for live snapshots through offline startup and reconnect
+eedc5890ec58c45a	1567	135	it.each	dynamic	not_reviewed	$name uses the selected environment's permission
+71bfc6c79a39f02c	1567	144	it.each	4	not_reviewed	mode %s / thread %s / task grant %s
+943bfdac4bb526d3	1567	169	it		not_reviewed	still requires source-control permission when the task grant is present
+a374ca5bbfbc8ec2	1568	63	it		not_reviewed	changes only the affected group and preserves earlier snapshots
+392b83d5030c4b65	1569	270	it		not_reviewed	selects only enabled desktop-local environments and excludes remote, relay, and ssh targets
+69cf94ca0f1b5b6e	1569	288	it		not_reviewed	keeps the derived atom reference stable across remote catalog changes
+b6166635c9d9a26f	1569	317	it		not_reviewed	keeps running threads open across shell updates and thread view visits
+2552c85db5b7f97c	1569	334	it		not_reviewed	holds a stopped thread until its own stream is live and shows the stop
+138bea9714bd913c	1569	357	it		not_reviewed	follows environments that connect and go away
+c1a716c96adb7c13	1569	373	it		not_reviewed	keeps local running threads warm while skipping remote detail streams and preserving shell approval/input alerts
+29c8eef8d456a3be	1570	43	it		not_reviewed	checks the command's environment instead of borrowing the primary grant
+c8da3c1e32a6296b	1571	30	it		not_reviewed	notifies only when a field the chat view reads changes
+652c96cb46c9a8b3	1572	10	it		not_reviewed	resolves with the first settled value
+ae83b669e766d689	1573	19	it.each	2	not_reviewed	finds Windows path %s
+89421f9de065884a	1573	29	it.each	1	not_reviewed	finds paths containing spaces enclosed in %s
+2df055f5b458de70	1573	40	it.each	1	not_reviewed	does not treat prose or unsupported locations as a path: %s
+19964b3a6ec579f2	1573	47	it		not_reviewed	keeps quoted paths and URLs separate without duplicate partial paths
+627fa53f81e6cb92	1573	58	it		not_reviewed	trims trailing punctuation from links
+f6d1f50da6cc3877	1573	76	it.each	1	not_reviewed	trims only unbalanced closing delimiters from %s
+17976c8ae31ee562	1573	85	it		not_reviewed	finds separate URLs in a Markdown label and destination
+fe9c3f5ffaf217e5	1573	96	it.each	4	not_reviewed	opens the Node ESM stack frame %s%s%s at its location
+e69395c5bc7cb320	1573	114	it.each	3	not_reviewed	keeps the complete relative path %s
+fff81b4911b64aa3	1573	124	it.each	1	not_reviewed	keeps %s whole and offers its location as the fallback
+63b9330e62cc8510	1573	139	it.each	1	not_reviewed	opens the quoted path at the line that follows it in %s
+df3a62da05c26a35	1573	149	it		not_reviewed	finds Windows absolute paths with forward slashes
+5aef7407003e08ae	1573	163	it.each	1	not_reviewed	ends a URL before the Markdown emphasis marks around it, and only those, in %s
+c952f6fd0abc9fd4	1573	172	it.each	1	not_reviewed	drops the colon that ends a compiler diagnostic location in %s
+d7cefb3f015697ca	1573	182	it.each	10	not_reviewed	pairs only the quotes that enclose a path in %s
+273533290bbbe3b8	1573	202	it		not_reviewed	reconstructs a wrapped line from any physical row
+5ae2d2333e85718b	1573	237	it.each	1	not_reviewed	preserves a TypeScript compiler location on %s
+c7ad54cd7b5b5831	1574	81	it.each	1	not_reviewed	sends Ctrl+$key as a modified arrow instead of Alt+B/F
+3fac0b1ed707b66a	1574	103	it.each	2	not_reviewed	moves the shell prompt on $name but leaves it to full-screen apps
+009b8205e8224dd7	1574	132	it.each	15	not_reviewed	encodes key $key with physical code '$code'
+41ff50362ea9b369	1574	169	it.each	2	not_reviewed	encodes macOS Option text with keyboard mode %j
+08b3fba784ec24f8	1574	189	it		not_reviewed	preserves styles, wide cells, and selection after shared memory grows
+9b6bd9e7db4448ab	1574	232	it		not_reviewed	resolves foreground and background independently without retaining prior cell colors
+412696f7e4941c27	1574	252	it		not_reviewed	paints ANSI colors from the theme palette and repaints them when the theme or a program changes colors
+fe9d3f0cd3be38ee	1574	307	it		not_reviewed	preserves Unicode and split ANSI parser state across batched renderer reads
+c4dcb1058da192d0	1574	347	it		not_reviewed	answers an OSC 11 background query with the theme background
+94523bcfc124c952	1574	359	it		not_reviewed	recovers a lagging renderer once from bounded output and resumes appending
+18ab1de75772c65f	1574	386	it		not_reviewed	replays the latest retained output when WASM arrives after several events
+4784ecb707b5c024	1574	407	it		not_reviewed	drops stale text in real Ghostty for a repeated snapshot, clear, restart, and a fresh attach
+a8f79b825aa9acd0	1574	454	it		not_reviewed	retains thousands of rows of scrollback
+1304b053436ee90a	1574	479	it		not_reviewed	reports the cell drawn under the pointer on a fractional grid
+c17e6214d7a1ddc4	1575	7	it		not_reviewed	matches the pinned native key enum after the function keys
+70802aaedb3d7c12	1575	31	it		not_reviewed	only consumes a lone Shift producing a character
+9a496554d35707e1	1575	41	it		not_reviewed	provides the logical base character for Kitty keyboard encoding
+44e1ef700f9cc464	1576	52	it.each	2	not_reviewed	erases a %s cursor completely when it blinks off
+e515914fc4f3efbb	1577	15	it		not_reviewed	stays pinned to the canonical revision and size budget
+c30c9e774b931f61	1578	272	it		not_reviewed	preserves shell Ctrl+A and ordinary application navigation
+66a80dc176557f05	1578	291	it		not_reviewed	copies on Ctrl+Shift+C when a non-Latin layout reports another letter on KeyC
+c224ae78d53165eb	1578	306	it		not_reviewed	sends nothing for Ctrl+Shift+C or Ctrl+Insert without a selection but keeps Ctrl+C
+7ace228df3188f15	1578	318	it		not_reviewed	sends nothing for Cmd+C on macOS without a selection
+370802611ff46727	1578	326	it		not_reviewed	reports Kitty releases only for presses encoded by this surface
+41b2d6534538ae9f	1578	347	it		not_reviewed	reports focus transitions only while DEC 1004 is enabled
+90b3d9534747787c	1578	376	it.each	2	not_reviewed	pastes once when %s arrives first
+3d9d480fe3d171d8	1578	393	it.each	2	not_reviewed	accepts a later identical menu paste after %s
+ace1bd2953c55ab5	1578	417	it		not_reviewed	keeps a selection through redraws until the selected text changes
+48794c9e87eba2ad	1578	463	it		not_reviewed	keeps a drag anchored to its text when output scrolls it mid-drag
+a369b39ea559ff99	1578	479	it.each	3	not_reviewed	validates a quick click without waiting for hover: $scenario
+2a9d56094722ba06	1578	556	it		not_reviewed	uses shared path matching and reconstructs soft-wrapped links
+1e7dd3210553b12a	1578	603	it		not_reviewed	keeps Ctrl+C available for SIGINT on macOS
+0cb2c4d6d8c7361c	1578	611	it		not_reviewed	leaves the writeText fallback alive when clipboardData is missing
+3d34ebecf1c9d06c	1578	625	it		not_reviewed	drops repeated motion reports until another mouse action resets the cell
+d5342a8c362bd38f	1578	648	it		not_reviewed	accumulates fractional pixel deltas across events
+4664dcd129611bbb	1578	662	it		not_reviewed	recognizes stationary double and triple pointer presses without PointerEvent.detail
+261fb1fdc4abfbbc	1579	26	it		not_reviewed	resets to default and clears persisted entry when closing the last terminal
+ad17d9d31bf35b89	1579	42	it		not_reviewed	keeps a valid active terminal after closing an active split terminal
+4aa62a2f0e8ffd33	1579	59	it		not_reviewed	does not import a closed panel terminal from stale metadata
+fa24912febe0fe37	1579	82	it		not_reviewed	drops terminals the server stops reporting but keeps ones it has not reported yet
+c1361a0ad5b5fff5	1579	100	it		not_reviewed	preserves a vertical split while the terminals reattach to a restarted server
+2834c95f42321675	1579	120	it.each	1	not_reviewed	keeps a reopened terminal when the drawer %s
+be3399a7c59272c3	1580	6	it.each	6	not_reviewed	reads %s
+b92e9f6335ab6a45	1580	31	it.each	2	not_reviewed	reads %s
+9cc75b9ef07869d4	1581	7	it		not_reviewed	skips ids that would make a selection name another target
+7e7e49fcf87d232f	1582	86	it		not_reviewed	retries a failed download after 1, 2, 4 and 8 seconds
+6dd2da009a6f674a	1583	197	it.each	dynamic	not_reviewed	matches the runtime appearance: $name
+3812eb3da81ae6d5	1583	202	it		not_reviewed	keeps every built-in boot splash in sync with the real palettes
+e824e629aa4e15e6	1584	5	it		not_reviewed	applies theme CSS and drops every rule that would load a remote file
+aab310a902ef5193	1585	23	it.each	dynamic	not_reviewed	%s is still in the web source
+622ca92d2429e76f	1586	55	it		not_reviewed	gives canonically equivalent names the same id
+3b3dd8a3f238d203	1586	60	it		not_reviewed	derives readable, distinctive vivid palettes from exact seeds
+6037cfcf5b36e407	1586	125	it		not_reviewed	keeps optional light and dark palettes under one theme id
+86c47e294c74f575	1586	155	it		not_reviewed	atomically replaces an imported collection and removes stale variants
+4bcfb060a4182179	1586	249	it		not_reviewed	canonicalizes explicit writes without migrating untouched themes
+6a929b36e46aab39	1586	309	it		not_reviewed	refuses to overwrite a theme library that could not be read
+c3615a5ba329a072	1587	52	it		not_reviewed	preloads both sounds on unlock and reuses them for playback
+40285249a2688b73	1588	18	it		not_reviewed	matches only the thread's own route pathname
+03df7418db143035	1588	46	it		not_reviewed	resolves the backing thread while a draft route is being promoted
+342e0626485ff3b7	1588	68	it.each	2	not_reviewed	keeps available $source visible while the shell is $status
+da92d4dff8efe34c	1588	86	it		not_reviewed	distinguishes bootstrap loading from a missing thread
+afaf334e0efc2186	1588	118	it		not_reviewed	opens an unlisted server thread once its detail arrives, without waiting for the shell
+9fd15805b72ed457	1588	162	it.each	3	not_reviewed	redirects an unlisted thread only after detail confirms it is %s
+d42dba7e68266eec	1588	206	it		not_reviewed	waits for the live shell before redirecting a deleted thread
+dd112cba2e9a34be	1589	20	it		not_reviewed	Cmd-click and Shift-click select the same threads
+057b63c6c052b19c	1589	36	it		not_reviewed	preserves previously selected threads outside the range
+508f130efb585216	1590	10	it		not_reviewed	picks relative days from the calendar in that zone
+7f03e25d8df13de7	1591	28	it		not_reviewed	stores server timestamps without moving visit state backwards
+34a5fe69e66123b5	1591	38	it		not_reviewed	marks a completed thread unread using the server completion timestamp
+8357e6f90985afb6	1591	52	it		not_reviewed	moves grouped project members together
+2ca188cee41eb0ed	1591	66	it		not_reviewed	hydrates raw UI-owned state without server entities
+01d63e02c5418fd7	1591	128	it		not_reviewed	persists raw UI preferences including thread visit markers
+bb5f2ef0c4e27747	1592	11	it		not_reviewed	updates only the proven install and safely quotes its paths
+2a3bf41a3f9a778b	1592	37	it		not_reviewed	returns a mismatch when the server is behind the client
+e4f9230655747770	1592	45	it		not_reviewed	does not warn when the server is ahead of the client
+75ed4f27b260a8df	1592	50	it.each	1	not_reviewed	warns when nightly server %s is behind a nightly client on the same release
+08b6facae3d2cd42	1593	63	it.each	2	not_reviewed	imports VS Code JSONC without changing conversion: %s
+f5a0d51ba86b0c65	1593	73	it		not_reviewed	preserves native T3 theme parsing and strict JSON syntax
+9b62801c666bcce0	1593	88	it		not_reviewed	carries the editor surfaces and accent across
+9dbbe82b24f84ebe	1593	99	it		not_reviewed	fills every role the file omits with a readable derived value
+a0526d8e398cc5ef	1593	112	it		not_reviewed	falls back to the editor background when the type is missing or odd
+4ac6d25e6894dae4	1593	126	it		not_reviewed	keeps the theme's syntax colors with TextMate precedence
+8a9c6dfdc08c2e04	1593	156	it		not_reviewed	pairs light and dark files from one family into dual-mode themes
+924bf7d436b40e56	1593	185	it		not_reviewed	tells same-named variants apart by their file names

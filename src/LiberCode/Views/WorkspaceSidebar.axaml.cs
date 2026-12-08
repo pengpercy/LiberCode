@@ -640,7 +640,9 @@ public partial class WorkspaceSidebar : UserControl
 
     private async void ChooseSnooze(ThreadRecord thread)
     {
-        if (TopLevel.GetTopLevel(this) is Window owner && await PreviewDialog.AskNumberAsync(owner, "暂缓时长（分钟）") is { } minutes)
-            Workspace?.Snooze(thread, DateTimeOffset.Now.AddMinutes(minutes));
+        if (TopLevel.GetTopLevel(this) is Window owner && Workspace is { } workspace &&
+            await PreviewDialog.AskThreadSnoozeAsync(owner) is { } until &&
+            ReferenceEquals(Workspace, workspace) && until > DateTimeOffset.UtcNow)
+            workspace.Snooze(thread, until);
     }
 }

@@ -79,7 +79,7 @@ internal static class OpenCodeServerTurn
             ObserveReply(line, sessionId, approvals);
             questions.Observe(line);
         });
-        var input = await BuildInputAsync(request, ct);
+        var input = await BuildInputAsync(request, requireSessionDirectory && url.IsLoopback, ct);
         yield return new(ProviderStreamEventKind.PermissionNotice, "OpenCode 会显示服务器提交的工具审批。工具和自动许可范围由服务器策略决定。");
 
         questions.StartTurn();
@@ -355,22 +355,71 @@ internal static class OpenCodeServerTurn
         }
     }
 
-    private static async Task<string> BuildInputAsync(ProviderTurnRequest request, CancellationToken ct)
+    private const int MaximumNativeAttachmentBytes = 20 * 1024 * 1024;
+
+    private static async Task<string> BuildInputAsync(ProviderTurnRequest request, bool ownedLocalServer, CancellationToken ct)
     {
         var files = new List<string>();
+        var pathOnly = new List<MessageAttachment>();
         foreach (var file in request.Attachments ?? [])
         {
-            var data = Convert.ToBase64String(await File.ReadAllBytesAsync(file.FilePath, ct));
-            files.Add("{\"type\":\"file\",\"mime\":" + Quote(file.MimeType) + ",\"filename\":" + Quote(Path.GetFileName(file.FilePath)) +
-                ",\"url\":" + Quote("data:" + file.MimeType + ";base64," + data) + "}");
+            ct.ThrowIfCancellationRequested();
+            var mime = file.MimeType.Trim().ToLowerInvariant();
+            var raster = mime is "image/png" or "image/jpeg" or "image/gif" or "image/webp";
+            if (!raster && mime is not ("text/plain" or "application/pdf"))
+            {
+                pathOnly.Add(file);
+                continue;
+            }
+            var bytes = await ReadNativeAttachmentAsync(file.FilePath, ct);
+            if (bytes is null)
+            {
+                pathOnly.Add(file);
+                continue;
+            }
+            if (raster) mime = DetectNativeRasterMime(bytes) ?? mime;
+            var data = Convert.ToBase64String(bytes);
+            files.Add("{\"type\":\"file\",\"mime\":" + Quote(mime) + ",\"filename\":" + Quote(Path.GetFileName(file.Name)) +
+                ",\"url\":" + Quote("data:" + mime + ";base64," + data) + "}");
         }
         var model = request.Selection.ModelId.Split('/', 2);
         var modelField = model.Length != 2 ? "" : request.Command is not null ? ",\"model\":" + Quote(request.Selection.ModelId)
             : ",\"model\":{\"providerID\":" + Quote(model[0]) + ",\"modelID\":" + Quote(model[1]) + "}";
         if (request.Command is { } command)
-            return "{\"command\":" + Quote(command) + ",\"arguments\":" + Quote(request.CommandArguments ?? "") +
+        {
+            var arguments = request.CommandArguments ?? "";
+            if (ownedLocalServer) arguments = ProviderAttachmentInput.WithFilePaths(arguments, pathOnly);
+            return "{\"command\":" + Quote(command) + ",\"arguments\":" + Quote(arguments) +
                 ",\"parts\":[" + string.Join(',', files) + "]" + modelField + "}";
-        if (request.Prompt.Length > 0) files.Insert(0, "{\"type\":\"text\",\"text\":" + Quote(request.Prompt) + "}");
+        }
+        var prompt = ownedLocalServer ? ProviderAttachmentInput.WithFilePaths(request.Prompt, pathOnly) : request.Prompt;
+        if (prompt.Length > 0) files.Insert(0, "{\"type\":\"text\",\"text\":" + Quote(prompt) + "}");
         return "{\"parts\":[" + string.Join(',', files) + "]" + modelField + "}";
+    }
+
+    private static async Task<byte[]?> ReadNativeAttachmentAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (!stream.CanSeek) return null;
+            var length = stream.Length;
+            if (length > MaximumNativeAttachmentBytes) return null;
+            var bytes = new byte[(int)length];
+            await stream.ReadExactlyAsync(bytes, ct);
+            var sentinel = new byte[1];
+            if (await stream.ReadAsync(sentinel, ct) != 0) return null; // grew while being read
+            return bytes;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static string? DetectNativeRasterMime(ReadOnlySpan<byte> data)
+    {
+        if (data.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "image/png";
+        if (data.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
+        if (data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8)) return "image/gif";
+        return data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..].StartsWith("WEBP"u8) ? "image/webp" : null;
     }
 }

@@ -1,0 +1,951 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+4a4966cee204a51e	2097	147	it		not_reviewed	normalizes circular arrays, maps, and sets without recursing forever
+1a46c60e2e091bcf	2097	172	it.effect		not_reviewed	keeps trace producers responsive during a slow write, bounds the backlog, and drains on close
+2ef06063e3b187ee	2097	224	it.effect		not_reviewed	writes buffered records synchronously for process exit
+c44b249766c4813d	2097	249	it.effect		not_reviewed	keeps every trace file within the configured limit for threshold flushes
+2a62324a4a24522f	2097	280	it.effect		not_reviewed	keeps WebSocket credentials out of trace files and exported spans
+4b659981e0438e4d	2097	345	it.effect		not_reviewed	writes nested spans to disk and captures log messages as span events
+ef42fc67940ef766	2097	406	it.each	2	not_reviewed	$name
+3544ce72e3cf33f4	2098	6	it.each	2	not_reviewed	formats %i milliseconds as %s
+8225f5c528c8fe19	2098	18	it.each	1	not_reviewed	does not count the age of %s work with unknown completion timing
+c938e1ca3b3d548e	2098	25	it		not_reviewed	counts a resumed activation despite a stale previous completion timestamp
+32cf88b9994955d6	2099	87	it		not_reviewed	round-trips through JSON as a separately decoded client would see it
+aa637af48ede8a7c	2099	95	it		not_reviewed	treats rows sourced from the thread itself as local
+9f7ed6599d2a1eb4	2099	103	it		not_reviewed	refuses shapes it cannot restore exactly
+f109ff09c62e5c87	2100	160	it		not_reviewed	blanks only bodies equal to a record and restores them exactly
+7e636d3292676f19	2100	173	it		not_reviewed	keeps items shared with turnItems as one object, so the compact snapshot still applies
+4259cc7d5935527a	2100	181	it		not_reviewed	restores a compacted preview from a marked record while preserving omission markers
+ee22aa8c5b2737b0	2100	203	it		not_reviewed	does not clobber a compacted non-null result preview when previous result was null
+01e0b51be74c0a76	2100	222	it		not_reviewed	preserves filesOmitted on empty or partial checkpoint restores and strips markers only when complete
+3eb141d0167de0bf	2101	35	it		not_reviewed	returns the source run when it never had an accepted attempt
+aa967deffb4f7e8b	2101	42	it		not_reviewed	returns undefined once the source attempt was accepted
+046613d05fcf09bb	2101	52	it		not_reviewed	returns the source when a steering restart ran after the accepted attempt
+c691d59cf164dd46	2101	64	it		not_reviewed	ignores a steering restart that predates the accepted attempt
+a8d6375d9cfb38c3	2101	75	it		not_reviewed	walks a chain of manual continuations until a source that never delivered
+f798a680670b642a	2101	83	it		not_reviewed	treats a turn with promptDropped as unsent
+7a876a27362e0025	2102	11	it.each	3	not_reviewed	with %s pending, holds completion: %s
+f285289e6fa9a8d0	2102	21	it		not_reviewed	takes each subagent item's instance from its joined owner
+42f8d57e6f611eb1	2102	43	it		not_reviewed	takes a roster subagent's instance from its owning provider thread
+e653a959a54812bc	2102	65	it		not_reviewed	returns empty while the latest run is not settled
+95f0af2762560f2a	2102	88	it		not_reviewed	does not keep a settled parent waiting for an idle child
+2fec2ad50621d664	2102	98	it		not_reviewed	returns pending work when the latest run is waiting (post-success, pre-checkpoint)
+ce280921b6701754	2102	116	it		not_reviewed	excludes rolled_back items when the latest run is waiting
+9a7392b65dd96400	2102	154	it		not_reviewed	includes nonterminal turn items and excludes completed ones
+592fadfe41c47556	2102	180	it		not_reviewed	excludes Grok persistent monitors
+8ee434668596a61a	2102	208	it		not_reviewed	does not reclassify an older active run as background work
+9dd6e56d0acc5e51	2102	239	it		not_reviewed	keeps the roster's kinds and names turn items by their type
+da31421a293095bd	2102	349	it		not_reviewed	keeps a settled run waiting on each visible watch, as an awaited monitor
+0e6be11c3b1da62a	2102	379	it		not_reviewed	keeps watching after a rewind while dropping the rolled-back run's work
+292890a601ff5428	2102	412	it		not_reviewed	stops a watch whose checks all finished from holding the thread, while still listing it
+20ce87ec1eebaa58	2102	480	it		not_reviewed	counts active subagent items while the parent run is active
+f936187a935a1aef	2102	531	it		not_reviewed	dedupes provider-thread roster subagents and follow-ups sharing a child thread
+98b6acaab47adce8	2102	578	it		not_reviewed	returns 0 when the latest run is rolled back and skips items from rolled-back runs
+88098526c289dd32	2103	35	it		not_reviewed	hides unpaired interruption results from superseded attempts
+e96c8991507532a7	2103	46	it.each	2	not_reviewed	keeps paired superseded results unless the run is rolled back ($status)
+8142242f246c3033	2103	66	it		not_reviewed	keeps interruption results from terminal attempts without a request
+4cd9f305e3999965	2103	77	it.each	dynamic	not_reviewed	keeps the correct transcript rows for $status runs (started $startedAt)
+7042dfa44455cce7	2103	145	it.each	5	not_reviewed	matches superseded roots and requests for $name results
+be158433e26a6d1a	2103	190	it.each	4	not_reviewed	%j is narration: %s
+7406ec268692afab	2104	16	it.effect.each	3	not_reviewed	$name
+9454d9918500376a	2104	33	it.effect.each	1	not_reviewed	resource attributes: $name
+aa829cd0be942c8d	2104	55	it.effect.each	4	not_reviewed	$name
+7071b0320f2412ec	2104	114	it.effect.each	1	not_reviewed	$name
+0f0bc81b630a08dc	2104	155	it.each	5	not_reviewed	$name
+e3a58f3e131252c8	2104	224	it		not_reviewed	turns off for DO_NOT_TRACK, even when T3 telemetry is on
+f8330554c5758b08	2104	236	it		not_reviewed	defaults on and respects the T3CODE SDK override of the standard kill switch
+7494e80723064096	2104	253	it.effect		not_reviewed	product opt-out beats SDK enable without disabling user-configured tracing
+fbce407672b1ce12	2105	34	it		not_reviewed	ranks whole words over prefixes over newer mid-word matches
+04399c8984736dc5	2105	81	it		not_reviewed	treats camelCase, kebab, path, and digit boundaries as word starts
+1a77bac0dd196b99	2105	104	it		not_reviewed	lets recent activity and frequent opens decide between equal matches
+b1d0aca1aef37c52	2105	122	it		not_reviewed	puts the thread picked for a query first when that query is typed again
+6976457783f7706b	2105	202	it		not_reviewed	ranks a title holding the words above the app's own branch prefix and project name
+8e0574ee6b8dcc95	2105	222	it		not_reviewed	matches pull request numbers, branches, and projects with every token somewhere
+e1fbbfc9454aae69	2105	234	it		not_reviewed	forgives one typo only when nothing matches exactly
+7996403ea4610525	2105	288	it		not_reviewed	leaves out a row whose words only meet across unrelated fields
+1cf096dbdbc7b657	2105	321	it		not_reviewed	matches a query in double quotes only as whole words together, as typed
+b839cb7d8a01bcb6	2105	373	it		not_reviewed	treats each Chinese or Japanese character as a word start
+c6d4ba8a8194d163	2105	378	it		not_reviewed	matches NFD decomposed titles and project names the same as NFC
+18817731534ad2ec	2105	407	it		not_reviewed	reads a word and the start of the next typed together, highlighting each part
+e063222234127acd	2105	422	it		not_reviewed	finds nothing rather than an unrelated thread when no word matches
+8b6be6f0aa278d16	2105	438	it		not_reviewed	matches pieces of references that hold a number, and environment names
+eccf912b466c6954	2105	467	it		not_reviewed	merges environments by word match, then picks, then quality and use
+fa36214becb642ea	2105	506	it		not_reviewed	ranks user-authored message matches ahead of verbose assistant mentions
+46672b81a6a2a610	2105	524	it		not_reviewed	demotes untouched automated threads and breaks equal ties by pinned and settled state
+27592e356e459a90	2105	535	it		not_reviewed	trims home directory prefixes from project search paths without leaking usernames or dropping middle folders
+2a1c4596ef75e004	2105	548	it		not_reviewed	orders groups by their best match and keeps the given order on ties
+353de0dc74589c12	2105	566	it		not_reviewed	advances openedAt on quick reopens while keeping the open score deduped and decayed from scoredAt
+d1c224e00573c956	2105	601	it		not_reviewed	maps folded matches back to the source text and skips short tokens
+71e6b29000e35893	2105	609	it		not_reviewed	keeps a word's trailing decomposed accent inside its highlight
+1806c1821b33887e	2105	615	it		not_reviewed	needs short words at a word start and ranks other words found inside words lower
+45a59433bd092b7c	2106	11	it.each	2	not_reviewed	resolves literal path %s within %s
+3421ec7a7f942454	2106	18	it		not_reviewed	names a new project's folder from any typed name
+9ae4149c0c0be100	2106	36	it.each	4	not_reviewed	reads the path copied from %s
+1d8c12baec1c7616	2106	45	it.each	3	not_reviewed	keeps %s
+d36af7052f6dc65b	2106	53	it.each	2	not_reviewed	leaves %s typed one character at a time
+612049d238e4db83	2106	64	it.each	9	not_reviewed	relates %s to %s
+92c0732429683334	2107	12	it.each	1	not_reviewed	loads PDF bytes through the client's connection at %s
+7045d67aaeb184da	2107	24	it.each	2	not_reviewed	leaves non-asset documents on their browser session: %s
+02ec392e77bf4585	2107	31	it.each	2	not_reviewed	leaves a matching PDF path on unrelated host %s on its browser session
+c41a1f8d7fada30e	2107	39	it		not_reviewed	keeps URLs from the connected environment
+2851d2efc2ed2755	2107	46	it.each	1	not_reviewed	opens the outer address when it contains another URL: %s
+6f885bc2fabb6903	2107	52	it		not_reviewed	opens what users type as addresses
+a52db170ca0e9b72	2107	71	it.each	1	not_reviewed	searches for text with spaces that only resembles an address: %s
+6f1f1a7fadd776ee	2107	80	it		not_reviewed	searches for text that is not an address
+4e9c4c775a54d3e3	2107	102	it		not_reviewed	searches with the given template and still opens addresses directly
+20bd4a8eb17ca1cf	2107	118	it		not_reviewed	uses a valid custom template and falls back to DuckDuckGo for an unusable one
+e7f0668b36a6ac8d	2107	139	it.each	3	not_reviewed	infers the scheme for loopback-looking %s
+cc15636cb3bbf47f	2107	147	it.each	1	not_reviewed	infers http for wildcard address %s
+4b524268f1e031a7	2107	154	it		not_reviewed	rejects unparseable input without retaining credentials or tokens
+ae4afb09f9c57684	2107	177	it		not_reviewed	reports explicit non-web schemes instead of reading them as a host
+0159038b800ba207	2108	10	it.each	6	not_reviewed	%s -> %s
+086c2da42dab1452	2108	23	it.each	2	not_reviewed	keys %s by its file name
+3229cd4688297b5c	2109	15	it		not_reviewed	gives the root the dark color the stylesheet picks in dark mode
+b0b3a48eb4e97f2b	2109	23	it		not_reviewed	keeps the rules of the matching color-scheme block and drops the other
+85e13e604bf83bb4	2109	34	it		not_reviewed	returns non-SVG and remote URLs unchanged
+201a85d115f7e06d	2110	6	it		not_reviewed	uses two letters for Latin names
+2a04871feb184f1d	2110	14	it		not_reviewed	uses one character for CJK names
+3185e993db002616	2110	25	it		not_reviewed	keeps a Chakma conjunct whole instead of joining its virama to another letter
+ec58059898004463	2111	24	it.each	1	not_reviewed	uses local for non-git projects requesting %s
+15f0b7b205f0e471	2111	28	it.each	1	not_reviewed	preserves %s for git repositories
+8fd42b06f8aa4213	2111	37	it		not_reviewed	applies overrides per key and reports their source
+9fcc2b28d3d2a949	2111	55	it		not_reviewed	honours the aggregate's own fields only until the server has folded them
+4d632efed3f4ef61	2111	88	it		not_reviewed	keeps the environment default model when the override's provider is disabled
+661bb4c5ac721cc6	2111	105	it.each	2	not_reviewed	resolves a %s project default model against the environment default
+af8d88fc6761fa84	2111	129	it		not_reviewed	moves text generation off an instance the project turned off
+d5267fe140946d01	2111	148	it		not_reviewed	walks project override, environment value, file, then built-in for file-backed keys
+a5d2ab5e25738f7d	2111	210	it		not_reviewed	starts a new project's first thread in its checkout
+a273b3468553fb9b	2111	221	it		not_reviewed	keeps the configured default once the project has a thread or is not a new project
+48b5646129192f85	2111	237	it		not_reviewed	replaces a project's entry, removes it with null, and drops empty entries
+4f2c1f63e7c0c205	2111	265	it		not_reviewed	derives the legacy per-key maps from the generic record
+186df55461d0c495	2111	277	it		not_reviewed	translates legacy per-key patches into the generic record
+417ddd5e1dc5f2b4	2111	294	it		not_reviewed	inherits machine rules, disables one project and keeps custom rules isolated
+e2f9612362b0c44d	2111	344	it		not_reviewed	completes partial machine custom rules and preserves them across edits
+4f0889565b41494b	2112	18	it		not_reviewed	removes characters a reader cannot see and counts them
+a19b270d183b42ba	2112	30	it		not_reviewed	keeps the first line's indentation of a multiline prompt
+5f8e252acd5f48d0	2112	45	it		not_reviewed	reads a shared prompt with its optional model
+be315b0df7f0054d	2112	60	it		not_reviewed	expands GitHub short forms and reads full URLs as written
+13625cd4129105d3	2112	84	it		not_reviewed	refuses links it cannot open safely
+f5a776de6797d4d3	2112	95	it		not_reviewed	names a repository off GitHub with its host
+2d0f6cb88fe65f2f	2112	103	it		not_reviewed	reads the prompt and leaves other parameters in place
+e1df5d60fea537dd	2112	114	it		not_reviewed	builds a link that parses back to the same prompt
+55f515f6e22fa713	2112	137	it		not_reviewed	opens a copied thread link in the app at that thread
+f956bb1bf48200c1	2112	149	it		not_reviewed	maps app scheme and hosted links to in-app paths, and nothing else
+18e9be43a66c59bd	2112	169	it		not_reviewed	maps links in browsers without URL.canParse, such as Safari before 17
+e25aec9af4c055a5	2113	4	it		not_reviewed	takes the plan title from headings outside code
+b8219d097a1468ee	2113	20	it		not_reviewed	strips the displayed plan title and summary after leading blank lines
+10aac04678ec5320	2114	5	it.each	1	not_reviewed	returns to %s Welcome and the selected settings instance
+c2a79af64678ef14	2114	13	it.each	3	not_reviewed	rejects %s
+ef9b7ad09b055583	2115	18	it.each	2	not_reviewed	resolves review comment alias %s
+d735e2d03f323f04	2115	25	it.each	2	not_reviewed	preserves timeline anchor %s
+d38300564b236136	2115	28	it.each	1	not_reviewed	reads file and cross-side line ranges for %s
+e9b04e48d5deb108	2115	45	it.each	1	not_reviewed	matches GitHub and GitLab path digests for %s
+603be369fb94c429	2115	59	it		not_reviewed	keeps the commit scope of a PR diff permalink
+ee8794e2f8ce6dd5	2115	74	it		not_reviewed	reads GitLab file and line anchors, letting a removed old line win
+b85162b516e239cc	2115	107	it.each	6	not_reviewed	keeps unknown and missing hashes in the tab %s names
+92979f445d096cb3	2115	130	it		not_reviewed	finds a review with no text of its own through the earliest comment it posted
+be2ca1d3f26b71b5	2116	14	it.each	6	not_reviewed	finds the trigger in %j
+c898b43539dbadfd	2116	32	it.each	3	not_reviewed	ignores %j
+45b68b3ff1ff2e2d	2116	40	it.each	2	not_reviewed	ignores %j on a host that cannot complete it
+419249010c1233fa	2116	49	it.each	1	not_reviewed	replaces the partial token and adds a space before %j
+7acbb698dfe8d479	2116	60	it.each	2	not_reviewed	sends %s as the host search
+b9cfe46de152f8e5	2116	69	it		not_reviewed	matches login or name, case-insensitively, up to the limit
+8ec598be74766605	2116	84	it		not_reviewed	keeps the sigil's kind and matches a number prefix or the title
+9ee9bf3d71320cfb	2117	16	it		not_reviewed	reads visible prose and identifiers without link targets or fenced code
+16af867011d436e3	2117	29	it		not_reviewed	never reads diagram source, and reads formulas as the words it is given for them
+ed6a79a7ffdb74a6	2117	46	it		not_reviewed	reads file chips as they show, and bare addresses as a person would say them
+3c47a1bfa8527e9b	2117	73	it		not_reviewed	reads shortcut symbols as key names, leaving arrows in prose to the voice
+23110fc8a88f0d00	2117	79	it		not_reviewed	reads emoji by the names it is given, mapped back to the emoji
+3d3a5c1f6c40ce4b	2117	88	it		not_reviewed	ends every heading, list item, and table row as its own sentence
+7e3fe73e5cda29a4	2117	100	it		not_reviewed	maps each spoken word back to its markdown, leaving added punctuation unmapped
+55ccfd9efef9c7e4	2117	133	it		not_reviewed	locates a spoken word by markdown range and by its repeats in the block
+838fa3636c3a0c3a	2117	163	it		not_reviewed	cues a file's name and lines where its path holds them, and leaves out the words only said
+f2e8b465394acc6b	2117	192	it		not_reviewed	leaves rendered formulas out of the cues a renderer searches its text for
+1a2468bfff5f1205	2117	207	it		not_reviewed	leaves key and emoji names out of the cues, since renderers show the symbols
+552dbd41e8739469	2117	225	it		not_reviewed	places words spoken for a block formula, which shows no text a renderer can search
+915cac1c735e9a2e	2117	238	it		not_reviewed	finds the block and word being read in text a renderer shows
+49252c791275271b	2117	280	it		not_reviewed	finds words a renderer shows some other way between the words around them
+69cc2f006b5df4ae	2117	309	it		not_reviewed	matches the words beside a formula drawn as math
+1b0993acc9d8a041	2117	330	it		not_reviewed	reads from a tapped word, else from the block of the line tapped
+97de95d1d9fcbfa9	2117	347	it		not_reviewed	maps a place in the text a renderer shows to the block reading starts from
+a1f8037f6f73588a	2117	379	it		not_reviewed	splits long replies without losing content or cutting surrogate pairs
+db4772b441929d5a	2117	391	it		not_reviewed	picks speech up from the start of a word's sentence, unless that runs too long
+d55483369bc29255	2118	11	it		not_reviewed	derives a custom Frontend API hostname from a Clerk publishable key
+abf8c0d17c844218	2119	118	it.effect.each	1	not_reviewed	keeps a lock with a %s
+9886bd42767b04a7	2119	160	it.effect.skipIf		conditional	replaces an install lock left by an exited installer
+6d59989fa2d58869	2119	182	it.effect		not_reviewed	releases the install lock when a download is cancelled
+45366560c4bc03d6	2119	214	it.effect.skipIf		conditional	downloads, verifies, validates, and atomically installs the managed executable
+d4e4f260af312151	2119	274	it.effect.skipIf		conditional	installs when the downloaded binary's first launch is held by an antivirus scan
+4016c226df5b5c7f	2119	315	it.effect		not_reviewed	rejects downloads whose checksum does not match the pinned manifest
+b9fcb9c7708fc190	2119	352	it.effect		not_reviewed	observes hydrated PATH changes after the manager has been constructed
+fa6165670f673dc5	2119	449	it.effect.skipIf		conditional	skips binaries older than the minimum version
+d724494b2a047c95	2119	484	it.effect.skipIf		conditional	prefers the pinned release, then the newest older managed release, then PATH
+a2d2b838c13d4cbe	2119	554	it		not_reviewed	orders and parses cloudflared versions
+3caa4600a5a4cf8c	2120	27	it.effect		not_reviewed	verifies against the ambient clock and reports claim diagnostics
+1c9d0dac293a57fb	2121	6	it		not_reviewed	canonicalizes object keys recursively
+c19466d8a433312b	2122	35	it.effect		not_reviewed	uses the product tracer only for relay operations
+fff82a838966fe6d	2122	57	it.effect		not_reviewed	exports failure types without messages or frames
+8bf699c0298a99c6	2122	98	it.effect.each	2	not_reviewed	filters relay exports at flush (%s)
+680db729fb1ee95f	2122	145	it.effect		not_reviewed	keeps local work inside a relay span off the product tracer
+af11bc99bb49c5ae	2123	6	it		not_reviewed	normalizes secure relay origins
+0f2f58cb29e3376c	2123	15	it.each	3	not_reviewed	rejects unsafe relay URL %s
+8db2afbc6b8b7cfd	2124	6	it		not_reviewed	derives backend urls and token from a pairing url
+7892b02096fcee1e	2124	18	it		not_reviewed	accepts pairing urls that still use a query token
+7afe51d6ddee2a8b	2124	30	it		not_reviewed	derives backend urls from hosted app pairing links
+d0bddd95b431ee8a	2124	43	it		not_reviewed	derives backend urls from a host and pairing code
+e14e82fe516f02db	2124	56	it		not_reviewed	preserves host ports when normalizing a bare host input
+6133c23bcc0a38e4	2124	69	it		not_reviewed	round-trips pairing urls through app links on every channel scheme
+6cebc77df408d017	2125	9	it		not_reviewed	extracts a balanced JSON object from surrounding text
+4a769f463eebc83f	2125	25	it		not_reviewed	ignores braces inside strings while finding the object boundary
+57b94aa9d935ca2f	2125	31	it.each	2	not_reviewed	decodes comments and trailing commas with %j line endings
+03f9620248e95e1b	2125	46	it		not_reviewed	preserves comment markers and commas before brackets inside string values
+714a332160581ce7	2126	10	it		not_reviewed	treats boundary matches as stronger than generic contains matches
+6eac7a3ac1ca2829	2126	37	it		not_reviewed	scores tighter subsequences ahead of looser ones
+f9b4a53d9c4e6b0c	2126	48	it		not_reviewed	keeps the best-ranked candidates within the limit
+350465f04c8bb1bb	2127	6	it		not_reviewed	matches supported range groups
+73af1a417127d139	2127	17	it		not_reviewed	compares shorthand versions numerically instead of lexically
+6421e143d363f48e	2127	22	it		not_reviewed	compares prerelease versions before stable versions
+476b5d00dabf1fc0	2127	31	it		not_reviewed	supports comparison comparators
+b0f6dc090525e3aa	2127	42	it		not_reviewed	honors caret range upper bounds for zero-major versions
+7d64d7c10fb5b163	2127	57	it		not_reviewed	keeps the range checker stringifiable and executable as plain JavaScript
+c750020ef2f397db	2128	37	it		not_reviewed	uses Big Pickle when only OpenCode is enabled
+de1c166da3cc9bfd	2128	61	it.each	1	not_reviewed	uses the configured driver's text model for %s
+3a649e12af544e57	2128	73	it		not_reviewed	uses Composer 2.5 when only Cursor is enabled
+f8a13fd665c51b23	2128	81	it		not_reviewed	translates a shipped client's idle compaction switch into a mode
+67242f4623a48797	2128	91	it		not_reviewed	changes a cleanup rule without replacing the machine's other rules
+ed7f9ae81e54f16b	2128	111	it		not_reviewed	keeps a source control host's saved tokens when a patch sets another host's token
+ddb5b94e79e2dc54	2128	129	it		not_reviewed	inherits actions, preserves existing actions, and supports empty overrides and reset
+1edfb328ceb620f4	2128	168	it		not_reviewed	preserves other projects' actions when overriding, clearing, or resetting one project
+f4f96b36dadfdfcf	2128	206	it		not_reviewed	still deep merges text generation selection when only options are provided
+6ba2fe7262df0c9b	2128	235	it		not_reviewed	replaces text generation selection across providers without leaking stale options
+68207e7ba31fcbb9	2128	261	it		not_reviewed	falls back from a disabled source control writer provider without clearing its selection
+9ab6f0a6e69c05d5	2128	285	it		not_reviewed	routes every text task but review guides to a text generator, until it is turned off
+899e12186d70c872	2128	324	it		not_reviewed	falls back from a writer provider a project turned off, keeping it for other projects
+8af7694bc72b8932	2128	361	it		not_reviewed	replaces providerInstances maps so omitted instance fields are cleared
+6ff4745436ccdd0a	2128	395	it		not_reviewed	keeps a project's providerInstances override when a patch entry omits the key
+1af2d00dcc1861d7	2128	421	it		not_reviewed	drops an override key this server does not know from a patch and keeps one it stored
+239dcaa7e42ea43b	2128	451	it		not_reviewed	upserts and removes secretProviders per entry so concurrent edits cannot clobber
+624b6138dec5d360	2128	473	it		not_reviewed	stores background activity profiles as a versioned object and syncs legacy aliases
+5c156dcde5762089	2128	494	it		not_reviewed	turns legacy interval patches into custom background activity overrides
+f9da971536c49f1b	2128	513	it		not_reviewed	preserves legacy background activity settings when applying an unrelated patch
+41d5b71f4b9882cc	2128	544	it		not_reviewed	remembers previous custom locations so their worktrees stay managed
+71dc69121f94affc	2128	563	it		not_reviewed	preserves unrelated models and providers during bulk visibility and order edits
+0bcb60bf977e64c9	2128	598	it		not_reviewed	migrates saved lists independently without claiming empty legacy lists
+6ecd03aa28dc1adb	2128	610	it		not_reviewed	sets favorites without losing changes from other clients
+1d96c0da8dcbb212	2128	633	it		not_reviewed	unstars a favorite saved under an alias and stars it again by slug
+8b6281332f91c57a	2128	676	it		not_reviewed	follows the text generation model until a usable cleanup model is set
+e70756aded192a89	2129	71	it		not_reviewed	extracts multiple environment variables from a login shell command
+7ee878440a9bc163	2129	105	it		not_reviewed	returns env shell, user shell, then the platform fallback without duplicates
+bf047d5431afa9e2	2129	114	it		not_reviewed	prefers login-shell PATH entries and keeps inherited extras
+3134d43b616d7e03	2129	125	it.effect		not_reviewed	extracts environment variables from a PowerShell command
+d2829609dd1e5424	2129	156	it.effect		not_reviewed	strips CRLF delimiters from captured PowerShell values
+1368d4cf1ceccc62	2129	179	it.effect.runIf		conditional	reads a non-ASCII value from the real shell
+12fcb0e81611b29a	2129	194	it.effect		not_reviewed	falls back to Windows PowerShell when pwsh.exe is unavailable
+3cb38f00b0311ef1	2129	229	it		not_reviewed	sanitizes and dedupes Windows entries while preserving preferred order
+51d344202b5b2e42	2129	243	it.effect		not_reviewed	returns the listed casing of a Windows executable found by case folding
+82eadc5f59dbe554	2129	266	it.effect		not_reviewed	reuses PATH listings across lookups until a directory changes
+9f51f2077b6a1ad9	2129	324	it.each	4	not_reviewed	Git for Windows %j without a console: %s
+1b706b8211eb3de5	2129	333	it.each	2	not_reviewed	keeps the console on %s for %s
+64a7309bff24caa3	2129	349	it		not_reviewed	runs the git.exe Git for Windows' launcher would start
+d2b76df086797d10	2129	381	it.each	2	not_reviewed	finds Git Bash from %s
+3603a28b23a69fdb	2129	409	it		not_reviewed	finds the executable npm's shim runs
+341ae6c4f16fe9c1	2129	416	it		not_reviewed	keeps a shim that does more than run the executable
+0713c21836da9853	2129	437	it.effect		not_reviewed	preserves PATH and PATHEXT order and discovers executables after a miss
+581c96a81a2f6be2	2129	479	it.effect		not_reviewed	runs Windows executables directly without a shell
+4d4bc8c80a0d7236	2129	496	it.effect		not_reviewed	builds one escaped cmd.exe line for Windows command shims
+197026417a792ca1	2129	537	it.effect		not_reviewed	resolves against the effective environment when extending host env
+f079369130047182	2129	589	it.effect		not_reviewed	runs the git behind the xcrun shim and looks it up once
+998b7134c27d4f81	2129	598	it.effect		not_reviewed	keeps git when PATH has another git or the host is not macOS
+f0c4146cea80b86a	2129	610	it.effect		not_reviewed	does not fall back to a shell for unresolved Windows commands
+25204f480ff5b848	2129	629	it.effect		not_reviewed	uses known CLI directories as a fallback without changing shell PATH priority
+11a692746a91baaf	2129	672	it.effect		not_reviewed	loads the PowerShell profile when baseline env cannot resolve node
+dfc3da23dc94c124	2129	727	it.each	2	not_reviewed	applies shell updates with %s PATH semantics
+d37cb619ad3df866	2129	772	it.each	5	not_reviewed	%s with %s on %s
+f034c05c19592b84	2130	41	it		not_reviewed	keeps liveness-safe 48 KiB part cap and splits larger multi-byte frames cleanly
+0f6752865339bc3e	2130	61	it.effect		not_reviewed	reassembles default 48 KiB, larger, and mixed part sizes while passing binary through
+840506da6656ed52	2130	113	it		not_reviewed	parses and clamps ackWindow query values safely
+7912d0834cfd9c44	2131	6	it.each	3	not_reviewed	reads %s as SSH
+133eb5efcf15e207	2131	14	it.each	3	not_reviewed	does not read %s as SSH
+fefb354b3854a2eb	2132	13	it		not_reviewed	round-trips options and unaligned PCM without changing audio bytes
+2bf2b4017082f28d	2132	22	it		not_reviewed	accepts recordings from clients that predate silence filtering
+fcba4be255720576	2132	42	it		not_reviewed	rejects truncated frames, oversized option lengths and missing audio
+f7a1ea63168fa3a7	2132	56	it		not_reviewed	prefers project spellings and keeps hints out of the dictionary
+58f086bf7bd87fda	2132	101	it.each	4	not_reviewed	%s
+368794e5b14230af	2132	158	it		not_reviewed	balances all requested languages and assigns each model its first role
+eb0eec5fdfe6a2da	2133	10	it		not_reviewed	recognizes every T3 tool across provider prefixes and completion suffixes
+c3814b0856059204	2133	37	it		not_reviewed	summarizes an action tool by the action each call ran
+65590ae3df6eed8f	2134	9	it		not_reviewed	decodes lenient JSONC with comments and trailing commas
+c9af13ea8c490711	2135	6	it		not_reviewed	accepts only hashes, never a raw id
+240bd28d5ecbf86c	2136	8	it		not_reviewed	skips over taken term-N slots
+0b951d8469bb26c0	2137	26	it.each	1	not_reviewed	uses terminal columns for a saved redraw: %j
+f5b961a9ccd44e97	2137	36	it		not_reviewed	keeps only the latest frame of a carriage-return progress bar
+674f77f6abe5db24	2137	40	it		not_reviewed	redraws several lines in place when the cursor moves up
+0c44a1674a39b0f8	2137	49	it		not_reviewed	treats CRLF as one newline even when the pair is split across chunks
+c84f232f0e17c975	2137	55	it		not_reviewed	holds an escape sequence split across chunks until it finishes
+00476ab338e79915	2137	64	it		not_reviewed	keeps a bounded tail that starts on a fresh line
+446653584d0380de	2137	76	it.each	1	not_reviewed	stays bounded across many appends of huge output, including one endless line of %s
+1a56e7202afbd73c	2137	95	it		not_reviewed	hides a long string sequence's payload however it is split into chunks
+e6873a1e2e74de46	2137	102	it		not_reviewed	drops an escape sequence that never terminates and resumes after it
+a1dd35bf69302176	2137	117	it		not_reviewed	drops escape sequences with intermediate bytes without printing their final byte
+34157362f97a0f85	2137	135	it		not_reviewed	gives the same result however the output is split into chunks
+6d02ea8e3de35db1	2137	152	it		not_reviewed	lets a viewer that starts from it apply later chunks exactly as the source does
+c04f79c84bdb40e1	2137	170	it		not_reviewed	stays on the right line when early output was trimmed away
+4398108e699888b3	2137	183	it		not_reviewed	tracks truncation eagerly across color escapes and later clears, matching eager appends
+93f23f70eb0cad4a	2137	200	it		not_reviewed	collapses the rest into plain text past the span limit
+fc817c1cffc6a29f	2138	4	it		not_reviewed	starts tests without the repository selectors git exported to the run
+165bbdcddfb6abdb	2139	10	it.each	8	not_reviewed	%s: %s
+5d694cb9378734c4	2139	28	it.each	4	not_reviewed	%s
+c968a56d84839540	2139	39	it.each	3	not_reviewed	%s
+7d9aaeedb406a13d	2139	56	it		not_reviewed	removes only the declarations that are refused
+66f20d31af0bf5af	2140	30	it		not_reviewed	rejects unsafe source links
+ed48a7a171d02d1d	2141	4	it		not_reviewed	excludes review attachments rendered as context chips
+b3b77ad27d6f6331	2141	21	it		not_reviewed	excludes structured context chips without joining text across them
+468c8cf11f32940a	2141	35	it		not_reviewed	searches displayed prose and file-chip labels without hidden paths
+2c62723f2ee3b2e1	2141	103	it.each	5	not_reviewed	indexes the displayed file range in $source text
+59848a321d3064de	2141	153	it.each	5	not_reviewed	splits $role HTML where rendered lines break: $text
+cb5942c212687531	2141	183	it		not_reviewed	searches skill chip labels inside table cells as the chat renders them
+0e334e3715d84627	2142	39	it		not_reviewed	names a v1 link's thread in the message's environment, as written and then decoded
+19f6a350baf710f9	2142	46	it		not_reviewed	opens a v2 link only in its own environment
+c680a64a016603dd	2142	56	it		not_reviewed	takes the ids verbatim, percent escapes included
+d765bb098e75f7d3	2142	66	it		not_reviewed	rejects other links and an empty id
+11f6e7a90b546e57	2142	75	it		not_reviewed	titles a v2 link from its own environment and writes it with that title
+25a396006f3d875a	2142	86	it		not_reviewed	turns a v2 link it cannot resolve into plain text, never the raw link
+685c8ef425a626bc	2142	102	it		not_reviewed	shows a title with square brackets as written
+d8d7c426313375e7	2142	119	it		not_reviewed	leaves links inside code spans and fences as written
+9e07be7ac6327a85	2142	186	it		not_reviewed	lists the threads a message's links can name, outside code
+4c3b78182952ee55	2142	195	it		not_reviewed	lists a message's thread links on runtimes whose matchAll omits named groups, such as Hermes
+c072e2c287f7f9fd	2142	211	it		not_reviewed	keeps a title's backslashes and markup characters as written
+73b3515016a876c3	2142	221	it		not_reviewed	keeps a link whose title ends a drive path with a backslash
+5ed7eb60a8348b92	2142	229	it		not_reviewed	escapes a written label once when it stands in for the title
+1f61d4729feaf760	2142	235	it		not_reviewed	reads a written label as the text it shows when it stands in for the title
+7d6bb398948fb47c	2142	251	it		not_reviewed	writes a titleless autolink that opens that exact thread
+c550d63044ba8533	2142	261	it		not_reviewed	escapes every id character a sentence or path could claim, and reads it back
+6b8a57c8256c78a5	2142	287	it		not_reviewed	reads only a bare thread path on the hosted app
+639b4cc75ee06ef0	2142	304	it		not_reviewed	titles hosted links in every Markdown form and writes them as v2 links
+17de2e8e557dd3c7	2143	4	it		not_reviewed	finds non-overlapping occurrences without invalidating Unicode offsets
+d538a9e57f09deb2	2144	6	it		not_reviewed	classifies from kind and toolName without sniffing titles
+2b5fe7649ca057bf	2144	16	it		not_reviewed	keeps the previous rawInput when a later update is empty and replaces it otherwise
+ed61c23736e0a6db	2145	15	it		not_reviewed	extracts IDs through the MCP result envelopes used by T3 summaries
+91d13467a4fb71c6	2145	29	it		not_reviewed	keeps a send_to_user message up to its limit, even in 3-byte characters
+4a0af9d001efbebd	2145	53	it		not_reviewed	keeps explicit envelope failure while dropping error text and arbitrary output
+c2348d825b57ef1f	2145	71	it		not_reviewed	bounds parsing and envelope scanning while preserving an outer failure marker
+f2be8784f4c468de	2145	88	it		not_reviewed	preserves the command failure phrases across shells without copying the output
+3a356e985e16379b	2145	108	it		not_reviewed	does not mark successful exit codes or incomplete failure phrases
+7043e1b928067ecd	2145	125	it		not_reviewed	reads a failure at the end of long output without an exit code
+50e88dab55b40c1c	2145	140	it		not_reviewed	finds images in each place providers store them, in order
+d7ad048a2219dc6d	2145	158	it		not_reviewed	skips types the server must not serve inline
+e389e4d3879abdad	2146	13	it		not_reviewed	replaces only the playbook link and keeps the text the user typed
+b9cefd4af602d1eb	2146	22	it.each	2	not_reviewed	replaces a link whose path has %s
+1663dfe9d3a8faf8	2146	34	it		not_reviewed	returns the prompt unchanged when it has no playbook link
+b229d5c27e5bbe8f	2147	26	it		not_reviewed	combines different skipped-record counts into one warning
+2af35282165746ad	2147	39	it		not_reviewed	uses the app language's decimal separator and keeps English unchanged
+99f86c8e94e7908c	2147	56	it		not_reviewed	builds an exact minute-aligned 24-hour request
+96db80c802e1cd5c	2148	75	it.each	4	not_reviewed	resolves %s
+709dc03366c37a9b	2148	96	it.each	3	not_reviewed	rejects an unusable fallback: %j
+32170b2d747a7b4b	2148	108	it.each	1	not_reviewed	treats an unknown reset as exhausted: %s
+9d8d716141371253	2148	121	it.each	14	not_reviewed	matches %s pools %s to %s
+25c94c96a49abb25	2148	184	it		not_reviewed	places the clock three fifths through a five-hour window with two hours left
+0606046ff347ae4b	2148	211	it		not_reviewed	merges one account reported natively on two environments and by a hub into one entry
+b3df0e8555e1c457	2148	266	it		not_reviewed	merges OpenCode Go limits from machines with the same API key
+54f866a4bca48ef8	2148	334	it		not_reviewed	takes windows from a fresher hub read but credits and redeem from the native instance
+11930de5c2f4dd5d	2148	379	it		not_reviewed	redeems on the environment whose snapshot supplied the credits on show
+6d909fb54c803902	2148	408	it		not_reviewed	keeps one email in two workspaces apart while merging each workspace's duplicates
+cf06eff4b8a47952	2148	486	it		not_reviewed	joins a report without a workspace to the only workspace signed in with its email
+be697b814e72a986	2148	527	it.each	3	not_reviewed	keeps email-less hub identity across environments: %s
+2e9a1fb3a52d4f3d	2148	579	it.each	2	not_reviewed	shows %s
+9b47019ccc981e1e	2148	614	it		not_reviewed	names a failed account of a hub shared by two environments once
+ea2ad84b1f646c86	2148	645	it		not_reviewed	pools Codex windows by kind, whichever slot reported them
+d70d01acc3d90957	2148	684	it		not_reviewed	weights pooled Codex quota and resets by each account's plan capacity
+8b4776b0a95b4f92	2148	730	it		not_reviewed	pools windows by id across accounts and orders resets by when they land
+edc48d1a09cf41fb	2148	912	it.each	3	not_reviewed	%s session resetting at %s with %i percent spent becomes usable at %s with %i percent restored
+e40e7a25b830a259	2148	946	it		not_reviewed	excludes weekly-blocked sessions from the pool without changing snapshots or model allowances
+cf28c25e5037fbc1	2148	968	it.each	2	not_reviewed	groups Antigravity model families (unnamed: %s)
+07b18b64a9bee396	2148	1069	it		not_reviewed	uses hub credit balances and redemption targets in the composer, including native duplicates
+b15798ba8d627039	2148	1094	it		not_reviewed	keeps unidentified custom instances separate, filtering by driver
+dad9d40948b92f4a	2148	1135	it		not_reviewed	supports a source-only provider and keeps duplicates when the native probe failed
+65450da95e2ae821	2148	1158	it		not_reviewed	advertises global and workspace commands only for providers present in Limits
+890f2e5477d3d925	2148	1211	it		not_reviewed	ignores quota movement but not the drivers offered the command
+e53c2a465840e62f	2149	85	it		not_reviewed	counts a shared transcript directory once
+f12859b89a1e349f	2149	102	it		not_reviewed	drops only the duplicated provider, keeping the environment's other one
+60b54e1385716f37	2149	135	it		not_reviewed	counts overlapping provider roots once while keeping each environment's unique root
+5a6f03e9d5eca506	2149	160	it		not_reviewed	uses the newest scan when environments share the same transcript directory
+1289ddc466f7580c	2149	180	it		not_reviewed	prefers a complete scan over a newer partial scan of the same directory
+fd9b1e902ea2b02e	2149	202	it		not_reviewed	keeps new cells from a later partial scan without recounting older cells
+d013b7c162b63e90	2149	253	it		not_reviewed	identifies an environment reporting an older contract version
+2c1b632aab9f7a65	2149	282	it		not_reviewed	keeps known usage when newer providers and bucket variants cannot be decoded
+4ed08a33b6d13749	2149	309	it		not_reviewed	keeps two machines apart when hostname and home path collide
+fca1184605ec8577	2149	344	it		not_reviewed	counts it once, whichever scan is newer
+899dd61133afa02c	2150	6	it		not_reviewed	recognizes a saved video with a generic picker MIME type
+d51d3b25ea0325b3	2150	12	it		not_reviewed	does not treat a TypeScript file the OS labels as MPEG transport stream as video
+6cd2d2f779f18224	2151	45	it.effect		not_reviewed	parses pull request view output
+276f7c8b8529c795	2151	129	it.effect		not_reviewed	builds a web URL when Azure returns only the pull request REST URL
+a51223c251099b43	2151	165	it.effect		not_reviewed	looks up a project/repository path as that project's repository
+8dd39f9ca1f8e246	2151	198	it.effect.each	4	not_reviewed	looks up the organization, project and repository a pasted URL names: %s
+61b4370eb91d2140	2151	238	it.effect		not_reviewed	runs az only for a reference that holds a pull request number
+7553461ab9de99bb	2151	250	it.effect		not_reviewed	percent-encodes the source branch while preserving recognized ref prefixes
+66b87af6a7faf00a	2151	282	it.effect		not_reviewed	sends a title that looks like `@path` as text, not as a file for az to read
+75a957d22fbcb232	2151	339	it.effect		not_reviewed	runs the install's interpreter in UTF-8 mode
+d987dbe8ce4ac1c3	2151	354	it.each	5	not_reviewed	scopes %j to the commands' supported arguments
+92a3a5e84607a170	2151	380	it.each	3	not_reviewed	reads the organization of %s
+1e261cad7ab8ff8f	2151	397	it.each	1	not_reviewed	reads shorthand %s as a project named after its repository
+1f6f44966ce410f2	2151	413	it		not_reviewed	keeps the caller's project and repository
+e7b95651a8865ff9	2151	433	it.each	4	not_reviewed	leaves %j to az when %s gives no scope
+1f391bdb0bf46151	2151	449	it.each	3	not_reviewed	picks the scoping remote from %j
+a00c4dac8f7326e4	2152	144	it.effect		not_reviewed	maps a work item, its conversation and revisions to the neutral issue shape
+538a8af528c9bcd0	2152	216	it.effect		not_reviewed	fails a detail on its workflow, then its item, before its comments or history
+fae7a1b12a61613b	2152	254	it.effect		not_reviewed	reads a Bug's text from Repro Steps when it has no Description
+4b4647631157cdde	2152	278	it.effect		not_reviewed	filters open work items by the project's own finished states
+3eabda485d8e65f1	2152	404	it.effect		not_reviewed	refuses a write Azure cannot carry out as asked, without writing
+eccda44e9c85d21a	2152	439	it.effect		not_reviewed	moves a work item to a state of its own type, custom ones included
+5ff47672a17b1726	2152	469	it.effect		not_reviewed	sends text that starts with @ on stdin, where az reads no file for it
+7d4d706d454e2661	2152	502	it.effect		not_reviewed	lists team members as assignees when az writes isContainer as null
+551c19fff2ab238c	2153	147	it.effect		not_reviewed	reports the latest pushed source commit even while the trial merge is stale
+7ad6c18ed35b1773	2153	194	it.effect		not_reviewed	reads an Azure pull request page larger than the VCS default output limit
+71b19458fa9304f6	2153	222	it.effect		not_reviewed	steps over what it has already handed over, which is all Azure can be told
+87c266d43778da2d	2153	244	it.effect		not_reviewed	asks Azure for the author's pull requests by creator
+b9fd6e34c2e7fe77	2153	264	it.effect		not_reviewed	sends a repository, viewer and author that look like `@path` as text
+98f30a45405ad3d8	2153	303	it.effect		not_reviewed	reads the signed-in account, which az reports as a bare value
+901baabd12ad6c67	2153	325	it.effect		not_reviewed	sends a description that starts with a dash as one value, not as a flag
+d6a1b60749c78e1b	2153	340	it.effect		not_reviewed	sends a title or description that looks like `@path` as text, not as a file for az to read
+2460e297c0857536	2153	370	it.effect		not_reviewed	names the head's blob as what a cleared file was cleared at
+b340ebe926c8fa3a	2153	438	it.effect		not_reviewed	takes Azure's own word on a file it will not spell out
+5cd5a80d22f3b144	2153	503	it.effect		not_reviewed	reads a batch of files from one blobs zip, keeping only what Azure's read would say
+6598fb0e8fe07204	2153	551	it.effect		not_reviewed	refuses a reviewer az would read as a flag, before running anything
+d6cac98ae0e5491f	2154	124	it.effect		not_reviewed	reads the pull request once for overlapping detail and conversation, then its diff
+cdfdafed435dc610	2154	205	it.effect		not_reviewed	keeps the detail readable when the policies are not
+d076587775abe48a	2154	213	it.effect.each	1	not_reviewed	summarizes $statuses as $expected
+38a6ae82a17543ce	2154	225	it.effect		not_reviewed	holds every reader together to one request's worth of processes
+7682a808555a81db	2154	262	it.effect		not_reviewed	reads a slice's files in one blob batch, and per file only what it missed
+137e2020d9f283a1	2154	336	it.effect		not_reviewed	serves a later slice from the iteration and change list the first one read
+f1f5dc419babe43e	2154	379	it.effect		not_reviewed	keeps the patch in the order the change was listed, whoever answered first
+68831e2a9ed26248	2154	389	it.effect		not_reviewed	leaves a file the host refused listed without its hunks, in its place
+872166aa9a6f5363	2154	403	it.effect		not_reviewed	stops on the byte ceiling without carrying what it read past it
+54d23dfc7fde5869	2155	74	it.effect		not_reviewed	reads the default-branch template whatever branch the pull request targets
+900c8a8c0ec64531	2156	17	it		not_reviewed	reads the signed-in Azure account and says when az is signed out
+73a2ee2468cef43f	2156	36	it.effect		not_reviewed	names the remote's repository when reading the default branch
+f18ccb2b91cba4fd	2156	93	it.effect.each	2	not_reviewed	checks a pull request out with git and %s
+1d656aa2de0c88ee	2157	14	it		not_reviewed	runs the MSI launcher's interpreter
+be6a692bcc0c8986	2158	22	it		not_reviewed	writes a changed file as the unified patch every diff viewer already reads
+169c583308e25aaf	2158	44	it		not_reviewed	names the side a deleted file no longer has as /dev/null
+0db922a480e89ba9	2158	57	it		not_reviewed	keeps a file that only moved, which has no hunks to give
+80bb897b86da3f22	2158	77	it		not_reviewed	reports a binary file as changed rather than spelling it out
+c031fdc34bf331fc	2158	87	it		not_reviewed	lists a file too far apart to diff without its hunks
+bbda09837fdd8a43	2158	107	it		not_reviewed	marks a wholly new file whose last line has no newline after it
+abae15dbf8ee8079	2159	44	it		not_reviewed	reads a pull request as a change request
+8f02a3f81624d9fe	2159	69	it		not_reviewed	assembles a browser url when Azure reports no web link
+7dd7386a49ce9606	2159	77	it		not_reviewed	works out where the repository lives from what Azure returned
+e8def058a5db5bbf	2159	85	it		not_reviewed	takes every real comment of every thread, oldest first
+10830bfc19d4deb6	2159	125	it		not_reviewed	reads a thread pinned to a file as a review comment on the path its diff uses
+dfb90ccf4f3d4a1f	2159	152	it		not_reviewed	reads every push in order, oldest first
+0805ffa7bd25024e	2159	165	it		not_reviewed	names each changed file without the slash Azure leads its paths with
+03c54167b0836f57	2159	206	it		not_reviewed	reads a rename as one file that moved, and says whether it also changed
+acc7451b9d78e8cd	2159	244	it		not_reviewed	drops the folders Azure lists alongside the files that changed
+eb95979ea78559b6	2159	261	it		not_reviewed	reads a text file whose content type Azure calls a stream
+982334246aa3d4d9	2159	310	it.each	1	not_reviewed	reads a build evaluation %s as %s
+7bfaf3dbc30ae0a3	2159	314	it		not_reviewed	links a build to its results page, in the project the policy belongs to
+e91cca92deb8b259	2159	324	it		not_reviewed	reads a status policy, which reports an external service's verdict
+2a24b7d0e433345e	2159	340	it.each	1	not_reviewed	asks for action on $name
+51b60156a66ce802	2159	351	it.each	1	not_reviewed	leaves out $name but still counts the row for paging
+9f2798d01dbfbe41	2160	14	it		not_reviewed	reads both hosted URL forms
+374b6fa10c78a188	2160	30	it.each	2	not_reviewed	builds a canonical browser URL from the remote %s/%s
+1aaebb0f29f78650	2160	39	it		not_reviewed	keeps an Azure DevOps Server's HTTP origin and builds below a web URL
+b16cf67f40228dd0	2160	58	it.each	2	not_reviewed	matches browser references against the checkout %s
+a1deffc457997077	2160	76	it		not_reviewed	recognises the SSH clone hosts as well as the web ones
+c483142b058bc185	2160	93	it		not_reviewed	gives a repository the same key over SSH as over HTTPS
+b3d7d55051f2c808	2160	105	it		not_reviewed	gives a project with spaces in its name the same key over SSH as over HTTPS
+2e9f75ef80b06157	2160	117	it		not_reviewed	compares every spelling on dev.azure.com
+83b275ecf6735c61	2160	144	it		not_reviewed	matches a shorthand pull request URL against an SSH checkout and builds its canonical URL
+c899f9a1583e8c78	2160	165	it		not_reviewed	names a repository by its own name, not its project path
+e0c85fe350191f24	2160	178	it		not_reviewed	decodes a name the remote URL percent-encodes
+1d7b18a2c4912177	2160	191	it		not_reviewed	places work items in the project rather than the repository
+42a0ccac75922414	2161	160	it.effect		not_reviewed	parses pull request responses from the Bitbucket REST API
+1c65777d0631e9c1	2161	195	it.effect.each	2	not_reviewed	honors PR URL repositories, context=%s
+58ea8986fa97ce5c	2161	263	it.effect		not_reviewed	adds a fork remote with the protocol of the URL origin fetches from
+493a45e8a29293ae	2161	301	it.effect.each	2	not_reviewed	reuses matching checkout remotes for numeric references, context=%s
+8805592f1734bde8	2161	341	it.effect		not_reviewed	lists pull requests with Bitbucket state and source branch query params
+30728b26213523bb	2161	383	it.effect		not_reviewed	reads repository clone URLs and default branch
+988e74c2d56d31da	2161	416	it.effect		not_reviewed	prefers an explicit repository and uses context when the repository is omitted
+b845c10626348cb5	2161	452	it.effect		not_reviewed	sends a self-hosted Bitbucket remote nowhere unless an API base url is configured
+84554be9d07251a4	2161	524	it.effect		not_reviewed	prefers the Bitbucket branching model development branch as the default PR target
+d6d6a6a2d2d870ac	2161	558	it.effect		not_reviewed	creates pull requests using the official REST payload shape
+3dbdeaac3c2756bb	2161	600	it.effect		not_reviewed	reports the account Bitbucket confirms for the configured credential
+5451e0c155dee56e	2161	614	it.effect		not_reviewed	prefers credentials saved in settings over the environment, without a restart
+cbba618e5609b0b9	2161	668	it.effect		not_reviewed	never puts a saved token that is unsafe for an HTTP header on the wire
+3a5eb527836ec560	2161	690	it.effect		not_reviewed	keeps Bitbucket response bodies out of checkout diagnostics
+e17b88a2a4b5076f	2161	715	it.effect		not_reviewed	checks out fork pull requests through an ensured fork remote
+678a3a1608e5672c	2161	776	it.effect		not_reviewed	refuses a url that points away from the configured Bitbucket
+5a4ee78f15f9bc11	2161	790	it.effect		not_reviewed	does not follow a redirect off the configured Bitbucket
+eb6e44f339c9b942	2161	812	it.effect		not_reviewed	follows a redirect that stays on the configured Bitbucket
+b589b44d3186bd8f	2161	838	it.effect		not_reviewed	cuts a response short rather than reading an unbounded diff into memory
+be1c19e2a2e88bae	2161	857	it.effect		not_reviewed	pauses background reads after a 429 until Bitbucket's retry-after passes
+1ad96d882bee1daf	2162	81	it.effect		not_reviewed	follows the cursor Bitbucket sends rather than counting offsets
+a9113a0d7d60ab03	2162	101	it.effect		not_reviewed	counts the rows it walked past as more to come
+56fa9d05b69467fd	2162	120	it.effect		not_reviewed	narrows by the reader's words and by where it left off at once
+e081d77bd4fcc515	2162	139	it.effect		not_reviewed	narrows by author and draft state in the same query
+0df67c3f9d1d7d93	2162	158	it.effect		not_reviewed	refuses a commit that is not a sha rather than reading it into a URL
+4baaaf9984675dca	2162	175	it.effect		not_reviewed	reads every file version the patch states, not only the paths asked about
+8eabd0fa96e92ceb	2162	221	it.effect		not_reviewed	returns the complete commit timeline oldest first across pages
+22a3a5d7f1bcf5ec	2162	257	it.effect		not_reviewed	posts a comment as a JSON document, so the body stays text
+d1294658df0113c2	2162	272	it.effect		not_reviewed	reassembles a thread from the flat comment list, replies included
+0c809ef0b7c8f7f1	2162	328	it.effect		not_reviewed	asks for the credentials' permission on this repository, and nobody else's
+604437fced147888	2162	357	it.effect.each	1	not_reviewed	reads HTTP %s from the permissions endpoint as an unknown permission
+3132333db5d34c4f	2162	368	it.effect		not_reviewed	reads the workspace's people and marks whoever is already a reviewer
+eb078733f4825bc3	2162	392	it.effect		not_reviewed	writes the reviewer set back with the one being asked added to it
+2d4fe14beb6b235c	2163	9	it.effect		not_reviewed	pages through rows that share an update instant by excluding those already sent
+44326135ce4ae799	2164	12	it.effect.each	2	not_reviewed	reads the $state time from closed_on
+98d4e5280050d9d8	2164	65	it.effect.each	1	not_reviewed	`preserves rate limits from ${operation} on %s errors while recovering other optional-read failures`
+4a3e3436ae939622	2164	131	it.effect		not_reviewed	reads checks and PR state without diff, mergeability, or permission requests
+7bdde4a32f63c753	2164	175	it.effect.each	3	not_reviewed	rolls up a $status check into the detail's checksState
+91dba573e508cf41	2164	213	it.effect		not_reviewed	serves only Bitbucket Cloud hosts unless an API base url is configured
+99790cce79c70c8c	2164	238	it		not_reviewed	keeps merge from credentials that can only read the repository
+c0311dd7070d8c3e	2165	44	it		not_reviewed	reads a pull request as a change request
+17d88395efe5a4d8	2165	64	it		not_reviewed	skips a malformed row rather than failing the page
+452a510cc8f48176	2165	75	it.each	1	not_reviewed	reads detail and list payloads with $metadata
+da3555c66b6046e2	2165	88	it		not_reviewed	reads a participant's vote as a review
+0969348ac2670350	2165	125	it		not_reviewed	keeps a posted comment and drops deleted and unposted ones
+7178199c13549b06	2165	164	it		not_reviewed	reads a comment pinned to a file as a review comment
+83d503297f81a4aa	2165	183	it		not_reviewed	reads a build status as a check
+ebe468a3fb0b7c65	2165	211	it.each	1	not_reviewed	reads the %s build state as %s
+6d4fed4f547c254a	2165	222	it		not_reviewed	counts admin and write as write, and read as not
+8cac9a622affce8f	2166	12	it		not_reviewed	reads a pull request on Bitbucket hosts
+90176018f5de0bfa	2166	34	it		not_reviewed	recognises bitbucket.org and hosts with a bitbucket label
+2aa793c011f46f53	2166	46	it.each	1	not_reviewed	recognises Bitbucket Cloud's SSH host in %s
+5dfdad3e2c5cd311	2166	61	it.each	2	not_reviewed	names %s on bitbucket.org, where its pull requests live
+979d677abd736d4f	2167	8	it		not_reviewed	removes URL credentials, query parameters, and fragments from error transport values
+02a236cbcffa4be6	2167	17	it.each	10	not_reviewed	reads the repository path of %s
+b3bb30d6d84eb841	2168	10	it		not_reviewed	parses Retry-After seconds and HTTP dates
+33859cc2f6ec5c25	2168	19	it.effect		not_reviewed	lets an interactive request through without clearing an active pause
+693cfd8b5041d28b	2168	37	it.effect		not_reviewed	does not let an older success clear a concurrent pause
+4292f74c2d49f433	2169	15	it.each	1	not_reviewed	keeps emoji whole and counts omitted content with %j
+17a830c5d51e4e74	2169	32	it		not_reviewed	reads the head id of a changed file off its index line
+91752c0729c4e829	2169	48	it		not_reviewed	names a deletion by the path it had, which is the one still on screen
+8820393a84a73fdc	2169	64	it		not_reviewed	names a rename by where it moved to
+07febae0f078e635	2169	83	it		not_reviewed	rejoins the octal bytes git writes for a name outside ASCII
+3553edc3ac861d6c	2169	95	it		not_reviewed	drops the tab git ends a name holding a space with
+ce02b83ffa2a5028	2169	113	it		not_reviewed	names both sides of each file, with no side for an added or deleted one
+70bc8e7fa183ced3	2169	146	it		not_reviewed	picks a file by where it ends up, so a swapped rename is not read as its partner
+51cefcfa4ee36373	2170	5	it		not_reviewed	removes recognized agent trailers and generated footers, keeping human co-authors
+2a7aae96de9c6131	2170	25	it		not_reviewed	removes the footer Claude Code writes today, which links to claude.com
+4efdf3d48713ab9d	2170	39	it		not_reviewed	removes the trailer GitHub writes for Copilot, which uses its numbered noreply address
+7dd8deb3825d65c5	2170	54	it		not_reviewed	preserves unknown identities, humans named after agents, and ordinary prose
+b83ffe11accfa6a0	2170	66	it		not_reviewed	preserves code fences and block quotes containing attribution examples
+f54666012450b4d2	2170	74	it		not_reviewed	preserves CRLF line endings
+45bb4ef96c61b8e0	2171	30	it.each	1	not_reviewed	keeps the newer instant between %s and %s in either listing order
+b821b0fa753cbffc	2171	45	it		not_reviewed	takes the higher sequence when instants tie, whichever is listed first
+cce2403ac1c622f5	2171	57	it		not_reviewed	holds a check at the place it first appeared, so a re-run does not reshuffle the list
+52389b2a2b0fe5b0	2171	70	it		not_reviewed	takes the last copy when neither run is dated, which is how an update is listed
+e69b268ed43f25e2	2171	76	it		not_reviewed	keeps two workflows that name a job the same thing, and says which is which
+28c5e973f95d204b	2172	9	it		not_reviewed	rolls up Origin check runs
+a08b4625fdfe61e4	2172	28	it		not_reviewed	separates pull request numbers, Origin links, and branches
+044523d1b8a1f959	2173	34	it.effect		not_reviewed	normalizes owner/name and Cursor Origin URLs before querying the API
+fd3179c5a3d401e4	2174	18	it.effect		not_reviewed	checks out fj pull refs and preserves existing branches and dirty files until forced
+36c72befe96e1f0c	2175	235	it.effect		not_reviewed	joins the issue, timeline and conversation into the neutral issue shape
+2268577969758ef3	2175	314	it.effect		not_reviewed	opens on the newest comments and walks older pages back to the first
+7ba59c1154aea284	2175	342	it.effect		not_reviewed	shows a new reply on the first page while older comments stay behind the cursor
+9f436aba9f9ae946	2175	358	it.effect		not_reviewed	moves an issue to a state by its name and refuses any other name
+38d67bd1f5ea504c	2175	378	it.effect		not_reviewed	lists issues by page and leaves pull requests out of the rows
+5ed9e1888be4fc20	2175	453	it.effect		not_reviewed	writes organization labels by id, preferring the repository's label of a name
+dc5ef7361e2b1358	2175	496	it.effect		not_reviewed	treats a personal owner (404) or a token without org scope (403) as no org labels
+a7574fe59ba66d83	2176	9	it.effect		not_reviewed	filters listed pull requests by the requested state
+d29cb331f21dd5c0	2176	139	it.effect		not_reviewed	offers a fast-forward merge on a repository that only allows fast-forward
+f95cb3171f08da48	2176	150	it.effect		not_reviewed	schedules a squash merge for when checks succeed
+e3f87cbbdeb766dc	2176	168	it.effect		not_reviewed	reads auto-merge state from the latest timeline schedule event
+a6e9d2e17495327d	2176	194	it.effect		not_reviewed	lists organization labels after repository labels, tolerating a personal owner
+f4d301c824c90089	2177	44	it.effect		not_reviewed	publishes to the signed-in user's account whatever case its owner is typed in
+3afe3b373fb9ccf2	2177	163	it.effect.each	1	not_reviewed	keeps missing required pattern %s pending (supported: %s)
+6d942a9e4e8cdbde	2177	242	it.effect		not_reviewed	follows the Forgejo repository's delete-branch-after-merge setting
+ce4a9eb85570de9e	2177	276	it.effect.each	2	not_reviewed	reads Forgejo mergeability for %s (draft=%s, mergeable=%s) across list, summary and detail
+1af284df09ab3c08	2177	379	it.effect		not_reviewed	asks Forgejo for one required label by id and the author by login
+cfd3790385efffa0	2177	412	it.effect.each	1	not_reviewed	reads all $count assignees once for author query '$query'
+7099b77df17bdd61	2177	447	it.effect		not_reviewed	loads Forgejo pull request references from files and commits views
+1c0bd6f3507e061e	2177	500	it.effect		not_reviewed	reads only the changed front of a Gitea pull request list it has read before
+fa3bcf50b15e4fe4	2177	585	it.effect		not_reviewed	finds a merged Forgejo pull request whose head branch was deleted
+fb940c77b8ad2dea	2177	656	it.effect		not_reviewed	loads Forgejo reactions on comments, reviews and inline threads and resolves review mutations
+f9617b922af178a0	2177	815	it.effect		not_reviewed	lists each Forgejo assignee once as a reviewer candidate
+40c5fecccf0449f0	2177	854	it.effect		not_reviewed	discovers Forgejo accounts and retains the server port
+fd6baa64062ead81	2177	939	it.effect		not_reviewed	reads the HTTP status of a request gt fails
+99afc6cb2c1d4e34	2177	1010	it.effect		not_reviewed	sends a repository named without its server where Settings says it goes
+7b41d9af4324d423	2177	1104	it.effect		not_reviewed	treats a gt that is not the Gitea CLI as not installed, and a broken one as unknown
+d5cecbdfd380fe6a	2177	1214	it.effect		not_reviewed	checks out a pull request with gt on the resolved server and account
+8b16cfa79032ec2e	2177	1269	it.effect		not_reviewed	prefers fj for HTTP and ported SSH aliases on root servers
+6a10975115520dd5	2177	1417	it.effect		not_reviewed	handles fj mutation statuses without retrying failures or reading absent bodies
+fd5a6b6d83fcbbe6	2177	1492	it.effect		not_reviewed	discovers fj first and retains configured authentication failures instead of switching accounts
+a1eaea1c0fffab3f	2177	1625	it.effect		not_reviewed	reports TLS certificate, transport error codes, and timeouts for fj API requests
+4f67d3db3b076af8	2178	49	it.live		not_reviewed	reads the Gitea template committed to the target branch
+529fe2bf99f6154e	2179	10	it.effect		not_reviewed	names a mounted server's heads by owner and repository, apart from forks
+073d0b211174bfc4	2180	24	it		not_reviewed	reads nested paths and keeps the server's port as the authority
+9d3e330044ef83ef	2180	38	it.each	2	not_reviewed	keeps the matching web origin from %s
+4bf478aef5682fea	2180	52	it		not_reviewed	matches projects by HTTP port at repository and host level
+785634dc9720addd	2180	65	it		not_reviewed	recognises Codeberg and Forgejo or Gitea hosts, keeping an HTTP remote's origin
+e5ce2fcf1e4c741e	2181	37	it		not_reviewed	hands CAFE_TOKEN only to the host cafe itself targets
+11c2e3448e3b6927	2181	52	it.effect		not_reviewed	uses a token saved in Settings for git.cafe only, ahead of CAFE_TOKEN
+645322cb442ffc62	2181	106	it.effect		not_reviewed	asks cafe's Git credential helper over stdin and reuses the token
+0fc259aeffda7e88	2182	170	it.effect		not_reviewed	pages changed paths without fetching diff-file hunks
+a979818ec86561e9	2182	195	it.effect.each	dynamic	not_reviewed	$method refuses a continuation from a different revision ($changed)
+e10240e904e8c9d1	2182	258	it.effect		not_reviewed	pins rename source to the comparison base and fork head, without reading branches
+5321ff964d0493df	2182	298	it.effect.each	2	not_reviewed	skips the absent side of a %s file
+7802078a06844994	2182	314	it.effect.each	2	not_reviewed	refuses unavailable, oversized, binary, or mismatched blobs
+201e07d6eab277f9	2182	332	it.effect		not_reviewed	keeps a staging repository's requests and links on staging
+9cca2aefad24ad81	2182	367	it.effect		not_reviewed	refuses a repository outside GitCafe's hosts before sending anything
+416c6835ee381233	2182	379	it.effect		not_reviewed	reports a refused token as unauthenticated and a limit as rate-limited
+c492fbee18eb5ae3	2182	401	it.effect		not_reviewed	never lets fetch follow a redirect with the token
+01eef1ff48ef6600	2182	417	it.effect		not_reviewed	follows a renumbered pull request's redirect only within the host's API
+e11a9578fd25f12d	2182	452	it.effect		not_reviewed	reads the stack a pull request belongs to, with each open layer's head
+4e28cdafb7c2d946	2182	472	it.effect		not_reviewed	resolves a thread through its root at the root's version
+21e555b41ae6d1ae	2182	491	it.effect		not_reviewed	keeps the timeline when GitCafe no longer has the head's commits
+077d391d6edb2cff	2182	508	it.effect		not_reviewed	submits a review against the pull request's current head
+3d0e86c93696e724	2182	536	it.effect.each	2	not_reviewed	merges synchronously and reads a %s outcome
+0d0a1e0bdd9e2421	2182	565	it.effect		not_reviewed	reads a GitHub-mirrored check's log, and re-runs only GitCafe Actions runs
+c96e1ecfbd47db63	2182	605	it.effect		not_reviewed	lands a stack through a layer only while its heads are the ones the reader saw
+65af99056a268f9a	2182	658	it.effect.each	2	not_reviewed	filters %s pull requests by the viewer's actor on GitCafe
+1cb0047f56ed8f24	2182	683	it.effect		not_reviewed	narrows a listing on GitCafe by label ids, draft state and the author's actor
+e11f0405c2196361	2182	713	it.effect		not_reviewed	carries a listing on after the last row delivered when rows above it close
+89e50c0976b550ec	2182	752	it.effect		not_reviewed	reads line counts, open merge strategies, reviewers and labels
+e685190bde5cdcd1	2182	826	it.effect		not_reviewed	reads the checks state from each check's newest run
+8650e334864c7eb3	2182	877	it.effect		not_reviewed	still reads a pull request whose reviewers the token may not see
+502d28c8795a1dd4	2182	898	it.effect		not_reviewed	requests and withdraws reviewers by rewriting the whole list
+cd2ee08fc1c8ef8f	2182	946	it.effect		not_reviewed	applies and removes labels by name through their ids
+b3769a48d32a7814	2182	982	it.effect		not_reviewed	fences a native merge on the target branch's current commit
+f8e47b04d4033496	2183	63	it		not_reviewed	reads a signed-in account and keeps transient failures apart from sign-out
+66712d57fb71ca44	2183	86	it.effect.each	1	not_reviewed	resolves the repository from the remote %s
+c732e93989a4e429	2183	143	it.effect		not_reviewed	reads a bare owner/name on git.cafe without a remote, and no other host's pulls
+9c681e8107f1dc9c	2183	202	it.effect.each	2	not_reviewed	checks a fork out over the transport of %s
+d2befaac5baa68a5	2183	283	it.effect		not_reviewed	opens a pull request from a fork over REST with the body file's text
+5ad60fb223ad51c3	2184	6	it		not_reviewed	knows exactly the production and staging hosts
+76fb7b9b4f82181b	2184	15	it.each	3	not_reviewed	reads the host and repository of %s
+e325dd187a294880	2184	26	it.each	2	not_reviewed	is not a GitCafe repository: %s
+b978be4bdc18e63d	2185	47	it		not_reviewed	groups line comments by their persisted thread id and marks a paged list truncated
+de8687a767cdafd2	2185	68	it.each	1	not_reviewed	takes the thread's resolution from its root: %s
+499c230c1633e487	2185	80	it		not_reviewed	orders members by position and reports heads only where GitCafe gives them
+414a8beb4cb42892	2185	130	it.each	1	not_reviewed	emits one marker for an explicit %s/%s EOF pair
+53799be300f28cee	2185	156	it.each	2	not_reviewed	preserves rename metadata for changed=%s
+58a6ca81045c3908	2185	186	it		not_reviewed	converts numeric hunk coordinates into a unified patch
+eb04310cd70cfcf4	2185	215	it		not_reviewed	marks an omitted patch incomplete even when GitCafe's own flag is false
+d93b59eb005d5a8b	2185	227	it		not_reviewed	quotes renamed and binary paths
+f4fce1ee3ef66447	2185	248	it		not_reviewed	maps GitCafe's status and conclusion onto the shared check states
+a75abc1a373c94d5	2186	7	it.each	1	not_reviewed	normalizes links for storage on %s
+759146d16564ec6d	2186	22	it		not_reviewed	preserves other URLs and rejects invalid GitCafe references
+c3e3a57f7a919ccb	2186	43	it		not_reviewed	recognises its own hosts only, without a port
+bd1e09b99f69d091	2186	57	it		not_reviewed	parses issue links on GitCafe hosts only
+e68c407323d640c7	2187	176	it.effect		not_reviewed	finishes a device-flow sign-in and saves the session
+0bb4627f90438cb7	2187	216	it.effect		not_reviewed	expires a code nobody entered
+1cb4f67e6383b898	2187	232	it.effect		not_reviewed	cancels a sign-in so approving the code afterwards saves nothing
+218e365f942751c5	2187	251	it.effect		not_reviewed	does nothing with the app when the server has no client ID
+bc98df73dd6587bd	2187	279	it.effect		not_reviewed	refreshes an expiring token once for concurrent requests
+85ec1573d20c0440	2187	296	it.effect		not_reviewed	refreshes a token GitHub refused, and only that one
+5ab7d10fae12db42	2187	311	it.effect		not_reviewed	signs out when GitHub refuses the refresh token
+a6e7a4a0e5a27a17	2187	323	it.effect		not_reviewed	keeps the session when a refresh fails for another reason
+a484871c2bfcc06d	2187	335	it.effect		not_reviewed	does not bring a session back that was signed out while it refreshed
+066bf97bff58dfcc	2187	361	it.effect		not_reviewed	uses the app before GH_TOKEN and gh, and a saved token before the app
+a87c27ce705f3ed4	2187	377	it.effect		not_reviewed	asks again with the user's own credential when the app gets not found
+c605cd57f7ecfd45	2187	390	it.effect		not_reviewed	asks again when GitHub says the resource is not accessible by integration
+75963f7f63400983	2187	404	it.effect		not_reviewed	uses the gh login while the app session cannot refresh, and keeps the session
+1f850ba221dc7507	2187	418	it.effect		not_reviewed	refreshes the app token after GitHub rejects it
+3dfdfd0c15e7a003	2187	446	it.effect		not_reviewed	reads the installations as the app, even with a saved token
+496c1037f87589f3	2187	464	it.effect		not_reviewed	answers signed out without a session, and covered while GitHub fails
+50e627507eb9b14d	2187	489	it.effect		not_reviewed	gives work on a repository the app cannot reach the user's credential
+25da5bf1247ba122	2188	104	it.effect		not_reviewed	lets an environment token win over a pinned account, as gh does
+4adcffc6cd3ff7fc	2188	116	it.effect		not_reviewed	picks up a changed account on the next request without a restart
+12ba446db969b0ec	2188	143	it.effect		not_reviewed	falls back to the active login when the pinned one is no longer signed in
+f990e90f7ff614c6	2188	155	it.effect		not_reviewed	uses a token saved in Settings before GH_TOKEN and gh
+cf9349fdf1048cab	2188	189	it.effect.each	dynamic	not_reviewed	keeps %s away from a host other than GH_HOST
+02cf15b7620510ba	2188	205	it.effect		not_reviewed	never hands a token to a host that is not a plain hostname
+6cd3cd5b39bed12f	2189	241	it.effect		not_reviewed	reads only the fields needed to link a GitHub issue and rejects missing issues
+0b4447a8765515ed	2189	266	it.effect		not_reviewed	writes an issue lifecycle without mutating pull requests or foreign comments
+22c3e93c7fef62d3	2189	449	it.effect		not_reviewed	moves an issue between the repository's issue statuses
+ae7f46e6402956a4	2189	549	it.effect		not_reviewed	reads and lists issues without statuses when GitHub refuses the status fields
+88d5fa780b6253d4	2189	608	it.effect		not_reviewed	asks search for the labels, assignee and order a listing names
+da261d37787bb50a	2189	632	it.effect		not_reviewed	offers YAML issue forms when blank issues are disabled
+2babb2c37332fec7	2189	752	it.effect		not_reviewed	accepts YAML scalars and null optional keys in issue forms and config
+4eeecb0688dacb6a	2189	803	it.effect		not_reviewed	maps a detail read to the neutral issue shape
+4d1364c1b421ec73	2190	654	it.effect		not_reviewed	keeps a verified credential through an auth switch and separates token fingerprints
+c45fcad6e2b95b89	2190	745	it.effect		not_reviewed	tails Actions job logs and re-runs a run's failed jobs together
+7cfefae3960f297b	2190	883	it.effect.each	3	not_reviewed	reads stats only for displayed non-merge commits (%s)
+f2b0cc0cf842af82	2190	965	it.effect		not_reviewed	lets another identity reader continue when the first verification is interrupted
+e6ae2afd8e74aed1	2190	992	it.effect		not_reviewed	reads linked pull requests on one host together, filed back by position
+2f4be4270bc90bc1	2190	1092	it.effect		not_reviewed	fails only the pull request GitHub cannot find, and answers the rest of its batch
+13a6bcf31a5d3003	2190	1163	it.effect		not_reviewed	reads the stack a pull request is in through the stacks preview, on its host
+f9371785dfa2d2a1	2190	1215	it.effect		not_reviewed	revalidates a polled stack, per credential, so an unchanged one costs no quota
+929a448ca1fcf4f0	2190	1255	it.effect		not_reviewed	reads a host that refuses the stacks preview as not stacked
+bb1ce3d5dc750e49	2190	1278	it.effect		not_reviewed	carries every repository and every qualifier into one search
+1e8ca35a81921144	2190	1304	it.effect		not_reviewed	keeps a searched-for qualifier inside the phrase
+3cc3a563cc04bcea	2190	1327	it.effect		not_reviewed	files each searched row under the repository it came from
+debe04a981773681	2190	1371	it.effect		not_reviewed	batches membership reads and keeps successful rows when one chunk fails
+7ba676c556758f5e	2190	1427	it.effect		not_reviewed	reads the line counts in chunks, and files them back by position
+93c20a96a590c5d9	2190	1467	it.effect		not_reviewed	carries the further narrowings into the search as qualifiers
+a94b662796795ef4	2190	1503	it.effect		not_reviewed	"resolves an author filter of ""me"" to the viewer, not the literal word"
+b403b35c995c1198	2190	1529	it.effect		not_reviewed	carries on from the instant the last slice ended on
+67e8c28be2d87135	2190	1552	it.effect		not_reviewed	skips the rows already delivered at a tied boundary before applying the limit
+06d9d7c4e603ad20	2190	1659	it.effect		not_reviewed	answers a search that found nothing with nothing, not with the whole repository
+ca5e44e0e9ffad72	2190	1680	it.effect		not_reviewed	lists the repository when GitHub's search answers with a bad gateway
+da8014249deaa4c0	2190	1705	it.effect		not_reviewed	keeps state and involvement filters on the search-free fallback
+620553526bd642f2	2190	1760	it.effect.each	2	not_reviewed	returns the pull request from GitHub's $field reply
+d2d34a1dec4a2eb6	2190	1822	it.effect.each	2	not_reviewed	uses source branch access in both permission reads for $description
+48957aa187a53a86	2190	1888	it.effect.each	1	not_reviewed	deletes the exact remote fork branch of a %s PR
+5d6c88cd24eac0f0	2190	1928	it.effect.each	4	not_reviewed	refuses to delete $description
+6968772ce9a52655	2190	1965	it.effect		not_reviewed	arms and cancels auto-merge for a stack through the pinned layer
+ec9e1de16c6f0160	2190	2012	it.effect.each	1	not_reviewed	removes agent credits from the proposed message for %s
+26b7b14b9b157d78	2190	2051	it.effect		not_reviewed	merges at once when auto-merge is asked of a pull request that is ready now
+d7cf0fdf9ac18105	2190	2072	it.effect.each	2	not_reviewed	finds and approves waiting workflows (fork: %s)
+d5961d7c016938d0	2190	2107	it.effect.each	2	not_reviewed	handles $label workflow PR associations
+5c930760891b92b4	2190	2136	it.effect		not_reviewed	revalidates same-repository workflow changes without a new head
+3a5562a3c768c9fc	2190	2182	it.effect		not_reviewed	counts revalidated runs that wait on a maintainer as GitHub reports them
+b908c9d6c552db32	2190	2226	it.effect.each	1	not_reviewed	refuses a stale workflow approval after the head changes (fork: %s)
+0b1e48c7df90ff39	2190	2258	it.effect.each	1	not_reviewed	refuses ambiguous workflow approval (fork: %s)
+551cb5cd48d89242	2190	2291	it.effect		not_reviewed	sends a comment body as a variable, never inside the document
+1df45ad29313dfa8	2190	2309	it.effect		not_reviewed	reads one files page when GitHub refuses the diff, and says it is the last
+72f239a6e3edb0ec	2190	2333	it.effect		not_reviewed	cuts one withheld file out of GitHub's whole diff
+392ec923b062184a	2190	2360	it.effect		not_reviewed	hands back a cursor for the next page rather than walking on by itself
+6694b56958621397	2190	2379	it.effect		not_reviewed	reads a named commit from the commit endpoint rather than the whole diff
+e53e4cab212348f0	2190	2404	it.effect		not_reviewed	refuses a commit that is not a sha rather than reading it into a request
+a3b30b0ab723f609	2190	2423	it.effect		not_reviewed	expands a pull request file from its merge base, not the moved base tip
+2065d3e176b2efa9	2190	2451	it.effect		not_reviewed	verifies a REST-forbidden account through GraphQL with the pinned credential
+0e8a8df838c051ef	2190	2524	it.effect		not_reviewed	reuses verified credentials offline and refuses an unverified replacement
+81116e6cd60b75be	2190	2568	it.effect		not_reviewed	confirms a given subject belongs to the named pull request, then reacts to it
+b86f72145b6d61c6	2190	2591	it.effect		not_reviewed	refuses a given subject that belongs to a different pull request
+4c0daa542435df51	2190	2629	it.effect.each	2	not_reviewed	refuses $mutation on a review thread from another pull request
+41badeed35efef3b	2190	2667	it.effect		not_reviewed	decodes reviewers, labels and workflow checks without another detail read
+a942a97b669df3df	2190	2766	it.effect.each	1	not_reviewed	reads a pull request without a pull ref, its comparison unknown ($description)
+e937eb1085909245	2190	2782	it.effect.each	2	not_reviewed	continues after the core check page without reading it twice (reviewer refusal: %s)
+1e29343f3a437e5c	2190	2846	it.effect		not_reviewed	pages an oversized patch by file rather than handing back a severed one
+ab2d5c62f4d6ce77	2190	2869	it.effect		not_reviewed	follows the cursor to the review threads the first page left behind
+95dfb2ce2bd40887	2190	2926	it.effect		not_reviewed	leaves a long thread paged until the reader asks for more
+2b63705a66777116	2190	2958	it.effect		not_reviewed	reads one requested page from a review thread cursor
+fcc9479a18ba4ecb	2190	2987	it.effect		not_reviewed	reads who may review and who already has in one request
+da614d296001c2cb	2190	3042	it.effect		not_reviewed	takes labels off one at a time, naming each in the path encoded
+36ac961a2f7a7db4	2190	3068	it.effect		not_reviewed	reads every page of viewed files, and says so when there are too many
+6c0afc143f8f8e42	2190	3121	it.effect		not_reviewed	does not remember a node id lookup that failed
+9c56eccd941c7066	2191	24	it.effect		not_reviewed	keeps branch deletion on the credential that passed source repository permissions
+e0ac84073101ed34	2192	33	it.effect		not_reviewed	maps credential verification failures without relabeling operation failures
+4e9d8c351ae4563a	2192	71	it.effect.each	3	not_reviewed	classifies GitHub response $status as $reason
+4c98b222af5e4483	2192	106	it		not_reviewed	offers everything to a viewer who can write to the repository
+ea47bdf6f16b260d	2192	138	it		not_reviewed	leaves a passer-by on a repository they can only read nothing but the review
+fa4fe0e74a2b0225	2192	157	it		not_reviewed	keeps an author's own pull request theirs to close, with read access and no more
+d75975138d6213b5	2192	176	it.effect		not_reviewed	uses the permissions carried by the core read without a second request
+85302f7bffe7346c	2192	277	it.effect		not_reviewed	keeps fork workflows awaiting approval out of the passing state
+0cb86ec3e15827f0	2192	424	it.effect		not_reviewed	adds unstarted same-repository workflow runs as pending, not as approvals
+37e91bf552cf1931	2192	496	it.effect		not_reviewed	answers access and update-branch from the one detail read
+f8def100d6395101	2192	591	it.effect		not_reviewed	prefers the GraphQL commits, which are the newest, over the gh view list
+324f029491ec3616	2192	642	it.effect.each	2	not_reviewed	fails rate-limited when the review-thread read hits a $name
+f4342e55958ef3dd	2192	667	it.effect		not_reviewed	keeps activity with truncated threads when the review-thread read fails otherwise
+5920b971af1c9a7c	2192	689	it.effect		not_reviewed	counts a team review request as the viewer's only on search rows
+804e6040a9ffe1b8	2192	803	it.effect		not_reviewed	believes silence about a repository search covers, and checks it once
+56350b4f43ba7774	2192	820	it.effect		not_reviewed	leaves a repository search does not cover to be read on its own
+3b5ffe6942dc30bb	2192	830	it.effect		not_reviewed	vouches for no silent repository in a truncated first slice
+3f564d0b9693e62e	2193	16	it.effect		not_reviewed	refuses a background request below the reserve, per quota and account
+c6fe3b1f3fb88deb	2193	29	it.effect		not_reviewed	takes the latest balance in a window, and ignores an older window
+3125c2d705ddcf1a	2194	99	it		not_reviewed	follows gh's precedence per kind of host
+0635e1947a33c49a	2194	117	it.live		not_reviewed	routes REST and GraphQL through gh's plain HTTP Unix socket
+99ba349c16bfa7d2	2194	371	it.effect.each	2	not_reviewed	keeps the existing HTTP client when gh's socket is %s
+dc5e435c09661dff	2194	418	it.effect		not_reviewed	traces the operation, path and quota, never the query string or the token
+44203ab5094a5041	2194	455	it.effect		not_reviewed	lets an interactive request through a pause a background read recorded
+ba5ddd59ff4a55b2	2194	488	it.effect		not_reviewed	maps REST 403 with an exhausted quota to a rate limit, and 304 to an answer
+f6b4348890249470	2194	518	it.effect		not_reviewed	drops a refused token so the next request asks the source again
+b742d17cdfdccd57	2194	540	it.effect		not_reviewed	refuses to send a pinned credential to another host
+05be49c70ce3b7a7	2194	571	it.effect		not_reviewed	fails with GitHubNotSignedInError when gh prints no token
+a7c8996a28e204ea	2195	269	it.effect.each	1	not_reviewed	refines a remote on an unknown host the gh login reads as %s
+432a7c4b795ff2ee	2195	296	it.effect		not_reviewed	reads the repository gh would pick from the remotes
+7f1ff9e1a92c672c	2195	323	it.effect.each	1	not_reviewed	reads an SSH alias on %s through github.com (%s)
+0fc4eec9bb05ee02	2195	368	it.effect		not_reviewed	filters an owner:branch selector by owner through REST
+32bcb23d608b87a7	2195	431	it.effect		not_reviewed	maps API failures onto the errors callers handle
+8a70d599cf1ae69e	2195	474	it.effect		not_reviewed	names why GitHub would not open a pull request
+3d39ab3d9acb52d2	2195	531	it.effect		not_reviewed	reads a pull request by number, and by URL on its own repository
+49e1daf7535504c7	2195	557	it.effect		not_reviewed	creates a cross-repository pull request with an owner:branch head
+c1de22b48ce78a87	2195	606	it.effect		not_reviewed	creates a repository under an organization the viewer is not
+a663a833d8b2e6ff	2195	640	it.effect		not_reviewed	looks up a bare repository name under the signed-in account on that host
+d3eae587a1e27c9a	2195	686	it.effect		not_reviewed	refuses a fork checkout when the base's default branch cannot be read
+a32bc0e023a037d5	2195	709	it.effect		not_reviewed	adds a fork remote with the protocol of the URL origin fetches from
+ce5f151d5db047f4	2195	744	it		not_reviewed	names the local branch the way gh pr checkout does
+ebde3b2dd4b9a881	2195	758	it		not_reviewed	accepts active authenticated GitHub accounts when another account fails
+e95f56871357bc8f	2195	801	it		not_reviewed	reports unauthenticated when GitHub JSON has accounts but none are valid
+341a815a1b356557	2195	836	it		not_reviewed	reports an update hint instead of unauthenticated when gh predates --json
+5bd66ba8c0887bce	2195	851	it.effect.each	1	not_reviewed	resolves %s subjects on the linked host without using the checkout
+e3dcec365c461801	2195	901	it		not_reviewed	reports every gh login and leads with the account Settings pin
+4dbce0770f16611a	2195	915	it.live.each	1	not_reviewed	keeps Enterprise operations on the selected remote: %s
+920b28d04b6ab00d	2195	1016	it.effect.each	1	not_reviewed	preserves repository precedence on $host: $resolved $envRepository
+95690f8450e9123b	2196	10	it.effect		not_reviewed	checks and stars only a valid repository, true only on 204
+f1b721c486d644cb	2197	68	it.effect		not_reviewed	reads templates from the requested base tree
+ef93e4d8c18f7afc	2197	87	it.effect.each	dynamic	not_reviewed	recognizes the $0 directory
+c29aa7ba64e969b4	2197	99	it.effect.skipIf		conditional	rejects a committed template symlink escaping the repository
+cbf4fc024c3443de	2197	127	it.effect.each	1	not_reviewed	reads committed text and mixed-case template $0 from a subdirectory
+85444ca0cb537cce	2198	78	it.effect		not_reviewed	turns the bus off when godbus would have to autolaunch one
+83fad987f7b58687	2198	97	it.effect		not_reviewed	leaves a bus godbus can find or was given
+86d7480e9e7961b6	2199	39	it.effect.each	3	not_reviewed	claims a custom-host remote with $name
+661cdc52e5513d42	2199	73	it.effect.each	2	not_reviewed	recognizes a GitHub SSH alias on %s (%s)
+d60c8d1b5b91e891	2199	103	it.effect.each	2	not_reviewed	reports $name saved GitHub token instead of another credential
+4051f1afdbd7613d	2200	96	it.effect		not_reviewed	asks again with the user's own credential when the app token gets NOT_FOUND
+594fc4c41174e450	2200	116	it.effect		not_reviewed	sends each host's lookups to its own endpoint with its token, never in one batch
+2b92b55a2644f02b	2200	149	it.effect		not_reviewed	pauses the host on a RATE_LIMITED answer sent with HTTP 200
+912e50b4db263127	2200	170	it.effect		not_reviewed	traces the query hash and quota, never the variables, token or URL
+c9b3a2535ba8ff9a	2200	207	it.effect		not_reviewed	reads a 403 secondary limit as a rate limit, and a 401 as a refused token
+ac68d636759886a0	2200	231	it.effect		not_reviewed	keeps the quota reserve for interactive requests
+f0ecef5f4509e031	2200	272	it.effect		not_reviewed	fails an answer whose errors all say NOT_FOUND as a missing resource
+564d7090ec904f9a	2201	79	it.effect		not_reviewed	loads private media immediately after login with the GitHub credential
+59c1121ac5e3427e	2201	128	it.effect		not_reviewed	keeps the credential off the object store a redirect hands the media to
+71f3bbb36966ff8b	2201	177	it.effect		not_reviewed	renders SSO uploads in the PR repository and reuses the signed URL for a range
+fb4a29e9f079c1b1	2201	206	it.effect		not_reviewed	renders a fresh signed URL after an account switch, early expiry, or its TTL
+9c79c2471fef28cb	2201	228	it.effect		not_reviewed	returns upstream 304 Not Modified directly, after redirects, and on Git LFS revalidation
+daa0c891ced82181	2202	77	it.effect		not_reviewed	follows a pull request across a refused app token, reconnects, and renewals
+c19c5099d1228a83	2202	130	it.effect		not_reviewed	gives up on a silent stream and deletes its subscription
+3953d0f25f622e2f	2202	152	it.effect		not_reviewed	leaves users without the app sign-in, other hosts, and refusals to polling
+ab915a5723c102c0	2203	256	it		not_reviewed	takes the verdict from the latest reviews when GitHub summarizes none, as for a bot's approval
+0656481828ba5b06	2203	298	it		not_reviewed	skips malformed entries but still counts them, so paging does not stop early
+9f87741636bfdae2	2203	414	it.each	2	not_reviewed	reads maintainer edits and lets only the author of an open personal fork change them: %j
+178a8b4a6816a940	2203	517	it		not_reviewed	keeps a workflow waiting for approval out of the passing state
+c15da9761a1e5667	2203	527	it		not_reviewed	keeps a check pending while another run of it on the same commit is still going
+46ced4545fe1f678	2203	559	it		not_reviewed	drops a cancelled check whose workflow run was superseded by a newer run on the head
+363babdfd0a721bb	2203	600	it.each	1	not_reviewed	keeps an older run's check when the newer run is %s
+dd9b7ccb1c3563c0	2203	629	it		not_reviewed	merges reviews with comments in time order and keeps a bodyless approval
+1ed30638350c0879	2203	635	it		not_reviewed	drops the bodyless review GitHub opens to hold line comments
+07a95e9e2a4b87cf	2203	666	it		not_reviewed	carries every reply, not only the remark each thread opened with
+88d3d83c4443d9ef	2203	700	it		not_reviewed	ends a thread's walk on the last page, which still names a cursor, counting what it hid
+bb2b3238b2d3714c	2203	741	it		not_reviewed	counts the roles that can push as write, and the ones that cannot as read
+250b1723a6c3ed5c	2203	754	it		not_reviewed	grants write and triage to a GitHub App, which GitHub answers with a null permission
+bc8c5f156bc81752	2203	775	it		not_reviewed	says no to a passer-by on a repository they can only read
+739a18eaea5e093d	2203	825	it		not_reviewed	anchors a thread to its line and side, keeping the whole conversation
+e48bc14bafc7e62b	2203	884	it		not_reviewed	caps the initial query after the 104-point rate-limit regression
+ec22a7a0050559e2	2203	934	it		not_reviewed	leaves the author out of the people their own pull request can be sent to
+0bd65a840ab57702	2203	958	it		not_reviewed	sends the verdict, the summary and every line comment in one body
+4d27d0f4fe4976e8	2203	987	it		not_reviewed	sends a range from its first line, and a one-line range as one line
+763410c3b51722ca	2203	1021	it		not_reviewed	points an added file at /dev/null on the left and a removed one on the right
+3b591abfc200dfaf	2203	1050	it		not_reviewed	names both paths of a rename, counting its hunks against the old one
+a1e7c2dad6187155	2203	1080	it		not_reviewed	still lists a file GitHub sent no hunks for, and says what was withheld
+16dbfca559f3081c	2203	1133	it		not_reviewed	reads the first stack, bottom to top, with merged_at outranking state
+7e965e9d67b5db09	2203	1153	it.each	1	not_reviewed	searches %j as %j
+faf99d8615761ccb	2203	1160	it		not_reviewed	puts the exact number first and maps issue and pull request states
+ab2f3112fb4be921	2203	1186	it		not_reviewed	moves status with checks and queue removals, and remarks with comments, not across
+50bcdf92ccf48e7e	2204	18	it		not_reviewed	picks the repository gh reads without a prompt
+deec0a2faccd48a9	2204	54	it		not_reviewed	drops a clone URL's .git suffix wherever the selector ends
+6c5aeaca39c28dab	2204	74	it		not_reviewed	reads an SSH alias through github.com and a real host as itself
+585ede6d555884d4	2204	85	it		not_reviewed	never maps a hostile or real DNS host onto github.com
+47fabd8bbf2fde65	2204	97	it		not_reviewed	resolves the API host and repository from an alias remote and its host hint
+b6f7eef7667a44a8	2204	116	it		not_reviewed	reads host/owner/name only when the host is a plain hostname
+5cbf1a80392814f3	2205	183	it.effect		not_reviewed	submits one atomic merge with the reviewed head and respects the merge queue
+bc54e2a3e90314e2	2205	195	it.effect		not_reviewed	rejects stale reviewed heads below a selected middle layer
+f253800d786ccc7f	2205	208	it.effect		not_reviewed	refuses the entire rebase before mutation when a later fork denies write access
+2ef8ec87e15f3459	2205	229	it.effect		not_reviewed	rebases the open layers bottom to top in a scratch clone, each onto the one below
+4a096e53b65cfddc	2206	72	it.effect		not_reviewed	moves each layer's own commits onto the rebased layer below it
+8db7fafeec565351	2206	95	it.effect		not_reviewed	drops a squash-merged lower layer's commits from the layer above it
+12b9a17d194b9a1a	2206	148	it.effect		not_reviewed	refuses to overwrite a layer pushed after it was reviewed
+a072f9b0e0c9f575	2206	166	it.effect		not_reviewed	stops at a conflicting layer and leaves it untouched
+6dcfde2613ed4e4e	2207	9	it		not_reviewed	reads a pull request on any host, lower-casing host and repository
+9a3e3c3b5c33cfa2	2207	24	it		not_reviewed	builds pull request URLs below the repository, keeping an HTTP remote's origin
+fee7c19816df1463	2207	58	it		not_reviewed	turns GitHub's shared issue route into a pull request candidate
+41dc2cffef8346a0	2207	73	it		not_reviewed	recognizes shell pull request creates, including gh's `new` alias
+02e92e466130ba62	2207	84	it		not_reviewed	recognises github.com, ghe.com subdomains and hosts with a github label
+8305ab4f8025a02f	2207	105	it		not_reviewed	fetches every spelling of an upload or committed file from one canonical URL
+cdc9f388743fd75f	2207	128	it		not_reviewed	claims nothing a request without a credential loads just as well
+877cb814bec76819	2208	10	it		not_reviewed	links references, cross-repository references, commits and mentions
+273295bb94eb88a0	2208	26	it		not_reviewed	leaves URLs, escapes, emails, words and plain numbers alone
+79b1a9a66cdb183d	2208	32	it		not_reviewed	scans long runs of periods and dashes in linear time
+75d22ad9a79c554f	2209	37	it.effect		not_reviewed	parses merge request view output
+e3635bc2be05146a	2209	107	it.effect		not_reviewed	sends the merge request description to glab on stdin, not as a file path
+e785f2da14601afc	2209	132	it.effect		not_reviewed	skips invalid entries when parsing MR lists
+c3cafb6fc7036f39	2209	200	it.effect		not_reviewed	lists another project's MRs through the checkout's host
+f82e77a51a04c961	2209	221	it.effect		not_reviewed	creates same-project MRs without a repository lookup, drafts by title prefix
+d3ad6f8c494f6042	2209	273	it.effect.each	2	not_reviewed	looks up $repository by its project path
+1677ca8dec92d310	2209	305	it.effect.each	2	not_reviewed	sends the environment token to a project on $host only when it is glab's default host
+577a28bfd7f865bb	2209	326	it.effect.each	3	not_reviewed	keeps the environment token from the host glab picks for $reference in a $remote checkout
+d7826adee00a4bed	2210	160	it.effect		not_reviewed	joins the detail's endpoints into the neutral issue shape
+2e97f620ee312829	2210	234	it.effect		not_reviewed	pages a listing by GitLab's page number and stops on a short page
+df0315766e241423	2210	279	it.effect		not_reviewed	writes a kept assignee by the id its username resolves to
+0bfc17d73e9ff84d	2210	301	it.effect		not_reviewed	moves an issue to a state by its name and refuses any other name
+c55087e1b2f383a0	2211	156	it.effect		not_reviewed	batches approval reads at GitLab's page limit and skips an empty list
+e3d721d013176712	2211	208	it.effect		not_reviewed	asks GitLab for one row more than the page, to probe for a next page
+6267ed214aa3a4a4	2211	232	it.effect		not_reviewed	lists through GraphQL with the filters GitLab narrows there, declaring only those
+a1a18f1ed54ae5ff	2211	297	it.effect		not_reviewed	walks GraphQL pages by GitLab's cursor and hands the last one back
+296f40ff3e0fb79e	2211	329	it.effect		not_reviewed	reads REST for a REST cursor, and when a first GraphQL read or command fails
+a3409476f955ff3d	2211	391	it.effect		not_reviewed	advances beyond several pages sharing the cursor timestamp
+fe152c6bcdccd8ec	2211	418	it.effect		not_reviewed	URL-encodes a search, so it cannot add a parameter of its own
+b1514d24ab27a2be	2211	439	it.effect		not_reviewed	reads a page of merge requests larger than the VCS default output limit
+82732fc1542bb458	2211	471	it.effect.each	3	not_reviewed	$action with $mergeMethod succeeds on a project requiring the current source SHA
+b8a5d3936ef152ff	2211	548	it.effect		not_reviewed	merges pinned to the head the caller reviewed, not the one it reads
+19b3c7345255acd2	2211	590	it.effect.each	2	not_reviewed	removes agent credits from GitLab's default messages for a $mergeMethod (squash on merge: $squashOnMerge)
+524f32c4eb486257	2211	670	it.effect		not_reviewed	reverts a merged merge request onto a new branch and opens a merge request
+433366c59ec475c0	2211	721	it.effect.each	3	not_reviewed	deletes the revert branch when %s
+91c2417a8591d1e5	2211	769	it.effect		not_reviewed	sends a comment body over stdin, never in argv
+042577480de6aad8	2211	797	it.effect		not_reviewed	counts a file GitLab withheld as too large and offers to read it alone
+8b482f14932546ad	2211	840	it.effect		not_reviewed	reads one withheld file's section from the merge request's raw diff
+f5667b1df620b75d	2211	881	it.effect		not_reviewed	pages a merge request diff 30 files at a time, which GitLab 15.7 to 17.10 accept
+22e1566ce7d2f16d	2211	910	it.effect		not_reviewed	reads a named commit from its own diff, and pages inside it
+38f31f07c5c9fca9	2211	935	it.effect		not_reviewed	refuses a commit that is not a sha rather than reading it into a path
+cad1da9248cdc2de	2211	953	it.effect		not_reviewed	reports undecodable diff file contents as binary
+e5584e58d74785ea	2211	992	it.effect		not_reviewed	returns valid text containing a literal replacement character
+6d8beb2df22cd52f	2211	1023	it.effect		not_reviewed	ends the diff on a page with no files rather than asking for it again
+28b518dfb97bd002	2211	1040	it.effect		not_reviewed	reads the project's merge settings as its merge capabilities
+7ecf5168d4e34bf5	2211	1056	it.effect		not_reviewed	walks the notes until GitLab answers with a short page
+92b013d55f9f7f16	2211	1075	it.effect		not_reviewed	reads a positioned discussion at its line and an overview discussion as a thread and a finding
+1f1f76ac2015a4a7	2211	1209	it.effect		not_reviewed	sends a review as its comments, then its summary, then the verdict
+3dab743ff9ce3734	2211	1304	it.effect		not_reviewed	approves at the head the caller reviewed
+42975327ee2054a3	2211	1327	it.effect		not_reviewed	posts no line comment when the head is no longer the one the caller reviewed
+a117c684b89745fe	2211	1366	it.effect		not_reviewed	requests changes as a reviewer and reports what GitLab refused
+9418d78d36acf7e6	2211	1410	it.effect		not_reviewed	removes the reader's own award from a later page, and stops at an empty page
+476b9447bd911828	2211	1456	it.effect		not_reviewed	shows a failed child pipeline that left the head pipeline green
+19c9de66a64b9ac2	2211	1514	it.effect.each	1	not_reviewed	reads merge and label permissions without reading the trigger jobs or fork settings
+a216d1f3d28b9202	2211	1556	it.effect		not_reviewed	offers the project's and its groups' labels, marking those already applied, and keeps an applied label past the page
+1e46d2750470b095	2211	1599	it.effect		not_reviewed	adds labels the project has in one write
+bd40f47d5511f11b	2211	1631	it.effect		not_reviewed	refuses to add a label the project lacks, since GitLab would create it
+66ae7ca376b0097a	2211	1662	it.effect		not_reviewed	removes labels without looking them up
+bee225bae6087695	2211	1680	it.effect.each	1	not_reviewed	asks GitLab whether a merged merge request's branch can be deleted
+4a777ec18561e903	2211	1701	it.effect		not_reviewed	deletes the source branch in the source project once its head is the merged one
+57157407b99669c4	2211	1739	it.effect.each	3	not_reviewed	refuses to delete the source branch when it is $reason
+f53453ca5b0d3511	2211	1765	it.effect.each	8	not_reviewed	reads a fork's maintainer edits and lets $viewer change them
+d9890f5342ea8972	2211	1854	it.effect		not_reviewed	reads who has access to the project and who is already on the merge request
+b95433d8dddfc03b	2211	1878	it.effect		not_reviewed	asks GitLab to search the project's users when the menu has a query
+3593225c3fd01e01	2211	1903	it.effect		not_reviewed	writes the reviewer set back with the one being asked added to it
+2535371b1151d73c	2211	1923	it.effect		not_reviewed	takes a reviewer out of the set rather than clearing it
+1681433355c069ef	2211	1945	it.effect		not_reviewed	reads blob ids for the marked paths at the merge request's head
+792c4bb710796ee8	2211	1994	it.effect		not_reviewed	reads line counts a hundred at a time per project, keeping the reads that answered
+77d5633877803e70	2211	2146	it.effect		not_reviewed	shows the stage jobs, and a stage GitLab listed no jobs for
+3a5059300f5efc95	2211	2181	it.effect		not_reviewed	keeps the pipeline check where the stages cannot be read
+3ae56fe823b6452e	2211	2215	it		not_reviewed	asks for a numeric reference's iid besides the recent issues and merge requests
+9eae1fb6ead3fe25	2212	12	it.effect		not_reviewed	reports activity as rate limited when only the reactions endpoint is
+27e1041faef349a2	2213	13	it.effect.each	1	not_reviewed	keeps reads and %s on the selected host when glab prefers another remote
+151717aef0d653b4	2213	125	it.effect		not_reviewed	reads and retries concrete GitLab jobs on their project and refreshes cached checks
+6cf978ebe7ea11f7	2213	409	it.effect		not_reviewed	reads a counted divergence as a branch that has fallen behind
+7074746927a6809e	2213	487	it.effect.each	1	not_reviewed	reads a merge request again after $write
+8da02e9fcd36da1d	2213	505	it.effect		not_reviewed	reads a merge request again in every checkout after a write in one
+2a80c88114ce3256	2213	537	it.effect		not_reviewed	reads a merge request again once a minute has passed
+f4c9cabe199e00e0	2213	549	it.effect		not_reviewed	answers viewer permissions from the host, not the page's read
+7acc2c9d732e09c5	2213	565	it.effect		not_reviewed	reads a merge request again once its reads are forgotten
+128fede9e5dc112d	2213	658	it.effect.each	1	not_reviewed	reports $reason instead of successful partial activity
+b6483a0fd69a8c97	2213	691	it.effect		not_reviewed	turns an open overview discussion into a finding and a thread apart from file threads
+57d58b953b593068	2213	738	it.effect		not_reviewed	marks a thread outdated once the merge request's diff moves past it
+b62d423bb13b9143	2213	785	it.effect		not_reviewed	keeps comments and commits when optional discussions, reactions and links fail
+aa4de8e92954fff3	2213	882	it.effect		not_reviewed	puts GitLab's approval and pipeline state on listed and summarized merge requests
+9291bd04e3a42eea	2213	911	it.effect		not_reviewed	lists through GraphQL where the host takes it, using the states that read carried
+0ef1e25e7c0880ad	2213	975	it.effect.each	1	not_reviewed	keeps rows and summaries with an unknown decision after $failure
+772724cbc5127f84	2214	21	it.effect		not_reviewed	names a fork merge request's source project from real glab list output
+d2c4644c09eaf1c6	2214	112	it.effect		not_reviewed	reports that a fork as origin does not receive the merge requests glab creates
+9862422e0a647742	2214	202	it.effect		not_reviewed	bounds GitLab template content and marks truncation
+609a883fa7060cde	2215	25	it		not_reviewed	accepts authenticated GitLab hosts when another configured host fails
+f79a11649540ebbe	2215	53	it.effect.each	3	not_reviewed	resolves MR numbers for %s with authenticated=%s as %s
+cf7260b3ec57bd9c	2215	126	it.effect.each	1	not_reviewed	resolves %s subjects on the linked host without using the checkout
+f4c0671d571f5aad	2215	173	it.effect.each	2	not_reviewed	retains the %s failure without exposing its raw contents
+6640475fabe5ed81	2215	209	it.effect.each	1	not_reviewed	creates a fork MR from $sourceProject into the current project
+9ac01a8c95fe6b98	2216	22	it.effect		not_reviewed	reports a signed-in host when glab's default host is signed out
+7e6d9c4fd265b2a9	2216	50	it.effect		not_reviewed	sends the environment token only to glab's default host while probing
+001a11a498024bce	2216	91	it.effect.each	1	not_reviewed	claims a self-hosted remote glab is signed in to $name
+16388430c3a37b6c	2217	7	it.each	2	not_reviewed	decodes a title change note (%s) into a renamed event
+1853d051002c2748	2218	53	it		not_reviewed	reads a merge request as a change request
+c7fa285fd710e941	2218	96	it		not_reviewed	preserves a required rebase while CI is running or successful
+c4f353782383f07f	2218	113	it		not_reviewed	reads the description, file count and pipeline
+cc1c50cd27bfff4d	2218	142	it		not_reviewed	reads either auto-merge field, and says nothing where GitLab named neither
+a42420b75245a6ba	2218	177	it		not_reviewed	shows every job under its stage
+f70ce9e5d405c10d	2218	241	it		not_reviewed	keeps comments and drops GitLab's own activity notes
+ae929e5d148f5c50	2218	271	it		not_reviewed	reads a line note as a review comment on its file
+aa1e277b3cfb0426	2218	291	it		not_reviewed	assembles a unified patch GitLab does not return
+e855ddcbf85c2cc7	2218	318	it		not_reviewed	points a new file at /dev/null on the left and a deleted file on the right
+bf6cc76b546c70ca	2218	347	it		not_reviewed	reads MR-level awards, keys per-note awards by the REST id inside their gid, ignores an award outside the eight, and collects bot note authors
+7e63932f8979491c	2218	415	it.each	5	not_reviewed	reads $reading as $decision
+a52b671541fce6a8	2218	456	it.each	4	not_reviewed	reads a $pipeline.status head pipeline as $checksState checks
+b83d4ab7d5de7e98	2218	474	it		not_reviewed	prefixes merge requests with ! and skips malformed entries
+bad61314e82e786f	2218	496	it		not_reviewed	reads a row and its review state in one page, counting rows it cannot read
+9e7cfa21818df801	2218	568	it.each	3	not_reviewed	reads GitLab $version as supported: $supported
+4744e4267ac82c4b	2218	635	it		not_reviewed	moves pipeline progress into status and comment edits into remarks
+d84db154de527410	2219	12	it		not_reviewed	reads a merge request on any host, nested groups and all
+842e62e1ca22a619	2219	26	it		not_reviewed	recognizes only merge request URLs it can parse
+4aa69f99b8bc8f01	2219	48	it		not_reviewed	builds merge request URLs below the repository
+3f43087b38a6e706	2219	86	it		not_reviewed	keeps an HTTP port in the base URL and drops an SSH one
+65df830382369f69	2219	106	it.each	2	not_reviewed	names %s on gitlab.com, where its merge requests live
+b27e1f60552a0770	2220	10	it		not_reviewed	links issues, merge requests, cross-project references, commits and mentions
+8dcf647a60584380	2220	32	it		not_reviewed	leaves URLs, escapes, emails, words, plain numbers, @all and hex-prefixed tokens alone

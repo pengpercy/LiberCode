@@ -39,6 +39,7 @@ public sealed record ProviderLaunch(string Executable, IReadOnlyList<string> Arg
     IReadOnlyDictionary<string, string> Environment, RemoteProviderExecution? Remote = null)
 {
     public IReadOnlyList<string> RemovedEnvironment { get; init; } = [];
+    internal IReadOnlyList<ModelDescriptor> MuseModelCatalog { get; init; } = [];
 
     public void Apply(ProcessStartInfo start)
     {
@@ -284,7 +285,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
             args.AddRange(ParseArguments(config.LaunchArguments));
         var launch = new ProviderLaunch(executable, args, environment);
         if (instance.Driver == ProviderDriverKind.Muse)
-            launch = PrepareMuseLaunch(launch);
+            launch = PrepareMuseLaunch(launch with { MuseModelCatalog = instance.Models.ToArray() });
         return DecorateLocalLaunch(launch, instance.Driver, config);
     }
 
