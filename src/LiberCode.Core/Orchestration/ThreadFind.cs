@@ -311,5 +311,7 @@ public static class ThreadFind
             yield return (positions[offset], positions[offset + query.Length - 1] - positions[offset] + 1);
     }
 
-    private static string Fold(string text) => text.Replace('’', '\'').Replace('‘', '\'').Replace('ς', 'σ');
+    // Fold only one UTF-16 unit to one unit: offsets still address the displayed text.
+    private static string Fold(string text) => text.Replace('’', '\'').Replace('‘', '\'')
+        .Replace('“', '"').Replace('”', '"').Replace('ς', 'σ').Replace('İ', 'i');
 }

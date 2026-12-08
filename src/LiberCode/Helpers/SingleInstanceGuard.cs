@@ -8,6 +8,7 @@ namespace LiberCode.Helpers;
 /// </summary>
 internal sealed class SingleInstanceGuard : IDisposable
 {
+    internal const string WindowsMutexName = @"Local\LiberCode.SingleInstance";
     private readonly Mutex? _mutex;
     private readonly FileStream? _lockStream;
 
@@ -24,7 +25,7 @@ internal sealed class SingleInstanceGuard : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            var mutex = new Mutex(initiallyOwned: true, name: @"Local\LiberCode.SingleInstance", out var createdNew);
+            var mutex = new Mutex(initiallyOwned: true, name: WindowsMutexName, out var createdNew);
             if (!createdNew)
             {
                 mutex.Dispose();
@@ -33,9 +34,16 @@ internal sealed class SingleInstanceGuard : IDisposable
             return new SingleInstanceGuard(true, mutex: mutex);
         }
 
+        return AcquireUnix();
+    }
+
+    // The optional fixture root exercises the exact desktop locking path
+    // without touching another user's profile or starting Avalonia.
+    internal static SingleInstanceGuard AcquireUnix(string? appData = null)
+    {
         try
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            appData ??= Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             var dir = Path.Combine(appData, "LiberCode");
             Directory.CreateDirectory(dir);
             var lockPath = Path.Combine(dir, "instance.lock");

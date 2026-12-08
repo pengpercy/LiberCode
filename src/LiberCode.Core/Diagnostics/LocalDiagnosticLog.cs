@@ -41,14 +41,16 @@ public sealed partial class LocalDiagnosticLog
             for (var depth = 0; exception is not null && depth < 4; depth++, exception = exception.InnerException)
             {
                 var typeName = exception.GetType().FullName;
-                line.Append(depth == 0 ? " exception=" : " inner=")
-                    .Append(IsSafeMetadataName(typeName) ? typeName : "<unavailable>").Append(" hresult=0x")
-                    .Append(exception.HResult.ToString("X8", CultureInfo.InvariantCulture));
+                if (!TryAppendMetadata(line, depth == 0 ? " exception=" : " inner=") ||
+                    !TryAppendMetadata(line, IsSafeMetadataName(typeName) ? typeName! : "<unavailable>"))
+                    break;
+                line.Append(" hresult=0x").Append(exception.HResult.ToString("X8", CultureInfo.InvariantCulture));
                 // No Exception.Message, Data, source paths, argument values or free-form stack strings.
                 // Reflection metadata may be incomplete in NativeAOT; the phase and type remain useful.
                 if (exception is Microsoft.Data.Sqlite.SqliteException sqlite)
                     line.Append(" sqlite=").Append(sqlite.SqliteErrorCode).Append('/').Append(sqlite.SqliteExtendedErrorCode);
                 AppendFrames(line, exception);
+                if (line.Length >= _maxBytes) break;
             }
             var bytes = EncodeRecord(line.ToString());
             lock (_gate) Append(bytes);
@@ -59,18 +61,32 @@ public sealed partial class LocalDiagnosticLog
         }
     }
 
-    private static void AppendFrames(StringBuilder line, Exception exception)
+    private void AppendFrames(StringBuilder line, Exception exception)
     {
+        if (line.Length >= _maxBytes) return;
         try
         {
-            foreach (var frame in new StackTrace(exception, fNeedFileInfo: false).GetFrames().Take(16))
+            var trace = new StackTrace(exception, fNeedFileInfo: false);
+            for (var index = 0; index < Math.Min(16, trace.FrameCount); index++)
             {
+                if (trace.GetFrame(index) is not { } frame) continue;
                 var method = DiagnosticMethodInfo.Create(frame);
-                if (method is not null && IsSafeMetadataName(method.DeclaringTypeName) && IsSafeMetadataName(method.Name))
-                    line.Append(" | ").Append(method.DeclaringTypeName).Append('.').Append(method.Name);
+                if (method is not null && IsSafeMetadataName(method.DeclaringTypeName) && IsSafeMetadataName(method.Name) &&
+                    (!TryAppendMetadata(line, " | ") || !TryAppendMetadata(line, method.DeclaringTypeName!) ||
+                        !TryAppendMetadata(line, ".") || !TryAppendMetadata(line, method.Name!)))
+                    break;
             }
         }
         catch (Exception) { /* keep the rest of the record without unavailable method metadata */ }
+    }
+
+    private bool TryAppendMetadata(StringBuilder line, string value)
+    {
+        // A UTF-16-length ceiling also bounds the intermediate before UTF-8
+        // encoding. EncodeRecord applies the precise byte limit and suffix.
+        var remaining = Math.Max(0, _maxBytes - line.Length);
+        line.Append(value.AsSpan(0, Math.Min(remaining, value.Length)));
+        return line.Length < _maxBytes;
     }
 
     private static bool IsSafeMetadataName(string? name)

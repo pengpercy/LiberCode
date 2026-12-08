@@ -6,6 +6,21 @@ namespace LiberCode.Core.Tests;
 
 public sealed class ThreadFindTranscriptTests
 {
+    [Theory]
+    [InlineData("Deploy the Deployment", "deploy", new[] { 0, 11 })]
+    [InlineData("aaaa", "aa", new[] { 0, 2 })]
+    [InlineData("İİİ needle", "needle", new[] { 4 })]
+    [InlineData("Add \"use client\" at the top", "“use client”", new[] { 4 })]
+    [InlineData("Add “use client” at the top", "\"use client\"", new[] { 4 })]
+    [InlineData("🙂İİ Needle", "needle", new[] { 5 })]
+    [InlineData("İiI", "i", new[] { 0, 1, 2 })]
+    public void FindMatchesQuoteFormsWithoutOverlapsOrShiftingVisibleOffsets(string text, string query, int[] expected)
+    {
+        Assert.Equal(expected, ThreadFind.Occurrences(text, query));
+        Assert.Equal(expected.Select(offset => (offset, query.Length)), ThreadFind.LayoutOccurrences(text, query, null));
+        Assert.Equal(expected, Scan(query, user: text).Select(hit => hit.Offset));
+    }
+
     [Fact]
     public void SearchUsesVisibleTranscriptOrderAndExactSourceIndices()
     {

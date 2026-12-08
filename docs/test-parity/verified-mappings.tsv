@@ -254,6 +254,8 @@ b06fdf2a6e8a517e	packages/shared/src/databaseMigrationLog.test.ts	10	partial_ver
 74309bee8ad022b3	packages/shared/src/delimitedPreview.test.ts	26	verified	T3DelimitedPreviewTests.DetectsSemicolonOnlyFromEvidenceOutsideQuotes	十一组真实分隔符或换行引号内外语义，不把文本里的分号误识为分隔符。
 cf6f5d71d234e388	packages/shared/src/delimitedPreview.test.ts	72	verified	T3DelimitedPreviewTests.BoundsRowsColumnsAndCellLengthAndReportsPartialContent	101×31×2001 样例限幅为 100×30×2000，报告部分结果并覆盖未封闭引号。
 d52786d9f0c1b911	packages/shared/src/delimitedPreview.test.ts	85	verified	T3DelimitedPreviewTests.ReadsExplicitPagesBeyondTheOldPreviewLimits	受控读取 128×40 和第 127:39 项以及 3000 长度；本机解析器受显式硬上限，不声称使用浏览器 worker。
+bffd9dc58c395f64	packages/shared/src/desktopAppControl.test.ts	6	gap_confirmed		Unix 现有生产是本地文件锁，测试长 UTF-8 路径和所有者隔离；不是 T3 套接字路径。
+9a2fb207ee37f185	packages/shared/src/desktopAppControl.test.ts	31	gap_confirmed		原生 Windows 命名是本地 mutex，不是 T3 命名管道，也未在 Windows 实跑。
 72cf66747d2ff396	packages/shared/src/fileLinks.test.ts	13	verified	T3FileLinksTests.DuplicateBasenamesUseShortestDistinguishingFolderWithTwoSegmentMinimum; ChatControlChecks.SharedNativeFileLinks	冻结 2 种同名路径尾段经实际原生标签控件验证，不通过名称自动授权。
 bec8d832e1690151	packages/shared/src/fileLinks.test.ts	34	partial_verified	T3FileLinksTests.LabelPartsFindOnlyNameAndLines; ChatControlChecks.SharedNativeFileLinks	冻结 4 种标签片段的词法支持经生产标签显示验证；原生不额外承诺 DOM 分段或样式。
 030dc2afd0fd1eff	packages/shared/src/fileLinks.test.ts	56	verified	T3FileLinksTests.FileUrlsPreservePathAndSeparateTheFragment; ChatControlChecks.SharedNativeFileLinks	冻结两个 file URL 的驱动/localhost 路径和 fragment 保留，真实 localhost 已授权路径展示。
@@ -420,6 +422,17 @@ a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelection
 9aefe8a963af2964	packages/shared/src/model.test.ts	198	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	有明确选择才保留 fast；无 T3 Cursor ACP 自动注入 false。
 c289f41020803841	packages/shared/src/notebookOutput.test.ts	5	verified	T3NotebookOutputTests	真实本地 .ipynb 保存输出解析匹配两个冻结行内移动和擦除结果。
 5f3de4a100255861	packages/shared/src/notebookOutput.test.ts	15	verified	T3NotebookOutputTests	同一个解析器覆盖原始 400 行精确内容和总长度上限。
+70e2bb4d3f850a6f	packages/shared/src/oauthScope.test.ts	6	gap_confirmed		本机没有 T3 OAuth 空白分隔作用域解析；独立提供方流程和访客权限不等同。
+5892f89156585338	packages/shared/src/oauthScope.test.ts	13	gap_confirmed		本机没有 T3 OAuth scope 编码或受允集合验证入口。
+21a16367b0d0a447	packages/shared/src/observability.test.ts	27	partial_verified	T3LocalObservabilityTests	现有本地日志限制结构性诊断字段并不读取任意异常消息/数据；非完整 T3 标签。
+5add23a36b660782	packages/shared/src/observability.test.ts	101	gap_confirmed		没有本地 trace spans 成功采样。
+4a4966cee204a51e	packages/shared/src/observability.test.ts	147	gap_confirmed		原生不收集任意循环 Data，对象归一化未移植。
+1a46c60e2e091bcf	packages/shared/src/observability.test.ts	172	gap_confirmed		没有 T3 慢写队列/停机 flush 生命周期。
+2ef06063e3b187ee	packages/shared/src/observability.test.ts	224	partial_verified	T3LocalObservabilityTests	实际本机同步退出式记录打开即有，非 T3 buffered spans exporter。
+c44b249766c4813d	packages/shared/src/observability.test.ts	249	partial_verified	T3LocalObservabilityTests	现有两段日志按字节界，原生最小 4096，不是 T3 1024 和保留策略。
+2a62324a4a24522f	packages/shared/src/observability.test.ts	280	partial_verified	T3LocalObservabilityTests	实际日志不使用任意 URL 凭据/查询，未实现 T3 span 选择脱敏和外部导出。
+4b659981e0438e4d	packages/shared/src/observability.test.ts	345	gap_confirmed		没有 T3 嵌套 span 或日志事件归集。
+ef42fc67940ef766	packages/shared/src/observability.test.ts	406	gap_confirmed		没有指定 telemetry exporter 或 T3 命令变体。
 3544ce72e3cf33f4	packages/shared/src/orchestrationTiming.test.ts	6	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	实际原生运行控件显示 12m 16s 与 1h 1m 0s 的冻结样例。
 8225f5c528c8fe19	packages/shared/src/orchestrationTiming.test.ts	18	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	真实终态停止计时、有效 10 秒保留，未知起止不会伪造值。
 c938e1ca3b3d548e	packages/shared/src/orchestrationTiming.test.ts	25	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	恢复后的活动状态忽略旧完成戳，按本轮起点计时，缺失不伪造。
@@ -541,6 +554,25 @@ e25aec9af4c055a5	packages/shared/src/proposedPlanText.test.ts	4	verified	T3Propo
 b8219d097a1468ee	packages/shared/src/proposedPlanText.test.ts	20	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生标题独立，CRLF 标题与紧随 Summary 从可查找正文省略；复制、保存仍保留原文。
 10aac04678ec5320	packages/shared/src/providerAuthReturnUrl.test.ts	5	partial_verified	ChatControlChecks.T3ProviderReturnBoundary	实际原生设置点击选定提供方实例；没有 T3 Welcome 校验或 callback URI 重建。
 c2a79af64678ef14	packages/shared/src/providerAuthReturnUrl.test.ts	13	partial_verified	ChatControlChecks.T3ProviderReturnBoundary	控件不把自定义方案或通用 HTTPS 审阅当成本机授权回跳，不能导航到其他实例；未实现 T3 sanitizer。
+9ee9bf3d71320cfb	packages/shared/src/readAloud.test.ts	16	partial_verified	T3ReadAloudVisibleTranscriptTests	原生可见文本和标识不含普通链接目标，仍保留可选择代码，无朗读。
+16af867011d436e3	packages/shared/src/readAloud.test.ts	29	partial_verified	T3ReadAloudVisibleTranscriptTests	原生以文本显示图示源码和 TeX，没有语音省略或音读。
+ed6a79a7ffdb74a6	packages/shared/src/readAloud.test.ts	46	partial_verified	T3ReadAloudVisibleTranscriptTests	原生已知文件的可见标签与裸网址保留，没有语音格式化。
+3c47a1bfa8527e9b	packages/shared/src/readAloud.test.ts	73	partial_verified	T3ReadAloudVisibleTranscriptTests	按键符号在原生正文保持，未做语音按键名。
+23110fc8a88f0d00	packages/shared/src/readAloud.test.ts	79	partial_verified	T3ReadAloudVisibleTranscriptTests	emoji 原生保留，不生成语音或词到字素映射。
+3d3a5c1f6c40ce4b	packages/shared/src/readAloud.test.ts	88	partial_verified	T3ReadAloudVisibleTranscriptTests	可见标题、列表和表格保持独立文本，不为语音追加标点。
+7e3fe73e5cda29a4	packages/shared/src/readAloud.test.ts	100	partial_verified	T3ReadAloudVisibleTranscriptTests	原生提供现有可见块和文字查找，没有语音词到源标点的映射。
+55ccfd9efef9c7e4	packages/shared/src/readAloud.test.ts	133	partial_verified	T3ReadAloudVisibleTranscriptTests	原生重复字词可定位到各个可见偏移，不提供朗读进度。
+838fa3636c3a0c3a	packages/shared/src/readAloud.test.ts	163	partial_verified	T3ReadAloudVisibleTranscriptTests	受信本机文件的可见名和行可定位，不产生朗读标注。
+f2e8b465394acc6b	packages/shared/src/readAloud.test.ts	192	gap_confirmed		没有语音与公式显示选择的映射。
+1a2468bfff5f1205	packages/shared/src/readAloud.test.ts	207	partial_verified	T3ReadAloudVisibleTranscriptTests	可见图标和符号保持原样，不存在音读字词过滤器。
+552dbd41e8739469	packages/shared/src/readAloud.test.ts	225	gap_confirmed		无块级公式语音偏移。
+915cac1c735e9a2e	packages/shared/src/readAloud.test.ts	238	partial_verified	T3ReadAloudVisibleTranscriptTests	原生按文字块搜索，无语音同步。
+49252c791275271b	packages/shared/src/readAloud.test.ts	280	gap_confirmed		无音读词夹在原生不同显示文字之间的对齐机制。
+69cc2f006b5df4ae	packages/shared/src/readAloud.test.ts	309	gap_confirmed		没有围绕视觉数学投影的音读锚点。
+1b0993acc9d8a041	packages/shared/src/readAloud.test.ts	330	gap_confirmed		没有点词启动音频。
+97de95d1d9fcbfa9	packages/shared/src/readAloud.test.ts	347	partial_verified	T3ReadAloudVisibleTranscriptTests	真实可见的重复文字和块可搜索，没有起始音频。
+a1f8037f6f73588a	packages/shared/src/readAloud.test.ts	379	partial_verified	T3ReadAloudVisibleTranscriptTests	原生较长 Unicode 正文可见字面不丢，不提供语音切片。
+db4772b441929d5a	packages/shared/src/readAloud.test.ts	391	gap_confirmed		没有句子级朗读续播。
 714a332160581ce7	packages/shared/src/searchRanking.test.ts	10	verified	T3ComposerSearchRankingTests; ChatControlChecks	实际原生 Composer 边界匹配优于一般子串，冻结同输入断言。
 6eac7a3ac1ca2829	packages/shared/src/searchRanking.test.ts	37	verified	T3ComposerSearchRankingTests; ChatControlChecks	相同原生候选紧凑子序列得分更高，保留已有平分次序。
 f9b4a53d9c4e6b0c	packages/shared/src/searchRanking.test.ts	48	verified	T3ComposerSearchRankingTests; ChatControlChecks	有上限的原生候选保留确切最优结果，实际已授权建议入口验证。
@@ -593,6 +625,7 @@ c072e2c287f7f9fd	packages/shared/src/threadLinks.test.ts	211	partial_verified	T3
 c550d63044ba8533	packages/shared/src/threadLinks.test.ts	261	gap_confirmed		不生成或绑定 T3 Hosted HTTP 路径。
 6b8a57c8256c78a5	packages/shared/src/threadLinks.test.ts	287	gap_confirmed		Hosted HTTP 链接不取得 T3 原生导航身份。
 639b4cc75ee06ef0	packages/shared/src/threadLinks.test.ts	304	gap_confirmed		不将 Hosted HTTP 地址转换为跨环境 v2 链接。
+17de2e8e557dd3c7	packages/shared/src/threadSearch.test.ts	4	verified	ThreadFindTranscriptTests.FindMatchesQuoteFormsWithoutOverlapsOrShiftingVisibleOffsets; ChatControlChecks.FindFeedback	真实原生 Find 在两个引号方向不改变可见 UTF-16 偏移，冻结匹配和不重叠向量通过。
 d538a9e57f09deb2	packages/shared/src/toolActivity.test.ts	6	verified	T3ToolActivityTests	实际 ACP 消息按结构化 kind、toolName 分类，不猜任意标题。
 2b5fe7649ca057bf	packages/shared/src/toolActivity.test.ts	16	partial_verified	T3ToolActivityTests	同一已验证 prompt 与 call ID 只保留或替换已有格式化提示；不存任意 rawInput 字段。
 ed61c23736e0a6db	packages/shared/src/toolOutput.test.ts	15	verified	T3ToolOutputTests	已受限 libercode 工具结果真实保留允许的会话或消息 ID，覆盖 5 种信封。

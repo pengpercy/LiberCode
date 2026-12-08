@@ -19,7 +19,8 @@ internal static partial class ChatControlChecks
         var thread = engine.CreateThread("fixture-project", "Fixture", "Find", Selection);
         const string decorated = "**已返回总部工作。**据美联社报道 and ~~删除。~~后续";
         const string inert = """<Button variant="[literal](https://inert.example.invalid/private)">""";
-        engine.AppendTurn(thread.ThreadId, "needle and needle",
+        const string userFixture = "needle and needle; Add “use client” at the top; Add \"use server\" at the top; İİİ offsetmarker; aaaa";
+        engine.AppendTurn(thread.ThreadId, userFixture,
             $"Some reply\n\n{decorated}\n\n{inert}\n\n[ordinary](https://hidden.example.invalid/private)", Selection);
         var vm = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
         var timeline = new MessagesTimeline { DataContext = vm };
@@ -32,7 +33,7 @@ internal static partial class ChatControlChecks
             Pump(220);
             var input = timeline.FindControl<TextBox>("ThreadFindField")!;
             var bubble = timeline.GetVisualDescendants().OfType<FindTextBlock>()
-                .Single(x => x.Text == "needle and needle");
+                .Single(x => x.Text == userFixture);
             Require(input.IsEffectivelyVisible && input.IsFocused, "opening Find focuses the real query field");
             Require(vm.ThreadFindCount == "" && vm.ThreadFindHighlightQuery == "", "an empty query has no count or highlight");
 
@@ -77,6 +78,16 @@ internal static partial class ChatControlChecks
             Require(vm.ThreadFindCount == "1/1", "inert attribute is visible searchable text, not an embedded action");
             input.Text = "hidden.example.invalid/private";
             WaitFor(() => !vm.IsThreadFindPending && vm.HasNoThreadFindMatches, "normal Markdown link destination stays hidden");
+
+            input.Text = "\"use client\"";
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "straight Find query locates curly quotes");
+            Require(vm.ThreadFindCount == "1/1" && bubble.FindQuery == "\"use client\"", "the original curly label is highlighted");
+            input.Text = "“use server”";
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "curly Find query locates straight quotes");
+            Require(vm.ThreadFindCount == "1/1" && bubble.FindQuery == "“use server”", "the original straight label is highlighted");
+            input.Text = "aa";
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "Find finds both nonoverlapping pairs");
+            Require(vm.ThreadFindCount == "1/2", "repeated native text does not produce overlapping hits");
 
             vm.CloseThreadFindCommand.Execute(null);
             Pump(60);
