@@ -116,6 +116,18 @@ ae61f9250b1de3b3	apps/server/src/orchestration-v2/ThreadStop.test.ts	2071	gap_co
 b656c8c777f8be33	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	19	partial_verified	UsageLimitRecoveryWakeGateTests.IdleTicksAndStreamingDoNotWakeUntilResetOrRunSettlement	确定性时间 0/60/95 秒验证生产门控，普通流式消息不唤醒；本机桌面启动首个定时 Tick 仍非 T3 启动即时扫描，跨窗口临近或已到期凭据仍重新读 SQLite。
 e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	96	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价拒绝：失败 5 天、重置 4 天前，未预先授权的旧失败不会因开启自动恢复或到期午睡被重新启用。
 0ddb8c980a8e566c	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	102	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价允许：失败 6 小时、重置 1 小时前，在现有授权范围创建本机 SQLite 恢复凭据；重启仍可领取且不重复。上游 JS 命令名换成生产持久化凭据。
+3748c3f0208093cd	apps/server/src/orchestration-v2/WireProjection.test.ts	64	gap_confirmed		无 T3 通用 wire shell。
+1ef5ba77437e4c38	apps/server/src/orchestration-v2/WireProjection.test.ts	90	gap_confirmed		无 T3 批投影字段省略合约。
+c6e91e3dcceed27c	apps/server/src/orchestration-v2/WireProjection.test.ts	145	gap_confirmed		无网页 opt-in compact 协议。
+bfd1269dd83940ae	apps/server/src/orchestration-v2/WireProjection.test.ts	151	partial_verified	T3NativeWireProjectionTests	本机嵌套结果文本受 UTF-8 边界限制，不更改动态 wire 输入。
+c012b74f6bb97930	apps/server/src/orchestration-v2/WireProjection.test.ts	252	partial_verified	T3NativeWireProjectionTests	本机结构化已知失败或退出码优先，非 wire 剔除。
+417c539c220372c5	apps/server/src/orchestration-v2/WireProjection.test.ts	269	partial_verified	T3NativeWireProjectionTests	现有本机失败详情及可见输出范围已验证，不发布新字段。
+df56acac57cfd891	apps/server/src/orchestration-v2/WireProjection.test.ts	319	partial_verified	T3NativeWireProjectionTests	类型化工具结果显示既有 ID/失败字段，不扩展能力。
+6095f212252192f5	apps/server/src/orchestration-v2/WireProjection.test.ts	571	gap_confirmed		无双端恢复协议。
+5563df3da3656c0f	apps/server/src/orchestration-v2/WireProjection.test.ts	581	partial_verified	T3NativeWireProjectionTests	原生思考预览截取保持字素和原始详情；非浏览器动态协议。
+f6489f1a4ad0f480	apps/server/src/orchestration-v2/WireProjection.test.ts	627	partial_verified	T3NativeWireProjectionTests	原生 hover 预览受限，不是指定历史 wire。
+e80010cd5dc5027d	apps/server/src/orchestration-v2/WireProjection.test.ts	668	partial_verified	T3NativeWireProjectionTests	失败结果保留原文供原生展示，无外部发布。
+75e53558da7b215e	apps/server/src/orchestration-v2/WireProjection.test.ts	832	gap_confirmed		无 T3 wire 重放控制。
 14654b17cc0af515	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	143	partial_verified	TimelineHistoryPagingTests	原生可保持完整大轮次内容和活动数估计，不服务端推迟单行。
 ae8ad7389cf94795	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	222	partial_verified	TimelineHistoryPagingTests	原生允许过大单轮完整可达，不做轮内字节分配。
 4bf639967172e59a	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	280	partial_verified	TimelineHistoryPagingTests	原生限制默认后台轮次数并保持可达，不是 150 条广播。
@@ -375,6 +387,16 @@ f60eddce7934cee8	apps/web/src/components/ComposerPromptEditorTiptap.input.browse
 963b73fc111da36a	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	687	partial_verified	composer; Composer source	切换原生草稿会清撤销，未验证网页删除 chip 的字节释放。
 796d50c61bc17b18	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	725	gap_confirmed		无浏览器下一行 RTL 视觉坐标光标推断。
 15e074bda5ec6ec8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	738	gap_confirmed		无网页录音解除后恢复精确 caret/focus 的机制。
+ebf07d099e1b54bc	apps/web/src/components/GitActionsControl.logic.test.ts	40	gap_confirmed		无相同网页 push 状态主按钮。
+60ffa96a67387a73	apps/web/src/components/GitActionsControl.logic.test.ts	60	gap_confirmed		无同一 PR 状态动态主操作展示。
+a090adef388bf035	apps/web/src/components/GitActionsControl.logic.test.ts	89	gap_confirmed		原生有固定提交和推送字符串，不等价于 T3 可用性推导。
+a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	gap_confirmed		无该 commit-only 因状态切换规则。
+518b3e67d1c73471	apps/web/src/components/GitActionsControl.logic.test.ts	139	gap_confirmed		无该网页发布按钮交互。
+2310ac5cddde498e	apps/web/src/components/GitActionsControl.logic.test.ts	156	gap_confirmed		无同样 Git 派生禁用状态。
+0f0ecbdc6b172330	apps/web/src/components/GitActionsControl.logic.test.ts	176	gap_confirmed		原生准备发布范围一律需要相应确认，不是网页默认 ref 特殊决定。
+df8147b1ef103721	apps/web/src/components/GitActionsControl.logic.test.ts	188	gap_confirmed		本机只显示当前分支，不修改已存线程分支元数据合同。
+2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	partial_verified	T3GitActionsDisplayBoundaryTests	原生离线名称助手为同样占用标签生成下一候选，但未联到生产动作。
+ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	gap_confirmed		本机聚合文件增减，不是 T3 缓存与 files omitted。
 8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	gap_confirmed		无网页活动区整组碰撞。
 ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
@@ -488,6 +510,16 @@ c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verif
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
+9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
+6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。
+2b4af3ffaca52bcf	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	330	partial_verified	composer; queued editor source	原生附件稿保持空白和快照，非 T3 bootstrap 流。
+7a6d00e9dcddb7ce	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	385	partial_verified	composer; queued editor source	原生原地保存不发送，但未覆盖三类交替 steer/save 时序。
+e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	421	gap_confirmed		无 T3 正在编辑的队列稿 move-to-stash 与取消回滚事务。
+3743a78544cb390e	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	497	partial_verified	composer; queued editor source	只改文字保留已有附件和回复引用，没有网页编辑器内跨芯片剪除和重新挂接。
+92f3bd9ebe2e7736	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	592	gap_confirmed		原生离开会话关闭编辑，不恢复网页跨切换编辑状态。
+84359b13560dd783	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	607	gap_confirmed		原生队列项消失后关闭编辑，无跨工作区自动保存失效编辑。
+8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
+18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
 5bee21d7cf397440	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	390	gap_confirmed		安全本机文字没有 T3 浏览器渲染的 HTML 表格和嵌入栅格；不能以不执行脚本冒充完整渲染。
 258af3dab4993d85	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	408	platform_specific		签名浏览器资产对象更新时沿用 URL；本机文件路径不使用授权链接。
 4d0461ac9a224804	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	430	verified	ChatControlChecks.WorkspaceFilePreviewRoute	实际两个参数（草稿和已有会话）的无大小提示文件都从授权路径读取后显示二进制警告，而非空文档；另保留本机 UTF-16 BOM 文本。
@@ -859,6 +891,34 @@ c8d0540ecce366a2	apps/web/src/modelSelection.test.ts	466	gap_confirmed		无网�
 8015343a23c4b626	apps/web/src/modelSelection.test.ts	510	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	确切可用描述符/选项，无隐藏、不可用、候选的同一策略。
 ed11dce4c6ff2dc1	apps/web/src/modelSelection.test.ts	667	gap_confirmed		原生刻意不跨实例借用 effort。
 384b5d9ca1f8fd25	apps/web/src/modelSelection.test.ts	683	verified	T3WebModelChoiceTests	原生不同具体模型不会共享持久选项。
+513577018d7230b9	apps/web/src/onboarding/welcomeSetup.logic.test.ts	91	partial_verified	provider; native SettingsViewModel	原生手动提示和字段，不是 T3 向导阶段判定。
+4fb2bc1274ff6cc4	apps/web/src/onboarding/welcomeSetup.logic.test.ts	109	partial_verified	provider; native SettingsViewModel	原生检测前未知且不能登录，无自动启用。
+94f38a5d4744a5cb	apps/web/src/onboarding/welcomeSetup.logic.test.ts	114	partial_verified	provider; native SettingsViewModel	有原生故障状态展示，不映射 T3 broken setup flow。
+bb8060d72d85f1a8	apps/web/src/onboarding/welcomeSetup.logic.test.ts	130	partial_verified	provider; native SettingsViewModel	原生区分托管/现有 CLI 且被动显示不改设置，无自动切换。
+1d6205667a11201b	apps/web/src/onboarding/welcomeSetup.logic.test.ts	153	gap_confirmed		无向导自动启用与模式修改策略。
+7570f280fd05fe99	apps/web/src/onboarding/welcomeSetup.logic.test.ts	166	gap_confirmed		无 T3 用 op-ID 表示流程归属结算。
+3f74378804ab596e	apps/web/src/onboarding/welcomeSetup.logic.test.ts	208	gap_confirmed		无网页 pasteCode 向导。
+381019dfbd0c7d97	apps/web/src/onboarding/welcomeSetup.logic.test.ts	234	partial_verified	provider; native SettingsViewModel	原生显示管理器浏览器提示但不打开页面，没有上游安装/打开阶段。
+79b1a542ea0b8253	apps/web/src/onboarding/welcomeSetup.logic.test.ts	241	partial_verified	provider; native SettingsViewModel	原生已有不同登录方式，不等同网页复制→录入向导。
+7a848ae56b834d09	apps/web/src/onboarding/welcomeSetup.logic.test.ts	257	partial_verified	provider; native SettingsViewModel	原生静态手动密钥表单可见，不触发浏览器或变更安装阶段。
+72b02adfab763ee7	apps/web/src/onboarding/welcomeSetup.logic.test.ts	262	gap_confirmed		无网页连续 install→sign-in 阶段。
+467d245bc4739802	apps/web/src/onboarding/welcomeSetup.logic.test.ts	271	partial_verified	provider; native SettingsViewModel	独立原生终端说明，不是网络服务端能力回退路线。
+afece29f0172d063	apps/web/src/onboarding/welcomeSetup.logic.test.ts	284	gap_confirmed		无跨代理托管顺序队列。
+abca1aa069973f39	apps/web/src/providerInstances.test.ts	53	gap_confirmed		无网页流中独立 provider enablement overlay。
+368f8bea27801bf3	apps/web/src/providerInstances.test.ts	66	gap_confirmed		无浏览器 backend warning 的逐模型资格。
+13e3a8bf61a39e64	apps/web/src/providerInstances.test.ts	91	partial_verified	T3ProviderInstancePresentationTests	仅保留同实例仍适用的本机模型元数据，无网页模型可选性。
+1fb512f2a44307d5	apps/web/src/providerInstances.test.ts	111	partial_verified	T3ProviderInstancePresentationTests	原生保留清单不恢复认证；非 T3 provider overlay。
+37254d95d0bbe692	apps/web/src/providerInstances.test.ts	128	gap_confirmed		无远端清单叠加独立启用位。
+565a25f88c3f62c0	apps/web/src/providerInstances.test.ts	151	partial_verified	T3ProviderInstancePresentationTests	已有原生 chooser 只用合适候选，非 T3 特定 Codex 默认策略。
+d592b3d4dd1352e4	apps/web/src/providerInstances.test.ts	166	partial_verified	T3ProviderInstancePresentationTests	原生可用清单回退，无服务端 ready 策略矩阵。
+cc5fa9c39cee96a9	apps/web/src/providerInstances.test.ts	181	partial_verified	T3ProviderInstancePresentationTests	原生显示指定不可用身份但不可选，非 T3 可选方案。
+ab02f7ecda56acaf	apps/web/src/providerInstances.test.ts	196	partial_verified	T3ProviderInstancePresentationTests	本机只路由现已 catalog-ready 的范围，无 T3 默认轮换。
+f6311a5badfe011e	apps/web/src/providerInstances.test.ts	211	partial_verified	T3ProviderInstancePresentationTests	实际同 slug 但实例保持不同标签和收藏键，无 T3 首个实例偏好。
+a06debd61f4627be	apps/web/src/providerInstances.test.ts	230	gap_confirmed		原生 DefaultEffort 不表示 T3 catalog default model。
+f7b1be7f4d3de3f9	apps/web/src/providerInstances.test.ts	247	partial_verified	T3ProviderInstancePresentationTests	现有原生清单没候选则不显示通用选项，非上游默认补回。
+8797c6149117715a	apps/web/src/providerInstances.test.ts	265	partial_verified	T3ProviderInstancePresentationTests	真实类型基础模型字段能往返和检查，无 T3 任意或陈旧 slug。
+a14d12138f3897c3	apps/web/src/providerInstances.test.ts	282	gap_confirmed		保存的原生失效线程显示原身份，无 T3 自动替换。
+88981e7131995767	apps/web/src/providerInstances.test.ts	305	partial_verified	T3ProviderInstancePresentationTests	已有原生路由显式 chooser ready，没有执行真实 provider。
 c98114e3a7ee9254	apps/web/src/rightPanelStore.test.ts	44	gap_confirmed		无网页 hosted 子→父操作路由。
 085cc898a7f22fd3	apps/web/src/rightPanelStore.test.ts	61	gap_confirmed		无排序的批量关闭/重开历史。
 e44cd5f188cf2e59	apps/web/src/rightPanelStore.test.ts	82	gap_confirmed		无网页主机设备实例 tab ID/改名。
