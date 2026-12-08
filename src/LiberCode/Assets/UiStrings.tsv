@@ -1166,6 +1166,9 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 如何解读退出记录	How to interpret exit records
 没有关闭记录不等于崩溃。请按时间和进程 ID 对照系统报告。	A missing shutdown record does not mean the app crashed. Compare the time and process ID with the system report.
 管理会话标签…	Manage conversation tags…
+按会话标签筛选	Filter by conversation tag
+会话标签筛选：{0}	Conversation tag filter: {0}
+清除会话标签筛选	Clear conversation tag filter
 当前会话标签	Current conversation tags
 新标签	New tag
 添加标签	Add tag
@@ -1188,6 +1191,9 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 无法保存会话目标，请重试。	Could not save the conversation goal. Try again.
 无法读取会话目标	Could not load the conversation goal
 推荐提示词	Suggested prompts
+对照会话目标	Review the conversation goal
+请对照下面的会话目标，说明当前进展、尚未完成的事项和建议的下一步。先不要执行。	Compare the current progress with the conversation goal below. Outline what is unfinished and suggest the next step. Do not execute it yet.
+目标或草稿已更改，未插入提示词。	The goal or draft changed. The prompt was not inserted.
 总结当前工作	Summarize current work
 请总结当前进展、已做的决定和仍待处理的问题。	Summarize the current progress, decisions made, and open issues.
 审查当前改动	Review current changes
@@ -1705,3 +1711,5 @@ Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新
 快捷键动作	Shortcut Action
 当前快捷键	Current Shortcut
 导入后	After Import
+插入 Markdown 引用	Insert Markdown Quote
+粘贴为 Markdown 代码块	Paste as Markdown Code Block

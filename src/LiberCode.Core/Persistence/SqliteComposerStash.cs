@@ -10,7 +10,39 @@ public sealed record ThreadComposerStashEntry(long Id, string Token, string Prev
 }
 
 public sealed record StashedComposerDraft(string Body, string? ReplyTurnId, IReadOnlyList<ComposerQueueAttachment> Attachments);
-public sealed record ProjectComposerStashEntry(long Id, string Token, string SourceTitle, string Preview, bool IsTruncated);
+public sealed record ProjectComposerStashEntry(long Id, string Token, string SourceTitle, string Preview, bool IsTruncated)
+{
+    public bool HasReply { get; init; }
+    public bool HasAttachments { get; init; }
+}
+
+/// <summary>One verified stash snapshot, limited to its originating SQLite database and target.</summary>
+public sealed class ProjectComposerStashTransfer
+{
+    internal ProjectComposerStashTransfer(string store, string destination, string project, string source, long id,
+        string token, StashedComposerDraft draft, string? filesJson)
+    {
+        Store = store;
+        Destination = destination;
+        Project = project;
+        Source = source;
+        Id = id;
+        Token = token;
+        Draft = draft;
+        FilesJson = filesJson;
+    }
+
+    internal string Store { get; }
+    internal string Destination { get; }
+    internal string Project { get; }
+    internal string Source { get; }
+    internal long Id { get; }
+    internal string Token { get; }
+    internal StashedComposerDraft Draft { get; }
+    internal string? FilesJson { get; }
+    internal IReadOnlyList<(ComposerQueueAttachment Attachment, DateTime Modified, DateTime Created)> CheckedFiles { get; set; } = [];
+    public bool DropsSourceReply => Draft.ReplyTurnId is not null;
+}
 
 public sealed partial class SqliteOrchestrationEngine
 {
@@ -26,7 +58,8 @@ public sealed partial class SqliteOrchestrationEngine
         LEFT JOIN thread_ui_state source_ui ON source_ui.thread_id = source.thread_id
         LEFT JOIN app_settings p ON p.key = 'project.settings:' || destination.project_id
         WHERE destination.thread_id = $thread
-          AND s.reply_turn_id IS NULL AND s.attachments_json IS NULL
+          AND (($textOnly = 1 AND s.reply_turn_id IS NULL AND s.attachments_json IS NULL)
+            OR ($textOnly = 0 AND (s.body <> '' OR s.attachments_json IS NOT NULL)))
           AND COALESCE(destination_ui.is_archived, 0) = 0 AND COALESCE(source_ui.is_archived, 0) = 0
           AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value) THEN
             COALESCE(json_extract(p.value, '$.remoteHost'), '') = '' AND
@@ -83,7 +116,7 @@ public sealed partial class SqliteOrchestrationEngine
         TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: false);
 
     public string? TryRestoreLatestProjectComposerStash(string threadId) =>
-        TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: true)?.Body;
+        TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: true, textOnly: true)?.Body;
 
     public IReadOnlyList<ThreadComposerStashEntry> ListThreadComposerStash(string threadId)
     {
@@ -118,15 +151,17 @@ public sealed partial class SqliteOrchestrationEngine
         entryId > 0 && Guid.TryParseExact(entryToken, "N", out _)
             ? TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: false, entryId, entryToken) : null;
 
-    public IReadOnlyList<ProjectComposerStashEntry> ListProjectComposerStash(string threadId)
+    public IReadOnlyList<ProjectComposerStashEntry> ListProjectComposerStash(string threadId, bool includeAttachments = false)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 1;
         cmd.Parameters.AddWithValue("$thread", threadId);
         cmd.Parameters.AddWithValue("$limit", ProjectComposerStashListLimit);
+        cmd.Parameters.AddWithValue("$textOnly", includeAttachments ? 0 : 1);
         cmd.CommandText = """
-            SELECT s.stash_id, s.entry_token, substr(source.title, 1, 72), substr(s.body, 1, 112), length(s.body) > 112
+            SELECT s.stash_id, s.entry_token, substr(source.title, 1, 72), substr(s.body, 1, 112), length(s.body) > 112,
+                s.reply_turn_id IS NOT NULL, s.attachments_json IS NOT NULL
             """ + "\n" + ProjectStashScope + """
 
               AND s.entry_token <> ''
@@ -135,13 +170,103 @@ public sealed partial class SqliteOrchestrationEngine
         using var rows = cmd.ExecuteReader();
         var entries = new List<ProjectComposerStashEntry>();
         while (rows.Read())
-            entries.Add(new(rows.GetInt64(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetBoolean(4)));
+            entries.Add(new(rows.GetInt64(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetBoolean(4))
+            {
+                HasReply = rows.GetBoolean(5),
+                HasAttachments = rows.GetBoolean(6)
+            });
         return entries;
     }
 
     public string? TryRestoreProjectComposerStashEntry(string threadId, long entryId, string entryToken) =>
         entryId > 0 && Guid.TryParseExact(entryToken, "N", out _)
-            ? TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: true, entryId, entryToken)?.Body : null;
+            ? TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: true, entryId, entryToken, textOnly: true)?.Body : null;
+
+    public async Task<ProjectComposerStashTransfer?> VerifyProjectComposerStashAsync(string threadId,
+        long? entryId, string? entryToken, CancellationToken token)
+    {
+        if (entryId is { } id && (id <= 0 || !Guid.TryParseExact(entryToken, "N", out _))) return null;
+        if (entryId is null && entryToken is not null) return null;
+        token.ThrowIfCancellationRequested();
+        ProjectComposerStashTransfer? transfer = null;
+        // Do not reserve a SQLite writer while hashing potentially large files.
+        using (var connection = OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandTimeout = 1;
+            command.Parameters.AddWithValue("$thread", threadId);
+            command.Parameters.AddWithValue("$textOnly", 0);
+            command.Parameters.AddWithValue("$entry", (object?)entryId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$token", (object?)entryToken ?? DBNull.Value);
+            command.CommandText = """
+                SELECT s.stash_id, s.entry_token, destination.project_id, source.thread_id, s.body,
+                       s.reply_turn_id, s.attachments_json
+                """ + "\n" + ProjectStashScope + """
+
+                AND s.entry_token <> ''
+                AND ($entry IS NULL OR (s.stash_id = $entry AND s.entry_token = $token))
+                AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread)
+                ORDER BY s.stash_id DESC LIMIT 1;
+                """;
+            using var rows = command.ExecuteReader();
+            if (!rows.Read() || !Guid.TryParseExact(rows.GetString(1), "N", out _)) return null;
+            var body = rows.GetString(4);
+            var filesJson = rows.IsDBNull(6) ? null : rows.GetString(6);
+            if (!TryReadStashAttachments(filesJson, out var files) || (string.IsNullOrWhiteSpace(body) && files.Length == 0))
+                return null;
+            transfer = new(_connectionString, threadId, rows.GetString(2), rows.GetString(3), rows.GetInt64(0),
+                rows.GetString(1), new(body, rows.IsDBNull(5) ? null : rows.GetString(5), Array.AsReadOnly(files)), filesJson);
+        }
+        var verified = new List<(ComposerQueueAttachment Attachment, DateTime Modified, DateTime Created)>();
+        foreach (var file in transfer.Draft.Attachments.DistinctBy(file => (file.Hash, file.SizeBytes)))
+        {
+            if (StashFileTimes(file) is not { } before || !await QueuedFiles.VerifyAsync(file, token).ConfigureAwait(false)
+                || StashFileTimes(file) != before) return null;
+            verified.Add((file, before.Modified, before.Created));
+        }
+        token.ThrowIfCancellationRequested();
+        transfer.CheckedFiles = verified.ToArray();
+        return transfer;
+    }
+
+    public StashedComposerDraft? TryCommitProjectComposerStash(ProjectComposerStashTransfer transfer)
+    {
+        ArgumentNullException.ThrowIfNull(transfer);
+        if (transfer.Store != _connectionString ||
+            transfer.CheckedFiles.Any(file => StashFileTimes(file.Attachment) != (file.Modified, file.Created))) return null;
+        using var connection = OpenConnection();
+        connection.DefaultTimeout = 1;
+        using var transaction = connection.BeginTransaction(deferred: false);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandTimeout = 1;
+        command.Parameters.AddWithValue("$thread", transfer.Destination);
+        command.Parameters.AddWithValue("$textOnly", 0);
+        command.Parameters.AddWithValue("$project", transfer.Project);
+        command.Parameters.AddWithValue("$source", transfer.Source);
+        command.Parameters.AddWithValue("$id", transfer.Id);
+        command.Parameters.AddWithValue("$token", transfer.Token);
+        command.Parameters.AddWithValue("$body", transfer.Draft.Body);
+        command.Parameters.AddWithValue("$reply", (object?)transfer.Draft.ReplyTurnId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$files", (object?)transfer.FilesJson ?? DBNull.Value);
+        // Recheck the exact source, scope and an empty live destination in the same
+        // transaction that consumes the source. A reply remains scoped to its original thread.
+        command.CommandText = """
+            INSERT INTO composer_drafts(thread_id, body, reply_turn_id, attachments_json)
+            SELECT destination.thread_id, s.body, NULL, s.attachments_json
+            """ + "\n" + ProjectStashScope + """
+
+              AND destination.project_id = $project AND source.thread_id = $source
+              AND s.stash_id = $id AND s.entry_token = $token AND s.body = $body
+              AND s.reply_turn_id IS $reply AND s.attachments_json IS $files
+              AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread);
+            """;
+        if (command.ExecuteNonQuery() != 1) return null;
+        command.CommandText = "DELETE FROM composer_stash WHERE stash_id = $id AND thread_id = $source AND entry_token = $token;";
+        if (command.ExecuteNonQuery() != 1) return null;
+        transaction.Commit();
+        return transfer.Draft with { ReplyTurnId = null };
+    }
 
     private StashedComposerDraft? TryRestoreStashedComposerDraftCore(string threadId, bool anotherConversationInLocalProject,
         long? entryId = null, string? entryToken = null, bool textOnly = false)
@@ -171,8 +296,7 @@ public sealed partial class SqliteOrchestrationEngine
                 """;
         cmd.Parameters.AddWithValue("$entry", (object?)entryId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$token", (object?)entryToken ?? DBNull.Value);
-        if (!anotherConversationInLocalProject)
-            cmd.Parameters.AddWithValue("$textOnly", textOnly);
+        cmd.Parameters.AddWithValue("$textOnly", textOnly);
         long id;
         string body;
         string? reply;
@@ -186,14 +310,7 @@ public sealed partial class SqliteOrchestrationEngine
             reply = rows.IsDBNull(2) ? null : rows.GetString(2);
             filesJson = rows.IsDBNull(3) ? null : rows.GetString(3);
         }
-        try
-        {
-            files = filesJson is null ? [] :
-                JsonSerializer.Deserialize(filesJson, ComposerQueueJson.Default.ComposerQueueAttachmentArray) ?? [];
-            if (!ValidStashAttachments(files) || (filesJson is not null && files.Length == 0))
-                return null;
-        }
-        catch (JsonException) { return null; }
+        if (!TryReadStashAttachments(filesJson, out files)) return null;
 
         // Replies only belong to their original thread. Keep the draft if
         // the referenced turn no longer exists, but never attach a stale reference.
@@ -218,6 +335,28 @@ public sealed partial class SqliteOrchestrationEngine
         if (cmd.ExecuteNonQuery() != 1) return null;
         tx.Commit();
         return new(body, reply, files);
+    }
+
+    private (DateTime Modified, DateTime Created)? StashFileTimes(ComposerQueueAttachment attachment)
+    {
+        try
+        {
+            if (!QueuedFiles.Exists(attachment)) return null;
+            var info = new FileInfo(QueuedFiles.PathFor(attachment));
+            return (info.LastWriteTimeUtc, info.CreationTimeUtc);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private bool TryReadStashAttachments(string? filesJson, out ComposerQueueAttachment[] files)
+    {
+        try
+        {
+            files = filesJson is null ? [] :
+                JsonSerializer.Deserialize(filesJson, ComposerQueueJson.Default.ComposerQueueAttachmentArray) ?? [];
+            return ValidStashAttachments(files) && (filesJson is null || files.Length != 0);
+        }
+        catch (JsonException) { files = []; return false; }
     }
 
     private bool ValidStashAttachments(IReadOnlyList<ComposerQueueAttachment> attachments)

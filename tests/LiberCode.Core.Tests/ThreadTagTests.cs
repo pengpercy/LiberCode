@@ -42,6 +42,23 @@ public sealed class ThreadTagTests
     }
 
     [Fact]
+    public void CatalogAndFilterUseExactLabelsAndStableThreadIdentities()
+    {
+        using var fixture = new TagDatabase();
+        using var db = new SqliteOrchestrationEngine(fixture.Path);
+        var first = db.CreateThread("a", "Same project", "Same title", Selection);
+        var second = db.CreateThread("b", "Same project", "Same title", Selection);
+        db.SetThreadTag(first.ThreadId, "Review", true);
+        db.SetThreadTag(second.ThreadId, "review", true);
+        db.SetThreadTag(second.ThreadId, "local 🧩", true);
+        Assert.Equal(new[] { first.ThreadId }, db.ReadThreadIdsWithTag(" Review "));
+        Assert.Equal(new[] { second.ThreadId }, db.ReadThreadIdsWithTag("review"));
+        Assert.Empty(db.ReadThreadIdsWithTag("REVIEW"));
+        Assert.Equal(new[] { "Review" }, db.ReadThreadTagsInScope(new HashSet<string> { first.ThreadId }));
+        Assert.Equal(new[] { "local 🧩", "review" }, db.ReadThreadTagsInScope(new HashSet<string> { second.ThreadId }));
+    }
+
+    [Fact]
     public async Task ConcurrentInstancesKeepDistinctTagsAndAddingSameTagIsIdempotent()
     {
         using var fixture = new TagDatabase();

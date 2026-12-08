@@ -283,6 +283,20 @@
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </ScrollViewer>
+                    <Grid x:Name="AttachmentImportStatus" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                          IsVisible="{Binding ShowsAttachmentImportStatus}">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="{local:UiString '正在准备附件，请稍候。'}" Classes="muted" FontSize="12"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <ProgressBar x:Name="AttachmentImportProgress" Height="3" Maximum="100"
+                                         Value="{Binding AttachmentImportPercent}" IsIndeterminate="{Binding IsAttachmentImportIndeterminate}"
+                                         AutomationProperties.Name="{local:UiString '正在准备附件，请稍候。'}" />
+                        </StackPanel>
+                        <Button x:Name="CancelAttachmentImport" Grid.Column="1" Classes="ghost compact"
+                                HorizontalAlignment="Right" Content="{local:UiString '取消'}"
+                                Command="{Binding CancelAttachmentImportCommand}" IsEnabled="{Binding CanCancelAttachmentImport}"
+                                AutomationProperties.Name="{local:UiString '取消'}" />
+                    </Grid>
                     <TextBlock Text="{Binding AttachmentFeedback}" IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" />
                     <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
@@ -293,7 +307,7 @@
                              AutomationProperties.Name="{local:UiString '输入消息'}" />
                     <Grid x:Name="ComposerToolbar" MinHeight="32" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Classes="ghost tool" Width="32" Height="30" VerticalAlignment="Center" Click="AttachFile"
-                                ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
+                                IsEnabled="{Binding !IsAttachmentImporting}" ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
                             <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" />
                         </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0" VerticalAlignment="Center">

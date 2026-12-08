@@ -107,14 +107,7 @@ public sealed partial class MainWindowViewModel
             ?? provider.Models.FirstOrDefault();
         if (model is null) return null;
         var descriptor = NewThreadCatalogOptions(project, provider, model);
-        bool Matches(ModelSelection? selection) => selection is not null &&
-            provider.InstanceId == selection.InstanceId && provider.Driver == selection.Driver && model.Id == selection.ModelId;
-        bool AdvertisesEffort(string effort) => descriptor.EffortLevels.Contains(effort, StringComparer.OrdinalIgnoreCase);
-        var effort = Matches(preferred) && AdvertisesEffort(preferred!.Effort) ? preferred!.Effort :
-            Matches(current) && AdvertisesEffort(current!.Effort) ? current!.Effort : descriptor.DefaultEffort;
-        ModelSelection candidate = Matches(current) ? current! with { Effort = effort } :
-            new(provider.InstanceId, provider.Driver, model.Id, effort);
-        return NewThreadDraftPreferences.ValidateSelectionOptions(candidate, descriptor);
+        return NewThreadDraftPreferences.ChooseCatalogSelection(provider.InstanceId, descriptor, preferred, current);
     }
 
     private ModelDescriptor NewThreadCatalogOptions(ProjectOption project, ProviderInstanceInfo provider, ModelDescriptor model) =>

@@ -68,9 +68,8 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(ShowSearchStatus));
             return;
         }
-        var entries = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
-             Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
-             IsProjectInSidebarScope(thread.ProjectId)).Select(thread =>
+        var entries = Threads.Where(thread => IsInSidebarProjectAndArchiveScope(thread) &&
+             IsInSidebarTagScope(thread.ThreadId)).Select(thread =>
         {
             var row = ToThreadRow(thread);
             return new ThreadSearchEntry(thread, row.Title, row.Project.Name, row.Branch, row.PullRequestLabel);
@@ -186,6 +185,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenSearchResult(SidebarSearchRow result)
     {
+        if (!IsInSidebarProjectAndArchiveScope(result.Row.Thread) || !IsInSidebarTagScope(result.Row.Thread.ThreadId))
+            return;
         HighlightSearchResult(result);
         SelectThread(result.Row.Thread);
         if (result.Message is { } match)

@@ -68,10 +68,16 @@ internal static class OpenCodeServerTurn
         using var reader = new StreamReader(await events.Content.ReadAsStreamAsync(setup.Token));
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = lifetime.Token;
-        await using var output = new ProviderLineReader(reader, token, (line, approvals) => ObserveReply(line, sessionId, approvals));
+        var questions = new OpenCodeQuestions(sessionId);
+        await using var output = new ProviderLineReader(reader, token, (line, approvals) =>
+        {
+            ObserveReply(line, sessionId, approvals);
+            questions.Observe(line);
+        });
         var input = await BuildInputAsync(request, ct);
         yield return new(ProviderStreamEventKind.PermissionNotice, "OpenCode 会显示服务器提交的工具审批。工具和自动许可范围由服务器策略决定。");
 
+        questions.StartTurn();
         var turn = PostAsync(route + (request.Command is null ? "/message" : "/command"), input, token);
         var completed = false;
         try
@@ -111,6 +117,48 @@ internal static class OpenCodeServerTurn
                         if (output.Disconnected.IsCancellationRequested)
                             throw new IOException("OpenCode 审批事件流已断开，会话已停止。");
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
+                        break;
+                    }
+                    case "question.asked" when ProviderSessionCheckpoint.IsNativeSessionId(data.Text("id")):
+                    {
+                        var questionId = data.Text("id")!;
+                        if (!questions.TryClaim(questionId)) break;
+                        var questionRoute = "/question/" + Uri.EscapeDataString(questionId);
+                        if (!ProviderUserQuestion.TryParseOpenCode(questionId, data, out var question))
+                        {
+                            if (questions.CanReply(questionId) && !turn.IsCompleted)
+                            {
+                                using var reject = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
+                                reject.CancelAfter(TimeSpan.FromSeconds(5));
+                                await ReplyToQuestionAsync(questionRoute + "/reject", "{}", reject.Token);
+                            }
+                            yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "unsupported");
+                            break;
+                        }
+                        if (!questions.TryActivate(questionId, question!)) break;
+                        using var wait = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
+                        wait.CancelAfter(TimeSpan.FromMinutes(5));
+                        using var retire = wait.Token.Register(question!.Retire);
+                        try
+                        {
+                            if (question.IsPending)
+                                yield return new(ProviderStreamEventKind.UserQuestionRequired, "", UserQuestion: question);
+                            var waiting = question.TakeAnswerAsync(CancellationToken.None);
+                            if (await Task.WhenAny(turn, waiting) == turn) question.Retire();
+                            var answer = await waiting;
+                            var replied = false;
+                            if (questions.CanReply(questionId) && !turn.IsCompleted && !output.Disconnected.IsCancellationRequested)
+                            {
+                                using var send = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
+                                send.CancelAfter(TimeSpan.FromSeconds(5));
+                                replied = await ReplyToQuestionAsync(questionRoute + (answer is null ? "/reject" : "/reply"),
+                                    answer ?? "{}", send.Token);
+                            }
+                            yield return new(ProviderStreamEventKind.UserQuestionResolved, replied ? "" : "retired", UserQuestion: question);
+                        }
+                        finally { questions.Retire(question); }
+                        if (output.Disconnected.IsCancellationRequested && !turn.IsCompleted)
+                            throw new IOException("OpenCode 审批事件流已断开，会话已停止。");
                         break;
                     }
                     case "message.part.updated" when data.Field("part").Text("type") == "tool":
@@ -153,6 +201,19 @@ internal static class OpenCodeServerTurn
             if (password.Length > 0)
                 message.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:" + password)));
             return message;
+        }
+
+        async Task<bool> ReplyToQuestionAsync(string path, string body, CancellationToken cancellation)
+        {
+            using var message = Request(HttpMethod.Post, path);
+            message.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(message, cancellation);
+            // The server is authoritative if another UI retires the question just as we send.
+            // Treat its not-found response as settled; never retry an answer.
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"OpenCode 服务器拒绝问答请求（HTTP {(int)response.StatusCode}）。");
+            return true;
         }
 
         async Task<JsonElement> PostAsync(string path, string body, CancellationToken cancellation)
@@ -210,6 +271,74 @@ internal static class OpenCodeServerTurn
         var data = frame.Field("properties");
         if (frame.Text("type") == "permission.replied" && data.Text("sessionID") == sessionId && data.Text("requestID") is { } id)
             approvals.Cancel(id);
+    }
+
+    private sealed class OpenCodeQuestions(string sessionId)
+    {
+        private readonly Lock _sync = new();
+        private readonly HashSet<string> _claimed = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
+        private ProviderUserQuestion? _active;
+        private bool _started;
+
+        internal void StartTurn()
+        {
+            lock (_sync) _started = true;
+        }
+
+        internal bool TryClaim(string id)
+        {
+            lock (_sync)
+            {
+                if (_claimed.Count >= 4096) throw new IOException("Too many OpenCode question requests.");
+                return !_settled.Contains(id) && _claimed.Add(id);
+            }
+        }
+
+        internal bool TryActivate(string id, ProviderUserQuestion question)
+        {
+            lock (_sync)
+            {
+                if (_settled.Contains(id)) return false;
+                _active = question;
+                return true;
+            }
+        }
+
+        internal bool CanReply(string id)
+        {
+            lock (_sync) return !_settled.Contains(id);
+        }
+
+        internal void Retire(ProviderUserQuestion question)
+        {
+            lock (_sync)
+            {
+                question.Retire();
+                if (ReferenceEquals(_active, question)) _active = null;
+            }
+        }
+
+        internal void Observe(string line)
+        {
+            if (!line.Contains("question.", StringComparison.Ordinal)) return;
+            var frame = ReadEvent(line);
+            var type = frame.Text("type");
+            var data = frame.Field("properties");
+            if (data.Text("sessionID") != sessionId) return;
+            var id = type == "question.asked" ? data.Text("id") : data.Text("requestID");
+            if (!ProviderSessionCheckpoint.IsNativeSessionId(id)) return;
+            lock (_sync)
+            {
+                // The SSE subscription exists before dispatch. Never display a
+                // question already observed while setting up a continued session.
+                if (type == "question.asked" ? _started : type is not ("question.replied" or "question.rejected"))
+                    return;
+                if (_settled.Count >= 4096) throw new IOException("Too many OpenCode question resolutions.");
+                _settled.Add(id!);
+                if (_active is { } active && active.WireId == id) active.Retire();
+            }
+        }
     }
 
     private static async Task<string> BuildInputAsync(ProviderTurnRequest request, CancellationToken ct)

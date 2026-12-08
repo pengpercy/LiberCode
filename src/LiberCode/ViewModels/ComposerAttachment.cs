@@ -88,9 +88,12 @@ public sealed class ComposerAttachment
         catch (UnauthorizedAccessException) { }
     }
 
-    public static async Task<ComposerAttachment> ReadAsync(string name, Stream stream)
+    public static async Task<ComposerAttachment> ReadAsync(string name, Stream stream,
+        CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
-        if (stream.CanSeek && stream.Length > MaxFileBytes) throw new InvalidDataException("file-size");
+        cancellationToken.ThrowIfCancellationRequested();
+        var total = stream.CanSeek ? Math.Max(0, stream.Length - stream.Position) : (long?)null;
+        if (total > MaxFileBytes) throw new InvalidDataException("file-size");
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(DraftRoot);
         else Directory.CreateDirectory(DraftRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var path = Path.Combine(DraftRoot, Guid.NewGuid().ToString("N"));
@@ -101,14 +104,26 @@ public sealed class ComposerAttachment
             await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
             {
                 var chunk = new byte[65536];
-                while (await stream.ReadAsync(chunk) is > 0 and var count)
+                var last = -1;
+                while (await stream.ReadAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false) is > 0 and var count)
                 {
                     size += count;
                     if (size > MaxFileBytes) throw new InvalidDataException("file-size");
                     hash.AppendData(chunk, 0, count);
-                    await file.WriteAsync(chunk.AsMemory(0, count));
+                    await file.WriteAsync(chunk.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                    if (progress is not null && total is > 0)
+                    {
+                        // Leave 100% for the completed copy/probe, not an early size estimate.
+                        var percentage = (int)Math.Min(99, size * 100 / total.Value);
+                        if (percentage != last)
+                        {
+                            last = percentage;
+                            progress.Report(percentage);
+                        }
+                    }
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             using var original = File.OpenRead(path);
             using var wrapped = new SKManagedStream(original, false);
             using var codec = SKCodec.Create(wrapped);
@@ -123,13 +138,20 @@ public sealed class ComposerAttachment
             // using the codec's byte-derived format for the immutable snapshot.
             if (DeclaredImageMime(name) is { } declared && declared != mime)
                 throw new InvalidDataException("image-type");
+            cancellationToken.ThrowIfCancellationRequested();
             var fingerprint = Convert.ToHexString(hash.GetHashAndReset());
             if (codec is null || !mime.StartsWith("image/", StringComparison.Ordinal))
                 return new(path, fingerprint, name, mime, size, null);
             if (size > MaxImageBytes) throw new InvalidDataException("image-size");
             var width = PreviewWidth(codec, 128);
             using var content = File.OpenRead(path);
-            return new(path, fingerprint, name, mime, size, Bitmap.DecodeToWidth(content, width));
+            var preview = Bitmap.DecodeToWidth(content, width);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                preview.Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            return new(path, fingerprint, name, mime, size, preview);
         }
         catch
         {

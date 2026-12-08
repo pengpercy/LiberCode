@@ -397,6 +397,76 @@ public sealed class ComposerStashTests
     }
 
     [Fact]
+    public async Task CrossThreadTransferKeepsFullVerifiedAttachmentsAndNeverCarriesReply()
+    {
+        using var fixture = new StashDatabase();
+        using var owner = new SqliteOrchestrationEngine(fixture.Path);
+        using var other = new SqliteOrchestrationEngine(fixture.Path);
+        var source = owner.CreateThread("p", "Project", "Source", Selection).ThreadId;
+        var target = owner.CreateThread("p", "Project", "Target", Selection).ThreadId;
+        var foreign = owner.CreateThread("q", "Another", "Foreign", Selection).ThreadId;
+        var reply = owner.AppendTurn(source, "question", "answer", Selection).TurnId;
+        var bytes = "stash snapshot"u8.ToArray();
+        var file = new ComposerQueueAttachment(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+            "preserved.txt", "text/plain", bytes.Length);
+        await owner.QueuedFiles.SaveAsync(file, new MemoryStream(bytes), default);
+        owner.WriteComposerDraft(source, "  rich\n", reply, [file]);
+        Assert.True(owner.TryStashComposerDraft(source, "  rich\n", reply, [file]));
+
+        var choice = Assert.Single(other.ListProjectComposerStash(target, includeAttachments: true));
+        Assert.True(choice.HasAttachments);
+        Assert.True(choice.HasReply);
+        Assert.Empty(other.ListProjectComposerStash(foreign, includeAttachments: true));
+        Assert.Null(await other.VerifyProjectComposerStashAsync(foreign, choice.Id, choice.Token, default));
+        var transfer = Assert.IsType<ProjectComposerStashTransfer>(
+            await owner.VerifyProjectComposerStashAsync(target, choice.Id, choice.Token, default));
+        Assert.True(transfer.DropsSourceReply);
+        Assert.Null(other.ReadFullComposerDraftState(target));
+        Assert.Contains(file.Hash, other.ReadReferencedComposerFiles());
+
+        other.WriteComposerDraft(target, "competing draft");
+        Assert.Null(owner.TryCommitProjectComposerStash(transfer));
+        Assert.Single(other.ListThreadComposerStash(source));
+        Assert.Equal("competing draft", other.ReadComposerDraft(target));
+        other.WriteComposerDraft(target, "");
+
+        var restored = Assert.IsType<StashedComposerDraft>(owner.TryCommitProjectComposerStash(transfer));
+        Assert.Null(restored.ReplyTurnId);
+        Assert.Equal("  rich\n", restored.Body);
+        Assert.Equal(file, Assert.Single(restored.Attachments));
+        Assert.Equal(file, Assert.Single(other.ReadFullComposerDraftState(target)!.Value.Attachments));
+        Assert.Single(other.GetThread(source)!.Turns);
+        Assert.Empty(other.ListThreadComposerStash(source));
+        Assert.Null(owner.TryCommitProjectComposerStash(transfer));
+        Assert.Empty(other.ReadComposerQueue());
+        Assert.Contains(file.Hash, other.ReadReferencedComposerFiles());
+    }
+
+    [Fact]
+    public async Task CorruptionBeforeOrAfterVerificationPreservesStashAndEmptyTarget()
+    {
+        using var fixture = new StashDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        var source = store.CreateThread("p", "Project", "Source", Selection).ThreadId;
+        var target = store.CreateThread("p", "Project", "Target", Selection).ThreadId;
+        var bytes = "exact"u8.ToArray();
+        var file = new ComposerQueueAttachment(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+            "kept.txt", "text/plain", bytes.Length);
+        var path = store.QueuedFiles.PathFor(file);
+        await store.QueuedFiles.SaveAsync(file, new MemoryStream(bytes), default);
+        store.WriteComposerDraft(source, "", attachments: [file]);
+        Assert.True(store.TryStashComposerDraft(source, "", null, [file]));
+        var transfer = Assert.IsType<ProjectComposerStashTransfer>(
+            await store.VerifyProjectComposerStashAsync(target, null, null, default));
+        await File.WriteAllBytesAsync(path, "wrong"u8.ToArray());
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-1));
+        Assert.Null(store.TryCommitProjectComposerStash(transfer));
+        Assert.Null(await store.VerifyProjectComposerStashAsync(target, null, null, default));
+        Assert.Single(store.ListThreadComposerStash(source));
+        Assert.Null(store.ReadFullComposerDraftState(target));
+    }
+
+    [Fact]
     public void RichOnlyStashRetainsBothLiveDraftAndStashWhenAnotherInstanceEdits()
     {
         using var fixture = new StashDatabase();

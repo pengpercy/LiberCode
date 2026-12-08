@@ -99,6 +99,36 @@ internal static partial class ChatControlChecks
                 replacement.Choices.All(choice => !choice.IsSelected) && next.IsPending,
                 "a replacement with the same wire ID never inherits stale collapse, choices or answers");
 
+            var multi = (ProviderUserQuestion)providerCtor.Invoke(["multi-wire-id", new ProviderUserQuestionItem[]
+            {
+                new("m", "Multiple", "Choose both", false, [option, new("Alternate", "Second")], Multiple: true),
+                new("s", "Single", "Pick one", false, [option, new("Alternate", "Second")]),
+            }]);
+            owned = multi;
+            var multiModel = NewModel(multi);
+            workspace.ProviderQuestion = multiModel;
+            panel.DataContext = multiModel;
+            Pump(100);
+            var options = panel.GetVisualDescendants().OfType<Button>().Where(button =>
+                button.IsEffectivelyVisible && ReferenceEquals(button.Command, multiModel.ChooseCommand)).ToArray();
+            Require(options.Length == 2 && multiModel.Choices.All(choice => choice.IsMultiple),
+                "native multi-select surfaces both selectable options");
+            Click(window, options[1]);
+            Click(window, options[0]);
+            Require(multiModel.Choices.All(choice => choice.IsSelected), "clicking two options in a multi-question retains both");
+            Click(window, options[1]);
+            Require(multiModel.Choices[0].IsSelected && !multiModel.Choices[1].IsSelected, "clicking a selected option toggles only that option");
+            Click(window, ButtonFor(multiModel.NextCommand));
+            var singleChoices = panel.GetVisualDescendants().OfType<Button>().Where(button =>
+                button.IsEffectivelyVisible && ReferenceEquals(button.Command, multiModel.ChooseCommand)).ToArray();
+            Click(window, singleChoices[0]);
+            Click(window, singleChoices[1]);
+            Require(!multiModel.Choices[0].IsSelected && multiModel.Choices[1].IsSelected &&
+                multiModel.Choices.All(choice => !choice.IsMultiple), "single-select panel still replaces the choice and has no checkboxes");
+            Click(window, ButtonFor(multiModel.PreviousCommand));
+            Require(multiModel.Choices[0].IsSelected && !multiModel.Choices[1].IsSelected && multi.IsPending,
+                "returning to a multi-question restores its exact selection without auto-submitting");
+
             Button ButtonFor(System.Windows.Input.ICommand command) =>
                 panel.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
 

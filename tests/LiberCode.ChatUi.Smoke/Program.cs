@@ -24,7 +24,12 @@ if (only == "thread-git-publication")
     ChatControlChecks.ThreadGitPublication();
     return 0;
 }
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit" or "provider-retry" or "native-steer" or "sidebar-title" or "runtime-indicators" or "main-window-text-palette" or "window-placement" or "markdown-code-fence" or "picker-shortcut-file"))
+if (only == "sidebar-tag-goal")
+{
+    ChatControlChecks.SidebarTagGoal();
+    return 0;
+}
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit" or "provider-retry" or "native-steer" or "sidebar-title" or "runtime-indicators" or "main-window-text-palette" or "window-placement" or "markdown-code-fence" or "picker-shortcut-file" or "project-stash"))
     throw new ArgumentException("Unknown --only test area.");
 
 if (only is null or "messages") await ChatControlChecks.SentMessageActions();
@@ -35,6 +40,7 @@ if (only is null or "touch-actions") await ChatControlChecks.MessageActionsTouch
 if (only is null or "attachments") ChatControlChecks.SentAttachmentCards();
 if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
 if (only is null or "composer") ChatControlChecks.ComposerSend();
+if (only is null or "composer") ChatControlChecks.ComposerAttachmentImport();
 if (only is null or "provider") ChatControlChecks.ProviderPanels();
 if (only is null or "find") ChatControlChecks.FindFeedback();
 if (only is null or "plan-find")
@@ -74,5 +80,6 @@ if (only is null or "main-window-text-palette") ChatControlChecks.MainWindowText
 if (only is null or "window-placement") ChatControlChecks.WindowPlacement();
 if (only is null or "markdown-code-fence") await ChatControlChecks.MarkdownCodeFence();
 if (only is null or "picker-shortcut-file") ChatControlChecks.PickerShortcutFileImport();
+if (only is null or "project-stash") ChatControlChecks.ProjectStash();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
 return 0;

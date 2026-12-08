@@ -32,8 +32,10 @@
                                         <StackPanel Spacing="2">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
                                                 <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                                <Border Grid.Column="1" Width="13" Height="13" CornerRadius="3" VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsMultiple}" BorderThickness="1" BorderBrush="{DynamicResource SecondaryTextBrush}" />
                                                 <TextBlock Grid.Column="1" Text="✓" IsVisible="{Binding IsSelected}"
-                                                           Foreground="{DynamicResource AccentBrush}" />
+                                                           Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
                                             </Grid>
                                             <TextBlock Text="{Binding Description}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                         </StackPanel>

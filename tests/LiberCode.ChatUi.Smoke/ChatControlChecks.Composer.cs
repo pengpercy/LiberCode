@@ -103,6 +103,7 @@ internal static partial class ChatControlChecks
             Console.WriteLine("Composer send: empty / inactive / hover / press / attachment-only / pending question keyboard guard");
         }
         finally { window.Close(); }
+        ComposerStructuredEditing();
     }
 
     private static Color BrushColor(IBrush? brush) => brush is ISolidColorBrush solid ? solid.Color : default;

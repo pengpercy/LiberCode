@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Input.Platform;
+using LiberCode.Core.Orchestration;
 using Avalonia.VisualTree;
 using LiberCode.Core.Composer;
 using LiberCode.ViewModels;
@@ -8,8 +10,16 @@ namespace LiberCode.Views;
 
 public partial class Composer
 {
+    private long _structuredEditRevision;
+
     private void ConfigureCodeFenceMenu()
     {
+        MessageInput.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty || args.Property == TextBox.SelectionStartProperty ||
+                args.Property == TextBox.SelectionEndProperty) _structuredEditRevision++;
+        };
+
         var menu = new ContextMenu();
         var cut = Add(MessageInput.Cut, TextBox.CutGesture);
         var copy = Add(MessageInput.Copy, TextBox.CopyGesture);
@@ -18,8 +28,13 @@ public partial class Composer
         menu.Items.Add(new Separator());
         var fence = Add(InsertCodeFence);
         fence.Name = "InsertCodeFence";
+        var quote = Add(InsertMarkdownQuote);
+        quote.Name = "InsertMarkdownQuote";
+        var pasteFence = Add(PasteMarkdownCodeBlock);
+        pasteFence.Name = "PasteMarkdownCodeBlock";
         var share = Add(ReviewPromptShare);
         share.Name = "ReviewPromptShare";
+        AddProjectStashItems(menu);
         AddRecommendedPrompts(menu);
         menu.Opening += (_, _) =>
         {
@@ -28,12 +43,16 @@ public partial class Composer
             paste.Header = UiText.T("粘贴");
             selectAll.Header = UiText.T("全选");
             fence.Header = UiText.T("插入 Markdown 代码块");
+            quote.Header = UiText.T("插入 Markdown 引用");
+            pasteFence.Header = UiText.T("粘贴为 Markdown 代码块");
             share.Header = UiText.T("导入提示分享链接");
             cut.IsEnabled = MessageInput.CanCut;
             copy.IsEnabled = MessageInput.CanCopy;
             paste.IsEnabled = MessageInput.CanPaste;
             selectAll.IsEnabled = !string.IsNullOrEmpty(MessageInput.Text);
             fence.IsEnabled = CanInsertCodeFence();
+            quote.IsEnabled = CanApplyStructuredEdit();
+            pasteFence.IsEnabled = CanApplyStructuredEdit() && MessageInput.CanPaste;
             share.IsEnabled = CanInsertCodeFence() && (DataContext as MainWindowViewModel)?.PromptShareTargetId is not null;
         };
         MessageInput.ContextMenu = menu;
@@ -58,14 +77,74 @@ public partial class Composer
         var edit = MarkdownCodeFenceEdit.Create(
             MessageInput.Text ?? "", MessageInput.SelectionStart, MessageInput.SelectionEnd, MessageInput.NewLine);
 
-        // Use the TextBox input path used by native paste/replacement so
-        // the insertion is recorded as one undoable edit.
+        ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentStart, edit.ContentEnd);
+    }
+
+    private bool CanApplyStructuredEdit() => CanInsertCodeFence() && !_undoScopeResetPending && MessageInput.IsUndoEnabled;
+
+    private void InsertMarkdownQuote()
+    {
+        if (!CanApplyStructuredEdit()) return;
+        var edit = MarkdownQuoteEdit.Create(MessageInput.Text ?? "", MessageInput.SelectionStart, MessageInput.SelectionEnd,
+            MessageInput.NewLine);
+        ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentEnd, edit.ContentEnd);
+    }
+
+    private async void PasteMarkdownCodeBlock()
+    {
+        if (!CanApplyStructuredEdit() || DataContext is not MainWindowViewModel workspace ||
+            workspace.ComposerContextId is not { } context || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+
+        var editRevision = _structuredEditRevision;
+        var visit = _draftUndoScopeRevision;
+        var text = MessageInput.Text ?? "";
+        var start = MessageInput.SelectionStart;
+        var end = MessageInput.SelectionEnd;
+        var newLine = MessageInput.NewLine;
+        try
+        {
+            // This is an explicitly chosen literal clipboard action. Never inspect
+            // HTML, custom references, filenames, or files carried alongside text.
+            var pasted = await clipboard.TryGetTextAsync();
+            if (pasted is not { Length: > 0 } || !this.IsAttachedToVisualTree() || !ReferenceEquals(DataContext, workspace) ||
+                context != workspace.ComposerContextId || editRevision != _structuredEditRevision || visit != _draftUndoScopeRevision ||
+                !CanApplyStructuredEdit())
+                return;
+
+            const int limit = ComposerSubmissionValidator.ProviderTurnLimit;
+            if (pasted.Length > limit)
+            {
+                ShowLimitFeedback(pasted.Length - limit);
+                return;
+            }
+            if (pasted.Any(character => char.IsControl(character) && character is not ('\r' or '\n' or '\t'))) return;
+            var edit = MarkdownCodeFenceEdit.CreateForPaste(text, start, end, newLine, pasted);
+            var length = (long)text.Length - (edit.End - edit.Start) + edit.Replacement.Length;
+            if (length > limit)
+            {
+                ShowLimitFeedback(length - limit);
+                return;
+            }
+            ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentStart, edit.ContentEnd);
+
+            void ShowLimitFeedback(long excess) => workspace.AttachmentFeedback = string.Format(
+                UiText.T("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。"), excess, limit);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or NotSupportedException or System.Runtime.InteropServices.ExternalException)
+        {
+            // A busy/unavailable clipboard must not alter the draft.
+        }
+    }
+
+    private void ApplyMarkdownEdit(int start, int end, string replacement, int contentStart, int contentEnd)
+    {
+        // One native replacement: preserves TextBox undo/redo and normal binding.
         MessageInput.Focus();
-        MessageInput.SelectionStart = edit.Start;
-        MessageInput.SelectionEnd = edit.End;
-        MessageInput.SelectedText = edit.Replacement;
-        MessageInput.CaretIndex = edit.ContentEnd;
-        MessageInput.SelectionStart = edit.ContentStart;
-        MessageInput.SelectionEnd = edit.ContentEnd;
+        MessageInput.SelectionStart = start;
+        MessageInput.SelectionEnd = end;
+        MessageInput.SelectedText = replacement;
+        MessageInput.CaretIndex = contentEnd;
+        MessageInput.SelectionStart = contentStart;
+        MessageInput.SelectionEnd = contentEnd;
     }
 }

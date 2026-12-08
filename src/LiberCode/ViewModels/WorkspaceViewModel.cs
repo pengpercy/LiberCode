@@ -188,6 +188,7 @@ public sealed partial class MainWindowViewModel
 
     public void ToggleThreadSelection(ThreadRecord thread)
     {
+        if (!IsInSidebarTagScope(thread.ThreadId)) return;
         if (!_batchSelection.Add(thread.ThreadId))
             _batchSelection.Remove(thread.ThreadId);
         UpdateThreadRows();
@@ -315,6 +316,8 @@ public sealed partial class MainWindowViewModel
         source.ThreadId != target.ThreadId && !source.IsSettled && !target.IsSettled &&
         !IsRunning(source) && !IsRunning(target) && (!source.IsPinned || target.IsPinned) &&
         (!HasProjectFilter || source.ProjectId == target.ProjectId &&
+            IsOrderableInCurrentShelf(source) && IsOrderableInCurrentShelf(target)) &&
+        (!HasSidebarTagFilter || OrderingGroup(source) == OrderingGroup(target) &&
             IsOrderableInCurrentShelf(source) && IsOrderableInCurrentShelf(target));
 
     public bool MoveThread(ThreadRecord source, ThreadRecord target, bool insertAfter)
@@ -365,9 +368,8 @@ public sealed partial class MainWindowViewModel
     private int OrderingGroup(ThreadRecord thread) => thread.IsPinned ? 0 : IsSnoozed(thread) ? 1 : 2;
 
     private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
-        !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null &&
-        Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
-        IsProjectInSidebarScope(thread.ProjectId);
+        _delegations.FindByChild(thread.ThreadId) is null &&
+        IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateThread))]
@@ -861,14 +863,17 @@ public sealed partial class MainWindowViewModel
                 IsProjectFilterAvailable(thread.ProjectId)));
             _runningLimit = _settledLimit = ShelfInitialCount;
         }
+        RefreshSidebarTagMembership();
+        if (HasSidebarTagFilter)
+            _batchSelection.RemoveWhere(id => !IsInSidebarTagScope(id) ||
+                !Threads.Any(thread => thread.ThreadId == id && IsInSidebarProjectAndArchiveScope(thread)));
         RecentThreads.Clear();
         RunningThreads.Clear();
         SettledThreads.Clear();
         // Delegated conversations stay available through the parent, including after they settle.
-        foreach (var thread in Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
-                     _delegations.FindByChild(thread.ThreadId) is null &&
-                     Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.IsArchived != true &&
-                     IsProjectInSidebarScope(thread.ProjectId)).OrderByDescending(item => item.IsPinned))
+        foreach (var thread in Threads.Where(thread => _delegations.FindByChild(thread.ThreadId) is null &&
+                     IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId))
+                     .OrderByDescending(item => item.IsPinned))
         {
             var group = thread.IsSettled ? SettledThreads : !thread.IsPinned && IsRunning(thread) ? RunningThreads : RecentThreads;
             group.Add(ToThreadRow(thread));
@@ -876,6 +881,7 @@ public sealed partial class MainWindowViewModel
         RefreshShelves();
         RefreshSidebarSearch();
         OnPropertyChanged(nameof(HasProjectFilter));
+        OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
     }
 
@@ -915,6 +921,8 @@ public sealed partial class MainWindowViewModel
         if (sqlite is not null)
         {
             _preferredProjectFilter = SidebarProjectScope.ReadSelection(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
+            _sidebarTagFilter = SqliteOrchestrationEngine.NormalizeThreadTag(sqlite.ReadSetting(SidebarTagSettingKey));
+            RefreshSidebarTagMembership();
             var now = DateTimeOffset.UtcNow;
             PrunePersistedThreadSnoozes(now);
             foreach (var (id, state) in sqlite.ReadThreadUiStates())
@@ -961,6 +969,9 @@ public sealed partial class MainWindowViewModel
             Projects.Any(project => project.Id == thread.ProjectId && !project.IsArchived));
         var startupScope = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
         ActiveThread = Threads.FirstOrDefault(thread => thread.ThreadId == _previewThreadId)
+            ?? (HasSidebarTagFilter ? startupThreads.FirstOrDefault(thread =>
+                (startupScope.Length == 0 || startupScope.Contains(thread.ProjectId, StringComparer.Ordinal)) &&
+                IsInSidebarTagScope(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null) : null)
             ?? (startupScope.Length == 0 ? null : startupThreads.FirstOrDefault(thread =>
                 startupScope.Contains(thread.ProjectId, StringComparer.Ordinal) && _delegations.FindByChild(thread.ThreadId) is null))
             ?? startupThreads.FirstOrDefault();
@@ -975,6 +986,7 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
         RefreshPicker();
         RefreshSidebarSearch(reset: true);
+        OnPropertyChanged(nameof(SidebarTagFilterLabel));
         OnPropertyChanged(nameof(SearchStatus));
         RefreshInspectorTabs();
         RefreshAgentRuns(refreshLabels: true);

@@ -260,6 +260,67 @@ public sealed class ProviderApprovalTests : IDisposable
         Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
     }
 
+    [Theory]
+    [InlineData("multiple", "{\"answers\":[[\"B\",\"A\"],[\"A\"]]}")]
+    [InlineData("none", "{\"answers\":[[],[\"A\"]]}")]
+    [InlineData("cancel", "{}")]
+    [InlineData("malformed", "{}")]
+    [InlineData("settled", null)]
+    public async Task OpenCodeQuestionsOnlyRespondToTheLiveNativeRequest(string scenario, string? expected)
+    {
+        using var server = new OpenCodeQuestionFixture(scenario);
+        using var client = new HttpClient(server);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var request = Request(ProviderDriverKind.OpenCode, null, RuntimeMode.Auto) with
+        {
+            Configuration = new(ServerUrl: "https://offline.invalid"),
+            Selection = new("opencode", ProviderDriverKind.OpenCode, "fixture/model", "")
+        };
+        var events = new List<ProviderStreamEvent>();
+        ProviderUserQuestion? pending = null;
+        await foreach (var evt in OpenCodeServerTurn.ExecuteAsync(request, deadline.Token, client))
+        {
+            events.Add(evt);
+            if (evt.Kind == ProviderStreamEventKind.UserQuestionRequired)
+            {
+                pending = Assert.IsType<ProviderUserQuestion>(evt.UserQuestion);
+                Assert.Equal("question-native", pending.WireId);
+                Assert.True(pending.Questions[0].Multiple);
+                Assert.False(pending.Questions[0].AllowsOther);
+                Assert.False(pending.Questions[1].Multiple);
+                Assert.False(pending.TryAnswer(new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["0"] = ["A", "A"], ["1"] = ["A"]
+                }));
+                Assert.False(pending.TryAnswer(new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["0"] = ["B"], ["1"] = ["A", "B"]
+                }));
+                Assert.False(pending.TryAnswer(new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["0"] = ["unoffered"], ["1"] = ["A"]
+                }));
+                if (scenario == "settled") server.ExternalSettlement();
+                else if (scenario == "cancel") Assert.True(pending.TryCancel());
+                else Assert.True(pending.TryAnswer(new Dictionary<string, IReadOnlyList<string>>
+                {
+                    ["1"] = ["A"], ["0"] = scenario == "none" ? [] : ["B", "A"]
+                }));
+            }
+            if (evt.Kind == ProviderStreamEventKind.UserQuestionResolved)
+            {
+                Assert.NotNull(pending);
+                Assert.False(pending.IsPending);
+                Assert.False(pending.TryAnswer(new Dictionary<string, string> { ["0"] = "A", ["1"] = "A" }));
+                if (scenario == "settled") server.Complete();
+            }
+        }
+        Assert.Equal(expected, server.Reply);
+        Assert.Equal(scenario is "malformed" ? 0 : 1, events.Count(e => e.Kind == ProviderStreamEventKind.UserQuestionRequired));
+        if (scenario == "malformed") Assert.Contains(events, e => e.Kind == ProviderStreamEventKind.UserQuestionUnavailable);
+        Assert.Contains(events, e => e.Kind == ProviderStreamEventKind.Completed);
+    }
+
     [Fact]
     public async Task PiCanDeclineAProtocolConfirmation()
     {
@@ -384,6 +445,59 @@ public sealed class ProviderApprovalTests : IDisposable
                     return Json("true");
                 case "/session/own-session/abort": return Json("true");
                 default: throw new InvalidOperationException("Unexpected OpenCode route.");
+            }
+        }
+
+        private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
+    }
+
+    private sealed class OpenCodeQuestionFixture(string scenario) : HttpMessageHandler
+    {
+        private readonly FixtureStream _events = new();
+        private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? Reply { get; private set; }
+
+        public void ExternalSettlement() => Event("question.rejected", """{"sessionID":"own-session","requestID":"question-native"}""");
+
+        public void Complete() => _done.TrySetResult();
+
+        private void Event(string type, string body) =>
+            _events.Write("data: {\"type\":\"" + type + "\",\"properties\":" + body + "}\n\n");
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal("offline.invalid", request.RequestUri!.Host);
+            Assert.StartsWith("?directory=", request.RequestUri.Query);
+            switch (request.RequestUri.AbsolutePath)
+            {
+                case "/session": return Json("""{"id":"own-session"}""");
+                case "/event":
+                    var content = new StreamContent(_events);
+                    content.Headers.ContentType = new("text/event-stream");
+                    return new(HttpStatusCode.OK) { Content = content };
+                case "/session/own-session/message":
+                    var questions = """
+                        [{"header":"Same","question":"First","multiple":true,"custom":false,
+                          "options":[{"label":"A","description":"First"},{"label":"B","description":"Second"}]},
+                         {"header":"Same","question":"Second",
+                          "options":[{"label":"A","description":"First"},{"label":"B","description":"Second"}]}]
+                        """.Replace("\n", "").Replace("\r", "");
+                    Event("question.asked", """{"id":"foreign","sessionID":"other-session","questions":[]}""");
+                    if (scenario == "malformed") questions = questions.Replace("\"multiple\":true", "\"multiple\":\"yes\"");
+                    var body = """{"sessionID":"own-session","id":"question-native","questions":""" + questions + "}";
+                    Event("question.asked", body);
+                    Event("question.asked", body); // Duplicate SSE must never create another card.
+                    Event("question.rejected", """{"sessionID":"other-session","requestID":"question-native"}""");
+                    await _done.Task.WaitAsync(ct);
+                    return Json("""{"parts":[{"type":"text","text":"Done"}]}""");
+                case "/question/question-native/reply" when scenario is "multiple" or "none":
+                case "/question/question-native/reject" when scenario is "cancel" or "malformed":
+                    Assert.Null(Reply);
+                    Reply = await request.Content!.ReadAsStringAsync(ct);
+                    Complete();
+                    return Json("true");
+                case "/session/own-session/abort": return Json("true");
+                default: throw new InvalidOperationException("Unexpected OpenCode question route.");
             }
         }
 

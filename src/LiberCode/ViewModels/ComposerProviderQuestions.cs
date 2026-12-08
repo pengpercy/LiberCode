@@ -5,10 +5,11 @@ using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
-public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption option) : ViewModelBase
+public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption option, bool multiple = false) : ViewModelBase
 {
     public string Label => option.Label;
     public string Description => option.Description;
+    public bool IsMultiple => multiple;
     public string AccessibilityStatus => IsSelected ? UiText.T("已选中") : "";
 
     [ObservableProperty]
@@ -18,7 +19,11 @@ public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption op
 
 public sealed partial class ComposerProviderQuestion : ViewModelBase
 {
-    private sealed record Response(string Text, bool Custom);
+    private sealed record Response(IReadOnlyList<string> Choices, string Custom)
+    {
+        public IReadOnlyList<string> Values => string.IsNullOrWhiteSpace(Custom) ? Choices : [Custom];
+    }
+    private static readonly Response EmptyResponse = new([], "");
     private readonly Dictionary<string, Response> _answers = new(StringComparer.Ordinal);
     private readonly Func<bool> _ownsActiveRequest;
     private int _index;
@@ -43,8 +48,8 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public IReadOnlyList<ProviderQuestionChoice> Choices => _choices;
     public bool AllowsOther => Current.AllowsOther;
     public bool CanGoBack => IsEditable && _index > 0;
-    public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && _answers.ContainsKey(Current.Id);
-    public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && _answers.Count == Request.Questions.Count;
+    public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && IsAnswered(Current);
+    public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && Request.Questions.All(IsAnswered);
     public bool ShowSubmit => _index + 1 == Request.Questions.Count;
     public bool IsCollapsed => _isCollapsed;
     public string DisclosureLabel => UiText.T(IsCollapsed ? "展开问题" : "收起问题");
@@ -64,8 +69,6 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         }
     }
     [ObservableProperty]
-    private string _selection = "";
-    [ObservableProperty]
     private string _feedback = "";
 
     [RelayCommand(CanExecute = nameof(CanToggleQuestion))]
@@ -82,12 +85,9 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     private void UpdateCustomResponse(string value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            if (_answers.GetValueOrDefault(Current.Id)?.Custom == true) _answers.Remove(Current.Id);
-        }
-        else _answers[Current.Id] = new(value, true);
-        Selection = _answers.GetValueOrDefault(Current.Id) is { Custom: false } selected ? selected.Text : "";
+        var previous = _answers.GetValueOrDefault(Current.Id, EmptyResponse);
+        var choices = string.IsNullOrWhiteSpace(value) ? previous.Choices : [];
+        Save(new(choices, value));
         Feedback = "";
         Changed();
     }
@@ -99,11 +99,24 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private void Choose(ProviderQuestionChoice? option)
     {
         if (option is null || !CanChoose(option)) return;
-        _answers[Current.Id] = new(option.Label, false);
-        _changing = true;
-        CustomAnswer = "";
-        Selection = option.Label;
-        _changing = false;
+        var previous = _answers.GetValueOrDefault(Current.Id, EmptyResponse);
+        if (Current.Multiple)
+        {
+            IReadOnlyList<string> choices = previous.Choices.Contains(option.Label, StringComparer.Ordinal)
+                ? previous.Choices.Where(label => label != option.Label).ToArray()
+                : [.. previous.Choices, option.Label];
+            Save(new(choices, ""));
+            _changing = true;
+            CustomAnswer = "";
+            _changing = false;
+        }
+        else
+        {
+            Save(new([option.Label], ""));
+            _changing = true;
+            CustomAnswer = "";
+            _changing = false;
+        }
         Feedback = "";
         Changed();
     }
@@ -124,7 +137,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private void Submit()
     {
         if (!CanSubmit) return;
-        if (!Request.TryAnswer(_answers.ToDictionary(pair => pair.Key, pair => pair.Value.Text, StringComparer.Ordinal)))
+        if (!Request.TryAnswer(Request.Questions.ToDictionary(item => item.Id, item => _answers.GetValueOrDefault(item.Id, EmptyResponse).Values, StringComparer.Ordinal)))
         {
             Feedback = UiText.T("无法提交此回答，问题可能已过期。");
             Changed();
@@ -141,8 +154,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         _choices = BuildChoices();
         var saved = _answers.GetValueOrDefault(Current.Id);
         _changing = true;
-        CustomAnswer = saved?.Custom == true ? saved.Text : "";
-        Selection = saved?.Custom == false ? saved.Text : "";
+        CustomAnswer = saved?.Custom ?? "";
         _changing = false;
         Feedback = "";
         foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit) })
@@ -155,20 +167,29 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         _answers.Clear();
         _changing = true;
         CustomAnswer = "";
-        Selection = "";
         _changing = false;
         Changed();
     }
 
     private IReadOnlyList<ProviderQuestionChoice> BuildChoices() =>
-        Current.Options.Select(option => new ProviderQuestionChoice(option)).ToArray();
+        Current.Options.Select(option => new ProviderQuestionChoice(option, Current.Multiple)).ToArray();
+
+    private bool IsAnswered(ProviderUserQuestionItem question) =>
+        _answers.ContainsKey(question.Id) || question.Multiple && !question.Required;
+
+    private void Save(Response response)
+    {
+        if (response.Values.Count == 0) _answers.Remove(Current.Id);
+        else _answers[Current.Id] = response;
+    }
 
     internal void RefreshAvailability() => Changed();
 
     private void Changed()
     {
+        var selected = _answers.GetValueOrDefault(Current.Id, EmptyResponse).Choices;
         foreach (var choice in Choices)
-            choice.IsSelected = Selection.Length > 0 && choice.Label == Selection;
+            choice.IsSelected = selected.Contains(choice.Label, StringComparer.Ordinal);
 
         ToggleQuestionCommand.NotifyCanExecuteChanged();
         ChooseCommand.NotifyCanExecuteChanged();

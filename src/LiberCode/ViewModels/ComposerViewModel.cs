@@ -107,7 +107,6 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _modelOptionsRequest;
     private readonly Dictionary<string, string> _drafts = [];
     private readonly Dictionary<string, ComposerAttachment[]> _draftAttachments = [];
-    private int _composerImports;
     // Null follows the active model or first configured provider. Empty selects Favorites explicitly.
     private string? _pickerProviderId;
 
@@ -134,15 +133,7 @@ public sealed partial class MainWindowViewModel
 
     public bool HasAttachmentFeedback => AttachmentFeedback.Length > 0;
 
-    internal void BeginComposerImport() => _composerImports++;
-    internal void EndComposerImport() => _composerImports--;
-
-    private bool ComposerImportInProgress()
-    {
-        if (_composerImports == 0) return false;
-        AttachmentFeedback = UiText.T("正在准备附件，请稍候。");
-        return true;
-    }
+    private bool ComposerImportInProgress() => IsAttachmentImporting;
     public ObservableCollection<QueuedPrompt> QueuedPrompts => ActiveThread is null || !_queues.TryGetValue(ActiveThread.ThreadId, out var queue)
         ? _emptyQueue : queue;
 
@@ -806,12 +797,14 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;
 
-    internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment)
+    internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment,
+        CancellationToken cancellationToken = default)
     {
         var temporaryImport = attachment;
         var temporaryRetained = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var project = Projects.FirstOrDefault(project => !project.IsArchived && ProjectDraftKey(project.Id) == context);
             var snapshotFailed = false;
             if (context is not null && PersistentEngine is { } store &&
@@ -819,7 +812,8 @@ public sealed partial class MainWindowViewModel
             {
                 try
                 {
-                    attachment = await attachment.SnapshotForQueueAsync(store.QueuedFiles, _hostLifetime.Token);
+                    var token = cancellationToken.CanBeCanceled ? cancellationToken : _hostLifetime.Token;
+                    attachment = await Task.Run(() => attachment.SnapshotForQueueAsync(store.QueuedFiles, token), token);
                 }
                 catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -828,6 +822,7 @@ public sealed partial class MainWindowViewModel
                     snapshotFailed = true;
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             if (_hostLifetime.IsCancellationRequested) return;
 
             if (context != ComposerContextId)

@@ -6,7 +6,7 @@ namespace LiberCode.Providers;
 
 public sealed record ProviderUserQuestionOption(string Label, string Description);
 public sealed record ProviderUserQuestionItem(string Id, string Header, string Question, bool AllowsOther,
-    IReadOnlyList<ProviderUserQuestionOption> Options);
+    IReadOnlyList<ProviderUserQuestionOption> Options, bool Multiple = false, bool Required = true);
 
 /// <summary>A turn-scoped provider request. Answers are never attached to a stream event or persisted.</summary>
 public sealed class ProviderUserQuestion
@@ -24,7 +24,12 @@ public sealed class ProviderUserQuestion
     public IReadOnlyList<ProviderUserQuestionItem> Questions { get; }
     public bool IsPending { get { lock (_sync) return !_ready.Task.IsCompleted; } }
 
-    public bool TryAnswer(IReadOnlyDictionary<string, string> answers)
+    private bool OrderedAnswers { get; init; }
+
+    public bool TryAnswer(IReadOnlyDictionary<string, string> answers) =>
+        TryAnswer(answers.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)[pair.Value], StringComparer.Ordinal));
+
+    public bool TryAnswer(IReadOnlyDictionary<string, IReadOnlyList<string>> answers)
     {
         if (answers.Count != Questions.Count) return false;
         using var buffer = new MemoryStream();
@@ -32,23 +37,32 @@ public sealed class ProviderUserQuestion
         {
             json.WriteStartObject();
             json.WritePropertyName("answers");
-            json.WriteStartObject();
+            if (OrderedAnswers) json.WriteStartArray();
+            else json.WriteStartObject();
             foreach (var question in Questions)
             {
                 if (!answers.Any(pair => string.Equals(pair.Key, question.Id, StringComparison.Ordinal)) ||
-                    !answers.TryGetValue(question.Id, out var answer) || string.IsNullOrWhiteSpace(answer) ||
-                    answer.Length > MaximumAnswer || answer.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')) ||
-                    !question.AllowsOther && !question.Options.Any(option => option.Label == answer))
+                    !answers.TryGetValue(question.Id, out var values) || (values.Count == 0 && (question.Required || !question.Multiple)) ||
+                    values.Count > (question.Multiple ? Math.Max(question.Options.Count, question.AllowsOther ? 1 : 0) : 1) ||
+                    values.Distinct(StringComparer.Ordinal).Count() != values.Count ||
+                    values.Any(answer => string.IsNullOrWhiteSpace(answer) || answer.Length > MaximumAnswer ||
+                        answer.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'))) ||
+                    values.Any(answer => !question.Options.Any(option => option.Label == answer)) && (!question.AllowsOther || values.Count != 1))
                     return false;
 
-                json.WritePropertyName(question.Id);
-                json.WriteStartObject();
-                json.WriteStartArray("answers");
-                json.WriteStringValue(answer);
+                if (OrderedAnswers) json.WriteStartArray();
+                else
+                {
+                    json.WritePropertyName(question.Id);
+                    json.WriteStartObject();
+                    json.WriteStartArray("answers");
+                }
+                foreach (var answer in values) json.WriteStringValue(answer);
                 json.WriteEndArray();
-                json.WriteEndObject();
+                if (!OrderedAnswers) json.WriteEndObject();
             }
-            json.WriteEndObject();
+            if (OrderedAnswers) json.WriteEndArray();
+            else json.WriteEndObject();
             json.WriteEndObject();
         }
         lock (_sync)
@@ -132,6 +146,47 @@ public sealed class ProviderUserQuestion
 
         request = new(wireId, questions.AsReadOnly());
         reason = "";
+        return true;
+    }
+
+    // OpenCode question.asked carries an explicit multiple flag; no other provider
+    // gains multi-selection simply because its response happens to contain an array.
+    internal static bool TryParseOpenCode(string wireId, JsonElement body, out ProviderUserQuestion? request)
+    {
+        request = null;
+        var input = body.Field("questions");
+        if (!IsText(wireId, 256) || input.ValueKind != JsonValueKind.Array ||
+            input.GetArrayLength() is < 1 or > 8) return false;
+        var questions = new List<ProviderUserQuestionItem>();
+        foreach (var item in input.EnumerateArray())
+        {
+            var header = item.Text("header");
+            var prompt = item.Text("question");
+            var multiple = item.Field("multiple").ValueKind;
+            var custom = item.Field("custom").ValueKind;
+            var options = item.Field("options");
+            if (!IsText(header, 160) || !IsText(prompt, 4096) ||
+                item.Field("isSecret").ValueKind is not (JsonValueKind.False or JsonValueKind.Undefined) ||
+                multiple is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False) ||
+                custom is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False) ||
+                options.ValueKind != JsonValueKind.Array || options.GetArrayLength() > 16) return false;
+            var choices = new List<ProviderUserQuestionOption>();
+            var labels = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var option in options.EnumerateArray())
+            {
+                var label = option.Text("label");
+                var description = option.Text("description");
+                if (!IsText(label, 256) || !labels.Add(label!) || description is null || description.Length > 2048) return false;
+                choices.Add(new(label!, description));
+            }
+            // OpenCode's omitted custom flag defaults to allowing freeform input.
+            var allowsOther = custom != JsonValueKind.False;
+            if (choices.Count == 0 && !allowsOther) return false;
+            questions.Add(new(questions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                header!, prompt!, allowsOther, choices.AsReadOnly(), multiple == JsonValueKind.True, Required: false));
+        }
+
+        request = new(wireId, questions.AsReadOnly()) { OrderedAnswers = true };
         return true;
     }
 
