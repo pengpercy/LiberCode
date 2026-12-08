@@ -409,8 +409,8 @@
                             CornerRadius="6" Height="31" Padding="10,0">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                             <local:SymbolIcon Classes="icon" IconKey="GlobeIcon" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Classes="flat" FontSize="12" VerticalContentAlignment="Center" Text="{Binding PreviewAddress}" PlaceholderText="{local:UiString '本地预览地址'}" />
-                            <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '刷新预览'}" AutomationProperties.Name="{local:UiString '刷新预览'}" Command="{Binding RefreshPreviewCommand}" Grid.Column="2" VerticalAlignment="Center">
+                            <TextBox x:Name="InspectorPreviewAddress" Grid.Column="1" Classes="flat" FontSize="12" VerticalContentAlignment="Center" Text="{Binding PreviewAddress}" PlaceholderText="{local:UiString '本地预览地址'}" />
+                            <Button x:Name="ValidateInspectorPreviewAddressButton" Classes="ghost tool" ToolTip.Tip="{local:UiString '刷新预览'}" AutomationProperties.Name="{local:UiString '刷新预览'}" Command="{Binding RefreshPreviewCommand}" Grid.Column="2" VerticalAlignment="Center">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" />
                             </Button>
                         </Grid>
@@ -421,7 +421,7 @@
                             <local:SymbolIcon Classes="icon accent" IconKey="GlobeIcon" Width="15" Height="15" HorizontalAlignment="Left" />
                             <TextBlock Text="{local:UiString '打开本地预览'}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
                             <TextBlock Text="{local:UiString '启动项目服务后，在上方输入它的地址。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
+                            <TextBlock x:Name="InspectorPreviewAddressStatus" Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" />
                             <Button x:Name="RestorePreviewAddressButton" Classes="ghost" HorizontalAlignment="Left"
                                     IsVisible="{Binding CanRestorePreviewAddress}"

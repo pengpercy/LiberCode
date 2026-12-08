@@ -1,6 +1,8 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Views;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -12,6 +14,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ProjectWorkspaceDefaults()
     {
+        T3NativeProjectMonograms();
         var fixture = Directory.CreateTempSubdirectory("libercode-workspace-defaults-");
         try
         {
@@ -60,5 +63,36 @@ internal static partial class ChatControlChecks
         }
         finally { fixture.Delete(recursive: true); }
         Console.WriteLine("Project workspace defaults: app chooser uses persisted project/device over local repository recommendations.");
+    }
+
+    private static void T3NativeProjectMonograms()
+    {
+        var remote = new ProjectConfiguration { RemoteHost = "fixture.offline" };
+        var badge = new ProjectBadge { Width = 32, Height = 32 };
+        using var binding = badge.Bind(ProjectBadge.AppearanceProperty, new Binding(nameof(ProjectOption.Icon)));
+        var window = new Window { Width = 150, Height = 100, Content = badge };
+        window.Show();
+        try
+        {
+            foreach (var (name, monogram) in new (string, string)[]
+            {
+                ("Paseo", "PO"), ("OpenLess", "OS"), ("Auto Monogram", "AM"), ("web2 app", "W2"), ("Café Ünïcode", "CÜ"),
+                ("健康顾问", "健"), ("定时任务与编排", "定"), ("ひらがな", "ひ"), ("カタカナ", "カ"), ("건강 상담", "건"),
+                ("〆切管理", "〆"), ("ー長", "ー"), ("か\u309Aな", "か\u309A"),
+                ("\U00011107\U00011133\U00011125\U00011122", "\U00011107\U00011133\U00011125\U00011122"),
+                ("a\U00011133\U00011108", "A\U00011133\U00011108")
+            })
+            {
+                badge.DataContext = new ProjectOption("fixture", name, "offline", "/synthetic/project", configuration: remote);
+                Pump(5);
+                Require(badge.Appearance is { Kind: ProjectIconKind.Monogram } icon && icon.Value == monogram,
+                    $"real project badge uses exact monogram '{monogram}' for '{name}', got '{badge.Appearance?.Value}'");
+            }
+            var custom = new ProjectIconAppearance(ProjectIconKind.Monogram, "QA", "purple");
+            badge.DataContext = new ProjectOption("fixture", "健康顾问", "offline", "/synthetic/project", custom, remote);
+            Pump(5);
+            Require(ReferenceEquals(custom, badge.Appearance), "existing custom appearance and color override automatic monogram");
+        }
+        finally { window.Close(); }
     }
 }

@@ -30,7 +30,8 @@ public enum ProviderStreamEventKind
     GeneratedImage,
     ProviderRetryUpdated,
     NativeFollowUpReplyBoundary,
-    MuseSessionRecovered
+    MuseSessionRecovered,
+    PromptAccepted
 }
 
 public sealed record ProviderStreamEvent(
@@ -47,7 +48,8 @@ public sealed record ProviderStreamEvent(
     string? MessageId = null,
     bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
     ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null, ProviderUsageLimit? UsageLimit = null,
-    ProviderRetryProgress? ProviderRetry = null, CodexTurnUsage? CodexUsage = null, string? NativeTurnId = null, ProviderNativeFileChange? NativeFileChange = null, ClaudeTurnUsage? ClaudeUsage = null);
+    ProviderRetryProgress? ProviderRetry = null, CodexTurnUsage? CodexUsage = null, string? NativeTurnId = null, ProviderNativeFileChange? NativeFileChange = null, ClaudeTurnUsage? ClaudeUsage = null,
+    string? PromptReceiptId = null);
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
 

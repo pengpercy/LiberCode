@@ -99,8 +99,12 @@ public sealed partial class MainWindowViewModel
         var checkout = InspectorWorkingDirectory;
         if (!OwnsLocalWebSurface(checkout)) return;
         ClearLiveLocalWeb(clearChoices: false);
-        if (_previewAddressSession.Error != PreviewAddressError.None ||
-            !Uri.TryCreate(DisplayedPreviewAddress, UriKind.Absolute, out var address)) return;
+        if (_previewAddressSession.Error != PreviewAddressError.None) return;
+        if (!Uri.TryCreate(_previewAddressSession.ValidatedReadAddress, UriKind.Absolute, out var address))
+        {
+            LocalPreviewFeedback = UiText.T("此地址没有可验证的终端端口。请先查找本机端口。");
+            return;
+        }
         var matches = LocalPreviewPorts.Where(row => row.Proof.Matches(address)).Take(2).ToArray();
         var row = requested is not null && matches.Contains(requested) ? requested : matches.Length == 1 ? matches[0] : null;
         if (row is null)
@@ -115,7 +119,7 @@ public sealed partial class MainWindowViewModel
         Bitmap? image = null;
         var observing = false;
         bool IsCurrent() => ReferenceEquals(_localPreviewWork, owner) && !owner.IsCancellationRequested &&
-            OwnsLocalWebSurface(checkout) && DisplayedPreviewAddress == address.AbsoluteUri;
+            OwnsLocalWebSurface(checkout) && _previewAddressSession.ValidatedReadAddress == address.AbsoluteUri;
         try
         {
             var (result, decoded) = await Task.Run(async () =>

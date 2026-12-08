@@ -213,20 +213,17 @@ public sealed partial class MainWindowViewModel
             OpenActivityReplySource(reply, activityId);
             return;
         }
-        if (Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId) is not { } source ||
-            !source.Turns.Any(turn => turn.TurnId == reply.TurnId &&
-                !string.IsNullOrWhiteSpace(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown)))
+        // An assistant reply is a stored reference owned by this conversation,
+        // not a navigation link authored in markdown or a way to select another thread.
+        if (ActiveThread?.ThreadId != reply.ThreadId || !ValidateComposerReplyForSend(reply.ThreadId, reply))
         {
-            // Do not select a different conversation and swap the current
-            // composer draft merely to discover that its source was removed.
             AttachmentFeedback = UiText.T(MissingReplySourceFeedback);
             return;
         }
 
-        if (ActiveThread?.ThreadId != source.ThreadId) SelectThread(source);
         bool SourceIsVisible() => ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId && turn.HasFinalReply);
         if (!SourceIsVisible()) LoadEarlierHistory(reply.TurnId);
-        if (ActiveThread?.ThreadId != source.ThreadId || !SourceIsVisible())
+        if (ActiveThread?.ThreadId != reply.ThreadId || !SourceIsVisible())
         {
             AttachmentFeedback = UiText.T(MissingReplySourceFeedback);
             return;

@@ -385,6 +385,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
 
                 var approvalWriteUncertain = false;
                 JsonElement initialResult = default;
+                var searchInput = new AcpToolSearchInput();
                 while (await output.ReadAsync(cancellationToken) is { } line)
                 {
                     if (approvalWriteUncertain) cancellationToken.ThrowIfCancellationRequested();
@@ -498,7 +499,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         yield return new(ProviderStreamEventKind.NativeFollowUpReplyBoundary, "");
                     followUp?.ObserveProgress(root);
                     if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
-                        ParseAcpNotificationLine(line) is { } evt)
+                        ParseAcpNotificationLine(line, searchInput) is { } evt)
                         yield return evt;
                 }
 
@@ -868,18 +869,40 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/prompt\",\"params\":{\"prompt\":[{\"type\":\"text\",\"text\":\"" + escaped + "\"}]}}";
     }
 
-    private static string? AcpLocalGrepOutput(JsonElement update)
+    internal sealed class AcpToolSearchInput
     {
-        var input = update.Field("rawInput");
+        private const int MaximumRememberedCalls = 128;
+        private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
+
+        internal string? Observe(JsonElement input, string? id, bool completed)
+        {
+            var path = ReadLocalSearchPath(input);
+            if (id is not { Length: > 0 and <= 256 } || id.Any(char.IsControl)) return path;
+            var empty = input.ValueKind == JsonValueKind.Undefined ||
+                input.ValueKind == JsonValueKind.Object && !input.EnumerateObject().MoveNext();
+            if (empty) path = _paths.GetValueOrDefault(id);
+            if (completed || path is null)
+                _paths.Remove(id);
+            else if (_paths.Count < MaximumRememberedCalls || _paths.ContainsKey(id))
+                _paths[id] = path;
+            return path;
+        }
+    }
+
+    private static string? ReadLocalSearchPath(JsonElement input)
+    {
         var path = input.Text("path") ?? input.Text("filePath") ?? input.Text("file_path");
-        var hint = update.Text("name") ?? update.Text("title") ?? "";
-        if (string.IsNullOrWhiteSpace(path) || path.Length > TimelineToolOutput.MaximumPathCharacters ||
+        return string.IsNullOrWhiteSpace(path) || path.Length > TimelineToolOutput.MaximumPathCharacters ||
             path.Any(char.IsControl) || path.Contains("://", StringComparison.Ordinal) ||
             path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
-            hint.Contains("glob", StringComparison.OrdinalIgnoreCase) ||
-            hint.Contains("web", StringComparison.OrdinalIgnoreCase) ||
-            input.Field("url").ValueKind != JsonValueKind.Undefined)
-            return null;
+            input.Field("url").ValueKind != JsonValueKind.Undefined ? null : path;
+    }
+
+    private static string? AcpLocalGrepOutput(JsonElement update, string? path)
+    {
+        var hint = update.Text("name") ?? update.Text("title") ?? "";
+        if (path is null || hint.Contains("glob", StringComparison.OrdinalIgnoreCase) ||
+            hint.Contains("web", StringComparison.OrdinalIgnoreCase)) return null;
 
         var raw = update.Field("rawOutput");
         var text = raw.ValueKind == JsonValueKind.String ? raw.GetString() : raw.Text("text") ?? raw.Text("output");
@@ -909,7 +932,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             : TimelineToolOutput.RetainTail(text);
     }
 
-    public static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine)
+    public static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine) =>
+        ParseAcpNotificationLine(jsonLine, searchInput: null);
+
+    internal static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine, AcpToolSearchInput? searchInput)
     {
         try
         {
@@ -938,15 +964,25 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
 
                 if (kind == "tool_call" && update.TryGetProperty("title", out var title))
                 {
+                    if (WorkField("kind") == "search")
+                        searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, title.GetString() ?? "tool", title.GetString(),
                         ActivityId: WorkField("toolCallId"), Activity: WorkKind());
                 }
 
+                if (kind == "tool_call_update" && WorkField("kind") == "search" &&
+                    WorkField("status") is ("pending" or "in_progress"))
+                    searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
+
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
                     status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed")
                 {
-                    var searchOutput = status.GetString() == "completed" && WorkKind() == ActivityKind.Search
-                        ? AcpLocalGrepOutput(update) : null;
+                    var input = update.Field("rawInput");
+                    var typedSearch = WorkField("kind") == "search";
+                    var path = searchInput is null ? ReadLocalSearchPath(input) :
+                        searchInput.Observe(typedSearch ? input : default, WorkField("toolCallId"), completed: true);
+                    var searchOutput = status.GetString() == "completed" && typedSearch
+                        ? AcpLocalGrepOutput(update, path) : null;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
                         Detail: searchOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
                         ToolFailed: status.GetString() == "failed");
@@ -955,12 +991,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String
                     ? field.GetString() : null;
 
-                ActivityKind? WorkKind() => WorkField("kind") switch
-                {
-                    "read" => ActivityKind.ReadOrSearch, "search" => ActivityKind.Search,
-                    "edit" or "delete" or "move" => ActivityKind.FileEdit, "execute" => ActivityKind.Command,
-                    null => null, _ => ActivityKind.Tool
-                };
+                // ACP's title is freeform display text, not a tool name.
+                ActivityKind WorkKind() => ToolActivityProjection.Classify(
+                    WorkField("toolName") ?? update.Field("item").Text("tool"), WorkField("kind"));
             }
 
             if (root.TryGetProperty("error", out var err) &&

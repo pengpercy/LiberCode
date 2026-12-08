@@ -93,6 +93,25 @@ internal static partial class ChatControlChecks
             Require(!workspace.LocalPreviewText.Contains("blocked", StringComparison.Ordinal) &&
                 File.ReadAllLines(requestFile).SequenceEqual(["/"]), "plain HTML snapshot does not run scripts or request other resources");
 
+            var typedAddress = inspector.FindControl<TextBox>("InspectorPreviewAddress")!;
+            var addressStatus = inspector.FindControl<TextBlock>("InspectorPreviewAddressStatus")!;
+            var validate = inspector.FindControl<Button>("ValidateInspectorPreviewAddressButton")!;
+            typedAddress.Text = $"//127.0.0.1:{port}/private-token?token=fixture-secret#internal";
+            Pump(80);
+            ClickVisible(validate);
+            Require(workspace.DisplayedPreviewAddress == $"http://127.0.0.1:{port}/private-token?token=fixture-secret#internal" &&
+                addressStatus.Text?.Contains($"http://127.0.0.1:{port}", StringComparison.Ordinal) == true &&
+                !addressStatus.Text.Contains("fixture-secret", StringComparison.Ordinal) &&
+                !addressStatus.Text.Contains("private-token", StringComparison.Ordinal) &&
+                !addressStatus.Text.Contains("#internal", StringComparison.Ordinal), "address bar interprets without echoing sensitive URL parts into status");
+            ClickVisible(inspector.FindControl<Button>("LoadTypedLocalPreviewButton")!);
+            Require(File.ReadAllLines(requestFile).SequenceEqual(["/"]) && workspace.LocalPreviewFeedback.Length > 0,
+                "display-only syntax cannot load even an already verified endpoint");
+            typedAddress.Text = "localhost:3000 is not responding";
+            Pump(80);
+            ClickVisible(validate);
+            Require(!addressStatus.Text!.Contains("not responding", StringComparison.Ordinal) &&
+                File.ReadAllLines(requestFile).SequenceEqual(["/"]), "free text is not echoed or sent to a search service");
             workspace.PreviewAddress = $"localhost:{port}/pdf";
             Require(workspace.LocalPreviewText.Length == 0 && workspace.LocalPreviewImage is null,
                 "editing the address immediately drops the previous snapshot");

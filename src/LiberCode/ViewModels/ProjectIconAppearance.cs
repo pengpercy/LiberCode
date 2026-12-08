@@ -108,7 +108,7 @@ public sealed partial record ProjectIconAppearance(ProjectIconKind Kind, string 
         // first word takes precedence, and CJK projects use one glyph at sidebar sizes.
         var words = new List<List<string>>();
         List<string>? current = null;
-        foreach (var glyph in Glyphs(normalized))
+        foreach (var glyph in AutomaticGlyphs(normalized))
         {
             if (!IsMonogramLetter(glyph))
             {
@@ -125,7 +125,9 @@ public sealed partial record ProjectIconAppearance(ProjectIconKind Kind, string 
         {
             var firstWord = words[0];
             var first = firstWord[0];
-            text = IsCjk(Rune.GetRuneAt(first, 0).Value) ? first : UpperInitial(first) + UpperInitial(
+            text = IsCjk(Rune.GetRuneAt(first, 0).Value) ||
+                words.Count == 1 && firstWord.Count == 1 && IsChakmaConjunct(first)
+                ? first : UpperInitial(first) + UpperInitial(
                 firstWord.Skip(1).FirstOrDefault(glyph => Rune.IsNumber(Rune.GetRuneAt(glyph, 0))) ??
                 (words.Count > 1 ? words[^1][0] : firstWord[^1]));
         }
@@ -133,12 +135,44 @@ public sealed partial record ProjectIconAppearance(ProjectIconKind Kind, string 
     }
 
     private static bool IsCjk(int codePoint) => codePoint is
-        >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0x1B000 and <= 0x1B16F or
+        0x3006 or >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0x1B000 and <= 0x1B16F or
         >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or
         >= 0x20000 and <= 0x323AF or >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F or
         >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7FF;
 
-    private static string UpperInitial(string glyph) => StringInfo.GetNextTextElement(glyph == "ß" ? "SS" : glyph.ToUpperInvariant());
+    private const string ChakmaVirama = "\U00011133";
+    private static bool IsChakmaConsonant(Rune rune) => rune.Value is >= 0x11107 and <= 0x11126 or 0x11144 or 0x11147;
+
+    private static bool IsChakmaConjunct(string glyph) => IsChakmaConsonant(Rune.GetRuneAt(glyph, 0)) &&
+        glyph.Contains(ChakmaVirama, StringComparison.Ordinal) && glyph.EnumerateRunes().Count(IsChakmaConsonant) > 1;
+
+    private static string UpperInitial(string glyph) => IsChakmaConjunct(glyph) ? glyph :
+        StringInfo.GetNextTextElement(glyph == "ß" ? "SS" : glyph.ToUpperInvariant());
+
+    // Some runtime segmenters split Chakma virama clusters. Only join within
+    // the same script, without changing the segmentation used by custom icons.
+    private static IEnumerable<string> AutomaticGlyphs(string source)
+    {
+        for (var index = 0; index < source.Length;)
+        {
+            var end = index + StringInfo.GetNextTextElementLength(source, index);
+            if (IsChakmaConsonant(Rune.GetRuneAt(source, index)))
+                while (end < source.Length && EndsWithChakmaJoin(source, index, end))
+                {
+                    var next = source[end] == '\u200D' ? end + 1 : end;
+                    if (next >= source.Length || !IsChakmaConsonant(Rune.GetRuneAt(source, next))) break;
+                    end = next + StringInfo.GetNextTextElementLength(source, next);
+                }
+            yield return source[index..end];
+            index = end;
+        }
+
+        static bool EndsWithChakmaJoin(string source, int start, int end)
+        {
+            if (source[end - 1] == '\u200D') end--;
+            return source.AsSpan(start, end - start).EndsWith(ChakmaVirama, StringComparison.Ordinal);
+        }
+    }
 
     internal static IEnumerable<string> Glyphs(string text)
     {

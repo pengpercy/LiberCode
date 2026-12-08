@@ -392,11 +392,12 @@ public sealed partial class MainWindowViewModel
 
     private string RetainedPreviewAddressStatus()
     {
-        if (DisplayedPreviewAddress.Length == 0) return "";
+        var label = PreviewAddressPolicy.RedactedDisplayLabel(DisplayedPreviewAddress);
+        if (label.Length == 0) return "";
         if (_previewAddressSession.IsDirty || _previewAddressSession.Error == PreviewAddressError.None)
-            return "\n" + DisplayedPreviewAddress;
+            return "\n" + label;
         return "\n" + string.Format(System.Globalization.CultureInfo.CurrentCulture,
-            UiText.T("保留上次有效地址：{0}"), DisplayedPreviewAddress);
+            UiText.T("保留上次有效地址：{0}"), label);
     }
 
     [ObservableProperty]

@@ -469,6 +469,10 @@ public sealed partial class ProviderSetup
                         started = true;
                         startup?.CancelAfter(Timeout.InfiniteTimeSpan);
                         if (phase != "ready") yield return new(ProviderStreamEventKind.StartupPhase, "ready");
+                        // The worker's scoped started frame is emitted only after Agent.send
+                        // resolves. Its earlier agent frame confirms ownership, not delivery.
+                        if (turnId is not null)
+                            yield return new(ProviderStreamEventKind.PromptAccepted, establishedIdentity, PromptReceiptId: turnId);
                         break;
                     case "agent":
                         var id = Text(frame, "id");

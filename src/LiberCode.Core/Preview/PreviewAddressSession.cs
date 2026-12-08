@@ -10,8 +10,10 @@ public sealed class PreviewAddressSession
 
     private string? _acceptedInput;
     private bool _allowRestore;
+    private string? _acceptedReadAddress;
     public string Input { get; private set; } = "";
     public string DisplayedAddress { get; private set; } = "";
+    public string? ValidatedReadAddress => !IsDirty && Error == PreviewAddressError.None ? _acceptedReadAddress : null;
     public bool IsDirty { get; private set; }
     public PreviewAddressError Error { get; private set; }
     public RestoreRequest? Recovery { get; private set; }
@@ -20,6 +22,7 @@ public sealed class PreviewAddressSession
     {
         _allowRestore = allowRestore;
         var normalized = PreviewAddressPolicy.Normalize(initial);
+        _acceptedReadAddress = normalized.Address;
         Input = _acceptedInput = normalized.Address ?? "";
         DisplayedAddress = Input;
         Error = PreviewAddressError.None;
@@ -38,11 +41,12 @@ public sealed class PreviewAddressSession
 
     public void Validate()
     {
-        var normalized = PreviewAddressPolicy.Normalize(Input);
+        var normalized = PreviewAddressPolicy.Interpret(Input).Result;
         IsDirty = false;
         Error = normalized.Error;
         if (normalized.IsAccepted)
         {
+            _acceptedReadAddress = PreviewAddressPolicy.Normalize(Input).Address;
             _acceptedInput = Input;
             DisplayedAddress = normalized.Address!;
         }
@@ -52,7 +56,7 @@ public sealed class PreviewAddressSession
     public bool TryRestore(RestoreRequest? request)
     {
         if (request is null || !ReferenceEquals(request, Recovery)) return false;
-        Input = DisplayedAddress;
+        Input = _acceptedReadAddress is null ? _acceptedInput! : DisplayedAddress;
         IsDirty = false;
         Error = PreviewAddressError.None;
         Recovery = null;

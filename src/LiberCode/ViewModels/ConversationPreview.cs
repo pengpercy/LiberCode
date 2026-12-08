@@ -621,6 +621,11 @@ public sealed partial class MainWindowViewModel
                     if (!ownsRun) return ThreadStatus.Interrupted;
                     continue;
                 }
+                if (!recoveryPromptAcknowledged && usageRetry?.Anchor is { } pendingReceipt && canResume &&
+                    requestedNativeSessionId == pendingReceipt.SessionId &&
+                    ProviderPromptDelivery.IsConfirmed(selection.Driver, pendingReceipt.SessionId, evt) &&
+                    usageCredentialProof is not null && usageCredentialProof == ProviderSetup.UsageRecoveryCredentialProof(provider, launch))
+                    recoveryPromptAcknowledged = true;
                 if (submission.IsUnattendedSchedule && TryRejectUnattendedProviderInteraction(evt))
                     throw new UnattendedScheduleInteractionException();
                 if (usingMuseNative && evt.Kind == ProviderStreamEventKind.Completed &&
@@ -736,8 +741,6 @@ public sealed partial class MainWindowViewModel
                             if (selection.Driver == ProviderDriverKind.Codex && reportedSessionId is not null &&
                                 ProviderSessionCheckpoint.IsNativeSessionId(evt.NativeTurnId))
                                 reportedNativeTurn = evt.NativeTurnId;
-                            if (usageRetry?.Anchor is { } exact && reportedSessionId == exact.SessionId)
-                                recoveryPromptAcknowledged = true;
                         }
                         break;
                     case ProviderStreamEventKind.Subagent when evt.Subagent is { } child:
@@ -973,7 +976,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            var kind = evt.Activity ?? ClassifyTool(evt.ToolName);
+            var kind = evt.Activity ?? ToolActivityProjection.Classify(evt.ToolName);
             var changedFiles = TimelineToolOutput.RetainChangedFiles(evt.ChangedFiles);
             var title = changedFiles?.FirstOrDefault() ??
                 (kind == ActivityKind.Command && evt.Text.Length > 0 ? evt.Text : evt.ToolName ?? evt.Text);
@@ -993,15 +996,6 @@ public sealed partial class MainWindowViewModel
     {
         RuntimeMode = runtime is { } ceiling && ceiling < thread.RuntimeMode ? ceiling : thread.RuntimeMode,
         InteractionMode = interaction == InteractionMode.Plan ? InteractionMode.Plan : thread.InteractionMode
-    };
-
-    private static ActivityKind ClassifyTool(string? name) => name?.ToLowerInvariant() switch
-    {
-        "shell" or "bash" or "execute" or "run_command" => ActivityKind.Command,
-        "read" or "read_file" => ActivityKind.ReadOrSearch,
-        "glob" or "grep" or "search" or "websearch" => ActivityKind.Search,
-        "edit" or "write" or "multiedit" or "apply_patch" => ActivityKind.FileEdit,
-        _ => ActivityKind.Tool
     };
 
     private static string ProviderSessionScope(ProviderInstanceInfo provider, ProviderLaunch launch, string directory, string credentials)

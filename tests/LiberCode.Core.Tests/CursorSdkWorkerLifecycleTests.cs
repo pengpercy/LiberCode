@@ -26,6 +26,12 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         Assert.Equal(quota, error.UsageLimit is not null);
         Assert.Null(error.UsageLimit?.ResetAt);
         Assert.DoesNotContain("private fixture marker", error.Text);
+        if (scenario == "quota-throw")
+        {
+            var identity = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity);
+            Assert.False(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, identity.Text, identity));
+            Assert.DoesNotContain(frames, frame => frame.Kind == ProviderStreamEventKind.PromptAccepted);
+        }
         Assert.Single(await File.ReadAllLinesAsync(fixture.Trace), entry => entry == "send");
     }
 
@@ -131,6 +137,10 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         var frames = await ReadTurn(fixture.Request with { ResumeSessionId = "fixture-agent" }, newPool);
         Assert.Contains(frames, frame => frame.Kind == ProviderStreamEventKind.Completed);
         Assert.Equal("fixture-agent", Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity).Text);
+        var receipt = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.PromptAccepted);
+        Assert.True(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, "fixture-agent", receipt));
+        Assert.False(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, "other-agent", receipt));
+        Assert.False(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, "fixture-agent", receipt with { PromptReceiptId = "" }));
         var trace = await File.ReadAllLinesAsync(fixture.Trace);
         Assert.StartsWith("resume:", trace[4]);
         Assert.NotEqual(trace[0].Split(':')[1], trace[4].Split(':')[1]);

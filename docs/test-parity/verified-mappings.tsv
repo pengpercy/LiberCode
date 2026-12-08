@@ -143,6 +143,14 @@ b4a17244a1bd6e01	packages/shared/src/agentAwareness.test.ts	226	verified	LocalTh
 1f0d7b69032636ae	packages/shared/src/agentAwareness.test.ts	245	gap_confirmed		没有本机侧栏对应的 typed auth-refresh 活动，不把普通状态当作已验身份刷新。
 fefdcbf7c159c24c	packages/shared/src/appLinks.test.ts	6	partial_verified	AppLinkClassificationTests.RecognizesCustomApplicationSchemesButDoesNotAdmitThemToBrowserHandoff	识别三个冻结应用 URI 的纯词法类型，不生成可执行目标、不移植通用系统打开。
 48731f9af87d7936	packages/shared/src/appLinks.test.ts	14	verified	AppLinkClassificationTests.BrowserUrlsAndNonUrlsNeverBecomeExternalApplicationCandidates; ChatControlChecks.ChatBrowserLinks	冻结 12 种浏览器/内部/无效文本不会成为应用候选；原生渲染离线验证不触发外部应用。
+d52ce5026feef1fa	packages/shared/src/assistantCitations.test.ts	47	gap_confirmed		旧 v1 地址仅能作惰性文字，未加入字节级编码解码。
+06844d1a478bf9ad	packages/shared/src/assistantCitations.test.ts	54	partial_verified	T3AssistantCitationBoundaryTests; ChatControlChecks.T3AssistantCitation	本机允许的同会话确切助手引用可往返，非 T3 URI 的源范围及上下文。
+29037600b5c18cd5	packages/shared/src/assistantCitations.test.ts	68	gap_confirmed		未移植可选批注字段的 URI 编码。
+4cf5d3c5e8b03bd9	packages/shared/src/assistantCitations.test.ts	82	partial_verified	T3AssistantCitationBoundaryTests; ChatControlChecks.T3AssistantCitation	不支持的引用不变成可执行入口；原生显示用标签而非逐字渲染地址。
+06735c561922b4d6	packages/shared/src/assistantCitations.test.ts	94	gap_confirmed		没有内联引用绑定的备注编辑或外侧空白规则。
+6f06b4c6f7a4a779	packages/shared/src/assistantCitations.test.ts	110	gap_confirmed		没有清除批注后重建旧链接字节的业务。
+e9382632831342e1	packages/shared/src/assistantCitations.test.ts	121	partial_verified	T3AssistantCitationBoundaryTests; ChatControlChecks.T3AssistantCitation	实际提交通路明确区分用户请求与历史摘录；不是多评论 T3 JSON。
+ffb649c7568e13dd	packages/shared/src/assistantCitations.test.ts	144	partial_verified	T3AssistantCitationBoundaryTests; ChatControlChecks.T3AssistantCitation	原生一个引用的正文保留字面标记；不展开相邻重复引用。
 7417fa16ef40751f	packages/shared/src/atomicWrite.test.ts	16	partial_verified	ProviderModelManifestTests.AtomicCacheSavePreservesBoundedMultibyteContentAndLeavesNoSibling	实际缓存保存验证 102 万字节 Unicode、缩短替换和无残余临时文件；保留原 1MiB 上限，不移植 T3 3MiB 可迭代输入。
 f0b5acdd210365fa	packages/shared/src/atomicWrite.test.ts	32	gap_confirmed		应用缓存明确拒绝叶或祖先任意符号链接；不将测试拒绝未授权路径当作通过 T3 保留链接并改写目标。本机仅处理 macOS 两个固定系统别名。
 25e0968f6de7c73d	packages/shared/src/atomicWrite.test.ts	51	partial_verified	ProviderModelManifestTests.ADelayedOldCacheRefreshDoesNotOverwriteAConcurrentSaveOnDisk	两次合成离线刷新实测观察到新写入后不覆盖；没有 T3 Windows EBUSY 重放或任意外部 CAS。
@@ -402,6 +410,12 @@ d3a64486b2c247de	packages/shared/src/model.test.ts	125	verified	T3ModelSelection
 a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelectionOptionTests; ProviderSetupTests	普通提示词只增加一次原生 Ultrathink 前缀。
 14486e20e5aae486	packages/shared/src/model.test.ts	178	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	原生模型 slug 去首尾空格与去重；无 T3 命名对象数组。
 9aefe8a963af2964	packages/shared/src/model.test.ts	198	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	有明确选择才保留 fast；无 T3 Cursor ACP 自动注入 false。
+3eb141d0167de0bf	packages/shared/src/orchestrationV2ManualContinuation.test.ts	35	partial_verified	CodexLiveAppServerTests; CursorSdkWorkerLifecycleTests; ChatControlChecks	现有本机受控续聊未收到确认不标记为已送达；无 T3 run/attempt 链。
+aa967deffb4f7e8b	packages/shared/src/orchestrationV2ManualContinuation.test.ts	42	partial_verified	CodexLiveAppServerTests; CursorSdkWorkerLifecycleTests; ChatControlChecks	真实受控适配器的明确确认会得出已接受，不靠会话 ID；不是上游旧运行去重。
+046613d05fcf09bb	packages/shared/src/orchestrationV2ManualContinuation.test.ts	52	gap_confirmed		未建模 T3 转向重启相对接受时间顺序。
+c691d59cf164dd46	packages/shared/src/orchestrationV2ManualContinuation.test.ts	64	gap_confirmed		未建模旧切换相对接受轮次的时间比较。
+a8d6375d9cfb38c3	packages/shared/src/orchestrationV2ManualContinuation.test.ts	75	gap_confirmed		没有 T3 串链追溯至首个未送达运行。
+f798a680670b642a	packages/shared/src/orchestrationV2ManualContinuation.test.ts	83	partial_verified	CodexLiveAppServerTests; CursorSdkWorkerLifecycleTests; ChatControlChecks	本机无当前 post-send 收据不升为送达；没有 T3 promptDropped 元数据。
 88098526c289dd32	packages/shared/src/orchestrationV2Timeline.test.ts	35	gap_confirmed		没有 T3 超级置换运行与请求结果生命周期。
 e96c8991507532a7	packages/shared/src/orchestrationV2Timeline.test.ts	46	gap_confirmed		未建模成对旧结果与 rolled_back 运行。
 8142242f246c3033	packages/shared/src/orchestrationV2Timeline.test.ts	66	verified	ChatControlChecks.RuntimeIndicators	无中断请求的真实终态旧记录仍显示 typed divider，部分回复保持；SQLite 重开与原生视图实测。
@@ -437,6 +451,23 @@ d1c224e00573c956	packages/shared/src/paletteSearch.test.ts	601	verified	T3Worksp
 1d8c12baec1c7616	packages/shared/src/path.test.ts	45	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	手动键入或删除分隔符不被改写，原样 Windows 驱动器文本不变。
 d36af7052f6dc65b	packages/shared/src/path.test.ts	53	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	两个看起来像 shell 的路径逐字符输入保持原文。
 612049d238e4db83	packages/shared/src/path.test.ts	64	partial_verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	POSIX 真实文件入口验证大小写、同名前缀、内外越界；相对显示规范化，Windows/UNC 文件未验证。
+92c0732429683334	packages/shared/src/preview.test.ts	12	gap_confirmed		没有签名远端 PDF 经已连接客户端的数据路径。
+7045d67aaeb184da	packages/shared/src/preview.test.ts	24	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	保持非资产地址不被改写为 PDF 读取；没有独立浏览器会话策略。
+02ec392e77bf4585	packages/shared/src/preview.test.ts	31	gap_confirmed		没有远端环境 PDF 路由，未知主机不取得权限。
+c41a1f8d7fada30e	packages/shared/src/preview.test.ts	39	gap_confirmed		没有已连接远端环境的地址解析及资源授权。
+2851d2efc2ed2755	packages/shared/src/preview.test.ts	46	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	原生解释选择最外层地址；解释不触发打开。
+6f885bc2fabb6903	packages/shared/src/preview.test.ts	52	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	原生可识别标准输入的规范地址，但不会因可解释去加载。
+a52db170ca0e9b72	packages/shared/src/preview.test.ts	71	gap_confirmed		不把像地址的文字自动提交外部搜索。
+6f1f1a7fadd776ee	packages/shared/src/preview.test.ts	80	gap_confirmed		没有任意文字外发搜索。
+4e9c4c775a54d3e3	packages/shared/src/preview.test.ts	102	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	直接地址能解释；无搜索模板或自动浏览器导航。
+20bd4a8eb17ca1cf	packages/shared/src/preview.test.ts	118	gap_confirmed		没有自定义搜索模板或 DuckDuckGo 后备请求。
+e7f0668b36a6ac8d	packages/shared/src/preview.test.ts	139	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	按回环形态解释 HTTP 供显示，仍须原有本机证据才加载。
+cc15636cb3bbf47f	packages/shared/src/preview.test.ts	147	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	通配地址按 HTTP 解释，仅标签且不允许加载通配地址。
+4b524268f1e031a7	packages/shared/src/preview.test.ts	154	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	不合法或含凭据不保留原地址/原因，并显示原生安全分类。
+ae4afb09f9c57684	packages/shared/src/preview.test.ts	177	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	明确非网页方案不会按主机读取；原生显示和拒绝而非 T3 交互。
+201a85d115f7e06d	packages/shared/src/projectMonogram.test.ts	6	verified	ChatControlChecks.T3NativeProjectMonograms	五个拉丁名称实际原生头像读到相同首字组合。
+2a04871feb184f1d	packages/shared/src/projectMonogram.test.ts	14	verified	ChatControlChecks.T3NativeProjectMonograms	八个中日韩向量的第一字素一致，包括 〆 和组合假名。
+3185e993db002616	packages/shared/src/projectMonogram.test.ts	25	verified	ChatControlChecks.T3NativeProjectMonograms	两个 Chakma 样例保留同文种连字，不把拉丁和 Chakma 错黏；自定义头像不变。
 ec58059898004463	packages/shared/src/projectSettings.test.ts	24	gap_confirmed		原生没有用 T3 非 Git 布尔回退覆盖明确工作树要求。
 15f0b7b205f0e471	packages/shared/src/projectSettings.test.ts	28	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	Git 检出与明确选择的实际本机工作树选项；不是 T3 布尔发送改写。
 8fd42b06f8aa4213	packages/shared/src/projectSettings.test.ts	37	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	本机按字段保存和项目隔离，没有 T3 source schema 或自动 pull 聚合。
@@ -499,6 +530,8 @@ c072e2c287f7f9fd	packages/shared/src/threadLinks.test.ts	211	partial_verified	T3
 c550d63044ba8533	packages/shared/src/threadLinks.test.ts	261	gap_confirmed		不生成或绑定 T3 Hosted HTTP 路径。
 6b8a57c8256c78a5	packages/shared/src/threadLinks.test.ts	287	gap_confirmed		Hosted HTTP 链接不取得 T3 原生导航身份。
 639b4cc75ee06ef0	packages/shared/src/threadLinks.test.ts	304	gap_confirmed		不将 Hosted HTTP 地址转换为跨环境 v2 链接。
+d538a9e57f09deb2	packages/shared/src/toolActivity.test.ts	6	verified	T3ToolActivityTests	实际 ACP 消息按结构化 kind、toolName 分类，不猜任意标题。
+2b5fe7649ca057bf	packages/shared/src/toolActivity.test.ts	16	partial_verified	T3ToolActivityTests	同一已验证 prompt 与 call ID 只保留或替换已有格式化提示；不存任意 rawInput 字段。
 ed61c23736e0a6db	packages/shared/src/toolOutput.test.ts	15	verified	T3ToolOutputTests	已受限 libercode 工具结果真实保留允许的会话或消息 ID，覆盖 5 种信封。
 91d13467a4fb71c6	packages/shared/src/toolOutput.test.ts	29	gap_confirmed		未移植 send_to_user、录制、嵌套执行或相关预算。
 4a0af9d001efbebd	packages/shared/src/toolOutput.test.ts	53	verified	T3ToolOutputTests	4 种失败信封保留明确失败及可信 ID，不透出异常正文或任意输出。
