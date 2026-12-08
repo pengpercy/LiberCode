@@ -68,6 +68,15 @@ public sealed class MacAppUpdateInstallerTests
         File.WriteAllText(pending, marker);
         Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
         Assert.True(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: false));
+        var starting = Path.Combine(dir, "startup-initializing");
+        foreach (var mismatched in new[] { "{}", marker + "\n", "0" + marker[1..],
+                     marker.Replace("1.2.3\n", "1.2.4\n", StringComparison.Ordinal) })
+        {
+            File.WriteAllText(starting, mismatched);
+            Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
+            Assert.False(File.Exists(ready));
+        }
+        File.WriteAllText(starting, marker);
         Assert.True(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
         Assert.Equal(marker, File.ReadAllText(ready));
         Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));

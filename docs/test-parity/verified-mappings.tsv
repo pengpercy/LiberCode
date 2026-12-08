@@ -256,6 +256,7 @@ cf6f5d71d234e388	packages/shared/src/delimitedPreview.test.ts	72	verified	T3Deli
 d52786d9f0c1b911	packages/shared/src/delimitedPreview.test.ts	85	verified	T3DelimitedPreviewTests.ReadsExplicitPagesBeyondTheOldPreviewLimits	受控读取 128×40 和第 127:39 项以及 3000 长度；本机解析器受显式硬上限，不声称使用浏览器 worker。
 bffd9dc58c395f64	packages/shared/src/desktopAppControl.test.ts	6	gap_confirmed		Unix 现有生产是本地文件锁，测试长 UTF-8 路径和所有者隔离；不是 T3 套接字路径。
 9a2fb207ee37f185	packages/shared/src/desktopAppControl.test.ts	31	gap_confirmed		原生 Windows 命名是本地 mutex，不是 T3 命名管道，也未在 Windows 实跑。
+93dfdc46b58cc353	packages/shared/src/desktopReadinessProof.test.ts	8	partial_verified	MacAppUpdateInstallerTests.ReadinessMarkerRequiresBoundTokenVersionAndOriginalAppLocation	临时 Linux 安装树中验证原启动标记、版本及事务绑定；无 T3 HMAC HTTP 证明或 macOS 实机。
 72cf66747d2ff396	packages/shared/src/fileLinks.test.ts	13	verified	T3FileLinksTests.DuplicateBasenamesUseShortestDistinguishingFolderWithTwoSegmentMinimum; ChatControlChecks.SharedNativeFileLinks	冻结 2 种同名路径尾段经实际原生标签控件验证，不通过名称自动授权。
 bec8d832e1690151	packages/shared/src/fileLinks.test.ts	34	partial_verified	T3FileLinksTests.LabelPartsFindOnlyNameAndLines; ChatControlChecks.SharedNativeFileLinks	冻结 4 种标签片段的词法支持经生产标签显示验证；原生不额外承诺 DOM 分段或样式。
 030dc2afd0fd1eff	packages/shared/src/fileLinks.test.ts	56	verified	T3FileLinksTests.FileUrlsPreservePathAndSeparateTheFragment; ChatControlChecks.SharedNativeFileLinks	冻结两个 file URL 的驱动/localhost 路径和 fragment 保留，真实 localhost 已授权路径展示。
@@ -407,6 +408,17 @@ e4033d6345a87d02	packages/shared/src/markdownTaskList.test.ts	47	gap_confirmed		
 734ed09cabe36906	packages/shared/src/markdownTaskList.test.ts	58	gap_confirmed		没有可写任务点击或偏移流程，未移植过期索引/文本检查。
 f67ea7e8b8df6466	packages/shared/src/markdownWindowsPaths.test.ts	7	partial_verified	T3MarkdownWindowsPathTests.AngleDestinationPreservesDriveSeparatorsAndBareAmpersand; ChatControlChecks.T3RenderedWindowsPathSpellings	原生链接和图片目的地保留反斜杠、空格与 &；无 T3 Markdown 定义 AST，不在 Linux 打开 Windows 文件。
 dc5ff24fd51f18b9	packages/shared/src/markdownWindowsPaths.test.ts	22	verified	T3MarkdownWindowsPathTests.CopiedDriveColonOptsOutAndDecodesMarkdownEscapesOnce; ChatControlChecks.T3RenderedWindowsPathSpellings	冻结转义盘符只解码一次，正常反斜杠保留；原生显示和全文查找等价，正文不变为点击路径。
+8d82184ebe9902eb	packages/shared/src/mcpApp.test.ts	16	partial_verified	T3McpAppPassiveBoundaryTests	工具输出仅投影允许文本，不加载 MCP App 或网络资源；无 T3 CSP。
+257071f8790610b2	packages/shared/src/mcpApp.test.ts	24	gap_confirmed		没有可指定允许来源的 MCP App 容器。
+fb5089085a8ddc11	packages/shared/src/mcpApp.test.ts	36	gap_confirmed		没有 MCP App HTML 注入或策略排序。
+93e7e088cb6b1fb6	packages/shared/src/mcpApp.test.ts	48	gap_confirmed		没有 MCP App 消息端口生命周期。
+337b782f16241401	packages/shared/src/mcpApp.test.ts	102	partial_verified	T3McpAppPassiveBoundaryTests	非文本块不能投影为受信文字或扩展能力；没有 T3 CSP 允许项解析器。
+9ce1ea946ab25877	packages/shared/src/mcpApp.test.ts	121	partial_verified	T3McpAppPassiveBoundaryTests	投影不读取非文本块的 App 引用；不实现 T3 MCP App 资源与所属工具授权。
+f53cb14cbfa33466	packages/shared/src/mcpApp.test.ts	135	gap_confirmed		没有 MCP App URI 别名与可见性协议。
+b631544fbdfa8a3f	packages/shared/src/mcpApp.test.ts	151	partial_verified	T3McpAppPassiveBoundaryTests	验证已存在的本机文字投影边界；不恢复 T3 存储及 wire App 引用。
+49a5e81369697eed	packages/shared/src/mcpApp.test.ts	165	partial_verified	T3McpAppPassiveBoundaryTests	丢弃非文本块的元数据；没有可比较所有权的 App 引用路由。
+fd2248208ec8bf96	packages/shared/src/mcpApp.test.ts	186	partial_verified	T3McpAppPassiveBoundaryTests	不保留 App 引用；仅验证本机文字投影拒绝边界，无 T3 wire 预算。
+e23d9f9d3401656a	packages/shared/src/mcpApp.test.ts	214	gap_confirmed		不存在允许脚本运行但禁止储存的 MCP App 文档。
 ef9020854e8e7a7c	packages/shared/src/mcpResponsePayloads.test.ts	8	partial_verified	T3McpResponsePayloadTests; ProviderApprovalTests	实际 OpenCode SSE 支持 2,684 个 CR/LF/CRLF 与 UTF-8 字节断点，完成帧不等 EOF，丢弃未完成帧；MCP 传输仍使用 stdio。
 4d607fa2697b4b07	packages/shared/src/mcpResponsePayloads.test.ts	74	gap_confirmed		OpenCode 采用单事件 1 MiB 界限，不接受上游 8 MiB 载荷；512 KiB 分块通过，未拓宽 MCP。
 ecc3ea66cb001ed6	packages/shared/src/mcpResponsePayloads.test.ts	98	partial_verified	T3McpResponsePayloadTests; ProviderApprovalTests	实际 OpenCode SSE 严格匹配大小写不敏感的媒体类型，JSON 参数文本不误判 SSE；不是新的 MCP HTTP 传输。
@@ -424,6 +436,24 @@ d3a64486b2c247de	packages/shared/src/model.test.ts	125	verified	T3ModelSelection
 a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelectionOptionTests; ProviderSetupTests	普通提示词只增加一次原生 Ultrathink 前缀。
 14486e20e5aae486	packages/shared/src/model.test.ts	178	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	原生模型 slug 去首尾空格与去重；无 T3 命名对象数组。
 9aefe8a963af2964	packages/shared/src/model.test.ts	198	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	有明确选择才保留 fast；无 T3 Cursor ACP 自动注入 false。
+d518cbeaf255c59c	packages/shared/src/nodeSqliteClient.test.ts	78	partial_verified	T3NodeSqliteNativeTests	真实本机 SQLite 架构就绪后可重新读取，不包含 Node worker 的声明缓存。
+a6897fc980b04bc8	packages/shared/src/nodeSqliteClient.test.ts	113	partial_verified	T3NodeSqliteNativeTests	原生宽行、窄行批量读写不丢行；不测试 Node 消息传输。
+4c8c9707e0a5d817	packages/shared/src/nodeSqliteClient.test.ts	163	partial_verified	T3NodeSqliteNativeTests	真实事务失败可回滚；不覆盖 T3 两层 savepoint 及 worker 合并。
+c6a03b3c4e1c766f	packages/shared/src/nodeSqliteClient.test.ts	218	partial_verified	T3NodeSqliteNativeTests	约束失败回滚且后续写入成功，无 T3 worker 迭代器。
+057921ede5af2e65	packages/shared/src/nodeSqliteClient.test.ts	234	partial_verified	T3NodeSqliteNativeTests	真实 BUSY 失败，解锁后调用者显式重试；没有 T3 worker 返回写入机制。
+f0f323ac4a734e14	packages/shared/src/nodeSqliteClient.test.ts	253	partial_verified	T3NodeSqliteNativeTests	独立 SQLite 写连接互斥；不验证 T3 worker 中断及调度。
+d5fe91633d10b5f4	packages/shared/src/nodeSqliteClient.test.ts	279	gap_confirmed		没有 Node 事件循环及 writer worker 隔离。
+0d212cc8f8b1961a	packages/shared/src/nodeSqliteClient.test.ts	300	gap_confirmed		没有 Effect 调用取消与已送出 worker 写入之间的屏蔽。
+76b9fc6c6224323f	packages/shared/src/nodeSqliteClient.test.ts	325	partial_verified	T3NodeSqliteNativeTests	持有原生 WAL 只读快照时仍可提交写入；没有 T3 reader pool。
+07b5ae7ca30b8268	packages/shared/src/nodeSqliteClient.test.ts	353	partial_verified	T3NodeSqliteNativeTests	持有旧 WAL 快照时独立读连接可见新写入；没有 T3 reader pool。
+c0e234fd139cccc2	packages/shared/src/nodeSqliteClient.test.ts	374	gap_confirmed		没有可测试的空闲 reader worker 排队路由。
+075230ad2061e3df	packages/shared/src/nodeSqliteClient.test.ts	449	partial_verified	T3NodeSqliteNativeTests	独立真实只读连接拒绝删除；本机产品无 T3 原始 SQL 入口。
+fcc55d57c50ecd2a	packages/shared/src/nodeSqliteClient.test.ts	463	gap_confirmed		没有结合嵌套请求与读写 worker 的 reservation。
+720f3fbbde960583	packages/shared/src/nodeSqliteClient.test.ts	475	gap_confirmed		没有失效 reader worker 恢复机制。
+31222d84979feaba	packages/shared/src/nodeSqliteClient.test.ts	545	gap_confirmed		没有 reader worker 崩溃后转发 writer 的调度。
+4fd9d46fe755854b	packages/shared/src/nodeSqliteClient.test.ts	593	gap_confirmed		没有 Effect 取消时的屏蔽清理机制。
+012d9c88ba643a07	packages/shared/src/nodeSqliteClient.test.ts	622	gap_confirmed		没有分离的 worker reservation 或 Effect 取消屏蔽。
+27d635fd84824089	packages/shared/src/nodeSqliteClient.test.ts	675	partial_verified	T3NodeSqliteNativeTests	已固定的 WAL 快照不阻碍新写入；不测试自动截断 WAL。
 c289f41020803841	packages/shared/src/notebookOutput.test.ts	5	verified	T3NotebookOutputTests	真实本地 .ipynb 保存输出解析匹配两个冻结行内移动和擦除结果。
 5f3de4a100255861	packages/shared/src/notebookOutput.test.ts	15	verified	T3NotebookOutputTests	同一个解析器覆盖原始 400 行精确内容和总长度上限。
 70e2bb4d3f850a6f	packages/shared/src/oauthScope.test.ts	6	gap_confirmed		本机没有 T3 OAuth 空白分隔作用域解析；独立提供方流程和访客权限不等同。
@@ -577,6 +607,8 @@ f2e8b465394acc6b	packages/shared/src/readAloud.test.ts	192	gap_confirmed		没有
 97de95d1d9fcbfa9	packages/shared/src/readAloud.test.ts	347	partial_verified	T3ReadAloudVisibleTranscriptTests	真实可见的重复文字和块可搜索，没有起始音频。
 a1f8037f6f73588a	packages/shared/src/readAloud.test.ts	379	partial_verified	T3ReadAloudVisibleTranscriptTests	原生较长 Unicode 正文可见字面不丢，不提供语音切片。
 db4772b441929d5a	packages/shared/src/readAloud.test.ts	391	gap_confirmed		没有句子级朗读续播。
+af11bc99bb49c5ae	packages/shared/src/relayUrl.test.ts	6	gap_confirmed		仅有带本机端口与证书证明的回环连接，无外部 HTTPS relay 来源归一化。
+0f2f58cb29e3376c	packages/shared/src/relayUrl.test.ts	15	gap_confirmed		不存在可提交外部 relay 来源的原生入口，不能用回环拒绝冒充该路由。
 714a332160581ce7	packages/shared/src/searchRanking.test.ts	10	verified	T3ComposerSearchRankingTests; ChatControlChecks	实际原生 Composer 边界匹配优于一般子串，冻结同输入断言。
 6eac7a3ac1ca2829	packages/shared/src/searchRanking.test.ts	37	verified	T3ComposerSearchRankingTests; ChatControlChecks	相同原生候选紧凑子序列得分更高，保留已有平分次序。
 f9b4a53d9c4e6b0c	packages/shared/src/searchRanking.test.ts	48	verified	T3ComposerSearchRankingTests; ChatControlChecks	有上限的原生候选保留确切最优结果，实际已授权建议入口验证。
@@ -664,6 +696,10 @@ a1dd35bf69302176	packages/shared/src/terminalOutput.test.ts	117	partial_verified
 c04f79c84bdb40e1	packages/shared/src/terminalOutput.test.ts	170	platform_specific		本机无上游缩短历史后的网络回放游标。
 4398108e699888b3	packages/shared/src/terminalOutput.test.ts	183	platform_specific		本机无惰性/同步构造的网络序列化截断标记清除协议。
 93f23f70eb0cad4a	packages/shared/src/terminalOutput.test.ts	200	platform_specific		源测试为序列化样式 span 上限与纯文本降级；本机真实格子不是同一网络片段 API。
+165bbdcddfb6abdb	packages/shared/src/themeCss.test.ts	10	gap_confirmed		没有 CSS 值加载分类器；原生主题只接受枚举，不解析内联 data URL。
+5d694cb9378734c4	packages/shared/src/themeCss.test.ts	28	gap_confirmed		没有 CSS 文本或 import 规则解析；原生设置不加载自定义主题 CSS。
+c968a56d84839540	packages/shared/src/themeCss.test.ts	39	gap_confirmed		原生主题无 CSS 声明枚举或候选回调。
+7d9aaeedb406a13d	packages/shared/src/themeCss.test.ts	56	gap_confirmed		不实现选择性 CSS 改写；原生整体拒绝非主题枚举，已有配色持续生效。
 ed48a7a171d02d1d	packages/shared/src/threadFindText.test.ts	4	gap_confirmed		LiberCode 没有同型的结构化审阅附件上下文胶囊；不在搜索时隐藏仍会显示的用户文字。
 b3b77ad27d6f6331	packages/shared/src/threadFindText.test.ts	21	gap_confirmed		没有上游结构化 context 附件模型和其段落隔离规则。
 468c8cf11f32940a	packages/shared/src/threadFindText.test.ts	35	partial_verified	T3ThreadFindTextTests.UsesRegisteredFileChipButNeverIndexesItsHiddenDestination	已授权原生文件胶囊使用可见标签/行范围，不索引隐藏目标；自动识别远程或未注册路径未移植。

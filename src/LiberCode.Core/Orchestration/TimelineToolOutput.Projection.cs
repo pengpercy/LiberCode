@@ -93,6 +93,11 @@ public static partial class TimelineToolOutput
             ThreadResultMetadata combined = default;
             foreach (var block in value.EnumerateArray())
             {
+                var kind = Field(block, "type");
+                // Explicitly typed resources, media and app references are
+                // never text results. Older trusted adapters omitted "type".
+                if (kind.ValueKind != JsonValueKind.Undefined &&
+                    (kind.ValueKind != JsonValueKind.String || !kind.ValueEquals("text"))) continue;
                 var text = Field(block, "text");
                 if (Field(text, "text") is { ValueKind: not JsonValueKind.Undefined } nested) text = nested;
                 var current = ReadResult(text, budget, depth + 1);

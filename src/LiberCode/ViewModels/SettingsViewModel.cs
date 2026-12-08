@@ -227,8 +227,6 @@ public sealed partial class SettingRowViewModel : ViewModelBase
         return "SettingsLanguageIcon";
     }
 
-    partial void OnValueChanged(string value) => OnPropertyChanged(nameof(MenuOptions));
-
     public string DisplayValue
     {
         get => UiText.T(Value);
@@ -239,9 +237,27 @@ public sealed partial class SettingRowViewModel : ViewModelBase
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsModified), nameof(DisplayValue))]
     private string _value;
+
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            // The device appearance preference only selects a built-in palette.
+            // The menu command and the persisted settings both enter here.
+            if (Name == "主题" && !Options.Contains(value, StringComparer.Ordinal)) return;
+            if (string.Equals(_value, value, StringComparison.Ordinal)) return;
+            OnPropertyChanging(nameof(Value));
+            OnPropertyChanging(nameof(IsModified));
+            OnPropertyChanging(nameof(DisplayValue));
+            _value = value;
+            OnPropertyChanged(nameof(MenuOptions));
+            OnPropertyChanged(nameof(Value));
+            OnPropertyChanged(nameof(IsModified));
+            OnPropertyChanged(nameof(DisplayValue));
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsModified))]
