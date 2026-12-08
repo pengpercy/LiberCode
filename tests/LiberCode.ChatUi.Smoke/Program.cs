@@ -24,6 +24,11 @@ if (only == "native-context-menu-keyboard")
     ChatControlChecks.T3NativeContextMenuKeyboard();
     return 0;
 }
+if (only == "native-sidebar-row-layout")
+{
+    ChatControlChecks.T3NativeSidebarRowLayout();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -67,6 +72,7 @@ if (only == "desktop-instance-guard")
 if (only == "native-inspector-tabs")
 {
     ChatControlChecks.T3NativeInspectorTabLifecycle();
+    ChatControlChecks.T3NativePreviewTabState();
     Console.WriteLine("Native inspector tabs: selection, reorder and independent window state verified.");
     return 0;
 }
@@ -78,7 +84,12 @@ if (only == "server-settings-favorites")
 if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit" or "provider-retry" or "native-steer" or "sidebar-title" or "runtime-indicators" or "main-window-text-palette" or "window-placement" or "markdown-code-fence" or "picker-shortcut-file" or "project-stash"))
     throw new ArgumentException("Unknown --only test area.");
 
-if (only is null or "messages") await ChatControlChecks.SentMessageActions();
+if (only is null or "messages")
+{
+    ChatControlChecks.UserMessagePresentationBoundary();
+    await ChatControlChecks.SentMessageActions();
+}
+if (only is null) ChatControlChecks.T3NativeSidebarRowLayout();
 if (only is null or "work") ChatControlChecks.WorkDisclosure();
 if (only is null or "live-work") ChatControlChecks.LiveWorkDisclosure();
 if (only is null or "streaming-copy") await ChatControlChecks.StreamingCopyBoundary();

@@ -951,6 +951,15 @@ bb8060d72d85f1a8	apps/web/src/onboarding/welcomeSetup.logic.test.ts	130	partial_
 72b02adfab763ee7	apps/web/src/onboarding/welcomeSetup.logic.test.ts	262	gap_confirmed		无网页连续 install→sign-in 阶段。
 467d245bc4739802	apps/web/src/onboarding/welcomeSetup.logic.test.ts	271	partial_verified	provider; native SettingsViewModel	独立原生终端说明，不是网络服务端能力回退路线。
 afece29f0172d063	apps/web/src/onboarding/welcomeSetup.logic.test.ts	284	gap_confirmed		无跨代理托管顺序队列。
+636d5efa27e0c930	apps/web/src/previewStateStore.test.ts	60	gap_confirmed		无这一服务器浏览器 viewport resize 协议。
+9b6ebaa842bc0056	apps/web/src/previewStateStore.test.ts	88	partial_verified	native-inspector-tabs	本机即时关闭后台标签不抢焦点；不是服务器确认。
+b18ba134b1359c47	apps/web/src/previewStateStore.test.ts	105	partial_verified	native-inspector-tabs	本机旧关闭/拖放不恢复已关闭标签；未交互陈旧远端快照。
+66c18157185f92f8	apps/web/src/previewStateStore.test.ts	117	partial_verified	native-inspector-tabs	本机重复选择和无效旧操作保留行实例、不触发集合变化；非网页浏览器状态发布。
+3f73174848d69d58	apps/web/src/previewStateStore.test.ts	172	partial_verified	native-inspector-tabs	两个本机 surface 可保留和切换，不是网页桌面浏览器 overlay。
+fbf5f4cca006cbaf	apps/web/src/previewStateStore.test.ts	200	gap_confirmed		无这一服务端权威浏览器会话列表。
+7c430346556997cd	apps/web/src/previewStateStore.test.ts	233	gap_confirmed		无这一列表/事件 revision 丢弃规则。
+2179295e9c0175ee	apps/web/src/previewStateStore.test.ts	261	gap_confirmed		无远端浏览器 epoch 处理。
+14cd51a2ddec66cf	apps/web/src/previewStateStore.test.ts	285	gap_confirmed		无网页 SWR 快照协调。
 abca1aa069973f39	apps/web/src/providerInstances.test.ts	53	gap_confirmed		无网页流中独立 provider enablement overlay。
 368f8bea27801bf3	apps/web/src/providerInstances.test.ts	66	gap_confirmed		无浏览器 backend warning 的逐模型资格。
 13e3a8bf61a39e64	apps/web/src/providerInstances.test.ts	91	partial_verified	T3ProviderInstancePresentationTests	仅保留同实例仍适用的本机模型元数据，无网页模型可选性。
@@ -1066,6 +1075,24 @@ d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	gap_
 4eed038609fb741f	packages/client-runtime/src/state/threadTagFilter.test.ts	74	partial_verified	T3ThreadTagVisibilityTests	本机开启隐藏过滤时不可解析的委派父会使子项隐藏；并未把其他环境标签模拟为已通过。
 7672ce2f4c96ffc6	packages/client-runtime/src/state/threadTagFilter.test.ts	87	gap_confirmed		单一本机标签目录不兼容 T3 每环境独立标签筛选。
 6355044ba696a159	packages/client-runtime/src/state/threadTagFilter.test.ts	91	gap_confirmed		原生 PR 检查器未提供 T3 的 PR 所关联会话行投影。
+daf0f6c41a362d04	packages/client-runtime/src/state/threadVisits.test.ts	94	gap_confirmed		无访问上报和流式节流。
+884c7e698ea95fa8	packages/client-runtime/src/state/threadVisits.test.ts	112	gap_confirmed		无未见完成即刻访问上报。
+0563e1c3939ef29d	packages/client-runtime/src/state/threadVisits.test.ts	123	partial_verified	WorkspaceViewModel.cs	本机未读标记可保留至显式选择；没有上游访问时间戳和活动消除规则。
+7588e75fd2abb363	packages/client-runtime/src/state/threadVisits.test.ts	135	gap_confirmed		无服务器不记录时的访问时间回退。
+a136ba1fb17ba122	packages/client-runtime/src/state/threadVisits.test.ts	145	gap_confirmed		无待上报的访问。
+3dc92cddba05b321	packages/client-runtime/src/state/threadVisits.test.ts	154	gap_confirmed		无重连补报。
+6836384d99b2f615	packages/client-runtime/src/state/threadVisits.test.ts	171	gap_confirmed		无按连接代次去重重试。
+8db394cf2ea7351f	packages/client-runtime/src/state/threadVisits.test.ts	195	gap_confirmed		无 60 秒流式合并访问上报。
+a635920e84a50483	packages/client-runtime/src/state/threadVisits.test.ts	220	gap_confirmed		无独立访问重试时间窗。
+135993759398da42	packages/client-runtime/src/state/threadVisits.test.ts	271	gap_confirmed		无唤醒绕过访问上报间隔。
+7c42055ac9b9d9eb	packages/client-runtime/src/threadRowLayout.test.ts	21	partial_verified	native-sidebar-row-layout	固定原生模板恰有一处可见标题，不解析网页/Mobile 保存布局。
+090d6649d73474f3	packages/client-runtime/src/threadRowLayout.test.ts	55	partial_verified	native-sidebar-row-layout	正常/窄窗口的活动/非活动原生行保留唯一标题和字段顺序；无编辑、保存、恢复语义。
+d2d7923f76272e07	packages/client-runtime/src/turnFoldReplies.test.ts	11	gap_confirmed		无本机存储的已回答问题时间线条目和助手锚点。
+a86e50c283595c52	packages/client-runtime/src/turnFoldReplies.test.ts	43	partial_verified	ChatTurnViewModel.cs	本机已有最终回复和进度区分，但没有 T3 识别前一段有实质回答的折叠规则。
+041158471f853e57	packages/client-runtime/src/turnFoldReplies.test.ts	66	gap_confirmed		无本机按每条消息异步 delivery 选择末尾回复的协议。
+7a9cbd75365644af	packages/client-runtime/src/userMessage.test.ts	26	partial_verified	messages	纯附件显示原生类型卡片，非网页引用自动绑定和折叠。
+39104ba91046d6ca	packages/client-runtime/src/userMessage.test.ts	39	partial_verified	messages	正文和未绑定引用保留惰性，实际附件独立显示。
+597288732d7d1e17	packages/client-runtime/src/userMessage.test.ts	77	gap_confirmed		无 T3 guest 自己的话与访客名的独立正文投影。
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
 048560f6a1d64011	packages/provider-muse/src/server/itemPresentation.test.ts	15	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。

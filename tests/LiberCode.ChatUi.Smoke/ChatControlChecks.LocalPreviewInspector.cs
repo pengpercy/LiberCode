@@ -14,6 +14,7 @@ internal static partial class ChatControlChecks
     private static void LocalPreviewInspector()
     {
         T3NativeInspectorTabLifecycle();
+        T3NativePreviewTabState();
         if (!OperatingSystem.IsLinux() || !LocalPreviewPorts.IsSupported || !File.Exists("/usr/bin/python3")) return;
         var folder = Directory.CreateTempSubdirectory("libercode-preview-inspector-");
         MainWindowViewModel? workspace = null;
