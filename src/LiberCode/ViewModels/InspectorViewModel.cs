@@ -332,7 +332,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(IsFilesTab),
-        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab))]
+        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsGitLabTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab))]
     private string _activeRightPanelTab = "";
 
     [ObservableProperty]

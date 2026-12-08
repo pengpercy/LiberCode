@@ -317,6 +317,7 @@ public partial class SettingsWindow : Window
 
     private void ShowSelectedPage(SettingsPage page)
     {
+        if (page.IsProviderSection) _settings?.DevicePairing.EnterGuestPolicy();
         SettingsScroll.Offset = default;
         SettingsSelectionSlide.InvalidateArrange();
         Dispatcher.UIThread.Post(() =>

@@ -20,7 +20,7 @@ internal sealed record LoopbackSyncReply(string Status, int? Version = null, str
 
 [JsonSerializable(typeof(LoopbackSyncRequest))]
 [JsonSerializable(typeof(LoopbackSyncReply))]
-[JsonSourceGenerationOptions(MaxDepth = 12)]
+[JsonSourceGenerationOptions(MaxDepth = 12, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false)]
 internal partial class LoopbackSyncJson : JsonSerializerContext;
 
 internal static class LoopbackSyncWire

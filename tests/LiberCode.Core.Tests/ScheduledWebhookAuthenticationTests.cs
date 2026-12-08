@@ -24,6 +24,26 @@ public sealed class ScheduledWebhookAuthenticationTests
         Assert.False(Verify(key: "other-key"));
     }
 
+    [Fact]
+    public void EndpointBoundProfileUsesIndependentDomainSeparatedRawByteVector()
+    {
+        var endpoint = new string('a', 32);
+        var other = new string('b', 32);
+        const string digest = "ba8da668874f588a9f01d2ce2ba04c4652ad3e5723fd209604f7e3e57874689c";
+        var signed = "v2-sha256=" + digest;
+        bool Check(string route, string signature, DateTimeOffset now) =>
+            ScheduledWebhookAuthentication.VerifyForEndpoint(Key, route, Timestamp, Delivery, signature, Body, now);
+
+        Assert.True(Check(endpoint, signed, Now));
+        Assert.False(Check(other, signed, Now));
+        Assert.False(Check(endpoint.ToUpperInvariant(), signed, Now));
+        Assert.False(Check(endpoint, "sha256=" + digest, Now));
+        Assert.False(Check(endpoint, "v2-" + Signature, Now));
+        Assert.False(Check(endpoint, "v3-sha256=" + digest, Now));
+        Assert.False(Check(endpoint, signed, Now.AddSeconds(301)));
+        Assert.True(Check(endpoint, Signature, Now)); // Original local enrollment remains compatible.
+    }
+
     [Theory]
     [InlineData(-301, false)]
     [InlineData(-300, true)]

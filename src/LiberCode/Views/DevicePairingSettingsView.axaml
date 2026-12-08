@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.DevicePairingSettingsView" x:DataType="vm:DevicePairingSettings">
     <StackPanel Spacing="7" Margin="0,12,0,0">
         <TextBlock Classes="settingsSectionHeading" Text="{local:UiString '本机只读共享'}" />
@@ -7,6 +7,21 @@
             <StackPanel Spacing="8">
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="{local:UiString '只在本机测试，不连接其他电脑。不自动发送聊天记录或附件；只发送下方明确批准的文字。'}" />
+                <Border Classes="settingRow" IsVisible="{Binding HasGuestProjectTarget}">
+                    <StackPanel Spacing="6">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding GuestProjectLabel}" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="{local:UiString '项目默认禁止访客。开启后仍需逐个批准会话与访客；不授予整个项目的读取权限。'}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Name="EnableLocalGuestProject" Classes="soft" IsVisible="{Binding !GuestProjectEnabled}"
+                                    Content="{local:UiString '允许为此项目创建只读邀请'}" Command="{Binding EnableGuestProjectCommand}" />
+                            <Button Name="DisableLocalGuestProject" Classes="soft" IsVisible="{Binding GuestProjectEnabled}"
+                                    Content="{local:UiString '关闭此项目的访客共享'}" Command="{Binding DisableGuestProjectCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding GuestProjectFeedback}" Classes="muted" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
                 <Button Name="ReviewLocalShare" Classes="soft" HorizontalAlignment="Left"
                         IsVisible="{Binding !Sharing}" IsEnabled="{Binding !Reviewing}"
                         Content="{local:UiString '准备共享当前会话'}" Command="{Binding ReviewCommand}" />
@@ -18,13 +33,15 @@
                              Text="{Binding Excerpt, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
                              PlaceholderText="{local:UiString '输入要共享的文字'}" />
                     <CheckBox Name="ApproveLocalShare" IsChecked="{Binding Approved, Mode=TwoWay}"
-                              Content="{local:UiString '允许此设备读取以上文字'}" />
+                              IsEnabled="{Binding GuestProjectEnabled}"
+                              Content="{local:UiString '允许此访客读取以上会话文字'}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Classes="ghost" Content="{local:UiString '取消'}" Command="{Binding CancelReviewCommand}" />
-                        <Button Name="StartLocalShare" Classes="soft" IsEnabled="{Binding Approved}"
+                        <Button Name="StartLocalShare" Classes="soft" IsEnabled="{Binding CanStartGuestShare}"
                                 Content="{local:UiString '生成一次性邀请'}" Command="{Binding StartSharingCommand}" />
                     </StackPanel>
                 </StackPanel>
+                <views:OfflineThreadExportView IsVisible="{Binding Reviewing}" />
                 <StackPanel IsVisible="{Binding InvitationVisible}" Spacing="6">
                     <TextBlock Classes="muted" TextWrapping="Wrap"
                                Text="{local:UiString '邀请只可使用一次，3 分钟内有效。仅交给你信任的本机接收端。'}" />

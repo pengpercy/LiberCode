@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Net;
+using System.Reflection;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using LiberCode.Core.Integrations;
+using LiberCode.Core.Orchestration;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    private static void GitLabInspectorReadOnly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var folder = new GitLabSmokeFolder();
+        var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
+        using var handler = new GitLabSmokeHttp();
+        using var client = new HttpClient(handler);
+        var service = typeof(GitLabReviewService).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [typeof(HttpClient)], null)!.Invoke([client]);
+        typeof(MainWindowViewModel).GetField("_inspectorGitLab", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(workspace, service);
+        typeof(MainWindowViewModel).GetMethod("AddLocalProject", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(workspace, [folder.Path]);
+
+        workspace.IsRightPanelOpen = true;
+        var inspector = new RightPanelTabs { DataContext = workspace };
+        var window = new Window { Width = 700, Height = 790, Content = inspector };
+        window.Show();
+        try
+        {
+            Pump(120);
+            ClickButton("OpenGitLabInspectorButton");
+            Require(workspace.IsGitLabTab && handler.Requests.Count == 0, "opening the GitLab tab never makes a request");
+            var read = inspector.FindControl<Button>("ReadGitLabProjectButton")!;
+            Require(!read.IsEffectivelyVisible, "external reads unavailable until current origin is confirmed locally");
+
+            ClickButton("IdentifyGitLabProjectButton");
+            WaitFor(() => workspace.HasGitLabConsent);
+            Require(workspace.GitLabEndpoint == "https://gitlab.com/demo/view" && handler.Requests.Count == 0 &&
+                read.IsEffectivelyVisible && read.IsEnabled, "actual identify button shows the exact origin with zero network requests");
+
+            var token = inspector.FindControl<TextBox>("GitLabTokenBox")!;
+            token.Text = "glpat-smoke-fake";
+            Pump(70);
+            ClickButton("ReadGitLabProjectButton");
+            WaitFor(() => workspace.GitLabRows.Count == 2);
+            Require(token.Text == "" &&
+                handler.Requests.Count == 3 && handler.Requests.All(request => request.Method == HttpMethod.Get &&
+                    request.Host == "gitlab.com" && request.Token == "glpat-smoke-fake"),
+                "actual load reads only exact GitLab project via GET with a one-read token");
+
+            inspector.FindControl<CheckBox>("GitLabOnlyTriageToggle")!.IsChecked = true;
+            Pump(70);
+            Require(workspace.GitLabRows.Single().Reference == "#3", "local triage excludes reviewed merge requests");
+            inspector.FindControl<TextBox>("GitLabFilterBox")!.Text = "no-match";
+            Pump(70);
+            Require(workspace.GitLabRows.Count == 0 && handler.Requests.Count == 3, "local filters never contact GitLab");
+
+            folder.Run("remote", "set-url", "origin", "https://gitlab.com/demo/other.git");
+            token.Text = "glpat-should-not-send";
+            Pump(50);
+            ClickButton("ReadGitLabProjectButton");
+            WaitFor(() => !workspace.HasGitLabConsent);
+            Require(handler.Requests.Count == 3 && workspace.GitLabRows.Count == 0 && token.Text == "",
+                "a changed origin revokes the previous UI consent before any more requests");
+            workspace.ToggleRightPanelCommand.Execute(null);
+            Require(workspace.GitLabEndpoint.Length == 0 && workspace.GitLabToken.Length == 0, "closing the inspector clears the scoped state");
+            Console.WriteLine("GitLab Inspector: current checkout consent, exact APIs, one-read token, local triage and stale-origin rejection.");
+        }
+        finally
+        {
+            window.Close();
+            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(workspace, null);
+        }
+
+        void ClickButton(string name)
+        {
+            var ui = inspector.FindControl<Button>(name)!;
+            Require(ui.IsEffectivelyVisible && ui.IsEnabled, name + " visible and enabled");
+            ui.BringIntoView();
+            Pump(70);
+            Click(window, ui);
+        }
+
+        static void WaitFor(Func<bool> condition)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (!condition() && elapsed.Elapsed < TimeSpan.FromSeconds(8)) Pump(30);
+            Require(condition(), "GitLab inspector command resolved");
+            Pump(75);
+        }
+    }
+
+    private sealed class GitLabSmokeFolder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("libercode-visual-gitlab-").FullName;
+        public GitLabSmokeFolder()
+        {
+            Run("init", "-q");
+            Run("remote", "add", "origin", "git@gitlab.com:demo/view.git");
+        }
+
+        public void Run(params string[] args)
+        {
+            var start = new ProcessStartInfo("git") { UseShellExecute = false, WorkingDirectory = Path, RedirectStandardError = true };
+            foreach (var variable in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+                start.Environment.Remove(variable);
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            using var process = Process.Start(start)!;
+            Require(process.WaitForExit(5_000) && process.ExitCode == 0, "local GitLab fixture created");
+        }
+        public void Dispose() => Directory.Delete(Path, true);
+    }
+
+    private sealed class GitLabSmokeHttp : HttpMessageHandler
+    {
+        internal List<(HttpMethod Method, string Host, string? Token)> Requests { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Requests.Add((request.Method, request.RequestUri!.Host, request.Headers.TryGetValues("PRIVATE-TOKEN", out var token) ? token.Single() : null));
+            var body = Requests.Count switch
+            {
+                1 => """{"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view"}""",
+                2 => """
+                    [{"project_id":8,"iid":3,"title":"Issue needs triage","state":"opened","web_url":"https://gitlab.com/demo/view/-/issues/3",
+                      "assignees":[],"labels":["bug"]}]
+                    """,
+                3 => """
+                    [{"project_id":8,"target_project_id":8,"iid":4,"title":"Already assigned review","state":"opened",
+                      "web_url":"https://gitlab.com/demo/view/-/merge_requests/4","assignees":[],"labels":[],
+                      "reviewers":[{"username":"fixture-reviewer"}],"draft":false}]
+                    """,
+                _ => throw new InvalidOperationException("Unexpected request.")
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                RequestMessage = request
+            });
+        }
+    }
+}

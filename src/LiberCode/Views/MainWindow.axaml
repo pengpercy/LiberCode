@@ -237,6 +237,13 @@
                                             <TextBlock Grid.Column="2" Text="L" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="GitLab">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="GitLab" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="G" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Devices">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                             <local:SymbolIcon Classes="icon" IconKey="SettingsDevicesIcon" Width="14" Height="14" VerticalAlignment="Center" />

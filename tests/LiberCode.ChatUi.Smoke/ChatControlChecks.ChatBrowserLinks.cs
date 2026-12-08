@@ -81,5 +81,6 @@ internal static partial class ChatControlChecks
         finally { window.Close(); }
         Console.WriteLine("Chat web links: user, assistant Markdown and bare URLs use explicit system handoff; inert code and local file selection preserved.");
         LocalPreviewInspector();
+        GitLabInspectorReadOnly();
     }
 }

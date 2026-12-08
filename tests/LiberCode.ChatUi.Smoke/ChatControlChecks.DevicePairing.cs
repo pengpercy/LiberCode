@@ -45,6 +45,12 @@ internal static partial class ChatControlChecks
                 }
 
                 Require(!pairing.Sharing && pairing.Invitation.Length == 0, "opening settings starts no sharing");
+                Require(!pairing.GuestProjectEnabled, "saved projects default to no guest permission");
+                Press("ReviewLocalShare");
+                Require(!Control<CheckBox>("ApproveLocalShare").IsEnabled && !Control<Button>("StartLocalShare").IsEnabled,
+                    "reviewing text without project admission cannot generate an invitation");
+                Press("EnableLocalGuestProject");
+                Require(pairing.GuestProjectEnabled && !pairing.Sharing, "project consent alone starts no network listener");
                 Press("ReviewLocalShare");
                 Require(pairing.Reviewing && pairing.ReviewLabel.Contains("Selected conversation", StringComparison.Ordinal) &&
                     !Control<Button>("StartLocalShare").IsEnabled && pairing.Invitation.Length == 0,
@@ -88,6 +94,27 @@ internal static partial class ChatControlChecks
                 Control<TextBox>("LocalInviteInput").Text = invite;
                 Press("AcceptLocalInvite");
                 Require(!pairing.CanReconnect && pairing.ReceivedExcerpt.Length == 0, "old challenge cannot pair after revocation");
+
+                Press("ReviewLocalShare");
+                Control<TextBox>("ShareDeviceId").Text = "temp-device";
+                Control<TextBox>("ShareExcerpt").Text = "Second verified scope.";
+                Control<CheckBox>("ApproveLocalShare").IsChecked = true;
+                Pump(70);
+                Press("StartLocalShare");
+                var secondInvite = Control<TextBox>("LocalShareInvitation").Text;
+                Control<TextBox>("LocalInviteInput").Text = secondInvite;
+                Press("AcceptLocalInvite");
+                Require(pairing.CanReconnect && pairing.ReceivedExcerpt == "Second verified scope.",
+                    "a new explicit one-session guest can connect");
+                Press("DisableLocalGuestProject");
+                Require(!pairing.GuestProjectEnabled && !pairing.Sharing, "project-wide disable revokes the active share");
+                Press("EnableLocalGuestProject");
+                Press("ReconnectLocalShare");
+                Require(pairing.ReceivedExcerpt.Length == 0, "re-enabling a project never revives the old credential");
+                Control<TextBox>("LocalInviteInput").Text = secondInvite;
+                Press("AcceptLocalInvite");
+                Require(!pairing.CanReconnect && pairing.ReceivedExcerpt.Length == 0, "old project invitation cannot be reused");
+
             }
             finally
             {

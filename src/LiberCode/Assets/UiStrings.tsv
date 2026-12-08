@@ -1896,3 +1896,43 @@ SSH ACP v2 预览仅支持手动发送的对话。未发送消息。	SSH ACP v2 
 只读授权已失效。	Read-only access is no longer valid.
 已连接，只读。	Connected with read-only access.
 断开	Disconnect
+离线只读副本	Offline read-only copy
+只保存上方正文为 HTML，无需网络即可打开。撤销共享无法删除已经保存或转发的副本。	Save only the excerpt above as HTML. It opens without a network connection. Revoking access cannot remove saved or forwarded copies.
+允许将以上正文保存为独立副本	Allow the excerpt above to be saved as a separate copy
+保存离线 HTML…	Save offline HTML…
+保存离线 HTML	Save offline HTML
+未导出：会话或批准内容已变化。	Not exported: the conversation or approved text changed.
+已保存离线 HTML。可用浏览器打开；此副本不会随共享撤销而删除。	Offline HTML saved. It opens in a browser and is not removed when sharing is revoked.
+无法保存离线快照。请为新的本机 HTML 文件选择一个未使用的文件名。	Could not save the offline snapshot. Choose an unused filename for a new local HTML file.
+项目默认禁止访客。开启后仍需逐个批准会话与访客；不授予整个项目的读取权限。	Guests are blocked by default. Enabling invites still requires approval for each guest and conversation. It never shares the entire project.
+允许为此项目创建只读邀请	Allow read-only invites for this project
+关闭此项目的访客共享	Turn off guest sharing for this project
+未共享：当前项目未允许访客或权限已变化。	Not shared. Guests are disabled for this project or access changed.
+项目权限已关闭，共享已撤销。	Project guest access was turned off. Sharing has been revoked.
+项目权限已变化，未修改。	Project access changed. No changes were saved.
+该项目已允许创建单会话只读邀请。	Read-only invites for individual conversations are now allowed in this project.
+该项目已关闭访客共享。	Guest sharing has been turned off for this project.
+允许此访客读取以上会话文字	Allow this guest to read the conversation text above
+GitLab 议题	Issue
+合并请求	Merge request
+待分类	Needs triage
+请先打开本机未归档 Git 项目的工作区。	Open a non-archived local Git workspace first.
+无法确认此工作区唯一的 GitLab.com origin。未发送网络请求。	Could not verify a unique GitLab.com origin for this workspace. No network request was sent.
+此项目没有打开的议题或合并请求。	This project has no open issues or merge requests.
+已读取最近的议题和合并请求，每类最多 20 条。	Loaded the most recent issues and merge requests, up to 20 of each.
+只读列表已更新。	Read-only list updated.
+项目的 GitLab origin 已更改，请重新识别。	The project's GitLab origin changed. Identify the repository again.
+GitLab 令牌格式无效。	The GitLab token format is invalid.
+无法读取此项目。私有项目需要此项目的只读令牌。	Could not read this project. A private project needs a read-only token for this project.
+GitLab 请求过于频繁，请稍后手动重试。	GitLab rate limited this request. Try again later.
+GitLab 返回了无法确认归属的结果或重定向，未显示数据。	GitLab returned a redirect or data that could not be verified for this project. Nothing was shown.
+无法读取 GitLab。请稍后重试。	Could not read GitLab. Try again later.
+只读查看当前 GitLab.com 项目的议题和合并请求。不会创建、修改或评论。	View this GitLab.com project's issues and merge requests in read-only mode. LiberCode will not create, change, or comment on them.
+识别当前仓库	Identify current repository
+可选：仅本次读取的 read_api 令牌	Optional read_api token for this request
+读取只读列表	Read items
+筛选议题、合并请求或标签	Filter issues, merge requests, or labels
+仅显示待分类	Needs triage only
+正在读取 GitLab…	Reading GitLab…
+草稿	Draft
+正在识别本机仓库…	Identifying the local repository…

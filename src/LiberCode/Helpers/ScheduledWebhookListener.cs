@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using LiberCode.Core.Automation;
 
 namespace LiberCode.Helpers;
 
@@ -39,7 +40,7 @@ public sealed class ScheduledWebhookListener : IAsyncDisposable
     public static ScheduledWebhookListener Start(int port, Func<ScheduledWebhookHttpRequest, CancellationToken, Task<int>> handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        var listener = new TcpListener(IPAddress.Loopback, port);
+        var listener = new TcpListener(ScheduledWebhookIngressBoundary.BindAddress, port);
         try
         {
             listener.Start(backlog: 8);
@@ -57,8 +58,8 @@ public sealed class ScheduledWebhookListener : IAsyncDisposable
     public static Uri GetEndpointUri(int port, string endpointId)
     {
         if (port is < 1 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(port));
-        if (!IsEndpointId(endpointId)) throw new ArgumentException("Invalid scheduled webhook endpoint.", nameof(endpointId));
-        return new Uri($"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}{EndpointPrefix}{endpointId}");
+        if (!ScheduledWebhookAuthentication.IsEndpointId(endpointId)) throw new ArgumentException("Invalid scheduled webhook endpoint.", nameof(endpointId));
+        return new Uri($"http://{ScheduledWebhookIngressBoundary.Authority(port)}{EndpointPrefix}{endpointId}");
     }
 
     private async Task ListenAsync(CancellationToken stop)
@@ -71,7 +72,12 @@ public sealed class ScheduledWebhookListener : IAsyncDisposable
 
             using (client)
             {
-                try { await ServeAsync(client.GetStream(), stop).ConfigureAwait(false); }
+                try
+                {
+                    if (!ScheduledWebhookIngressBoundary.IsDirectSocket(client.Client.LocalEndPoint, client.Client.RemoteEndPoint, Port))
+                        continue;
+                    await ServeAsync(client.GetStream(), stop).ConfigureAwait(false);
+                }
                 catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
                 {
                     // Connections can disappear at any point. Never log request details.
@@ -192,7 +198,7 @@ public sealed class ScheduledWebhookListener : IAsyncDisposable
         if (start.Length != 3 || start[2] != "HTTP/1.1") return 400;
         if (start[0] != "POST") return 405;
         if (!start[1].StartsWith(EndpointPrefix, StringComparison.Ordinal) ||
-            !IsEndpointId(start[1][EndpointPrefix.Length..])) return 404;
+            !ScheduledWebhookAuthentication.IsEndpointId(start[1][EndpointPrefix.Length..])) return 404;
 
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in lines.Skip(1))
@@ -207,7 +213,7 @@ public sealed class ScheduledWebhookListener : IAsyncDisposable
                 return 400;
         }
 
-        if (!headers.TryGetValue("Host", out var host) || host != $"127.0.0.1:{Port.ToString(CultureInfo.InvariantCulture)}" ||
+        if (!headers.TryGetValue("Host", out var host) || host != ScheduledWebhookIngressBoundary.Authority(Port) ||
             headers.TryGetValue("Connection", out var connection) &&
             !connection.Equals("close", StringComparison.OrdinalIgnoreCase) &&
             !connection.Equals("keep-alive", StringComparison.OrdinalIgnoreCase)) return 400;
@@ -234,9 +240,6 @@ public sealed class ScheduledWebhookListener : IAsyncDisposable
                 (parts[1].Equals("charset=utf-8", StringComparison.OrdinalIgnoreCase) ||
                  parts[1].Equals("charset=\"utf-8\"", StringComparison.OrdinalIgnoreCase)));
     }
-
-    private static bool IsEndpointId(string text) =>
-        text.Length == 32 && text.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     private static async Task RespondAsync(NetworkStream stream, int status, CancellationToken stop)
     {

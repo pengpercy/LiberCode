@@ -19,6 +19,7 @@ internal static partial class ChatControlChecks
     {
         PiSettingsCopy();
         LocalDevicePairing();
+        OfflineSnapshotExport();
         var sameLabel = new ProviderUserQuestionOption("Yes", "First choice");
         ProviderUserQuestionItem[] questions =
         [

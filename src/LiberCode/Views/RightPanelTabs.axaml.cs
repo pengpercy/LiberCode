@@ -62,7 +62,7 @@ public partial class RightPanelTabs : UserControl
         var tab = args.Key switch
         {
             Key.B => "Preview", Key.T => "Terminal", Key.F => "Files", Key.D => "Diff",
-            Key.P => "PR", Key.L => "Linked", Key.M => "Devices", Key.S => "Side Thread", _ => null
+            Key.P => "PR", Key.L => "Linked", Key.G => "GitLab", Key.M => "Devices", Key.S => "Side Thread", _ => null
         };
         if (tab is not null)
         {

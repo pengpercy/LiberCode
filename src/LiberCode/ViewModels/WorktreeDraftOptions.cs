@@ -130,7 +130,11 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private WorktreeDraftOptions? _composerWorktreeOptions;
     [ObservableProperty] private WorktreeDraftOptions? _newThreadWorktreeOptions;
 
-    partial void OnDraftProjectChanged(ProjectOption? value) => ShowComposerWorktreeOptions(value);
+    partial void OnDraftProjectChanged(ProjectOption? value)
+    {
+        ShowComposerWorktreeOptions(value);
+        RefreshGitLabScope();
+    }
 
     private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project, string[]? restoredRepositories = null)
     {

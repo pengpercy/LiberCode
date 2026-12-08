@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Sync;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
@@ -40,7 +41,7 @@ public sealed partial class DevicePairingSettings : ViewModelBase
     [ObservableProperty] private string _device = "";
     [ObservableProperty] private string _excerpt = "";
     [ObservableProperty] private string _reviewLabel = "";
-    [ObservableProperty] private bool _approved;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanStartGuestShare))] private bool _approved;
     [ObservableProperty] private bool _reviewing;
     [ObservableProperty] private bool _sharing;
     [ObservableProperty] private string _invitation = "";
@@ -53,10 +54,15 @@ public sealed partial class DevicePairingSettings : ViewModelBase
     [ObservableProperty] private bool _canReconnect;
 
     internal void Initialize(Func<(GuestThreadScope, string, string)?> current,
-        Func<GuestThreadScope, string?> registration, CancellationToken lifetime)
+        Func<GuestThreadScope, string?> registration,
+        Func<GuestThreadScope, LocalGuestProjectAccess?> readProjectAccess,
+        Func<GuestThreadScope, LocalGuestProjectAccess, bool, LocalGuestProjectAccess?> writeProjectAccess,
+        CancellationToken lifetime)
     {
         _current = current;
         _registration = registration;
+        _readProjectAccess = readProjectAccess;
+        _writeProjectAccess = writeProjectAccess;
         _lifetime = lifetime;
         lifetime.Register(() => Dispatcher.UIThread.Post(StopForShutdown));
     }
@@ -65,6 +71,7 @@ public sealed partial class DevicePairingSettings : ViewModelBase
     private void Review()
     {
         ClearReview();
+        RefreshGuestProjectAccess();
         var selected = _current?.Invoke();
         if (_lifetime.IsCancellationRequested || _hosted is not null || selected is not { } selection ||
             ReadRegistration(selection.Scope) is not { } path)
@@ -80,7 +87,11 @@ public sealed partial class DevicePairingSettings : ViewModelBase
     }
 
     partial void OnDeviceChanged(string value) => Approved = false;
-    partial void OnExcerptChanged(string value) => Approved = false;
+    partial void OnExcerptChanged(string value)
+    {
+        Approved = false;
+        ResetOfflineExport();
+    }
 
     [RelayCommand]
     private void CancelReview()
@@ -103,6 +114,16 @@ public sealed partial class DevicePairingSettings : ViewModelBase
             return;
         }
 
+        var access = ReadProjectAccess(target.Scope);
+        if (!GuestProjectEnabled || access is not { Enabled: true, Revision: not null } ||
+            access.RegisteredLocation != target.Registration || access != _displayedPolicy)
+        {
+            ClearReview();
+            RefreshGuestProjectAccess();
+            ShareStatus = UiText.T("未共享：当前项目未允许访客或权限已变化。");
+            return;
+        }
+
         var excerpt = Excerpt;
         var guest = Device;
         if (string.IsNullOrWhiteSpace(excerpt) || excerpt.Length > ExcerptLimit || !ValidId(guest))
@@ -112,7 +133,7 @@ public sealed partial class DevicePairingSettings : ViewModelBase
         }
 
         var pairing = new ReadOnlyDevicePairing(scope => scope == target.Scope &&
-            !_lifetime.IsCancellationRequested && ReadRegistration(scope) == target.Registration);
+            !_lifetime.IsCancellationRequested && ReadProjectAccess(scope) == access);
         var challenge = pairing.Begin(guest, target.Scope);
         if (challenge is null)
         {
@@ -282,13 +303,18 @@ public sealed partial class DevicePairingSettings : ViewModelBase
 
     internal void Leave()
     {
+        LeaveGuestPolicy();
         ClearReview();
         ClearInvitation();
         GuestInviteInput = "";
         ForgetGuest();
     }
 
-    internal void ScopeChanged() => ClearReview();
+    internal void ScopeChanged()
+    {
+        ClearReview();
+        ResetGuestProjectPresentation();
+    }
 
     private string? ReadRegistration(GuestThreadScope scope)
     {
@@ -297,7 +323,7 @@ public sealed partial class DevicePairingSettings : ViewModelBase
     }
 
     private void ClearInvitation() { InvitationVisible = false; Invitation = ""; }
-    private void ClearReview() { _review = null; Reviewing = false; ReviewLabel = ""; Approved = false; Device = ""; Excerpt = ""; }
+    private void ClearReview() { ResetOfflineExport(); _review = null; Reviewing = false; ReviewLabel = ""; Approved = false; Device = ""; Excerpt = ""; }
     private static bool IsConnectionFailure(Exception ex) =>
         ex is SocketException or IOException or AuthenticationException or ArgumentException or OperationCanceledException;
     private static bool ValidId(string id) => id.Length is > 0 and <= 160 && char.IsAsciiLetterOrDigit(id[0]) &&

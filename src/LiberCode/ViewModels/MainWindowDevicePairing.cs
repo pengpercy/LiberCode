@@ -12,6 +12,7 @@ public sealed partial class MainWindowViewModel
             if (ActiveThread is not { } thread) return null;
             return (new(ReadOnlyDevicePairing.LocalEnvironmentId, thread.ProjectId, thread.ThreadId),
                 thread.Title, thread.ProjectName);
-        }, store.ReadRegisteredLocalGuestRoute, _hostLifetime.Token);
+        }, store.ReadRegisteredLocalGuestRoute, store.ReadLocalGuestProjectAccess,
+            store.TrySetLocalGuestProjectAccess, _hostLifetime.Token);
     }
 }

@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
         ("Preview", "浏览器", "GlobeIcon"), ("Terminal", "终端", "TerminalIcon"),
         ("Files", "文件", "SettingsFilesIcon"), ("Diff", "差异", "FileDiffIcon"),
         ("PR", "PR", "GitPullRequestIcon"), ("Linked", "已关联项", "LinkIcon"),
+        ("GitLab", "GitLab", "GitPullRequestIcon"),
         ("Devices", "设备", "SettingsDevicesIcon"), ("Side Thread", "侧聊", "ChatIcon")
     ];
 
@@ -60,9 +61,11 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLiveInspector()
     {
+        RefreshGitLabScope();
         if (IsStaticPreview) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        if (IsGitLabTab) return;
         if (CurrentProject?.IsRemote == true)
         {
             ActiveInspectorFile = null;
@@ -166,6 +169,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         if (value != "Preview") ClearLiveLocalWeb(clearChoices: true);
+        if (value != "GitLab") ResetGitLabPanel();
         if (value.Length > 0 && !_panelOrder.Contains(value))
             _panelOrder.Add(value);
         RefreshInspectorTabs();
