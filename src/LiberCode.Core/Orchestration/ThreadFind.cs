@@ -201,13 +201,12 @@ public static class ThreadFind
                 text.Append(imageAlt);
                 i = imageEnd;
             }
-            else if (line[i] == '[' && line.IndexOf("](", i + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > i &&
-                     line.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)
+            else if (TryReadInlineLink(line, i, out var link))
             {
-                var reference = files is { Count: > 0 } ? ResolveFileReference(line[(labelEnd + 2)..linkEnd], files) : null;
+                var reference = ResolveFileReference(link.Destination, files);
                 if (reference is not null) text.Append(FileReferenceLabel(reference));
-                else text.Append(line, i + 1, labelEnd - i - 1);
-                i = linkEnd + 1;
+                else text.Append(link.Label);
+                i = link.End;
             }
             else
             {

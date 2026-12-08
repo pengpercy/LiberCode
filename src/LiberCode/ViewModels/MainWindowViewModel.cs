@@ -184,7 +184,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.UsageLimitRecoveryPreferencesChanged += () =>
             {
                 RefreshUsageLimitBanner();
-                ScheduleUsageLimitRecovery();
+                InvalidateUsageLimitRecovery();
             };
             Settings.BindProviderUpdateChecks(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadWorkspaceDefaults(sqlite.ReadSetting,
@@ -214,7 +214,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         InitializePicker();
         LoadWorkspace();
         RestoreThreadMailbox();
-        ScheduleUsageLimitRecovery();
+        Threads.CollectionChanged += OnUsageLimitThreadProjectionChanged;
+        InvalidateUsageLimitRecovery();
         if (PersistentEngine is not null)
         {
             _ = AppDiagnostics.ObserveStartupAsync("startup.adopt-worktrees", AdoptExistingProjectWorktreesAsync);

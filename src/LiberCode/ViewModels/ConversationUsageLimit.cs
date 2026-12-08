@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -11,6 +12,7 @@ public sealed partial class MainWindowViewModel
 {
     private DispatcherTimer? _usageLimitTimer;
     private bool _usageLimitTickRunning;
+    private readonly UsageLimitRecoveryWakeGate _usageLimitWakeGate = new();
     private bool _usageLimitBannerVisible;
     private string _usageLimitBannerText = "";
     private string _usageLimitResumeLabel = "";
@@ -77,6 +79,24 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(UsageLimitSnoozeVisible));
     }
 
+    private void OnUsageLimitThreadProjectionChanged(object? sender, NotifyCollectionChangedEventArgs change)
+    {
+        if (change.Action == NotifyCollectionChangedAction.Move) return;
+        var now = DateTimeOffset.UtcNow;
+        IEnumerable<UsageLimitRecoveryCandidate> Candidates(System.Collections.IList? records) =>
+            records?.OfType<ThreadRecord>().Select(thread => UsageLimitRecoveryPolicy.GetCandidate(thread, now))
+                .OfType<UsageLimitRecoveryCandidate>() ?? [];
+        if (change.Action == NotifyCollectionChangedAction.Reset ||
+            !Candidates(change.OldItems).SequenceEqual(Candidates(change.NewItems)))
+            InvalidateUsageLimitRecovery();
+    }
+
+    private void InvalidateUsageLimitRecovery()
+    {
+        _usageLimitWakeGate.Invalidate();
+        ScheduleUsageLimitRecovery();
+    }
+
     private void ScheduleUsageLimitRecovery()
     {
         if (PersistentEngine is null || IsScheduledWorker || IsOrchestrationClosing) return;
@@ -97,31 +117,65 @@ public sealed partial class MainWindowViewModel
     private async Task CheckUsageLimitRecoveryAsync()
     {
         if (_usageLimitTickRunning || IsOrchestrationClosing || PersistentEngine is not { } store) return;
+        var now = DateTimeOffset.UtcNow;
+        if (!_usageLimitWakeGate.TryBegin(now, out var revision, out var invalidated)) return;
+
+        DateTimeOffset? nextWake = null;
+        void WakeAt(DateTimeOffset time)
+        {
+            if (nextWake is null || time < nextWake) nextWake = time;
+        }
+
         _usageLimitTickRunning = true;
         try
         {
-            var now = DateTimeOffset.UtcNow;
             foreach (var thread in Threads.Where(IsLatestUsageFailure).ToArray())
             {
-                if (IsOrchestrationClosing || _archivedThreads.Contains(thread.ThreadId) || _liveRuns.ContainsKey(thread.ThreadId) ||
+                if (IsOrchestrationClosing || _archivedThreads.Contains(thread.ThreadId) ||
                     UsageLimitRecoveryPolicy.GetCandidate(thread, now) is not { } candidate) continue;
+                var due = candidate.ResetAt <= now;
+                if (!due)
+                {
+                    WakeAt(candidate.ResetAt);
+                    if (!invalidated || !Settings.SnoozeLimitedThreads) continue;
+                }
+                else if (candidate.Anchor is null) continue;
+                if (_liveRuns.ContainsKey(thread.ThreadId))
+                {
+                    if (due) WakeAt(now.AddSeconds(5));
+                    continue;
+                }
                 var state = store.ReadUsageLimitRecovery(candidate);
                 if (Settings.SnoozeLimitedThreads && !state.SnoozeConfigured && candidate.ResetAt > now &&
                     store.TryMarkUsageLimitSnooze(candidate, now))
                     ApplyUsageLimitSnooze(thread, candidate.ResetAt);
-                if (!state.Consumed && (state.AutoResume ?? Settings.AutoResumeLimitedThreads) && candidate.ResetAt <= now)
+                if (!due || state.Consumed) continue;
+                if (!(state.AutoResume ?? Settings.AutoResumeLimitedThreads))
                 {
-                    // RunProviderTurnsAsync registers the live owner synchronously before its first await.
-                    // Do not serialize unrelated candidate conversations behind a long streamed reply.
-                    var dispatch = DispatchUsageLimitRecoveryAsync(candidate, now);
-                    if (dispatch.IsCompleted) await dispatch;
-                    else _ = ObserveUsageLimitDispatchAsync(dispatch);
+                    // A different database handle may persist an explicit choice even after
+                    // this deadline scan. Keep a slow retry for unclaimed, due receipts only.
+                    WakeAt(now.AddMinutes(1));
+                    continue;
                 }
+                // A busy/blocked route has not consumed its durable receipt; keep retrying.
+                WakeAt(now.AddSeconds(5));
+                // RunProviderTurnsAsync registers the live owner synchronously before its first await.
+                // Do not serialize unrelated candidate conversations behind a long streamed reply.
+                var dispatch = DispatchUsageLimitRecoveryAsync(candidate, now);
+                if (dispatch.IsCompleted) await dispatch;
+                else _ = ObserveUsageLimitDispatchAsync(dispatch);
             }
         }
-        catch (Exception error) { AppDiagnostics.Event("conversation.usage_limit.recovery_tick_failed", error); }
+        catch (Exception error)
+        {
+            AppDiagnostics.Event("conversation.usage_limit.recovery_tick_failed", error);
+            // Retry a failed sweep even if it never reached the deadline calculation.
+            WakeAt(now.AddSeconds(5));
+            if (invalidated) _usageLimitWakeGate.Invalidate();
+        }
         finally
         {
+            _usageLimitWakeGate.Record(revision, nextWake);
             _usageLimitTickRunning = false;
             RefreshUsageLimitBanner();
             ScheduleUsageLimitRecovery();
@@ -159,7 +213,7 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception error) { AppDiagnostics.Event("conversation.usage_limit.preference_write_failed", error); }
         RefreshUsageLimitBanner();
-        ScheduleUsageLimitRecovery();
+        InvalidateUsageLimitRecovery();
     }
 
     [RelayCommand]
@@ -179,7 +233,7 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception error) { AppDiagnostics.Event("conversation.usage_limit.snooze_write_failed", error); }
         RefreshUsageLimitBanner();
-        ScheduleUsageLimitRecovery();
+        InvalidateUsageLimitRecovery();
     }
 
     internal async Task<bool> DispatchUsageLimitRecoveryAsync(UsageLimitRecoveryCandidate candidate, DateTimeOffset now)

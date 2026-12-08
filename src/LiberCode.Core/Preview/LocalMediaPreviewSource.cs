@@ -69,7 +69,7 @@ public static class LocalMediaPreviewSource
         }
     }
 
-    private static string CanonicalMediaPath(string path)
+    internal static string CanonicalMediaPath(string path)
     {
         var full = Path.GetFullPath(path);
         if (!OperatingSystem.IsMacOS()) return full;

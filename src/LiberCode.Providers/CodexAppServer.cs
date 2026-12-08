@@ -422,7 +422,13 @@ public sealed partial class CodexCliDriver
                 var matchesThread = body.Text("threadId") == threadId &&
                     (eventTurn == turnId || !reuseCandidate && eventTurn is null);
                 if (!reuseCandidate || matchesThread)
-                    foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
+                    foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line))
+                    {
+                        if (orchestration.Kind == ProviderStreamEventKind.Subagent &&
+                            body.Text("threadId") == threadId && eventTurn == turnId && HasCurrentAuth())
+                            tokens.ObserveSubagent();
+                        yield return orchestration;
+                    }
                 if (!matchesThread) continue;
                 if (method == "error" && eventTurn == turnId)
                 {

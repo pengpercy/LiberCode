@@ -143,6 +143,85 @@ public sealed class UsageLimitRecoverySqliteTests
         finally { root.Delete(recursive: true); }
     }
 
+    // T3 UsageLimitRecoveryWorker.test.ts:96-106, replayed through the native durable receipt.
+    [Theory]
+    [InlineData(120, 96, false)]
+    [InlineData(6, 1, true)]
+    [InlineData(25, 24, true)]
+    public void FreshArmingHonorsOverdueResetWindowAcrossRestart(int failedHoursAgo, int resetHoursAgo,
+        bool canArm)
+    {
+        var now = new DateTimeOffset(2026, 10, 19, 12, 0, 0, TimeSpan.Zero);
+        var failedAt = now.AddHours(-failedHoursAgo);
+        var resetAt = now.AddHours(-resetHoursAgo);
+        var root = Directory.CreateTempSubdirectory();
+        var database = Path.Combine(root.FullName, "recovery.db");
+        try
+        {
+            UsageLimitRecoveryCandidate localOverride, defaultEnabled;
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                localOverride = AddAt(store, failedAt, resetAt);
+                defaultEnabled = AddAt(store, failedAt, resetAt);
+            }
+
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                Assert.Equal(canArm, store.TrySetUsageLimitAutoResume(localOverride, true, now));
+                // A post-reset snooze cannot re-arm either a current or an expired failure.
+                Assert.False(store.TryMarkUsageLimitSnooze(defaultEnabled, now));
+                Assert.Equal(canArm, store.TryClaimUsageLimitRecovery(defaultEnabled, now, globalAutoResume: true));
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            Assert.Equal(canArm ? true : (bool?)null, reopened.ReadUsageLimitRecovery(localOverride).AutoResume);
+            Assert.Equal(canArm, reopened.TryClaimUsageLimitRecovery(localOverride, now, globalAutoResume: false));
+            Assert.Equal(canArm, reopened.ReadUsageLimitRecovery(defaultEnabled).Consumed);
+            Assert.False(reopened.TryClaimUsageLimitRecovery(defaultEnabled, now, globalAutoResume: true));
+        }
+        finally { root.Delete(recursive: true); }
+
+        static UsageLimitRecoveryCandidate AddAt(SqliteOrchestrationEngine store, DateTimeOffset failedAt,
+            DateTimeOffset resetAt)
+        {
+            var thread = store.CreateThread("project", "project", "quota", Selection, RuntimeMode.ApprovalRequired);
+            var anchor = new UsageLimitResumeAnchor("native-id", "exact-scope", failedAt,
+                RuntimeMode.ApprovalRequired, InteractionMode.Default, new string('A', 64));
+            store.AppendTurn(thread.ThreadId, "prompt", "partial", Selection, execution: new(Selection, null, null,
+                SessionId: anchor.SessionId, SessionScope: anchor.SessionScope, NativeSessionConfirmed: true,
+                Status: ThreadStatus.Failed, UsageLimit: new(resetAt, ObservedAt: failedAt), UsageLimitAnchor: anchor));
+            return Assert.IsType<UsageLimitRecoveryCandidate>(UsageLimitRecoveryPolicy.GetCandidate(
+                Assert.IsType<ThreadRecord>(store.GetThread(thread.ThreadId)), failedAt));
+        }
+    }
+
+    [Fact]
+    public void RecordedWakeReadsCurrentDurablePreferencesFromAnotherConnection()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var database = Path.Combine(root.FullName, "recovery.db");
+        try
+        {
+            using var desktop = new SqliteOrchestrationEngine(database);
+            using var other = new SqliteOrchestrationEngine(database);
+            var candidate = AddFailure(desktop);
+            var gate = new UsageLimitRecoveryWakeGate();
+            Assert.True(gate.TryBegin(Failed, out var initial, out _));
+            Assert.Null(desktop.ReadUsageLimitRecovery(candidate).AutoResume);
+            gate.Record(initial, candidate.ResetAt);
+
+            Assert.True(other.TrySetUsageLimitAutoResume(candidate, true, Failed.AddMinutes(1)));
+            Assert.False(gate.TryBegin(Reset.AddSeconds(-5), out _, out _));
+            Assert.True(gate.TryBegin(Reset, out var due, out _));
+            Assert.True(desktop.ReadUsageLimitRecovery(candidate).AutoResume);
+            Assert.True(desktop.TryClaimUsageLimitRecovery(candidate, Reset, globalAutoResume: false));
+            gate.Record(due, null);
+            Assert.True(other.ReadUsageLimitRecovery(candidate).Consumed);
+            Assert.False(other.TryClaimUsageLimitRecovery(candidate, Reset, globalAutoResume: true));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     private static UsageLimitRecoveryCandidate AddFailure(SqliteOrchestrationEngine db, bool native = true)
     {
         var thread = db.CreateThread("project", "project", "quota", Selection, RuntimeMode.ApprovalRequired);

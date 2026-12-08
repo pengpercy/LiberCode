@@ -141,11 +141,32 @@ public static partial class TranscriptMarkdown
 
     public static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference>? files)
     {
-        var colon = href.LastIndexOf(':');
-        var hasLine = colon > 0 && int.TryParse(href.AsSpan(colon + 1), out _);
-        var path = hasLine ? href[..colon] : href;
-        var file = files?.FirstOrDefault(item => item.FullPath == path || item.FileName == path);
-        return file is not null && hasLine ? file with { LineRange = "L" + href[(colon + 1)..] } : file;
+        if (files is not { Count: > 0 }) return null;
+        var position = MarkdownFileLinks.Parse(href);
+        if (position is null)
+        {
+            // An already-listed local file can use an extensionless name; never infer one or
+            // accept an unknown scheme, share or authority in this compatibility path.
+            return href.Length is > 0 and <= 4096 &&
+                href.IndexOfAny(['/', '\\', ':', '#', '?']) < 0 && !href.Any(char.IsControl)
+                ? files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && item.FileName == href)
+                : null;
+        }
+        if (MarkdownFileLinks.IsNetwork(position.Path)) return null;
+        static string Normalize(string path)
+        {
+            // A POSIX absolute name may contain a literal backslash.
+            if (path.StartsWith('/')) return path;
+            var normalized = path.Replace('\\', '/');
+            return normalized.StartsWith("./", StringComparison.Ordinal) ? normalized[2..] : normalized;
+        }
+        var path = Normalize(position.Path);
+        var file = files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && Normalize(item.FullPath) == path) ??
+            files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && Normalize(item.FileName) == path);
+        if (file is null || position.Line is not { } line) return file;
+        var range = position.EndLine is { } end
+            ? FormattableString.Invariant($"L{line}-L{end}") : FormattableString.Invariant($"L{line}");
+        return file with { LineRange = range };
     }
 
     public static string FileReferenceLabel(InlineFileReference file)

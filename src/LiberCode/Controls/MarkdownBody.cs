@@ -523,11 +523,10 @@ public sealed class MarkdownBody : ContentControl
                 inlineLabel = imageAlt;
                 end = imageEnd;
             }
-            else if (text[index] == '[' && text.IndexOf("](", index + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > index &&
-                     text.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)
+            else if (TryReadInlineLink(text, index, out var link))
             {
-                var label = text[(index + 1)..labelEnd];
-                var href = text[(labelEnd + 2)..linkEnd];
+                var label = link.Label;
+                var href = link.Destination;
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
@@ -536,7 +535,7 @@ public sealed class MarkdownBody : ContentControl
                             ? new InlineUIContainer(imageLink)
                             : new Run(label);
                 if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
-                end = linkEnd + 1;
+                end = link.End;
             }
 
             else if (OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))

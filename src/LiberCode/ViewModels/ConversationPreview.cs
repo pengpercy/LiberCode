@@ -237,7 +237,7 @@ public sealed partial class MainWindowViewModel
         }
         if (!finishedAsOwner) return ThreadStatus.Interrupted;
         RefreshUsageLimitBanner();
-        ScheduleUsageLimitRecovery();
+        InvalidateUsageLimitRecovery();
         if (!submission.IsAgentWake && !submission.SuppressAutomaticContinuation && !_hostLifetime.IsCancellationRequested)
         {
             // Stopping after the provider's terminal success preserves that reply,

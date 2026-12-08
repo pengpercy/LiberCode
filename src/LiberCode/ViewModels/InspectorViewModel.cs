@@ -545,36 +545,51 @@ public sealed partial class MainWindowViewModel
             }
 
             var root = InspectorWorkingDirectory;
-            string[] imageRoots = CurrentProject is { IsRemote: false } ? [root,
-                .. (LocalCheckoutSettings(root)?.Folders ?? []).Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()] : [];
-            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, imageRoots));
+            var roots = InspectorLocalPreviewRoots(root);
+            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, roots));
         }
     }
 
-    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] imageRoots)
+    private string[] InspectorLocalPreviewRoots(string root) => CurrentProject is { IsRemote: false }
+        ? [root, .. (LocalCheckoutSettings(root)?.Folders ?? [])
+            .Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()]
+        : [];
+
+    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] allowedRoots)
     {
         Bitmap? image = null;
         string text = "";
         try
         {
-            var full = Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, root);
-            if (LocalMediaPreviewSource.IsRasterCandidate(path))
-                (image, text) = await LoadInspectorRasterAsync(full, imageRoots);
-            else
+            var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
+            if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } full })
+                text = UiText.T("无法读取当前项目文件");
+            else if (LocalMediaPreviewSource.IsRasterCandidate(full))
+                (image, text) = await LoadInspectorRasterAsync(full, allowedRoots);
+            else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
                 using var reader = new StreamReader(full);
                 var buffer = new char[64 * 1024 + 1];
                 var length = await reader.ReadBlockAsync(buffer.AsMemory());
-                var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
-                    .ReplaceLineEndings("\n").Split('\n');
-                text = string.Join('\n', lines.Take(200).Select((line, index) => $"{index + 1,4}  {line}"));
-                if (length == buffer.Length || lines.Length > 200)
-                    text += "\n预览已截断。";
+                // Discard the text if the previously reviewed file was replaced
+                // during the asynchronous read; do not publish its contents.
+                if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
+                    text = UiText.T("无法读取当前项目文件");
+                else
+                {
+                    var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
+                        .ReplaceLineEndings("\n").Split('\n');
+                    text = string.Join('\n', lines.Take(200).Select((line, index) => $"{index + 1,4}  {line}"));
+                    if (length == buffer.Length || lines.Length > 200)
+                        text += "\n预览已截断。";
+                }
             }
+            else text = UiText.T("无法读取当前项目文件");
         }
-        catch (Exception error)
+        catch (Exception)
         {
-            text = LocalMediaPreviewSource.IsRasterCandidate(path) ? UiText.T("无法读取图像预览。") : error.Message;
+            text = LocalMediaPreviewSource.IsRasterCandidate(path)
+                ? UiText.T("无法读取图像预览。") : UiText.T("无法读取当前项目文件");
         }
 
         Dispatcher.UIThread.Post(() =>
@@ -650,6 +665,26 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenFileInRightPanel(InlineFileReference file)
     {
+        if (!IsStaticPreview)
+        {
+            var roots = InspectorLocalPreviewRoots(InspectorWorkingDirectory);
+            var route = roots.Length == 0
+                ? new WorkspaceFilePreviewRoute(WorkspaceFilePreviewKind.Rejected)
+                : WorkspaceFilePreviewRoute.Resolve(file.FullPath, InspectorWorkingDirectory, roots);
+            if (route.Kind == WorkspaceFilePreviewKind.Explorer)
+            {
+                ShowFileTree();
+                SelectInspectorTab("Files");
+                return;
+            }
+            if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } full })
+            {
+                ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                return;
+            }
+            file = file with { FullPath = full };
+        }
+
         // Reselect by path, updating the target line without adding a duplicate tab.
         var previous = OpenFiles.FirstOrDefault(item => item.FullPath == file.FullPath);
         if (previous is null)

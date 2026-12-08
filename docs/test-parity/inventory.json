@@ -237,5 +237,6 @@
   ],
   "literal_parameter_rows": 5252,
   "formula_safety": "A display title beginning with a spreadsheet formula marker is prefixed with apostrophe.",
-  "comparison_policy": "A listed declaration is not a passing LiberCode test. Only verified mappings in verified-mappings.tsv are claimed. Other rows remain unreviewed."
+  "comparison_policy": "A listed declaration is not a passing LiberCode test. Only verified mappings in verified-mappings.tsv are claimed. Other rows remain unreviewed.",
+  "manually_recovered_case_declarations": 2
 }

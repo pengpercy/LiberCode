@@ -266,6 +266,29 @@ public sealed class CodexLiveAppServerTests
         Assert.Equal(2, fixture.Pids().Distinct().Count());
     }
 
+    // T3 15a3ce8 apps/server/src/provider/TurnTokenUsage.test.ts:28-63.
+    [Theory]
+    [InlineData("t3-resumed", false, 30L, 15L, 8L)]
+    [InlineData("t3-compaction-reset", true, 120L, 45L, 23L)]
+    public async Task T3CodexUsageAccountsForDuplicateFramesAndCompactionResets(string mode, bool failed,
+        long input, long cached, long output)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "usage"), mode);
+        if (failed) await File.WriteAllTextAsync(Path.Combine(fixture.Root, "fail-turn"), "503");
+        var request = fixture.Request("owner-a", "pipe-one", resume: "native-fixture") with { RequireExactResume = true };
+        var events = await fixture.RunAsync(driver, request);
+        Assert.Equal(failed ? ProviderStreamEventKind.Error : ProviderStreamEventKind.Completed, events[^1].Kind);
+        var measured = Assert.IsType<CodexTurnUsage>(events[^1].CodexUsage);
+        Assert.Equal(new CodexTokenCounts(input, cached, output, 0), measured.ObservedTurn);
+        Assert.Equal(!failed, measured.TurnCompleted);
+        Assert.Equal(failed, measured.HasSubagents);
+        Assert.DoesNotContain(fixture.Frames(), frame => Method(frame) == "thread/start");
+        Assert.Single(fixture.Frames(), frame => Method(frame) == "thread/resume");
+    }
+
     [Fact]
     public async Task IdleExpiryReleasesTheServerWithoutForgettingTheNativeConversation()
     {
@@ -524,6 +547,14 @@ public sealed class CodexLiveAppServerTests
                             usage=$(cat "$CODEX_HOME/usage")
                             totals='{"inputTokens":110,"cachedInputTokens":40,"outputTokens":22,"reasoningOutputTokens":4}'
                             last='{"inputTokens":10,"cachedInputTokens":0,"outputTokens":2,"reasoningOutputTokens":0}'
+                            case "$usage" in
+                              t3-resumed)
+                                totals='{"inputTokens":1010,"cachedInputTokens":505,"outputTokens":102,"reasoningOutputTokens":0}'
+                                last='{"inputTokens":10,"cachedInputTokens":5,"outputTokens":2,"reasoningOutputTokens":0}' ;;
+                              t3-compaction-reset)
+                                totals='{"inputTokens":100,"cachedInputTokens":40,"outputTokens":20,"reasoningOutputTokens":0}'
+                                last="$totals" ;;
+                            esac
                             notify_usage() {
                               printf '{"method":"thread/tokenUsage/updated","params":{"threadId":"%s","turnId":"%s","tokenUsage":{"total":%s,"last":%s,"modelContextWindow":258400}}}\n' "$1" "$2" "$totals" "$last"
                             }
@@ -538,6 +569,19 @@ public sealed class CodexLiveAppServerTests
                               notify_usage "$native" "turn-$turn"
                               notify_usage "$native" "turn-$turn"
                             fi
+                            case "$usage" in
+                              t3-resumed)
+                                notify_usage "$native" "turn-$turn"
+                                printf '{"method":"item/started","params":{"threadId":"foreign-thread","turnId":"turn-%s","item":{"type":"collabAgentToolCall","id":"foreign-spawn","tool":"spawnAgent","receiverThreadIds":["unrelated-child"]}}}\n' "$turn"
+                                totals='{"inputTokens":1030,"cachedInputTokens":515,"outputTokens":108,"reasoningOutputTokens":0}'
+                                last='{"inputTokens":20,"cachedInputTokens":10,"outputTokens":6,"reasoningOutputTokens":0}'
+                                notify_usage "$native" "turn-$turn" ;;
+                              t3-compaction-reset)
+                                totals='{"inputTokens":20,"cachedInputTokens":5,"outputTokens":3,"reasoningOutputTokens":0}'
+                                last="$totals"
+                                notify_usage "$native" "turn-$turn"
+                                printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"collabAgentToolCall","id":"current-spawn","tool":"spawnAgent","receiverThreadIds":["owned-child"]}}}\n' "$native" "$turn" ;;
+                            esac
                           fi
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"foreign-thread","turnId":"turn-%s","itemId":"foreign","delta":"must not leak"}}\n' "$turn"
                           if [ -f "$CODEX_HOME/mcp-tool" ]; then

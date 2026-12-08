@@ -10,4 +10,5 @@ public sealed record CodexTurnUsage(
     CodexTokenCounts LastResponse,
     CodexTokenCounts ThreadTotal,
     long? ModelContextWindow,
-    bool TurnCompleted);
+    bool TurnCompleted,
+    bool HasSubagents = false);

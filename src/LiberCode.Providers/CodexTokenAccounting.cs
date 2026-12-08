@@ -12,6 +12,9 @@ internal sealed class CodexTokenAccounting(string threadId, string turnId)
     private CodexTokenCounts? last;
     private CodexTokenCounts? observed;
     private long? window;
+    private bool hasSubagents;
+
+    public void ObserveSubagent() => hasSubagents = true;
 
     public void Observe(JsonElement frame)
     {
@@ -52,7 +55,7 @@ internal sealed class CodexTokenAccounting(string threadId, string turnId)
             CachedInput = Bound(measured.CachedInput, measured.Input),
             ReasoningOutput = Bound(measured.ReasoningOutput, measured.Output),
             CacheWriteInput = Bound(measured.CacheWriteInput, measured.Input)
-        }, last!, total!, window, completed) : null;
+        }, last!, total!, window, completed, hasSubagents) : null;
 
     private static readonly CodexTokenCounts Empty = new(null, null, null, null);
     private static CodexTokenCounts Read(JsonElement obj)

@@ -34,6 +34,7 @@ public sealed record TerminalRenderSnapshot(
 public sealed class VtScreenBuffer
 {
     private const int MaxScrollback = 2000;
+    private const int MaximumCsiCharacters = 256;
 
     private enum ParseState
     {
@@ -41,8 +42,11 @@ public sealed class VtScreenBuffer
         Escape,
         EscapeIntermediate,
         CsiEntry,
+        CsiIgnore,
         OscString,
-        OscEscape
+        OscEscape,
+        IgnoredControlString,
+        IgnoredControlStringEscape
     }
 
     private readonly object _sync = new();
@@ -102,15 +106,9 @@ public sealed class VtScreenBuffer
         {
             if (cols == _cols && rows == _rows) return;
             resized = true;
-            var next = AllocateScreen(rows, cols);
-            var copyRows = Math.Min(_screen.Length, rows);
-            for (var r = 0; r < copyRows; r++)
-            {
-                var srcRow = _screen[r];
-                if (srcRow is not null)
-                    Array.Copy(srcRow, next[r], Math.Min(srcRow.Length, cols));
-            }
-            _screen = next;
+            _screen = ResizeScreen(_screen, rows, cols);
+            if (_altSavedScreen is { } primary)
+                _altSavedScreen = ResizeScreen(primary, rows, cols);
             _cols = cols;
             _rows = rows;
             _scrollTop = 0;
@@ -120,6 +118,15 @@ public sealed class VtScreenBuffer
             _pendingWrap = false;
         }
         if (resized) Changed?.Invoke();
+    }
+
+    private static TerminalCell[][] ResizeScreen(TerminalCell[][] source, int rows, int cols)
+    {
+        var sized = AllocateScreen(rows, cols);
+        var copyRows = Math.Min(source.Length, rows);
+        for (var row = 0; row < copyRows; row++)
+            Array.Copy(source[row], sized[row], Math.Min(source[row].Length, cols));
+        return sized;
     }
 
     public void Feed(ReadOnlySpan<byte> bytes)
@@ -236,6 +243,12 @@ public sealed class VtScreenBuffer
 
     private void ProcessChar(char ch, ref string? newTitle, ref List<byte[]>? responses)
     {
+        // CAN/SUB abort an interrupted control sequence and must not enter its payload.
+        if (_state != ParseState.Ground && ch is '\x18' or '\x1A')
+        {
+            _state = ParseState.Ground;
+            return;
+        }
         switch (_state)
         {
             case ParseState.Ground:
@@ -245,41 +258,65 @@ public sealed class VtScreenBuffer
                 ProcessEscape(ch);
                 break;
             case ParseState.EscapeIntermediate:
-                if (ch >= 0x30) _state = ParseState.Ground;
+                if (ch == '\x1B') _state = ParseState.Escape;
+                else if (ch >= 0x30) _state = ParseState.Ground;
                 break;
             case ParseState.CsiEntry:
-                if (ch >= 0x40 && ch <= 0x7E)
+                if (ch is >= '\x40' and <= '\x7E')
                 {
                     ExecuteCsi(ch, ref responses);
                     _state = ParseState.Ground;
                 }
-                else if (ch == 0x1B)
+                else if (ch == '\x1B')
                 {
                     _state = ParseState.Escape;
                 }
-                else
+                else if (ch is >= '\x20' and <= '\x3F' && _csiBuf.Length < MaximumCsiCharacters)
                 {
                     _csiBuf.Append(ch);
                 }
+                else if (ch >= '\x20')
+                {
+                    // Ignore the rest of an oversized/malformed sequence, not
+                    // its printable-looking suffix, until a new control starts.
+                    _state = ParseState.CsiIgnore;
+                }
+                break;
+            case ParseState.CsiIgnore:
+                if (ch == '\x1B') _state = ParseState.Escape;
+                else if (ch is >= '\x40' and <= '\x7E') _state = ParseState.Ground;
                 break;
             case ParseState.OscString:
-                if (ch == '\a')
+                if (ch is '\a' or '\u009C')
                 {
                     ExecuteOsc(ref newTitle);
                     _state = ParseState.Ground;
                 }
-                else if (ch == 0x1B)
+                else if (ch == '\x1B') _state = ParseState.OscEscape;
+                else if (_oscBuf.Length < 512) _oscBuf.Append(ch);
+                break;
+            case ParseState.OscEscape:
+                if (ch == '\\')
                 {
-                    _state = ParseState.OscEscape;
+                    ExecuteOsc(ref newTitle);
+                    _state = ParseState.Ground;
                 }
                 else
                 {
-                    if (_oscBuf.Length < 512) _oscBuf.Append(ch);
+                    // An ESC followed by '[' or ']' replaces the incomplete
+                    // string; it is not text from the earlier OSC.
+                    ProcessEscape(ch);
                 }
                 break;
-            case ParseState.OscEscape:
-                if (ch == '\\') ExecuteOsc(ref newTitle);
-                _state = ParseState.Ground;
+            case ParseState.IgnoredControlString:
+                // Native DCS/APC/PM/SOS get no rendering or replies. Only ST
+                // (possibly split between transport reads) ends the payload.
+                if (ch == '\x1B') _state = ParseState.IgnoredControlStringEscape;
+                else if (ch == '\u009C') _state = ParseState.Ground;
+                break;
+            case ParseState.IgnoredControlStringEscape:
+                if (ch == '\\') _state = ParseState.Ground;
+                else ProcessEscape(ch);
                 break;
         }
     }
@@ -290,6 +327,20 @@ public sealed class VtScreenBuffer
         {
             case '\x1B':
                 _state = ParseState.Escape;
+                return;
+            case '\u009B':
+                _csiBuf.Clear();
+                _state = ParseState.CsiEntry;
+                return;
+            case '\u009D':
+                _oscBuf.Clear();
+                _state = ParseState.OscString;
+                return;
+            case '\u0090':
+            case '\u0098':
+            case '\u009E':
+            case '\u009F':
+                _state = ParseState.IgnoredControlString;
                 return;
             case '\r':
                 _cursorCol = 0;
@@ -316,7 +367,7 @@ public sealed class VtScreenBuffer
                 return;
         }
 
-        if (ch < 0x20 || ch == 0x7F) return;
+        if (ch < 0x20 || ch is >= '\x7F' and <= '\u009F') return;
 
         var wide = IsWideChar(ch);
         if (_pendingWrap || (wide && _cursorCol == _cols - 1))
@@ -348,6 +399,15 @@ public sealed class VtScreenBuffer
     {
         switch (ch)
         {
+            case '\x1B':
+                _state = ParseState.Escape;
+                return;
+            case 'P':
+            case 'X':
+            case '^':
+            case '_':
+                _state = ParseState.IgnoredControlString;
+                return;
             case '[':
                 _csiBuf.Clear();
                 _state = ParseState.CsiEntry;
