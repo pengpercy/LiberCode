@@ -911,6 +911,8 @@ public sealed partial class MainWindowViewModel
                 AreModelOptionsUnknown(item.Provider, item.Model))).ToArray()
         : [selection];
 
+    internal event Action? ComposerDispatchAccepted;
+
     [RelayCommand]
     private async Task SendPrompt(string? action)
     {
@@ -937,6 +939,7 @@ public sealed partial class MainWindowViewModel
             var usedDraftText = question.Answer is null;
             question.Answer = answer;
             question.SubmitAnswerCommand.Execute(null);
+            ComposerDispatchAccepted?.Invoke();
             if (usedDraftText && ComposerText == originalText) ComposerText = "";
             DismissComposerSuggestions();
             return;
@@ -944,6 +947,7 @@ public sealed partial class MainWindowViewModel
         if (TryHandleFreshComposerCommand(prompt)) return;
         if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
         {
+            ComposerDispatchAccepted?.Invoke();
             ComposerText = "";
             DismissComposerSuggestions();
             return;
@@ -1086,6 +1090,7 @@ public sealed partial class MainWindowViewModel
             }
             SendPreviewTurn(submission, selections);
         }
+        ComposerDispatchAccepted?.Invoke();
         ClearComposer();
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);

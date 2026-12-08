@@ -519,12 +519,17 @@ public sealed partial class MainWindowViewModel
         return null;
     }
 
-    internal string? AddLocalProject(string path)
+    internal async Task<string?> AddLocalProjectAsync(string path, Func<bool> isCurrent)
     {
         if (string.IsNullOrWhiteSpace(path))
             return "请输入文件夹路径。";
         if (ResolveProjectDirectory(path) is not { } location || !Directory.Exists(location))
             return "请选择一个现有的本地文件夹。";
+
+        var isWorktreeContainer = await LiberCode.Core.Git.LocalWorktreeContainer.IsContainerAsync(location, _hostLifetime.Token);
+        if (!isCurrent()) return null;
+        if (isWorktreeContainer)
+            return "此文件夹不是工作树。请添加其中一个工作树作为项目。";
 
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var project = Projects.FirstOrDefault(item =>

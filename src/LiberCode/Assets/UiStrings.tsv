@@ -1938,3 +1938,6 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 正在识别本机仓库…	Identifying the local repository…
 错过计划时段（未运行）	Scheduled time missed (not run)
 提示词超出 1 个字符（上限 {0}）。请缩短或分开发送。	Prompt is 1 character over the {0}-character limit. Shorten or split it before sending.
+打开网页链接	Open web link
+在浏览器中打开	Open in browser
+此文件夹不是工作树。请添加其中一个工作树作为项目。	This folder holds worktrees but is not a checkout itself. Add one of its worktrees as the project instead.

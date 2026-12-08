@@ -145,6 +145,33 @@ public sealed class PiNativeCompactTests
         Assert.Single(fixture.Frames(), frame => Kind(frame) == "prompt");
     }
 
+    // T3 packages/provider-pi/src/server/adapter.test.ts:3768-3811 (15a3ce8).
+    [Theory]
+    [InlineData("t3-deny-before-start", "Nothing to compact (session too small)")]
+    [InlineData("t3-deny-after-start", "model request failed")]
+    public async Task T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText(string variant, string rawFailure)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var fixture = await FakePi.CreateAsync();
+        var initial = await RunAsync(fixture.Request("owner", "seed"));
+        Assert.Equal(ProviderStreamEventKind.Completed, initial[^1].Kind);
+        var failed = await RunAsync(fixture.Request("owner", "/compact", NativeId, "compact", variant));
+        var terminal = Assert.Single(failed, item => item.Kind == ProviderStreamEventKind.Error);
+        Assert.Equal("Pi 未确认压缩上下文。未重新发送。", terminal.Text);
+        Assert.Equal(terminal, failed[^1]);
+        Assert.DoesNotContain(failed, item => item.Kind == ProviderStreamEventKind.Completed);
+        Assert.DoesNotContain(failed, item => item.Text.Contains(rawFailure, StringComparison.Ordinal));
+        var started = Assert.Single(failed, item => item.Kind == ProviderStreamEventKind.ToolCallStarted);
+        var finished = Assert.Single(failed, item => item.Kind == ProviderStreamEventKind.ToolCallCompleted);
+        Assert.True(finished.ToolFailed);
+        Assert.False(string.IsNullOrEmpty(started.ActivityId));
+        Assert.Equal(started.ActivityId, finished.ActivityId);
+        Assert.Single(fixture.Frames(), item => Kind(item) == "compact");
+        Assert.Single(fixture.Frames(), item => Kind(item) == "prompt");
+        Assert.Equal(2, fixture.Starts().Length);
+        Assert.Equal("resume " + fixture.Starts()[0]["fresh ".Length..], fixture.Starts()[1]);
+    }
+
     [Fact]
     public async Task StopNeverRetriesOrFallsBackToPromptAndReleasesLease()
     {
@@ -391,6 +418,10 @@ public sealed class PiNativeCompactTests
                       printf '%s\n' '{"type":"agent_end"}' '{"id":"wrong","type":"response","command":"compact","success":true,"data":{"summary":"wrong","firstKeptEntryId":"no"}}'
                       case "$PI_CASE" in active-*) printf '%s\n' '{"type":"compaction_start"}' ;; esac
                       case "$PI_CASE" in
+                        t3-deny-before-start) printf '{"id":%s,"type":"response","command":"compact","success":false,"error":"Nothing to compact (session too small)"}\n' "$id" ;;
+                        t3-deny-after-start)
+                          printf '%s\n' '{"type":"compaction_start","reason":"manual"}' '{"type":"compaction_end","reason":"manual","result":null,"aborted":false,"errorMessage":"Compaction failed: model request failed"}'
+                          printf '{"id":%s,"type":"response","command":"compact","success":false,"error":"model request failed"}\n' "$id" ;;
                         stop|active-stop) ;;
                         deny|active-deny) printf '{"id":%s,"type":"response","command":"compact","success":false,"error":"raw-secret"}\n' "$id" ;;
                         *) printf '{"id":%s,"type":"response","command":"compact","success":true,"data":{"summary":"fixture","firstKeptEntryId":"kept"}}\n' "$id" ;;

@@ -10,6 +10,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ProjectStash()
     {
+        T3WorktreeContainerAdmission();
         var dir = Directory.CreateTempSubdirectory("libercode-project-stash-");
         try
         {

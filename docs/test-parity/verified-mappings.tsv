@@ -6,9 +6,13 @@ c77aab7aa7937627	apps/desktop/scripts/main-process-bundle.test.mjs	119	platform_
 60b0049144035069	apps/desktop/scripts/verify-preload-bundle.test.mjs	31	platform_specific		Electron preload 动态导入静态检查。
 05bd5d5c75c47849	apps/desktop/scripts/verify-preload-bundle.test.mjs	39	platform_specific		Electron preload require 静态检查。
 3c12384f3b5fe170	apps/desktop/src/app/DesktopExitChildren.test.ts	18	platform_specific		Chromium zygote；不能用 LiberCode 通用进程清理充数。
-15d76594f16c0581	apps/desktop/src/app/DesktopWebLinks.test.ts	63	gap_confirmed		应用入站 URI 缓冲/唤起，与现有出站打开浏览器不是同一功能。
-fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	gap_confirmed		应用入站 URI 缓冲/唤起，与现有出站打开浏览器不是同一功能。
+15d76594f16c0581	apps/desktop/src/app/DesktopWebLinks.test.ts	63	partial_verified	ChatControlChecks.DesktopWebLinkActivation	真实主窗口就绪后按 FIFO 显示，显式确认以前不打开外部浏览器；未覆盖 Electron 渲染器重载/唤起次数和真实 OS URI 投递。
+fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verified	ChatControlChecks.DesktopWebLinkActivation	还在运行的收件器持有待处理链接，等已有替代主窗口后显示；关闭主窗口即退出时不重启进程，也不自动建窗。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+cdda3f5fc7f33f68	apps/server/src/persistence/Sqlite.test.ts	37	partial_verified	T3ServerSqlitePersistenceTests.LegacyWalDatabaseUpgradesThroughProductionAndRemainsWritable	Linux 真实 WAL 旧库升级、写入和重开通过；Node worker 启动选项与 T3 迁移清单不是本项目的实现，未计入。
+a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	gap_confirmed		没有 T3 家目录服务器所有权与 CLI 写锁拒绝协议；并发写入事务测试不替代该用例。
+1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.LocalUsageOpensReadOnlyDuringAnActiveWriteAndDoesNotMigrate	真实活跃 WAL 写入期间读取已提交数据、且不迁移；未覆盖 T3 CLI 所有权协议。
+4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	51	verified	T3ServerScheduledParityTests.PersistsElapsedInterval	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 6bdd55cc61e6a85b	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	95	verified	T3ServerScheduledParityTests.PersistsFixedTimeAcrossLocalDstTransitions	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 70ed851d0546f4d9	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	130	verified	T3ServerScheduledParityTests.EarlyManualRunLeavesSlotButManualRunWithinDueConsumesItAtomically	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
@@ -20,7 +24,7 @@ bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
-2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	gap_confirmed		键入时暂缓新请求、空闲释放，且不重新暂缓已看过的请求；本批尚未移植。
+2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
@@ -32,6 +36,7 @@ c8168dabe47b7804	packages/provider-muse/src/server/itemPresentation.test.ts	51	p
 f8ae5dc0c650e05e	packages/provider-muse/src/server/modelCatalog.test.ts	6	verified	T3ProviderMuseProtocolTests.ResolvesEffortOfTheSelectedNativeModelBeforeTheWireTurn	实际发送前按实例发现的所选模型规格归一。
 c62c7e07ebf266c5	packages/provider-muse/src/server/protocol.test.ts	6	verified	T3ProviderMuseProtocolTests.KeepsNativeDeclineAndAbortDistinctAndSendsDeclineFromTheActualRouter	实际 native 路由的 decline 与 abort 选择不混淆。
 c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	28	verified	T3ProviderOpenCodeFileTests.OnlySupportedBoundedAttachmentsEnterTheActualMessageRequest	本机离线 HTTP 路由验证已配置服务与受管服务两种传递。
+65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
 7ef193e2cef5750b	packages/shared/src/gitPatchPath.test.ts	6	verified	T3SharedGitPatchPathTests.LeavesPrintableNamesAsTheyAre	保留输入及转义契约；另验证真实 diff 元数据解析。
 eebbd9edc6f0701c	packages/shared/src/gitPatchPath.test.ts	17	verified	T3SharedGitPatchPathTests.HeaderRoundTripsEvenWhenAParserRemovedQuotes	保留输入及转义契约；另验证真实 diff 元数据解析。

@@ -39,8 +39,7 @@ internal static partial class ChatControlChecks
 
             var engine = new InMemoryOrchestrationEngine();
             workspace = new MainWindowViewModel(engine);
-            var added = typeof(MainWindowViewModel).GetMethod("AddLocalProject", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(workspace, [root]);
+            var added = AddLocalProjectFixture(workspace, root);
             Require(added is null && workspace.DraftProject is not null, "the disposable local project is selected");
             var project = workspace.DraftProject!;
             workspace.ActiveThread = engine.CreateThread(project.Id, project.Name, "Diff smoke", Selection);

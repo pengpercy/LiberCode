@@ -18,6 +18,8 @@ public partial class App : Application
 {
     public Win32PlatformOptions? WindowsOptions { get; set; }
 
+    private DesktopWebLinkActivation? _desktopWebLinks;
+
     internal bool IsPreview { get; init; }
     internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
 
@@ -27,6 +29,11 @@ public partial class App : Application
         AppDiagnostics.AttachDispatcher();
         AppDiagnostics.Phase("avalonia-resources");
         AvaloniaXamlLoader.Load(this);
+        if (!IsPreview)
+        {
+            _desktopWebLinks = new DesktopWebLinkActivation();
+            _desktopWebLinks.Subscribe(this);
+        }
         UiText.SetLanguage("简体中文");
         if (OperatingSystem.IsLinux())
         {
@@ -71,6 +78,7 @@ public partial class App : Application
             desktop.Exit += (_, args) =>
             {
                 AppDiagnostics.Event("desktop.exit.requested", value: args.ApplicationExitCode);
+                _desktopWebLinks?.Dispose();
                 ComposerAttachment.CleanupDrafts();
             };
             MacAppearance.Attach(this);
@@ -102,6 +110,8 @@ public partial class App : Application
             var window = new MainWindow { DataContext = vm };
             DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.Main);
             desktop.MainWindow = window;
+            _desktopWebLinks?.Subscribe(this);
+            _desktopWebLinks?.Attach(window);
             MacMenuLocalization.Attach(this, window, vm.Settings);
             desktop.MainWindow.Opened += (_, _) =>
             {

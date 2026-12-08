@@ -42,10 +42,15 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            PRAGMA journal_mode = WAL;
-            PRAGMA synchronous = NORMAL;
+        // SQLite's connection/journal configuration lives outside the migration.
+        cmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
+        cmd.ExecuteNonQuery();
 
+        // Own one write reservation for the whole schema upgrade. A failed
+        // column/index step must not leave an earlier CREATE or migration receipt behind.
+        using var migration = conn.BeginTransaction(deferred: false);
+        cmd.Transaction = migration;
+        cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS threads (
                 thread_id TEXT PRIMARY KEY,
                 project_id TEXT NOT NULL,
@@ -161,8 +166,6 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             """;
         cmd.ExecuteNonQuery();
 
-        using var migration = conn.BeginTransaction();
-        cmd.Transaction = migration;
         cmd.CommandText = ThreadTagsSchema;
         cmd.ExecuteNonQuery();
         cmd.CommandText = ThreadGoalSchema;

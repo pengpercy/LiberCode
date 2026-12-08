@@ -176,10 +176,10 @@
         <Border x:Name="InputCard" Classes="card" Background="{DynamicResource SurfaceCardBrush}"
                 BorderThickness="1" CornerRadius="12">
             <StackPanel>
-                <Panel IsVisible="{Binding HasProviderQuestion}">
+                <Panel x:Name="ProviderQuestionSurface" IsVisible="False">
                     <views:ComposerProviderQuestionPanel Margin="8,8,8,0" DataContext="{Binding ProviderQuestion}" />
                 </Panel>
-                <Panel IsVisible="{Binding HasPendingPreviewAction}">
+                <Panel x:Name="ProviderActionSurface" IsVisible="False">
                     <StackPanel DataContext="{Binding PendingAction}" x:DataType="vm:PendingPreviewAction">
                         <views:ApprovalCard IsVisible="{Binding IsApproval}" Margin="8,8,8,0" />
                         <Border IsVisible="{Binding IsQuestion}" Padding="14,12"

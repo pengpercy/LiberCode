@@ -41,9 +41,7 @@ internal static partial class ChatControlChecks
             // An empty non-preview workspace automatically opens its default
             // conversation. Use the real local project entry to switch away
             // from that unrelated (unconfigured) checkout.
-            var added = typeof(MainWindowViewModel).GetMethod("AddLocalProject",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(workspace, [checkout]);
+            var added = AddLocalProjectFixture(workspace, checkout);
             Require(added is null && workspace.ActiveThread is null && workspace.DraftProject?.Location == checkout,
                 "the real project route selects the disposable checkout");
             var details = new ThreadDetails { DataContext = workspace };

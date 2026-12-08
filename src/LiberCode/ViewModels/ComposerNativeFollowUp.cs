@@ -52,7 +52,11 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview)
         {
             _ = AddStaticPreviewRepliesAsync(thread, submission, [selection], steering: true);
-            if (ownsDraft()) ClearComposer();
+            if (ownsDraft())
+            {
+                ComposerDispatchAccepted?.Invoke();
+                ClearComposer();
+            }
             return true;
         }
         var threadId = thread.ThreadId;
@@ -91,7 +95,11 @@ public sealed partial class MainWindowViewModel
                 if (OwnsProviderRun(threadId, run) && ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner))
                     owner.Model.RecordNativeFollowUp(submission.Text, sessionOnly: outcome == NativeSteerOutcome.AcceptedInSession,
                         observedBoundary: owner.ReplyBoundary);
-                if (ownsDraft()) ClearComposer();
+                if (ownsDraft())
+                {
+                    ComposerDispatchAccepted?.Invoke();
+                    ClearComposer();
+                }
                 return true;
             }
 

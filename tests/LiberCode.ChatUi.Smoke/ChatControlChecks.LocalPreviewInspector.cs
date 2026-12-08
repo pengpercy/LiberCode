@@ -66,8 +66,7 @@ internal static partial class ChatControlChecks
                 """);
             var engine = new InMemoryOrchestrationEngine();
             workspace = new MainWindowViewModel(engine);
-            typeof(MainWindowViewModel).GetMethod("AddLocalProject", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(workspace, [root]);
+            Require(AddLocalProjectFixture(workspace, root) is null, "the disposable local project is selected");
             var project = workspace.DraftProject;
             Require(project?.Location == root, "live fixture checkout is selected");
             workspace.ToggleTerminalCommand.Execute(null);

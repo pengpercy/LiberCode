@@ -24,8 +24,7 @@ internal static partial class ChatControlChecks
             null, [typeof(HttpClient)], null)!.Invoke([client]);
         typeof(MainWindowViewModel).GetField("_inspectorGitLab", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(workspace, service);
-        typeof(MainWindowViewModel).GetMethod("AddLocalProject", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(workspace, [folder.Path]);
+        Require(AddLocalProjectFixture(workspace, folder.Path) is null, "the disposable local project is selected");
 
         workspace.IsRightPanelOpen = true;
         var inspector = new RightPanelTabs { DataContext = workspace };
