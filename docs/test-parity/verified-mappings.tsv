@@ -33,6 +33,13 @@ dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
 8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
 9fd977280956ec51	apps/server/src/orchestration-v2/ProjectionStore.test.ts	9712	partial_verified	T3NativeProjectionStoreTests	按原生轮次复制后的 fork 不被来源后续追加修改，不覆盖 T3 来源回滚、继承 IDs 或分页机制。
+d049511f08cd47fc	apps/server/src/orchestration-v2/ThreadSearch.test.ts	186	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	现有本机去重后限制，非同一 SQL 排序合同。
+d41cf9eb038ddc79	apps/server/src/orchestration-v2/ThreadSearch.test.ts	221	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	本机已提交记录最近优先，无 T3 单消息裁判条件。
+e971f7578626362b	apps/server/src/orchestration-v2/ThreadSearch.test.ts	282	gap_confirmed		无 T3 单条 streaming/edit 的增量索引机制。
+8aea559813d305d7	apps/server/src/orchestration-v2/ThreadSearch.test.ts	473	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	原生摘要显示 Markdown 链接标题，非网页完整渲染。
+7f01059bd955f769	apps/server/src/orchestration-v2/ThreadSearch.test.ts	524	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	Unicode 重音匹配相关，非网页不同语言分词与索引。
+9b3e17344a357698	apps/server/src/orchestration-v2/ThreadSearch.test.ts	816	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	摘要保持旗帜、ZWJ 家庭和肤色字素完整，未对齐所有 Markdown 符号。
+5ca47df54dd073d0	apps/server/src/orchestration-v2/ThreadSearch.test.ts	883	partial_verified	T3NativeThreadSearchProjectionTests; ThreadSearchTests	独立临时 SQLite 写锁期间本机仍读到已提交数据，无 Effect worker。
 cbe73fc8dd0124fd	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	169	partial_verified	T3NativeThreadSettlementTests	原生有界 snooze 唤醒并在完成后仍可明确停放，无自动服务。
 de63bffc4905df98	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	206	gap_confirmed		无对应服务端自动结算边界。
 34376e45ad62c675	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	238	gap_confirmed		无 T3 活动后的自动结算撤销逻辑。
@@ -526,6 +533,18 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 27cb3c97545c1582	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	456	gap_confirmed		无按 host 的网页快捷操作。
 13626d976c858459	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	484	gap_confirmed		无多环境 PR 同时选择。
 5189263433e46138	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	525	gap_confirmed		无跨主机作者列表。
+b32c299248a91cc2	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	337	partial_verified	ProjectSettingsViewModel source	现有原生逐项目归档，不批量跨机器。
+063c1617f727581d	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	352	gap_confirmed		无针对每个成员的项目授权 UI。
+63ff184dd1fac7c7	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	365	partial_verified	ProjectSettingsViewModel source	原生本地项目可重命名，无同一跨机器授权 fanout。
+1cc6f7dad18dd926	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	376	gap_confirmed		无跨机器扇出时的短时授权重核。
+20501c2493eb7501	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	394	gap_confirmed		无逐检出的远程授权按钮禁用。
+47a0ce47475e6a91	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	402	partial_verified	ProjectSettingsViewModel source	原生分别确认检出与组移除，无混合授权/会话迁移决策。
+1e196c1ce711537c	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	420	partial_verified	ProjectSettingsViewModel source	可选择幸存检出，不迁移同一网页草稿身份。
+de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	451	gap_confirmed		无 T3 确认后再逐成员重核授权。
+8af333c864571a61	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	470	gap_confirmed		无该网页编辑中途撤销并恢复规则。
+0a114a60583c81c1	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	491	gap_confirmed		无同一网页授权读取失败与重查联动。
+85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
+4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
 9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
 8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
 17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。
@@ -635,6 +654,34 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
 2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
 9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
+1c894e39371d9c0f	apps/web/src/lib/imageCompression.test.ts	147	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	本机文件快照和头有像素上限；不是上传 URL 字符预算。
+201b198b07d99c61	apps/web/src/lib/imageCompression.test.ts	161	gap_confirmed		无 WebP 重新编码。
+fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		无 JPEG 白色底回退编码。
+0d3f716dad94af21	apps/web/src/lib/imageCompression.test.ts	185	gap_confirmed		无 T3 迭代画质编码。
+50d35a67f0b8a697	apps/web/src/lib/imageCompression.test.ts	195	gap_confirmed		无选最小编码时的回退。
+2460a444c6b2943d	apps/web/src/lib/imageCompression.test.ts	204	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	现有 50 MiB 原始字节预上限，合成像素验证非压缩产物。
+6169ad47920338b7	apps/web/src/lib/imageCompression.test.ts	219	gap_confirmed		不加入 HEIC 转码。
+12b15b5f833a45d0	apps/web/src/lib/imageCompression.test.ts	305	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	原生缩放仅用于预览，没有复刻 2,000px 编码。
+02b5b6162d06c5cf	apps/web/src/lib/imageCompression.test.ts	321	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	原生 JPEG 方向读取在预览生效，不重新编码。
+f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	对合成 2000×1200 头做原生元数据验收且原字节不变，不绕过原生编解码器。
+210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
+920b5bcd5d3c8bc2	apps/web/src/modelSelection.test.ts	72	gap_confirmed		无按实例 hiddenModels 的同类回退。
+ed5b7d3a0b4bc3d8	apps/web/src/modelSelection.test.ts	108	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生精确实例、模型、driver 偏好和可用 fallback，不复刻整个 Web 选择定义。
+dc94ac7d603b1e4f	apps/web/src/modelSelection.test.ts	157	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生保留已保存的不可用线程项，但无通用 preserveUnavailableSelection。
+cd653bcfec4629a6	apps/web/src/modelSelection.test.ts	186	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	本机草稿回退只使用已有候选、去掉不兼容选项，无上游 dispatcher。
+42870053ee5cc90b	apps/web/src/modelSelection.test.ts	218	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	现有本机保存线程可显示不可用，未启动真实提供方或验证 T3 调度。
+04e6b7c8cbd94247	apps/web/src/modelSelection.test.ts	242	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生缺清单时可在暂存草稿保留模型，不保证在 picker 显示。
+3abf9bfc5c7834a8	apps/web/src/modelSelection.test.ts	268	gap_confirmed		不能选择不可用模型继续派发，也未扩大授权。
+33641c225e443ae7	apps/web/src/modelSelection.test.ts	353	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生已保存选择整体同步，不走上游 dispatcher。
+af7e40cc87b91b97	apps/web/src/modelSelection.test.ts	358	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生已有线程不会借别的 tier；不是该网页完整矩阵。
+b05cf1a2e9e5b3a4	apps/web/src/modelSelection.test.ts	365	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	本机新会话与已存会话选项保持精确范围。
+9c9785239ba3cd47	apps/web/src/modelSelection.test.ts	370	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	去掉没有描述符的选项，保留真正的 false 值；不等价 T3 全清单。
+127ac4d1f953bdef	apps/web/src/modelSelection.test.ts	408	verified	T3WebModelChoiceTests	原生真实草稿选项解析按实例隔离，不借用另一个提供方实例的参数。
+788b49729c633d67	apps/web/src/modelSelection.test.ts	440	gap_confirmed		无该 T3 默认系统文本能力过滤。
+c8d0540ecce366a2	apps/web/src/modelSelection.test.ts	466	gap_confirmed		无网页每项目 provider 禁用路由对等。
+8015343a23c4b626	apps/web/src/modelSelection.test.ts	510	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	确切可用描述符/选项，无隐藏、不可用、候选的同一策略。
+ed11dce4c6ff2dc1	apps/web/src/modelSelection.test.ts	667	gap_confirmed		原生刻意不跨实例借用 effort。
+384b5d9ca1f8fd25	apps/web/src/modelSelection.test.ts	683	verified	T3WebModelChoiceTests	原生不同具体模型不会共享持久选项。
 c98114e3a7ee9254	apps/web/src/rightPanelStore.test.ts	44	gap_confirmed		无网页 hosted 子→父操作路由。
 085cc898a7f22fd3	apps/web/src/rightPanelStore.test.ts	61	gap_confirmed		无排序的批量关闭/重开历史。
 e44cd5f188cf2e59	apps/web/src/rightPanelStore.test.ts	82	gap_confirmed		无网页主机设备实例 tab ID/改名。
@@ -669,6 +716,23 @@ d4788e25afb8b57d	apps/web/src/session-logic.test.ts	92	partial_verified	T3Sessio
 480a50e575e647e6	apps/web/src/session-logic.test.ts	1501	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	保持独立活动邻行，非 V2 浏览器缓存更新。
 ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生单清单槽更新内容/步骤状态，未验证上游 artifact 完整状态。
 717c937f40c74674	apps/web/src/session-logic.test.ts	1593	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生唤醒标记不计入用户提示历史；只源码有证，不声称网页 V2 投影。
+ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	gap_confirmed		无 Windows 路径自动链接识别（能手动选并不等价）。
+89421f9de065884a	apps/web/src/terminal-links.test.ts	29	gap_confirmed		无引号路径的链接词法。
+2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	gap_confirmed		无自动检测并排除普通散文。
+19964b3a6ec579f2	apps/web/src/terminal-links.test.ts	47	gap_confirmed		无同一行两个链接的自动切分。
+627fa53f81e6cb92	apps/web/src/terminal-links.test.ts	58	gap_confirmed		无 T3 自动去掉尾随标点。
+f6d1f50da6cc3877	apps/web/src/terminal-links.test.ts	76	gap_confirmed		无自动匹配括号和界限。
+17976c8ae31ee562	apps/web/src/terminal-links.test.ts	85	gap_confirmed		无 Markdown 终端标签与目标的链接识别。
+fe9c3f5ffaf217e5	apps/web/src/terminal-links.test.ts	96	gap_confirmed		无 ESM URI 或位置尾部自动解析。
+e69395c5bc7cb320	apps/web/src/terminal-links.test.ts	114	gap_confirmed		不把相对路径当作自动点击范围。
+fff81b4911b64aa3	apps/web/src/terminal-links.test.ts	124	gap_confirmed		无默认链接命中后选区递补。
+63b9330e62cc8510	apps/web/src/terminal-links.test.ts	139	gap_confirmed		无 Python 错误行列目标转换。
+df3a62da05c26a35	apps/web/src/terminal-links.test.ts	149	gap_confirmed		无 Windows 路径 Unix 分隔混合自动识别。
+5aef7407003e08ae	apps/web/src/terminal-links.test.ts	163	gap_confirmed		无终端行内富文本标记剥离。
+c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	gap_confirmed		无编译器冒号指示的文件定位。
+d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
+273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	partial_verified	T3TerminalLinkSelectionBoundaryTests	原生手动可取得跨行原文，保留换行；无 T3 wrapped link 重组和从任一行定位。
+5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	gap_confirmed		无 TypeScript 位置转换或自动解析工作区目标。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

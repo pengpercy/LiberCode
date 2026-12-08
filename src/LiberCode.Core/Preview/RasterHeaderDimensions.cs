@@ -16,8 +16,11 @@ public static class RasterHeaderDimensions
         return dimensions is { Width: > 0, Height: > 0 } ? dimensions : null;
     }
 
+    // Unknown dimensions stay advisory for the caller's existing codec check.
+    // An invalid signed budget must not become a large unsigned allowance.
     public static bool FitsPixelBudget(RasterDimensions? dimensions, int pixels) =>
-        dimensions is not { } known || (ulong)known.Width * known.Height <= (uint)pixels;
+        pixels > 0 && (dimensions is not { } known ||
+            (known.Width > 0 && known.Height > 0 && (ulong)known.Width * known.Height <= (uint)pixels));
 
     /// <summary>Returns an explicitly declared TIFF orientation, or 1 for absent/unsupported data.</summary>
     public static ushort ReadExifOrientation(ReadOnlySpan<byte> input)

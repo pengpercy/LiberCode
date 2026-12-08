@@ -184,13 +184,28 @@ public sealed partial class ThreadSearchQuery
         var displayed = Normalize(MarkdownLink.Replace(text, "$1").Replace("**", "").Replace("`", ""));
         if (Match(displayed, _words, requireWordStart: true) is not { } match) return null;
 
-        var start = Math.Max(0, match.Offset - 24);
-        if (start > 0 && char.IsLowSurrogate(displayed[start])) start--;
-        var length = Math.Min(238, displayed.Length - start);
-        if (start + length < displayed.Length && char.IsHighSurrogate(displayed[start + length - 1])) length--;
-        var snippet = (start > 0 ? "…" : "") + displayed.Substring(start, length) +
-            (start + length < displayed.Length ? "…" : "");
+        var start = PreviousTextBoundary(displayed, 0, Math.Max(0, match.Offset - 24));
+        var tentativeEnd = start + Math.Min(238, displayed.Length - start);
+        var end = PreviousTextBoundary(displayed, start, tentativeEnd);
+        var snippet = (start > 0 ? "…" : "") + displayed[start..end] +
+            (end < displayed.Length ? "…" : "");
         return new(turnId, isUser, snippet, match.Quality);
+    }
+
+    // Use the same UTF-16 size budget, but don't emit half of a flag, joined
+    // emoji, or accented letter. The span overload avoids allocating an array
+    // of all text-element offsets in long transcripts.
+    private static int PreviousTextBoundary(string text, int knownBoundary, int cut)
+    {
+        if (cut == text.Length) return cut;
+        for (var index = knownBoundary; index < cut;)
+        {
+            var next = index + StringInfo.GetNextTextElementLength(text.AsSpan(index));
+            if (next > cut) return index;
+            if (next == cut) return cut;
+            index = next;
+        }
+        return cut;
     }
 
     private (int Quality, int Offset, bool Strong)? Match(string text, string[] words, bool requireWordStart)
