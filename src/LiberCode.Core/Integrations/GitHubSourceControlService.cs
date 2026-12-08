@@ -198,7 +198,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var match = FetchRemoteLine.Match(line.Trim());
                 if (!match.Success) continue;
                 fetchCount++;
-                if (ParseFetchUri(match.Groups[2].Value) is not { } uri) continue;
+                if (ParseRemoteMetadata(match.Groups[2].Value) is not { } uri) continue;
                 var host = uri.Host.ToLowerInvariant().TrimEnd('.');
                 if (KnownNonGitHubProvider(host) is { } other)
                 {
@@ -281,8 +281,10 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         remotes.Count > 0 && remotes.All(remote => remote.Host == remotes[0].Host &&
             remote.Name.Equals(remotes[0].Name, StringComparison.OrdinalIgnoreCase));
 
-    private static Uri? ParseFetchUri(string remote)
+    // This URI is only a host/repository metadata shape, never a Git/SSH invocation.
+    internal static Uri? ParseRemoteMetadata(string remote)
     {
+        if (remote.StartsWith('-')) return null;
         if (remote.Any(char.IsWhiteSpace) || remote.Contains('\\')) return null;
         var colon = remote.IndexOf(':');
         // Git SCP syntax: git@host:owner/repo. A colon following an initial
@@ -398,13 +400,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         var args = push ? new[] { "remote", "get-url", "--push", "--", remote } : ["remote", "get-url", "--", remote];
         var result = await _machine.RunAsync(directory, "git", args, token);
         if (result.ExitCode != 0) return null;
-        var url = result.StdOut.Trim();
-        // Normalize Git's SCP syntax before passing the repository to gh.
-        var colon = url.IndexOf(':');
-        if (colon > 0 && !url.Contains("://", StringComparison.Ordinal))
-            url = $"ssh://{url[..colon]}/{url[(colon + 1)..]}";
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "ssh" or "git"))
-            return null;
+        if (ParseRemoteMetadata(result.StdOut.Trim()) is not { } uri) return null;
         var name = uri.AbsolutePath.Trim('/');
         if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
         return uri.Host.Length > 0 && IsRepositoryName(name) ? (uri.Host, name) : null;

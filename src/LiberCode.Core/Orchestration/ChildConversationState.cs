@@ -34,7 +34,7 @@ public static class ChildConversationState
             Selection = selection,
             State = state,
             Title = title ?? previous.Title,
-            Summary = summary ?? previous.Summary,
+            Summary = string.IsNullOrWhiteSpace(summary) ? previous.Summary : summary,
             StartedAt = previous.StartedAt ?? (state == DelegatedTaskState.Running ? now : null),
             CompletedAt = IsTerminal(state) ? now : null
         };

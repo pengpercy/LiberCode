@@ -20,7 +20,6 @@ public static class LocalWebPreview
 {
     public const int MaximumTextBytes = 256 * 1024;
     public const int MaximumRasterBytes = 5 * 1024 * 1024;
-    private const int MaximumDisplayedCharacters = 16 * 1024;
 
     public static async Task<LocalWebPreviewResult> ReadAsync(string address, LocalPreviewPort proof,
         CancellationToken token = default)
@@ -93,7 +92,7 @@ public static class LocalWebPreview
                 !charset.Equals("us-ascii", StringComparison.OrdinalIgnoreCase))
                 return new(LocalWebPreviewStatus.UnsupportedMedia);
             var text = new UTF8Encoding(false, true).GetString(bytes);
-            return new(LocalWebPreviewStatus.Ready, SafeText(media == "text/html" ? InertHtmlText(text) : text));
+            return new(LocalWebPreviewStatus.Ready, InertPreviewText.Extract(text, html: media == "text/html"));
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new(LocalWebPreviewStatus.Timeout); }
         catch (DecoderFallbackException) { return new(LocalWebPreviewStatus.InvalidContent); }
@@ -103,65 +102,4 @@ public static class LocalWebPreview
         }
     }
 
-    // Deliberately approximate extraction, not an HTML renderer or security sanitizer.
-    // The result is displayed in a plaintext control, never fed to Markdown or a browser.
-    private static string InertHtmlText(string text)
-    {
-        var output = new StringBuilder();
-        for (var index = 0; index < text.Length && output.Length < MaximumDisplayedCharacters;)
-        {
-            if (text[index] != '<') { output.Append(text[index++]); continue; }
-            if (text.AsSpan(index).StartsWith("<!--", StringComparison.Ordinal))
-            {
-                var end = text.IndexOf("-->", index + 4, StringComparison.Ordinal);
-                if (end < 0) break;
-                index = end + 3;
-                continue;
-            }
-            var close = text.IndexOf('>', index + 1);
-            if (close < 0) break;
-            var tag = text.AsSpan(index + 1, close - index - 1).TrimStart();
-            var start = tag.Length > 0 && tag[0] == '/' ? 1 : 0;
-            var limit = start;
-            while (limit < tag.Length && char.IsAsciiLetterOrDigit(tag[limit])) limit++;
-            var name = tag[start..limit].ToString().ToLowerInvariant();
-            index = close + 1;
-            if (start == 0 && name is "script" or "style" or "template" or "svg" or "iframe")
-            {
-                var ending = text.IndexOf("</" + name, index, StringComparison.OrdinalIgnoreCase);
-                if (ending < 0) break;
-                var endTag = text.IndexOf('>', ending);
-                if (endTag < 0) break;
-                index = endTag + 1;
-                continue;
-            }
-            if (name is "title" or "p" or "div" or "br" or "li" or "header" or "main" or "section" or
-                "tr" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6")
-                output.Append('\n');
-            else if (name is "td" or "th") output.Append(' ');
-        }
-        return WebUtility.HtmlDecode(output.ToString());
-    }
-
-    private static string SafeText(string input)
-    {
-        var output = new StringBuilder();
-        var spaces = 0;
-        var newlines = 0;
-        foreach (var character in input)
-        {
-            if (output.Length == MaximumDisplayedCharacters) break;
-            if (character == '\n') { newlines++; continue; }
-            if (character is ' ' or '\t' or '\r') { spaces++; continue; }
-            if (char.IsControl(character) || char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.Format) continue;
-            if (output.Length > 0 && output.Length < MaximumDisplayedCharacters - 2)
-            {
-                if (newlines > 0) output.Append('\n', Math.Min(2, newlines));
-                else if (spaces > 0) output.Append(' ');
-            }
-            newlines = spaces = 0;
-            output.Append(character);
-        }
-        return output.ToString();
-    }
 }

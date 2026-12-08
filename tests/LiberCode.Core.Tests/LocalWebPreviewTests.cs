@@ -73,6 +73,43 @@ public sealed class LocalWebPreviewTests
         Assert.False(listener.Pending());
     }
 
+    [Theory]
+    [InlineData("""<meta charset="utf-8"><meta data-if="a<b>c" name="viewport"><p>hi</p>""", "hi")]
+    [InlineData("""<!doctype html><html><head><style>:root{--background:red}</style></head><body><p>x</p></body></html>""", "x")]
+    [InlineData("""<template><template>nested</template>hidden sibling</template><p>survives</p>""", "survives")]
+    [InlineData("""<svg><svg><title>hidden-title</title></svg><title>hidden sibling</title></svg><p>survives</p>""", "survives")]
+    [InlineData("""<style>PRIVATE_TEXT </style-marker> still-hidden </style><p>visible</p>""", "visible")]
+    [InlineData("""<div data-note="x > marker">2 &lt; 3 and 4 < 5</div>""", "2 < 3 and 4 < 5")]
+    [InlineData("""<p>Before</p><template>never displayed""", "Before")]
+    [InlineData("""<p>Plain text: &lt;a href="/secondary"&gt;example&lt;/a&gt;</p>""", """Plain text: <a href="/secondary">example</a>""")]
+    public async Task PassiveSnapshotKeepsOnlyUsefulTextAndNeverRequestsEmbeddedResources(string body, string expected)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var owner = Assert.IsType<PreviewTerminalOwner>(LocalPreviewPorts.Pin(Environment.ProcessId));
+        var proof = Assert.Single(LocalPreviewPorts.Discover(owner, Environment.CurrentDirectory), row => row.Port == port);
+        var response = RespondAsync(listener, "200 OK", "text/html; charset=utf-8", body, deadline.Token);
+        var result = await LocalWebPreview.ReadAsync(proof.Url, proof, deadline.Token);
+        Assert.Equal(LocalWebPreviewStatus.Ready, result.Status);
+        Assert.Equal(expected, result.Text);
+        Assert.Null(result.Raster);
+        Assert.StartsWith("GET /", await response);
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public void APreviewBoundaryNeverSplitsASupplementaryUnicodeCharacter()
+    {
+        var prefix = new string('a', 16 * 1024 - 1);
+        Assert.Equal(prefix, InertPreviewText.Extract(prefix + "😀", html: false));
+        Assert.Equal(prefix + "b", InertPreviewText.Extract("<p>" + prefix + "b😀</p>", html: true));
+        Assert.Equal("Visible😀", InertPreviewText.Extract("Visible&#x1F600;", html: true));
+        Assert.Equal("Visible", InertPreviewText.Extract("Visi\u202Eble", html: false));
+    }
+
     [Fact]
     public void WildcardOrNonLoopbackNeverQualifies()
     {

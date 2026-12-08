@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Views;
@@ -15,6 +16,7 @@ internal static partial class ChatControlChecks
     internal static void ProjectWorkspaceDefaults()
     {
         T3NativeProjectMonograms();
+        T3NativeFaviconBoundary();
         var fixture = Directory.CreateTempSubdirectory("libercode-workspace-defaults-");
         try
         {
@@ -63,6 +65,40 @@ internal static partial class ChatControlChecks
         }
         finally { fixture.Delete(recursive: true); }
         Console.WriteLine("Project workspace defaults: app chooser uses persisted project/device over local repository recommendations.");
+    }
+
+    private static void T3NativeFaviconBoundary()
+    {
+        const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwCLn2HwAEbAJamnjzzQAAAABJRU5ErkJggg==";
+        var fixture = Directory.CreateTempSubdirectory("libercode-favicon-boundary-");
+        try
+        {
+            var rasterRoot = fixture.CreateSubdirectory("raster");
+            File.WriteAllBytes(Path.Combine(rasterRoot.FullName, "favicon.png"), Convert.FromBase64String(png));
+            var remoteOnly = fixture.CreateSubdirectory("remote-declaration");
+            File.WriteAllText(Path.Combine(remoteOnly.FullName, "index.html"),
+                """<link rel="icon" href="https://fixture.invalid/icon.svg">""");
+            var raster = new ProjectOption("raster", "Raster Fixture", "local", rasterRoot.FullName).Icon;
+            using var bitmap = raster.Image;
+            Require(raster.Kind == ProjectIconKind.File && raster.Value == "favicon.png" && bitmap?.PixelSize.Width == 1,
+                "the authorized local PNG is decoded as the native project's favicon");
+            var badge = new ProjectBadge { Appearance = raster, Width = 32, Height = 32 };
+            var window = new Window { Width = 120, Height = 80, Content = badge, RequestedThemeVariant = ThemeVariant.Light };
+            window.Show();
+            try
+            {
+                Pump(65);
+                window.RequestedThemeVariant = ThemeVariant.Dark;
+                Pump(65);
+                Require(badge.ActualThemeVariant == ThemeVariant.Dark && ReferenceEquals(bitmap, badge.Appearance?.Image),
+                    "theme refresh uses the same local raster rather than rewriting it");
+                badge.Appearance = new ProjectOption("remote-icon", "Remote Icon", "local", remoteOnly.FullName).Icon;
+                Require(badge.Appearance is { Kind: ProjectIconKind.Monogram, Image: null },
+                    "a remote-only favicon declaration stays on the native fallback");
+            }
+            finally { window.Close(); }
+        }
+        finally { fixture.Delete(recursive: true); }
     }
 
     private static void T3NativeProjectMonograms()

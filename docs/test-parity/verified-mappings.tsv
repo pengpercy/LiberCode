@@ -302,6 +302,12 @@ cd273668f0eb9fc4	packages/shared/src/grepOutput.test.ts	6	verified	T3GrepOutputT
 4435c2899e520fb2	packages/shared/src/grepOutput.test.ts	87	verified	T3GrepOutputTests	解析 Gemini File 和 L 行格式，实际 ACP 本地 grep 入口验证。
 6bc584ff69f59d1d	packages/shared/src/grepOutput.test.ts	104	verified	T3GrepOutputTests	文件列表和无匹配两种展开行保留原始文本，歧义本地文件名单不误判为命中。
 bf41ef4cbba6f049	packages/shared/src/grepOutput.test.ts	111	verified	T3GrepOutputTests	长预览耗尽预算时仍保留文件与行号，随后短预览仍可显示。
+c4b800ca86214e23	packages/shared/src/htmlRender.test.ts	25	gap_confirmed		没有 iframe 高度采样或大小自适应。
+612d7668bd54b4ba	packages/shared/src/htmlRender.test.ts	33	partial_verified	LocalWebPreviewTests; ChatControlChecks.LocalPreviewInspector	原生主题套在被动文本预览，丢弃页面样式而非注入主题脚本。
+2908cbd0ec4790c9	packages/shared/src/htmlRender.test.ts	44	partial_verified	LocalWebPreviewTests; ChatControlChecks.LocalPreviewInspector	真实预览从 HTML 片段提取有界文本，不保留 meta 或生成 HTML 外壳。
+dd86ad2f84758c2c	packages/shared/src/htmlRender.test.ts	56	gap_confirmed		没有 MCP Apps ui/open-link 流程，不把页面文字变成导航。
+745a0ba653cc1570	packages/shared/src/htmlRender.test.ts	88	gap_confirmed		未移植 MCP 图片通知、URL 或默认文件名。
+e938f545934565d6	packages/shared/src/htmlRender.test.ts	115	gap_confirmed		没有跨提供方 MCP HTML 结果信封。
 477d96896117c4f2	packages/shared/src/image.test.ts	6	verified	T3SvgAttachmentPolicyTests; ChatControlChecks.StaticSvgSentAttachment	冻结的四种 SVG MIME 提示及 PDF/PNG 负例完全核对；真实提供方序列化只用文件文本路径，已拥有的无脚本本机快照经被动原生预览。
 e26c04440e36a382	packages/shared/src/imageDimensions.test.ts	20	verified	T3RasterHeaderDimensionsTests.ReadsPngIhdr; ChatControlChecks.InspectorRasterDimensions	PNG 的 IHDR 长宽保留，实际 Files 图片入口验证。
 5d7a84c89f6e366a	packages/shared/src/imageDimensions.test.ts	33	verified	T3RasterHeaderDimensionsTests.SwapsPngExifAxesOnlyWithCompleteExifChunk; ChatControlChecks.InspectorRasterDimensions	仅完整 PNG eXIf 生效，实际文件和聊天放大图校验转轴及颜色位置。
@@ -410,6 +416,14 @@ d3a64486b2c247de	packages/shared/src/model.test.ts	125	verified	T3ModelSelection
 a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelectionOptionTests; ProviderSetupTests	普通提示词只增加一次原生 Ultrathink 前缀。
 14486e20e5aae486	packages/shared/src/model.test.ts	178	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	原生模型 slug 去首尾空格与去重；无 T3 命名对象数组。
 9aefe8a963af2964	packages/shared/src/model.test.ts	198	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	有明确选择才保留 fast；无 T3 Cursor ACP 自动注入 false。
+3544ce72e3cf33f4	packages/shared/src/orchestrationTiming.test.ts	6	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	实际原生运行控件显示 12m 16s 与 1h 1m 0s 的冻结样例。
+8225f5c528c8fe19	packages/shared/src/orchestrationTiming.test.ts	18	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	真实终态停止计时、有效 10 秒保留，未知起止不会伪造值。
+c938e1ca3b3d548e	packages/shared/src/orchestrationTiming.test.ts	25	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	恢复后的活动状态忽略旧完成戳，按本轮起点计时，缺失不伪造。
+f109ff09c62e5c87	packages/shared/src/orchestrationV2DedupedBodies.test.ts	160	gap_confirmed		无 T3 规范消息、子智能体与检查点的重复文本包。
+7e636d3292676f19	packages/shared/src/orchestrationV2DedupedBodies.test.ts	173	gap_confirmed		无 T3 visibleTurnItems/turnItems 对象共享包。
+4259cc7d5935527a	packages/shared/src/orchestrationV2DedupedBodies.test.ts	181	partial_verified	T3DedupedBodyPreviewTests	真实 SQLite 重开后从原记录重算有界预览、省略标志，原文不变；没有 T3 恢复索引。
+ee22aa8c5b2737b0	packages/shared/src/orchestrationV2DedupedBodies.test.ts	203	partial_verified	T3DedupedBodyPreviewTests	同一已验证原生尝试的有效终态结果不会被空更新清掉；不是 T3 子智能体结果还原契约。
+01e0b51be74c0a76	packages/shared/src/orchestrationV2DedupedBodies.test.ts	222	gap_confirmed		未加入 T3 文件检查点遗漏计数与部分恢复语义。
 3eb141d0167de0bf	packages/shared/src/orchestrationV2ManualContinuation.test.ts	35	partial_verified	CodexLiveAppServerTests; CursorSdkWorkerLifecycleTests; ChatControlChecks	现有本机受控续聊未收到确认不标记为已送达；无 T3 run/attempt 链。
 aa967deffb4f7e8b	packages/shared/src/orchestrationV2ManualContinuation.test.ts	42	partial_verified	CodexLiveAppServerTests; CursorSdkWorkerLifecycleTests; ChatControlChecks	真实受控适配器的明确确认会得出已接受，不靠会话 ID；不是上游旧运行去重。
 046613d05fcf09bb	packages/shared/src/orchestrationV2ManualContinuation.test.ts	52	gap_confirmed		未建模 T3 转向重启相对接受时间顺序。
@@ -465,6 +479,9 @@ e7f0668b36a6ac8d	packages/shared/src/preview.test.ts	139	partial_verified	T3Prev
 cc15636cb3bbf47f	packages/shared/src/preview.test.ts	147	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	通配地址按 HTTP 解释，仅标签且不允许加载通配地址。
 4b524268f1e031a7	packages/shared/src/preview.test.ts	154	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	不合法或含凭据不保留原地址/原因，并显示原生安全分类。
 ae4afb09f9c57684	packages/shared/src/preview.test.ts	177	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	明确非网页方案不会按主机读取；原生显示和拒绝而非 T3 交互。
+3229cd4688297b5c	packages/shared/src/projectFaviconColorScheme.test.ts	15	gap_confirmed		原生 favicon 不用 CSS 重写 SVG 根元素颜色。
+b0b3a48eb4e97f2b	packages/shared/src/projectFaviconColorScheme.test.ts	23	gap_confirmed		原生无任意 SVG 媒体规则抽取和拼接器。
+85e13e604bf83bb4	packages/shared/src/projectFaviconColorScheme.test.ts	34	partial_verified	ChatControlChecks.T3NativeFaviconBoundary	本机 PNG 同一位图横跨主题；远程图标声明基于原生权限回退，不是透传。
 201a85d115f7e06d	packages/shared/src/projectMonogram.test.ts	6	verified	ChatControlChecks.T3NativeProjectMonograms	五个拉丁名称实际原生头像读到相同首字组合。
 2a04871feb184f1d	packages/shared/src/projectMonogram.test.ts	14	verified	ChatControlChecks.T3NativeProjectMonograms	八个中日韩向量的第一字素一致，包括 〆 和组合假名。
 3185e993db002616	packages/shared/src/projectMonogram.test.ts	25	verified	ChatControlChecks.T3NativeProjectMonograms	两个 Chakma 样例保留同文种连字，不把拉丁和 Chakma 错黏；自定义头像不变。
@@ -491,6 +508,8 @@ b8219d097a1468ee	packages/shared/src/proposedPlanText.test.ts	20	verified	T3Prop
 476b5d00dabf1fc0	packages/shared/src/semver.test.ts	31	gap_confirmed		未引入 npm 比较符、连写或空格语法。
 b0f6dc090525e3aa	packages/shared/src/semver.test.ts	42	gap_confirmed		未引入 npm 零主版本 caret 运算。
 7d64d7c10fb5b163	packages/shared/src/semver.test.ts	57	gap_confirmed		没有独立 JavaScript 范围引擎序列化或远端执行。
+7912d0834cfd9c44	packages/shared/src/sourceControl.test.ts	6	verified	T3SourceControlMetadataTests	逐条核对现有源码地址对带用户、无用户 SSH 样式和显式 ssh 元数据。
+133eb5efcf15e207	packages/shared/src/sourceControl.test.ts	14	partial_verified	T3SourceControlMetadataTests	HTTPS 与 Windows 样例确切；选项形态用不执行的无害替身拒绝，不新增 SSH。
 0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
 f5b961a9ccd44e97	packages/shared/src/terminalOutput.test.ts	36	partial_verified	T3SharedTerminalOutputTests.CarriageReturnProgressKeepsOnlyTheCurrentFrame	可见进度只保留末帧，原生 CRLF 明确回到列首；裸 LF 保持 VT 列。
 674f77f6abe5db24	packages/shared/src/terminalOutput.test.ts	40	partial_verified	T3SharedTerminalOutputTests.MovesUpAndReplacesTwoPreviouslyRenderedRows	同两个可见进度行向上光标、抹行后被替换；原生收到 CRLF，不使用上游文本通道裸 LF 规范化。

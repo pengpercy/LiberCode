@@ -50,7 +50,10 @@ internal static partial class ChatControlChecks
                             body = pixel
                             content = "image/png"
                         else:
-                            body = b"<h1>Preview fixture</h1><script>blocked()</script><p>Static content</p>"
+                            body = (b'<meta data-if="a<b>c" name="viewport"><style>theme-marker</style>'
+                                b'<h1>Preview fixture</h1><script>blocked()</script>'
+                                b'<template><template>hidden-inner</template>hidden-outer</template>'
+                                b'<img src="/never-request.png"><p data-sample="x > attribute-only">Static content</p>')
                             content = "text/html"
                         self.send_response(200)
                         self.send_header("Content-Type", content)
@@ -90,8 +93,8 @@ internal static partial class ChatControlChecks
             ClickVisible(portEntry);
             Wait(() => workspace.LocalPreviewText.Contains("Static content", StringComparison.Ordinal),
                 "actual preview port button renders the bounded local response");
-            Require(!workspace.LocalPreviewText.Contains("blocked", StringComparison.Ordinal) &&
-                File.ReadAllLines(requestFile).SequenceEqual(["/"]), "plain HTML snapshot does not run scripts or request other resources");
+            Require(workspace.LocalPreviewText == "Preview fixture\n\nStatic content" &&
+                File.ReadAllLines(requestFile).SequenceEqual(["/"]), "native snapshot omits scripts, CSS, nested template and quoted attribute contents without requesting resources");
 
             var typedAddress = inspector.FindControl<TextBox>("InspectorPreviewAddress")!;
             var addressStatus = inspector.FindControl<TextBlock>("InspectorPreviewAddressStatus")!;
