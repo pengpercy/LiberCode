@@ -4,9 +4,9 @@ using System.Text;
 namespace LiberCode.Core.Preview;
 
 [Flags]
-public enum RtfTextMarks { None = 0, Bold = 1, Italic = 2, Underline = 4, Strike = 8, Superscript = 16, Subscript = 32 }
-public sealed record RtfTextRun(string Text, RtfTextMarks Marks);
-public sealed record RtfTextDocument(IReadOnlyList<RtfTextRun> Runs);
+public enum DocumentTextMarks { None = 0, Bold = 1, Italic = 2, Underline = 4, Strike = 8, Superscript = 16, Subscript = 32 }
+public sealed record DocumentTextRun(string Text, DocumentTextMarks Marks);
+public sealed record StyledTextDocument(IReadOnlyList<DocumentTextRun> Runs);
 
 /// <summary>Reads bounded, inert styled text from basic RTF; no field, object, or markup execution.</summary>
 public static class RtfTextPreview
@@ -16,11 +16,11 @@ public static class RtfTextPreview
     private const int MaximumRuns = 40_000;
     private const int MaximumDepth = 96;
     private const int MaximumFallback = 32_767;
-    private const RtfTextMarks Script = RtfTextMarks.Superscript | RtfTextMarks.Subscript;
+    private const DocumentTextMarks Script = DocumentTextMarks.Superscript | DocumentTextMarks.Subscript;
     private const string C1 = "€\uFFFD‚ƒ„…†‡ˆ‰Š‹Œ\uFFFDŽ\uFFFD\uFFFD‘’“”•–—˜™š›œ\uFFFDžŸ";
-    private readonly record struct State(RtfTextMarks Marks, bool Skip, bool Hidden, bool Deleted, int UnicodeFallback);
+    private readonly record struct State(DocumentTextMarks Marks, bool Skip, bool Hidden, bool Deleted, int UnicodeFallback);
 
-    public static RtfTextDocument Parse(ReadOnlySpan<byte> bytes)
+    public static StyledTextDocument Parse(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is < 7 or > MaximumBytes) throw Invalid();
         // Latin-1 provides 1:1 input byte offsets; document bytes are decoded separately.
@@ -28,9 +28,9 @@ public static class RtfTextPreview
         if (!source.StartsWith("{\\rtf1", StringComparison.Ordinal) ||
             char.IsAsciiLetterOrDigit(source[6])) throw Invalid();
         var groups = new Stack<State>();
-        var state = new State(RtfTextMarks.None, false, false, false, 1);
-        var style = RtfTextMarks.None;
-        var runs = new List<RtfTextRun>();
+        var state = new State(DocumentTextMarks.None, false, false, false, 1);
+        var style = DocumentTextMarks.None;
+        var runs = new List<DocumentTextRun>();
         var text = new StringBuilder();
         var length = 0;
         var fallback = 0;
@@ -114,22 +114,22 @@ public static class RtfTextPreview
                 case "ansicpg" when argument is 0 or 1252: break;
                 case "ansicpg": case "mac": case "pc": case "pca":
                     throw new NotSupportedException("Unsupported RTF code page.");
-                case "plain": state = state with { Marks = RtfTextMarks.None, Hidden = false, Deleted = false }; break;
+                case "plain": state = state with { Marks = DocumentTextMarks.None, Hidden = false, Deleted = false }; break;
                 case "v": state = state with { Hidden = argument != 0 }; break;
                 case "deleted": state = state with { Deleted = argument != 0 }; break;
-                case "b": Flag(RtfTextMarks.Bold, argument != 0); break;
-                case "i": Flag(RtfTextMarks.Italic, argument != 0); break;
-                case "strike": case "striked": Flag(RtfTextMarks.Strike, argument != 0); break;
-                case "ulnone": Flag(RtfTextMarks.Underline, false); break;
+                case "b": Flag(DocumentTextMarks.Bold, argument != 0); break;
+                case "i": Flag(DocumentTextMarks.Italic, argument != 0); break;
+                case "strike": case "striked": Flag(DocumentTextMarks.Strike, argument != 0); break;
+                case "ulnone": Flag(DocumentTextMarks.Underline, false); break;
                 case "ul": case "uld": case "uldash": case "uldashd": case "uldashdd": case "uldb":
                 case "ulhair": case "ulhwave": case "ulldash": case "ulth": case "ulthd": case "ulthdash":
                 case "ulthdashd": case "ulthdashdd": case "ulthldash": case "ululdbwave": case "ulw": case "ulwave":
-                    Flag(RtfTextMarks.Underline, argument != 0); break;
-                case "super": SetScript(RtfTextMarks.Superscript); break;
-                case "sub": SetScript(RtfTextMarks.Subscript); break;
-                case "nosupersub": SetScript(RtfTextMarks.None); break;
-                case "up": SetScript(argument == 0 ? RtfTextMarks.None : RtfTextMarks.Superscript); break;
-                case "dn": SetScript(argument == 0 ? RtfTextMarks.None : RtfTextMarks.Subscript); break;
+                    Flag(DocumentTextMarks.Underline, argument != 0); break;
+                case "super": SetScript(DocumentTextMarks.Superscript); break;
+                case "sub": SetScript(DocumentTextMarks.Subscript); break;
+                case "nosupersub": SetScript(DocumentTextMarks.None); break;
+                case "up": SetScript(argument == 0 ? DocumentTextMarks.None : DocumentTextMarks.Superscript); break;
+                case "dn": SetScript(argument == 0 ? DocumentTextMarks.None : DocumentTextMarks.Subscript); break;
                 case "uc":
                     if (!hasArgument || argument is < 0 or > MaximumFallback) throw Invalid();
                     state = state with { UnicodeFallback = argument };
@@ -164,8 +164,8 @@ public static class RtfTextPreview
         Flush();
         return new(runs.ToArray());
 
-        void Flag(RtfTextMarks flag, bool enabled) => state = state with { Marks = enabled ? state.Marks | flag : state.Marks & ~flag };
-        void SetScript(RtfTextMarks value) => state = state with { Marks = (state.Marks & ~Script) | value };
+        void Flag(DocumentTextMarks flag, bool enabled) => state = state with { Marks = enabled ? state.Marks | flag : state.Marks & ~flag };
+        void SetScript(DocumentTextMarks value) => state = state with { Marks = (state.Marks & ~Script) | value };
         bool Visible() => !state.Skip && !state.Hidden && !state.Deleted;
         bool SkipFallback() { if (fallback == 0) return false; fallback--; return true; }
         void Emit(char value)
@@ -180,7 +180,7 @@ public static class RtfTextPreview
             if (SkipFallback() || !Visible()) return;
             if (++length > MaximumCharacters) throw Invalid();
             Flush();
-            Add("\n", RtfTextMarks.None);
+            Add("\n", DocumentTextMarks.None);
         }
         void Flush()
         {
@@ -194,7 +194,7 @@ public static class RtfTextPreview
             Add(text.ToString(), style);
             text.Clear();
         }
-        void Add(string value, RtfTextMarks marks)
+        void Add(string value, DocumentTextMarks marks)
         {
             if (runs.Count >= MaximumRuns) throw Invalid();
             runs.Add(new(value, marks));

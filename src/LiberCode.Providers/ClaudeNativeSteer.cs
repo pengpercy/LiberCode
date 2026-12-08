@@ -8,7 +8,7 @@ namespace LiberCode.Providers;
 internal sealed class ClaudeNativeSteer
 {
     private readonly Lock _gate = new();
-    private readonly Queue<(string Line, bool HeldOriginal)> _filtered = new();
+    private readonly Queue<(string Line, bool HeldOriginal, string? MeasuredSegment)> _filtered = new();
     private readonly Queue<string> _accepted = new();
     private readonly HashSet<string> _approvalIds = new(StringComparer.Ordinal);
     private Pending? _pending;
@@ -50,7 +50,7 @@ internal sealed class ClaudeNativeSteer
                 if (_proven && type == "result" && HasEcho(frame) && !Echoes(frame, PromptUuid) &&
                     (_pending is not { } active || !Echoes(frame, active.Uuid) && !Echoes(frame, active.PreviousUuid)))
                 {
-                    _filtered.Enqueue((line, false));
+                    _filtered.Enqueue((line, false, null));
                     return true;
                 }
 
@@ -78,7 +78,8 @@ internal sealed class ClaudeNativeSteer
                     {
                         _crossed = true;
                         _holdUntil = Environment.TickCount64 + 15_000;
-                        _filtered.Enqueue((line, true));
+                        _filtered.Enqueue((line, true,
+                            HasExactEcho(frame, pending.PreviousUuid) ? pending.PreviousUuid : null));
                         return true;
                     }
                 }
@@ -92,14 +93,16 @@ internal sealed class ClaudeNativeSteer
         }
     }
 
-    public bool TakeFilteredResult(string line, out bool heldOriginal)
+    public bool TakeFilteredResult(string line, out bool heldOriginal, out string? measuredSegment)
     {
         lock (_gate)
         {
             heldOriginal = false;
+            measuredSegment = null;
             if (!_filtered.TryPeek(out var item) || item.Line != line) return false;
             _filtered.Dequeue();
             heldOriginal = item.HeldOriginal;
+            measuredSegment = item.MeasuredSegment;
             return true;
         }
     }
@@ -107,6 +110,13 @@ internal sealed class ClaudeNativeSteer
     public bool TakeAcceptance(string line)
     {
         lock (_gate) return _accepted.TryPeek(out var first) && first == line && _accepted.TryDequeue(out _);
+    }
+
+    public bool IsExactAcceptedUsageResult(JsonElement frame)
+    {
+        lock (_gate)
+            return _pending is { Accepted: true } pending && frame.Text("session_id") == _session &&
+                HasExactEcho(frame, pending.Uuid);
     }
 
     public bool HasAcceptedContinuation { get { lock (_gate) return _crossed && _pending?.Accepted == true; } }
@@ -206,6 +216,18 @@ internal sealed class ClaudeNativeSteer
             _terminal = true;
             _pending?.Receipt.TrySetResult(new(null));
         }
+    }
+
+    private static bool HasExactEcho(JsonElement frame, string id)
+    {
+        var scalar = frame.Field("user_message_uuid");
+        var list = frame.Field("user_message_uuids");
+        var scalarPresent = scalar.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
+        if (scalarPresent && (scalar.ValueKind != JsonValueKind.String || scalar.GetString() != id))
+            return false;
+        if (list.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return scalarPresent;
+        return list.ValueKind == JsonValueKind.Array && list.GetArrayLength() == 1 &&
+            list[0].ValueKind == JsonValueKind.String && list[0].GetString() == id;
     }
 
     private static bool HasEcho(JsonElement frame) => frame.Text("user_message_uuid") is { Length: > 0 } ||

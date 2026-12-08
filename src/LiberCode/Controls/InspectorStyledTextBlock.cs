@@ -6,13 +6,13 @@ using LiberCode.Core.Preview;
 
 namespace LiberCode.Controls;
 
-/// <summary>Displays parsed RTF only as native runs, not as HTML/Markdown or hyperlinks.</summary>
-public sealed class InspectorRtfTextBlock : SelectableTextBlock
+/// <summary>Displays parsed document text only as native runs, not as HTML/Markdown or hyperlinks.</summary>
+public sealed class InspectorStyledTextBlock : SelectableTextBlock
 {
-    public static readonly StyledProperty<RtfTextDocument?> DocumentProperty =
-        AvaloniaProperty.Register<InspectorRtfTextBlock, RtfTextDocument?>(nameof(Document));
+    public static readonly StyledProperty<StyledTextDocument?> DocumentProperty =
+        AvaloniaProperty.Register<InspectorStyledTextBlock, StyledTextDocument?>(nameof(Document));
 
-    public RtfTextDocument? Document
+    public StyledTextDocument? Document
     {
         get => GetValue(DocumentProperty);
         set => SetValue(DocumentProperty, value);
@@ -36,20 +36,20 @@ public sealed class InspectorRtfTextBlock : SelectableTextBlock
 
                 var marks = segment.Marks;
                 var inline = new Run(segment.Text);
-                if (marks.HasFlag(RtfTextMarks.Bold)) inline.FontWeight = FontWeight.Bold;
-                if (marks.HasFlag(RtfTextMarks.Italic)) inline.FontStyle = FontStyle.Italic;
-                if ((marks & (RtfTextMarks.Underline | RtfTextMarks.Strike)) != 0)
+                if (marks.HasFlag(DocumentTextMarks.Bold)) inline.FontWeight = FontWeight.Bold;
+                if (marks.HasFlag(DocumentTextMarks.Italic)) inline.FontStyle = FontStyle.Italic;
+                if ((marks & (DocumentTextMarks.Underline | DocumentTextMarks.Strike)) != 0)
                 {
                     var decorations = new TextDecorationCollection();
-                    if (marks.HasFlag(RtfTextMarks.Underline))
+                    if (marks.HasFlag(DocumentTextMarks.Underline))
                         decorations.Add(new() { Location = TextDecorationLocation.Underline });
-                    if (marks.HasFlag(RtfTextMarks.Strike))
+                    if (marks.HasFlag(DocumentTextMarks.Strike))
                         decorations.Add(new() { Location = TextDecorationLocation.Strikethrough });
                     inline.TextDecorations = decorations;
                 }
-                if (marks.HasFlag(RtfTextMarks.Superscript) || marks.HasFlag(RtfTextMarks.Subscript))
+                if (marks.HasFlag(DocumentTextMarks.Superscript) || marks.HasFlag(DocumentTextMarks.Subscript))
                 {
-                    inline.BaselineAlignment = marks.HasFlag(RtfTextMarks.Superscript)
+                    inline.BaselineAlignment = marks.HasFlag(DocumentTextMarks.Superscript)
                         ? BaselineAlignment.Superscript : BaselineAlignment.Subscript;
                     inline.FontSize = FontSize * 0.75;
                 }

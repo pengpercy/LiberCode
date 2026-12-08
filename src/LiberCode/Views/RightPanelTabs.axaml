@@ -366,11 +366,11 @@
                                                 IsVisible="{Binding CanOpenInspectorPdf}" />
                                     </StackPanel>
                                     <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
-                                        <local:InspectorRtfTextBlock x:Name="InspectorRtfPreview" Margin="10,8"
-                                            Document="{Binding InspectorRtfDocument}" IsVisible="{Binding HasInspectorRtfDocument}"
+                                        <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
+                                            Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
                                             FontSize="12" TextWrapping="Wrap" />
                                         <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
-                                                      IsVisible="{Binding !HasInspectorRtfDocument}">
+                                                      IsVisible="{Binding !HasInspectorStyledDocument}">
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
                                                 <Grid ColumnDefinitions="37,*" MinHeight="20">
                                                     <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />

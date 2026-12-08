@@ -5,8 +5,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods }
-    private sealed record ExtendedInspectorContent(string Text, RtfTextDocument? Rtf = null);
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Odp, Epub }
+    private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null);
 
     private static ExtendedInspectorFormat? GetExtendedInspectorFormat(string path) =>
         Path.GetExtension(path).ToLowerInvariant() switch
@@ -14,6 +14,9 @@ public sealed partial class MainWindowViewModel
             ".ipynb" => ExtendedInspectorFormat.Notebook,
             ".rtf" => ExtendedInspectorFormat.Rtf,
             ".ods" => ExtendedInspectorFormat.Ods,
+            ".odt" => ExtendedInspectorFormat.Odt,
+            ".odp" => ExtendedInspectorFormat.Odp,
+            ".epub" => ExtendedInspectorFormat.Epub,
             _ => null
         };
 
@@ -32,6 +35,9 @@ public sealed partial class MainWindowViewModel
         {
             ExtendedInspectorFormat.Rtf => RtfTextPreview.MaximumBytes,
             ExtendedInspectorFormat.Ods => OdsPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Epub => EpubPreviewReader.MaximumArchiveBytes,
             _ => SavedNotebookPreview.MaximumBytes
         };
         var length = stream.Length;
@@ -44,7 +50,7 @@ public sealed partial class MainWindowViewModel
 
         if (format == ExtendedInspectorFormat.Rtf)
         {
-            var rich = BoundRtfDisplay(RtfTextPreview.Parse(bytes));
+            var rich = BoundStyledDisplay(RtfTextPreview.Parse(bytes));
             return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
         }
         if (format == ExtendedInspectorFormat.Ods)
@@ -52,25 +58,115 @@ public sealed partial class MainWindowViewModel
             using var workbook = new MemoryStream(bytes, writable: false);
             return new(RenderOdsPreview(OdsPreviewReader.Read(workbook)));
         }
+        if (format == ExtendedInspectorFormat.Odt)
+        {
+            using var archive = new MemoryStream(bytes, writable: false);
+            var rich = BoundStyledDisplay(ProjectOdtPreview(OdtPreviewReader.Read(archive)));
+            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
+        }
+        if (format == ExtendedInspectorFormat.Odp)
+        {
+            using var archive = new MemoryStream(bytes, writable: false);
+            return new(RenderNumberedDocument("OpenDocument Presentation", PresentationText(OdpPreviewReader.Read(archive))));
+        }
+        if (format == ExtendedInspectorFormat.Epub)
+        {
+            using var archive = new MemoryStream(bytes, writable: false);
+            var book = EpubPreviewReader.Read(archive);
+            return new(RenderNumberedDocument("EPUB", EpubText(book)));
+        }
         return new(RenderNotebookPreview(SavedNotebookPreview.Parse(bytes)));
     }
 
-    private static RtfTextDocument BoundRtfDisplay(RtfTextDocument document)
+    private static StyledTextDocument ProjectOdtPreview(OdtDocumentPreview document)
     {
-        var runs = new List<RtfTextRun>();
+        var runs = new List<DocumentTextRun>();
+        foreach (var block in document.Blocks)
+        {
+            if (block.Kind == OdtBlockKind.Divider)
+                runs.Add(new("────────", DocumentTextMarks.None));
+            else
+            {
+                foreach (var fragment in block.Runs)
+                {
+                    var marks = DocumentTextMarks.None;
+                    if (fragment.Style.Bold ?? block.Kind == OdtBlockKind.Heading) marks |= DocumentTextMarks.Bold;
+                    if (fragment.Style.Italic == true) marks |= DocumentTextMarks.Italic;
+                    if (fragment.Style.Underline == true) marks |= DocumentTextMarks.Underline;
+                    if (fragment.Style.Strikethrough == true) marks |= DocumentTextMarks.Strike;
+                    if (fragment.Superscript) marks |= DocumentTextMarks.Superscript;
+                    var parts = fragment.Text.ReplaceLineEndings("\n").Split('\n');
+                    for (var index = 0; index < parts.Length; index++)
+                    {
+                        if (index != 0) runs.Add(new("\n", DocumentTextMarks.None));
+                        if (parts[index].Length > 0) runs.Add(new(parts[index], marks));
+                    }
+                }
+            }
+            runs.Add(new("\n", DocumentTextMarks.None));
+        }
+        if (document.Truncated) runs.Add(new("…", DocumentTextMarks.None));
+        return new(runs);
+    }
+
+    private static IEnumerable<string> PresentationText(OdpPresentationPreview presentation)
+    {
+        foreach (var (page, index) in presentation.Pages.Select((page, index) => (page, index)))
+        {
+            yield return string.IsNullOrWhiteSpace(page.Title) ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : page.Title;
+            foreach (var paragraph in page.Paragraphs) yield return paragraph;
+        }
+    }
+
+    private static IEnumerable<string> EpubText(EpubBookPreview book)
+    {
+        foreach (var chapter in book.Chapters)
+        {
+            if (!string.IsNullOrWhiteSpace(chapter.Title)) yield return chapter.Title;
+            yield return chapter.Text;
+        }
+        if (book.Truncated) yield return "…";
+    }
+
+    private static string RenderNumberedDocument(string title, IEnumerable<string> chunks)
+    {
+        var result = new StringBuilder();
+        var number = 0;
+        foreach (var part in new[] { title }.Concat(chunks))
+        {
+            foreach (var line in part.ReplaceLineEndings("\n").Split('\n'))
+            {
+                var available = 128 * 1024 - result.Length - 8;
+                if (available <= 0 || ++number > 2000)
+                    return result.AppendLine("…").ToString();
+                result.Append($"{number,4}  ");
+                var length = Math.Min(available, line.Length);
+                if (length < line.Length && char.IsHighSurrogate(line[length - 1])) length--;
+                foreach (var character in line.AsSpan(0, length))
+                    if (character == '\t' || !char.IsControl(character)) result.Append(character);
+                if (length < line.Length) return result.AppendLine("…").ToString();
+                result.Append('\n');
+            }
+        }
+        return result.ToString();
+    }
+
+    private static StyledTextDocument BoundStyledDisplay(StyledTextDocument document)
+    {
+        var runs = new List<DocumentTextRun>();
         var remaining = 128 * 1024;
         foreach (var run in document.Runs)
         {
             if (runs.Count >= 2_000 || remaining == 0)
             {
-                runs.Add(new("…", RtfTextMarks.None));
+                runs.Add(new("…", DocumentTextMarks.None));
                 break;
             }
             if (run.Text.Length > remaining)
             {
                 var length = char.IsHighSurrogate(run.Text[remaining - 1]) ? remaining - 1 : remaining;
                 if (length != 0) runs.Add(run with { Text = run.Text[..length] });
-                runs.Add(new("…", RtfTextMarks.None));
+                runs.Add(new("…", DocumentTextMarks.None));
                 break;
             }
             runs.Add(run);

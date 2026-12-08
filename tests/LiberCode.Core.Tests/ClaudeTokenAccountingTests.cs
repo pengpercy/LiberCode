@@ -99,6 +99,23 @@ public sealed class ClaudeTokenAccountingTests
         Assert.Equal(input, report.InputTokens);
     }
 
+    // T3 TurnTokenUsage.test.ts:93-114: exact measured segments with no final measurement.
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("interrupted")]
+    [InlineData("completed")]
+    public void RetainsOnlyMeasuredSteeringSegmentsWhenTerminalUsageIsMissing(string outcome)
+    {
+        var state = new ClaudeSteerTokenAccounting();
+        state.Observe("first", new(ClaudeUsageStatus.Partial, true, 140, 40, OutputTokens: 20));
+        state.Observe("second", new(ClaudeUsageStatus.Partial, true, 7, 2, OutputTokens: 3));
+        state.Observe("second", new(ClaudeUsageStatus.Partial, true, 7, 2, OutputTokens: 3));
+        var total = outcome == "interrupted"
+            ? state.Partial(hasSubagents: true)
+            : state.Finish(new(ClaudeUsageStatus.Unavailable, true), exactFinal: true, hasSubagents: true);
+        Assert.Equal(new ClaudeTurnUsage(ClaudeUsageStatus.Partial, true, 147, 42, OutputTokens: 23), total);
+    }
+
     [Fact]
     public void AVerifiedSteeredFinalSegmentCannotMasqueradeAsWholeTurnBilling()
     {

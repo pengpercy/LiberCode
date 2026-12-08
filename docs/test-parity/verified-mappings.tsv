@@ -13,16 +13,16 @@ b656c8c777f8be33	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.
 e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	96	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价拒绝：失败 5 天、重置 4 天前，未预先授权的旧失败不会因开启自动恢复或到期午睡被重新启用。
 0ddb8c980a8e566c	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	102	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价允许：失败 6 小时、重置 1 小时前，在现有授权范围创建本机 SQLite 恢复凭据；重启仍可领取且不重复。上游 JS 命令名换成生产持久化凭据。
 cdda3f5fc7f33f68	apps/server/src/persistence/Sqlite.test.ts	37	partial_verified	T3ServerSqlitePersistenceTests.LegacyWalDatabaseUpgradesThroughProductionAndRemainsWritable	Linux 真实 WAL 旧库升级、写入和重开通过；Node worker 启动选项与 T3 迁移清单不是本项目的实现，未计入。
-a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	gap_confirmed		没有 T3 家目录服务器所有权与 CLI 写锁拒绝协议；并发写入事务测试不替代该用例。
+a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	gap_confirmed		T3 用真实服务器持有家目录，且 CLI 只读预检发现待迁移后拒绝修改。LiberCode 没有对应 CLI/持有协议，SQLite 事务和现有调度租约不能冒充；需仅在真的待迁移时增加实际角色所有权防护。
 1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.LocalUsageOpensReadOnlyDuringAnActiveWriteAndDoesNotMigrate	真实活跃 WAL 写入期间读取已提交数据、且不迁移；未覆盖 T3 CLI 所有权协议。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 c091776c20dbbd04	apps/server/src/provider/TurnTokenUsage.test.ts	28	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	已恢复同一原生会话，重复帧不计入、历史线程累计不计入，当前主智能体完整测量 30/15/8，思考 0，外部轮次不置子智能体标记。
 f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	压缩后累计值重置，保留重置前用量，当前失败轮次部分测量 120/45/23，承认已认证原生轮次的子智能体。
 880f6bd3e9f09187	apps/server/src/provider/TurnTokenUsage.test.ts	65	verified	ClaudeTokenAccountingTests.OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen	通过模拟但真实 CLI 协议、只认已验证根轮次；150 输入包含命中 40 与写入 10，输出及思考上限 20，子智能体已识别，SQLite 重开不丢失。
-4b08936e7a872597	apps/server/src/provider/TurnTokenUsage.test.ts	93	gap_confirmed		Claude 可以保留已确认末段为 partial，但失败/中断/完成后三条件的较早引导分段累计仍未证实，不能从不同回调拼账。
+4b08936e7a872597	apps/server/src/provider/TurnTokenUsage.test.ts	93	verified	ClaudeTokenAccountingTests.RetainsOnlyMeasuredSteeringSegmentsWhenTerminalUsageIsMissing; ClaudeNativeSteerDeliveryTests.UsesNextPriorityAndOnlyAcknowledgesAnExactRootSdkReceipt	失败、中断、完成但无最终用量三参数都保留已证实分段的部分计量 147/42/23；实际 CLI 成功/失败/断开关闭后 SQLite 保持部分，外部或没有归属的帧不累计。
 f22b5cc20622cd68	apps/server/src/provider/TurnTokenUsage.test.ts	117	verified	ClaudeTokenAccountingTests.OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen	真实 CLI 路径没有用量、也没有已确认分段时明确 Unavailable，不能当零消费；SQLite 保持未知。
-4dcfd6c13bfcb114	apps/server/src/provider/TurnTokenUsage.test.ts	127	gap_confirmed		Claude 同进程原生模型账本没有可验证的增长基线。
-d10200e55d2efd3a	apps/server/src/provider/TurnTokenUsage.test.ts	136	gap_confirmed		Claude 没有把可证实的较早引导分段与最终结果各累计一次。
+4dcfd6c13bfcb114	apps/server/src/provider/TurnTokenUsage.test.ts	127	gap_confirmed		Claude CLI 没有已证实同一原生进程/账户的连续累计账本基线；不可从轮次上报或重置后不相关数据推算。
+d10200e55d2efd3a	apps/server/src/provider/TurnTokenUsage.test.ts	136	verified	ClaudeNativeSteerDeliveryTests.UsesNextPriorityAndOnlyAcknowledgesAnExactRootSdkReceipt	实际 CLI 模拟回执在当前同会话正向确认分段身份，4/2 与 5/3 各计一次得完整 9/5，SQLite 重开保持。
 f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	51	verified	T3ServerScheduledParityTests.PersistsElapsedInterval	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 6bdd55cc61e6a85b	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	95	verified	T3ServerScheduledParityTests.PersistsFixedTimeAcrossLocalDstTransitions	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 70ed851d0546f4d9	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	130	verified	T3ServerScheduledParityTests.EarlyManualRunLeavesSlotButManualRunWithinDueConsumesItAtomically	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
@@ -42,13 +42,13 @@ a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	veri
 aff0b828d48927dd	apps/web/src/components/files/FilePreviewPanel.test.ts	104	verified	T3RtfTextPreviewParityTests.PreservesTheExactInertFormattingFromT3Fixture; ChatControlChecks.WorkspaceExtendedInspectorPreviews	七个格式和 Unicode 样例：跳过隐含/对象目的地、保留明文结果，上下标、粗斜体、下划线、删除线由原生文字控件呈现；没有 HTML 和 RTF 对象执行。
 92422aa3fb936104	apps/web/src/components/files/FilePreviewPanel.test.ts	156	partial_verified	T3SavedNotebookPreviewTests.SavedCellsPreferAvailableDisplayAndMergeStreamsInTheirOriginalOrder; ChatControlChecks.WorkspaceFilePreviewRoute	已排序还原保存的单元和输出、流合并、CR/ANSI、语言/异常与格式上限；HTML 只按惰性源码显示，不复刻 T3 HTML 渲染。
 0df85205496351e6	apps/web/src/components/files/FilePreviewPanel.test.ts	357	verified	T3OdsPreviewTests.BoundsRepeatedOpenDocumentSpreadsheetCellsAndKeepsSheetNamesAndValues; ChatControlChecks.WorkspaceExtendedInspectorPreviews	准确复现原表名、25,000 个缓存单元的 XML 转义值、500×50 限幅及截断，真实本机文件预览读取，不计算公式、不提取 ZIP、不加载外部数据。
-d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	gap_confirmed		无 ODP 可见/打印专属图层区分。
-6dfca889a7687fe1	apps/web/src/components/files/FilePreviewPanel.test.ts	405	gap_confirmed		无 ODT 文本、脚注、索引和安全 XML 解析。
-8d91f7b97e557e2d	apps/web/src/components/files/FilePreviewPanel.test.ts	434	gap_confirmed		无 ODT 局部取消下划线或删除线。
-20ce967cddde7c41	apps/web/src/components/files/FilePreviewPanel.test.ts	447	gap_confirmed		无 ODT 段落内嵌脚注标号渲染。
-e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		无 EPUB 样式表嵌套媒体条件解析。
-1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		无 EPUB CSS 注释与损坏 namespace 的有界读取。
-a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	gap_confirmed		无 EPUB 阅读顺序及主动/远程资源过滤。
+d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	verified	T3OdpPreviewTests.LeavesOutObjectsOnLayersHiddenOnScreen; ChatControlChecks.WorkspaceExtendedInspectorPreviews	生产 ODP 预览从已保存页面抽取可见顺序文字；隐藏和只打印的整个图层对象不进入屏幕；通过本机文件路由，不执行或请求资源。
+6dfca889a7687fe1	apps/web/src/components/files/FilePreviewPanel.test.ts	405	verified	T3OdtPreviewTests.ReadsOdtTextInlineFootnotesRenderedIndexesAndSeparateNotes; T3OdtPreviewTests.RejectsUnsupportedOrMalformedXmlWithoutExpandingEntities	七种已生成索引、标题、分隔符、两个附注和顺序一致；八种不支持的 XML 拒绝，原生渲染不是 HTML 页面。
+8d91f7b97e557e2d	apps/web/src/components/files/FilePreviewPanel.test.ts	434	verified	T3OdtPreviewTests.SpanExplicitlyTurnsOffInheritedUnderlineAndStrikethrough; ChatControlChecks.WorkspaceExtendedInspectorPreviews	明确关闭下划线和删除线切断继承，前后仍保留父样式；真实原生控件显示无装饰 span。
+20ce967cddde7c41	apps/web/src/components/files/FilePreviewPanel.test.ts	447	verified	T3OdtPreviewTests.KeepsCitationInlineAndExplicitNormalWeightAndStyleOnTheNote; ChatControlChecks.WorkspaceExtendedInspectorPreviews	原位上标引用和脚注尾部都保留；脚注正文显式取消父级粗体及斜体，原生文字控件上标被实际读取。
+e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
+1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
+a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

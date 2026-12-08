@@ -406,6 +406,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             string? heldOriginal = null;
             var startsSteerReply = false;
             var crossedSteer = false;
+            var steerUsage = new ClaudeSteerTokenAccounting();
+            string? heldUsageId = null;
             var hasSubagents = false;
             while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
@@ -416,9 +418,13 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     yield break;
                 }
                 if (string.IsNullOrWhiteSpace(line)) continue;
-                if (steer is not null && steer.TakeFilteredResult(line, out var keepOriginal))
+                if (steer is not null && steer.TakeFilteredResult(line, out var keepOriginal, out var measuredSegment))
                 {
-                    if (keepOriginal) heldOriginal = line;
+                    if (keepOriginal)
+                    {
+                        heldOriginal = line;
+                        heldUsageId = measuredSegment;
+                    }
                     continue;
                 }
                 if (!steerRegistered && steer?.ProvenSession is { } steerSession && owner.CanGrant(authority))
@@ -439,7 +445,13 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     startsSteerReply = crossedSteer = true;
                 }
                 if (heldOriginal is not null && steer?.TakeCrossedNotice() == true)
-                    yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 已在同一会话的下一段接收引导。");
+                {
+                    var prior = heldUsageId is null ? null : ClaudeTokenAccounting.Report(
+                        ProviderWire.Parse(heldOriginal), hasSubagents, completed: false, crossedSteer: false);
+                    steerUsage.Observe(heldUsageId, prior);
+                    yield return new(ProviderStreamEventKind.PermissionNotice, "Claude 已在同一会话的下一段接收引导。",
+                        ClaudeUsage: steerUsage.Partial(hasSubagents));
+                }
                 var frame = ProviderWire.Parse(line);
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
@@ -447,7 +459,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var rootSessionMatches = !isChildFrame &&
                     (sessionId is null || frameSession is null || frameSession == sessionId);
                 if (rootSessionMatches) usageLimit.Observe(frame);
-                if (isChildFrame && sessionId is not null && frameSession == sessionId)
+                if (isChildFrame && sessionId is not null && frameSession == sessionId &&
+                    frame.Text("type") is "assistant" or "stream_event" or "result")
                     hasSubagents = true;
                 // Snapshot identity before processing a result: a terminal frame cannot
                 // grant itself authority by being the first report of a native session.
@@ -527,9 +540,14 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var partialText = false;
                 var evt = limitTerminal ?? ParseClaudeNdjsonLine(line, streamedText, out partialText);
                 streamedText |= partialText;
-                if (mayReportUsage && evt is { Kind: ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error })
-                    evt = evt with { ClaudeUsage = ClaudeTokenAccounting.Report(frame, hasSubagents,
-                        evt.Kind == ProviderStreamEventKind.Completed, crossedSteer) };
+                if (evt is { Kind: ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error })
+                {
+                    var finalUsage = mayReportUsage ? ClaudeTokenAccounting.Report(frame, hasSubagents,
+                        evt.Kind == ProviderStreamEventKind.Completed, crossedSteer: false) : null;
+                    evt = evt with { ClaudeUsage = crossedSteer
+                        ? steerUsage.Finish(finalUsage, steer?.IsExactAcceptedUsageResult(frame) == true, hasSubagents)
+                        : finalUsage };
+                }
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {
                     var tools = denials.EnumerateArray().Select(denial => denial.Text("tool_name")).OfType<string>().Distinct().ToArray();
@@ -567,16 +585,24 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 steer?.Retire();
                 owner.Stop();
                 if (ParseClaudeNdjsonLine(heldOriginal, streamedText, out _) is { } original)
-                    yield return original;
+                {
+                    var finalUsage = heldUsageId is null ? null : ClaudeTokenAccounting.Report(
+                        ProviderWire.Parse(heldOriginal), hasSubagents, original.Kind == ProviderStreamEventKind.Completed,
+                        crossedSteer: false);
+                    yield return original with { ClaudeUsage = crossedSteer
+                        ? steerUsage.Finish(finalUsage, heldUsageId is not null, hasSubagents) : finalUsage };
+                }
                 yield break;
             }
 
             if (await WaitForClaudeExitAsync(proc, cancellationToken))
-                yield return new(ProviderStreamEventKind.Error, $"Claude 在返回结果前退出（{proc.ExitCode}）。");
+                yield return new(ProviderStreamEventKind.Error, $"Claude 在返回结果前退出（{proc.ExitCode}）。",
+                    ClaudeUsage: steerUsage.Partial(hasSubagents));
             else
             {
                 ProviderProcess.Stop(proc);
-                yield return new(ProviderStreamEventKind.Error, "Claude 在返回结果前关闭了连接。");
+                yield return new(ProviderStreamEventKind.Error, "Claude 在返回结果前关闭了连接。",
+                    ClaudeUsage: steerUsage.Partial(hasSubagents));
             }
         }
         finally

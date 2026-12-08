@@ -57,21 +57,24 @@ public sealed class T3ServerSqlitePersistenceTests : IDisposable
         AssertCurrentColumns(connection);
     }
 
-    [Fact]
-    public async Task TwoConcurrentWritableInitializersShareOneCompletedLegacyUpgrade()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoConcurrentWritableInitializersShareOneCompletedLegacyUpgrade(bool alternatePath)
     {
         SeedLegacy();
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        async Task<string> OpenAsync()
+        async Task<string> OpenAsync(string path)
         {
             await start.Task;
-            using var engine = new SqliteOrchestrationEngine(Database);
+            using var engine = new SqliteOrchestrationEngine(path);
             AssertLegacyValues(engine);
             return Assert.Single(engine.ListThreadComposerStash("legacy-thread")).Token;
         }
 
-        var first = Task.Run(OpenAsync);
-        var second = Task.Run(OpenAsync);
+        var sibling = alternatePath ? Path.Combine(_fixture.FullName, ".", Path.GetFileName(Database)) : Database;
+        var first = Task.Run(() => OpenAsync(Database));
+        var second = Task.Run(() => OpenAsync(sibling));
         start.SetResult();
         var tokens = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal(tokens[0], tokens[1]);

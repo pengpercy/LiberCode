@@ -530,7 +530,7 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         ResetInspectorPdf();
-        InspectorRtfDocument = null;
+        InspectorStyledDocument = null;
         _liveFileText = "";
         var previous = InspectorImage;
         InspectorImage = null;
@@ -559,7 +559,7 @@ public sealed partial class MainWindowViewModel
     private async Task LoadInspectorFileAsync(string root, string path, int request, string[] allowedRoots)
     {
         Bitmap? image = null;
-        RtfTextDocument? richText = null;
+        StyledTextDocument? richText = null;
         string text = "";
         try
         {
@@ -571,7 +571,7 @@ public sealed partial class MainWindowViewModel
             else if (GetExtendedInspectorFormat(full) is { } format)
             {
                 var content = await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText) = (content.Text, content.Rtf);
+                (text, richText) = (content.Text, content.Styled);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -607,7 +607,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
-            InspectorRtfDocument = richText;
+            InspectorStyledDocument = richText;
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));
@@ -615,10 +615,10 @@ public sealed partial class MainWindowViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasInspectorRtfDocument))]
-    private RtfTextDocument? _inspectorRtfDocument;
+    [NotifyPropertyChangedFor(nameof(HasInspectorStyledDocument))]
+    private StyledTextDocument? _inspectorStyledDocument;
 
-    public bool HasInspectorRtfDocument => InspectorRtfDocument is not null;
+    public bool HasInspectorStyledDocument => InspectorStyledDocument is not null;
 
     public string InspectorFileText
     {

@@ -13,7 +13,7 @@ public sealed class T3RtfTextPreviewParityTests
         var source = """{\rtf1\ansi{\fonttbl{\f0 Hidden font;}}Hello \b bold\b0\par Unicode: \u945?{\*\unknown hidden\_\emspace\zwj}{\field{\*\fldinst HYPERLINK "https://example.com"}{\fldrslt visible}}}""";
         var parsed = Read(source);
         Assert.Equal("Hello boldUnicode: αvisible", string.Concat(parsed.Runs.Where(run => run.Text != "\n").Select(run => run.Text)));
-        Assert.Single(parsed.Runs, run => run == new RtfTextRun("bold", RtfTextMarks.Bold));
+        Assert.Single(parsed.Runs, run => run == new DocumentTextRun("bold", DocumentTextMarks.Bold));
         Assert.DoesNotContain("https:", string.Concat(parsed.Runs.Select(run => run.Text)), StringComparison.Ordinal);
     }
 
@@ -34,7 +34,7 @@ public sealed class T3RtfTextPreviewParityTests
     {
         const string input = """{\rtf1\ansi A{\object{\objdata\bin4 {}\X}\plain never}{\v hidden}Z\'80 <markup>}""";
         Assert.Equal("AZ€ <markup>", string.Concat(Read(input).Runs.Select(run => run.Text)));
-        Assert.All(Read(input).Runs, run => Assert.Equal(RtfTextMarks.None, run.Marks));
+        Assert.All(Read(input).Runs, run => Assert.Equal(DocumentTextMarks.None, run.Marks));
     }
 
     [Theory]
@@ -53,14 +53,14 @@ public sealed class T3RtfTextPreviewParityTests
         Assert.Throws<NotSupportedException>(() => Read("{\\rtf1\\ansicpg54936 Fresh}"));
     }
 
-    private static RtfTextDocument Read(string text) => RtfTextPreview.Parse(Encoding.ASCII.GetBytes(text));
+    private static StyledTextDocument Read(string text) => RtfTextPreview.Parse(Encoding.ASCII.GetBytes(text));
     // Test-only serialization. The production model contains inert text and marks, not HTML.
-    private static string RenderForComparison(RtfTextDocument document) => string.Concat(document.Runs.Select(run =>
+    private static string RenderForComparison(StyledTextDocument document) => string.Concat(document.Runs.Select(run =>
     {
         if (run.Text == "\n") return "<br>";
         var text = run.Text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
-        foreach (var (mark, tag) in new (RtfTextMarks, string)[] { (RtfTextMarks.Bold, "strong"), (RtfTextMarks.Italic, "em"),
-            (RtfTextMarks.Underline, "u"), (RtfTextMarks.Strike, "s"), (RtfTextMarks.Superscript, "sup"), (RtfTextMarks.Subscript, "sub") })
+        foreach (var (mark, tag) in new (DocumentTextMarks, string)[] { (DocumentTextMarks.Bold, "strong"), (DocumentTextMarks.Italic, "em"),
+            (DocumentTextMarks.Underline, "u"), (DocumentTextMarks.Strike, "s"), (DocumentTextMarks.Superscript, "sup"), (DocumentTextMarks.Subscript, "sub") })
             if ((run.Marks & mark) != 0) text = $"<{tag}>{text}</{tag}>";
         return text;
     }));

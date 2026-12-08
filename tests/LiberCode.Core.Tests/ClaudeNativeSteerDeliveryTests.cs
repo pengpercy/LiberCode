@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using Xunit;
 
@@ -16,6 +17,11 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
     [InlineData("new-segment", NativeSteerOutcome.AcceptedInSession)]
     [InlineData("rejected", NativeSteerOutcome.Rejected)]
     [InlineData("unverified", NativeSteerOutcome.OutcomeUnknown)]
+    [InlineData("meter-complete", NativeSteerOutcome.AcceptedInSession)]
+    [InlineData("meter-no-final", NativeSteerOutcome.AcceptedInSession)]
+    [InlineData("meter-error", NativeSteerOutcome.AcceptedInSession)]
+    [InlineData("meter-interrupted", NativeSteerOutcome.AcceptedInSession)]
+    [InlineData("meter-unattributed", NativeSteerOutcome.AcceptedInSession)]
     public async Task UsesNextPriorityAndOnlyAcknowledgesAnExactRootSdkReceipt(string scenario, NativeSteerOutcome expected)
     {
         if (OperatingSystem.IsWindows()) return;
@@ -56,6 +62,28 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
             if mode == "rejected":
                 emit(type="command_lifecycle", command_uuid=steer_id, state="refused", session_id=session)
                 emit(type="result", session_id=session, user_message_uuid=first_id, result="original complete", is_error=False)
+            elif mode.startswith("meter-"):
+                emit(type="result", session_id=session, user_message_uuid="another-root-job", subtype="success",
+                    result="foreign result", usage={"input_tokens":9900,"output_tokens":9900})
+                if mode == "meter-unattributed":
+                    emit(type="result", session_id=session, subtype="success", result="unattributed",
+                        usage={"input_tokens":9900,"output_tokens":9900})
+                else:
+                    emit(type="result", session_id=session, user_message_uuid=first_id, subtype="success",
+                        result="original native result", usage={"input_tokens":4,"output_tokens":2})
+                emit(type="command_lifecycle", command_uuid=steer_id, state="started", session_id=session)
+                emit(type="assistant", session_id=session, user_message_uuid=steer_id, message={"content":[{"type":"text","text":"new native segment"}]})
+                if mode == "meter-interrupted":
+                    sys.exit(0)
+                elif mode == "meter-error":
+                    emit(type="result", session_id=session, user_message_uuid=steer_id, subtype="error_during_execution",
+                        result="guided failure", is_error=True)
+                elif mode in ("meter-complete", "meter-unattributed"):
+                    emit(type="result", session_id=session, user_message_uuid=steer_id, subtype="success",
+                        result="guided complete", usage={"input_tokens":5,"output_tokens":3})
+                else:
+                    emit(type="result", session_id=session, user_message_uuid=steer_id, subtype="success",
+                        result="guided complete")
             elif mode == "new-segment":
                 emit(type="result", session_id=session, user_message_uuid="another-root-job", result="foreign result", is_error=False)
                 emit(type="result", session_id=session, user_message_uuid=first_id, result="original native result", is_error=False)
@@ -113,6 +141,35 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
         Assert.Equal("next", sent[1].GetProperty("priority").GetString());
         Assert.Equal(Session, sent[1].GetProperty("session_id").GetString());
         Assert.Equal("guide the ongoing query", sent[1].GetProperty("message").GetProperty("content").GetString());
+        if (scenario.StartsWith("meter-"))
+        {
+            var terminal = Assert.Single(events, item => item.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+            Assert.Equal(scenario is "meter-error" or "meter-interrupted" ? ProviderStreamEventKind.Error : ProviderStreamEventKind.Completed,
+                terminal.Kind);
+            Assert.Equal(scenario == "meter-complete"
+                    ? new ClaudeTurnUsage(ClaudeUsageStatus.Complete, false, 9, OutputTokens: 5)
+                    : scenario == "meter-unattributed"
+                        ? new ClaudeTurnUsage(ClaudeUsageStatus.Partial, false, 5, OutputTokens: 3)
+                        : new ClaudeTurnUsage(ClaudeUsageStatus.Partial, false, 4, OutputTokens: 2),
+                terminal.ClaudeUsage);
+            var measuredPart = Assert.Single(events, item => item.Kind == ProviderStreamEventKind.PermissionNotice &&
+                item.Text.Contains("下一段"));
+            Assert.Equal(scenario == "meter-unattributed" ? null : new ClaudeTurnUsage(ClaudeUsageStatus.Partial, false, 4, OutputTokens: 2),
+                measuredPart.ClaudeUsage);
+
+            var database = Path.Combine(_temp.FullName, "meter.sqlite");
+            string threadId;
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                threadId = store.CreateThread("project", _temp.FullName, "steer", selection).ThreadId;
+                store.AppendTurn(threadId, "original user prompt", "offline result", selection,
+                    execution: new(selection, null, null, ClaudeUsage: terminal.ClaudeUsage));
+            }
+            using var reopened = new SqliteOrchestrationEngine(database);
+            Assert.Equal(terminal.ClaudeUsage, Assert.Single(reopened.GetThread(threadId)!.Turns).Execution!.ClaudeUsage);
+            return;
+        }
+
         if (scenario == "unverified")
             Assert.DoesNotContain(events, item => item.Kind == ProviderStreamEventKind.Completed);
         else

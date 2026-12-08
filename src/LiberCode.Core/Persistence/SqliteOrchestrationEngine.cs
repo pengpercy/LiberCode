@@ -15,6 +15,13 @@ public sealed record ThreadUiState(
 
 public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
 {
+    // Connection initialization (especially changing journal mode) is not a
+    // normal concurrent writer operation. Use a bounded number of process-local
+    // gates; SQLite still arbitrates work between processes and outside startup.
+    private static readonly Lock[] SchemaInitializationGates = Enumerable.Range(0, 64)
+        .Select(_ => new Lock()).ToArray();
+    private static readonly StringComparer DatabasePathComparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly string _connectionString;
     public string DatabasePath { get; }
     public ComposerQueueFiles QueuedFiles { get; }
@@ -24,18 +31,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     {
         DatabasePath = Path.GetFullPath(dbPath);
         QueuedFiles = new ComposerQueueFiles(DatabasePath + ".queue-files");
-        var dir = Path.GetDirectoryName(dbPath);
+        var dir = Path.GetDirectoryName(DatabasePath);
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = dbPath,
+            DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Shared
         }.ToString();
 
-        InitializeSchema();
+        var index = (uint)DatabasePathComparer.GetHashCode(DatabasePath) % (uint)SchemaInitializationGates.Length;
+        lock (SchemaInitializationGates[index])
+            InitializeSchema();
     }
 
     private void InitializeSchema()
@@ -43,7 +52,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         // SQLite's connection/journal configuration lives outside the migration.
-        cmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
+        cmd.CommandText = "PRAGMA journal_mode = WAL;";
+        _ = cmd.ExecuteScalar();
+        cmd.CommandText = "PRAGMA synchronous = NORMAL;";
         cmd.ExecuteNonQuery();
 
         // Own one write reservation for the whole schema upgrade. A failed
