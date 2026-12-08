@@ -1,0 +1,29 @@
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Views;
+
+public partial class RightPanelTabs
+{
+    // Owner-local platform seam used to verify denied/unavailable clipboards
+    // without substituting the user interaction or the file/scope checks.
+    public Func<string, Task<bool>>? InspectorClipboardWriter { get; set; }
+
+    private async void CopyInspectorFile(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this) is not Window owner) return;
+        bool ViewIsCurrent() => IsEffectivelyVisible && owner.IsVisible && ReferenceEquals(DataContext, workspace) &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), owner);
+
+        await workspace.CopyInspectorContentsAsync(ViewIsCurrent, async text =>
+        {
+            if (!ViewIsCurrent()) return false;
+            if (InspectorClipboardWriter is { } write) return await write(text);
+            if (owner.Clipboard is not { } clipboard) return false;
+            await clipboard.SetTextAsync(text);
+            return true;
+        });
+    }
+}

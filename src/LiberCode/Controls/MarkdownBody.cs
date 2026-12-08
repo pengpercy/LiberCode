@@ -517,6 +517,11 @@ public sealed class MarkdownBody : ContentControl
                 inline = new Run(text[(index + 2)..boldEnd]) { FontWeight = FontWeight.SemiBold };
                 end = boldEnd + 2;
             }
+            else if (TryReadStrike(text, index, out var strike, out var strikeEnd))
+            {
+                inline = new Run(strike) { TextDecorations = TextDecorations.Strikethrough };
+                end = strikeEnd;
+            }
             else if (TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
             {
                 inline = new InlineUIContainer(BuildImageCard(imageAlt, imageTarget, maxWidth: 320, maxHeight: 240));

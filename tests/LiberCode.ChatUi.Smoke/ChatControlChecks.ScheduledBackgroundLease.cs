@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Helpers;
 using LiberCode.Providers;
 using LiberCode.ViewModels;
@@ -259,6 +260,18 @@ internal static partial class ChatControlChecks
         using (var lease = admit(fixture.Database, _ => true))
             Require(lease is not null && admit(fixture.Database, _ => true) is null,
                 "a newly admitted worker owns the exclusive lease without migrating earlier runs");
+
+        using var workspace = new ScheduledBackgroundFixture();
+        using (var desktop = new SqliteOrchestrationEngine(workspace.Database))
+            desktop.WriteSetting("fixture", "admitted");
+        _ = ScheduledTaskService.OpenLocal(workspace.Database + ".schedules.db", TimeZoneInfo.Utc);
+        var open = type.GetMethod("OpenAdmittedDatabase", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<string, Func<string, bool>, SqliteOrchestrationEngine?>>();
+        using var workerLease = admit(workspace.Database, _ => true);
+        Require(workerLease is not null, "a real versioned workspace is dispatch-eligible after taking its worker lease");
+        Require(open(workspace.Database, _ => false) is null, "opt-in revoked after leasing never opens the workspace");
+        using var opened = open(workspace.Database, _ => true);
+        Require(opened?.ReadSetting("fixture") == "admitted", "actual worker startup opener reads a current registered workspace");
     }
 
     private static void ScheduledBackgroundPolicyAndNoReplay()

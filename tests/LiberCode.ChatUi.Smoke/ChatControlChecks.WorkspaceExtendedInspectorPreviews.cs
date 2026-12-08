@@ -101,6 +101,8 @@ internal static partial class ChatControlChecks
                       <p>The first spine entry</p><script>Never-visible script body</script>
                     </body></html>
                     """));
+            var csv = Path.Combine(root, "two.csv");
+            File.WriteAllText(csv, "name,count\nAda,1\nGrace,2\n");
             store.WriteSetting("project.location:extended-preview", root);
             var thread = store.CreateThread("extended-preview", "Fixture", "Extended preview", Selection);
             vm = new MainWindowViewModel(store) { ActiveThread = thread };
@@ -110,7 +112,8 @@ internal static partial class ChatControlChecks
             var odtChip = Chip(odt);
             var odpChip = Chip(odp);
             var epubChip = Chip(epub);
-            var links = new StackPanel { Children = { rtfChip, odsChip, odtChip, odpChip, epubChip } };
+            var csvChip = Chip(csv);
+            var links = new StackPanel { Children = { rtfChip, odsChip, odtChip, odpChip, epubChip, csvChip } };
             var host = new Grid { ColumnDefinitions = new("250,*"), Children = { links, inspector } };
             Grid.SetColumn(inspector, 1);
             window = new Window { Width = 950, Height = 550, Content = host, DataContext = vm };
@@ -157,6 +160,14 @@ internal static partial class ChatControlChecks
             Require(vm.ActiveInspectorFile?.FullPath == epub && vm.InspectorStyledDocument is null &&
                 first >= 0 && following > first && !vm.InspectorFileText.Contains("Never-visible script body", StringComparison.Ordinal),
                 "native EPUB reads the spine order without including or executing active content");
+            Click(window, (Button)csvChip.Content!);
+            var summary = inspector.FindControl<TextBlock>("InspectorDelimitedStatus");
+            for (var i = 0; i < 100 && summary?.IsEffectivelyVisible != true; i++) Pump(25);
+            Require(vm.ActiveInspectorFile?.FullPath == csv && summary?.IsEffectivelyVisible == true &&
+                summary.Text is { } status && (status.Contains("2 rows · 2 columns ·", StringComparison.Ordinal) ||
+                    status.Contains("2 行 · 2 列 ·", StringComparison.Ordinal)) && status.EndsWith(" B", StringComparison.Ordinal) &&
+                vm.InspectorFileLines.Any(row => row.Text.Contains("Grace", StringComparison.Ordinal)),
+                "actual CSV preview shows non-header row and column counts plus size");
             Console.WriteLine("T3 rich previews: native RTF and ODT styles, saved ODS value, visible ODP layers and EPUB spine order.");
         }
         finally

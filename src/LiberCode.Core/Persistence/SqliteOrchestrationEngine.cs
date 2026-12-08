@@ -27,20 +27,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
     public ComposerQueueFiles QueuedFiles { get; }
     private readonly Lock _sync = new();
 
-    public SqliteOrchestrationEngine(string dbPath) : this(dbPath, allowMigration: true) { }
+    public SqliteOrchestrationEngine(string dbPath) : this(dbPath, allowMigration: true, allowCreate: true) { }
 
-    private SqliteOrchestrationEngine(string dbPath, bool allowMigration)
+    private SqliteOrchestrationEngine(string dbPath, bool allowMigration, bool allowCreate)
     {
         DatabasePath = Path.GetFullPath(dbPath);
         QueuedFiles = new ComposerQueueFiles(DatabasePath + ".queue-files");
         var dir = Path.GetDirectoryName(DatabasePath);
-        if (allowMigration && !string.IsNullOrWhiteSpace(dir))
+        if (allowCreate && !string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
-            Mode = allowMigration ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+            Mode = allowCreate ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
             Cache = SqliteCacheMode.Shared
         }.ToString();
 
@@ -53,12 +53,19 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 RequireCurrentSchema(schema);
                 return;
             }
-            InitializeSchema();
-            EnsureJournalMode();
+            if (!allowCreate)
+            {
+                // A worker can migrate an existing verified legacy DB only, never
+                // replace a disappeared database or repair a current one.
+                if (schema.Status == DatabaseSchemaStatus.Current) return;
+                if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
+            }
+            if (InitializeSchema(legacyWorker: !allowCreate))
+                EnsureJournalMode();
         }
     }
 
-    private void InitializeSchema()
+    private bool InitializeSchema(bool legacyWorker)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
@@ -69,6 +76,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         // Another desktop process could have committed after our read-only preflight.
         var schema = CheckSchemaVersion(cmd);
         if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
+        if (legacyWorker)
+        {
+            if (schema.Status == DatabaseSchemaStatus.Current) return false;
+            RequireKnownWorkspace(cmd);
+        }
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS threads (
                 thread_id TEXT PRIMARY KEY,
@@ -251,6 +263,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.ExecuteNonQuery();
         }
         migration.Commit();
+        return true;
     }
 
     private void EnsureJournalMode()

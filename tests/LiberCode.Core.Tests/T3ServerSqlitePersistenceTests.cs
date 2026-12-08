@@ -209,6 +209,53 @@ public sealed class T3ServerSqlitePersistenceTests : IDisposable
         Assert.Equal(0L, Value(check, "SELECT COUNT(*) FROM sqlite_schema WHERE name='events';"));
     }
 
+    [Fact]
+    public void RegisteredWorkerCurrentPathMayWriteDataButDoesNotRepairOrRunMigrationSql()
+    {
+        using (var desktop = new SqliteOrchestrationEngine(Database))
+            desktop.WriteSetting("fixture", "before");
+        using var connection = Connect();
+        Execute(connection, "INSERT INTO composer_stash(thread_id,body,entry_token) VALUES('marker','fixture','');");
+        var schema = Value(connection, "PRAGMA schema_version;");
+
+        using (var worker = SqliteOrchestrationEngine.OpenRegisteredWorkerSchema(Database))
+        {
+            Assert.Equal("before", worker.ReadSetting("fixture"));
+            worker.WriteSetting("fixture", "after");
+        }
+        Assert.Equal(schema, Value(connection, "PRAGMA schema_version;"));
+        // The ordinary constructor migrates this row even if IF NOT EXISTS DDL is a no-op.
+        Assert.Equal("", Value(connection, "SELECT entry_token FROM composer_stash WHERE thread_id='marker';"));
+        Assert.Equal("after", Value(connection, "SELECT value FROM app_settings WHERE key='fixture';"));
+    }
+
+    [Fact]
+    public void RegisteredWorkerStillUpgradesRecognizedUnversionedWorkspace()
+    {
+        using (var desktop = new SqliteOrchestrationEngine(Database))
+            desktop.WriteSetting("fixture", "preserve");
+        using (var legacy = Connect())
+            Execute(legacy, "PRAGMA user_version=0; ALTER TABLE composer_drafts DROP COLUMN reply_turn_id;");
+        using var worker = SqliteOrchestrationEngine.OpenRegisteredWorkerSchema(Database);
+        using var check = Connect();
+        Assert.Equal("preserve", worker.ReadSetting("fixture"));
+        AssertCurrentColumns(check);
+        Assert.Equal((long)SqliteOrchestrationEngine.CurrentSchemaVersion, Value(check, "PRAGMA user_version;"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(99)]
+    public void RegisteredWorkerRefusesUnknownWorkspaceWithoutRewritingIt(int version)
+    {
+        using (var unrelated = Connect())
+            Execute(unrelated, FormattableString.Invariant($"CREATE TABLE unrelated(data TEXT); INSERT INTO unrelated VALUES('preserve'); PRAGMA user_version={version};"));
+        var before = File.ReadAllBytes(Database);
+        Assert.Throws<InvalidOperationException>(() => SqliteOrchestrationEngine.OpenRegisteredWorkerSchema(Database));
+        Assert.Equal(before, File.ReadAllBytes(Database));
+    }
+
     private void SeedLegacy(bool duplicateTokens = false)
     {
         using var connection = Connect();

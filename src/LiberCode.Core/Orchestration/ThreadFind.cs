@@ -171,7 +171,7 @@ public static class ThreadFind
 
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation)
     {
-        if (source.AsSpan().IndexOfAny('`', '*', '[') < 0) return source;
+        if (source.AsSpan().IndexOfAny("`*[<~") < 0) return source;
         var text = new StringBuilder(source.Length);
         AppendVisibleInline(text, source, files, cancellation);
         return text.ToString();
@@ -185,7 +185,12 @@ public static class ThreadFind
             cancellation.ThrowIfCancellationRequested();
             // Match the order used by the timeline renderer: never parse
             // nested Markdown inside displayed code, bold, or a link label.
-            if (TryReadInlineCode(line, i, out var code, out var codeEnd))
+            if (ChatWebUrls.EndOfInertTag(line, i) is var tagEnd && tagEnd > i)
+            {
+                text.Append(line, i, tagEnd - i);
+                i = tagEnd;
+            }
+            else if (TryReadInlineCode(line, i, out var code, out var codeEnd))
             {
                 text.Append(code);
                 i = codeEnd;
@@ -195,6 +200,11 @@ public static class ThreadFind
             {
                 text.Append(line, i + 2, boldEnd - i - 2);
                 i = boldEnd + 2;
+            }
+            else if (TryReadStrike(line, i, out var strike, out var strikeEnd))
+            {
+                text.Append(strike);
+                i = strikeEnd;
             }
             else if (TryReadInlineImage(line, i, out var imageAlt, out _, out var imageEnd))
             {

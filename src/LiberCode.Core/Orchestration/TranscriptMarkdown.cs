@@ -85,6 +85,29 @@ public static partial class TranscriptMarkdown
         return false;
     }
 
+    public static bool TryReadStrike(string text, int start, out string content, out int end)
+    {
+        content = "";
+        end = start;
+        if (!text.AsSpan(start).StartsWith("~~", StringComparison.Ordinal) ||
+            start > 0 && text[start - 1] == '~' || start + 2 >= text.Length ||
+            text[start + 2] == '~' || char.IsWhiteSpace(text[start + 2]) || IsEscaped(text, start))
+            return false;
+        var boundary = start + Math.Min(8192, text.Length - start);
+        for (var cursor = start + 2; cursor + 1 < boundary; cursor++)
+        {
+            if (text[cursor] is '\n' or '\r') break;
+            if (text[cursor] != '~' || text[cursor + 1] != '~' || IsEscaped(text, cursor) ||
+                cursor == start + 2 || text[cursor - 1] == '~' || char.IsWhiteSpace(text[cursor - 1]) ||
+                cursor + 2 < text.Length && text[cursor + 2] == '~')
+                continue;
+            content = text[(start + 2)..cursor];
+            end = cursor + 2;
+            return true;
+        }
+        return false;
+    }
+
     public static int HeadingLevel(string line)
     {
         var count = line.TakeWhile(character => character == '#').Count();

@@ -1944,3 +1944,10 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 此文件包含二进制数据，无法以文本显示。	This file contains binary data and cannot be shown as text.
 已读取部分本机记录 · {0:g}（跳过 {1:N0} 条无法读取的记录）	Read partial local activity at {0:g} ({1:N0} unreadable records skipped)
 无法识别文件的文本编码。请用其他应用查看。	The text encoding could not be recognized. Open the file in another app to view it.
+复制内容	Copy contents
+已复制文件内容。	File contents copied.
+无法复制文件内容。	Could not copy file.
+只能复制当前工作区内的本地文本文件。	Only local text files in the current workspace can be copied.
+文件超过 1 MB，无法复制完整内容。	This file exceeds 1 MB. Its complete contents cannot be copied.
+{0:N0} 行 · {1:N0} 列 · {2}	{0:N0} rows · {1:N0} columns · {2}
+{0:N0} 行 · {1:N0} 列 · {2}（部分）	{0:N0} rows · {1:N0} columns · {2} (partial)

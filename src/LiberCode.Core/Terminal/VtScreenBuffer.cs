@@ -259,7 +259,12 @@ public sealed class VtScreenBuffer
                 break;
             case ParseState.EscapeIntermediate:
                 if (ch == '\x1B') _state = ParseState.Escape;
-                else if (ch >= 0x30) _state = ParseState.Ground;
+                else if (ch is >= '\x30' and <= '\x7E') _state = ParseState.Ground;
+                else if (ch != '\0' && ch is not (>= '\x20' and <= '\x2F'))
+                {
+                    _state = ParseState.Ground;
+                    ProcessGround(ch);
+                }
                 break;
             case ParseState.CsiEntry:
                 if (ch is >= '\x40' and <= '\x7E')
@@ -416,11 +421,7 @@ public sealed class VtScreenBuffer
                 _oscBuf.Clear();
                 _state = ParseState.OscString;
                 return;
-            case '(':
-            case ')':
-            case '*':
-            case '+':
-            case '#':
+            case >= '\x20' and <= '\x2F':
                 _state = ParseState.EscapeIntermediate;
                 return;
             case '7':
@@ -601,7 +602,8 @@ public sealed class VtScreenBuffer
                 _pendingWrap = false;
                 break;
             case 'm':
-                ApplySgr(args);
+                if (paramStr.Contains(':')) ApplyColonSgr(paramStr);
+                else ApplySgr(args);
                 break;
             case 'n':
                 if (Arg0(0, 0) == 6)
@@ -611,6 +613,53 @@ public sealed class VtScreenBuffer
                 }
                 break;
         }
+    }
+
+    private void ApplyColonSgr(string raw)
+    {
+        // A colon sequence is one SGR parameter. Color space and extra
+        // fields must not become independent styles.
+        if (raw.Any(ch => !char.IsAsciiDigit(ch) && ch is not (';' or ':'))) return;
+        var groups = raw.Split(';');
+        for (var i = 0; i < groups.Length; i++)
+        {
+            var sub = groups[i].Split(':');
+            var code = Number(sub[0]);
+            if (code < 0) continue;
+            if (code is not (38 or 48 or 58))
+            {
+                ApplySgr([code == 4 && sub.Length > 1 && Number(sub[1]) == 0 ? 24 : code]);
+                continue;
+            }
+            var modeIndex = 1;
+            if (sub.Length == 1)
+            {
+                if (++i >= groups.Length) break;
+                sub = groups[i].Split(':');
+                modeIndex = 0;
+            }
+            var mode = Number(sub[modeIndex]);
+            var arity = mode switch { 2 => 3, 5 => 1, _ => 0 };
+            if (arity == 0) continue;
+            var first = modeIndex + 1;
+            if (mode == 2 && sub.Length - first >= 4) first++; // optional color space
+            var values = new List<int>(arity + 2) { code, mode };
+            if (sub.Length > modeIndex + 1)
+            {
+                if (sub.Length - first < arity) continue;
+                for (var n = 0; n < arity; n++) values.Add(Number(sub[first + n]));
+            }
+            else if (modeIndex == 0)
+            {
+                if (groups.Length - i - 1 < arity) break;
+                for (var n = 0; n < arity; n++) values.Add(Number(groups[++i].Split(':')[0]));
+            }
+            if (code != 58 && values.Count == arity + 2 && values.Skip(2).All(value => value >= 0)) ApplySgr(values);
+        }
+
+        static int Number(string value) => value.Length == 0 ? 0 :
+            int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+                ? Math.Min(number, 99_999) : -1;
     }
 
     private void ApplySgr(List<int> args)

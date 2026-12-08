@@ -18,8 +18,8 @@ b656c8c777f8be33	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.
 e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	96	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价拒绝：失败 5 天、重置 4 天前，未预先授权的旧失败不会因开启自动恢复或到期午睡被重新启用。
 0ddb8c980a8e566c	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	102	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价允许：失败 6 小时、重置 1 小时前，在现有授权范围创建本机 SQLite 恢复凭据；重启仍可领取且不重复。上游 JS 命令名换成生产持久化凭据。
 cdda3f5fc7f33f68	apps/server/src/persistence/Sqlite.test.ts	37	partial_verified	T3ServerSqlitePersistenceTests.LegacyWalDatabaseUpgradesThroughProductionAndRemainsWritable	Linux 真实 WAL 旧库升级、写入和重开通过；Node worker 启动选项与 T3 迁移清单不是本项目的实现，未计入。
-a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	partial_verified	T3ServerSqlitePersistenceTests.PendingDatabaseRefusesCurrentOnlyOpenWithoutWritingOrMigrating	显式本机当前版本专用打开拒绝未迁移库，验证无 DDL/内容写入；桌面启动真实事务原子记录版本。尚未接入运行中 worker 或 T3 CLI/服务器所有权协议。
-1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.LocalUsageOpensReadOnlyDuringAnActiveWriteAndDoesNotMigrate; T3ServerSqlitePersistenceTests.VersionedDatabaseOpensWithoutSchemaWritesEvenWithAnActiveOwner	生产 SQLite 在真实活跃写入期间可读取已提交的当前版本；显式当前版本只读预检不触发 DDL。不等于 T3 CLI 的进程所有权协议。
+a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	partial_verified	T3ServerSqlitePersistenceTests.PendingDatabaseRefusesCurrentOnlyOpenWithoutWritingOrMigrating; ChatControlChecks.ScheduledBackgroundLease	已注册本机后台进程按预检选择不迁移的当前版本，本机授权丢失前不会打开；已知旧库仍按原授权安全迁移，没有复现 T3 独立 CLI 和服务器家目录持有协议。
+1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.VersionedDatabaseOpensWithoutSchemaWritesEvenWithAnActiveOwner; ChatControlChecks.ScheduledBackgroundLease	真实当前版本后台打开跳过 DDL，仍正常写其任务状态；不是 T3 CLI 和独立服务器的持有握手。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 c091776c20dbbd04	apps/server/src/provider/TurnTokenUsage.test.ts	28	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	已恢复同一原生会话，重复帧不计入、历史线程累计不计入，当前主智能体完整测量 30/15/8，思考 0，外部轮次不置子智能体标记。
 f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	压缩后累计值重置，保留重置前用量，当前失败轮次部分测量 120/45/23，承认已认证原生轮次的子智能体。
@@ -44,9 +44,9 @@ a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	veri
 258af3dab4993d85	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	408	platform_specific		签名浏览器资产对象更新时沿用 URL；本机文件路径不使用授权链接。
 4d0461ac9a224804	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	430	verified	ChatControlChecks.WorkspaceFilePreviewRoute	实际两个参数（草稿和已有会话）的无大小提示文件都从授权路径读取后显示二进制警告，而非空文档；另保留本机 UTF-16 BOM 文本。
 1217aeb3993b919d	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	462	platform_specific		浏览器流式资产授权续签与重试不是本机查看器路径。
-78368b4a452f2fa1	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	502	gap_confirmed		无附件全部内容的独立复制入口及剪贴板拒绝文案。
-550fe6fba3a78d0a	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	523	gap_confirmed		当前文件预览文本有限幅，未支持复制完整已索引文件。
-1a0e5275ae37cdde	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	541	gap_confirmed		通用本机文本/CSV 预览没有上游表格尺寸和计数状态。
+78368b4a452f2fa1	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	502	verified	ChatControlChecks.InspectorFileClipboard	真实本机按钮请求写全量已授权文本，注入的剪贴板拒绝显示失败、不会标成已复制。未调用真实系统剪贴板进行自动任务。
+550fe6fba3a78d0a	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	523	verified	ChatControlChecks.InspectorFileClipboard	实际 10,000 行在本机预览只显示一部分时仍完整复制，保留 CRLF/LF；拒绝同时间第二次复制，作用域换走则不写。
+1a0e5275ae37cdde	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	541	verified	ChatControlChecks.WorkspaceExtendedInspectorPreviews; T3DelimitedPreviewTests.BrowserStatusDimensionsExcludeHeaderAndCountBothColumns	真实按钮打开 T3 同样的两条 CSV 数据；状态显示 2 行 2 列（不含标题）和实际字节数。原生控件不用浏览器 role/worker。
 774c89147cd0b61e	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	555	platform_specific		未引入跨浏览器资产授权恢复；本机文件使用 scoped 路径。
 fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	607	gap_confirmed		发送后的 Mermaid 附件尚无首开加载及图/源切换的实控件。
 6fe5e3f8c3dfb771	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	638	gap_confirmed		现有对话查找不是在实际 Markdown 附件渲染面板内查找。
@@ -93,6 +93,11 @@ c62c7e07ebf266c5	packages/provider-muse/src/server/protocol.test.ts	6	verified	T
 c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	28	verified	T3ProviderOpenCodeFileTests.OnlySupportedBoundedAttachmentsEnterTheActualMessageRequest	本机离线 HTTP 路由验证已配置服务与受管服务两种传递。
 65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
+83625d38609d36f4	packages/shared/src/delimitedPreview.test.ts	5	verified	T3DelimitedPreviewTests.ExcelMimeDoesNotHideCsvOrTreatXlsAsCsv	Excel MIME 的 CSV 可解析，真正 XLS 不能误当 CSV。
+7efbcc452a2ac313	packages/shared/src/delimitedPreview.test.ts	11	verified	T3DelimitedPreviewTests.PreservesQuotedSeparatorsBlankCellsQuotesAndLineBreaks	双引号、CRLF、BOM、格内分隔符、新行和 TSV 空格原样解析。
+74309bee8ad022b3	packages/shared/src/delimitedPreview.test.ts	26	verified	T3DelimitedPreviewTests.DetectsSemicolonOnlyFromEvidenceOutsideQuotes	十一组真实分隔符或换行引号内外语义，不把文本里的分号误识为分隔符。
+cf6f5d71d234e388	packages/shared/src/delimitedPreview.test.ts	72	verified	T3DelimitedPreviewTests.BoundsRowsColumnsAndCellLengthAndReportsPartialContent	101×31×2001 样例限幅为 100×30×2000，报告部分结果并覆盖未封闭引号。
+d52786d9f0c1b911	packages/shared/src/delimitedPreview.test.ts	85	verified	T3DelimitedPreviewTests.ReadsExplicitPagesBeyondTheOldPreviewLimits	受控读取 128×40 和第 127:39 项以及 3000 长度；本机解析器受显式硬上限，不声称使用浏览器 worker。
 0cdb28262c283dbe	packages/shared/src/filePreview.test.ts	17	platform_specific		上游实际生成同源签名浏览器 EPUB URL，本机通过既有授权的普通文件句柄与 ZIP 路径预览，不生成和续签 HTTP 资产。
 f923e1c319afba2d	packages/shared/src/filePreview.test.ts	28	verified	T3PreviewFileFormatTests.LiteralEntryAndMimeNormalizeWithoutOpeningAnything	ZIP 与 SQLite 两组，各含六种通用 MIME、显式 MIME、真路径 #、查询尾缀和 host MIME 查询。元数据测试不表示二进制查看器齐备。
 c44fcc216b8b2d4e	packages/shared/src/filePreview.test.ts	48	verified	T3PreviewFileFormatTests.AttachmentKindUsesTrustedMetadataPrecedenceNotJustExtension	操作系统给 .ts 标 video/mp2t 时，真实格式分类保留源代码文本。
@@ -132,6 +137,27 @@ f32dfcc5c51a6507	packages/shared/src/markdownLinks.test.ts	190	verified	T3Markdo
 7181652930afa3a8	packages/shared/src/markdownLinks.test.ts	196	verified	T3MarkdownLinksTests.NetworkPathRequiresTheExplicitWorkspaceShareAndStillDoesNotGrantAnOpen	等价词法分类：同共享根才可解析，对其他共享根拒绝；产品实际不凭链接打开网络路径。
 bc65342a848df88e	packages/shared/src/markdownLinks.test.ts	207	verified	T3MarkdownLinksTests.ResolutionIsLexicalAcrossPlatformsAndPreservesAbsoluteSymlinkSegments	Windows 盘符前斜杠规范化，保留行号。
 f0637c801d927774	packages/shared/src/markdownLinks.test.ts	219	partial_verified	T3MarkdownLinksTests.PortableInlineMatcherAcceptsBracketedRouteNaming	可移植带方括号路由已匹配；iOS ICU 正则源检查未在 .NET 运行。
+0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
+f5b961a9ccd44e97	packages/shared/src/terminalOutput.test.ts	36	partial_verified	T3SharedTerminalOutputTests.CarriageReturnProgressKeepsOnlyTheCurrentFrame	可见进度只保留末帧，原生 CRLF 明确回到列首；裸 LF 保持 VT 列。
+674f77f6abe5db24	packages/shared/src/terminalOutput.test.ts	40	partial_verified	T3SharedTerminalOutputTests.MovesUpAndReplacesTwoPreviouslyRenderedRows	同两个可见进度行向上光标、抹行后被替换；原生收到 CRLF，不使用上游文本通道裸 LF 规范化。
+0c44a1674a39b0f8	packages/shared/src/terminalOutput.test.ts	49	partial_verified	T3SharedTerminalOutputTests.SplitCrLfMovesOneRowAndStartsNextLineAtColumnZero	分包 CRLF 实测行与列正确；没有公开远程序列化 pending 字符串。
+c84f232f0e17c975	packages/shared/src/terminalOutput.test.ts	55	verified	T3SharedTerminalOutputTests.SplitSgrIsNotDisplayedBeforeCompletion; T3SharedTerminalOutputTests.ColonRgbPreservesTheThreeRealChannelsAcrossEverySplit	原生颜色控制在分段结束前不出现文本，12/34/56 精确 RGB；通过本机格子样式而非 T3 的 ANSI 序列化。
+00476ab338e79915	packages/shared/src/terminalOutput.test.ts	64	gap_confirmed		本机网格和普通行缓冲没有上游按字符预算且按换行阈值裁剪的字符尾算法。
+446653584d0380de	packages/shared/src/terminalOutput.test.ts	76	partial_verified	TerminalOutputBufferTests; TerminalPerformanceRegressionTests	真正验证本机有界文本缓冲；不等于 T3 4096 字符、截断标记与远程尾内容约束。
+1a56e7202afbd73c	packages/shared/src/terminalOutput.test.ts	95	verified	T3SharedTerminalOutputTests.OscStringContentStaysOutOfVisibleTextAtEveryByteBoundary	原样 100 与 80 字符 OSC 的 BEL/ST 终止在所有字节分包都不污染可见文本。
+e6873a1e2e74de46	packages/shared/src/terminalOutput.test.ts	102	partial_verified	T3TerminalSessionStateTests.NativeSnapshotNeverRendersSplitControlContinuations	原生验证被未完成 OSC/CSI 后的新 ESC 替代的恢复；原生与 T3 文本通道对 OSC 中的裸换行处理不同。
+a1dd35bf69302176	packages/shared/src/terminalOutput.test.ts	117	partial_verified	T3SharedTerminalOutputTests.UnknownEscapeIntermediateFinalByteNeverBecomesText; T3SharedTerminalOutputTests.InterruptedEscapeProcessesTheReplacementSgrOrNativeLineFeed	八种 ESC 中间符号全分包等效回退；输入流被替代 SGR 正确，原生中断 LF 保持列而非文本通道回零。
+34157362f97a0f85	packages/shared/src/terminalOutput.test.ts	135	partial_verified	T3SharedTerminalOutputTests.ColonRgbPreservesTheThreeRealChannelsAcrossEverySplit; T3TerminalSessionStateTests.NativeScreenAccumulatesMixedUnicodeAcrossBatchedFeedCalls	本机分包 Unicode 与 SGR 布局已验证；无上游序列化样式片段、3/1024 字符预算和同一组合标记协议测量。
+6d02ea8e3de35db1	packages/shared/src/terminalOutput.test.ts	152	platform_specific		上游观察者由序列化终端历史重新开始接收增量；本机直接从已有原生格子读取，无网络恢复协议。
+c04f79c84bdb40e1	packages/shared/src/terminalOutput.test.ts	170	platform_specific		本机无上游缩短历史后的网络回放游标。
+4398108e699888b3	packages/shared/src/terminalOutput.test.ts	183	platform_specific		本机无惰性/同步构造的网络序列化截断标记清除协议。
+93f23f70eb0cad4a	packages/shared/src/terminalOutput.test.ts	200	platform_specific		源测试为序列化样式 span 上限与纯文本降级；本机真实格子不是同一网络片段 API。
+ed48a7a171d02d1d	packages/shared/src/threadFindText.test.ts	4	gap_confirmed		LiberCode 没有同型的结构化审阅附件上下文胶囊；不在搜索时隐藏仍会显示的用户文字。
+b3b77ad27d6f6331	packages/shared/src/threadFindText.test.ts	21	gap_confirmed		没有上游结构化 context 附件模型和其段落隔离规则。
+468c8cf11f32940a	packages/shared/src/threadFindText.test.ts	35	partial_verified	T3ThreadFindTextTests.UsesRegisteredFileChipButNeverIndexesItsHiddenDestination	已授权原生文件胶囊使用可见标签/行范围，不索引隐藏目标；自动识别远程或未注册路径未移植。
+2c62723f2ee3b2e1	packages/shared/src/threadFindText.test.ts	103	partial_verified	T3ThreadFindTextTests.MatchesAcrossVisibleBoldAndStrikeWithAdjacentChineseText	五组中核验原样中文强调和删线组成连续文字；其余计划、未注册链接、平台路径和范围标签仍有不同。
+59848a321d3064de	packages/shared/src/threadFindText.test.ts	153	partial_verified	T3ThreadFindTextTests.DoesNotInterpretInlineMarkersInsideInertTagsOrCode	查找尊重实际原生惰性标签内文本，不误把属性 Markdown 解析掉；未复刻网页端按消息角色拆分或抑制 HTML。
+cb5942c212687531	packages/shared/src/threadFindText.test.ts	183	gap_confirmed		本机表格仍没有可搜索的 T3 技能胶囊，普通技能标记保持文字。
 b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	gap_confirmed		本机跳过坏记录的提示不同于跨环境合并多类被跳过记录。
 2af35282165746ad	packages/shared/src/usageFormat.test.ts	39	partial_verified	ChatControlChecks.AccountUsageSettings	本机实际额度卡片使用选定应用语言的小数点或系统小数逗号，不把 0 当缺失；不是上游 token/费用微型格式化向量。
 99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	gap_confirmed		本机汇总最近七天执行时间，没有分钟对齐的 24 小时用量请求。

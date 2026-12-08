@@ -17,7 +17,14 @@ public sealed partial class SqliteOrchestrationEngine
     {
         var path = Path.GetFullPath(databasePath);
         if (!File.Exists(path)) return new(DatabaseSchemaStatus.Missing);
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = OpenSchemaReader(path);
+        using var command = connection.CreateCommand();
+        return CheckSchemaVersion(command);
+    }
+
+    private static SqliteConnection OpenSchemaReader(string path)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path,
             Mode = SqliteOpenMode.ReadOnly,
@@ -25,14 +32,55 @@ public sealed partial class SqliteOrchestrationEngine
             Pooling = false,
             DefaultTimeout = 2
         }.ToString());
-        connection.Open();
-        using var command = connection.CreateCommand();
-        return CheckSchemaVersion(command);
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Explicit opt-in opening API for existing current databases; does not migrate or repair schema.</summary>
-    /// <remarks>The scheduler's existing legacy startup policy does not use this API yet.</remarks>
-    public static SqliteOrchestrationEngine OpenCurrentSchema(string databasePath) => new(databasePath, allowMigration: false);
+    public static SqliteOrchestrationEngine OpenCurrentSchema(string databasePath) =>
+        new(databasePath, allowMigration: false, allowCreate: false);
+
+    /// <summary>Opens an existing workspace after the scheduled-worker role has been admitted.</summary>
+    public static SqliteOrchestrationEngine OpenRegisteredWorkerSchema(string databasePath)
+    {
+        var schema = ReadSchemaPreflight(databasePath);
+        if (schema.Status is not (DatabaseSchemaStatus.Pending or DatabaseSchemaStatus.Current))
+            RequireCurrentSchema(schema);
+
+        // An unrelated valid SQLite file often also has user_version=0. Recognize
+        // the old LiberCode workspace footprint, never take over such a file.
+        using (var connection = OpenSchemaReader(databasePath))
+        using (var command = connection.CreateCommand())
+            RequireKnownWorkspace(command);
+
+        return schema.Status == DatabaseSchemaStatus.Current ? OpenCurrentSchema(databasePath) :
+            new(databasePath, allowMigration: true, allowCreate: false);
+    }
+
+    private static void RequireKnownWorkspace(SqliteCommand command)
+    {
+        command.CommandText = """
+            SELECT count(*) = 3
+              AND (SELECT count(*) FROM pragma_table_info('threads')
+                   WHERE name IN ('thread_id','project_id','title','updated_at','payload_json')) = 5
+              AND (SELECT count(*) FROM pragma_table_info('events')
+                   WHERE name IN ('event_type','occurred_at','payload_json')) = 3
+              AND (SELECT count(*) FROM pragma_table_info('app_settings')
+                   WHERE name IN ('key','value')) = 2
+              FROM sqlite_schema
+              WHERE type = 'table' AND name IN ('threads','events','app_settings');
+            """;
+        if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 1)
+            throw new InvalidOperationException("The existing database is not a recognized LiberCode workspace.");
+    }
 
     private static DatabaseSchemaPreflight CheckSchemaVersion(SqliteCommand command)
     {

@@ -40,8 +40,11 @@ internal static partial class ChatControlChecks
             File.WriteAllText(utf16, "Valid UTF-16 文", System.Text.Encoding.Unicode);
             var chinese = Path.Combine(directory.FullName, "gbk.txt");
             File.WriteAllBytes(chinese, Convert.FromHexString("2F2F20D6D0CEC4D7A2CACD0A696E742061203D20313B0A"));
-            var korean = Path.Combine(directory.FullName, "cp949.csv");
-            File.WriteAllBytes(korean, Convert.FromHexString("B9E8C1A4B9F8C8A32CB0C7C1B62031C1B8204F500A3130323431302C37352E363634380A"));
+            var korean = Path.Combine(directory.FullName, "cp949.txt");
+            var koreanTable = Path.Combine(directory.FullName, "cp949.csv");
+            var koreanBytes = Convert.FromHexString("B9E8C1A4B9F8C8A32CB0C7C1B62031C1B8204F500A3130323431302C37352E363634380A");
+            File.WriteAllBytes(korean, koreanBytes);
+            File.WriteAllBytes(koreanTable, koreanBytes);
             var foreign = Path.Combine(fixture.FullName, "private.txt");
             File.WriteAllText(foreign, "outside workspace");
             store.WriteSetting("project.location:preview-route", directory.FullName);
@@ -54,8 +57,10 @@ internal static partial class ChatControlChecks
             var binaryChip = Chip(binary, "binary.txt");
             var utf16Chip = Chip(utf16, "utf16.txt");
             var chineseChip = Chip(chinese, "gbk.txt");
-            var koreanChip = Chip(korean, "cp949.csv");
-            var panel = new StackPanel { Children = { rootChip, fileChip, foreignChip, notebookChip, binaryChip, utf16Chip, chineseChip, koreanChip } };
+            var koreanChip = Chip(korean, "cp949.txt");
+            var koreanTableChip = Chip(koreanTable, "cp949.csv");
+            var panel = new StackPanel { Children = { rootChip, fileChip, foreignChip, notebookChip, binaryChip, utf16Chip,
+                chineseChip, koreanChip, koreanTableChip } };
             window = new Window { Width = 750, Height = 435, DataContext = vm, Content = panel };
             window.Show();
             Pump(200);
@@ -102,6 +107,10 @@ internal static partial class ChatControlChecks
 
             VerifyLegacyText(chineseChip, "// 中文注释");
             VerifyLegacyText(koreanChip, "배정번호,건조 1존 OP");
+            VerifyLegacyText(koreanTableChip, "배정번호\t건조 1존 OP");
+            Require(vm.InspectorDelimitedSummary.Contains("1", StringComparison.Ordinal) &&
+                vm.InspectorDelimitedSummary.Contains("2", StringComparison.Ordinal),
+                "CP949 CSV displays decoded columns distinctly without re-encoding");
             Console.WriteLine("T3 text previews: actual local GBK and CP949 paths, explicit BOM preservation, no binary source rendered.");
 
             typeof(MainWindowViewModel).GetMethod("OpenProjectDraft", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -114,7 +123,7 @@ internal static partial class ChatControlChecks
                 Click(window, (Button)chip.Content!);
                 for (var i = 0; i < 60 && !vm.InspectorFileText.Contains(expected, StringComparison.Ordinal); i++) Pump(25);
                 Require(vm.InspectorFileText.Contains(expected, StringComparison.Ordinal),
-                    "scoped native preview uses the exact strict decoded legacy text");
+                    $"scoped native preview uses the exact strict decoded legacy text for {chip.File?.FileName}; saw {vm.InspectorFileText}");
             }
 
             void VerifyUnknownSizeBinary()

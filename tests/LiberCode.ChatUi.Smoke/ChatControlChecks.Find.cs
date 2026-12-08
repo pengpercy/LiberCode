@@ -17,7 +17,10 @@ internal static partial class ChatControlChecks
     {
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture-project", "Fixture", "Find", Selection);
-        engine.AppendTurn(thread.ThreadId, "needle and needle", "Some reply", Selection);
+        const string decorated = "**已返回总部工作。**据美联社报道 and ~~删除。~~后续";
+        const string inert = """<Button variant="[literal](https://inert.example.invalid/private)">""";
+        engine.AppendTurn(thread.ThreadId, "needle and needle",
+            $"Some reply\n\n{decorated}\n\n{inert}\n\n[ordinary](https://hidden.example.invalid/private)", Selection);
         var vm = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
         var timeline = new MessagesTimeline { DataContext = vm };
         var window = new Window { Width = 1000, Height = 600, Content = timeline };
@@ -60,13 +63,28 @@ internal static partial class ChatControlChecks
                 .SingleOrDefault(text => text.Classes.Contains("noMatches"));
             Require(marked?.Text == "0/0", "the real Find bar marks the no-results count");
 
+            input.Text = "删除。后续";
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "find joins visible strike text and following prose");
+            Require(vm.ThreadFindCount == "1/1", "one occurrence across the displayed decoration boundary");
+            var strike = timeline.GetVisualDescendants().OfType<FindTextBlock>()
+                .Where(block => block.Inlines is not null)
+                .SelectMany(block => block.Inlines!.OfType<Avalonia.Controls.Documents.Run>())
+                .Any(run => run.Text == "删除。" && run.TextDecorations == Avalonia.Media.TextDecorations.Strikethrough);
+            Require(strike, "assistant Markdown renders a struck run without delimiter glyphs");
+
+            input.Text = "inert.example.invalid/private";
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "finder indexes verbatim attributes in an inert tag");
+            Require(vm.ThreadFindCount == "1/1", "inert attribute is visible searchable text, not an embedded action");
+            input.Text = "hidden.example.invalid/private";
+            WaitFor(() => !vm.IsThreadFindPending && vm.HasNoThreadFindMatches, "normal Markdown link destination stays hidden");
+
             vm.CloseThreadFindCommand.Execute(null);
             Pump(60);
             Require(!input.IsEffectivelyVisible && vm.ThreadFindCount == "" && string.IsNullOrEmpty(bubble.FindQuery),
                 "closing Find hides the count and clears highlight");
         }
         finally { window.Close(); }
-        Console.WriteLine("Find: focus / pending highlight gate / next and previous / wrapping / no results / close");
+        Console.WriteLine("Find: focus / pending highlight gate / next and previous / wrapping / no results / visible Markdown / close");
     }
 
     private static void WaitFor(Func<bool> condition, string description)

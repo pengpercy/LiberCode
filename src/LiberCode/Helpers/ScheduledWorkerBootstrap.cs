@@ -1,4 +1,5 @@
 using LiberCode.Core.Automation;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.Helpers;
 
@@ -29,6 +30,11 @@ internal sealed class ScheduledWorkerBootstrap : IDisposable
         optedIn(databasePath) && IsRegularExisting(databasePath) &&
         IsRegularExisting(databasePath + ".schedules.db") &&
         !ScheduledWorkerLease.IsHeld(databasePath, ScheduledWorkerRole.Foreground);
+
+    // Production calls this with the worker lease already held. Re-check
+    // registration and foreground ownership immediately before opening SQLite.
+    internal static SqliteOrchestrationEngine? OpenAdmittedDatabase(string databasePath, Func<string, bool> optedIn) =>
+        CanAdmit(databasePath, optedIn) ? SqliteOrchestrationEngine.OpenRegisteredWorkerSchema(databasePath) : null;
 
     private static bool IsRegularExisting(string path)
     {

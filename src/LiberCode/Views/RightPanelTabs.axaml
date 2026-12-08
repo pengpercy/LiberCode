@@ -327,7 +327,7 @@
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
                                     Command="{Binding ShowFileTreeCommand}">
@@ -340,7 +340,10 @@
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Classes="ghost tool" Width="24" Height="24"
+                            <Button Grid.Column="2" Name="CopyInspectorContents" Classes="ghost tool" Height="24"
+                                    Content="{local:UiString '复制内容'}" AutomationProperties.Name="{local:UiString '复制内容'}"
+                                    IsEnabled="{Binding !CopyingInspectorContents}" Click="CopyInspectorFile" />
+                            <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
                                     ToolTip.Tip="{local:UiString '关闭文件'}" AutomationProperties.Name="{local:UiString '关闭文件'}"
                                     Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}">
                                 <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
@@ -350,6 +353,12 @@
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10,10,10,14" Spacing="8">
                             <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock x:Name="InspectorDelimitedStatus" Classes="muted" Text="{Binding InspectorDelimitedSummary}"
+                                       IsVisible="{Binding !!InspectorDelimitedSummary}" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock Name="InspectorCopyStatus" Classes="muted" TextWrapping="Wrap"
+                                       Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
+                                       AutomationProperties.LiveSetting="Polite" />
+
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
                                        IsVisible="{Binding IsStaticPreview}" />

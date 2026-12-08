@@ -151,7 +151,12 @@ public partial class App : Application
         var ownsExit = false;
         try
         {
-            sqlite = new SqliteOrchestrationEngine(worker.DatabasePath);
+            sqlite = ScheduledWorkerBootstrap.OpenAdmittedDatabase(worker.DatabasePath, ScheduledWorkerRegistration.IsOptedIn);
+            if (sqlite is null)
+            {
+                desktop.Shutdown();
+                return;
+            }
             workspace = new MainWindowViewModel(sqlite, false, null, null, null, null, scheduledWorker: true);
             var owner = workspace;
             stop = worker.Stopping.Register(() =>

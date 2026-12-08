@@ -20,6 +20,7 @@ internal static partial class ChatControlChecks
     internal static void ChatBrowserLinks()
     {
         WorkspaceFilePreviewRoute();
+        InspectorFileClipboard();
         WorkspaceExtendedInspectorPreviews();
         DesktopWebLinkActivation();
         const string user = "User https://example.invalid/user?q=1. Inline `https://example.invalid/inert-user`.\n\n~~~\nhttps://example.invalid/user-fence\n~~~";

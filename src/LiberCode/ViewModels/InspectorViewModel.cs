@@ -527,6 +527,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        InspectorCopyFeedback = "";
+        InspectorDelimitedSummary = "";
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         ResetInspectorPdf();
@@ -561,6 +563,7 @@ public sealed partial class MainWindowViewModel
         Bitmap? image = null;
         StyledTextDocument? richText = null;
         string text = "";
+        var delimitedSummary = "";
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -579,6 +582,8 @@ public sealed partial class MainWindowViewModel
                 // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
                     text = UiText.T("无法读取当前项目文件");
+                else if (preview.Failure == InspectorTextFailure.None && DelimitedPreviewReader.DelimiterFor(full) is { } delimiter)
+                    (text, delimitedSummary) = FormatDelimitedInspectorText(preview, delimiter);
                 else
                     text = FormatInspectorText(preview);
             }
@@ -598,6 +603,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
@@ -610,6 +616,8 @@ public sealed partial class MainWindowViewModel
     private StyledTextDocument? _inspectorStyledDocument;
 
     public bool HasInspectorStyledDocument => InspectorStyledDocument is not null;
+
+    [ObservableProperty] private string _inspectorDelimitedSummary = "";
 
     public string InspectorFileText
     {
