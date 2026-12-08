@@ -165,6 +165,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "Preview") ClearLiveLocalWeb(clearChoices: true);
         if (value.Length > 0 && !_panelOrder.Contains(value))
             _panelOrder.Add(value);
         RefreshInspectorTabs();

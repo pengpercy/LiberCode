@@ -454,9 +454,14 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ShowTool(string tool)
     {
+        if (tool == "Pull requests")
+        {
+            SelectInspectorTab("PR");
+            return;
+        }
         var settingsPage = tool switch
         {
-            "Pull requests" => "Pull requests", "Issues" => "Issues",
+            "Issues" => "Issues",
             "定时任务" => "Scheduled Tasks", "用量" => "Usage", _ => null
         };
         if (settingsPage is not null)

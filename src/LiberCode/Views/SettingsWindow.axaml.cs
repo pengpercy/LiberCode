@@ -50,6 +50,7 @@ public partial class SettingsWindow : Window
         {
             if (_settings?.SelectedPage is { } page)
                 ShowSelectedPage(page);
+            Dispatcher.UIThread.Post(() => { if (IsVisible) SettingsSearch.Focus(); }, DispatcherPriority.Input);
         };
         Closed += (_, _) =>
         {

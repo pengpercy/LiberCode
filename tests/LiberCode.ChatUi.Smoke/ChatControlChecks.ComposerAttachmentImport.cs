@@ -11,6 +11,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ComposerAttachmentImport()
     {
+        ComposerDeviceMediaInput();
         var fixture = Directory.CreateTempSubdirectory("libercode-attachment-preparation-");
         try
         {

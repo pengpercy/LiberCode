@@ -25,6 +25,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
     public string SearchShortcut => ShortcutModifier + "K";
+    public string CommandPaletteShortcutHint => UiText.T("命令面板") + " · " +
+        (OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P");
+    internal event Action? CommandPaletteRequested;
+
+    [RelayCommand]
+    private void OpenCommandPalette() => CommandPaletteRequested?.Invoke();
 
     public IReadOnlyList<ProviderInstanceInfo> Providers { get; private set; }
     private readonly TimelineTurns _activeTurns = new();
@@ -172,6 +178,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindUsageLimitRecoveryPreferences(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.UsageLimitRecoveryPreferencesChanged += () =>
             {
@@ -288,6 +295,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void RestoreComposerDraft(string? previous, string? next)
     {
+        if (previous != next) CancelComposerMedia();
         LeaveComposerHistory();
         FlushComposerTextDraft();
         AttachmentFeedback = "";

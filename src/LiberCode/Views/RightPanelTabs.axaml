@@ -398,10 +398,40 @@
                                     IsVisible="{Binding CanRestorePreviewAddress}"
                                     Content="{local:UiString '恢复上次有效地址'}"
                                     Command="{Binding RestorePreviewAddressCommand}" CommandParameter="{Binding PreviewAddressRecovery}" />
+                            <StackPanel Spacing="7" IsVisible="{Binding HasLocalWebControls}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="DiscoverLocalPreviewButton" Classes="ghost" Content="{local:UiString '查找本机端口'}"
+                                            Command="{Binding DiscoverLocalPreviewPortsCommand}" />
+                                    <Button x:Name="LoadTypedLocalPreviewButton" Classes="ghost" Content="{local:UiString '加载本机预览'}"
+                                            Command="{Binding LoadTypedLocalPreviewCommand}" />
+                                </WrapPanel>
+                                <ItemsControl ItemsSource="{Binding LocalPreviewPorts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:InspectorLocalPortRow">
+                                            <Button x:Name="OpenLocalPreviewPortButton" Classes="ghost" HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch" Padding="4,3"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenLocalPreviewPortCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <TextBlock Text="{Binding Address}" Classes="mono" TextTrimming="CharacterEllipsis" FontSize="11" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Terminal}" Classes="muted" FontSize="11" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding LocalPreviewBusy}" />
+                                <TextBlock Text="{Binding LocalPreviewFeedback}" Classes="muted" TextWrapping="Wrap"
+                                           IsVisible="{Binding !!LocalPreviewFeedback}" AutomationProperties.LiveSetting="Polite" />
+                                <SelectableTextBlock Text="{Binding LocalPreviewText}" IsVisible="{Binding !!LocalPreviewText}"
+                                                     TextWrapping="Wrap" />
+                                <Image Source="{Binding LocalPreviewImage}" IsVisible="{Binding !!LocalPreviewImage}"
+                                       MaxHeight="420" Stretch="Uniform" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                     <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
-                            CornerRadius="9" Padding="16,12">
+                            CornerRadius="9" Padding="16,12" IsVisible="{Binding IsStaticPreview}">
                         <StackPanel Spacing="8">
                             <TextBlock Text="SessionHistory history" FontSize="13" FontWeight="SemiBold" />
                             <Border Classes="rule" />

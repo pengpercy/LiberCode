@@ -399,15 +399,15 @@
                                                                 <Grid Grid.Column="1" Width="168" VerticalAlignment="Center">
                                                                     <ComboBox HorizontalAlignment="Stretch" Classes="compact" Height="29" MinHeight="0"
                                                                               Padding="9,0" FontSize="12" IsVisible="{Binding IsComboBox}"
-                                                                              ItemsSource="{Binding DisplayOptions}" SelectedItem="{Binding DisplayValue}"
-                                                                              AutomationProperties.Name="{Binding Heading}" />
+                                                                              ItemsSource="{Binding DisplayOptions}" SelectedItem="{Binding DisplayValue, Mode=TwoWay}"
+                                                                              AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
                                                                     <ToggleSwitch Classes="compactSwitch" Width="40" Height="22"
                                                                                   HorizontalAlignment="Right" OnContent="" OffContent=""
-                                                                                  IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled}"
-                                                                                  AutomationProperties.Name="{Binding Heading}" />
+                                                                                  IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                                                  AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
                                                                     <TextBox Classes="compact" Height="28" MinHeight="0" FontSize="12"
-                                                                             Padding="10,0" IsVisible="{Binding IsText}" Text="{Binding Value}"
-                                                                             AutomationProperties.Name="{Binding Heading}" />
+                                                                             Padding="10,0" IsVisible="{Binding IsText}" Text="{Binding Value, Mode=TwoWay}"
+                                                                             AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
                                                                     <Button Classes="soft" HorizontalAlignment="Right" Height="29" Padding="9,0"
                                                                             IsVisible="{Binding HasLocalDiagnosticLogDirectory}"
                                                                             Content="{local:UiString '复制路径'}"
@@ -415,7 +415,7 @@
                                                                     <Button Classes="soft row dropdownTrigger" Height="29" Padding="9,0"
                                                                             Foreground="{DynamicResource PrimaryTextBrush}"
                                                                             FontSize="11" IsVisible="{Binding IsMenu}"
-                                                                            AutomationProperties.Name="{Binding Heading}">
+                                                                            AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}">
                                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                                             <TextBlock Text="{Binding DisplayValue}" TextTrimming="CharacterEllipsis" />
                                                                             <local:SymbolIcon Grid.Column="1" Classes="icon" IconKey="DownIcon"

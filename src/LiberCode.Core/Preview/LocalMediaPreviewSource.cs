@@ -27,25 +27,19 @@ public static class LocalMediaPreviewSource
         {
             if (!Path.IsPathFullyQualified(path) || path.StartsWith("//", StringComparison.Ordinal) ||
                 path.StartsWith(@"\\", StringComparison.Ordinal)) return Reject(LocalMediaPreviewError.Disallowed);
-            var full = Path.GetFullPath(path);
-            var root = allowedRoots.Where(Path.IsPathFullyQualified).Select(Path.GetFullPath)
+            var full = CanonicalMediaPath(path);
+            var root = allowedRoots.Where(Path.IsPathFullyQualified).Select(CanonicalMediaPath)
                 .Where(candidate => ProjectWorkspace.ContainsFolder(candidate, full))
                 .OrderByDescending(candidate => candidate.Length).FirstOrDefault();
             if (root is null) return Reject(LocalMediaPreviewError.Disallowed);
 
-            // Inspect each component from the allowed root before looking at
-            // its children, rather than inspecting an arbitrary link target.
-            var entry = root;
-            if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) return Reject(LocalMediaPreviewError.Disallowed);
-            foreach (var component in Path.GetRelativePath(root, full).Split(Path.DirectorySeparatorChar))
-            {
-                entry = Path.Combine(entry, component);
-                if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
-                    return Reject(LocalMediaPreviewError.Disallowed);
-            }
-
+            // Match the PDF boundary: all absolute ancestors must be ordinary,
+            // on a local mount, and the selected leaf must be a regular file.
+            if (!LocalPdfPreviewSource.IsLocalMount(full) || !LocalPdfPreviewSource.HasOrdinaryComponents(full) ||
+                await LocalPdfPreviewSource.ReadRegularIdentityAsync(full, token).ConfigureAwait(false) is not { } identity)
+                return Reject(LocalMediaPreviewError.Disallowed);
             var info = new FileInfo(full);
-            if ((info.Attributes & FileAttributes.Directory) != 0) return Reject(LocalMediaPreviewError.Disallowed);
+            var modified = info.LastWriteTimeUtc;
             if (info.Length == 0) return Reject(LocalMediaPreviewError.Empty);
             if (info.Length > LocalMediaPreviewPolicy.MaxBytes) return Reject(LocalMediaPreviewError.TooLarge);
 
@@ -55,7 +49,9 @@ public static class LocalMediaPreviewSource
             if (length > LocalMediaPreviewPolicy.MaxBytes) return Reject(LocalMediaPreviewError.TooLarge);
             var snapshot = new byte[(int)length];
             await stream.ReadExactlyAsync(snapshot, token).ConfigureAwait(false);
-            if (stream.ReadByte() != -1) return Reject(LocalMediaPreviewError.Unreadable); // File grew during the snapshot.
+            if (stream.ReadByte() != -1 || !LocalPdfPreviewSource.HasOrdinaryComponents(full) ||
+                identity != await LocalPdfPreviewSource.ReadRegularIdentityAsync(full, token).ConfigureAwait(false) ||
+                modified != File.GetLastWriteTimeUtc(full)) return Reject(LocalMediaPreviewError.Unreadable);
             var inspected = LocalMediaPreviewPolicy.Inspect(snapshot, declared);
             return inspected.Error == LocalMediaPreviewError.None ? new(snapshot, inspected.Error) : Reject(inspected.Error);
         }
@@ -67,10 +63,27 @@ public static class LocalMediaPreviewSource
         {
             return Reject(LocalMediaPreviewError.AccessDenied);
         }
-        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException)
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
             return Reject(LocalMediaPreviewError.Unreadable);
         }
+    }
+
+    private static string CanonicalMediaPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!OperatingSystem.IsMacOS()) return full;
+        // macOS exposes its system temp root through these fixed OS aliases.
+        // Honor them only when they point to their exact standard destination;
+        // ordinary user/checkout links are still refused by the shared check.
+        foreach (var alias in new[] { "/var", "/tmp" })
+        {
+            var target = "/private" + alias;
+            if ((full == alias || full.StartsWith(alias + "/", StringComparison.Ordinal)) &&
+                new DirectoryInfo(alias).ResolveLinkTarget(returnFinalTarget: false)?.FullName == target)
+                return target + full[alias.Length..];
+        }
+        return full;
     }
 
     private static LocalMediaPreviewSnapshot Reject(LocalMediaPreviewError error) => new(null, error);

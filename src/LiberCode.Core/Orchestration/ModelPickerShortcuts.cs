@@ -140,7 +140,7 @@ public sealed class ModelPickerShortcuts(bool isMac)
         var localMod = isMac ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
         if (chord is { } active && (active.Modifiers == localMod &&
             active.Key is "a" or "c" or "f" or "k" or "n" or "oemcomma" or "s" or "v" or "x" or "z" or "y" or "enter"
-            || active.Modifiers == (localMod | PickerShortcutModifiers.Shift) && active.Key is "a" or "z"))
+            || active.Modifiers == (localMod | PickerShortcutModifiers.Shift) && active.Key is "a" or "z" or "p"))
         {
             error = "reserved";
             return false;

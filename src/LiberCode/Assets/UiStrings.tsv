@@ -1766,3 +1766,56 @@ Muse 未确认本轮消息，未自动重发。	Muse did not confirm this turn. 
 原 Muse 会话的运行配置已变更，未发送消息。请恢复原配置或新开会话。	The runtime configuration for this Muse session changed. No message was sent. Restore the previous configuration or start a new conversation.
 正在将上下文交接到新的 {0} 会话…	Handing context over to a new {0} session…
 当前无法在原 Pi 轮次压缩上下文，草稿已保留。	Can't compact context in the original Pi turn right now. Your draft was kept.
+正在本机转写…	Transcribing locally…
+正在录音…再点一次转写	Recording… Click again to transcribe
+选择要截取的区域…	Select the screen area to capture…
+停止录音并在本机转写	Stop recording and transcribe locally
+开始录音（仅在本机处理）	Start recording (processed on this device only)
+本机语音输入需要 arecord、whisper-cli 和 LIBERCODE_LOCAL_WHISPER_MODEL 指定的本机模型。	Local dictation requires arecord, whisper-cli, and a local model set with LIBERCODE_LOCAL_WHISPER_MODEL.
+截取屏幕区域	Capture a screen area
+当前桌面没有可用的区域截图工具。	No region screenshot tool is available on this desktop.
+屏幕截图.png	Screenshot.png
+麦克风权限未授权。	Microphone permission was denied.
+屏幕截图权限未授权。	Screen capture permission was denied.
+没有检测到可转写的声音。	No audible input to transcribe.
+本机录音或转写失败。	Local recording or transcription failed.
+未能截取所选区域。	Could not capture the selected area.
+此平台暂不支持本机语音输入。	Local dictation is not available on this platform.
+查找本机端口	Find local ports
+加载本机预览	Load local preview
+选择本机端口以加载静态预览。	Choose a local port to load a static preview.
+当前终端未发现可验证的本机回环端口。	No verified loopback port was found for the current terminals.
+此地址没有可验证的终端端口。请先查找本机端口。	This address does not match a verified terminal port. Find local ports first.
+静态预览：未执行脚本，也未加载其他资源。	Static preview. No scripts or other resources were loaded.
+原本机服务已退出或端口已变化。请重新查找。	The local service exited or changed ports. Find local ports again.
+已阻止重定向，未打开其他地址。	The redirect was blocked. No other address was opened.
+此本机响应不是受支持的网页、文本或图像。	This local response is not a supported web page, text, or image.
+本机响应超过安全预览大小。	This local response is too large to preview safely.
+本机响应内容损坏或无法解码。	This local response is damaged or could not be decoded.
+本机预览已超时。	The local preview timed out.
+无法读取此本机预览。	Could not load this local preview.
+命令面板	Command Palette
+搜索命令…	Search commands…
+搜索命令	Search commands
+使用方向键浏览，Enter 执行，Esc 关闭。	Use arrow keys to navigate, Enter to run, and Escape to close.
+命令结果	Command results
+关闭命令面板	Close Command Palette
+未找到匹配的命令。	No matching commands.
+设置可用性	Settings availability
+仅显示已接入的设置。尚未接入的选项不会改变应用行为，因此不显示编辑控件。	Only settings that affect the app appear here. Options not yet implemented are hidden.
+设置中不显示示例议题。请在项目的源码托管页面查看真实议题。	Settings doesn't show sample issues. Open the project's source hosting page to view actual issues.
+Windows ConPTY（支持调整终端尺寸）。	Windows ConPTY (terminal resizing supported).
+macOS 原生 PTY（支持调整终端尺寸）。	Native macOS PTY (terminal resizing supported).
+SSH PTY 已确认（支持调整终端尺寸）。	SSH PTY verified (terminal resizing supported).
+本机 PTY（不支持调整终端尺寸）。	Local PTY (terminal resizing unavailable).
+重定向输入输出，不是 PTY。	Redirected input and output, not a PTY.
+正在确认 SSH PTY…	Verifying SSH PTY…
+正在启动终端…	Starting terminal…
+终端未能启动。	The terminal could not start.
+终端无法应用新的尺寸。	The terminal could not resize.
+确认 SSH PTY 超时，未开启终端。	SSH PTY verification timed out. No terminal opened.
+SSH 工作目录不可用，未开启终端。	The SSH working directory is unavailable. No terminal opened.
+SSH 服务器未提供 PTY，未开启终端。	The SSH server did not provide a PTY. No terminal opened.
+无法连接 SSH。请检查设备、主机密钥和登录。	SSH connection failed. Check the device, host key, and login.
+无法确认 SSH PTY，未开启终端。	The SSH PTY could not be verified. No terminal opened.
+SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY 支持。	SSH PTY requires a registered device, a valid working directory, and local PTY support.

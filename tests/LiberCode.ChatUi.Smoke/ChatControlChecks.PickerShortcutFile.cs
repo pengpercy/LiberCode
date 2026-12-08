@@ -79,5 +79,6 @@ internal static partial class ChatControlChecks
         }
         finally { dir.Delete(recursive: true); }
         Console.WriteLine("Picker settings: bounded import, confirmation, active key swap, atomic undo and stale refusal.");
+        SettingsAndPaletteAcceptance();
     }
 }

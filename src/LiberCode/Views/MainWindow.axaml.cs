@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     }
 
     private SettingsWindow? _settingsWindow;
+    private WorkspaceCommandPalette? _commandPalette;
     private MainWindowViewModel? _workspace;
     private TaskCompletionSource<bool>? _conversationDeletion;
     private Control? _conversationDeletionInvoker;
@@ -107,6 +108,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _paneAnimating = false;
+            _commandPalette?.Close();
             CompleteConversationDeletion(false);
         };
     }
@@ -141,6 +143,7 @@ public partial class MainWindow : Window
         {
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
+            _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
         }
         _workspace = workspace;
         if (workspace is null)
@@ -148,7 +151,30 @@ public partial class MainWindow : Window
 
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
+        workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
         UpdatePaneLayout(workspace);
+    }
+
+    private async void OpenWorkspaceCommandPalette()
+    {
+        if (_workspace is not { } workspace || !IsVisible || workspace.IsOverlayOpen || workspace.IsModelPickerOpen ||
+            DeleteConversationOverlay.IsVisible) return;
+        var previous = FocusManager?.GetFocusedElement() as Control;
+        if (previous == Terminal || previous?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true) return;
+        if (_commandPalette is { } open)
+        {
+            open.Activate();
+            return;
+        }
+
+        var palette = new WorkspaceCommandPalette(workspace);
+        _commandPalette = palette;
+        WorkspacePaletteItem? selected;
+        try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
+        finally { _commandPalette = null; }
+        if (!IsVisible || !ReferenceEquals(_workspace, workspace)) return;
+        if (selected?.CanRun == true) selected.Execute();
+        else if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
@@ -231,12 +257,19 @@ public partial class MainWindow : Window
             return;
         }
 
+        var previousFocus = FocusManager?.GetFocusedElement() as Control;
         _settingsWindow = new SettingsWindow { DataContext = workspace.Settings };
         DesktopWindowPlacement.Prepare(_settingsWindow, DesktopWindowPlacement.Kind.Settings, this);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
             workspace.IsSettingsOpen = false;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsVisible && ReferenceEquals(workspace, _workspace) &&
+                    previousFocus is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
+                    previousFocus.Focus();
+            }, DispatcherPriority.Input);
         };
         _settingsWindow.Show(this);
     }
@@ -663,6 +696,15 @@ public partial class MainWindow : Window
             return;
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && args.Key == Key.P &&
+            args.KeyModifiers == (primary | KeyModifiers.Shift) &&
+            (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
+        {
+            workspace.OpenCommandPaletteCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
         if (!workspace.IsOverlayOpen && (args.Source is not Visual source || source != Terminal && !Terminal.IsVisualAncestorOf(source)) &&
             ChatComposer.TryHandleModelPickerShortcut(args))
         {

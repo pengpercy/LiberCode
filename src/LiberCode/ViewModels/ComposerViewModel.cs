@@ -794,9 +794,6 @@ public sealed partial class MainWindowViewModel
     public void PreviewRuntimeMode(string? modeName) =>
         HoveredRuntimeMode = IsPermissionsPopoverOpen && Enum.TryParse<RuntimeMode>(modeName, out var mode) ? mode : null;
 
-    [RelayCommand]
-    private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;
-
     internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment,
         CancellationToken cancellationToken = default)
     {
@@ -1228,6 +1225,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearComposer()
     {
+        CancelComposerMedia();
         ClearComposerDraftFields();
         AttachmentFeedback = "";
         DismissComposerSuggestions();

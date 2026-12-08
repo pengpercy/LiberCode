@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Terminal;
 
 namespace LiberCode.Providers;
 
@@ -23,6 +24,10 @@ public sealed partial class ProviderSetup
 
     public static ProviderLaunch? CreateSshTerminal(string host) => IsValidSshHost(host) && FindCommand("ssh") is { } ssh
         ? new(ssh, SshArguments(host, interactive: true), new Dictionary<string, string>()) : null;
+
+    public static ControlledSshPtyPlan? PrepareControlledSshProjectTerminal(string host, string directory, bool registered) =>
+        registered && IsValidSshHost(host) && FindCommand("ssh") is { } ssh
+            ? ControlledSshPtyPlan.Prepare(ssh, UserHome, host, directory, registered: true) : null;
 
     public static ProjectMachine ProjectMachineFor(string? host) => string.IsNullOrEmpty(host) ? ProjectMachine.Local :
         new ProjectMachine(host, (directory, executable, arguments, input, environment, token) =>

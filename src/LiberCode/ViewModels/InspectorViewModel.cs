@@ -19,6 +19,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     private readonly Task<InteractivePtySession>? _ptySession;
     private readonly Task<TerminalSession>? _session;
     private readonly bool _isLocalLinuxPty;
+    private readonly ControlledSshPtyPlan? _controlledSsh;
+    private readonly CancellationTokenSource? _terminalStartup;
+    private InteractiveTerminalKind? _transport;
+    private bool _transportFailed;
+    private int _terminalColumns = 110, _terminalRows = 32;
+    private bool _resizeErrorReported;
     private volatile bool _disposed;
     private Action? _cancelLifecycle;
 
@@ -34,12 +40,20 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public VtScreenBuffer ScreenBuffer { get; } = new(110, 32);
 
     public string? TransportDescription => LifecycleRoute is not null
-        ? UiText.T("项目操作输出（只读）。") : string.IsNullOrWhiteSpace(WorkingDirectory)
+        ? UiText.T("项目操作输出（只读）。") : _transportFailed
+        ? UiText.T("终端未能启动。") : string.IsNullOrWhiteSpace(WorkingDirectory)
         ? UiText.T("静态终端预览")
         : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。")
-        : RemoteHost is not null
-            ? UiText.T("SSH 远程终端会话。")
-            : UiText.T("本机交互式 PTY 终端（支持 Tab 补全与彩色输出）。");
+        : _transport switch
+        {
+            InteractiveTerminalKind.WindowsConPty => UiText.T("Windows ConPTY（支持调整终端尺寸）。"),
+            InteractiveTerminalKind.MacPty => UiText.T("macOS 原生 PTY（支持调整终端尺寸）。"),
+            InteractiveTerminalKind.SshPty => UiText.T("SSH PTY 已确认（支持调整终端尺寸）。"),
+            InteractiveTerminalKind.LocalScriptPty => UiText.T("本机 PTY（不支持调整终端尺寸）。"),
+            InteractiveTerminalKind.Redirected => UiText.T("重定向输入输出，不是 PTY。"),
+            _ when _controlledSsh is not null => UiText.T("正在确认 SSH PTY…"),
+            _ => UiText.T("正在启动终端…")
+        };
 
     [ObservableProperty]
     private string _output;
@@ -50,14 +64,19 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal TerminalTab(string id, string title, string initialOutput, LocalLinuxPtyLaunchPlan localPty)
         : this(id, title, initialOutput, localPty.WorkingDirectory, remoteHost: null, localPty) { }
 
+    internal TerminalTab(string id, string title, string initialOutput, ControlledSshPtyPlan controlledSsh)
+        : this(id, title, initialOutput, controlledSsh.Directory, controlledSsh.Host, localPty: null,
+            controlledSsh: controlledSsh) { }
+
     private TerminalTab(string id, string title, string initialOutput, string? workingDirectory, string? remoteHost,
-        LocalLinuxPtyLaunchPlan? localPty, bool projectLifecycle = false)
+        LocalLinuxPtyLaunchPlan? localPty, bool projectLifecycle = false, ControlledSshPtyPlan? controlledSsh = null)
     {
         Id = id;
         Title = title;
         WorkingDirectory = workingDirectory;
         RemoteHost = remoteHost;
         _isLocalLinuxPty = localPty is not null;
+        _controlledSsh = controlledSsh;
         if (!string.IsNullOrWhiteSpace(initialOutput))
             _transcript.Append(initialOutput);
         _output = _transcript.ReadForPublication();
@@ -77,11 +96,24 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
         else
         {
-            var customLaunch = remoteHost is null ? null : ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory);
-            _ptySession = Task.Run(() => new InteractivePtySession(id, workingDirectory, customLaunch, 110, 32, ScreenBuffer));
+            if (controlledSsh is not null)
+            {
+                _terminalStartup = new();
+                var token = _terminalStartup.Token;
+                _ptySession = Task.Run(() => InteractivePtySession.StartControlledSshAsync(id, controlledSsh, 110, 32, ScreenBuffer, token));
+            }
+            else
+            {
+                _ptySession = Task.Run(() => new InteractivePtySession(id, workingDirectory,
+                    string.IsNullOrEmpty(remoteHost) ? null : ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory), 110, 32, ScreenBuffer));
+            }
             _ = AttachPtyAsync(_ptySession);
         }
     }
+
+    internal static TerminalTab ForUnavailableSsh(string id, string title) => new(id, title,
+        UiText.T("SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY 支持。"))
+        { _transportFailed = true };
 
     internal static TerminalTab ForProjectLifecycle(string id, string title, ProjectActionRoute route, Action cancel) =>
         new(id, title, "", route.Checkout, remoteHost: null, localPty: null, projectLifecycle: true)
@@ -90,17 +122,33 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal void AppendLifecycleText(string line) => AppendLine(line);
     internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
+    internal PreviewTerminalOwner? PinLocalPreviewOwner()
+    {
+        if (_disposed || RemoteHost is not null || LifecycleRoute is not null || WorkingDirectory is null) return null;
+        return _ptySession is { IsCompletedSuccessfully: true } pty ? pty.Result.PinLocalPreviewOwner() :
+            _session is { IsCompletedSuccessfully: true } basic ? basic.Result.PinLocalPreviewOwner() : null;
+    }
+
     private async Task AttachPtyAsync(Task<InteractivePtySession> startup)
     {
         InteractivePtySession pty;
         try { pty = await startup; }
-        catch (Exception)
+        catch (Exception error)
         {
-            var msg = UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。");
-            AppendLine(msg);
-            ScreenBuffer.FeedText(msg + "\r\n");
+            if (_disposed) return;
+            _transportFailed = true;
+            OnPropertyChanged(nameof(TransportDescription));
+            AppendLine(UiText.T(error is ControlledSshPtyException ssh ? ssh.Failure switch
+            {
+                ControlledSshPtyFailure.Timeout => "确认 SSH PTY 超时，未开启终端。",
+                ControlledSshPtyFailure.DirectoryUnavailable => "SSH 工作目录不可用，未开启终端。",
+                ControlledSshPtyFailure.PseudoterminalRefused => "SSH 服务器未提供 PTY，未开启终端。",
+                ControlledSshPtyFailure.ConnectionFailed => "无法连接 SSH。请检查设备、主机密钥和登录。",
+                _ => "无法确认 SSH PTY，未开启终端。"
+            } : "终端未能启动。请检查 shell、工作目录或 SSH 配置。"));
             return;
         }
+        finally { _terminalStartup?.Dispose(); }
 
         if (_disposed)
         {
@@ -108,6 +156,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             return;
         }
 
+        _transport = pty.Kind;
+        OnPropertyChanged(nameof(TransportDescription));
+        Resize(_terminalColumns, _terminalRows);
         // Mirror PTY screen updates into this tab's ScreenBuffer reference.
         try
         {
@@ -130,30 +181,40 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public void SendText(string text)
     {
         if (_disposed || string.IsNullOrEmpty(text)) return;
-        if (_ptySession is { } ptyTask)
-            _ = Task.Run(async () =>
-            {
-                try { await (await ptyTask).WriteTextAsync(text); }
-                catch { }
-            });
+        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
+            _ = WriteInteractiveAsync(ptyTask.Result, System.Text.Encoding.UTF8.GetBytes(text));
     }
 
     public void SendBytes(byte[] bytes)
     {
         if (_disposed || bytes.Length == 0) return;
-        if (_ptySession is { } ptyTask)
-            _ = Task.Run(async () =>
-            {
-                try { await (await ptyTask).WriteBytesAsync(bytes); }
-                catch { }
-            });
+        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
+            _ = WriteInteractiveAsync(ptyTask.Result, bytes);
+    }
+
+    private static async Task WriteInteractiveAsync(InteractivePtySession terminal, byte[] bytes)
+    {
+        try { await terminal.WriteBytesAsync(bytes).ConfigureAwait(false); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
     }
 
     public void Resize(int cols, int rows)
     {
-        ScreenBuffer.Resize(cols, rows);
-        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
-            ptyTask.Result.Resize(cols, rows);
+        _terminalColumns = cols;
+        _terminalRows = rows;
+        if (_ptySession is not { IsCompletedSuccessfully: true } ptyTask)
+        {
+            ScreenBuffer.Resize(cols, rows);
+            return;
+        }
+        try { ptyTask.Result.Resize(cols, rows); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or
+            System.Runtime.InteropServices.ExternalException)
+        {
+            if (_resizeErrorReported || _disposed) return;
+            _resizeErrorReported = true;
+            AppendLine(UiText.T("终端无法应用新的尺寸。"));
+        }
     }
 
     private async Task ReportLifecycleAsync(Task<TerminalSession> startup)
@@ -222,6 +283,8 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        try { _terminalStartup?.Cancel(); }
+        catch (ObjectDisposedException) { }
         Interlocked.Exchange(ref _cancelLifecycle, null)?.Invoke();
         if (_ptySession is { } ptyStartup)
             _ = Task.Run(async () =>
@@ -553,6 +616,7 @@ public sealed partial class MainWindowViewModel
         {
             IsRightPanelMaximized = false;
             ResetDiffHunkPanel();
+            ClearLiveLocalWeb(clearChoices: true);
         }
     }
 
@@ -645,8 +709,20 @@ public sealed partial class MainWindowViewModel
         var number = _nextTerminal++;
         var cwd = IsStaticPreview ? DemoConversation.Root : InspectorWorkingDirectory;
         var initial = $"LiberCode Shell · {cwd}";
-        var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial,
-            IsStaticPreview ? null : cwd, CurrentProject?.Configuration.RemoteHost);
+        var id = $"terminal-{number}";
+        var title = $"Terminal {number}";
+        TerminalTab terminal;
+        if (!IsStaticPreview && CurrentProject?.Configuration.RemoteHost is { Length: > 0 } host)
+        {
+            var registered = Settings.ProviderDevices.Any(device => string.Equals(device.Host, host, StringComparison.Ordinal));
+            if (InteractivePtySession.CanStartControlledSsh &&
+                ProviderSetup.PrepareControlledSshProjectTerminal(host, cwd, registered) is { } plan)
+                terminal = new TerminalTab(id, title, initial, plan);
+            else
+                terminal = TerminalTab.ForUnavailableSsh(id, title);
+        }
+        else
+            terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd);
         Terminals.Add(terminal);
         return terminal;
     }
@@ -734,6 +810,7 @@ public sealed partial class MainWindowViewModel
     partial void OnPreviewAddressChanged(string value)
     {
         if (_resettingPreviewScope) return;
+        ClearLiveLocalWeb(clearChoices: false);
         _previewAddressSession.Edit(value);
         NotifyPreviewAddress();
     }
@@ -782,9 +859,9 @@ public sealed partial class MainWindowViewModel
         _previewScopeInitialized = true;
         _previewProject = next;
 
-        // Preview is address-only and temporary. Keep the values for the same
-        // checkout across conversation or tab switches; never carry them into
-        // another checkout or store potentially private addresses on disk.
+        // Addresses and network previews are temporary and checkout-scoped.
+        ClearLiveLocalWeb(clearChoices: true);
+        OnPropertyChanged(nameof(HasLocalWebControls));
         _resettingPreviewScope = true;
         try
         {

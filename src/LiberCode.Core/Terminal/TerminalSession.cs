@@ -1,3 +1,4 @@
+using LiberCode.Core.Preview;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -33,6 +34,19 @@ public sealed class TerminalSession : IDisposable
 {
     private static readonly byte[] InterruptByte = [0x03];
     private readonly Process _process;
+
+    public PreviewTerminalOwner? PinLocalPreviewOwner()
+    {
+        if (!LocalPreviewPorts.IsSupported || Volatile.Read(ref _disposed) != 0) return null;
+        try
+        {
+            if (_process.HasExited) return null;
+            var owner = LocalPreviewPorts.Pin(_process.Id);
+            return _process.HasExited ? null : owner;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+    }
+
     private readonly CancellationTokenSource _cts = new();
     private int _disposed;
     private readonly SemaphoreSlim _writeGate = new(1);
