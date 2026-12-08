@@ -696,9 +696,7 @@ public partial class MainWindow : Window
             return;
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
-        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-        if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && args.Key == Key.P &&
-            args.KeyModifiers == (primary | KeyModifiers.Shift) &&
+        if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {
             workspace.OpenCommandPaletteCommand.Execute(null);
@@ -713,12 +711,17 @@ public partial class MainWindow : Window
         }
         if (workspace.IsModelPickerOpen) return;
 
+        if (!workspace.IsOverlayOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "f"))
+        {
+            workspace.OpenThreadFindCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier)
         {
             switch (args.Key)
             {
-                case Key.F when !workspace.IsOverlayOpen: workspace.OpenThreadFindCommand.Execute(null); break;
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N: workspace.OpenNewThreadCommand.Execute(null); break;
                 case Key.OemComma: workspace.IsSettingsOpen = true; break;

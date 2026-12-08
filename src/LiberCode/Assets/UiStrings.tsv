@@ -1956,3 +1956,6 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 取消隐藏所有标签	Stop hiding all tags
 隐藏测试文件	Hide test files
 显示 {0} 个已隐藏的测试文件	Show {0} hidden test files
+没有可写的侧聊。草稿已保留。	No writable side chat. Your draft was kept.
+侧聊不接收此草稿中的附件或引用。草稿已保留。	This side chat can’t take attachments or replies from the draft. Your draft was kept.
+侧聊已有草稿。两份草稿均已保留。	The side chat already has a draft. Both drafts were kept.

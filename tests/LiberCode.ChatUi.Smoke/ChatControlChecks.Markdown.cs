@@ -39,7 +39,69 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         T3GithubAlertRendering();
+        T3SharedMarkdownLists();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
+    }
+
+    private static void T3SharedMarkdownLists()
+    {
+        const string fence = "\u0060\u0060\u0060";
+        const string raw = "-       **first block**\n\n        [second block](https://fixture.invalid/doc)\n" +
+            "- [ ] task\n  - [X] nested\n- " + fence + "ts\n  const value = 1;\n  // - [ ] not a task\n  " + fence + "\nOutside";
+        var streamed = new MarkdownBody { OpenChatLinksExternally = true };
+        var cold = new MarkdownBody { OpenChatLinksExternally = true };
+        var window = new Window { Width = 940, Height = 560, Content = streamed };
+        var browser = new List<Uri>();
+        ChatBrowserLink.SetLauncher(window, browser.Add);
+        window.Show();
+        try
+        {
+            for (var end = 0; end <= raw.Length; end++)
+            {
+                streamed.SourceText = cold.SourceText = raw[..end];
+                Require(ListShape(streamed).SequenceEqual(ListShape(cold)), $"streamed list and cold list match at {end}");
+            }
+            Pump(110);
+            var content = streamed.GetVisualDescendants().ToArray();
+            var rows = content.OfType<Grid>().Where(control => control.Classes.Contains("markdownListRow")).ToArray();
+            Require(rows.Length == 4 && rows[2].Margin.Left > rows[1].Margin.Left, "existing list nesting remains visually indented");
+            var statuses = content.OfType<TextBlock>().Where(control => control.Classes.Contains("markdownTaskState")).ToArray();
+            Require(statuses.Length == 2 && statuses[0].Classes.Contains("markdownTaskUnchecked") &&
+                statuses[1].Classes.Contains("markdownTaskChecked") && !statuses[0].Focusable && !statuses[1].Focusable,
+                "completed and incomplete tasks display read-only state; copied fence marker is not a task");
+            Require(content.OfType<Border>().Count(control => control.Classes.Contains("markdownCodeBlock")) == 1 &&
+                content.OfType<FindTextBlock>().Any(control => control.Inlines?.OfType<Run>().Any(run =>
+                    run.Text == "first block" && run.FontWeight == FontWeight.SemiBold) == true) &&
+                content.OfType<Button>().Count(control => control.Classes.Contains("chatWebLink")) == 1 && browser.Count == 0,
+                "normal link and bold controls survive recovered paragraphs; only the explicit nested fence is code");
+            Require(ThreadFind.VisibleMarkdownBlocks(raw).SequenceEqual(new[] { "first block", "second block", "task", "nested",
+                "const value = 1;\n// - [ ] not a task", "Outside" }), "find follows native list order and excludes decoration markers");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("T3 Markdown lists: recovered paragraphs, static task states, native fences, streaming and find.");
+
+        static IEnumerable<string> ListShape(MarkdownBody body) => Controls(body.Content as Control)
+            .SelectMany(control => control switch
+            {
+                Grid row when row.Classes.Contains("markdownListRow") => new[] { $"row:{row.Margin.Left}" },
+                Border card when card.Classes.Contains("markdownCodeBlock") => new[] { "code" },
+                TextBlock label when label.Classes.Contains("markdownTaskState") => new[] { label.Text ?? "" },
+                _ => Array.Empty<string>()
+            });
+        static IEnumerable<Control> Controls(Control? node)
+        {
+            if (node is null) yield break;
+            yield return node;
+            var children = node switch
+            {
+                Panel panel => panel.Children.OfType<Control>(),
+                Border { Child: { } child } => new[] { child }.AsEnumerable(),
+                ContentControl { Content: Control child } => new[] { child }.AsEnumerable(),
+                _ => Array.Empty<Control>().AsEnumerable()
+            };
+            foreach (var child in children)
+                foreach (var descendant in Controls(child)) yield return descendant;
+        }
     }
 
     private static void T3GithubAlertRendering()

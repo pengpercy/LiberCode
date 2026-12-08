@@ -39,7 +39,6 @@ internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotS
 
 public sealed partial class MainWindowViewModel
 {
-    private readonly record struct ComposerTrigger(char Prefix, string Query, int Start, int End);
     private ComposerTrigger? _composerTrigger;
     private string? _suggestionText;
     private CancellationTokenSource? _suggestionRequest;
@@ -83,37 +82,25 @@ public sealed partial class MainWindowViewModel
     internal void RefreshComposerSuggestions(string text, int caret, bool force = false)
     {
         _composerCaret = Math.Clamp(caret, 0, text.Length);
-        if (!force && text == _suggestionText && DetectTrigger(text, _composerCaret) == _composerTrigger)
+        var detected = ComposerTriggerDetection.Detect(text, _composerCaret);
+        if (!force && text == _suggestionText && detected == _composerTrigger)
             return;
         CancelSuggestionLookup();
         _suggestionText = text;
-        _composerTrigger = DetectTrigger(text, _composerCaret);
+        _composerTrigger = detected;
         if (_composerTrigger is not { } trigger)
         {
             ChangeSuggestions([]);
             IsComposerMenuOpen = false;
             return;
         }
+        if (trigger.Prefix == '#')
+        {
+            ShowComposerPullRequestSuggestions(trigger);
+            return;
+        }
         _suggestionRequest = new CancellationTokenSource();
         _ = FindSuggestionsAsync(trigger, _suggestionRequest);
-    }
-
-    private static ComposerTrigger? DetectTrigger(string text, int caret)
-    {
-        var start = caret;
-        while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
-        if (start == caret) return null;
-        var prefix = text[start];
-        var query = text[(start + 1)..caret];
-        if (char.GetUnicodeCategory(prefix) == UnicodeCategory.CurrencySymbol)
-        {
-            if (ComposerInlineTokens.IsMoney(query) || query.StartsWith('.') || query.StartsWith(',')) return null;
-            prefix = '$';
-        }
-        if (prefix is not ('@' or '$' or '/') || prefix == '/' && ComposerSlashCommands.IsPathWord(text, start, caret) ||
-            prefix == '@' && (query.Contains('@') || query.StartsWith('"')))
-            return null;
-        return new(prefix, query, start, caret);
     }
 
     private async Task FindSuggestionsAsync(ComposerTrigger trigger, CancellationTokenSource lookup)
@@ -182,6 +169,11 @@ public sealed partial class MainWindowViewModel
         yield return new("/plan", "计划模式", "/plan", "ListIcon");
         if (CanArmFreshComposerContext)
             yield return new("/clear", "下条消息使用新会话上下文", "/clear", "RefreshIcon");
+        if (IsSideReplyAvailable)
+        {
+            yield return new("/side", "侧聊", "/side", "ChatIcon");
+            yield return new("/btw", "侧聊", "/btw", "ChatIcon");
+        }
     }
 
     private static IReadOnlyList<ComposerSuggestion> FilterSlashSuggestions(IEnumerable<ComposerSuggestion> candidates, ComposerTrigger trigger) =>
@@ -189,7 +181,7 @@ public sealed partial class MainWindowViewModel
             item.InsertText[0] == '$' ? ComposerSlashCandidateKind.Skill
                 : ComposerSlashCommands.IsReservedProviderCommand(item.InsertText[1..])
                     ? ComposerSlashCandidateKind.Local : ComposerSlashCandidateKind.Provider,
-            LeadingOnly: item.InsertText == "/clear"), trigger.Query, atPromptStart: trigger.Start == 0);
+            LeadingOnly: item.InsertText is "/clear" or "/side" or "/btw"), trigger.Query, atPromptStart: trigger.Start == 0);
 
     private static IReadOnlyList<ComposerSuggestion> FilterSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) => candidates
         .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -310,6 +302,7 @@ public sealed partial class MainWindowViewModel
     {
         if (!IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
             return _composerCaret;
+        if (trigger.Prefix == '#') return ApplyComposerPullRequestSuggestion(item, trigger);
         var before = ComposerText[..trigger.Start];
         var after = ComposerText[trigger.End..];
         DismissComposerSuggestions();

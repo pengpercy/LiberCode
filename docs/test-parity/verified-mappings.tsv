@@ -145,6 +145,22 @@ e79a2440c8703268	packages/shared/src/composerInlineTokens.test.ts	148	partial_ve
 3a2c045a64d45a0d	packages/shared/src/composerInlineTokens.test.ts	200	verified	T3ComposerInlineTokensTests.LeavesOrdinaryIncompleteOrUntrustedSyntaxLiteral	冻结 3 个外链不会变成本机文件令牌；队列投影也保持文字和原渠道。
 7006bce662d31529	packages/shared/src/composerInlineTokens.test.ts	213	verified	T3ComposerInlineTokensTests.ProjectsOnlyFileLinksToTheirLabelAndKeepsAllAuthoredDraftTextOutsideThem; ChatControlChecks.T3NativeComposerInlineTokens	实际队列行只投影确认链接的文件名称，其他链接保持原文；SQLite 原始提交文字不改。
 07b3010a5e2b3a9c	packages/shared/src/composerInlineTokens.test.ts	239	gap_confirmed		原生纯文本编辑器暂无回填尾部空格以恢复行内芯片；不擅改原始提示词。
+f41d4cdaed0ed779	packages/shared/src/composerTrigger.test.ts	27	verified	T3ComposerTriggerTests.CompletesAfterUnicodeSpace	同一 U+3000 汉日文前缀的四种触发词及 UTF-16 区间实际使用共享检测器。
+5f292a9d037fc594	packages/shared/src/composerTrigger.test.ts	45	verified	T3ComposerTriggerTests.KeepsPathsUrlsHeadingsAndMoneyOutOfMenus	冻结两个路径保留文字，不触发命令建议；增加光标中间读完整词的验证。
+3dbf82520958a4ff	packages/shared/src/composerTrigger.test.ts	52	verified	T3ComposerTriggerTests.ProvidesExactNativeTriggerOffsets	冻结 /model 类型、查询和区间。
+6c087936c5704c3f	packages/shared/src/composerTrigger.test.ts	61	verified	T3ComposerTriggerTests.ProvidesExactNativeTriggerOffsets	冻结行内 Use /review 区间；不将其视为独立提交指令。
+3f97b8889d000127	packages/shared/src/composerTrigger.test.ts	70	verified	T3ComposerTriggerTests.KeepsPathsUrlsHeadingsAndMoneyOutOfMenus	冻结 HTTPS 文本不触发 slash；没有网络操作。
+ed0db52dd020afd9	packages/shared/src/composerTrigger.test.ts	74	verified	T3ComposerTriggerTests.ProvidesExactNativeTriggerOffsets	冻结 #8737 区间和相邻括号；原生只从当前检出已有 PR 缓存建议。
+25bdb02a1facc618	packages/shared/src/composerTrigger.test.ts	87	verified	T3ComposerTriggerTests.KeepsPathsUrlsHeadingsAndMoneyOutOfMenus	冻结 Markdown 标题和 URL fragment 不触发 PR 建议。
+589693a2916276cb	packages/shared/src/composerTrigger.test.ts	94	verified	T3ComposerTriggerTests.ProvidesExactNativeTriggerOffsets	冻结 $review 规则与区间，不触发工具执行。
+ec6d7af786d426cf	packages/shared/src/composerTrigger.test.ts	104	verified	T3ComposerTriggerTests.KeepsPathsUrlsHeadingsAndMoneyOutOfMenus	冻结金额不触发技能建议。
+88c65fb9a5304513	packages/shared/src/composerTrigger.test.ts	108	verified	T3ComposerTriggerTests.ProvidesExactNativeTriggerOffsets	冻结裸 $ 仍可提供技能查询，未派发。
+2abd58a93aa522a1	packages/shared/src/composerTrigger.test.ts	117	verified	T3ComposerTriggerTests.SerializerRetainsExactPathsAndVisibleLabel	冻结括号和空格目的地序列化供实际原生编辑器使用。
+c758de250efdae7a	packages/shared/src/composerTrigger.test.ts	123	verified	T3ComposerTriggerTests.SerializerRetainsExactPathsAndVisibleLabel	冻结 Windows 序列化，Linux 不实际打开相关文件。
+d91ca3fb0defd944	packages/shared/src/composerTrigger.test.ts	129	verified	T3ComposerTriggerTests.SerializerRetainsExactPathsAndVisibleLabel	下划线包名进真实预览产生冻结文件名，无 Markdown 结构注入。
+f2bba4f5b80c2a9f	packages/shared/src/composerTrigger.test.ts	138	verified	T3ComposerTriggerTests.DecodesSideCommandWithoutDestroyingIndentation	冻结可选提示词准确；仅现存可写侧会话使用准备草稿，不把此测试视为 T3 可创建新会话或派发都已完成。
+8735f895f173a89c	packages/shared/src/composerTrigger.test.ts	146	verified	T3ComposerTriggerTests.DecodesSideCommandWithoutDestroyingIndentation	冻结跨行缩进准确并验证真实草稿保持缩进；无可写目标时保留主草稿并明确提示。
+b06fdf2a6e8a517e	packages/shared/src/databaseMigrationLog.test.ts	10	partial_verified	T3DatabaseMigrationLogTests	真实 SQLite 四阶段含并发、有注入故障的事务失败和下一次恢复；本机结构化诊断不移植 T3 后端 stdout 三种格式。
 83625d38609d36f4	packages/shared/src/delimitedPreview.test.ts	5	verified	T3DelimitedPreviewTests.ExcelMimeDoesNotHideCsvOrTreatXlsAsCsv	Excel MIME 的 CSV 可解析，真正 XLS 不能误当 CSV。
 7efbcc452a2ac313	packages/shared/src/delimitedPreview.test.ts	11	verified	T3DelimitedPreviewTests.PreservesQuotedSeparatorsBlankCellsQuotesAndLineBreaks	双引号、CRLF、BOM、格内分隔符、新行和 TSV 空格原样解析。
 74309bee8ad022b3	packages/shared/src/delimitedPreview.test.ts	26	verified	T3DelimitedPreviewTests.DetectsSemicolonOnlyFromEvidenceOutsideQuotes	十一组真实分隔符或换行引号内外语义，不把文本里的分号误识为分隔符。
@@ -191,7 +207,13 @@ e26c04440e36a382	packages/shared/src/imageDimensions.test.ts	20	verified	T3Raste
 481dcdd5346800a8	packages/shared/src/imageDimensions.test.ts	49	verified	T3RasterHeaderDimensionsTests.ReadsJpegFrameAfterAppSegment; ChatControlChecks.InspectorRasterDimensions	跳过前置 APP 后读 JPEG SOF，与实际本机 JPEG 显示同源。
 29360085c0082236	packages/shared/src/imageDimensions.test.ts	58	verified	T3RasterHeaderDimensionsTests.SwapsJpegExifAxesBeforeOrAfterFrameButNotForUprightOrXmp; ChatControlChecks.InspectorRasterDimensions	JPEG 旋转识别 EXIF 前后布局，不把 XMP 当方向，实际原生 JPEG 显示验证。
 c032137714ff9210	packages/shared/src/imageDimensions.test.ts	90	verified	T3RasterHeaderDimensionsTests.ReadsAllThreeWebPDimensionLayouts; ChatControlChecks.InspectorRasterDimensions	冻结 WebP 长宽内核测试，VP8、VP8L、VP8X 三种完整图走真实 Files 预览。
+9738cf6ed356c1ea	packages/shared/src/keybindingMatching.test.ts	29	verified	T3KeybindingMatchingTests.PunctuationAtALetterPositionCanMatchEitherBinding	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。 实际 Linux 无头命令面板验证。
+82411a84c1f090e7	packages/shared/src/keybindingMatching.test.ts	35	verified	T3KeybindingMatchingTests.NamedNavigationFromALayoutLayerDoesNotExposeThePhysicalLetter	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。 实际 Linux 无头命令面板验证。
+b83f0d9afb169de5	packages/shared/src/keybindingMatching.test.ts	48	verified	T3KeybindingMatchingTests.PrimaryMapsToMetaOnMacAndControlElsewhere	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。
+09541758e5f0ad50	packages/shared/src/keybindingMatching.test.ts	63	verified	T3KeybindingMatchingTests.ExtraModifierPreventsAnOtherwiseMatchingChord	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。 实际 Linux 无头命令面板验证。
+2ad25291ffaab3d9	packages/shared/src/keybindingMatching.test.ts	76	verified	T3KeybindingMatchingTests.ExplicitAltGraphWithSymbolIsTextRatherThanCtrlAltOffMac	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。 Avalonia 仅在报告已消费 Ctrl+Alt 与可打印字符时映射 AltGraph，不猜测缺失信息。
 3f65f5d2d790fb77	packages/shared/src/logging.rotation.test.ts	78	partial_verified	T3DiagnosticRotationRecoveryTests	生产诊断写入复现两个磁盘布局、移动受阻及完整提交恢复；保留原有双段和同步写入，不声称等价于 T3 异步和三备份序列。
+f3501560aa77a78d	packages/shared/src/logging.test.ts	27	partial_verified	T3DiagnosticConcurrentWriterTests	实际生产每轮诊断路径在并发写入、轮换和重开时保留严格 UTF-8 与各生产者顺序；没有第二个仅供测试的稳定路径、多份数字备份或全局 FIFO 契约。
 37778fabf993c3ff	packages/shared/src/markdownGithubAlerts.test.ts	22	verified	T3GithubAlertTests.MarkerOnlyWarningKeepsHeadingAndFollowingParagraphWithoutIndexingTitle; ChatControlChecks.StreamedInsights	同一警告示例显示标题和正文，移除原始警告标记；生成的可视标签不参与搜索。
 3c0c30f83afaf59e	packages/shared/src/markdownGithubAlerts.test.ts	31	verified	T3GithubAlertTests.NoteBeginningWithBoldStillDropsMarkerAndKeepsAllContent; ChatControlChecks.StreamedInsights	同一 NOTE 示例显示粗体首句和后续文字，流式界面和查找投影一致；不替代 Markdown 的权限处理。
 241d585e879bf84b	packages/shared/src/markdownLinks.test.ts	18	verified	T3MarkdownLinksTests.FileLabelsOnlyReplaceTheFilenameWhenTheyNameTheFile	两种链接标签区分描述与文件名。
@@ -216,6 +238,14 @@ f32dfcc5c51a6507	packages/shared/src/markdownLinks.test.ts	190	verified	T3Markdo
 7181652930afa3a8	packages/shared/src/markdownLinks.test.ts	196	verified	T3MarkdownLinksTests.NetworkPathRequiresTheExplicitWorkspaceShareAndStillDoesNotGrantAnOpen	等价词法分类：同共享根才可解析，对其他共享根拒绝；产品实际不凭链接打开网络路径。
 bc65342a848df88e	packages/shared/src/markdownLinks.test.ts	207	verified	T3MarkdownLinksTests.ResolutionIsLexicalAcrossPlatformsAndPreservesAbsoluteSymlinkSegments	Windows 盘符前斜杠规范化，保留行号。
 f0637c801d927774	packages/shared/src/markdownLinks.test.ts	219	partial_verified	T3MarkdownLinksTests.PortableInlineMatcherAcceptsBracketedRouteNaming	可移植带方括号路由已匹配；iOS ICU 正则源检查未在 .NET 运行。
+761ec69af4043154	packages/shared/src/markdownListIndentation.test.ts	27	verified	T3MarkdownListLayoutTests.SameLineOverIndentOnlyChangesListGutterAndKeepsProse; ChatControlChecks.T3SharedMarkdownLists	同一冻结过度缩进输入保持普通列表文本，不错误变成代码。
+d4add10eba5ce551	packages/shared/src/markdownListIndentation.test.ts	42	partial_verified	T3MarkdownListLayoutTests.BlankLinesKeepSeparateRecoveredBlocksAndFenceRetainsLiteralTabs; ChatControlChecks.T3SharedMarkdownLists	保留粗体、空行分段、普通链接与 fence 原始制表符；没有移植 [text][id] 的本地定义优先级。
+3242c7ba4ea13ac0	packages/shared/src/markdownListIndentation.test.ts	59	verified	T3MarkdownListLayoutTests.FencedCodeInsideAListItemKeepsLanguageAndDoesNotBecomeAnInlineSpan; ChatControlChecks.T3SharedMarkdownLists	同一冻结内嵌 TypeScript 围栏通过实际原生代码块、增量显示与查找。
+1e00b502190cee2b	packages/shared/src/markdownTaskList.test.ts	9	gap_confirmed		公共聊天 Markdown 为只读，不移植精确偏移修改源文件或 PR 描述。
+dabbe013560309a9	packages/shared/src/markdownTaskList.test.ts	15	gap_confirmed		没有任务状态编辑入口，不能把无需变更的只读显示当成拒绝过期编辑行为。
+2637b9907add775c	packages/shared/src/markdownTaskList.test.ts	36	gap_confirmed		静态本机完成态和 fence 区分已另测，但没有按点击索引反查源偏移。
+e4033d6345a87d02	packages/shared/src/markdownTaskList.test.ts	47	gap_confirmed		静态相同标签按列表顺序显示，不支持按索引点选并修改文档。
+734ed09cabe36906	packages/shared/src/markdownTaskList.test.ts	58	gap_confirmed		没有可写任务点击或偏移流程，未移植过期索引/文本检查。
 f67ea7e8b8df6466	packages/shared/src/markdownWindowsPaths.test.ts	7	partial_verified	T3MarkdownWindowsPathTests.AngleDestinationPreservesDriveSeparatorsAndBareAmpersand; ChatControlChecks.T3RenderedWindowsPathSpellings	原生链接和图片目的地保留反斜杠、空格与 &；无 T3 Markdown 定义 AST，不在 Linux 打开 Windows 文件。
 dc5ff24fd51f18b9	packages/shared/src/markdownWindowsPaths.test.ts	22	verified	T3MarkdownWindowsPathTests.CopiedDriveColonOptsOutAndDecodesMarkdownEscapesOnce; ChatControlChecks.T3RenderedWindowsPathSpellings	冻结转义盘符只解码一次，正常反斜杠保留；原生显示和全文查找等价，正文不变为点击路径。
 d0d04714d77fc6af	packages/shared/src/messageTimestamp.test.ts	11	verified	MessageTimestampFormatterTests; ChatControlChecks.MessageTimestampPresentation	冻结当天/同年/历年数字日期和时间断言，原生用户和助手消息走同一格式器。

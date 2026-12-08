@@ -496,7 +496,8 @@ public sealed class MarkdownBody : ContentControl
     {
         var levels = new List<(int Indent, int? Number)>();
         var items = new StackPanel { Spacing = 4 };
-        while (index < lines.Length && ListMarker(lines[index]) is { } item)
+        var hasPriorBlock = false;
+        while (ReadNativeListItem(lines, ref index) is { } item)
         {
             while (levels.Count > 0 && levels[^1].Indent > item.Indent)
                 levels.RemoveAt(levels.Count - 1);
@@ -505,22 +506,38 @@ public sealed class MarkdownBody : ContentControl
             var previous = levels[^1].Number;
             int? number = item.Number is null ? null : previous ?? item.Number;
             levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number);
-            var marker = number is null ? "•" : $"{number}.";
+            var marker = item.TaskChecked is { } done ? done ? "☑" : "☐" : number is null ? "•" : $"{number}.";
             var markersWidth = Math.Max(20, marker.Length * 9);
             var row = new Grid
             {
+                Classes = { "markdownListRow" },
                 ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
                 Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
             };
-            row.Children.Add(new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } });
-            var content = item.Text;
-            while (++index < lines.Length && ListMarker(lines[index]) is null && !string.IsNullOrWhiteSpace(lines[index]) &&
-                   lines[index].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
-                content += "\n" + lines[index].Trim();
-            var text = InlineText(content, files);
-            if (items.Children.Count > 0) text.SelectionSeparator = "\n";
-            Grid.SetColumn(text, 1);
-            row.Children.Add(text);
+            var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
+            if (item.TaskChecked is { } isChecked)
+            {
+                gutter.Classes.Add("markdownTaskState");
+                gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
+                gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
+                AutomationProperties.SetName(gutter, UiText.IsEnglish
+                    ? isChecked ? "Completed task" : "Incomplete task"
+                    : isChecked ? "已完成任务" : "未完成任务");
+            }
+            row.Children.Add(gutter);
+            var content = new StackPanel { Spacing = 5 };
+            foreach (var block in item.Blocks)
+            {
+                var before = _findBlocks.Count;
+                var control = block.FenceLanguage is { } language
+                    ? BuildCode(language, block.Text, block.OpeningLine)
+                    : InlineText(block.Text, files);
+                if (hasPriorBlock && _findBlocks.Count > before) _findBlocks[before].SelectionSeparator = "\n";
+                hasPriorBlock = true;
+                content.Children.Add(control);
+            }
+            Grid.SetColumn(content, 1);
+            row.Children.Add(content);
             items.Children.Add(row);
         }
         return items;

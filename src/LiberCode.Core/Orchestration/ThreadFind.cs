@@ -139,16 +139,13 @@ public static class ThreadFind
                     row++;
                 }
             }
-            else if (ListMarker(lines[row]) is { } item)
+            else if (ReadNativeListItem(lines, ref row, cancellation) is { } item)
             {
-                var block = new StringBuilder(item.Text);
-                while (++row < lines.Length && ListMarker(lines[row]) is null && !string.IsNullOrWhiteSpace(lines[row]) &&
-                       lines[row].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
+                foreach (var part in item.Blocks)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    block.Append('\n').Append(lines[row].Trim());
+                    yield return part.FenceLanguage is null ? VisibleInline(part.Text, files, cancellation) : part.Text;
                 }
-                yield return VisibleInline(block.ToString(), files, cancellation);
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {

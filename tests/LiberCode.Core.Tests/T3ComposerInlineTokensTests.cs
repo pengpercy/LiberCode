@@ -79,6 +79,33 @@ public sealed class T3ComposerInlineTokensTests
             .Select(token => token.Value));
     }
 
+    [Fact]
+    public void RecognizesManyShortWrappedLinksWithoutWallClockTimeout()
+    {
+        var text = string.Concat(Enumerable.Repeat("*[a.md](a.md) is new* now ", 1_000));
+        Assert.Equal(1_000, ComposerInlineTokens.Collect(text).Count);
+    }
+
+    [Fact]
+    public void RejectsDeepOrIncompleteDraftLinkCandidatesWithoutRewritingTheirText()
+    {
+        var longLabel = new string('x', 513);
+        var candidates = new[] {
+            new string('[', 20_000) + "a.md](a.md) ",
+            $"[{longLabel}](x/{longLabel}) ",
+            "[a.md](a.md" + new string('a', 12_000) + " ",
+            "[a.md](a.md ",
+            @"[x](//untrusted.invalid/x) ",
+            @"[x](%5C%5Cuntrusted.invalid%5Cx) ",
+            "[a.md](a.md)not-a-delimiter "
+        };
+        foreach (var candidate in candidates)
+        {
+            Assert.Empty(ComposerInlineTokens.Collect(candidate));
+            Assert.Equal(candidate, ComposerInlineTokens.FileLinksToPlainText(candidate));
+        }
+    }
+
     [Fact] // T3 :59, projection only (native editor retains source text).
     public void KeepsExactPreviouslyConfirmedTrailingToken()
     {

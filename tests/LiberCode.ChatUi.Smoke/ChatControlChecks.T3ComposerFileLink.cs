@@ -82,5 +82,6 @@ internal static partial class ChatControlChecks
         finally { dir.Delete(recursive: true); }
         Console.WriteLine("T3 file suggestions: native keyboard insertion, exact escaped Markdown, reader roundtrip, literal fallback.");
         T3NativeComposerInlineTokens();
+        T3NativeComposerTrigger();
     }
 }

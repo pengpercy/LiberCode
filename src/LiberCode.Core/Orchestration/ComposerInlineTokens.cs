@@ -102,20 +102,17 @@ public static partial class ComposerInlineTokens
             for (var cursor = 0; cursor < text.Length; cursor++)
             {
                 if (text[cursor] != '[' || !AtLinkBoundary(text, cursor)) continue;
-                var link = DisplayFileLink().Match(text, cursor, Math.Min(1024, text.Length - cursor));
-                if (!link.Success || link.Index != cursor || !HasFileDelimiter(text, link.Index + link.Length)) continue;
-                var encoded = link.Groups["path"].Value;
+                if (!TryReadDisplayFileLink(text, cursor, out var label, out var encoded, out var finish) ||
+                    !HasFileDelimiter(text, finish)) continue;
                 var decoded = Uri.UnescapeDataString(encoded);
                 if (decoded.Length == 0 || decoded.Any(char.IsControl) || MarkdownFileLinks.IsNetwork(decoded) ||
-                    Scheme().IsMatch(decoded) && !(decoded.Length >= 3 && decoded[2] is '/' or '\\' &&
+                    LooksLikeUriScheme(decoded) && !(decoded.Length >= 3 && decoded[2] is '/' or '\\' &&
                         char.IsAsciiLetter(decoded[0]) && decoded[1] == ':'))
                     continue;
                 var path = ComposerFileLink.ReadEncodedPath(encoded, decoded);
-                var label = LabelEscape().Replace(link.Groups["label"].Value, match =>
-                    match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value == "1" ? "[" : "]");
                 if (!string.Equals(label, Basename(path), StringComparison.Ordinal)) continue;
-                Add(ComposerInlineTokenKind.Mention, path, cursor, cursor + link.Length);
-                cursor += link.Length - 1;
+                Add(ComposerInlineTokenKind.Mention, path, cursor, finish);
+                cursor = finish - 1;
             }
 
             if (!linksOnly)
@@ -163,6 +160,51 @@ public static partial class ComposerInlineTokens
                 matches.Add(new(kind, value, text[start..finish], start, finish));
         }
         catch (RegexMatchTimeoutException) { return []; }
+    }
+
+    private static bool TryReadDisplayFileLink(string text, int start, out string label, out string destination, out int end)
+    {
+        label = destination = "";
+        end = start;
+        var boundary = start + Math.Min(1024, text.Length - start);
+        var cursor = start + 1;
+        var output = new StringBuilder();
+        var labelUnits = 0;
+        while (cursor < boundary && text[cursor] != ']')
+        {
+            if (++labelUnits > 512) return false;
+            var character = text[cursor++];
+            if (character == '\\')
+            {
+                if (cursor == boundary || text[cursor] is '\r' or '\n') return false;
+                output.Append(text[cursor++]);
+            }
+            else if (character == '[') return false;
+            else if (character == '&' && cursor + 4 <= boundary && text[cursor] == '#' && text[cursor + 1] == '9' &&
+                text[cursor + 2] is '1' or '3' && text[cursor + 3] == ';')
+            {
+                output.Append(text[cursor + 2] == '1' ? '[' : ']');
+                cursor += 4;
+            }
+            else output.Append(character);
+        }
+        if (cursor + 2 >= boundary || text[cursor + 1] != '(') return false;
+        var hrefStart = cursor += 2;
+        while (cursor < boundary && text[cursor] != ')' && !char.IsWhiteSpace(text[cursor])) cursor++;
+        if (cursor == hrefStart || cursor == boundary || text[cursor] != ')') return false;
+        label = output.ToString();
+        destination = text[hrefStart..cursor];
+        end = cursor + 1;
+        return true;
+    }
+
+    private static bool LooksLikeUriScheme(string text)
+    {
+        if (!char.IsAsciiLetter(text[0])) return false;
+        var cursor = 1;
+        while (cursor < text.Length && (char.IsAsciiLetterOrDigit(text[cursor]) || text[cursor] is '+' or '.' or '-'))
+            cursor++;
+        return cursor < text.Length && text[cursor] == ':';
     }
 
     private static IEnumerable<(int Start, int End, string Path)> ReadMentions(string text)
@@ -261,14 +303,8 @@ public static partial class ComposerInlineTokens
         return path[..end];
     }
 
-    [GeneratedRegex(@"\G\[(?<label>(?:\\.|[^\[\]\\]){0,512})\]\((?<path>[^)\s]+)\)", RegexOptions.CultureInvariant, 50)]
-    private static partial Regex DisplayFileLink();
     [GeneratedRegex(@"(^|\s)\p{Sc}([a-zA-Z0-9][a-zA-Z0-9:_-]*)(?=\s)", RegexOptions.CultureInvariant, 50)]
     private static partial Regex Skills();
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
-    private static partial Regex Scheme();
-    [GeneratedRegex(@"\\(.)|&#9(1|3);", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
-    private static partial Regex LabelEscape();
     [GeneratedRegex("""`+[^`\r\n]+`+|\\\([^\r\n]*?\\\)|\\\[[^\r\n]*?\\\]|(?<!\\)\$(?!\s)[^$\r\n]+?(?<!\s)\$(?![A-Za-z0-9])""", RegexOptions.CultureInvariant, 50)]
     private static partial Regex ProtectedSpans();
 }

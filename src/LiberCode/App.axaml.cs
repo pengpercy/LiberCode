@@ -84,7 +84,8 @@ public partial class App : Application
             MacAppearance.Attach(this);
             AppDiagnostics.Phase(IsPreview ? "preview-engine" : "database-open");
             var sqlite = IsPreview ? null : new SqliteOrchestrationEngine(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "libercode.db"));
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "libercode.db"),
+                migration => AppDiagnostics.Event(migration.DiagnosticCode, value: migration.Current));
 
             AppDiagnostics.Phase("workspace-restore");
             var snapshot = IsPreview ? PreviewConversationSnapshot.LoadLocal() : null;

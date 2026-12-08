@@ -488,6 +488,7 @@ public sealed partial class MainWindowViewModel
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest) return;
+                RememberComposerPullRequests(root, error is null ? prs : []);
                 InspectorRecentPullRequests.Clear();
                 foreach (var pr in prs)
                     InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));

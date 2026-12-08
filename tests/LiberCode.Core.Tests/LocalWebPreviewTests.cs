@@ -14,6 +14,9 @@ public sealed class LocalWebPreviewTests
         if (!OperatingSystem.IsLinux()) return;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
+        // This fixture deliberately rebinds the same port with a different socket
+        // inode. The completed HTTP connection may still be in TIME_WAIT on Linux.
+        listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var root = Assert.IsType<PreviewTerminalOwner>(LocalPreviewPorts.Pin(Environment.ProcessId));
@@ -38,6 +41,7 @@ public sealed class LocalWebPreviewTests
 
         listener.Stop();
         using var replacement = new TcpListener(IPAddress.Loopback, port);
+        replacement.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
         replacement.Start();
         Assert.False(LocalPreviewPorts.IsCurrent(proof));
         Assert.Equal(LocalWebPreviewStatus.Disconnected, (await LocalWebPreview.ReadAsync(proof.Url, proof, deadline.Token)).Status);

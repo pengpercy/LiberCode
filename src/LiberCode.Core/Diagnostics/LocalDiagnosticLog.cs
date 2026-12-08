@@ -40,8 +40,9 @@ public sealed partial class LocalDiagnosticLog
             if (value is { } numeric) line.Append(" value=").Append(numeric.ToString(CultureInfo.InvariantCulture));
             for (var depth = 0; exception is not null && depth < 4; depth++, exception = exception.InnerException)
             {
+                var typeName = exception.GetType().FullName;
                 line.Append(depth == 0 ? " exception=" : " inner=")
-                    .Append(exception.GetType().FullName).Append(" hresult=0x")
+                    .Append(IsSafeMetadataName(typeName) ? typeName : "<unavailable>").Append(" hresult=0x")
                     .Append(exception.HResult.ToString("X8", CultureInfo.InvariantCulture));
                 // No Exception.Message, Data, source paths, argument values or free-form stack strings.
                 // Reflection metadata may be incomplete in NativeAOT; the phase and type remain useful.
@@ -63,13 +64,25 @@ public sealed partial class LocalDiagnosticLog
         try
         {
             foreach (var frame in new StackTrace(exception, fNeedFileInfo: false).GetFrames().Take(16))
-                {
+            {
                 var method = DiagnosticMethodInfo.Create(frame);
-                if (method is not null)
+                if (method is not null && IsSafeMetadataName(method.DeclaringTypeName) && IsSafeMetadataName(method.Name))
                     line.Append(" | ").Append(method.DeclaringTypeName).Append('.').Append(method.Name);
             }
         }
         catch (Exception) { /* keep the rest of the record without unavailable method metadata */ }
+    }
+
+    private static bool IsSafeMetadataName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        // Metadata is not free-form diagnostic text. Reflection/IL can supply names
+        // that contain newlines and paths even when Exception.Message is excluded.
+        foreach (var rune in name.EnumerateRunes())
+            if (!Rune.IsLetterOrDigit(rune) && rune.Value is not ('.' or '+' or '_' or '<' or '>' or
+                '`' or '[' or ']' or ',' or '=' or ' ' or '-' or '&' or '*' or '$'))
+                return false;
+        return true;
     }
 
     private byte[] EncodeRecord(string line)

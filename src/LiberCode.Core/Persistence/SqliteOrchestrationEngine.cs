@@ -29,7 +29,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
 
     public SqliteOrchestrationEngine(string dbPath) : this(dbPath, allowMigration: true, allowCreate: true) { }
 
-    private SqliteOrchestrationEngine(string dbPath, bool allowMigration, bool allowCreate)
+    public SqliteOrchestrationEngine(string dbPath, Action<DatabaseMigrationObservation> observeMigration)
+        : this(dbPath, allowMigration: true, allowCreate: true, observeMigration) { }
+
+    private SqliteOrchestrationEngine(string dbPath, bool allowMigration, bool allowCreate,
+        Action<DatabaseMigrationObservation>? observeMigration = null)
     {
         DatabasePath = Path.GetFullPath(dbPath);
         QueuedFiles = new ComposerQueueFiles(DatabasePath + ".queue-files");
@@ -60,12 +64,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 if (schema.Status == DatabaseSchemaStatus.Current) return;
                 if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
             }
-            if (InitializeSchema(legacyWorker: !allowCreate))
+            if (InitializeSchema(legacyWorker: !allowCreate, observeMigration))
                 EnsureJournalMode();
         }
     }
 
-    private bool InitializeSchema(bool legacyWorker)
+    private bool InitializeSchema(bool legacyWorker, Action<DatabaseMigrationObservation>? observeMigration)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
@@ -81,6 +85,38 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             if (schema.Status == DatabaseSchemaStatus.Current) return false;
             RequireKnownWorkspace(cmd);
         }
+        var upgrading = schema.Status == DatabaseSchemaStatus.Pending;
+        // Report actual in-transaction work, not preflight guesses or progress
+        // on a current database. Observer failures cannot fail or roll back SQLite.
+        void Report(DatabaseMigrationObservation observation)
+        {
+            if (!upgrading || observeMigration is null) return;
+            try { observeMigration(observation); }
+            catch (Exception) { /* diagnostics must not change persistence behavior */ }
+        }
+
+        Report(new(DatabaseMigrationStage.Started));
+        try
+        {
+            ApplySchemaChanges(cmd, upgrading, Report);
+            migration.Commit();
+        }
+        catch
+        {
+            // The transaction is disposed on this failure path and never
+            // reports 4/4 as proof of a committed schema receipt.
+            Report(new(DatabaseMigrationStage.Failed));
+            throw;
+        }
+
+        Report(new(DatabaseMigrationStage.Committed));
+        return true;
+    }
+
+    private static void ApplySchemaChanges(SqliteCommand cmd, bool upgrading, Action<DatabaseMigrationObservation> report)
+    {
+        const int total = 4;
+        report(new(DatabaseMigrationStage.Step, 1, total)); // base schema
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS threads (
                 thread_id TEXT PRIMARY KEY,
@@ -197,6 +233,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             """;
         cmd.ExecuteNonQuery();
 
+        report(new(DatabaseMigrationStage.Step, 2, total)); // feature tables and receipts
         cmd.CommandText = ThreadTagsSchema;
         cmd.ExecuteNonQuery();
         cmd.CommandText = ThreadGoalSchema;
@@ -204,6 +241,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.CommandText = UsageLimitRecoverySchema;
         cmd.ExecuteNonQuery();
         InitializeComposerQueueReceipts(cmd);
+        report(new(DatabaseMigrationStage.Step, 3, total)); // additive columns
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'settled_at';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
@@ -252,18 +290,17 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE composer_stash ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        report(new(DatabaseMigrationStage.Step, 4, total)); // validation, backfill, and schema receipt
         cmd.CommandText = """
             UPDATE composer_stash SET entry_token = lower(hex(randomblob(16))) WHERE entry_token = '';
             CREATE UNIQUE INDEX IF NOT EXISTS idx_composer_stash_token ON composer_stash(entry_token) WHERE entry_token <> '';
             """;
         cmd.ExecuteNonQuery();
-        if (schema.Status == DatabaseSchemaStatus.Pending)
+        if (upgrading)
         {
             cmd.CommandText = FormattableString.Invariant($"PRAGMA user_version = {CurrentSchemaVersion};");
             cmd.ExecuteNonQuery();
         }
-        migration.Commit();
-        return true;
     }
 
     private void EnsureJournalMode()

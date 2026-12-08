@@ -33,7 +33,13 @@ internal static partial class ChatControlChecks
             var button = window.FindControl<Button>("CommandPaletteButton")!;
             Require(AutomationProperties.GetName(button) is "命令面板" or "Command Palette", "the real toolbar entry has a name");
             Require(button.Focus(), "toolbar command is reachable with keyboard focus");
-            Press(window, Key.P, mod | RawInputModifiers.Shift);
+            var paletteChord = mod | RawInputModifiers.Shift;
+            Press(window, Key.P, paletteChord | RawInputModifiers.Alt, PhysicalKey.P, "p");
+            Press(window, Key.Right, paletteChord, PhysicalKey.P, null);
+            Require(!window.OwnedWindows.Any(child => child.IsVisible && child.GetVisualDescendants().OfType<TextBox>()
+                    .Any(item => item.Name == "PaletteSearchBox")),
+                "an extra modifier and a named navigation key on the physical P key do not open the palette");
+            Press(window, Key.OemComma, paletteChord, PhysicalKey.P, ",");
             var palette = Owned("PaletteSearchBox");
             var query = palette.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "PaletteSearchBox");
             var results = palette.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "PaletteResults");
@@ -106,10 +112,11 @@ internal static partial class ChatControlChecks
             return owned!;
         }
 
-        static void Press(Window target, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+        static void Press(Window target, Key key, RawInputModifiers modifiers = RawInputModifiers.None,
+            PhysicalKey physical = default, string? keySymbol = null)
         {
-            target.KeyPress(key, modifiers, default, null);
-            if (target.IsVisible) target.KeyRelease(key, modifiers, default, null);
+            target.KeyPress(key, modifiers, physical, keySymbol);
+            if (target.IsVisible) target.KeyRelease(key, modifiers, physical, keySymbol);
             Pump(85);
         }
 

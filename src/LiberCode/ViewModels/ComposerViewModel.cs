@@ -924,6 +924,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var originalText = ComposerText;
+        if (TryPrepareSideChatComposer(originalText)) return;
         var prompt = ComposerSlashCommands.TextForSubmission(originalText);
         if (PendingAction is { IsQuestion: true } question)
         {
