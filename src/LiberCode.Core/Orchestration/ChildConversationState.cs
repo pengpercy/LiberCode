@@ -43,6 +43,14 @@ public static class ChildConversationState
     internal static bool IsTerminal(DelegatedTaskState state) => state is DelegatedTaskState.Completed or
         DelegatedTaskState.Failed or DelegatedTaskState.Cancelled or DelegatedTaskState.Interrupted;
 
+    /// <summary>Displays active native children only for the exact current app-owned provider turn.</summary>
+    public static bool CanProjectNativeActivity(DelegatedTaskRecord task, string parentId, string? liveTurnId,
+        ModelSelection? liveSelection) =>
+        task.IsNative && task.IsActive && task.ParentThreadId == parentId &&
+        liveTurnId is { Length: > 0 } && task.ParentRunId == liveTurnId && task.NativeScope == liveTurnId &&
+        liveSelection is not null && task.Selection.InstanceId == liveSelection.InstanceId &&
+        task.Selection.Driver == liveSelection.Driver;
+
     public static bool CanProjectApproval(DelegatedTaskRecord task, string childThreadId, string? approvalId,
         bool ownsActiveChildRun) =>
         ownsActiveChildRun && !task.IsNative && task.State == DelegatedTaskState.Waiting &&

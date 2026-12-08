@@ -17,6 +17,7 @@ internal static partial class ChatControlChecks
     {
         T3NativeProjectMonograms();
         T3NativeFaviconBoundary();
+        T3NativeDeclaredFaviconNames();
         var fixture = Directory.CreateTempSubdirectory("libercode-workspace-defaults-");
         try
         {
@@ -99,6 +100,48 @@ internal static partial class ChatControlChecks
             finally { window.Close(); }
         }
         finally { fixture.Delete(recursive: true); }
+    }
+
+    private static void T3NativeDeclaredFaviconNames()
+    {
+        const string twoPixels = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNImfoWiBggFAAzEgeZUEsydAAAAABJRU5ErkJggg==";
+        const string threePixels = "iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAEElEQVR4nGNImfoWghiwsAD7lxEX6r+ZXAAAAABJRU5ErkJggg==";
+        var fixture = Directory.CreateTempSubdirectory("libercode-favicons-path-identity-");
+        try
+        {
+            var first = MakeProject("first", "/icons/abc123.png?rev=fixture", twoPixels);
+            var second = MakeProject("second", "/icons/abc123.png#fragment", threePixels);
+            var firstIcon = first.Icon;
+            var secondIcon = second.Icon;
+            using var firstImage = firstIcon.Image;
+            using var secondImage = secondIcon.Image;
+            var badge = new ProjectBadge { Appearance = firstIcon, Width = 32, Height = 32 };
+            var window = new Window { Width = 120, Height = 80, Content = badge };
+            window.Show();
+            try
+            {
+                Pump(30);
+                Require(badge.Appearance is { Kind: ProjectIconKind.File, Value: "public/icons/abc123.png" } &&
+                    firstImage?.PixelSize.Width == 2, "local favicon declaration does not treat a query as a filename");
+                badge.Appearance = secondIcon;
+                Pump(30);
+                Require(badge.Appearance is { Kind: ProjectIconKind.File, Value: "public/icons/abc123.png" } &&
+                    secondImage?.PixelSize.Width == 3 && !ReferenceEquals(firstImage, secondImage) &&
+                    ReferenceEquals(first.Icon, firstIcon),
+                    "local fragment is ignored and same-named images remain scoped to their own projects");
+            }
+            finally { window.Close(); }
+        }
+        finally { fixture.Delete(recursive: true); }
+
+        ProjectOption MakeProject(string id, string declaration, string png)
+        {
+            var dir = fixture.CreateSubdirectory(id);
+            var icons = dir.CreateSubdirectory("public").CreateSubdirectory("icons");
+            File.WriteAllBytes(Path.Combine(icons.FullName, "abc123.png"), Convert.FromBase64String(png));
+            File.WriteAllText(Path.Combine(dir.FullName, "index.html"), $"<link rel=\"icon\" href=\"{declaration}\">");
+            return new ProjectOption(id, id, "local", dir.FullName);
+        }
     }
 
     private static void T3NativeProjectMonograms()

@@ -292,10 +292,17 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshAgentRuns(bool refreshLabels = false)
     {
-        var projected = ActiveThread is { } thread
-            ? _delegations.ListByParent(thread.ThreadId).Select(task => new AgentRunRow(task,
-                ProjectChildApproval(task))).ToArray() : [];
-        SyncVisibleRows(ActiveAgentRuns, projected.Where(row => row.IsActive));
+        var threadId = ActiveThread?.ThreadId;
+        // The coordinator retains native attempts as history. They are not
+        // background work unless the exact live turn still owns the readout.
+        var liveTurnId = threadId is not null && _liveRuns.GetValueOrDefault(threadId) is { IsCancellationRequested: false }
+            ? Threads.FirstOrDefault(thread => thread.ThreadId == threadId)?.Turns.LastOrDefault()?.TurnId : null;
+        var liveSelection = liveTurnId is not null && _turnModels.GetValueOrDefault(liveTurnId) is
+            { IsLive: true, Record.Execution: { Started: true } liveExecution } ? liveExecution.Selection : null;
+        var projected = threadId is null ? [] : _delegations.ListByParent(threadId)
+            .Select(task => new AgentRunRow(task, ProjectChildApproval(task))).ToArray();
+        SyncVisibleRows(ActiveAgentRuns, projected.Where(row => row.IsActive && (!row.Task.IsNative ||
+            ChildConversationState.CanProjectNativeActivity(row.Task, threadId!, liveTurnId, liveSelection))));
         SyncVisibleRows(FinishedAgentRuns, projected.Where(row => !row.IsActive));
         RefreshVisibleAgentRuns(refreshLabels);
         OnPropertyChanged(nameof(HasParentAgent));

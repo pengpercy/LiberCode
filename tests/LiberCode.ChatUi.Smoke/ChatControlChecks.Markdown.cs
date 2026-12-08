@@ -345,6 +345,7 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         Console.WriteLine("Nested insight: explicit quote rail depths, fence boundaries, inert link/HTML and prefix parity.");
+        NativeAgentResultGraphemeHover();
     }
 
     private static IEnumerable<FindTextBlock> InsightTextBlocks(Control? node) => node switch

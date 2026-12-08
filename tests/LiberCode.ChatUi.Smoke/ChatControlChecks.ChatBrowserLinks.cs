@@ -52,6 +52,7 @@ internal static partial class ChatControlChecks
         InspectorFileClipboard();
         WorkspaceExtendedInspectorPreviews();
         DesktopWebLinkActivation();
+        T3NativeProviderReturnBoundary();
         TerminalUiPublication();
         WorkspaceRouteDoesNotLaunchApplicationCandidates();
         NativeThreadLinksInTranscript();

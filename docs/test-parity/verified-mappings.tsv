@@ -131,6 +131,8 @@ de539231c8f5430e	packages/shared/src/KeyedLock.test.ts	48	verified	T3WorktreeKey
 959e6697899b12cc	packages/shared/src/KeyedLock.test.ts	66	verified	T3WorktreeKeyedLockTests	实际生产锁等待者和持有者离开后清除键，验证失败和取消释放。
 ec8126580b434b41	packages/shared/src/KeyedLock.test.ts	97	partial_verified	T3WorktreeKeyedLockTests	生产 caller-task 同键顺序和跨键不阻塞覆盖；不等同 T3 Effect 脱离调用者 runner。
 f894024d6c72cd51	packages/shared/src/KeyedLock.test.ts	125	partial_verified	T3WorktreeKeyedLockTests	原生在调用者取消域内，等待后重验已有授权；没有 Effect 资源 finalizer API。
+829d9b85a8968746	packages/shared/src/String.test.ts	6	partial_verified	T3AgentResultGraphemeTests; ChatControlChecks.AgentResultGrapheme	实际原生智能体浮层不会截断 emoji 或复合字素；原生有自己的 UTF-16 显示上限。
+a9fa8b401f7a13f2	packages/shared/src/String.test.ts	11	partial_verified	T3AgentResultGraphemeTests; ChatControlChecks.AgentResultGrapheme	真实有界摘要在省略标志前去除空白；原生使用单字省略号，不声称完全复刻 JS API。
 fe753e6dfe23b96d	packages/shared/src/agentAwareness.test.ts	52	gap_confirmed		没有 T3 monitor wake 与用户触发的后台区别，不新增唤醒作业。
 7e3ca447dcef9d55	packages/shared/src/agentAwareness.test.ts	74	partial_verified	LocalThreadActivityTests; ChatControlChecks.LocalAgentActivity	委派子活动当前只按已拥有的真实本机关系投影；原生侧聊与 T3 shell 活动身份不同。
 7117988fef31e2ab	packages/shared/src/agentAwareness.test.ts	96	gap_confirmed		无 T3 侧聊等待用户专属信号的传播；本机既有确切子批准仅作显示不冒充。
@@ -416,6 +418,8 @@ d3a64486b2c247de	packages/shared/src/model.test.ts	125	verified	T3ModelSelection
 a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelectionOptionTests; ProviderSetupTests	普通提示词只增加一次原生 Ultrathink 前缀。
 14486e20e5aae486	packages/shared/src/model.test.ts	178	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	原生模型 slug 去首尾空格与去重；无 T3 命名对象数组。
 9aefe8a963af2964	packages/shared/src/model.test.ts	198	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	有明确选择才保留 fast；无 T3 Cursor ACP 自动注入 false。
+c289f41020803841	packages/shared/src/notebookOutput.test.ts	5	verified	T3NotebookOutputTests	真实本地 .ipynb 保存输出解析匹配两个冻结行内移动和擦除结果。
+5f3de4a100255861	packages/shared/src/notebookOutput.test.ts	15	verified	T3NotebookOutputTests	同一个解析器覆盖原始 400 行精确内容和总长度上限。
 3544ce72e3cf33f4	packages/shared/src/orchestrationTiming.test.ts	6	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	实际原生运行控件显示 12m 16s 与 1h 1m 0s 的冻结样例。
 8225f5c528c8fe19	packages/shared/src/orchestrationTiming.test.ts	18	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	真实终态停止计时、有效 10 秒保留，未知起止不会伪造值。
 c938e1ca3b3d548e	packages/shared/src/orchestrationTiming.test.ts	25	verified	ChildConversationStateTests; ChatControlChecks.OrchestrationTiming	恢复后的活动状态忽略旧完成戳，按本轮起点计时，缺失不伪造。
@@ -433,6 +437,23 @@ aa967deffb4f7e8b	packages/shared/src/orchestrationV2ManualContinuation.test.ts	4
 c691d59cf164dd46	packages/shared/src/orchestrationV2ManualContinuation.test.ts	64	gap_confirmed		未建模旧切换相对接受轮次的时间比较。
 a8d6375d9cfb38c3	packages/shared/src/orchestrationV2ManualContinuation.test.ts	75	gap_confirmed		没有 T3 串链追溯至首个未送达运行。
 f798a680670b642a	packages/shared/src/orchestrationV2ManualContinuation.test.ts	83	partial_verified	CodexLiveAppServerTests; CursorSdkWorkerLifecycleTests; ChatControlChecks	本机无当前 post-send 收据不升为送达；没有 T3 promptDropped 元数据。
+7a876a27362e0025	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	11	partial_verified	ChildConversationStateTests; ChatControlChecks.PendingBackgroundWork	现有应用所属子任务有独立归属；没有普通命令或监视器通用完成保持关系。
+f285289e6fa9a8d0	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	21	partial_verified	ChildConversationStateTests; ChatControlChecks.PendingBackgroundWork	仅当前提供方准确归属可以进入原生活动列表，不包含未知提供方聚合。
+42f8d57e6f611eb1	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	43	gap_confirmed		无整个提供方线程 roster。
+e653a959a54812bc	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	65	gap_confirmed		无 T3 全部原生工作项的最新运行 settled gate。
+95f0af2762560f2a	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	88	partial_verified	ChildConversationStateTests; ChatControlChecks.PendingBackgroundWork	已停止的原生子任务不再显示为进行中；没有对应的空闲等待状态。
+2fec2ad50621d664	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	98	gap_confirmed		无成功后、文件检查点前的单独状态。
+ce280921b6701754	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	116	gap_confirmed		无 T3 rolled_back 运行标记。
+9a7392b65dd96400	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	154	partial_verified	ChildConversationStateTests; ChatControlChecks.PendingBackgroundWork	原生当前启动/运行在活动列表，结束保留历史，没有全部 T3 工作项。
+592fadfe41c47556	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	180	gap_confirmed		无 Grok 持久监视器类型。
+8ee434668596a61a	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	208	partial_verified	ChildConversationStateTests; ChatControlChecks.PendingBackgroundWork	本机旧轮次或其他提供方不能混入当前原生活动；没有 T3 背景运行重分类。
+9dd6e56d0acc5e51	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	239	gap_confirmed		无通用混合 roster 类型和显示名映射。
+da31421a293095bd	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	349	gap_confirmed		没有等候 PR watcher 的模型。
+0e6be11c3b1da62a	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	379	gap_confirmed		没有 rewind 后保持 watcher 的跨运行语义。
+292890a601ff5428	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	412	gap_confirmed		没有以检查完成态阻塞/释放线程的 PR watcher。
+20ce87ec1eebaa58	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	480	partial_verified	ChildConversationStateTests; ChatControlChecks.PendingBackgroundWork	原生当前运行/启动指定行通过真实界面；不等同 T3 全部子项计数 API。
+f936187a935a1aef	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	531	gap_confirmed		未移植跨提供方 roster 子线程去重。
+98b6acaab47adce8	packages/shared/src/orchestrationV2PendingBackgroundWork.test.ts	578	gap_confirmed		没有对 rolled_back 运行及关联工作项的计数归零机制。
 88098526c289dd32	packages/shared/src/orchestrationV2Timeline.test.ts	35	gap_confirmed		没有 T3 超级置换运行与请求结果生命周期。
 e96c8991507532a7	packages/shared/src/orchestrationV2Timeline.test.ts	46	gap_confirmed		未建模成对旧结果与 rolled_back 运行。
 8142242f246c3033	packages/shared/src/orchestrationV2Timeline.test.ts	66	verified	ChatControlChecks.RuntimeIndicators	无中断请求的真实终态旧记录仍显示 typed divider，部分回复保持；SQLite 重开与原生视图实测。
@@ -482,6 +503,8 @@ e7f0668b36a6ac8d	packages/shared/src/preview.test.ts	139	partial_verified	T3Prev
 cc15636cb3bbf47f	packages/shared/src/preview.test.ts	147	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	通配地址按 HTTP 解释，仅标签且不允许加载通配地址。
 4b524268f1e031a7	packages/shared/src/preview.test.ts	154	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	不合法或含凭据不保留原地址/原因，并显示原生安全分类。
 ae4afb09f9c57684	packages/shared/src/preview.test.ts	177	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	明确非网页方案不会按主机读取；原生显示和拒绝而非 T3 交互。
+0159038b800ba207	packages/shared/src/projectFavicon.test.ts	10	gap_confirmed		不生成上游资产 URL 的服务器回退标记；原生未解析图标走自己的自动头像。
+086c2da42dab1452	packages/shared/src/projectFavicon.test.ts	23	partial_verified	ChatControlChecks.T3NativeDeclaredFaviconNames	本机同名字已验证项目独立，忽略本机声明查询和片段；无 URL 服务器缓存键。
 3229cd4688297b5c	packages/shared/src/projectFaviconColorScheme.test.ts	15	gap_confirmed		原生 favicon 不用 CSS 重写 SVG 根元素颜色。
 b0b3a48eb4e97f2b	packages/shared/src/projectFaviconColorScheme.test.ts	23	gap_confirmed		原生无任意 SVG 媒体规则抽取和拼接器。
 85e13e604bf83bb4	packages/shared/src/projectFaviconColorScheme.test.ts	34	partial_verified	ChatControlChecks.T3NativeFaviconBoundary	本机 PNG 同一位图横跨主题；远程图标声明基于原生权限回退，不是透传。
@@ -516,6 +539,8 @@ f956bb1bf48200c1	packages/shared/src/promptLinks.test.ts	149	partial_verified	T3
 18e9be43a66c59bd	packages/shared/src/promptLinks.test.ts	169	gap_confirmed		Safari 浏览器 URL.canParse 分支没有原生运行时等价。
 e25aec9af4c055a5	packages/shared/src/proposedPlanText.test.ts	4	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生提取标题避开不同围栏、短结束标记、制表符缩进和未闭代码；确切六向量通过。
 b8219d097a1468ee	packages/shared/src/proposedPlanText.test.ts	20	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生标题独立，CRLF 标题与紧随 Summary 从可查找正文省略；复制、保存仍保留原文。
+10aac04678ec5320	packages/shared/src/providerAuthReturnUrl.test.ts	5	partial_verified	ChatControlChecks.T3ProviderReturnBoundary	实际原生设置点击选定提供方实例；没有 T3 Welcome 校验或 callback URI 重建。
+c2a79af64678ef14	packages/shared/src/providerAuthReturnUrl.test.ts	13	partial_verified	ChatControlChecks.T3ProviderReturnBoundary	控件不把自定义方案或通用 HTTPS 审阅当成本机授权回跳，不能导航到其他实例；未实现 T3 sanitizer。
 714a332160581ce7	packages/shared/src/searchRanking.test.ts	10	verified	T3ComposerSearchRankingTests; ChatControlChecks	实际原生 Composer 边界匹配优于一般子串，冻结同输入断言。
 6eac7a3ac1ca2829	packages/shared/src/searchRanking.test.ts	37	verified	T3ComposerSearchRankingTests; ChatControlChecks	相同原生候选紧凑子序列得分更高，保留已有平分次序。
 f9b4a53d9c4e6b0c	packages/shared/src/searchRanking.test.ts	48	verified	T3ComposerSearchRankingTests; ChatControlChecks	有上限的原生候选保留确切最优结果，实际已授权建议入口验证。

@@ -165,45 +165,109 @@ public static class SavedNotebookPreview
 
     private static string Plain(string value) => Csi.Replace(Osc.Replace(value, ""), "");
 
+    private static readonly Regex SavedStreamCsi = new(@"(?:\x1b\x00*\[|\x9b)[0-?\x00]*[ -/]*[@-~]",
+        RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(500));
+    private static readonly Regex SavedLineErase = new(@"(?:\x1b\x00*\[|\x9b)[0-9;\x00]*K",
+        RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(500));
+
     private static string StreamText(string raw)
     {
-        var text = Plain(raw).Replace("\r\n", "\n", StringComparison.Ordinal);
-        if (!text.Contains('\r')) return text;
+        var text = Osc.Replace(raw, "").Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!text.Contains('\r') && !SavedLineErase.IsMatch(text))
+            return SavedStreamCsi.Replace(text, "");
         var output = new StringBuilder();
+        var start = 0;
+        for (var end = 0; end <= text.Length; end++)
+        {
+            if (end < text.Length && text[end] != '\n') continue;
+            var row = text[start..end];
+            if (!SavedLineErase.IsMatch(row) || !ReplayRow(row, edits: true, output))
+                ReplayRow(SavedStreamCsi.Replace(row, ""), edits: false, output);
+            if (end < text.Length) output.Append('\n');
+            if (output.Length > MaximumSegmentChars) throw new InvalidDataException("notebook-cell-too-large");
+            start = end + 1;
+        }
+        return output.ToString();
+    }
+
+    private static bool ReplayRow(string row, bool edits, StringBuilder output)
+    {
+        if (!edits && !row.Contains('\r')) { output.Append(row); return true; }
         var line = new List<string?>();
         var cursor = 0;
-        foreach (var rune in text.EnumerateRunes())
+        var eraseBudget = row.Length * 4;
+        var at = 0;
+        if (edits)
         {
-            if (rune.Value == '\r') { cursor = 0; continue; }
-            if (rune.Value == '\n') { EndLine(); output.Append('\n'); continue; }
-            var width = Width(rune);
-            if (width == 0)
+            foreach (Match match in SavedStreamCsi.Matches(row))
             {
-                var prior = cursor - 1;
-                if (prior >= 0 && line[prior] is null) prior--;
-                if (prior >= 0) line[prior] += rune.ToString();
-                else { if (line.Count == 0) line.Add(""); line[0] = rune.ToString() + line[0]; }
-                continue;
+                Write(row.AsSpan(at, match.Index - at));
+                at = match.Index + match.Length;
+                var control = match.Value;
+                var prefix = control[0] == '\x9b' ? 1 : control.IndexOf('[') + 1;
+                var parameters = control[prefix..^1].Replace("\0", "", StringComparison.Ordinal);
+                if (parameters.Any(ch => !char.IsAsciiDigit(ch) && ch != ';')) continue;
+                var split = parameters.IndexOf(';');
+                var first = split < 0 ? parameters.AsSpan() : parameters.AsSpan(0, split);
+                var count = 0;
+                foreach (var digit in first)
+                {
+                    // Clamp before arithmetic: an arbitrarily large numeric
+                    // cursor address cannot allocate arbitrarily many columns.
+                    count = Math.Min(Math.Max(3, row.Length + 1), count * 10 + digit - '0');
+                }
+                var distance = Math.Max(1, count);
+                switch (control[^1])
+                {
+                    case 'C': cursor = Math.Min(Math.Max(row.Length, line.Count), cursor + distance); break;
+                    case 'D': cursor = Math.Max(0, cursor - distance); break;
+                    case 'G': cursor = Math.Min(Math.Max(row.Length, line.Count), distance - 1); break;
+                    case 'K' when count <= 2:
+                        var boundary = Math.Min(line.Count, cursor + (count == 1 ? 1 : 0));
+                        eraseBudget -= count == 0 ? line.Count - boundary : count == 1 ? boundary : line.Count;
+                        if (eraseBudget < 0) return false;
+                        if (count == 2) { line.Clear(); break; }
+                        if (boundary > 0 && boundary < line.Count && line[boundary] is null)
+                        {
+                            line[boundary - 1] = " ";
+                            line[boundary] = " ";
+                        }
+                        if (count == 0) line.RemoveRange(boundary, line.Count - boundary);
+                        else for (var column = 0; column < boundary; column++) line[column] = " ";
+                        break;
+                }
             }
-            while (line.Count < cursor + width) line.Add(" ");
-            for (var column = cursor; column < cursor + width; column++)
-            {
-                if (line[column] is null && column > 0) line[column - 1] = " ";
-                if (column + 1 < line.Count && line[column + 1] is null) line[column + 1] = " ";
-                line[column] = " ";
-            }
-            line[cursor] = rune.ToString();
-            if (width == 2) line[cursor + 1] = null;
-            cursor += width;
         }
-        EndLine();
-        return output.ToString();
+        Write(row.AsSpan(at));
+        foreach (var column in line) if (column is not null) output.Append(column);
+        return true;
 
-        void EndLine()
+        void Write(ReadOnlySpan<char> text)
         {
-            foreach (var column in line) if (column is not null) output.Append(column);
-            line.Clear();
-            cursor = 0;
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if (rune.Value == '\r') { cursor = 0; continue; }
+                var width = Width(rune);
+                if (width == 0)
+                {
+                    var prior = cursor - 1;
+                    if (prior >= line.Count) continue;
+                    if (prior >= 0 && line[prior] is null) prior--;
+                    if (prior >= 0) line[prior] += rune.ToString();
+                    else { if (line.Count == 0) line.Add(""); line[0] = rune.ToString() + line[0]; }
+                    continue;
+                }
+                while (line.Count < cursor + width) line.Add(" ");
+                for (var column = cursor; column < cursor + width; column++)
+                {
+                    if (line[column] is null && column > 0) line[column - 1] = " ";
+                    if (column + 1 < line.Count && line[column + 1] is null) line[column + 1] = " ";
+                    line[column] = " ";
+                }
+                line[cursor] = rune.ToString();
+                if (width == 2) line[cursor + 1] = null;
+                cursor += width;
+            }
         }
 
         static int Width(Rune rune)
