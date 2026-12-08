@@ -15,6 +15,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ProjectWorkspaceDefaults()
     {
+        T3NativeWorkspaceScopeRouting();
         T3NativeProjectMonograms();
         T3NativeFaviconBoundary();
         T3NativeDeclaredFaviconNames();

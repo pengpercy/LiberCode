@@ -40,6 +40,8 @@ internal static partial class ChatControlChecks
         finally { window.Close(); }
         T3GithubAlertRendering();
         T3SharedMarkdownLists();
+        T3NativeListSelectionCopy();
+        T3NativeMarkdownInertEditorLabelsAndLineBreaks();
         T3NativeFrontmatterMasking();
         T3NativeProseEscapes();
         T3NativeCommittedMarkdown();
@@ -196,6 +198,61 @@ internal static partial class ChatControlChecks
 
         string Visible() => string.Join('\n', markdown.GetVisualDescendants().OfType<FindTextBlock>().Select(block =>
             block.Inlines is { Count: > 0 } inlines ? string.Concat(inlines.OfType<Run>().Select(run => run.Text)) : block.Text ?? ""));
+    }
+
+    private static void T3NativeMarkdownInertEditorLabelsAndLineBreaks()
+    {
+        var markdown = new MarkdownBody { OpenChatLinksExternally = true,
+            SourceText = "[Prompt](cursor://fixture.invalid/text) [Other](foo://fixture.invalid/resource)" };
+        const string source = "first line\nsecond line";
+        var plain = new FindTextBlock { ChatPlainText = source };
+        var window = new Window { Width = 650, Height = 220, Content = new StackPanel { Children = { markdown, plain } } };
+        window.Show();
+        try
+        {
+            Pump(70);
+            var visible = markdown.GetVisualDescendants().OfType<FindTextBlock>().Single();
+            Require(string.Concat(visible.Inlines!.OfType<Run>().Select(run => run.Text)) == "Prompt Other" &&
+                !markdown.GetVisualDescendants().OfType<InlineFileChip>().Any() &&
+                !markdown.GetVisualDescendants().OfType<Button>().Any(),
+                "unknown and non-file editor destinations are inert labels on existing native controls");
+            plain.SelectAll();
+            var copy = typeof(FindTextBlock).GetMethod("CopyText",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Require((string?)copy.Invoke(plain, []) == source,
+                "selected authored message retains each line break exactly once");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void T3NativeListSelectionCopy()
+    {
+        var body = new MarkdownBody();
+        var window = new Window { Width = 500, Height = 280, Content = body };
+        window.Show();
+        var select = typeof(MarkdownBody).GetMethod("SelectBlocks",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var copy = typeof(MarkdownBody).GetMethod("CopyBlockSelection",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        try
+        {
+            Check("10. First\n11. Second\n12. Third\n\nAfter.", 1, 0, 3, 6,
+                "11. Second\n12. Third\n\nAfter.");
+            Check("1. Install\n2. Configure\n3. Deploy", 1, 0, 2, 6, "2. Configure\n3. Deploy");
+            Check("- Install\n- Configure\n- Deploy", 1, 0, 2, 6, "- Configure\n- Deploy");
+            Check("- Install\n- Configure\n- Deploy", 1, 3, 1, 9, "figure");
+            Check("- [x] Done\n- [ ] Later", 0, 0, 1, 5, "- [x] Done\n- [ ] Later");
+        }
+        finally { window.Close(); }
+
+        void Check(string source, int first, int start, int last, int end, string expected)
+        {
+            body.SourceText = source;
+            Pump(80);
+            select.Invoke(body, [first, start, last, end]);
+            Require((string?)copy.Invoke(body, []) == expected,
+                "selected native list text carries only each selected item's displayed marker");
+        }
     }
 
     private static void T3SharedMarkdownLists()

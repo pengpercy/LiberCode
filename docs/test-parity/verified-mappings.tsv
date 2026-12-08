@@ -124,6 +124,53 @@ f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.te
 143f5487265b9638	apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts	292	verified	T3ServerScheduledParityTests.MissedFixedSlotsAreVisibleAndOnlyTheMostRecentEligibleSlotCanClaim	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	verified	T3ServerScheduledParityTests.LoadsOnlyDueRowsAndDoesNotExposeCorruptPromptsOrCredentials	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
+da6a31f641b3f35b	apps/server/src/storageCleanup.test.ts	2871	partial_verified	T3StorageCleanupRetentionTests	原生诊断日志保留两个当次分段并整组选择旧运行；只用元数据，非 T3 的文件年龄和应用全局清理。
+ad48eb985f137231	apps/server/src/workspace/TaskFolders.test.ts	106	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	临时 marker 目录确切发现，原生只确认已登记键，不沿父路径推断拥有权。
+0120e399c8b0e9ed	apps/server/src/workspace/TaskFolders.test.ts	185	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	独立预登记的兄弟目录展示，不执行工作树创建或删除。
+d8769299d3e2dbb2	apps/server/src/workspace/TaskFolders.test.ts	254	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	精确读取原生注册目标，无 T3 服务端建任务目录路线。
+450ea446a7071875	apps/server/src/workspace/TaskFolders.test.ts	301	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	忽略 repo 不出现在只读列表；不创建或克隆到任务位置。
+e5210dd8f17c746d	apps/server/src/workspace/TaskFolders.test.ts	329	gap_confirmed		未覆盖上游真实布局再移除的端到端。
+4ec8015116218e2c	apps/server/src/workspace/TaskFolders.test.ts	394	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	词法包含但实际指向范围外的符号链接被原生拒绝，不执行收养。
+25d0059f038442a9	apps/server/src/workspace/TaskFolders.test.ts	449	gap_confirmed		没有相同的等待变化与移除执行验收。
+a6e61e4f6a9ca7fe	apps/server/src/workspace/TaskFolders.test.ts	520	gap_confirmed		未引入命令/权限运行路径。
+c087f4a7aa7b01d3	apps/server/src/workspace/TaskFolders.test.ts	578	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	现有真实临时路径和精确目的地验证，不检查 Git ownership/回滚。
+3837323c00d3ff89	apps/server/src/workspace/TaskFolders.test.ts	641	gap_confirmed		无对应真实单仓包布局执行。
+c3dbcc01f5180f0f	apps/server/src/workspace/TaskFolders.test.ts	697	gap_confirmed		无对应分支 base 创建执行。
+0a23f75295b0aba6	apps/server/src/workspace/TaskFolders.test.ts	746	gap_confirmed		无对应 Git 分支冲突创建执行。
+f56e0d0abd4490e1	apps/server/src/workspace/TaskFolders.test.ts	794	gap_confirmed		无对应 task 创建失败回滚执行。
+9cd9e87134f6efa8	apps/server/src/workspace/TaskFolders.test.ts	819	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	只读列出命名可用及缺失目标，无上游自动默认选择协调。
+7799fb0edbaf2cde	apps/server/src/workspace/TaskFolders.test.ts	874	gap_confirmed		没有本批实际仓库变化。
+986f8cd648df611f	apps/server/src/workspace/TaskFolders.test.ts	964	gap_confirmed		没有上游任务目录部分移除执行验收。
+670d595b3bc2f926	apps/server/src/workspace/TaskFolders.test.ts	1058	gap_confirmed		未加入这条命令执行任务的验收。
+a588b6db46b6fef4	apps/server/src/workspace/TaskFolders.test.ts	1091	gap_confirmed		未加入该任务目录执行的授权验收。
+bad350a7d3252913	apps/server/src/workspace/TaskFolders.test.ts	1151	gap_confirmed		没有新增该命令和权限验证路线。
+eb8bd9c0c638bea9	apps/server/src/workspace/TaskFolders.test.ts	1197	gap_confirmed		对应上游命令执行未移植。
+f655610205d9400f	apps/server/src/workspace/TaskFolders.test.ts	1224	gap_confirmed		对应上游权限执行未移植。
+550546cdcb4a641d	apps/web/src/components/ChatMarkdown.browser.test.tsx	201	gap_confirmed		无聊天选区朗读。
+3206ac81405dd93b	apps/web/src/components/ChatMarkdown.browser.test.tsx	232	gap_confirmed		无朗读句子高亮定位。
+0c4a76ed08853fcf	apps/web/src/components/ChatMarkdown.browser.test.tsx	273	gap_confirmed		无朗读持续选区。
+c7be5594e7920df0	apps/web/src/components/ChatMarkdown.browser.test.tsx	298	gap_confirmed		无朗读选区与文案更新协调。
+28dd2b6feb2860ef	apps/web/src/components/ChatMarkdown.browser.test.tsx	335	gap_confirmed		无朗读与数学读音映射。
+4e49879b3853909f	apps/web/src/components/ChatMarkdown.browser.test.tsx	383	gap_confirmed		无朗读时数学 token 高亮。
+6e599d1a36690b28	apps/web/src/components/ChatMarkdown.browser.test.tsx	436	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	仅范围内本机或可信图片，无无环境主机和拖动路线。
+2143e9e0311323e9	apps/web/src/components/ChatMarkdown.browser.test.tsx	456	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生流式追加保留稳定控件，不等价网页扩展解析缓存重挂。
+0ca9ee8e7858bcaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	477	gap_confirmed		无已完成 Markdown 源文/渲染切换。
+216cd462c97143c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	515	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	公共及回环文本链接保留，不加载外部 favicon 或 PR 图标。
+9a18f5eb4c59ee20	apps/web/src/components/ChatMarkdown.browser.test.tsx	536	gap_confirmed		无 HTML details 原生展开组件。
+68b553f376320422	apps/web/src/components/ChatMarkdown.browser.test.tsx	558	gap_confirmed		渲染中没有运行 shell 操作。
+e4db5c7821321c05	apps/web/src/components/ChatMarkdown.browser.test.tsx	606	gap_confirmed		没有持久编辑任务 checkbox 的网页回调。
+4b1ed455c23d5702	apps/web/src/components/ChatMarkdown.browser.test.tsx	643	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生精确工作区内本地引用，没有同行程关联浏览器 cwd。
+c7a3c53bfe1f4db1	apps/web/src/components/ChatMarkdown.browser.test.tsx	666	gap_confirmed		无模型 mention 渲染芯片。
+e4b208d2466ebe1f	apps/web/src/components/ChatMarkdown.browser.test.tsx	682	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	选取保留原生标签，但不模拟 DOM 三击。
+db17663f6d6ef6c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	718	gap_confirmed		无原生文件芯片拖动与 DOM 三击。
+1a72a5f273ecabaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	757	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	内联代码 pill 可整体复制，无 pill 文本内局部鼠标选择。
+8ea5d380e04a7fad	apps/web/src/components/ChatMarkdown.browser.test.tsx	770	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	实际原生选择含行首时复制列表可见符号，内部局部选择不加符号；无祖先编号或 HTML 恢复。
+5efb7f743e893ccf	apps/web/src/components/ChatMarkdown.browser.test.tsx	838	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生按选定表格单元制表/换行，不重建 Markdown 表或 HTML。
+e46a580ff1178d54	apps/web/src/components/ChatMarkdown.browser.test.tsx	941	gap_confirmed		无 Cursor/VS Code 编辑器协议链接交接。
+f8b83e82c5d60c48	apps/web/src/components/ChatMarkdown.browser.test.tsx	952	verified	markdown	未知或非文件编辑器目标只作为惰性标签，不生成操作。
+89aa9a3bd2f2707a	apps/web/src/components/ChatMarkdown.browser.test.tsx	976	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	不安全链接协议作为惰性文字，非浏览器 HTML/Windows 组合。
+d6730e2ce4237394	apps/web/src/components/ChatMarkdown.browser.test.tsx	992	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	保留原文标签，非三个自定义编辑器链接复制属性。
+68322ed908ade56e	apps/web/src/components/ChatMarkdown.browser.test.tsx	1017	verified	markdown	原生选取原文保留确切的单个 LF。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
@@ -223,6 +270,27 @@ d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	veri
 e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
+9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
+8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
+17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。
+bb8a7d3fee4b3fd6	apps/web/src/components/settings/scopedSettings.test.ts	145	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	本机存储的按主机偏好隔离，不写机器策略。
+fa642fb85b68e590	apps/web/src/components/settings/scopedSettings.test.ts	194	gap_confirmed		无连接设置 fanout。
+f29245adc0aa5815	apps/web/src/components/settings/scopedSettings.test.ts	235	gap_confirmed		无远端 toggle ACK 掉包处理。
+d35e9b6ffeab6f20	apps/web/src/components/settings/scopedSettings.test.ts	244	gap_confirmed		无远端无间隔同值 ACK。
+00d1032310f85e9d	apps/web/src/components/settings/scopedSettings.test.ts	254	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生独立主题/语言设置，无客户端和服务端批量 RPC。
+42c9f381b393d799	apps/web/src/components/settings/scopedSettings.test.ts	272	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	项目与 checkout 精确键，不做跨组选项 fanout。
+90e5243006da8f37	apps/web/src/components/settings/scopedSettings.test.ts	307	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	已有 repo 记录编辑偏好时保留独立清理字段，不合并不同机器清理策略。
+a32108f6ce9ce19b	apps/web/src/components/settings/scopedSettings.test.ts	390	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生线程设置只展示对应工作区字段，无通用组 RPC allowlist。
+0de7a101b5243115	apps/web/src/components/settings/scopedSettings.test.ts	400	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	本机只让相关范围的工作区项编辑，无 T3 网页请求层。
+7c6064a31d35b26a	apps/web/src/components/settings/scopedSettings.test.ts	424	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	仅明确恢复继承才清所选覆盖，无 T3 聚合 map 裁剪。
+da06e8fdf7353c3e	apps/web/src/components/settings/scopedSettings.test.ts	450	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	实际离线设置夹具验证失效范围与不合法值不会回落写本机偏好，非 T3 RPC 全矩阵。
+0a6982dd833b3014	apps/web/src/components/settings/scopedSettings.test.ts	458	gap_confirmed		无并发 RPC 失败排序。
+a1f44114a4273253	apps/web/src/components/settings/scopedSettings.test.ts	509	gap_confirmed		无 T3 竞争写时序。
+1be53c4731d347b8	apps/web/src/components/settings/scopedSettings.test.ts	542	gap_confirmed		无网页重复 RPC 失败时序。
+baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap_confirmed		无该 ack 丢失回退。
+1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
+969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
+d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
 2666eab6be393e48	apps/web/src/composerDraftStore.test.ts	213	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机内容地址与名称去重，不同于浏览器图像上传。
 0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
 cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeComposerDraftStoreTests	原生 SQLite 仅持久化描述符，不包含快照的附件字节。
@@ -311,6 +379,12 @@ e319ec00af87bcaf	apps/web/src/rightPanelStore.test.ts	762	partial_verified	nativ
 28df4dffb62ccb10	apps/web/src/rightPanelStore.test.ts	776	gap_confirmed		无网页服务管理器观察与重整。
 e62592ea30b55050	apps/web/src/rightPanelStore.test.ts	827	partial_verified	native-inspector-tabs; InspectorPreview	实际重排和 stale target 防守，无跨 surface reconciliation。
 29d3740d2275b4e5	apps/web/src/rightPanelStore.test.ts	853	gap_confirmed		无拖动时自动提升临时网页文件标签。
+b4947bcaaa946f4a	apps/web/src/session-logic.test.ts	65	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	已有原生纯活动与停止显示，不调用命令。
+d4788e25afb8b57d	apps/web/src/session-logic.test.ts	92	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生具有精确拥有者停止 affordance，无服务端 V2 路由测试。
+4768d5e0b786aa4e	apps/web/src/session-logic.test.ts	1133	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生退出码失败行不会凭空展示输出，非同一网页传输。
+480a50e575e647e6	apps/web/src/session-logic.test.ts	1501	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	保持独立活动邻行，非 V2 浏览器缓存更新。
+ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生单清单槽更新内容/步骤状态，未验证上游 artifact 完整状态。
+717c937f40c74674	apps/web/src/session-logic.test.ts	1593	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生唤醒标记不计入用户提示历史；只源码有证，不声称网页 V2 投影。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

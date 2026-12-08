@@ -535,6 +535,8 @@ public sealed partial class MarkdownBody : ContentControl
             int? number = item.Number is null ? null : previous ?? item.Number;
             levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number);
             var marker = item.TaskChecked is { } done ? done ? "☑" : "☐" : number is null ? "•" : $"{number}.";
+            var copyMarker = item.TaskChecked is { } isCheckedForCopy ? isCheckedForCopy ? "- [x] " : "- [ ] "
+                : number is { } displayedNumber ? FormattableString.Invariant($"{displayedNumber}. ") : "- ";
             var markersWidth = Math.Max(20, marker.Length * 9);
             var row = new Grid
             {
@@ -554,13 +556,19 @@ public sealed partial class MarkdownBody : ContentControl
             }
             row.Children.Add(gutter);
             var content = new StackPanel { Spacing = 5 };
+            var firstItemBlock = true;
             foreach (var block in item.Blocks)
             {
                 var before = _findBlocks.Count;
                 var control = block.FenceLanguage is { } language
                     ? BuildCode(language, block.Text, block.OpeningLine)
                     : InlineText(block.Text, files);
-                if (hasPriorBlock && _findBlocks.Count > before) _findBlocks[before].SelectionSeparator = "\n";
+                if (_findBlocks.Count > before)
+                {
+                    if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
+                    if (firstItemBlock && block.FenceLanguage is null) _findBlocks[before].SelectionListMarker = copyMarker;
+                }
+                firstItemBlock = false;
                 hasPriorBlock = true;
                 content.Children.Add(control);
             }

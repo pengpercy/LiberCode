@@ -40,6 +40,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
+    internal string? SelectionListMarker { get; set; }
     internal int TextLength => Text?.Length ?? Inlines?.Text?.Length ?? 0;
 
     public string? FindQuery
@@ -83,11 +84,15 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal string CopyText()
     {
         var selected = SelectedText;
-        if (_inlineLabels is null || selected.Length == 0) return selected;
+        if (selected.Length == 0) return selected;
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        // The gutter isn't a selected character. Include the displayed item
+        // marker only when the user selected from the start of this item.
+        var marker = start == 0 ? SelectionListMarker : null;
+        if (_inlineLabels is null) return marker is null ? selected : marker + selected;
 
         // TextLayout reserves one character for each embedded file chip or link.
-        var start = Math.Min(SelectionStart, SelectionEnd);
-        var copied = new System.Text.StringBuilder();
+        var copied = new System.Text.StringBuilder().Append(marker);
         var consumed = 0;
         foreach (var (offset, label) in _inlineLabels)
         {
@@ -233,7 +238,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     private async void CopySelection()
     {
-        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null)
+        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
         {
             Copy();
             return;

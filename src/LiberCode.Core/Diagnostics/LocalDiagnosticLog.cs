@@ -212,11 +212,25 @@ public sealed partial class LocalDiagnosticLog
         var previousRuns = Directory.EnumerateFiles(_directory, "libercode-*.log")
             .Select(file => (File: file, Run: TryGetRunName(file)))
             .Where(item => item.Run is not null && string.CompareOrdinal(item.Run, _name) < 0 && IsOwnLogFile(item.File))
-            .GroupBy(item => item.Run!)
-            .OrderByDescending(run => run.Key, StringComparer.Ordinal);
+            .Select(item => (item.File, Run: item.Run!));
 
-        var remaining = RetainedSegments - 2;
-        foreach (var run in previousRuns)
+        foreach (var candidate in SelectRetiredSegments(previousRuns, RetainedSegments))
+        {
+            try
+            {
+                if (IsOwnLogFile(candidate)) File.Delete(candidate);
+            }
+            catch (IOException) { /* Another writer or local policy can keep one old file. */ }
+            catch (UnauthorizedAccessException) { /* Never force removal. */ }
+        }
+    }
+
+    // Takes prefiltered owned segments from previous runs only; pure accounting.
+    internal static IEnumerable<string> SelectRetiredSegments(IEnumerable<(string File, string Run)> priorSegments, int retainedSegments)
+    {
+        var remaining = Math.Max(0, retainedSegments - 2);
+        foreach (var run in priorSegments.GroupBy(item => item.Run, StringComparer.Ordinal)
+                     .OrderByDescending(group => group.Key, StringComparer.Ordinal))
         {
             var count = run.Count();
             if (count <= remaining)
@@ -229,14 +243,7 @@ public sealed partial class LocalDiagnosticLog
             // squeezed into the final slot instead of a newer rotated run.
             remaining = 0;
             foreach (var segment in run)
-            {
-                try
-                {
-                    if (IsOwnLogFile(segment.File)) File.Delete(segment.File);
-                }
-                catch (IOException) { /* Another writer or local policy can keep one old file. */ }
-                catch (UnauthorizedAccessException) { /* Never force removal. */ }
-            }
+                yield return segment.File;
         }
     }
 
