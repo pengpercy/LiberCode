@@ -25,12 +25,13 @@ public sealed class ProviderWorkerIsolationTests
             var sdk = root.CreateSubdirectory("node_modules").CreateSubdirectory("@cursor").CreateSubdirectory("sdk");
             await File.WriteAllTextAsync(Path.Combine(sdk.FullName, "package.json"), """{"type":"module","exports":"./stub.mjs"}""");
             await File.WriteAllTextAsync(Path.Combine(sdk.FullName, "stub.mjs"), """
+                import { randomUUID } from 'node:crypto';
                 export const Cursor = {};
                 export class JsonlLocalAgentStore {}
                 export class Agent {
-                    static async create(options) { return new Agent(options); }
-                    constructor(options) { this.options = options; }
-                    agentId = 'fixture-agent';
+                    static async create(options) { return new Agent(randomUUID(), options); }
+                    static async resume(id, options) { return new Agent(id, options); }
+                    constructor(id, options) { this.agentId = id; this.options = options; }
                     async send() {
                         const { apiKey, local, mcpServers } = this.options;
                         const result = [process.pid, apiKey, local.cwd, local.autoReview,
@@ -61,7 +62,11 @@ public sealed class ProviderWorkerIsolationTests
                 ConversationOwnerId: "conversation-a");
 
             var first = await RunAsync(adapter, request, timeout.Token);
-            var same = await RunAsync(adapter, request with { Orchestrator = new("fixture-bridge", ["second"]) }, timeout.Token);
+            var same = await RunAsync(adapter, request with
+            {
+                Orchestrator = new("fixture-bridge", ["second"]),
+                ResumeSessionId = first.AgentId
+            }, timeout.Token);
             Assert.Equal(first.Pid, same.Pid); // Reuse only the process, never the prior Agent or MCP options.
             Assert.Equal("first", first.Bridge);
             Assert.Equal("second", same.Bridge);
@@ -91,7 +96,7 @@ public sealed class ProviderWorkerIsolationTests
         finally { root.Delete(recursive: true); }
     }
 
-    private static async Task<(int Pid, string Key, string Workspace, bool AutoReview, string Bridge)> RunAsync(
+    private static async Task<(int Pid, string Key, string Workspace, bool AutoReview, string Bridge, string AgentId)> RunAsync(
         IStreamingProviderDriver adapter, ProviderTurnRequest request, CancellationToken token)
     {
         var frames = new List<ProviderStreamEvent>();
@@ -100,6 +105,7 @@ public sealed class ProviderWorkerIsolationTests
             frame => frame.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error).Kind);
         var text = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.TextDelta).Text.Split('|');
         Assert.Equal(5, text.Length);
-        return (int.Parse(text[0], CultureInfo.InvariantCulture), text[1], text[2], bool.Parse(text[3]), text[4]);
+        return (int.Parse(text[0], CultureInfo.InvariantCulture), text[1], text[2], bool.Parse(text[3]), text[4],
+            Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity).Text);
     }
 }

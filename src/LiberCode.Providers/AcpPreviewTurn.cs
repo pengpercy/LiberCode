@@ -17,7 +17,7 @@ public sealed partial class AcpClientDriver
             request.IsDelegated || request.Orchestrator is not null || request.AdditionalWorkingDirectories?.Count > 0 ||
             request.Command is not null || request.Prompt.TrimStart().StartsWith('/') ||
             string.IsNullOrWhiteSpace(request.Prompt) || !Path.IsPathFullyQualified(request.WorkingDirectory) ||
-            !string.IsNullOrEmpty(request.Selection.Effort) || !string.IsNullOrEmpty(request.Selection.ServiceTier) ||
+            !string.IsNullOrEmpty(request.Selection.ServiceTier) ||
             request.Selection.Thinking is not null || request.Selection.Ultracode is not null ||
             !string.IsNullOrEmpty(request.Selection.ContextWindow))
         {
@@ -124,23 +124,52 @@ public sealed partial class AcpClientDriver
             else sessionId = session.Text("sessionId");
 
             var model = request.Selection.ModelId;
+            var modelOption = ReadPreviewModelOption(session);
+            var modelConfigId = modelOption.Text("configId");
+            var confirmedModel = modelOption.Text("currentValue");
             if (model != "default")
             {
-                var option = ReadPreviewModelOption(session);
-                var id = option.Text("configId");
-                if (string.IsNullOrWhiteSpace(id) || !EnumerateConfigChoices(option).Any(choice => choice.Text("value") == model))
+                if (modelConfigId is null || !EnumerateConfigChoices(modelOption).Any(choice => choice.Text("value") == model))
                 {
                     yield return PreviewError("ACP v2 智能体未提供选定模型，未发送消息。");
                     yield break;
                 }
-                if (option.Text("currentValue") != model)
+                if (confirmedModel != model)
                 {
-                    var config = "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" +
-                        Quote(sessionId!) + ",\"configId\":" + Quote(id) + ",\"type\":\"id\",\"value\":" + Quote(model) + "}}";
-                    await SendAsync(writer, config, setup.Token);
-                    var updated = await ReadPreviewResultAsync(output, writer, 4, null, null, setup.Token);
-                    var selected = ReadPreviewModelOption(updated);
-                    if (selected.Text("configId") != id || selected.Text("currentValue") != model)
+                    session = await SetPreviewSelectAsync(output, writer, 4, sessionId!, modelConfigId, model, setup.Token);
+                    var selected = ReadPreviewModelOption(session);
+                    if (selected.Text("configId") != modelConfigId || selected.Text("currentValue") != model)
+                    {
+                        yield return PreviewError("ACP v2 智能体未确认选定模型，未发送消息。");
+                        yield break;
+                    }
+                    confirmedModel = model;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(request.Selection.Effort))
+            {
+                var effort = request.Selection.Effort;
+                // Model switches can replace the effort option ID and its entire choice set.
+                var option = ReadPreviewEffortOption(session);
+                var effortConfigId = option.Text("configId");
+                if (effortConfigId is null || !EnumerateConfigChoices(option).Any(choice => choice.Text("value") == effort))
+                {
+                    yield return PreviewError("ACP 智能体未提供选定的模型选项，未发送消息。");
+                    yield break;
+                }
+                if (option.Text("currentValue") != effort)
+                {
+                    var updated = await SetPreviewSelectAsync(output, writer, 6, sessionId!, effortConfigId, effort, setup.Token);
+                    var selected = ReadPreviewEffortOption(updated);
+                    var selectedModel = ReadPreviewModelOption(updated);
+                    if (selected.Text("configId") != effortConfigId || selected.Text("currentValue") != effort)
+                    {
+                        yield return PreviewError("ACP 智能体未提供选定的模型选项，未发送消息。");
+                        yield break;
+                    }
+                    if (confirmedModel is not null && (selectedModel.Text("configId") != modelConfigId ||
+                        selectedModel.Text("currentValue") != confirmedModel))
                     {
                         yield return PreviewError("ACP v2 智能体未确认选定模型，未发送消息。");
                         yield break;
@@ -442,7 +471,8 @@ public sealed partial class AcpClientDriver
         {
             var frame = Parse(line);
             if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
-            if (frame.IsResponse(id)) return HasRpcError(frame) ? default : frame.Field("result");
+            if (frame.IsResponse(id) && frame.Text("jsonrpc") == "2.0")
+                return HasRpcError(frame) ? default : frame.Field("result");
             if (state is not null && frame.Text("method") == "session/update" &&
                 frame.Field("params").Text("sessionId") == synchronizedSession &&
                 frame.Field("params").Field("update") is var update && update.Text("sessionUpdate") == "state_update")
@@ -570,25 +600,55 @@ public sealed partial class AcpClientDriver
         }
     }
 
-    internal static JsonElement ReadPreviewModelOption(JsonElement session)
+    private static async Task<JsonElement> SetPreviewSelectAsync(ProviderLineReader output, StreamWriter writer,
+        int requestId, string sessionId, string configId, string value, CancellationToken ct)
     {
-        if (session.Field("configOptions") is not { ValueKind: JsonValueKind.Array } configuration)
+        await SendAsync(writer, WrapRequest(requestId, BuildPreviewSelectBody(sessionId, configId, value)), ct);
+        return ValidatePreviewConfigResult(await ReadPreviewResultAsync(output, writer, requestId, null, null, ct), sessionId);
+    }
+
+    internal static string BuildPreviewSelectBody(string sessionId, string configId, string value) =>
+        "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" + Quote(sessionId) +
+        ",\"configId\":" + Quote(configId) + ",\"type\":\"id\",\"value\":" + Quote(value) + "}";
+
+    internal static JsonElement ValidatePreviewConfigResult(JsonElement updated, string sessionId) =>
+        // The schema keys this result by JSON-RPC request ID rather than sessionId.
+        // If a provider includes a session ID anyway, contradictory identity is not a receipt.
+        updated.Field("sessionId").ValueKind == JsonValueKind.Undefined || updated.Text("sessionId") == sessionId
+            ? updated : default;
+
+    internal static JsonElement ReadPreviewModelOption(JsonElement session) =>
+        ReadPreviewSelectOption(session, static item => item.Text("category") == "model");
+
+    internal static JsonElement ReadPreviewEffortOption(JsonElement session) =>
+        ReadPreviewSelectOption(session, static item => item.Text("category") == "thought_level" ||
+            item.Text("category") == "thinking" && item.Text("type") == "select");
+
+    private static JsonElement ReadPreviewSelectOption(JsonElement session, Func<JsonElement, bool> matchesCategory)
+    {
+        if (session.Field("configOptions") is not { ValueKind: JsonValueKind.Array } configuration ||
+            configuration.GetArrayLength() > 256)
             return default;
-        // Categories are optional metadata; without a known model category, use default only.
-        var option = configuration.EnumerateArray().FirstOrDefault(item => item.Text("category") == "model");
-        if (option.Text("type") != "select" || option.Text("configId") is not { Length: > 0 and <= 128 } ||
+        var matches = configuration.EnumerateArray().Where(matchesCategory).Take(2).ToArray();
+        if (matches.Length != 1) return default;
+        var option = matches[0];
+        if (option.Text("type") != "select" || option.Text("configId") is not { Length: > 0 and <= 128 } configId ||
+            !IsOpaque(configId) || configuration.EnumerateArray().Count(item => item.Text("configId") == configId) != 1 ||
             option.Text("currentValue") is not { Length: > 0 and <= 256 } current ||
             option.Field("options") is not { ValueKind: JsonValueKind.Array } choices ||
-            choices.GetArrayLength() is < 1 or > 256) return default;
+            choices.GetArrayLength() is < 1 or > 256)
+            return default;
 
         var values = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in EnumerateConfigChoices(option))
         {
-            if (values.Count >= 256 || item.Text("value") is not { Length: > 0 and <= 256 } value ||
+            if (values.Count >= 256 || item.Text("value") is not { Length: > 0 and <= 256 } value || !IsOpaque(value) ||
                 item.Text("name") is not { Length: > 0 and <= 256 } || !values.Add(value))
                 return default;
         }
         return values.Contains(current) ? option : default;
+
+        static bool IsOpaque(string value) => value == value.Trim() && !value.Any(char.IsControl);
     }
 
     private static bool HasRpcError(JsonElement frame) =>

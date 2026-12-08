@@ -16,19 +16,28 @@ public sealed partial class ProviderSetup
             yield return new(ProviderStreamEventKind.Error, "Pi 仅能在完全访问的普通会话中运行，只有扩展发出的确认请求可在会话内审批。");
             yield break;
         }
+        if (IsPiCompact(request.Command, request.Prompt))
+        {
+            yield return new(ProviderStreamEventKind.Error, PiCompactUnavailable);
+            yield break;
+        }
         var launch = request.Launch ?? new("pi", [], new Dictionary<string, string>());
         if (NormalizePiArguments(launch.Arguments, out _) is not { } launchArgs)
         {
             yield return new(ProviderStreamEventKind.Error, PiInvalidArgumentsDetail);
             yield break;
         }
-        var model = request.Selection.ModelId.Split('/', 2);
-        var args = new List<string> { "--mode", "rpc", "--no-session" };
-        if (!launchArgs.Any(IsPiTrustOption)) args.Add("--no-approve");
-        if (model.Length == 2) args.AddRange(["--provider", model[0]]);
-        if (model[^1] is { Length: > 0 } id && id != "default") args.AddRange(["--model", id]);
-        if (PiThinkingLevels.Contains(request.Selection.Effort)) args.AddRange(["--thinking", request.Selection.Effort]);
-        using var rpc = new RpcProcess(launch with { Arguments = launchArgs }, args.ToArray(), ct, request.WorkingDirectory);
+        if (PiTurnArguments(launchArgs, request.Selection) is not { } args)
+        {
+            yield return new(ProviderStreamEventKind.Error, PiSelectionFailed);
+            yield break;
+        }
+        using var rpc = new RpcProcess(launch with { Arguments = [] }, args, ct, request.WorkingDirectory);
+        if (await ConfirmPiTurnSelectionAsync(rpc, request.Selection, ct) is { } startupError)
+        {
+            yield return new(ProviderStreamEventKind.Error, startupError);
+            yield break;
+        }
         await using var output = rpc.ReadTurnOutput(ct, (line, approvals) =>
         {
             if (line.Contains("agent_end", StringComparison.Ordinal) && Text(Json(line), "type") == "agent_end") approvals.Close();
@@ -91,6 +100,13 @@ public sealed partial class ProviderSetup
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecuteMuseTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        if (request.RequireExactResume || !string.IsNullOrEmpty(request.ResumeSessionId))
+        {
+            // Catalog access says nothing about account/session ownership. Until MSP resume is
+            // bound to a verified owner and identity, never replace an exact resume with a new session.
+            yield return new(ProviderStreamEventKind.Error, "无法确认原会话可续接，未发送消息，也未新建会话。");
+            yield break;
+        }
         var plan = request.InteractionMode == InteractionMode.Plan;
         var launch = PrepareMuseLaunch(request.Launch ?? new("muse", [], new Dictionary<string, string>()));
         if (launch.Arguments.Count > 0 || request.IsDelegated)

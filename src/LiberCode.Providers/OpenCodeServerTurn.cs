@@ -15,7 +15,8 @@ internal static class OpenCodeServerTurn
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
 
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null)
+        [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null,
+        int maximumNativeSessionLength = 160, bool requireSessionDirectory = false)
     {
         if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.Launch?.Remote is not null ||
             request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits ||
@@ -56,8 +57,12 @@ internal static class OpenCodeServerTurn
         {
             var session = await PostAsync("/session", "{}", setup.Token);
             sessionId = session.Text("id") ?? throw new InvalidOperationException("OpenCode 未返回会话 ID。");
-            if (!ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
+            if (!ProviderSessionCheckpoint.IsNativeSessionId(sessionId) || sessionId.Length > maximumNativeSessionLength)
                 throw new InvalidOperationException("OpenCode 返回了无效会话 ID，未发送消息。");
+            if (requireSessionDirectory && (session.Text("directory") is not { } directory ||
+                !string.Equals(Path.TrimEndingDirectorySeparator(directory),
+                    Path.TrimEndingDirectorySeparator(request.WorkingDirectory), StringComparison.Ordinal)))
+                throw new InvalidOperationException("OpenCode 新会话的工作目录不匹配，未发送消息。");
         }
         var route = "/session/" + Uri.EscapeDataString(sessionId);
         using var subscribe = Request(HttpMethod.Get, "/event");

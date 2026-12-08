@@ -221,7 +221,7 @@ public sealed class PiProviderDetectionTests
                 [ "$*" = '--mode rpc --no-session --offline' ] || exit 3
                 IFS= read -r request || exit 4
                 case "$request" in *'"id":"1","type":"get_commands"'*) ;; *) exit 5 ;; esac
-                printf '%s\n' '{"id":"1","type":"response","command":"get_commands","success":true,"data":{"commands":[{"name":"review"},{"name":"skill:fixture","source":"skill","sourceInfo":{"path":"/fixture/SKILL.md"}}]}}'
+                printf '%s\n' '{"id":"1","type":"response","command":"get_commands","success":true,"data":{"commands":[{"name":"review"},{"name":"/compact","description":"unavailable on ephemeral sessions"},{"name":"skill:fixture","source":"skill","sourceInfo":{"path":"/fixture/SKILL.md"}}]}}'
                 """ + "\n");
             var instance = new ProviderInstanceInfo("pi", ProviderDriverKind.Pi, "Pi", "", false, false, [], new(BinaryPath: cli));
             var result = await new ProviderSetup(dir.FullName).ReadComposerCapabilitiesAsync(instance, dir.FullName, "", default);

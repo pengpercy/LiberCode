@@ -403,8 +403,10 @@ public sealed partial class MainWindowViewModel
             var managedAntigravity = selection.Driver == ProviderDriverKind.Antigravity &&
                 AcpClientDriver.CanAttemptManagedAntigravityResume(launch);
             var usingCursorSdk = selection.Driver == ProviderDriverKind.Cursor && provider.Configuration?.LoginMethod == "sdk" && launch.Remote is null;
-            var usingOpenCodeServer = selection.Driver == ProviderDriverKind.OpenCode &&
-                provider.Configuration?.ServerUrl is { Length: > 0 } && launch.Remote is null;
+            var usingOpenCodeServer = selection.Driver == ProviderDriverKind.OpenCode && launch.Remote is null &&
+                (provider.Configuration?.ServerUrl is { Length: > 0 } ||
+                 OpenCodeDriver.UsesOwnedServer(launch, provider.Configuration, thread.RuntimeMode, thread.InteractionMode,
+                    delegatedTask is not null || inbound?.EnforceLimits == true));
             var supportsNative = selection.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude ||
                 usingCursorSdk || usingAcpPreview || managedAntigravity || usingOpenCodeServer;
             var canResume = supportsNative && ProviderContinuationScope.IsExactEndpoint(selection, admission.Provider);

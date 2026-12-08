@@ -55,8 +55,15 @@ public sealed partial class ProviderSetup
                     var piResponse = await ReadPiWorkspaceCommandsAsync(PiProbeLaunch(launch), piArgs, directory, ct);
                     if (Field(piResponse, "commands") is { ValueKind: JsonValueKind.Array } commands)
                         foreach (var entry in commands.EnumerateArray())
-                            AddAction(actions, Text(entry, "name"), Text(entry, "description"), Text(entry, "source") == "skill",
+                        {
+                            var name = Text(entry, "name").Trim();
+                            var skill = Text(entry, "source") == "skill";
+                            // Unlike T3's retained Pi session, ephemeral turns
+                            // cannot execute a conversation compaction command.
+                            if (!skill && name.TrimStart('/') == "compact") continue;
+                            AddAction(actions, name, Text(entry, "description"), skill,
                                 Text(Field(entry, "sourceInfo"), "path") is { Length: > 0 } path ? path : Text(entry, "path"));
+                        }
                     break;
                 case ProviderDriverKind.OpenCode:
                     var inventory = await RunAsync(launch, ["debug", "skill", "--pure"], ct, directory);

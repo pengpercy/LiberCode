@@ -1,4 +1,8 @@
 import { createInterface } from 'node:readline';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { constants } from 'node:fs';
+import { mkdir, open } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 const apiKey = process.env.LIBERCODE_CURSOR_KEY;
 delete process.env.LIBERCODE_CURSOR_KEY;
@@ -84,6 +88,51 @@ async function consumeRun(run, isAborted, emit) {
     return { type: 'completed' };
 }
 
+function isNativeAgentId(id) {
+    return typeof id === 'string' && id.length > 0 && id.length <= 160 && /^[A-Za-z0-9]/.test(id) &&
+        !/[^A-Za-z0-9_-]/.test(id) && !id.startsWith('bc-');
+}
+
+// Cursor's opaque JSONL state has no locally verifiable account claim. Bind it to
+// the exact credential and owner that created it, not a display name or an SDK
+// worker PID. Token rotation is intentionally not assumed to prove account ownership.
+function agentBinding(request, id, salt) {
+    return createHash('sha256').update(JSON.stringify([
+        'libercode-cursor-owner-v1', salt, apiKey, process.env.CURSOR_BACKEND_URL ?? '',
+        request.providerInstanceId, request.conversationOwnerId, resolve(request.cwd), id,
+    ])).digest();
+}
+
+async function bindAgent(request, id, resume) {
+    if (!apiKey) return false;
+    const directory = join(resolve(request.storeDirectory), '..', 'cursor-ownership-v1');
+    const path = join(directory, createHash('sha256').update(id).digest('hex'));
+    let file;
+    try {
+        if (!resume) {
+            await mkdir(directory, { recursive: true, mode: 0o700 });
+            file = await open(path, 'wx', 0o600);
+            const salt = randomBytes(32).toString('hex');
+            await file.writeFile(salt + agentBinding(request, id, salt).toString('hex'), 'ascii');
+            await file.sync();
+            return true;
+        }
+        file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+        if (!(await file.stat()).isFile()) return false;
+        const buffer = Buffer.alloc(129);
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
+        if (bytesRead !== 128) return false;
+        const record = buffer.toString('ascii', 0, bytesRead);
+        if (!/^[0-9a-f]{128}$/.test(record)) return false;
+        return timingSafeEqual(agentBinding(request, id, record.slice(0, 64)),
+            Buffer.from(record.slice(64), 'hex'));
+    } catch {
+        return false; // Missing, corrupt, colliding, or inaccessible records never authorize a resume.
+    } finally {
+        await file?.close();
+    }
+}
+
 async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = emit, acknowledgeStart = false) {
     let agent, run;
     let aborted = false;
@@ -98,6 +147,9 @@ async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = em
         if ((request.runtimeMode !== 'Auto' && request.runtimeMode !== 'FullAccess') || request.agentId?.startsWith('bc-'))
             return { type: 'error', code: 'permissions' };
         if (aborted) return { type: 'error', code: 'cancelled' };
+        if (request.agentId && (!isNativeAgentId(request.agentId) || !await bindAgent(request, request.agentId, true)))
+            return { type: 'error', code: 'ownership-unverified' };
+        if (aborted) return { type: 'error', code: 'cancelled' };
         const model = request.modelId ? { id: request.modelId } : undefined;
         const options = {
             apiKey,
@@ -111,8 +163,10 @@ async function turn(Agent, JsonlLocalAgentStore, io = turnInput(), emitTurn = em
             },
         };
         agent = request.agentId ? await Agent.resume(request.agentId, options) : await Agent.create(options);
-        if (!agent || (request.agentId && agent.agentId !== request.agentId))
+        if (!agent || !isNativeAgentId(agent.agentId) || (request.agentId && agent.agentId !== request.agentId))
             return { type: 'error', code: 'resume-mismatch' };
+        if (!request.agentId && !await bindAgent(request, agent.agentId, false))
+            return { type: 'error', code: 'ownership-unverified' };
         if (aborted) return { type: 'error', code: 'cancelled' };
         emitTurn({ type: 'agent', id: agent.agentId });
         const message = request.images?.length ? { text: request.prompt, images: request.images } : request.prompt;

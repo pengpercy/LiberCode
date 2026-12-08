@@ -327,11 +327,15 @@ public sealed class ProviderApprovalTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         var launch = await FakeProviderAsync("""
             #!/bin/sh
-            case "$*" in
-              *'--model sample --thinking xhigh') ;;
-              *) exit 4 ;;
-            esac
+            case "$*" in *'--model fixture/sample --thinking xhigh') ;; *) exit 4 ;; esac
             IFS= read -r line || exit 2
+            case "$line" in *'"id":"1","type":"get_available_models"'*) ;; *) exit 4 ;; esac
+            printf '%s\n' '{"id":"1","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"fixture","id":"sample"}]}}'
+            IFS= read -r line || exit 2
+            case "$line" in *'"id":"2","type":"get_state"'*) ;; *) exit 4 ;; esac
+            printf '%s\n' '{"id":"2","type":"response","command":"get_state","success":true,"data":{"model":{"provider":"fixture","id":"sample"},"thinkingLevel":"xhigh"}}'
+            IFS= read -r line || exit 2
+            case "$line" in *'"type":"prompt"'*) ;; *) exit 4 ;; esac
             printf '%s\n' '{"type":"extension_ui_request","method":"confirm","id":"native-confirmation","title":"Allow Read?","message":"README.md"}'
             IFS= read -r line || exit 3
             printf '%s\n' "$line" > reply

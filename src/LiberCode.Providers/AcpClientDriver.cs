@@ -45,6 +45,12 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if ((Kind is ProviderDriverKind.Fx or ProviderDriverKind.Kiro) &&
+            (request.RequireExactResume || !string.IsNullOrEmpty(request.ResumeSessionId)))
+        {
+            yield return new(ProviderStreamEventKind.Error, "无法确认原会话可续接，未发送消息，也未新建会话。");
+            yield break;
+        }
         if (Kind == ProviderDriverKind.Antigravity && request.RequireExactResume &&
             (!CanAttemptManagedAntigravityResume(request.Launch) || !ProviderSessionCheckpoint.IsNativeSessionId(request.ResumeSessionId)))
         {
@@ -205,12 +211,12 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 var modelId = request.Selection.ModelId;
                 if (Kind == ProviderDriverKind.Fx && ResolveFxModelChoice(session, modelId) is { Backend: { } backend } choice)
                 {
-                    var current = FindFxOption(session, "provider").Text("currentValue");
+                    var current = FindOptionById(session, "provider").Text("currentValue");
                     if (backend != current)
                     {
                         await SendAsync(writer, ConfigRequest(sessionId, "provider", backend, 8), setup.Token);
                         var changed = await ReadResponseAsync(output, writer, 8, setup.Token);
-                        if (FindFxOption(changed, "provider").Text("currentValue") != backend)
+                        if (FindOptionById(changed, "provider").Text("currentValue") != backend)
                         {
                             yield return new(ProviderStreamEventKind.Error, "fx 未确认切换到所选后端，未发送消息。");
                             yield break;
@@ -219,9 +225,20 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     }
                     modelId = choice.Model;
                 }
-                if (!(Kind == ProviderDriverKind.Fx
-                    ? TryBuildFxModelRequestBody(session, sessionId, modelId, out var model)
-                    : TryBuildModelRequestBody(session, sessionId, modelId, out model)))
+                JsonElement kiroAdvert = default;
+                void ReadKiroAdvert(JsonElement candidate)
+                {
+                    if (Kind == ProviderDriverKind.Kiro &&
+                        FindKiroModelOption(candidate).Text("currentValue") is { } current)
+                        kiroAdvert = current == modelId ? candidate : default;
+                }
+                string? model;
+                if (!(Kind switch
+                {
+                    ProviderDriverKind.Fx => TryBuildFxModelRequestBody(session, sessionId, modelId, out model),
+                    ProviderDriverKind.Kiro => TryBuildKiroModelRequest(session, sessionId, modelId, out model),
+                    _ => TryBuildModelRequestBody(session, sessionId, modelId, out model)
+                }))
                 {
                     yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供所选模型，未发送消息。");
                     yield break;
@@ -229,29 +246,46 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 if (model is not null)
                 {
                     await SendAsync(writer, WrapModelRequest(4, model), setup.Token);
-                    var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token);
+                    var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token,
+                        configSession: Kind == ProviderDriverKind.Kiro ? sessionId : null,
+                        onConfig: Kind == ProviderDriverKind.Kiro ? ReadKiroAdvert : null);
                     if (!HasNoReportedModelConflict(selectedModel, modelId) ||
-                        Kind == ProviderDriverKind.Fx && FindFxOption(selectedModel, "model").Text("currentValue") is { } confirmedModel &&
-                        confirmedModel != modelId)
+                        Kind == ProviderDriverKind.Fx && FindOptionById(selectedModel, "model").Text("currentValue") is { } confirmedModel &&
+                        confirmedModel != modelId ||
+                        Kind == ProviderDriverKind.Kiro &&
+                        (selectedModel.ValueKind != JsonValueKind.Object ||
+                            FindKiroModelOption(selectedModel).Text("currentValue") is { } kiroModel && kiroModel != modelId))
                     {
                         yield return new(ProviderStreamEventKind.Error, "ACP 智能体没有切换到所选模型，未发送消息。");
                         yield break;
                     }
+                    ReadKiroAdvert(selectedModel);
                     if (selectedModel.Field("configOptions").ValueKind == JsonValueKind.Array) session = selectedModel;
+                    else if (Kind == ProviderDriverKind.Kiro) session = default; // The old model's effort choices are stale.
                 }
                 if (Kind == ProviderDriverKind.Kiro)
                 {
                     // Keep Kiro supervised, including provider policy prompts in Full Access.
                     var autopilot = ConfigRequest(sessionId, "autopilot", "off", 5);
                     await SendAsync(writer, autopilot, setup.Token);
-                    await ReadResponseAsync(output, writer, 5, setup.Token);
+                    var supervised = await ReadResponseAsync(output, writer, 5, setup.Token,
+                        onConfig: ReadKiroAdvert, configSession: sessionId);
+                    ReadKiroAdvert(supervised);
+                    if (model is null && kiroAdvert.ValueKind == JsonValueKind.Object) session = kiroAdvert;
+                    if (model is not null && modelId is not ("" or "default") &&
+                        !string.IsNullOrEmpty(request.Selection.Effort))
+                    {
+                        if (kiroAdvert.ValueKind == JsonValueKind.Undefined)
+                            kiroAdvert = await WaitForKiroModelAdvertAsync(output, writer, sessionId, modelId, setup.Token);
+                        session = kiroAdvert;
+                    }
                 }
                 string[] requestedModes = (Kind, request.RuntimeMode, request.InteractionMode) switch
                 {
                     (ProviderDriverKind.OpenCode, _, InteractionMode.Plan) => ["plan"],
                     (ProviderDriverKind.Antigravity, RuntimeMode.Auto, _) => ["auto", "default"],
                     (ProviderDriverKind.Antigravity, _, _) => ["default"],
-                    (ProviderDriverKind.Fx, RuntimeMode.Auto, _) => ["auto", "code", "ask"],
+                    (ProviderDriverKind.Fx, RuntimeMode.Auto, _) => ["auto", "code"],
                     (ProviderDriverKind.Fx, _, _) => ["ask"],
                     _ => []
                 };
@@ -276,17 +310,26 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 })
                 {
                     if (string.IsNullOrEmpty(value)) continue;
-                    var config = Kind == ProviderDriverKind.Fx && category == "thought_level"
-                        ? FindFxOption(session, "effort") : FindSessionConfig(session, category);
+                    var config = (Kind, category) switch
+                    {
+                        (ProviderDriverKind.Fx, "thought_level") => FindOptionById(session, "effort"),
+                        (ProviderDriverKind.Kiro, "thought_level") => FindOptionById(session, "effortLevel"),
+                        _ => FindSessionConfig(session, category)
+                    };
+                    if (Kind == ProviderDriverKind.Kiro && category == "thought_level" && config.Text("type") != "select")
+                        continue;
                     if (config.Text("id") is not { Length: > 0 } configId ||
                         !EnumerateConfigChoices(config).Any(choice => choice.Text("value") == value))
                     {
+                        // Kiro's catalog is versioned guidance, not proof of a live setting.
+                        if (Kind == ProviderDriverKind.Kiro && category == "thought_level") continue;
                         yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供选定的模型选项，未发送消息。");
                         yield break;
                     }
                     if (config.Text("currentValue") == value) continue;
                     await SendAsync(writer, ConfigRequest(sessionId, configId, value, requestId), setup.Token);
-                    var updated = await ReadResponseAsync(output, writer, requestId, setup.Token);
+                    var updated = await ReadResponseAsync(output, writer, requestId, setup.Token,
+                        allowRejectedOption: Kind == ProviderDriverKind.Kiro && category == "thought_level");
                     if (updated.Field("configOptions").ValueKind == JsonValueKind.Array) session = updated;
                 }
                 yield return new(ProviderStreamEventKind.PermissionNotice, "ACP 会显示智能体提交的工具审批。工具和自动许可范围由智能体的原生策略决定。");
@@ -393,20 +436,63 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         var split = slug.IndexOf(':');
         if (split <= 0 || split >= slug.Length - 1) return (null, slug);
         var backend = slug[..split];
-        var option = FindFxOption(session, "provider");
+        var option = FindOptionById(session, "provider");
         return option.Text("currentValue") == backend ||
             EnumerateConfigChoices(option).Any(entry => entry.Text("value") == backend)
             ? (backend, slug[(split + 1)..]) : (null, slug);
     }
+
+    private static JsonElement FindKiroModelOption(JsonElement session) =>
+        FindOptionById(session, "model") is { ValueKind: JsonValueKind.Object } option
+            ? option : FindSessionConfig(session, "model");
+
+    private static bool TryBuildKiroModelRequest(JsonElement session, string sessionId, string modelId, out string? request)
+    {
+        request = null;
+        if (modelId is "" or "default") return true;
+        var option = FindKiroModelOption(session);
+        if (option.Text("currentValue") == modelId) return true;
+        // Kiro V3 accepts a documented "model" write before it publishes a model option and
+        // validates unlisted model IDs natively. Effort, by contrast, requires live choices.
+        var configId = option.Text("id") is { Length: > 0 } advertised ? advertised : "model";
+        request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" +
+            Quote(sessionId) + ",\"configId\":" + Quote(configId) + ",\"value\":" + Quote(modelId) + "}";
+        return true;
+    }
+
+    private static async Task<JsonElement> WaitForKiroModelAdvertAsync(ProviderLineReader output, StreamWriter writer,
+        string sessionId, string modelId, CancellationToken ct)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await output.ReadAsync(budget.Token) is { } line)
+            {
+                var frame = Parse(line);
+                var choice = ReadAcpConfigUpdate(frame, sessionId);
+                if (FindKiroModelOption(choice).Text("currentValue") == modelId) return choice;
+                await RejectSetupRequestAsync(output, writer, frame, budget.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return default;
+    }
+
+    private static JsonElement ReadAcpConfigUpdate(JsonElement frame, string? sessionId) =>
+        sessionId is not null && frame.Text("method") == "session/update" &&
+        frame.Field("params") is var body && body.Text("sessionId") == sessionId &&
+        body.Field("update") is var update && update.Text("sessionUpdate") == "config_option_update"
+            ? update : default;
 
     private static bool TryBuildFxModelRequestBody(JsonElement session, string sessionId, string model,
         out string? request)
     {
         request = null;
         if (model is "" or "default") return true;
-        if (FindFxOption(session, "model").ValueKind == JsonValueKind.Object)
+        if (FindOptionById(session, "model").ValueKind == JsonValueKind.Object)
         {
-            if (FindFxOption(session, "model").Text("currentValue") != model)
+            if (FindOptionById(session, "model").Text("currentValue") != model)
                 request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" +
                     Quote(sessionId) + ",\"configId\":\"model\",\"value\":" + Quote(model) + "}";
             return true;
@@ -414,7 +500,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         return TryBuildModelRequestBody(session, sessionId, model, out request, requireEvidence: true);
     }
 
-    private static JsonElement FindFxOption(JsonElement session, string id) =>
+    private static JsonElement FindOptionById(JsonElement session, string id) =>
         session.Field("configOptions") is { ValueKind: JsonValueKind.Array } values
             ? values.EnumerateArray().FirstOrDefault(entry => entry.Text("id") == id && entry.Text("type") is "select" or null)
             : default;
@@ -496,7 +582,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             Quote(sessionId) + ",\"cwd\":" + Quote(cwd) + ",\"mcpServers\":" + servers + "}");
     }
 
-    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct, string? synchronizedSession = null, Action<string?>? state = null)
+    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct, string? synchronizedSession = null, Action<string?>? state = null,
+        bool allowRejectedOption = false, Action<JsonElement>? onConfig = null, string? configSession = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
@@ -505,6 +592,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             {
                 if (synchronizedSession is not null && (frame.Text("jsonrpc") != "2.0" ||
                     frame.Field("error").ValueKind != JsonValueKind.Undefined)) return default;
+                if (allowRejectedOption && frame.Text("jsonrpc") == "2.0" &&
+                    frame.Field("error") is { ValueKind: JsonValueKind.Object } rejected &&
+                    rejected.Field("code").ValueKind == JsonValueKind.Number)
+                    return default;
                 if (frame.Field("result") is { ValueKind: not JsonValueKind.Undefined } result) return result;
                 throw new InvalidOperationException(frame.Field("error").Text("message") ?? "ACP 请求失败。");
             }
@@ -512,14 +603,20 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 frame.Field("params") is var body && body.Text("sessionId") == synchronizedSession &&
                 body.Field("update") is var update && update.Text("sessionUpdate") == "state_update")
                 state(update.Text("state"));
-            if (frame.RpcId() is { } id && frame.Text("method") is { } method && output.Approvals.Begin(id, "", "") is { } pending)
-            {
-                pending.Cancel();
-                await SendAsync(writer, method == "session/request_permission"
-                    ? BuildApprovalReply(id, frame.Field("params"), ProviderApprovalDecision.Cancelled) : RpcUnsupported(id), ct);
-            }
+            if (onConfig is not null && ReadAcpConfigUpdate(frame, configSession) is { ValueKind: JsonValueKind.Object } change)
+                onConfig(change);
+            await RejectSetupRequestAsync(output, writer, frame, ct);
         }
         throw new InvalidOperationException("ACP 进程在握手完成前退出。");
+    }
+
+    private static async ValueTask RejectSetupRequestAsync(ProviderLineReader output, StreamWriter writer, JsonElement frame, CancellationToken ct)
+    {
+        if (frame.RpcId() is not { } id || frame.Text("method") is not { } method ||
+            output.Approvals.Begin(id, "", "") is not { } pending) return;
+        pending.Cancel();
+        await SendAsync(writer, method == "session/request_permission"
+            ? BuildApprovalReply(id, frame.Field("params"), ProviderApprovalDecision.Cancelled) : RpcUnsupported(id), ct);
     }
 
     internal static string BuildApprovalReply(string id, JsonElement body, ProviderApprovalDecision decision)
@@ -755,7 +852,7 @@ public sealed class ProviderRouter : IDisposable
             [ProviderDriverKind.Antigravity] = new AcpClientDriver(ProviderDriverKind.Antigravity, "Antigravity", "agy", ["acp"]),
             [ProviderDriverKind.AcpRegistry] = new AcpClientDriver(ProviderDriverKind.AcpRegistry, "ACP Registry", "acp-agent", []),
             [ProviderDriverKind.Cursor] = new GenericCliStreamingDriver(ProviderDriverKind.Cursor, "Cursor", "cursor-agent", r => ["--print", r.Prompt]),
-            [ProviderDriverKind.OpenCode] = new AcpClientDriver(ProviderDriverKind.OpenCode, "OpenCode", "opencode", ["acp"]),
+            [ProviderDriverKind.OpenCode] = new OpenCodeDriver(),
             [ProviderDriverKind.Grok] = new AcpClientDriver(ProviderDriverKind.Grok, "Grok", "grok", ["agent", "stdio"]),
             [ProviderDriverKind.Kiro] = new AcpClientDriver(ProviderDriverKind.Kiro, "Kiro", "kiro-cli", ["acp", "--agent-engine=v3", "--auth-method=cli"]),
             [ProviderDriverKind.Fx] = new AcpClientDriver(ProviderDriverKind.Fx, "Fx", "fx", ["acp"]),

@@ -1721,3 +1721,4 @@ PI_CODING_AGENT_DIR 仅适用于 Pi。	PI_CODING_AGENT_DIR only applies to Pi.
 PI_CODING_AGENT_DIR 必须指向目录，不能指向文件。	PI_CODING_AGENT_DIR must point to a directory, not a file.
 Claude Code 返回了不属于当前会话或轮次的事件，已关闭连接。	Claude Code returned an event for another session or turn. The connection was closed.
 此 Claude 会话仍有一轮在执行，未发送新消息。	This Claude conversation already has an active turn. No new message was sent.
+无法确认 Cursor SDK 会话属于当前凭据。未发送消息，也未新建替代会话。	Cursor SDK could not verify this session for the current credential. No message was sent and no replacement session was created.
