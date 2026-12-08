@@ -484,11 +484,11 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var (prs, error) = await _inspectorGitHub.GetRecentPullRequestsAsync(root);
+            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root);
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest) return;
-                RememberComposerPullRequests(root, error is null ? prs : []);
+                RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
                 InspectorRecentPullRequests.Clear();
                 foreach (var pr in prs)
                     InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));

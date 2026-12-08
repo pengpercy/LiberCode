@@ -268,6 +268,148 @@ public sealed class ProviderModelManifestTests
             """{"formulae":[{"name":"codex","versions":{"stable":"0.162.0"}}]}""", "codex", false));
     }
 
+    [Fact]
+    public async Task AtomicCacheSavePreservesBoundedMultibyteContentAndLeavesNoSibling()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-t3-atomic-unicode-");
+        try
+        {
+            var cache = Path.Combine(directory.FullName, "model-manifest.json");
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            var chunks = new[] { new string('é', 270_000), string.Concat(Enumerable.Repeat("🙂", 120_000)), "end" };
+            var expected = string.Concat(chunks);
+            var original = Encoding.UTF8.GetString(Feed("Large first snapshot")).TrimEnd();
+            var handler = new FeedHandler { Body = Encoding.UTF8.GetBytes(original[..^1] + ",\"fixturePayload\":\"" + expected + "\"}") };
+            Assert.InRange(handler.Body.Length, 1_000_000, ProviderModelManifestStore.MaxBytes);
+
+            using var client = new HttpClient(handler);
+            var store = new ProviderModelManifestStore(cache, client, clock);
+            Assert.True(await store.RefreshAsync(true, true));
+            using (var captured = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(cache)))
+                Assert.Equal(expected, captured.RootElement.GetProperty("manifest").GetProperty("fixturePayload").GetString());
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            handler.Body = Feed("Short replacement");
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.True(new FileInfo(cache).Length < 4096);
+            var reopened = new ProviderModelManifestStore(cache, client, clock);
+            Assert.Equal("Short replacement", Assert.Single(reopened.Current.Catalog(ProviderDriverKind.Claude)!).Label);
+            Assert.Equal(cache, Assert.Single(Directory.GetFileSystemEntries(directory.FullName)));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(0x1a4)] // 0644
+    [InlineData(0x124)] // 0444
+    [InlineData(0)] // 0000
+    public async Task AtomicCacheSavePreservesExistingUnixPermissions(int mode)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var directory = Directory.CreateTempSubdirectory("libercode-t3-atomic-mode-");
+        var cache = Path.Combine(directory.FullName, "model-manifest.json");
+        try
+        {
+            await File.WriteAllTextAsync(cache, "previous bytes");
+            File.SetUnixFileMode(cache, (UnixFileMode)mode);
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            using var client = new HttpClient(new FeedHandler { Body = Feed("New contents") });
+            var store = new ProviderModelManifestStore(cache, client, clock);
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.Equal((UnixFileMode)mode, File.GetUnixFileMode(cache));
+            File.SetUnixFileMode(cache, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            Assert.Contains("New contents", await File.ReadAllTextAsync(cache));
+            Assert.Equal(cache, Assert.Single(Directory.GetFileSystemEntries(directory.FullName)));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task T3AtomicCacheDurableOrderCreatesPrivateFileInTheOriginalDirectory()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-t3-atomic-durable-");
+        try
+        {
+            var cache = Path.Combine(directory.FullName, "model-manifest.json");
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            using var client = new HttpClient(new FeedHandler { Body = Feed("Durable first cache") });
+            var store = new ProviderModelManifestStore(cache, client, clock);
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.Equal(cache, Assert.Single(Directory.GetFileSystemEntries(directory.FullName)));
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(cache));
+            Assert.Contains("Durable first cache", await File.ReadAllTextAsync(cache));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AtomicCacheSaveRefusesLinkedLeafOrParentWithoutTouchingTheDestination(bool linkParent)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var directory = Directory.CreateTempSubdirectory("libercode-t3-atomic-links-");
+        try
+        {
+            var outside = Directory.CreateDirectory(Path.Combine(directory.FullName, "unapproved"));
+            var realFile = Path.Combine(outside.FullName, "model-manifest.json");
+            await File.WriteAllTextAsync(realFile, "unapproved bytes");
+            var link = Path.Combine(directory.FullName, "link");
+            var cache = linkParent ? Path.Combine(link, "model-manifest.json") : link;
+            if (linkParent) Directory.CreateSymbolicLink(link, outside.FullName);
+            else File.CreateSymbolicLink(link, realFile);
+            var clock = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            using var client = new HttpClient(new FeedHandler { Body = Feed("Memory only") });
+            var store = new ProviderModelManifestStore(cache, client, clock);
+            Assert.Same(ProviderManifestSnapshot.Bundled, store.Current);
+            Assert.True(await store.RefreshAsync(true, true));
+            Assert.Equal("unapproved bytes", await File.ReadAllTextAsync(realFile));
+            Assert.Equal(realFile, Assert.Single(Directory.GetFileSystemEntries(outside.FullName)));
+            Assert.Equal(linkParent ? outside.FullName : realFile,
+                linkParent ? new DirectoryInfo(link).LinkTarget : new FileInfo(link).LinkTarget);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task ADelayedOldCacheRefreshDoesNotOverwriteAConcurrentSaveOnDisk()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-t3-atomic-concurrent-");
+        try
+        {
+            var cache = Path.Combine(directory.FullName, "model-manifest.json");
+            var initial = new Clock(new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero));
+            var earlierHandler = new FeedHandler { Body = Feed("Before") };
+            using var beforeClient = new HttpClient(earlierHandler);
+            var before = new ProviderModelManifestStore(cache, beforeClient, initial);
+            Assert.True(await before.RefreshAsync(true, true));
+
+            var wait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            initial.Advance(TimeSpan.FromMinutes(5));
+            earlierHandler.Body = Feed("Older delayed refresh");
+            earlierHandler.BeforeResponse = async token =>
+            {
+                wait.TrySetResult();
+                await release.Task.WaitAsync(token);
+            };
+            var oldRefresh = before.RefreshAsync(true, true);
+            await wait.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var later = new Clock(initial.GetUtcNow().AddMinutes(5));
+            using var newerClient = new HttpClient(new FeedHandler { Body = Feed("Newer committed save", "2026-12-03T10:00:00Z") });
+            var newest = new ProviderModelManifestStore(cache, newerClient, later);
+            Assert.True(await newest.RefreshAsync(true, true));
+            var completeNewer = await File.ReadAllBytesAsync(cache);
+            release.SetResult();
+            await oldRefresh.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(completeNewer, await File.ReadAllBytesAsync(cache));
+            Assert.Equal(cache, Assert.Single(Directory.GetFileSystemEntries(directory.FullName)));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
@@ -279,12 +421,14 @@ public sealed class ProviderModelManifestTests
         public int Calls;
         public byte[] Body = [];
         public bool Fail;
+        public Func<CancellationToken, Task>? BeforeResponse;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Interlocked.Increment(ref Calls);
             Assert.Equal(ProviderModelManifestStore.Feed, request.RequestUri);
             Assert.Equal(HttpMethod.Get, request.Method);
             await Task.Yield();
+            if (BeforeResponse is { } wait) await wait(ct);
             if (Fail) throw new HttpRequestException("offline");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Body) };
         }

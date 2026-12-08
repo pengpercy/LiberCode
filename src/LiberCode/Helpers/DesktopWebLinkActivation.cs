@@ -18,11 +18,25 @@ public sealed class DesktopWebLinkActivation : IDisposable
 {
     private const int PendingLimit = 32;
     private readonly Queue<Uri> _pending = new();
+    private readonly Action<string> _reportDiagnostic;
+    private TaskCompletionSource? _idle;
+    private bool _processing;
     private IActivatableLifetime? _platform;
     private Window? _owner;
     private Window? _review;
     private bool _ready;
     private bool _disposed;
+
+    public DesktopWebLinkActivation() : this(code => AppDiagnostics.Event(code)) { }
+
+    internal DesktopWebLinkActivation(Action<string> reportDiagnostic) => _reportDiagnostic = reportDiagnostic;
+
+    /// <summary>Observes the current busy period, including arrivals before it becomes idle.</summary>
+    public Task DrainAsync()
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        return _idle?.Task ?? Task.CompletedTask;
+    }
 
     public void Subscribe(Application application)
     {
@@ -47,6 +61,7 @@ public sealed class DesktopWebLinkActivation : IDisposable
         Dispatcher.UIThread.VerifyAccess();
         if (_disposed || _pending.Count >= PendingLimit ||
             !ChatWebUrls.TryCreate(incoming.OriginalString, out var url) || !string.IsNullOrEmpty(url.UserInfo)) return;
+        _idle ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending.Enqueue(url);
         ReviewNext();
     }
@@ -89,29 +104,52 @@ public sealed class DesktopWebLinkActivation : IDisposable
 
     private async void ReviewNext()
     {
-        if (_disposed || !_ready || _review is not null || _pending.Count == 0 || _owner is not { IsVisible: true } owner) return;
+        if (_disposed || !_ready || _processing || _pending.Count == 0 || _owner is not { IsVisible: true } owner) return;
         var url = _pending.Dequeue();
-        var panel = BuildReview(url);
-        _review = panel;
+        _processing = true;
         try
         {
+            var panel = BuildReview(url);
+            _review = panel;
             if (owner.WindowState == WindowState.Minimized) owner.WindowState = WindowState.Normal;
             owner.Activate();
             var approved = await panel.ShowDialog<bool>(owner);
             if (approved && !_disposed && _ready && ReferenceEquals(owner, _owner) && owner.IsVisible)
-                ChatBrowserLink.OpenApproved(owner, url);
+                ChatBrowserLink.OpenApproved(owner, url, () => ReportIfOpen("desktop.web-link.launch-failed"));
         }
-        catch (InvalidOperationException)
+        catch (OperationCanceledException) { /* One cancelled review or handoff must not stop the inbox. */ }
+        catch (InvalidOperationException) when (_disposed || !_ready || !ReferenceEquals(owner, _owner) || !owner.IsVisible)
         {
-            // A window may close between native activation and the modal becoming visible.
-            // A failed presentation never opens a browser.
+            // Closing the owner between activation and opening the modal is normal.
+        }
+        catch (Exception)
+        {
+            // Failure of one item cannot reach Avalonia's unhandled async-void
+            // path or prevent later reviews. Never record the URL or exception text.
+            ReportIfOpen("desktop.web-link.review-failed");
         }
         finally
         {
             _review = null;
+            _processing = false;
+            SettleIdle();
             if (!_disposed && _pending.Count > 0)
                 Dispatcher.UIThread.Post(ReviewNext, DispatcherPriority.Loaded);
         }
+    }
+
+    private void ReportIfOpen(string code)
+    {
+        if (_disposed) return;
+        try { _reportDiagnostic(code); }
+        catch (Exception) { /* Reporting must not keep this inbox busy or stop later items. */ }
+    }
+
+    private void SettleIdle()
+    {
+        if (_processing || _pending.Count != 0 || _idle is not { } idle) return;
+        _idle = null;
+        idle.TrySetResult();
     }
 
     private static Window BuildReview(Uri url)
@@ -167,5 +205,6 @@ public sealed class DesktopWebLinkActivation : IDisposable
         _platform = null;
         _pending.Clear();
         DetachOwner();
+        SettleIdle();
     }
 }

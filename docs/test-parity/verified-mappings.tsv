@@ -117,8 +117,17 @@ c62c7e07ebf266c5	packages/provider-muse/src/server/protocol.test.ts	6	verified	T
 c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	28	verified	T3ProviderOpenCodeFileTests.OnlySupportedBoundedAttachmentsEnterTheActualMessageRequest	本机离线 HTTP 路由验证已配置服务与受管服务两种传递。
 65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
+403b006e906a5f76	packages/shared/src/DrainableWorker.test.ts	22	verified	ChatControlChecks.DesktopWebLinkActivation	实际原生确认队列两种失败各记一次固定诊断，取消不记故障，下一项继续；系统打开由捕获替身承接。
+527c58c3c047d5f6	packages/shared/src/DrainableWorker.test.ts	52	verified	ChatControlChecks.DesktopWebLinkActivation	实际 App 退出用的 Dispose 关闭可见确认、丢待处理、拒绝新增并结束等待，不影响持久任务。
+9db73172588b9143	packages/shared/src/DrainableWorker.test.ts	83	verified	ChatControlChecks.DesktopWebLinkActivation	同一次等待在首项处理中又接纳第二项，实际 FIFO 到第二项都结束才完成。
 fefdcbf7c159c24c	packages/shared/src/appLinks.test.ts	6	partial_verified	AppLinkClassificationTests.RecognizesCustomApplicationSchemesButDoesNotAdmitThemToBrowserHandoff	识别三个冻结应用 URI 的纯词法类型，不生成可执行目标、不移植通用系统打开。
 48731f9af87d7936	packages/shared/src/appLinks.test.ts	14	verified	AppLinkClassificationTests.BrowserUrlsAndNonUrlsNeverBecomeExternalApplicationCandidates; ChatControlChecks.ChatBrowserLinks	冻结 12 种浏览器/内部/无效文本不会成为应用候选；原生渲染离线验证不触发外部应用。
+7417fa16ef40751f	packages/shared/src/atomicWrite.test.ts	16	partial_verified	ProviderModelManifestTests.AtomicCacheSavePreservesBoundedMultibyteContentAndLeavesNoSibling	实际缓存保存验证 102 万字节 Unicode、缩短替换和无残余临时文件；保留原 1MiB 上限，不移植 T3 3MiB 可迭代输入。
+f0b5acdd210365fa	packages/shared/src/atomicWrite.test.ts	32	gap_confirmed		应用缓存明确拒绝叶或祖先任意符号链接；不将测试拒绝未授权路径当作通过 T3 保留链接并改写目标。本机仅处理 macOS 两个固定系统别名。
+25e0968f6de7c73d	packages/shared/src/atomicWrite.test.ts	51	partial_verified	ProviderModelManifestTests.ADelayedOldCacheRefreshDoesNotOverwriteAConcurrentSaveOnDisk	两次合成离线刷新实测观察到新写入后不覆盖；没有 T3 Windows EBUSY 重放或任意外部 CAS。
+1694c1b287311915	packages/shared/src/atomicWrite.test.ts	90	verified	ProviderModelManifestTests.AtomicCacheSavePreservesExistingUnixPermissions	Linux 实际缓存文件替换保留冻结的 rwx 权限模式 644、444、000。
+155dc67c66adbc32	packages/shared/src/atomicWrite.test.ts	110	verified	ProviderModelManifestTests.T3AtomicCacheDurableOrderCreatesPrivateFileInTheOriginalDirectory	受控 Linux 缓存新文件实际为 600，原目录并无残余临时项。
+ece11ad7e793913e	packages/shared/src/atomicWrite.test.ts	125	partial_verified	ProviderModelManifestTests.T3AtomicCacheDurableOrderCreatesPrivateFileInTheOriginalDirectory	源路径文件 Flush(true) 后原子重命名，再尝试 POSIX 目录 fsync；已验证实际保存，内核 syscall 时序未单独追踪。
 843a9ed2abd14b4d	packages/shared/src/changedFileKind.test.ts	6	verified	T3ChangedFileKindTests; ChatControlChecks.DiffHunks	冻结 8 参数精确匹配。在一次性 Git 仓库的真实 Diff 筛选中隐藏测试和模拟文件，不改变 Git/index 或 PR 范围。
 12ba7aa51968cc2c	packages/shared/src/codexFileCitations.test.ts	9	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
 159139695368c4eb	packages/shared/src/codexFileCitations.test.ts	22	verified	T3CodexFileCitationTests.NativeMetadataPreservesLiteralPathAndFirstCitedLine	冻结引用属性、转义和首行号复现；只有登记的本机已有授权路径才可经原生 Inspector 打开。
@@ -145,6 +154,9 @@ e79a2440c8703268	packages/shared/src/composerInlineTokens.test.ts	148	partial_ve
 3a2c045a64d45a0d	packages/shared/src/composerInlineTokens.test.ts	200	verified	T3ComposerInlineTokensTests.LeavesOrdinaryIncompleteOrUntrustedSyntaxLiteral	冻结 3 个外链不会变成本机文件令牌；队列投影也保持文字和原渠道。
 7006bce662d31529	packages/shared/src/composerInlineTokens.test.ts	213	verified	T3ComposerInlineTokensTests.ProjectsOnlyFileLinksToTheirLabelAndKeepsAllAuthoredDraftTextOutsideThem; ChatControlChecks.T3NativeComposerInlineTokens	实际队列行只投影确认链接的文件名称，其他链接保持原文；SQLite 原始提交文字不改。
 07b3010a5e2b3a9c	packages/shared/src/composerInlineTokens.test.ts	239	gap_confirmed		原生纯文本编辑器暂无回填尾部空格以恢复行内芯片；不擅改原始提示词。
+8625c1dee4030c8a	packages/shared/src/composerPullRequestMatches.test.ts	23	verified	T3ComposerPullRequestMatchesTests.ExactNumberBeatsNewerSubstringAndPreservesRecencyAmongTheRest	冻结 123/1234/1230 验证精确优先和其余按时间，路径接入实际有来源证明的本机建议。
+c38df655d77b1820	packages/shared/src/composerPullRequestMatches.test.ts	61	gap_confirmed		不会用正文或测试构造的另一仓库链接授予访问和提升顺序，无可信跨仓持久链接产品表面。
+80fa48501fb51950	packages/shared/src/composerPullRequestMatches.test.ts	77	partial_verified	T3ComposerPullRequestMatchesTests.PrioritizesLocalLinkedMatchesBeforeAndAfterARefreshedSnapshot	当前已验证同一仓库、同一草稿中明确纳入的链接在缓存刷新前后优先，未移植跨 host GitLab 链接或远程搜。
 f41d4cdaed0ed779	packages/shared/src/composerTrigger.test.ts	27	verified	T3ComposerTriggerTests.CompletesAfterUnicodeSpace	同一 U+3000 汉日文前缀的四种触发词及 UTF-16 区间实际使用共享检测器。
 5f292a9d037fc594	packages/shared/src/composerTrigger.test.ts	45	verified	T3ComposerTriggerTests.KeepsPathsUrlsHeadingsAndMoneyOutOfMenus	冻结两个路径保留文字，不触发命令建议；增加光标中间读完整词的验证。
 3dbf82520958a4ff	packages/shared/src/composerTrigger.test.ts	52	verified	T3ComposerTriggerTests.ProvidesExactNativeTriggerOffsets	冻结 /model 类型、查询和区间。
@@ -212,8 +224,16 @@ c032137714ff9210	packages/shared/src/imageDimensions.test.ts	90	verified	T3Raste
 b83f0d9afb169de5	packages/shared/src/keybindingMatching.test.ts	48	verified	T3KeybindingMatchingTests.PrimaryMapsToMetaOnMacAndControlElsewhere	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。
 09541758e5f0ad50	packages/shared/src/keybindingMatching.test.ts	63	verified	T3KeybindingMatchingTests.ExtraModifierPreventsAnOtherwiseMatchingChord	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。 实际 Linux 无头命令面板验证。
 2ad25291ffaab3d9	packages/shared/src/keybindingMatching.test.ts	76	verified	T3KeybindingMatchingTests.ExplicitAltGraphWithSymbolIsTextRatherThanCtrlAltOffMac	冻结平台无关匹配行为通过；使用原生快捷键匹配函数，非 Mac/Windows 真实键盘事件。 Avalonia 仅在报告已消费 Ctrl+Alt 与可打印字符时映射 AltGraph，不猜测缺失信息。
+4e53bd73cee34944	packages/shared/src/keybindings.test.ts	21	verified	T3KeybindingProfilesTests.DefaultSignatureIsStableBoundedAndChangesWithRulesOrderOrLimit	实际本机默认值签名固定 16 个十六进制字符且随默认值、排序、限制改变；不是与 T3 相同哈希字节。
+9e624f38ef5f6d9c	packages/shared/src/keybindings.test.ts	35	partial_verified	T3KeybindingProfilesTests.DefaultProfileNeedsNoOverridesAndRoundTrips; T3KeybindingProfilesTests.ExistingSettingsImportDoesNotPersistEquivalentDefaultAndCanResetARealOverride	空覆盖和 2 字节准确，真实设置同义写入不落盘，可确认重置与撤销；未建立 T3 的万字节默认目录。
+78d99677bbafd30c	packages/shared/src/keybindings.test.ts	47	partial_verified	T3KeybindingProfilesTests.CompactProfileKeepsOverridesUnbindsSiblingRulesAndOpaqueScriptInOrder	冻结有序数据在内存正确合并；脚本、条件、解除绑定不是原生设置页可执行规则。
+8d0f550c29855cff	packages/shared/src/keybindings.test.ts	118	partial_verified	T3KeybindingProfilesTests.FullProfileIsRetainedWhenCompactFormWouldFlipPrecedenceOrExceedLimit	数据层安全回落完整数组和上限验证；不声称支持 T3 同样的透传脚本配置。
+33adc2b4c3860031	packages/shared/src/keybindings.test.ts	144	partial_verified	T3KeybindingProfilesTests.ReorderedIdenticalRulesStayExplicitEvenWhenOtherCommandsAreOverridden	本机只在逐项完整相等时压缩，避免丢优先级；未移植 composerRequiresModifier 的 T3 消息引导规则变换。
+dc7e064b0e3789c4	packages/shared/src/keybindings.test.ts	297	partial_verified	T3KeybindingProfilesTests.DistinctKeysMatchedByTheSamePhysicalEventKeepTheirOrder	共享按键匹配和有序数据保留冻结两种别名；设置仍只支持已知单规则，不是完整配置模型。
 3f65f5d2d790fb77	packages/shared/src/logging.rotation.test.ts	78	partial_verified	T3DiagnosticRotationRecoveryTests	生产诊断写入复现两个磁盘布局、移动受阻及完整提交恢复；保留原有双段和同步写入，不声称等价于 T3 异步和三备份序列。
 f3501560aa77a78d	packages/shared/src/logging.test.ts	27	partial_verified	T3DiagnosticConcurrentWriterTests	实际生产每轮诊断路径在并发写入、轮换和重开时保留严格 UTF-8 与各生产者顺序；没有第二个仅供测试的稳定路径、多份数字备份或全局 FIFO 契约。
+17f3b4ad9522dfa5	packages/shared/src/markdownFrontmatter.test.ts	6	verified	T3MarkdownFrontmatterTests.LeadingFrontmatterMasksExactCrLfBytesAndLeavesTaskPositionUnchanged; ChatControlChecks.T3NativeFrontmatterMasking	按冻结 CRLF 样例遮蔽、保留 UTF-16 任务位置；实际流式界面与查找一致，不执行 YAML。
+b9f3d3ea54aed93a	packages/shared/src/markdownFrontmatter.test.ts	14	verified	T3MarkdownFrontmatterTests.UnterminatedNonleadingAndFakeClosingFencesAreNotMasked; ChatControlChecks.T3NativeFrontmatterMasking	冻结三个反例原文保持；原生从三个连字符流式变成四个时恢复字面正文。
 37778fabf993c3ff	packages/shared/src/markdownGithubAlerts.test.ts	22	verified	T3GithubAlertTests.MarkerOnlyWarningKeepsHeadingAndFollowingParagraphWithoutIndexingTitle; ChatControlChecks.StreamedInsights	同一警告示例显示标题和正文，移除原始警告标记；生成的可视标签不参与搜索。
 3c0c30f83afaf59e	packages/shared/src/markdownGithubAlerts.test.ts	31	verified	T3GithubAlertTests.NoteBeginningWithBoldStillDropsMarkerAndKeepsAllContent; ChatControlChecks.StreamedInsights	同一 NOTE 示例显示粗体首句和后续文字，流式界面和查找投影一致；不替代 Markdown 的权限处理。
 241d585e879bf84b	packages/shared/src/markdownLinks.test.ts	18	verified	T3MarkdownLinksTests.FileLabelsOnlyReplaceTheFilenameWhenTheyNameTheFile	两种链接标签区分描述与文件名。

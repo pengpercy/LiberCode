@@ -81,7 +81,7 @@ public static partial class TranscriptMarkdown
 
     private static IEnumerable<string> LinkTextBlocks(string markdown)
     {
-        var lines = SplitLines(markdown);
+        var lines = SplitLines(MaskMarkdownFrontmatter(markdown));
         var block = new StringBuilder();
         for (var index = 0; index < lines.Length; index++)
         {

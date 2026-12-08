@@ -101,6 +101,11 @@ public sealed class ModelPickerShortcuts(bool isMac)
         .. Enumerable.Range(0, 9).Select(i => (Jump(i), $"mod+{i + 1}"))
     ];
 
+    internal static IReadOnlyList<ShortcutProfileRule> ProfileDefaults { get; } =
+        Array.AsReadOnly(Defaults.Select(row => new ShortcutProfileRule(row.Command, row.Default)).ToArray());
+
+    public static string DefaultsSignature { get; } = OrderedShortcutProfile.Signature(ProfileDefaults, Defaults.Count);
+
     private readonly Dictionary<string, PickerShortcut?> _bindings = Defaults.ToDictionary(
         row => row.Command, row => PickerShortcut.TryParse(row.Default, isMac, out var chord) ? chord : null);
 

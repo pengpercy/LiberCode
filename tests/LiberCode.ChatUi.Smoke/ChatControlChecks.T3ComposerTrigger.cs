@@ -32,7 +32,7 @@ internal static partial class ChatControlChecks
             var remember = typeof(MainWindowViewModel).GetMethod("RememberComposerPullRequests",
                 BindingFlags.Instance | BindingFlags.NonPublic)!;
             const string good = "https://example.invalid/team/repo/pull/8737";
-            remember.Invoke(vm, [root, new[] {
+            remember.Invoke(vm, [root, "example.invalid/team/repo", new[] {
                 new PullRequestDetail(8737, "Offline PR", "OPEN", good, "team/repo", "fixture", "main", "fixture",
                     1, 2, 1, "", null),
                 new PullRequestDetail(8738, "Different repo", "OPEN", "https://example.invalid/wrong/repo/pull/8738",
@@ -105,5 +105,6 @@ internal static partial class ChatControlChecks
         }
         finally { directory.Delete(recursive: true); }
         Console.WriteLine("Composer trigger: same-repository PR, exact native completion range, and unsent side draft.");
+        T3NativeComposerPullRequestMatches();
     }
 }

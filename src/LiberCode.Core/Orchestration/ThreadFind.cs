@@ -101,7 +101,7 @@ public static class ThreadFind
     {
         cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(source)) yield break;
-        var lines = SplitLines(source);
+        var lines = SplitLines(MaskMarkdownFrontmatter(source, cancellation));
         for (var row = 0; row < lines.Length;)
         {
             cancellation.ThrowIfCancellationRequested();

@@ -64,7 +64,7 @@ public static class ChatBrowserLink
         return link;
     }
 
-    internal static void OpenApproved(TopLevel window, Uri uri)
+    internal static void OpenApproved(TopLevel window, Uri uri, Action? reportFailure = null)
     {
         if (!ChatWebUrls.TryCreate(uri.AbsoluteUri, out var verified)) return;
         try
@@ -74,7 +74,10 @@ public static class ChatBrowserLink
         }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
         {
-            Trace.TraceWarning("Unable to open link in the system browser: {0}", error.GetType().Name);
+            if (reportFailure is null)
+                Trace.TraceWarning("Unable to open link in the system browser: {0}", error.GetType().Name);
+            else
+                reportFailure();
         }
     }
 }

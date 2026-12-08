@@ -40,7 +40,49 @@ internal static partial class ChatControlChecks
         finally { window.Close(); }
         T3GithubAlertRendering();
         T3SharedMarkdownLists();
+        T3NativeFrontmatterMasking();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
+    }
+
+    private static void T3NativeFrontmatterMasking()
+    {
+        const string open = "---\nname: metadata-first\n\nsecond: metadata-second\n";
+        const string fence = "\u0060\u0060\u0060";
+        const string body = "\n# Skill\n- [ ] item\n\n" + fence + "ts\nconst native = 7;\n" + fence;
+        var markdown = new MarkdownBody { OpenChatLinksExternally = true };
+        var window = new Window { Width = 900, Height = 420, Content = markdown };
+        var browser = new List<Uri>();
+        ChatBrowserLink.SetLauncher(window, browser.Add);
+        window.Show();
+        try
+        {
+            markdown.SourceText = open;
+            Pump(60);
+            Require(Visible().Contains("metadata-first", StringComparison.Ordinal) && Visible().Contains("metadata-second", StringComparison.Ordinal),
+                "an unclosed leading marker stays ordinary native content across multiple blocks");
+            markdown.SourceText += "---";
+            Pump(60);
+            Require(Visible().Length == 0, "closing during append invalidates previously kept native blocks");
+            markdown.SourceText += "-";
+            Pump(60);
+            Require(Visible().Contains("metadata-first", StringComparison.Ordinal), "a fourth hyphen invalidates an EOF closing delimiter");
+            markdown.SourceText = open;
+            markdown.SourceText += "---" + body;
+            Pump(85);
+            var result = Visible();
+            Require(!result.Contains("metadata-", StringComparison.Ordinal) && result.Contains("Skill", StringComparison.Ordinal) &&
+                result.Contains("item", StringComparison.Ordinal) && result.Contains("const native = 7;", StringComparison.Ordinal) &&
+                browser.Count == 0 && ThreadFind.VisibleMarkdownBlocks(markdown.SourceText).SequenceEqual(new[] { "Skill", "item", "const native = 7;" }),
+                "native render and search skip only closed leading metadata, retaining heading, task, and fenced code");
+            markdown.SourceText = "# A\n---\nnot-leading-visible\n---\n";
+            Pump(60);
+            Require(Visible().Contains("not-leading-visible", StringComparison.Ordinal), "non-leading markers never mask text");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("T3 frontmatter: native append boundaries, literal malformed markers and shared find scope.");
+
+        string Visible() => string.Join('\n', markdown.GetVisualDescendants().OfType<FindTextBlock>().Select(block =>
+            block.Inlines is { Count: > 0 } inlines ? string.Concat(inlines.OfType<Run>().Select(run => run.Text)) : block.Text ?? ""));
     }
 
     private static void T3SharedMarkdownLists()

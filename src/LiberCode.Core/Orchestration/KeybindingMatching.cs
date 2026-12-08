@@ -20,6 +20,8 @@ public static class KeybindingMatching
             keys.Add(char.ToLowerInvariant(code[3]).ToString());
         else if (input.Code is { Length: 6 } digit && digit.StartsWith("Digit", StringComparison.Ordinal) && char.IsAsciiDigit(digit[5]))
             keys.Add(digit[5..]);
+        else if (input.Code is "BracketLeft" or "BracketRight")
+            keys.Add(input.Code == "BracketLeft" ? "[" : "]");
         return keys;
     }
 

@@ -2,29 +2,58 @@ using System.Globalization;
 using LiberCode.Core.Integrations;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Projects;
+using static LiberCode.Core.Orchestration.ComposerPullRequestMatches;
 
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private sealed record ComposerPullRequestSnapshot(string ProjectId, string Checkout, IReadOnlyList<PullRequestDetail> Items);
+    private sealed record ComposerPullRequestScope(string ProjectId, string Checkout, Repository Repo);
+    private sealed record ComposerPullRequestSnapshot(ComposerPullRequestScope Scope, IReadOnlyList<Candidate> Items);
+    private sealed record ComposerDraftPullRequests(string Context, long Visit, ComposerPullRequestScope Scope, List<Candidate> Linked);
     private ComposerPullRequestSnapshot? _composerPullRequestSnapshot;
+    private ComposerDraftPullRequests? _composerDraftPullRequests;
 
-    // Consumes only results from the already-open PR inspector. A trigger must
-    // never perform a network call, guess repository scope, or open a link.
-    private void RememberComposerPullRequests(string checkout, IReadOnlyList<PullRequestDetail> items)
+    // Receives only the already-open inspector's approved read-only route.
+    // Neither provider text nor a pasted link can add a repository or grant access.
+    private void RememberComposerPullRequests(string checkout, string? verifiedRepository, IReadOnlyList<PullRequestDetail> items)
     {
         _composerPullRequestSnapshot = CurrentProject is { IsArchived: false, IsRemote: false } project &&
-            Path.IsPathFullyQualified(checkout) && ProjectWorkspace.PathComparer.Equals(checkout, InspectorWorkingDirectory)
-            ? new(project.Id, checkout, items.ToArray()) : null;
+            Path.IsPathFullyQualified(checkout) && ProjectWorkspace.PathComparer.Equals(checkout, InspectorWorkingDirectory) &&
+            Repository.FromVerifiedRoute(verifiedRepository) is { } repo
+            ? new(new(project.Id, checkout, repo), items.Select(item => FromRepositorySnapshot(repo, item)).OfType<Candidate>().ToArray())
+            : null;
         if (_composerTrigger is { Prefix: '#' } trigger && _suggestionText == ComposerText)
             ShowComposerPullRequestSuggestions(trigger);
     }
 
     private ComposerPullRequestSnapshot? CurrentComposerPullRequests() =>
         CurrentProject is { IsArchived: false, IsRemote: false } project &&
-        _composerPullRequestSnapshot is { } snapshot && snapshot.ProjectId == project.Id &&
-        ProjectWorkspace.PathComparer.Equals(snapshot.Checkout, InspectorWorkingDirectory) ? snapshot : null;
+        _composerPullRequestSnapshot is { } snapshot && snapshot.Scope.ProjectId == project.Id &&
+        ProjectWorkspace.PathComparer.Equals(snapshot.Scope.Checkout, InspectorWorkingDirectory) ? snapshot : null;
+
+    private ComposerDraftPullRequests? CurrentLinkedComposerPullRequests(ComposerPullRequestScope scope)
+    {
+        if (_composerDraftPullRequests is not { } draft || draft.Context != ComposerContextId ||
+            draft.Visit != _composerDraftVisit || draft.Scope.ProjectId != scope.ProjectId ||
+            !ProjectWorkspace.PathComparer.Equals(draft.Scope.Checkout, scope.Checkout) || draft.Scope.Repo != scope.Repo)
+        {
+            _composerDraftPullRequests = null;
+            return null;
+        }
+        return draft;
+    }
+
+    private void PruneComposerDraftPullRequests(string text)
+    {
+        if (_composerDraftPullRequests is not { } draft) return;
+        if (draft.Context != ComposerContextId || draft.Visit != _composerDraftVisit)
+        {
+            _composerDraftPullRequests = null;
+            return;
+        }
+        draft.Linked.RemoveAll(candidate => !text.Contains(candidate.Markdown, StringComparison.Ordinal));
+    }
 
     private void ShowComposerPullRequestSuggestions(ComposerTrigger trigger)
     {
@@ -34,17 +63,10 @@ public sealed partial class MainWindowViewModel
             IsComposerMenuOpen = false;
             return;
         }
-        var suggestions = snapshot.Items.Where(item => item.Number > 0 && ComposerPullRequestLink(item) is not null)
-            .Where(item => trigger.Query.All(char.IsAsciiDigit)
-                ? item.Number.ToString(CultureInfo.InvariantCulture).StartsWith(trigger.Query, StringComparison.Ordinal)
-                : item.Title.Contains(trigger.Query, StringComparison.OrdinalIgnoreCase) ||
-                    item.HeadRefName.Contains(trigger.Query, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(item => item.Number.ToString(CultureInfo.InvariantCulture) == trigger.Query)
-            .DistinctBy(item => item.Number)
-            .Take(25)
-            .Select(item => new ComposerSuggestion("#" + item.Number.ToString(CultureInfo.InvariantCulture), item.Title,
-                ComposerPullRequestLink(item)!, "GitPullRequestIcon"))
-            .ToArray();
+        var linked = CurrentLinkedComposerPullRequests(snapshot.Scope)?.Linked;
+        var suggestions = Rank(snapshot.Scope.Repo, snapshot.Items, linked is null ? [] : linked, trigger.Query)
+            .Select(item => new ComposerSuggestion("#" + item.Key.Number.ToString(CultureInfo.InvariantCulture),
+                item.Title, item.Markdown, "GitPullRequestIcon")).ToArray();
         ChangeSuggestions(suggestions);
         IsComposerMenuOpen = suggestions.Length > 0;
     }
@@ -52,8 +74,15 @@ public sealed partial class MainWindowViewModel
     private int ApplyComposerPullRequestSuggestion(ComposerSuggestion item, ComposerTrigger trigger)
     {
         if (!ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)) ||
-            CurrentComposerPullRequests() is not { } snapshot ||
-            !snapshot.Items.Any(candidate => ComposerPullRequestLink(candidate) == item.InsertText))
+            CurrentComposerPullRequests() is not { } snapshot)
+        {
+            DismissComposerSuggestions();
+            return _composerCaret;
+        }
+        var linked = CurrentLinkedComposerPullRequests(snapshot.Scope);
+        var selected = Rank(snapshot.Scope.Repo, snapshot.Items, linked is null ? [] : linked.Linked, trigger.Query)
+            .FirstOrDefault(candidate => candidate.Markdown == item.InsertText);
+        if (selected is null)
         {
             DismissComposerSuggestions();
             return _composerCaret;
@@ -62,22 +91,15 @@ public sealed partial class MainWindowViewModel
         var suffix = ComposerText[trigger.End..];
         if (suffix.StartsWith(' ')) suffix = suffix[1..];
         DismissComposerSuggestions();
-        ComposerText = prefix + item.InsertText + " " + suffix;
-        return prefix.Length + item.InsertText.Length + 1;
-    }
-
-    private static string? ComposerPullRequestLink(PullRequestDetail item)
-    {
-        if (!ChatWebUrls.TryCreate(item.Url, out var url) || url.Scheme != "https" ||
-            url.UserInfo.Length > 0 || !url.IsDefaultPort || url.Fragment.Length > 0 || url.Query.Length > 0)
-            return null;
-        var number = item.Number.ToString(CultureInfo.InvariantCulture);
-        var path = url.AbsolutePath.Trim('/').Split('/');
-        if (path is not [var owner, var repository, "pull", var leaf] || leaf != number ||
-            !string.Equals(owner + "/" + repository, item.Repository, StringComparison.OrdinalIgnoreCase) ||
-            (owner + repository).Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '-' or '_')) ||
-            item.Url.IndexOfAny(['(', ')']) >= 0) return null;
-        return $"[#{number}]({url.AbsoluteUri})";
+        ComposerText = prefix + selected.Markdown + " " + suffix;
+        if (ComposerContextId is { } context)
+        {
+            var draft = linked ?? new(context, _composerDraftVisit, snapshot.Scope, []);
+            if (draft.Linked.Count < 25 && !draft.Linked.Any(candidate => candidate.Key == selected.Key))
+                draft.Linked.Add(selected);
+            _composerDraftPullRequests = draft;
+        }
+        return prefix.Length + selected.Markdown.Length + 1;
     }
 
     // Preserve a user-sized side draft and never call its Send command here.

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace LiberCode.Providers;
@@ -14,6 +15,7 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
     private static readonly TimeSpan NormalTtl = TimeSpan.FromHours(1);
     private static readonly TimeSpan InteractiveTtl = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(10);
+    private readonly string _cachePath = NormalizeCachePath(path);
     private readonly SemaphoreSlim _refresh = new(1);
     private readonly object _gate = new();
     private ProviderManifestSnapshot? _current;
@@ -43,8 +45,9 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
                 _current = ProviderManifestSnapshot.Bundled;
                 try
                 {
-                    using var stream = File.OpenRead(path);
-                    if (stream.Length > MaxBytes + 4096) return _current;
+                    if (ReadCacheStamp() is not { Exists: true, Length: > 0 and <= MaxBytes + 4096 }) return _current;
+                    using var stream = new FileStream(_cachePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    if (stream.Length is <= 0 or > MaxBytes + 4096) return _current;
                     using var cached = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 25 });
                     if (!cached.RootElement.TryGetProperty("fetchedAt", out var fetched) || !fetched.TryGetDateTimeOffset(out var fetchedAt) ||
                         !cached.RootElement.TryGetProperty("manifest", out var manifest)) return _current;
@@ -77,6 +80,7 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
             if (Fresh(_fetchedAt, ttl, now) || Fresh(_lastAttempt, InteractiveTtl, now)) return false;
             _lastAttempt = now;
             attempted = true;
+            var cacheBeforeFetch = ReadCacheStamp();
             using var timeout = new CancellationTokenSource(FetchTimeout);
             var token = timeout.Token;
             using var response = await client.GetAsync(Feed, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -106,7 +110,7 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
                 succeeded = true;
                 if (changed) Interlocked.Increment(ref _revision);
             }
-            SaveLastGood(body, now);
+            if (cacheBeforeFetch is { } before) SaveLastGood(body, now, before);
             return changed;
         }
         catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException or UnauthorizedAccessException)
@@ -128,28 +132,143 @@ internal sealed class ProviderModelManifestStore(string path, HttpClient client,
     private static bool Fresh(DateTimeOffset? past, TimeSpan ttl, DateTimeOffset now) =>
         past is { } time && now >= time && now - time < ttl;
 
-    private void SaveLastGood(byte[] body, DateTimeOffset fetchedAt)
+    private static string NormalizeCachePath(string path)
     {
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        var full = Path.GetFullPath(path);
+        if (!OperatingSystem.IsMacOS()) return full;
+
+        // LaunchServices and TMPDIR can provide macOS's two fixed root aliases.
+        // Rewrite only when the root link itself names the exact known system
+        // directory; normal no-link checks still apply below that root.
+        foreach (var alias in new[] { "/var", "/tmp" })
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using (var file = File.Open(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var writer = new Utf8JsonWriter(file))
+            if (!full.StartsWith(alias + "/", StringComparison.Ordinal)) continue;
+            var expanded = "/private" + alias;
+            try
             {
-                writer.WriteStartObject();
-                writer.WriteString("fetchedAt", fetchedAt);
-                writer.WritePropertyName("manifest");
-                writer.WriteRawValue(body);
-                writer.WriteEndObject();
+                var target = new DirectoryInfo(alias).LinkTarget;
+                if (string.Equals(target, expanded, StringComparison.Ordinal) ||
+                    string.Equals(target, expanded[1..], StringComparison.Ordinal))
+                    return expanded + full[alias.Length..];
             }
-            File.Move(temp, path, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        finally
-        {
-            try { File.Delete(temp); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+        return full;
     }
+
+    private readonly record struct CacheStamp(bool Exists, long Length = 0, DateTime Updated = default,
+        DateTime Created = default, UnixFileMode? Mode = null);
+
+    private CacheStamp? ReadCacheStamp()
+    {
+        try
+        {
+            // Reject an existing linked leaf or ancestor. This is an app
+            // cache; it must never discover a different publication target.
+            var parents = new Stack<DirectoryInfo>();
+            for (var dir = new DirectoryInfo(Path.GetDirectoryName(_cachePath)!); dir is not null; dir = dir.Parent)
+                parents.Push(dir);
+            foreach (var dir in parents)
+                if (dir.LinkTarget is not null || (dir.Exists && (dir.Attributes & FileAttributes.ReparsePoint) != 0))
+                    return null;
+
+            var target = new FileInfo(_cachePath);
+            if (target.LinkTarget is not null || Directory.Exists(_cachePath)) return null;
+            if (!target.Exists) return new(false);
+            if ((target.Attributes & FileAttributes.ReparsePoint) != 0) return null;
+
+            const UnixFileMode permissionBits = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            UnixFileMode? mode = OperatingSystem.IsWindows() ? null : File.GetUnixFileMode(_cachePath) & permissionBits;
+            return new(true, target.Length, target.LastWriteTimeUtc, target.CreationTimeUtc, mode);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
+    }
+
+    private void SaveLastGood(byte[] body, DateTimeOffset fetchedAt, CacheStamp before)
+    {
+        var directory = Path.GetDirectoryName(_cachePath)!;
+        var temp = _cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var ownsTemp = false;
+        try
+        {
+            if (ReadCacheStamp() != before) return;
+            Directory.CreateDirectory(directory);
+            if (ReadCacheStamp() != before) return;
+
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            const UnixFileMode privateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = privateMode;
+            using (var file = new FileStream(temp, options))
+            {
+                ownsTemp = true;
+                using (var writer = new Utf8JsonWriter(file))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("fetchedAt", fetchedAt);
+                    writer.WritePropertyName("manifest");
+                    writer.WriteRawValue(body);
+                    writer.WriteEndObject();
+                }
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, before.Mode ?? privateMode);
+                file.Flush(flushToDisk: true);
+            }
+
+            // If another save landed during this fetch, don't let the old
+            // request overwrite it. There is no delayed Windows rename retry.
+            if (ReadCacheStamp() != before) return;
+            File.Move(temp, _cachePath, overwrite: before.Exists);
+            ownsTemp = false;
+            SyncCacheDirectory(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }
+        finally
+        {
+            if (ownsTemp)
+            {
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    // Once the replacement landed, inability to fsync this filesystem's
+    // directory must not turn a successful cache publication into a failure.
+    private static void SyncCacheDirectory(string path)
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux())
+            {
+                const int directoryNoFollowCloseOnExec = 0x10000 | 0x20000 | 0x80000;
+                var descriptor = LinuxOpen(path, directoryNoFollowCloseOnExec);
+                if (descriptor < 0) return;
+                try { _ = LinuxSync(descriptor); }
+                finally { _ = LinuxClose(descriptor); }
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                const int directoryNoFollowCloseOnExec = 0x100000 | 0x100 | 0x1000000;
+                var descriptor = MacOpen(path, directoryNoFollowCloseOnExec);
+                if (descriptor < 0) return;
+                try { _ = MacSync(descriptor); }
+                finally { _ = MacClose(descriptor); }
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or PlatformNotSupportedException) { }
+    }
+
+    [DllImport("libc", EntryPoint = "open")]
+    private static extern int LinuxOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+    [DllImport("libc", EntryPoint = "fsync")]
+    private static extern int LinuxSync(int descriptor);
+    [DllImport("libc", EntryPoint = "close")]
+    private static extern int LinuxClose(int descriptor);
+    [DllImport("libSystem.B.dylib", EntryPoint = "open")]
+    private static extern int MacOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+    [DllImport("libSystem.B.dylib", EntryPoint = "fsync")]
+    private static extern int MacSync(int descriptor);
+    [DllImport("libSystem.B.dylib", EntryPoint = "close")]
+    private static extern int MacClose(int descriptor);
 }

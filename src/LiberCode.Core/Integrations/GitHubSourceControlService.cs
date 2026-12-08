@@ -62,8 +62,15 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error)> GetRecentPullRequestsAsync(
         string workingDirectory, CancellationToken ct = default)
     {
+        var (items, error, _) = await GetRecentPullRequestSnapshotAsync(workingDirectory, ct);
+        return (items, error);
+    }
+
+    public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error, string? VerifiedRepository)> GetRecentPullRequestSnapshotAsync(
+        string workingDirectory, CancellationToken ct = default)
+    {
         var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
-        if (targetError is not null) return ([], targetError);
+        if (targetError is not null) return ([], targetError, null);
         string[] args =
         [
             "pr", "list", "--state", "all",
@@ -71,9 +78,9 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--limit", "20"
         ];
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
-        if (error is not null) return ([], error);
+        if (error is not null) return ([], error, null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
-        return (ParsePullRequestDetailsJson(stdout, repoDisplay), null);
+        return (ParsePullRequestDetailsJson(stdout, repoDisplay), null, repo);
     }
 
     private static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)

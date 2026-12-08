@@ -62,10 +62,29 @@ internal static partial class ChatControlChecks
                 Require(external.ReadSetting(one) == "" && external.ReadSetting(two) is null && Resolve() == "modelPicker.jump.2",
                     "undo restores independent raw SQLite rows and active dispatch");
 
+                var explicitDefault = OperatingSystem.IsMacOS() ? "command+1" : "control+1";
+                File.WriteAllText(profilePath, $$"""[{"command":"modelPicker.jump.1","key":"{{explicitDefault}}"}]""");
                 Press("PickerShortcutImportBrowse");
-                external.WriteSetting(one, "off");
+                Require(!workspace.Settings.HasPickerShortcutFilePreview && external.ReadSetting(one) == "",
+                    "loading a differently spelled default is an effective no-op and keeps the original row");
+                File.WriteAllText(profilePath, """[{"command":"modelPicker.jump.1","key":"off"}]""");
+                Press("PickerShortcutImportBrowse");
                 Press("PickerShortcutImportApply");
-                Require(external.ReadSetting(one) == "off" && external.ReadSetting(two) is null &&
+                Require(external.ReadSetting(one) == "off", "explicit disable stays a real override");
+                File.WriteAllText(profilePath, $$"""[{"command":"modelPicker.jump.1","key":"{{explicitDefault}}"}]""");
+                Press("PickerShortcutImportBrowse");
+                Require(workspace.Settings.PickerShortcutFileChanges.Single().After == "mod+1" && external.ReadSetting(one) == "off",
+                    "reset preview shows the actual default before changing storage");
+                Press("PickerShortcutImportApply");
+                Require(external.ReadSetting(one) is null, "confirming reset leaves only the inherited default and no override row");
+                Press("PickerShortcutImportUndo");
+                Require(external.ReadSetting(one) == "off", "undo recovers the original disabled override exactly");
+
+                File.WriteAllText(profilePath, profile);
+                Press("PickerShortcutImportBrowse");
+                external.WriteSetting(one, "f8");
+                Press("PickerShortcutImportApply");
+                Require(external.ReadSetting(one) == "f8" && external.ReadSetting(two) is null &&
                     (workspace.Settings.PickerShortcutFileStatus.Contains("本次操作未保存", StringComparison.Ordinal) ||
                      workspace.Settings.PickerShortcutFileStatus.Contains("not saved", StringComparison.Ordinal)),
                     "confirm refuses a stale preview without reverting another writer");
@@ -73,7 +92,7 @@ internal static partial class ChatControlChecks
                 Press("PickerShortcutImportBrowse");
                 Require(!workspace.Settings.HasPickerShortcutFilePreview &&
                     workspace.Settings.PickerShortcutFileStatus.Contains("8 KB", StringComparison.Ordinal) &&
-                    external.ReadSetting(one) == "off", "oversize file cannot become an actionable import");
+                    external.ReadSetting(one) == "f8", "oversize file cannot become an actionable import");
             }
             finally { window.Close(); }
         }
