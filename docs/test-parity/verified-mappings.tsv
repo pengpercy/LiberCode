@@ -120,6 +120,7 @@ c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParser
 403b006e906a5f76	packages/shared/src/DrainableWorker.test.ts	22	verified	ChatControlChecks.DesktopWebLinkActivation	实际原生确认队列两种失败各记一次固定诊断，取消不记故障，下一项继续；系统打开由捕获替身承接。
 527c58c3c047d5f6	packages/shared/src/DrainableWorker.test.ts	52	verified	ChatControlChecks.DesktopWebLinkActivation	实际 App 退出用的 Dispose 关闭可见确认、丢待处理、拒绝新增并结束等待，不影响持久任务。
 9db73172588b9143	packages/shared/src/DrainableWorker.test.ts	83	verified	ChatControlChecks.DesktopWebLinkActivation	同一次等待在首项处理中又接纳第二项，实际 FIFO 到第二项都结束才完成。
+fe0cc474e3d4ad06	packages/shared/src/FeatureFlags.test.ts	7	gap_confirmed	update-dialog-first-open	真实原生更新开关只接受自身变量的精确 1；T3 列表不参与决策，无同等通用开关、布尔值或 client ID。
 06eab61bda95fae5	packages/shared/src/KeyedCoalescingWorker.test.ts	10	verified	ChatControlChecks.TerminalUiPublication	真实 UI dispatcher 中繁忙和安静终端精确保持先后顺序，繁忙终端不饿死其他输出。
 960d7adcc517fd48	packages/shared/src/KeyedCoalescingWorker.test.ts	42	partial_verified	ChatControlChecks.TerminalUiPublication	等待的同一终端将 a/b/c 留在一个后续提交中，其他终端先显示；没有 T3 持久 drain 确认。
 9980dc2ed4c715d7	packages/shared/src/KeyedCoalescingWorker.test.ts	98	gap_confirmed		终端滚动记录仅在内存中，无等待正在进行的持久化再 flush。
@@ -264,6 +265,11 @@ d52786d9f0c1b911	packages/shared/src/delimitedPreview.test.ts	85	verified	T3Deli
 bffd9dc58c395f64	packages/shared/src/desktopAppControl.test.ts	6	gap_confirmed		Unix 现有生产是本地文件锁，测试长 UTF-8 路径和所有者隔离；不是 T3 套接字路径。
 9a2fb207ee37f185	packages/shared/src/desktopAppControl.test.ts	31	gap_confirmed		原生 Windows 命名是本地 mutex，不是 T3 命名管道，也未在 Windows 实跑。
 93dfdc46b58cc353	packages/shared/src/desktopReadinessProof.test.ts	8	partial_verified	MacAppUpdateInstallerTests.ReadinessMarkerRequiresBoundTokenVersionAndOriginalAppLocation	临时 Linux 安装树中验证原启动标记、版本及事务绑定；无 T3 HMAC HTTP 证明或 macOS 实机。
+295bad99b24b0e4c	packages/shared/src/devHome.test.ts	45	partial_verified	T3DevHomeGitEnvironmentTests	在真实临时 Git 分支工作树中，从嵌套目录解析到正确根、公共元数据和分支；不会信任未校验挂接指针。
+cf5867a5656872a2	packages/shared/src/devHome.test.ts	52	partial_verified	T3DevHomeGitEnvironmentTests	主检出和链接检出存储身份不同；不是 T3 的仅链接时返回非空 API。
+9ede1e167dd43b57	packages/shared/src/devHome.test.ts	61	gap_confirmed		本机没有开发运行器选择 .t3 开发目录的行为。
+c95232b6d67de92a	packages/shared/src/favicon.test.ts	6	gap_confirmed		项目图标保持本地，不生成或调用第三方 favicon 服务。
+9ba03a3f66d1d80a	packages/shared/src/favicon.test.ts	14	partial_verified	project-workspace-defaults	真实项目设置使用范围内的本地声明图片或回退；不会请求页面 origin 或自动探测 /favicon.ico。
 72cf66747d2ff396	packages/shared/src/fileLinks.test.ts	13	verified	T3FileLinksTests.DuplicateBasenamesUseShortestDistinguishingFolderWithTwoSegmentMinimum; ChatControlChecks.SharedNativeFileLinks	冻结 2 种同名路径尾段经实际原生标签控件验证，不通过名称自动授权。
 bec8d832e1690151	packages/shared/src/fileLinks.test.ts	34	partial_verified	T3FileLinksTests.LabelPartsFindOnlyNameAndLines; ChatControlChecks.SharedNativeFileLinks	冻结 4 种标签片段的词法支持经生产标签显示验证；原生不额外承诺 DOM 分段或样式。
 030dc2afd0fd1eff	packages/shared/src/fileLinks.test.ts	56	verified	T3FileLinksTests.FileUrlsPreservePathAndSeparateTheFragment; ChatControlChecks.SharedNativeFileLinks	冻结两个 file URL 的驱动/localhost 路径和 fragment 保留，真实 localhost 已授权路径展示。
@@ -514,6 +520,14 @@ e96c8991507532a7	packages/shared/src/orchestrationV2Timeline.test.ts	46	gap_conf
 4cd9f305e3999965	packages/shared/src/orchestrationV2Timeline.test.ts	77	partial_verified	ChatControlChecks.RuntimeIndicators	本机开跑/保留/已取消/已完成的可见行为保持；无完整 T3 条件行格式。
 7042dfa44455cce7	packages/shared/src/orchestrationV2Timeline.test.ts	145	gap_confirmed		没有按 superseded root 与请求关联的原生数据。
 be158433e26a6d1a	packages/shared/src/orchestrationV2Timeline.test.ts	190	gap_confirmed		没有 T3 ACP 收束分段；不通过文本规则吞掉正常助理回复。
+7406ec268692afab	packages/shared/src/otelEnvironment.test.ts	16	gap_confirmed		本机无 SDK 启停或标准与产品开关覆盖层级。
+9454d9918500376a	packages/shared/src/otelEnvironment.test.ts	33	gap_confirmed		本机非 OpenTelemetry，无 percent 解码的资源属性。
+aa829cd0be942c8d	packages/shared/src/otelEnvironment.test.ts	55	gap_confirmed		本机不导出遥测，无按配置决定的导出地址路径。
+7071b0320f2412ec	packages/shared/src/otelEnvironment.test.ts	114	gap_confirmed		本机无按 signal 的导出协议和请求头解析。
+0f0bc81b630a08dc	packages/shared/src/otelEnvironment.test.ts	155	gap_confirmed		本机无端点配置优先级、启动设置或回退。
+e3a58f3e131252c8	packages/shared/src/otelEnvironment.test.ts	224	gap_confirmed		无默认遥测或 DO_NOT_TRACK 可切换路径，不把原生本机脱敏诊断算作 exporter。
+f8330554c5758b08	packages/shared/src/otelEnvironment.test.ts	236	gap_confirmed		本机无 T3 SDK 默认开启、强制关闭或相反覆盖。
+7494e80723064096	packages/shared/src/otelEnvironment.test.ts	253	gap_confirmed		本机无分离的产品 relay 导出和用户跟踪端点配置。
 fbce407672b1ce12	packages/shared/src/paletteSearch.test.ts	34	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机整词优于前缀和词中命中；未重放使用次数权重。
 04399c8984736dc5	packages/shared/src/paletteSearch.test.ts	81	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	检索识别驼峰、短横线、路径、数字和缩写边界；未匹配所有上游分数。
 1a77bac0dd196b99	packages/shared/src/paletteSearch.test.ts	104	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	使用现有本机活动时间；不记累计打开次数。
@@ -631,6 +645,10 @@ a1f8037f6f73588a	packages/shared/src/readAloud.test.ts	379	partial_verified	T3Re
 db4772b441929d5a	packages/shared/src/readAloud.test.ts	391	gap_confirmed		没有句子级朗读续播。
 af11bc99bb49c5ae	packages/shared/src/relayUrl.test.ts	6	gap_confirmed		仅有带本机端口与证书证明的回环连接，无外部 HTTPS relay 来源归一化。
 0f2f58cb29e3376c	packages/shared/src/relayUrl.test.ts	15	gap_confirmed		不存在可提交外部 relay 来源的原生入口，不能用回环拒绝冒充该路由。
+6cebc77df408d017	packages/shared/src/schemaJson.test.ts	9	gap_confirmed	T3SchemaJsonNativeTests	仓库配置和提供方帧拒绝带说明的嵌入对象，无 T3 任意文本提取入口。
+4a769f463eebc83f	packages/shared/src/schemaJson.test.ts	25	partial_verified	T3SchemaJsonNativeTests.WireParserKeepsLiteralJsonContentButNeverPromotesProseOrJsoncToAFrame	完整帧保留字面花括号和嵌套字段；不从外层文本找边界。
+57b94aa9d935ca2f	packages/shared/src/schemaJson.test.ts	31	partial_verified	T3SchemaJsonNativeTests.RepositoryConfigurationAcceptsJsoncWithoutRewritingStringContents	真实有类型的本机项目配置接受注释、尾逗号及 LF/CRLF；无 T3 通用 JSONC 解码器。
+03f9620248e95e1b	packages/shared/src/schemaJson.test.ts	46	partial_verified	T3SchemaJsonNativeTests	原生项目、工作区配置及完整帧保留字符串内注释标记和括号前逗号；不支持单独宽松解码任意顶层值。
 714a332160581ce7	packages/shared/src/searchRanking.test.ts	10	verified	T3ComposerSearchRankingTests; ChatControlChecks	实际原生 Composer 边界匹配优于一般子串，冻结同输入断言。
 6eac7a3ac1ca2829	packages/shared/src/searchRanking.test.ts	37	verified	T3ComposerSearchRankingTests; ChatControlChecks	相同原生候选紧凑子序列得分更高，保留已有平分次序。
 f9b4a53d9c4e6b0c	packages/shared/src/searchRanking.test.ts	48	verified	T3ComposerSearchRankingTests; ChatControlChecks	有上限的原生候选保留确切最优结果，实际已授权建议入口验证。
@@ -704,6 +722,7 @@ f7a1ea63168fa3a7	packages/shared/src/speech.test.ts	56	gap_confirmed		无 T3 拼
 eb0eec5fdfe6a2da	packages/shared/src/t3McpToolPresentation.test.ts	10	partial_verified	T3McpToolPresentationTests	实际 Codex 通知仅为原生已登记工具生成亲和标签，保留原始身份；不模拟 T3 的完整工具表、别名匹配或徽标。
 c3814b0856059204	packages/shared/src/t3McpToolPresentation.test.ts	37	gap_confirmed		已登记委派工具使用固定标签；不存在 T3 对队列、转交、配置、定时任务按动作和参数归纳的集成路径。
 65590ae3df6eed8f	packages/shared/src/t3ProjectFile.test.ts	9	verified	ProjectFilePathTests.T3ProjectJsoncPreservesIconAndInertScriptCandidateWithNestedTrailingCommas	原生真实 t3.json 支持注释及嵌套尾逗号，完整字段精确，不执行命令或扩大授权。
+c9af13ea8c490711	packages/shared/src/telemetryId.test.ts	6	gap_confirmed		本机无缓存或传输遥测 owner ID 的 schema；无可检验的遥测原 ID 摘要入口。
 240bd28d5ecbf86c	packages/shared/src/terminalLabels.test.ts	8	verified	TerminalLabelNumbersTests; ChatControlChecks.TerminalLabels	实际原生标签占用 1/2/3、1/3、2/3 时依次分配 4、2、1；会话身份不回用。
 0b951d8469bb26c0	packages/shared/src/terminalOutput.test.ts	26	partial_verified	T3SharedTerminalOutputTests.CjkRedrawUsesTerminalColumnWidthsEvenWhenSplitInsideUtf8	真实本机网格逐字节拆分，宽字符重绘得到原样进度5；没有 T3 已保存终端输出的同一序列化函数。
 f5b961a9ccd44e97	packages/shared/src/terminalOutput.test.ts	36	partial_verified	T3SharedTerminalOutputTests.CarriageReturnProgressKeepsOnlyTheCurrentFrame	可见进度只保留末帧，原生 CRLF 明确回到列首；裸 LF 保持 VT 列。
@@ -720,6 +739,7 @@ a1dd35bf69302176	packages/shared/src/terminalOutput.test.ts	117	partial_verified
 c04f79c84bdb40e1	packages/shared/src/terminalOutput.test.ts	170	platform_specific		本机无上游缩短历史后的网络回放游标。
 4398108e699888b3	packages/shared/src/terminalOutput.test.ts	183	platform_specific		本机无惰性/同步构造的网络序列化截断标记清除协议。
 93f23f70eb0cad4a	packages/shared/src/terminalOutput.test.ts	200	platform_specific		源测试为序列化样式 span 上限与纯文本降级；本机真实格子不是同一网络片段 API。
+fc817c1cffc6a29f	packages/shared/src/testing/gitEnv.test.ts	4	partial_verified	T3DevHomeGitEnvironmentTests	原生启动本机 Git 子进程时清理继承的仓库定位变量，保留编辑器和显式设置；不是导入时改写进程全局环境。
 165bbdcddfb6abdb	packages/shared/src/themeCss.test.ts	10	gap_confirmed		没有 CSS 值加载分类器；原生主题只接受枚举，不解析内联 data URL。
 5d694cb9378734c4	packages/shared/src/themeCss.test.ts	28	gap_confirmed		没有 CSS 文本或 import 规则解析；原生设置不加载自定义主题 CSS。
 c968a56d84839540	packages/shared/src/themeCss.test.ts	39	gap_confirmed		原生主题无 CSS 声明枚举或候选回调。

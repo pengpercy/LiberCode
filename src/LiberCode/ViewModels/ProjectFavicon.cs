@@ -83,9 +83,15 @@ internal static partial class ProjectFavicon
             foreach (var value in links.Concat(ObjectIcon().Matches(source).Select(match => match.Groups[1].Value)))
             {
                 var href = value.Split(['?', '#'], 2)[0].Trim();
-                if (href.Length == 0 || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith('{') || UrlScheme().IsMatch(href))
+                if (href.Length is 0 or > 1024 || href.StartsWith("//", StringComparison.Ordinal) ||
+                    href.StartsWith('{') || UrlScheme().IsMatch(href))
                     continue;
                 var path = Uri.UnescapeDataString(href.TrimStart('/'));
+                // A declaration is not a URI or a file picker. Apply the
+                // local-image rule to the decoded path, not only the source spelling.
+                if (path.Length == 0 || path[0] is '/' or '{' || path.Contains(':') || path.Contains('\\') ||
+                    path.Any(char.IsControl) || path.Split('/').Any(part => part.Length == 0 || part == "..") ||
+                    !IsImagePath(path)) continue;
                 yield return "public/" + path;
                 yield return path;
             }

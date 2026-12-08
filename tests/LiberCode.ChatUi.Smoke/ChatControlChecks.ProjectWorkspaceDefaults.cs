@@ -18,6 +18,7 @@ internal static partial class ChatControlChecks
         T3NativeProjectMonograms();
         T3NativeFaviconBoundary();
         T3NativeDeclaredFaviconNames();
+        T3NativeFaviconUsesOnlyEligibleDecodedProjectImages();
         var fixture = Directory.CreateTempSubdirectory("libercode-workspace-defaults-");
         try
         {
@@ -142,6 +143,40 @@ internal static partial class ChatControlChecks
             File.WriteAllText(Path.Combine(dir.FullName, "index.html"), $"<link rel=\"icon\" href=\"{declaration}\">");
             return new ProjectOption(id, id, "local", dir.FullName);
         }
+    }
+
+    private static void T3NativeFaviconUsesOnlyEligibleDecodedProjectImages()
+    {
+        const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwCLn2HwAEbAJamnjzzQAAAABJRU5ErkJggg==";
+        var fixture = Directory.CreateTempSubdirectory("libercode-local-favicon-eligibility-");
+        try
+        {
+            var workspace = fixture.CreateSubdirectory("workspace");
+            var icons = workspace.CreateSubdirectory("public").CreateSubdirectory("icons");
+            var source = Path.Combine(workspace.FullName, "index.html");
+            var bits = Convert.FromBase64String(png);
+            File.WriteAllBytes(Path.Combine(icons.FullName, "local wrong type.txt"), bits);
+            File.WriteAllBytes(Path.Combine(icons.FullName, "local valid.png"), bits);
+            File.WriteAllText(source, """
+                <link rel="icon" href="https://favicon.example.invalid:8443/icon.ico?private=synthetic">
+                <link rel="icon" href="/icons/local%20wrong%20type.txt">
+                <link rel="icon" href="/icons/local%20valid.png?private=ignored#anchor">
+                """);
+            var appearance = new ProjectOption("eligible-favicon", "Project", "local", workspace.FullName).Icon;
+            using (appearance.Image)
+                Require(appearance is { Kind: ProjectIconKind.File, Value: "public/icons/local valid.png" } &&
+                    appearance.Image?.PixelSize.Width == 1,
+                    "decoded local image is eligible while a remote declaration and non-image local name are not");
+
+            File.WriteAllText(source, """
+                <link rel="icon" href="https://favicon.example.invalid:8443/icon.ico?private=synthetic">
+                <link rel="icon" href="/icons/local%20wrong%20type.txt">
+                """);
+            var excluded = new ProjectOption("excluded-favicon", "Project", "local", workspace.FullName).Icon;
+            Require(excluded is { Kind: ProjectIconKind.Monogram, Image: null },
+                "remote and non-image declarations cannot displace the existing local monogram fallback");
+        }
+        finally { fixture.Delete(recursive: true); }
     }
 
     private static void T3NativeProjectMonograms()

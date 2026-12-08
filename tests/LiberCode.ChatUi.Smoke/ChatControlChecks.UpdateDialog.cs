@@ -72,6 +72,7 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         VerifyManualLinuxUpdateRoute();
+        NativeBackgroundUpdateFlag();
         Console.WriteLine("Application update: toolbar, sidebar and native menu use the same first/reopen geometry and close via Escape.");
     }
 

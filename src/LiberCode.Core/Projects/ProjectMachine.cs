@@ -252,9 +252,28 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         IReadOnlyDictionary<string, string>? environment, CancellationToken token)
     {
         var start = new ProcessStartInfo(executable) { WorkingDirectory = directory };
+        var fileName = Path.GetFileName(executable);
+        if (fileName.Equals("git", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("git.exe", StringComparison.OrdinalIgnoreCase))
+            ClearInheritedGitRepositorySelectors(start.Environment);
         foreach (var arg in args) start.ArgumentList.Add(arg);
         if (environment is not null)
             foreach (var (key, value) in environment) start.Environment[key] = value;
         return RunProcessAsync(start, input, token);
     }
+
+    internal static void ClearInheritedGitRepositorySelectors(IDictionary<string, string?> environment)
+    {
+        // Git hooks and rebase/bisect can export repository selectors for
+        // their own context. Native project calls use their explicit cwd.
+        var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        string[] selectors =
+        [
+            "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"
+        ];
+        foreach (var key in environment.Keys.Where(key => selectors.Contains(key, comparison)).ToArray())
+            environment.Remove(key);
+    }
+
 }
