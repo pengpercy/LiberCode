@@ -25,6 +25,7 @@ internal static partial class ChatControlChecks
     internal static async Task SentMessageActions()
     {
         MessageTimestampPresentation();
+        T3InertUserHtmlTimeline();
         const string stored = "/review exact  &  text\r\n\r\n  second line \t\r\n \t";
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture-project", "Fixture", "Clipboard", Selection);

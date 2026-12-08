@@ -2,6 +2,8 @@ using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
+using LiberCode.Controls;
+using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -9,6 +11,35 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    // T3 15a3ce8 MessagesTimeline.browser.test.tsx:825.
+    private static void T3InertUserHtmlTimeline()
+    {
+        const string source = """
+            <script>synthetic inert text</script><img alt="synthetic image marker">
+            """;
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("literal-user-html", "Fixture", "Inert user source", Selection);
+        var sent = engine.AppendTurn(thread.ThreadId, source, "", Selection);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 900, Height = 580, Content = timeline };
+        window.Show();
+        try
+        {
+            Pump(320);
+            var row = timeline.GetVisualDescendants().OfType<Border>().Single(control =>
+                control.Name == "SearchUserMessage" &&
+                control.DataContext is ChatTurnViewModel model && model.Record == sent);
+            var content = row.GetVisualDescendants().OfType<FindTextBlock>().Single(control =>
+                control.IsEffectivelyVisible && control.Classes.Contains("sentMessageProse"));
+            Require(content.Text == source &&
+                !row.GetVisualDescendants().Any(control => control.IsEffectivelyVisible &&
+                    (control is Image || control is Button button && button.Classes.Contains("chatWebLink"))),
+                "the native user bubble shows literal source, not markup-generated images or links");
+        }
+        finally { window.Close(); }
+    }
+
     // T3 15a3ce8 apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts:
     // "preserves chronological order and the latest activity, expanded=%s".
     private static void T3UiLongActiveTools()

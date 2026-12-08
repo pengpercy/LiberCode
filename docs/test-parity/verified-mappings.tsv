@@ -14,6 +14,21 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
 9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+a8b559db5d65809f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	184	partial_verified	T3NativeFoundationPersistenceTests	真实本机事件/投影原子落盘，无 T3 批处理或发布。
+70488ad352cfb42f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	734	gap_confirmed		无对应 RPC 高水位服务。
+e90288686f8c3ee4	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	841	gap_confirmed		无 T3 replay 高水位保障。
+0e40499d3c38e7c8	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	895	gap_confirmed		无 T3 replay 后控制通道。
+37c20de9f08d4cd8	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	943	gap_confirmed		无 T3 回放实时发布。
+6804c7cc7d443fd3	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1032	gap_confirmed		无网页 RPC live 通道调度。
+30a4f4b1e93f26c4	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1069	gap_confirmed		无上游 transport replay 合同。
+a69b1ecacf0d7d25	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1106	gap_confirmed		无 v2 压缩运行状态。
+828088a10b56a4d0	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1318	gap_confirmed		无 T3 projection reconstructor。
+420cdc7ed6433ef6	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1498	partial_verified	T3NativeFoundationPersistenceTests	某条本机事件写失败连同投影回滚，无上游回执 outbox。
+dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3293	partial_verified	T3NativeFoundationPersistenceTests	本机原生日志上百条的保存、索引与重开可读，无 T3 重建投影。
+63c0678372e37f25	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3440	gap_confirmed		无该 V2 重建流程。
+0594ca2ab223be2c	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3538	gap_confirmed		无上游服务端 live 发布入口。
+78d4f46a35749c8a	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3645	partial_verified	T3NativeFoundationPersistenceTests	原生占用写锁时还能读已提交事务，不等价 T3 shell 路线。
+726edd86e44ba1f9	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3677	partial_verified	T3NativeFoundationPersistenceTests	诱发失败后已有本机写入能继续，不是取消/发布的处理。
 81446e19dc8b88cf	apps/server/src/orchestration-v2/ProjectionStore.test.ts	293	partial_verified	T3NativeProjectionStoreTests	现有原生独立 SQLite 读只看提交前后整行，不做 Effect reader/writer 路由和未提交 writer 可见。
 89e66c218a73f64f	apps/server/src/orchestration-v2/ProjectionStore.test.ts	2596	partial_verified	T3NativeProjectionStoreTests	真实存储中保留原索引时间、列表顺序和活动字段，子任务状态仍写入；不覆盖 PR/链接/置顶矩阵。
 8c9858cd7d9a6863	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7509	partial_verified	T3NativeProjectionStoreTests	实际追加只提高对应本机活动并刷新排序，非服务端 run.created shell 投影。
@@ -196,6 +211,18 @@ a588b6db46b6fef4	apps/server/src/workspace/TaskFolders.test.ts	1091	gap_confirme
 bad350a7d3252913	apps/server/src/workspace/TaskFolders.test.ts	1151	gap_confirmed		没有新增该命令和权限验证路线。
 eb8bd9c0c638bea9	apps/server/src/workspace/TaskFolders.test.ts	1197	gap_confirmed		对应上游命令执行未移植。
 f655610205d9400f	apps/server/src/workspace/TaskFolders.test.ts	1224	gap_confirmed		对应上游权限执行未移植。
+89f267decabe47d8	apps/server/src/workspace/WorkspaceFileSystem.test.ts	84	partial_verified	T3WorkspaceFileSystemBoundaryTests	真实本机枚举可区分有点目录和无后缀文件；非法原生名称与 T3 不同。
+a09ab54a6b25b612	apps/server/src/workspace/WorkspaceFileSystem.test.ts	119	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生验证明确拒绝网络形态，未做任何外部读或 T3 stats。
+b4933dcef1ea7131	apps/server/src/workspace/WorkspaceFileSystem.test.ts	148	partial_verified	T3WorkspaceFileSystemBoundaryTests	现有范围内读/解码 UTF-8，普通文件验证并发消失时拒绝。
+08bdc997c85d64c4	apps/server/src/workspace/WorkspaceFileSystem.test.ts	188	gap_confirmed		原生不读未经授权的绝对外部路径。
+b3c6cdf0e5626cfc	apps/server/src/workspace/WorkspaceFileSystem.test.ts	219	gap_confirmed		原生不依靠服务端 home 作为隐式文件权限。
+cb9dbb13fd6efe2a	apps/server/src/workspace/WorkspaceFileSystem.test.ts	242	gap_confirmed		原生不接受外部未授权路径，无单独 T3 保留状态目录分类。
+88a95a14bdc878f9	apps/server/src/workspace/WorkspaceFileSystem.test.ts	270	gap_confirmed		Linux 无法验收原生 Windows Git Bash 输入；暂不计为相同。
+74eaa28c364dd699	apps/server/src/workspace/WorkspaceFileSystem.test.ts	290	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生拒绝外部网络路径，没有上游网络文件授权。
+167a48e56031eed9	apps/server/src/workspace/WorkspaceFileSystem.test.ts	304	gap_confirmed		原生不引入网络文件读取权限。
+de69f069e89b37ed	apps/server/src/workspace/WorkspaceFileSystem.test.ts	328	gap_confirmed		原生保留只读安全边界，不接受本机工作区外目标。
+45aa3f99ee22bf65	apps/server/src/workspace/WorkspaceFileSystem.test.ts	363	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生有安全的多字节截止解码；界面读取上限不是上游数值。
+ef54cb23f8c15f81	apps/server/src/workspace/WorkspaceFileSystem.test.ts	383	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生惰性解码拒绝二进制内容；错误行为和上游结果类型不同。
 550546cdcb4a641d	apps/web/src/components/ChatMarkdown.browser.test.tsx	201	gap_confirmed		无聊天选区朗读。
 3206ac81405dd93b	apps/web/src/components/ChatMarkdown.browser.test.tsx	232	gap_confirmed		无朗读句子高亮定位。
 0c4a76ed08853fcf	apps/web/src/components/ChatMarkdown.browser.test.tsx	273	gap_confirmed		无朗读持续选区。
@@ -273,6 +300,38 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
 1abdfc9709fedb8e	apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts	6	partial_verified	ChatControlChecks.T3UiLongActiveTools	1,000 条、相等时间戳、展开/折叠、最后活动与前一条思考验证；未移植 React 独立前置思考投影单元。
+afa2ce1efed38c44	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	282	gap_confirmed		无网页检查点编辑和回退选择。
+a2b9486cfab4d477	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	338	partial_verified	native timeline smoke and projection	原生保存同范围会话链接，无网页标题更新或跨机跳转。
+2b4a7ba7574c3d2e	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	403	partial_verified	native timeline smoke and projection	原生尾随/点击锚点分别可验，未模拟展开后连续流追尾矩阵。
+dab7ed8b41f43ebd	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	439	partial_verified	native timeline smoke and projection	存在原生任务拥有者、历史与背景状态，无委派/历史通知全部矩阵。
+e8e8b0c51e5d3eb3	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	516	partial_verified	native timeline smoke and projection	现有命令语法高亮不等于 T3 按文件读取行懒加载。
+7ecd2521c21feafb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	601	partial_verified	native timeline smoke and projection	原生输出与工具失败展示，不覆盖该网页路径精确次数。
+553dd1d8737426e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	634	partial_verified	native timeline smoke and projection	显示普通输出，未对齐 Cursor/Grok 特定结构。
+a66c47d20b94ce4a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	694	partial_verified	native timeline smoke and projection	原生有变高虚拟行和基准守卫，非网页等字数折叠基准。
+c09ee44e788862aa	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	739	partial_verified	native timeline smoke and projection	原生已存项目顺序稳定，未模拟两次换线程切换前端定时器。
+e5177bf64d7c58e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	780	partial_verified	native timeline smoke and projection	真实原生列表滚到底和保留锚点；不等价网页初始工作短缺帧。
+139673544b34d2f4	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	825	verified	messages	真实原生用户气泡使用字面文本，不把用户 HTML 生成为图片、链接或运行内容。
+2df7a3f9e11987cc	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	834	partial_verified	native timeline smoke and projection	助手标记原生字面惰性，无网页 HTML details 合成。
+53c64c6f95f14a9b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	859	partial_verified	native timeline smoke and projection	原生工作标题定位测试，未证明相同 inline 延迟输出 seam。
+8383fc3b25e21036	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1089	partial_verified	native timeline smoke and projection	原生有本机引用跳转，无浏览器 screenreader focus 路线。
+b06ad7a42b749e2b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1158	partial_verified	native timeline smoke and projection	原生恢复已存行偏移，精确重开按钮状态未验证。
+a0813ce2ccb686f7	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1196	gap_confirmed		无带任务链接的调度提示折叠行。
+11cda2cced16f743	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1220	gap_confirmed		无 incoming peer 单行折叠和搜索。
+6fce470fdd845f2a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1261	gap_confirmed		无网页 peer 所有权投影。
+598b19489753bc63	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1315	gap_confirmed		无网页截屏上下文注释。
+72dc0f148852b3f8	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1368	gap_confirmed		无含媒体元信息的时间线音频。
+f2612bdae05d75bb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1425	gap_confirmed		无网页时间线音频标题固定。
+f173aeb1a3c2a5c3	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1514	partial_verified	native timeline smoke and projection	原生单图打开与放大，不是同消息画廊。
+6ed732edbb72023f	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1555	gap_confirmed		无 .diff 文件评论选区引用。
+99bb237aa5983a18	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1586	gap_confirmed		无按非顺序时间戳分离投影间隙。
+a415044b8d293acb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1640	gap_confirmed		无网页靠近顶部预取。
+7b73d5851b2bb836	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1685	gap_confirmed		无网页 detach gap 自动加载。
+40bca472aca67b35	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1760	partial_verified	native timeline smoke and projection	原生查找及展开配合，无跨线程 match 覆盖恢复位置矩阵。
+94e4ee5932f0be0b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1804	gap_confirmed		无网页压缩思考的数学扁平化。
+54d168c46ab14307	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1834	partial_verified	native timeline smoke and projection	原生审批展示但不验证同网页字符隔离与滚动边界。
+0888a424f9e9fbd8	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1901	gap_confirmed		无 T3 Code push hook 审批位。
+377e8f721cc8c471	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1986	gap_confirmed		原生每轮只呈现精确卡片，不支持网页同轮多个可操作批准卡。
+57197e0d0b0d9878	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	2153	partial_verified	native timeline smoke and projection	原生保留终态工具结果，不是同一网页已结束组初始运行行。
 2c033f55ae59e8c6	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	40	partial_verified	ConversationPreview	原生独立暂停审批或问题，不嵌入网页命令组。
 603a3f2678cee414	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	151	partial_verified	MessagesTimeline.axaml	原生 notice 独立，不按 V2 取代运行过滤。
 5ff4b180aaf38bda	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	251	gap_confirmed		有压缩提示但无 runless 压缩与恢复共用思考栏。
@@ -342,6 +401,24 @@ d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	veri
 e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
+54986033504d9d4c	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	330	gap_confirmed		无网页向导中分组默认/安装/设置界面。
+7ccb50896a106ef8	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	363	gap_confirmed		无相同网页授权码与复制流程。
+9d01b77f2ea22f19	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	414	gap_confirmed		无网页登录顺序协调。
+cf5b5fe0558f4828	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	441	gap_confirmed		无网页登录流与浏览器进度。
+e5e0d7b1573813d9	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	478	gap_confirmed		无该网页登录阶段入口。
+2e32654df0cc3370	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	490	gap_confirmed		无该网页向导的安装出错 Retry。
+0931924033a65b11	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	507	partial_verified	provider; T3NativeProviderStatus	现有提供方设置有不同原生选项，无自助登录方式重启流程。
+985cd34ea3e454ed	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	524	gap_confirmed		无网页版进行中安装身份的取消。
+db38b1ed9ebdece5	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	543	gap_confirmed		没有迟到向导操作状态。
+d1bb9ceab8aa68ea	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	562	gap_confirmed		没有该安装过程中关闭对话的状态机。
+a7daea5c1678277b	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	583	gap_confirmed		不实现该向导安装流。
+0b2a764834230fec	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	603	partial_verified	provider; T3NativeProviderStatus	原生区分安装与认证，无网页版安装流。
+5b7ed77948cf9236	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	628	gap_confirmed		无 terminal handoff 向导。
+4e12964a4defe38e	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	652	partial_verified	provider; T3NativeProviderStatus	新检测结果只更新对应原生行，无向导发起队列。
+88d120a1e5865ae0	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	682	gap_confirmed		无网页替代登录取消交互。
+ac96c652841bd680	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	698	gap_confirmed		无终端登录向导。
+c5e7689ef122e3d1	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	712	partial_verified	provider; T3NativeProviderStatus	原生最新就绪/退出状态独立于缓存，不含 Pro 展示或自动换授权模式。
+81bf9f9ded192fe6	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	756	gap_confirmed		无自动安装器及模式切换同步。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
@@ -401,6 +478,34 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+a60bccde3dd69a1b	apps/web/src/composer-rich-text-doc.test.ts	97	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生保留公式文本，不生成网页富文本数学 offset。
+78def842bc0ff540	apps/web/src/composer-rich-text-doc.test.ts	172	gap_confirmed		没有富文本回答序列和完整 offset 循环。
+345d6aad86c26e51	apps/web/src/composer-rich-text-doc.test.ts	191	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生符号和输入匹配只变派生显示，不改作者文本。
+8f5d3b7bcc3ebbd6	apps/web/src/composer-rich-text-doc.test.ts	198	gap_confirmed		无网页 marks roundtrip。
+da4e11156b24f19e	apps/web/src/composer-rich-text-doc.test.ts	217	gap_confirmed		无 ProseMirror 结构映射。
+0ba81b86fba48181	apps/web/src/composer-rich-text-doc.test.ts	234	gap_confirmed		无该浏览器结构 offset。
+91bdbcf009f9a0f7	apps/web/src/composer-rich-text-doc.test.ts	269	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生纯 TextBox 保留 Markdown 字样，无富文档 serializer。
+60e5f2a14c244c0e	apps/web/src/composer-rich-text-doc.test.ts	277	gap_confirmed		无存储显式列表节点树。
+e6321e8019cb3855	apps/web/src/composer-rich-text-doc.test.ts	292	gap_confirmed		无网页列表节点序列化。
+14fd84d7836c4e0e	apps/web/src/composer-rich-text-doc.test.ts	297	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生显式处理 Markdown 引用，不做结构富文档往返。
+de80fd208c414c3a	apps/web/src/composer-rich-text-doc.test.ts	322	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	原生引用不吸收相邻草稿行，没有 ProseMirror 位置映射。
+566190435c212af2	apps/web/src/composer-rich-text-doc.test.ts	331	gap_confirmed		无网页结构偏移进入列表。
+0ed8d195ae15ee2b	apps/web/src/composer-rich-text-doc.test.ts	347	gap_confirmed		无 T3 结构列表注释空白投影。
+ad888229fb8ba243	apps/web/src/composer-rich-text-doc.test.ts	372	gap_confirmed		无网页结构横线节点。
+31926605ba27282f	apps/web/src/composer-rich-text-doc.test.ts	379	gap_confirmed		无网页结构标题文档。
+3f80525a471ba69d	apps/web/src/composer-rich-text-doc.test.ts	388	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	实际原生预览保留代码围栏内的指定路径字面，非网页块结构编辑。
+d7c2bccce3cf05f7	apps/web/src/composer-rich-text-doc.test.ts	400	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	代码围栏内与围栏外引用边界通过合成数据，非 ProseMirror reparse。
+a659b6896212a7a2	apps/web/src/composer-rich-text-doc.test.ts	417	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	保持未闭合围栏内容字面，不合成网页模型芯片或 offset 差异修正。
+27740a22f3b2a81a	apps/web/src/composer-rich-text-doc.test.ts	454	gap_confirmed		无由一段选择恢复整组结构 markers。
+f06d4b857cf1cf46	apps/web/src/composer-rich-text-doc.test.ts	474	gap_confirmed		无网页模型芯片渲染或热替换。
+8f890895cb214e85	apps/web/src/composer-rich-text-doc.test.ts	518	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	本机搜索输入和插入保留字面路径，非同一 web 测试路径。
+103299694119d251	apps/web/src/composer-rich-text-doc.test.ts	541	gap_confirmed		无网页富标记切换动作。
+335e903bd494f537	apps/web/src/composer-rich-text-doc.test.ts	557	gap_confirmed		无网页富文档输入规则。
+2ba5c51d7d8edde8	apps/web/src/composer-rich-text-doc.test.ts	609	gap_confirmed		无 ProseMirror 输入规则撤销。
+c4b7fed0ab71cdf6	apps/web/src/composer-rich-text-doc.test.ts	647	gap_confirmed		无网页格式变更的 offset 守卫。
+eb36f86183e2134a	apps/web/src/composer-rich-text-doc.test.ts	689	gap_confirmed		无该网页 composition 对应格式化。
+7ee88a8571d6f361	apps/web/src/composer-rich-text-doc.test.ts	701	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	纯文本框保留字面标记，没有网页富编辑格式模型。
+77a0dc04e9aa5931	apps/web/src/composer-rich-text-doc.test.ts	713	gap_confirmed		原生输入法防护不做 dead-key 网页格式化。
 2666eab6be393e48	apps/web/src/composerDraftStore.test.ts	213	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机内容地址与名称去重，不同于浏览器图像上传。
 0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
 cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeComposerDraftStoreTests	原生 SQLite 仅持久化描述符，不包含快照的附件字节。

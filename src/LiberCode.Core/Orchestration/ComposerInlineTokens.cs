@@ -147,10 +147,14 @@ public static partial class ComposerInlineTokens
             }
 
             var resolved = new List<ComposerInlineToken>(matches.Count);
+            using var fences = CodeFenceRanges(text).GetEnumerator();
+            var insideFences = matches.Count > 0 && fences.MoveNext();
             var end = 0;
             foreach (var match in matches.OrderBy(match => match.Start).ThenByDescending(match => match.End))
             {
                 if (match.Start < end) continue;
+                while (insideFences && fences.Current.End <= match.Start) insideFences = fences.MoveNext();
+                if (insideFences && fences.Current.Start < match.End) continue;
                 resolved.Add(match);
                 end = match.End;
             }
@@ -160,6 +164,36 @@ public static partial class ComposerInlineTokens
                 matches.Add(new(kind, value, text[start..finish], start, finish));
         }
         catch (RegexMatchTimeoutException) { return []; }
+    }
+
+    // Keep literal source copied into draft previews, including while an
+    // opening fence has yet to be closed. Offsets remain in the untouched draft.
+    private static IEnumerable<(int Start, int End)> CodeFenceRanges(string text)
+    {
+        TranscriptMarkdown.CodeFence? opening = null;
+        var start = 0;
+        for (var offset = 0; offset < text.Length;)
+        {
+            var next = text.AsSpan(offset).IndexOfAny('\r', '\n');
+            var end = next < 0 ? text.Length : offset + next;
+            if (opening is { } fence)
+            {
+                if (TranscriptMarkdown.IsClosingFence(text.AsSpan(offset, end - offset), fence))
+                {
+                    yield return (start, end);
+                    opening = null;
+                }
+            }
+            else if (TranscriptMarkdown.ReadFence(text.AsSpan(offset, end - offset)) is { } opener)
+            {
+                start = offset;
+                opening = opener;
+            }
+
+            offset = end == text.Length ? end :
+                end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+        }
+        if (opening is not null) yield return (start, text.Length);
     }
 
     private static bool TryReadDisplayFileLink(string text, int start, out string label, out string destination, out int end)

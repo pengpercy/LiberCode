@@ -36,9 +36,17 @@ public sealed record WorkspaceFilePreviewRoute(WorkspaceFilePreviewKind Kind, st
     {
         if (Resolve(candidate, root, allowedRoots) is not { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved })
             return null;
-        var file = LocalMediaPreviewSource.CanonicalMediaPath(resolved);
-        if (LocalPdfPreviewSource.IsLocalMount(file) && LocalPdfPreviewSource.HasOrdinaryComponents(file))
-            return await LocalPdfPreviewSource.ReadRegularIdentityAsync(file, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            var file = LocalMediaPreviewSource.CanonicalMediaPath(resolved);
+            if (LocalPdfPreviewSource.IsLocalMount(file) && LocalPdfPreviewSource.HasOrdinaryComponents(file))
+                return await LocalPdfPreviewSource.ReadRegularIdentityAsync(file, token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A missing, vanished or inaccessible path is not a verified file.
+        }
         return null;
     }
 

@@ -17,6 +17,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ProviderPanels()
     {
+        T3NativeProviderStatusProjection();
         PiSettingsCopy();
         LocalDevicePairing();
         OfflineSnapshotExport();

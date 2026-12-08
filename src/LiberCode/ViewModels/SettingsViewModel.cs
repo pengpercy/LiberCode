@@ -64,7 +64,10 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
     private static readonly IBrush ConnectedDotBrush = new SolidColorBrush(Color.Parse("#78D7A5"));
     private static readonly IBrush IdleDotBrush = new SolidColorBrush(Color.Parse("#80808A"));
 
-    public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated;
+    // The passive status indicator must not show a connection contradicted by
+    // a newer detection result, even if cached instance metadata remains.
+    public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated &&
+        Health is null or ProviderHealth.Ready;
     public string StatusText => Instance.Driver == ProviderDriverKind.Antigravity &&
         Health is ProviderHealth.Ready or ProviderHealth.SignedOut
             ? UiText.T(AntigravityStatus) + " · " + UiText.T(AntigravityLoginLabel)
