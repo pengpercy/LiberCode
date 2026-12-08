@@ -1713,3 +1713,11 @@ Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新
 导入后	After Import
 插入 Markdown 引用	Insert Markdown Quote
 粘贴为 Markdown 代码块	Paste as Markdown Code Block
+本机环境路径	Local environment paths
+留空则继承环境。仅保存此本机实例的文件路径。	Leave blank to inherit the environment. Only file paths are saved for this local instance.
+本机环境路径仅适用于本机启动的提供方。	Local environment paths require a locally launched provider.
+PI_CODING_AGENT_DIR 仅适用于 Pi。	PI_CODING_AGENT_DIR only applies to Pi.
+本机环境路径必须是绝对路径，或以 ~/ 开头。	Local environment paths must be absolute or start with ~/.
+PI_CODING_AGENT_DIR 必须指向目录，不能指向文件。	PI_CODING_AGENT_DIR must point to a directory, not a file.
+Claude Code 返回了不属于当前会话或轮次的事件，已关闭连接。	Claude Code returned an event for another session or turn. The connection was closed.
+此 Claude 会话仍有一轮在执行，未发送新消息。	This Claude conversation already has an active turn. No new message was sent.

@@ -35,6 +35,9 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _providerHttpsProxy = "";
     [ObservableProperty] private string _providerAllProxy = "";
     [ObservableProperty] private string _providerNoProxy = "";
+    [ObservableProperty] private string _providerPiDirectory = "";
+    [ObservableProperty] private string _providerSslCertFile = "";
+    [ObservableProperty] private string _providerNodeExtraCaCerts = "";
     [ObservableProperty] private string _providerServer = "";
     [ObservableProperty] private string _providerSecret = "";
     [ObservableProperty] private string _providerProject = "";
@@ -72,6 +75,9 @@ public sealed partial class SettingsViewModel
     public bool ShowProviderHome => !IsManagedCodex && Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude;
     public bool ShowProviderProxy => !IsRemoteProvider;
     public string ProviderHomeLabel => Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
+    public bool ShowProviderLocalPaths => !IsRemoteProvider &&
+        (Driver != ProviderDriverKind.OpenCode || string.IsNullOrWhiteSpace(ProviderServer));
+    public bool ShowProviderPiDirectory => ShowProviderLocalPaths && Driver == ProviderDriverKind.Pi;
     public bool ShowProviderServer => !IsRemoteProvider && (Driver is ProviderDriverKind.OpenCode || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key");
     public bool ShowProviderRegistryId => Driver == ProviderDriverKind.AcpRegistry;
     public bool ShowAcpV2Preview => ShowProviderRegistryId && !IsRemoteProvider;
@@ -154,6 +160,9 @@ public sealed partial class SettingsViewModel
         ProviderHttpsProxy = config.Proxy?.Https ?? "";
         ProviderAllProxy = config.Proxy?.All ?? "";
         ProviderNoProxy = config.Proxy?.NoProxy ?? "";
+        ProviderPiDirectory = config.LocalPaths?.PiAgentDirectory ?? "";
+        ProviderSslCertFile = config.LocalPaths?.SslCertFile ?? "";
+        ProviderNodeExtraCaCerts = config.LocalPaths?.NodeExtraCaCerts ?? "";
         ProviderServer = config.ServerUrl;
         ProviderProject = config.CloudProject;
         ProviderRegion = config.CloudRegion;
@@ -194,8 +203,16 @@ public sealed partial class SettingsViewModel
             ShowRegistryBrowser ? ProviderRegistryId.Trim() : "", ProviderCustomModels.Trim(),
             ShowRegistryBrowser ? _registryVersion : "", ShowRegistryBrowser ? _registryDistribution : "",
             SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId, ReadProviderProxyDraft(),
-            ShowAcpV2Preview && ProviderAcpV2Preview)
+            ShowAcpV2Preview && ProviderAcpV2Preview, ReadProviderLocalPathsDraft())
     };
+
+    private ProviderLocalPaths? ReadProviderLocalPathsDraft()
+    {
+        if (!ShowProviderLocalPaths) return null;
+        var paths = new ProviderLocalPaths(ShowProviderPiDirectory ? ProviderPiDirectory.Trim() : "",
+            ProviderSslCertFile.Trim(), ProviderNodeExtraCaCerts.Trim());
+        return paths == new ProviderLocalPaths() ? null : paths;
+    }
 
     private ProviderProxySettings? ReadProviderProxyDraft()
     {
@@ -209,6 +226,9 @@ public sealed partial class SettingsViewModel
     partial void OnProviderHttpProxyChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderHttpsProxyChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderAllProxyChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderPiDirectoryChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderSslCertFileChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderNodeExtraCaCertsChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderNoProxyChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderPathChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderHomeChanged(string value) => InvalidateProviderCheck();
@@ -236,7 +256,7 @@ public sealed partial class SettingsViewModel
     {
         if (_loadingProvider) return;
         foreach (var property in new[] { nameof(ProviderDefaultExecutable), nameof(ProviderTitle), nameof(ProviderSaveLabel),
-            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview),
+            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderLocalPaths), nameof(ShowProviderPiDirectory), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview),
             nameof(ShowProviderCloud), nameof(ShowProviderSecret), nameof(ProviderSecretLabel), nameof(HasLoginOptions),
             nameof(CanOpenProviderGuide), nameof(CanSignInToProvider), nameof(ProviderSetupHint),
             nameof(ShowRegistryBrowser), nameof(ShowLocalProviderExecutable), nameof(IsRemoteProvider), nameof(CanBrowseProviderExecutable), nameof(IsCursorSdk), nameof(IsManagedCodex), nameof(CanDisconnectProviderAccount), nameof(ShowCursorSdkInstall), nameof(ShowProviderBrowserLogin) })

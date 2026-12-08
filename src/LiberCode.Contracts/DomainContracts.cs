@@ -114,7 +114,12 @@ public sealed record ProviderConfiguration(
     string CredentialProfileId = "",
     ProviderProxySettings? Proxy = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool AcpV2Preview = false);
+    bool AcpV2Preview = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProviderLocalPaths? LocalPaths = null);
+
+// Only known filesystem settings cross this boundary; no arbitrary names or secret values.
+public sealed record ProviderLocalPaths(string PiAgentDirectory = "", string SslCertFile = "", string NodeExtraCaCerts = "");
 
 // Instance-specific settings contain endpoints only. Authenticated proxy URLs remain
 // in the user's own environment, not in the persisted provider configuration.
@@ -172,7 +177,8 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageLimitRecoveryOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TurnSteerMessage>? NativeSteerMessages = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderRetryProgress? ProviderRetry = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CodexTurnUsage? CodexUsage = null)
 {
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }

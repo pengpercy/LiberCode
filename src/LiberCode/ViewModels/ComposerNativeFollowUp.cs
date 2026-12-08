@@ -27,6 +27,21 @@ public sealed partial class MainWindowViewModel
 
     private readonly Dictionary<string, NativeFollowUpOwner> _nativeFollowUps = new(StringComparer.Ordinal);
 
+    private bool IsConfirmedNativeSteerAvailable(string threadId) =>
+        CanSendActiveFollowUp && _nativeFollowUps.GetValueOrDefault(threadId) is
+            { AwaitingReceipt: false, AcceptedCount: < 8, Registration.Lease.IsAvailable: true } owner &&
+        OwnsProviderRun(threadId, owner.Run) && !owner.Run.IsCancellationRequested;
+
+    private void NotifyNativeSteerAvailability(string threadId)
+    {
+        void Refresh()
+        {
+            if (ActiveThread?.ThreadId == threadId) OnPropertyChanged(nameof(CanSteer));
+        }
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Refresh();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+    }
+
     private async Task<bool> TryDispatchSteerAsync(ComposerSubmission submission, ModelSelection selection,
         Func<bool> ownsDraft)
     {
@@ -54,6 +69,7 @@ public sealed partial class MainWindowViewModel
         if (CurrentAdmission() is null || !plain) return false;
 
         owner.AwaitingReceipt = true;
+        NotifyNativeSteerAvailability(threadId);
         var receipt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         owner.PendingReceipt = receipt;
         try
@@ -86,6 +102,7 @@ public sealed partial class MainWindowViewModel
         finally
         {
             owner.AwaitingReceipt = false;
+            NotifyNativeSteerAvailability(threadId);
             owner.PendingReceipt = null;
             receipt.TrySetResult();
         }

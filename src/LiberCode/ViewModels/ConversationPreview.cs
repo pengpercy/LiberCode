@@ -480,6 +480,9 @@ public sealed partial class MainWindowViewModel
             if (additionalDirectories.Length > 0)
                 input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
                     string.Join('\n', additionalDirectories.Select(path => "- " + path));
+            // A long-lived Claude process is not proof of same-native-turn steering.
+            // T3's SDK priority:next can cross a native result into a new native
+            // turn, and its UUID lifecycle correlates input, not a required turn ID.
             if (selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
                 inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule)
             {
@@ -495,7 +498,11 @@ public sealed partial class MainWindowViewModel
                 ConversationOwnerId: id,
                 CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null,
                 NativeSteerRunId: nativeFollowUpOwner?.TurnId,
-                RegisterNativeSteer: nativeFollowUpOwner is null ? null : nativeFollowUpOwner.Register,
+                RegisterNativeSteer: nativeFollowUpOwner is not { } steerOwner ? null : registration =>
+                {
+                    steerOwner.Register(registration);
+                    NotifyNativeSteerAvailability(id);
+                },
                 RequireExactResume: usageRetry is not null || managedAntigravity && handoff.NativeSessionId is not null,
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null);
             // A started portable attempt is still a barrier in the exact
@@ -532,6 +539,8 @@ public sealed partial class MainWindowViewModel
                 }
                 if (submission.IsUnattendedSchedule && TryRejectUnattendedProviderInteraction(evt))
                     throw new UnattendedScheduleInteractionException();
+                if (selection.Driver == ProviderDriverKind.Codex && evt.CodexUsage is { } codexUsage)
+                    model.SetExecution(model.Record.Execution! with { CodexUsage = codexUsage });
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.StartupPhase:
@@ -712,6 +721,7 @@ public sealed partial class MainWindowViewModel
             if (nativeFollowUpOwner is not null)
             {
                 nativeFollowUpOwner.Register(null);
+                NotifyNativeSteerAvailability(id);
                 // The native receiver can acknowledge immediately before completion.
                 // Let the UI publish that exact receipt before snapshotting the turn.
                 if (nativeFollowUpOwner.PendingReceipt is { } receipt) await receipt.Task;
@@ -765,7 +775,8 @@ public sealed partial class MainWindowViewModel
             UsageLimit: status == ThreadStatus.Failed ? usageLimit : null,
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
-            ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null);
+            ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null,
+            CodexUsage: model.Record.Execution?.CodexUsage);
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

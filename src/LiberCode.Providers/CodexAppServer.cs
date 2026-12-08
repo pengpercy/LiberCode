@@ -298,6 +298,7 @@ public sealed partial class CodexCliDriver
                 catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested)
                 { return null; }
             }
+            var tokens = new CodexTokenAccounting(threadId, turnId);
             var limitEvidence = new CodexUsageLimit(CodexUsageLimit.ProcessZone(start, request.Launch?.Remote is not null));
             async Task ReadUsageLimitResetAsync()
             {
@@ -319,6 +320,7 @@ public sealed partial class CodexCliDriver
                                 limitEvidence.ObserveSnapshot(CodexUsageLimit.ReadSnapshot(received.Field("result")));
                             break;
                         }
+                        if (HasCurrentAuth()) tokens.Observe(received);
                         if (received.Text("method") == "account/rateLimits/updated" && received.RpcId() is null)
                             limitEvidence.ObserveSnapshot(received.Field("params").Field("rateLimits"));
                     }
@@ -406,6 +408,11 @@ public sealed partial class CodexCliDriver
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
+                if (method == "thread/tokenUsage/updated")
+                {
+                    if (HasCurrentAuth()) tokens.Observe(frame);
+                    continue;
+                }
                 if (method == "account/rateLimits/updated")
                 {
                     limitEvidence.ObserveSnapshot(body.Field("rateLimits"));
@@ -452,6 +459,7 @@ public sealed partial class CodexCliDriver
                                await ReadLateImageFrameAsync(imageDeadline.Token) is { } imageLine)
                         {
                             var imageFrame = Parse(imageLine);
+                            if (HasCurrentAuth()) tokens.Observe(imageFrame);
                             if (ObserveImage(imageFrame.Text("method"), imageFrame.Field("params")) is { } late)
                                 yield return late;
                         }
@@ -467,11 +475,12 @@ public sealed partial class CodexCliDriver
                     }
                     if (result.Text("status") == "failed" && retry.Fail(turnError) is { } failedRetry)
                         yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "", ProviderRetry: failedRetry);
+                    var reportedUsage = HasCurrentAuth() ? tokens.Report(completed) : null;
                     yield return completed
-                        ? new(ProviderStreamEventKind.Completed, "")
+                        ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
                         : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
-                            UsageLimit: usageLimit?.Limit);
+                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage);
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         if (useRetainedBridge)

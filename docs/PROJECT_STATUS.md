@@ -111,9 +111,10 @@
 
 ### 本地复现入口
 
-从仓库根目录用已配置的 .NET SDK 执行。沙箱不能连命名管道时，只在注明原因的运行里排除该用例，不把排除记作通过。
+从仓库根目录用已配置的 .NET SDK 执行。本地用 [Avalonia 官方选项](https://github.com/AvaloniaUI/Avalonia.BuildServices#opting-out)关闭编译遥测，不改 GitHub Actions。沙箱不能连命名管道时，只在注明原因的运行里排除该用例，不把排除记作通过。
 
 ```bash
+export AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 dotnet test tests/LiberCode.Core.Tests/LiberCode.Core.Tests.csproj -c Release -m:1 -warnaserror
 bash build/scripts/test-chat-controls.sh --only work
 bash build/scripts/test-chat-controls.sh --only progressive-work --dark
@@ -218,8 +219,9 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 |---|---|
 | 1 | 五线已集成，Linux 验收通过 |
 | 2 | 五线已集成，Linux 验收通过；问答附件仍未接 |
-| 3 | 下一组：核心智能体五线 |
-| 4–9 | 依次等待上一组签收 |
+| 3 | 五线核对与已实现范围通过 Linux 验收；Claude/Antigravity 原生同轮引导未实现 |
+| 4 | 下一组：其他提供方五线 |
+| 5–9 | 依次等待上一组签收 |
 
 ### 第 1 组变更范围
 
@@ -240,3 +242,12 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 - A11/B05：侧栏标签按精确标识筛选，并和已选项目、搜索/归档视图相交；重开恢复，取消筛选不清除其他条件。目标建议是显式把文字放进空草稿，不触发发送或重新运行。
 
 验收：合并树 Linux 严格 Release 零警告；Core 2,031 通过、5 项可选基准跳过，1 项宿主命名管道因云沙箱未运行。Composer、项目暂存、问答、侧栏标签目标、工作组、渐进加载、Git 发布和定时设置的深浅主题 16 项通过。OpenCode 为协议夹具，未连接真实服务或验证系统文件选择器。
+
+### 第 3 组变更范围
+
+- 3.1：Codex 只采纳当前原生线程和已确认轮次的用量通知，分别存本轮观察、最近调用和线程累计；缺数据不显示成 0，真实 0 保留。恢复或切换会话不会把旧帧和其他身份的用量归给新轮。本机进程和 SQLite 重开测试不代表真实账单或缓存率。参考 [T3 的 Codex 用量归属](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/provider/CodexTurnTokenUsage.ts)。
+- 3.2：已有 Claude 常驻查询仍需显式启用且满足账号/工作目录/权限约束。并行会话分别保留最多四个短暂闲置连接；拒绝借用其他会话的根结果或审批，撤销有问题的连接。不是完整 Claude SDK 迁移，也不是已支持原生同轮引导。
+- 3.3/3.4：发送菜单仅在有当前原生轮次可确认的租约时允许引导。另行选择排队仍然可用，默认发送无法确认时保留草稿。Claude 的 [T3 priority:next 路径](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts#L13370-L13379) 可能进入下一原生轮；Antigravity 的 [T3 ACP 路由](https://github.com/pingdotgg/t3code/blob/82eacef94bbaeb8a6b223e29efa1be3209025984/packages/provider-acp/src/server/adapter.ts#L11649-L11720) 只确认已派发而没有指定预期轮次及原生接收回执。两家原生同轮引导均未实现，不用排队、停止或新开一轮模拟。
+- 3.5：本机实例可单独选 Pi 账号目录和受限的根证书文件，明确目录/文件形态及登录/检测/运行优先级；不让远端 SSH 继承本机覆盖，不接受任意脚本或把明文秘密存入该配置。现有 Codex/Claude 自己的账号目录和代理仍按原路径。
+
+验收：合并树 Linux 严格 Release 零警告；Core 2,050 通过、5 项可选基准跳过，1 项宿主命名管道受云沙箱限制未运行。深浅主题验证原生引导、提供方、重试、额度、Composer 与问答。CLI/ACP、账户和用量均为本机替身，没有真实服务或账单验证。

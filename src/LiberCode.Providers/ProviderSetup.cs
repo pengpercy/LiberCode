@@ -179,6 +179,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
                 || kind == ProviderDriverKind.Antigravity && config.LoginMethod is "gemini-api-key" or "agent-platform")
                 return "此 SSH 设备使用远程 CLI 和设备上的凭据。";
         }
+        if (ValidateLocalPaths(kind, config) is { } pathsError)
+            return pathsError;
         if (config.RemoteHost.Length == 0 && ValidateProxySettings(config.Proxy) is { } proxyError)
             return proxyError;
         if (kind == ProviderDriverKind.Claude && config.RemoteHost.Length == 0 && !string.IsNullOrWhiteSpace(config.HomePath))
@@ -211,6 +213,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     public ProviderLaunch? CreateLaunch(ProviderInstanceInfo instance, string secret, bool forTurn = true)
     {
         var config = instance.Configuration ?? new();
+        if (ValidateLocalPaths(instance.Driver, config) is not null) return null;
         if (config.RemoteHost.Length > 0) return CreateRemoteLaunch(instance, forTurn);
         if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
             return CreateCursorSdkTurn(instance, secret);

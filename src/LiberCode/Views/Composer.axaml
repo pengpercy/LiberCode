@@ -343,7 +343,7 @@
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
                                 <Button.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="{local:UiString '引导'}" Click="SendFollowUpAsSteer" />
+                                        <MenuItem Header="{local:UiString '引导'}" IsEnabled="{Binding CanSteer}" Click="SendFollowUpAsSteer" />
                                         <MenuItem Header="{local:UiString '排队'}" Click="SendFollowUpAsQueue" />
                                     </ContextMenu>
                                 </Button.ContextMenu>

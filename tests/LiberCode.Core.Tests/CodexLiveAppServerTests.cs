@@ -220,6 +220,51 @@ public sealed class CodexLiveAppServerTests
     }
 
     [Fact]
+    public async Task UsagePersistsExactTurnCountersAndNeverImportsResumeReplay()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        var shape = Path.Combine(fixture.Root, "usage");
+        await File.WriteAllTextAsync(shape, "initial");
+        var database = Path.Combine(fixture.Root, "workspace.db");
+        var request = fixture.Request("owner-a", "pipe-one");
+        string appThread;
+        using (var engine = new SqliteOrchestrationEngine(database))
+        using (var driver = new CodexCliDriver())
+        {
+            appThread = engine.CreateThread("project", "Fixture", "Conversation", request.Selection).ThreadId;
+            var first = await fixture.RunAsync(driver, request);
+            var usage = Assert.IsType<CodexTurnUsage>(first[^1].CodexUsage);
+            Assert.Equal(new CodexTokenCounts(25, 12, 5, 0, null), usage.ObservedTurn);
+            Assert.Equal(new CodexTokenCounts(15, 12, 3, 0, null), usage.LastResponse);
+            Assert.Equal(new CodexTokenCounts(125, 52, 25, 4, null), usage.ThreadTotal);
+            Assert.Equal(258400L, usage.ModelContextWindow);
+            Assert.True(usage.TurnCompleted);
+            engine.AppendTurn(appThread, "synthetic turn", "reply", request.Selection,
+                execution: new(request.Selection, null, null, "scope", "native-fixture", CodexUsage: usage));
+        }
+        using var reopened = new SqliteOrchestrationEngine(database);
+        Assert.Equal(12L, Assert.Single(reopened.GetThread(appThread)!.Turns).Execution?.CodexUsage?.ObservedTurn.CachedInput);
+        using var restarted = new CodexCliDriver();
+        await File.WriteAllTextAsync(shape, "replay-only");
+        var resumed = request with { ResumeSessionId = "native-fixture", RequireExactResume = true };
+        var noReport = await fixture.RunAsync(restarted, resumed);
+        Assert.Equal(ProviderStreamEventKind.Completed, noReport[^1].Kind);
+        Assert.All(noReport, item => Assert.Null(item.CodexUsage));
+
+        await File.WriteAllTextAsync(shape, "zero");
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "fail-turn"), "503");
+        var failed = await fixture.RunAsync(restarted, resumed);
+        Assert.Equal(ProviderStreamEventKind.Error, failed[^1].Kind);
+        var partial = Assert.IsType<CodexTurnUsage>(failed[^1].CodexUsage);
+        Assert.Equal(10L, partial.ObservedTurn.Input);
+        Assert.Equal(0L, partial.ObservedTurn.CachedInput);
+        Assert.Null(partial.ObservedTurn.CacheWriteInput);
+        Assert.False(partial.TurnCompleted);
+        Assert.Equal(2, fixture.Pids().Distinct().Count());
+    }
+
+    [Fact]
     public async Task IdleExpiryReleasesTheServerWithoutForgettingTheNativeConversation()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -303,8 +348,12 @@ public sealed class CodexLiveAppServerTests
             CodexThreadReuseScope = "different-account-scope"
         };
 
-        Assert.Equal(ProviderStreamEventKind.Error, Assert.Single(await fixture.RunAsync(driver, otherOwner)).Kind);
-        Assert.Equal(ProviderStreamEventKind.Error, Assert.Single(await fixture.RunAsync(driver, otherAccount)).Kind);
+        foreach (var rejected in new[] { otherOwner, otherAccount })
+        {
+            var error = Assert.Single(await fixture.RunAsync(driver, rejected));
+            Assert.Equal(ProviderStreamEventKind.Error, error.Kind);
+            Assert.Null(error.CodexUsage);
+        }
         Assert.Single(fixture.Pids());
         Assert.Single(fixture.Frames(), frame => Method(frame) == "turn/start");
         Assert.DoesNotContain(fixture.Frames(), frame => Method(frame) == "thread/resume");
@@ -469,6 +518,25 @@ public sealed class CodexLiveAppServerTests
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
+                          if [ -f "$CODEX_HOME/usage" ]; then
+                            usage=$(cat "$CODEX_HOME/usage")
+                            totals='{"inputTokens":110,"cachedInputTokens":40,"outputTokens":22,"reasoningOutputTokens":4}'
+                            last='{"inputTokens":10,"cachedInputTokens":0,"outputTokens":2,"reasoningOutputTokens":0}'
+                            notify_usage() {
+                              printf '{"method":"thread/tokenUsage/updated","params":{"threadId":"%s","turnId":"%s","tokenUsage":{"total":%s,"last":%s,"modelContextWindow":258400}}}\n' "$1" "$2" "$totals" "$last"
+                            }
+                            notify_usage foreign-thread "turn-$turn"
+                            notify_usage "$native" "prior-turn"
+                            if [ "$usage" != replay-only ]; then
+                              notify_usage "$native" "turn-$turn"
+                            fi
+                            if [ "$usage" = initial ]; then
+                              totals='{"inputTokens":125,"cachedInputTokens":52,"outputTokens":25,"reasoningOutputTokens":4}'
+                              last='{"inputTokens":15,"cachedInputTokens":12,"outputTokens":3,"reasoningOutputTokens":0}'
+                              notify_usage "$native" "turn-$turn"
+                              notify_usage "$native" "turn-$turn"
+                            fi
+                          fi
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"foreign-thread","turnId":"turn-%s","itemId":"foreign","delta":"must not leak"}}\n' "$turn"
                           if [ -f "$CODEX_HOME/mcp-tool" ]; then
                             printf '{"method":"item/started","params":{"threadId":"%s","turnId":"wrong-turn","item":{"type":"mcpToolCall","id":"wrong-item","server":"libercode","tool":"orchestrator_capabilities","arguments":{}}}}\n' "$native"

@@ -295,6 +295,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     // ACP slash commands are sent as prompt content.
                     request = request with { Prompt = "/" + command + " " + (request.CommandArguments ?? "") };
                 }
+                // Do not register an Antigravity steer lease here. Agy 1.5+ can interpret another
+                // session/prompt as steering, but that request carries no expected turn ID.
+                // If this prompt ends in transit, the same request can start a new turn.
+                // A write or ordinary prompt completion cannot acknowledge same-turn delivery.
                 using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId);
                 await SendAsync(writer, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
                 if (canResumeAntigravity && ProviderSessionCheckpoint.IsNativeSessionId(sessionId))

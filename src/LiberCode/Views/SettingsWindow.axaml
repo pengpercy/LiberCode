@@ -665,6 +665,21 @@
                                                      Text="{Binding ProviderNoProxy}" AutomationProperties.Name="NO_PROXY" />
                                         </Grid>
                                     </StackPanel>
+                                    <StackPanel Spacing="5" IsVisible="{Binding ShowProviderLocalPaths}">
+                                        <TextBlock Classes="fieldLabel" Text="{local:UiString '本机环境路径'}" />
+                                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                                   Text="{local:UiString '留空则继承环境。仅保存此本机实例的文件路径。'}" />
+                                        <Grid ColumnDefinitions="160,*" ColumnSpacing="10" IsVisible="{Binding ShowProviderPiDirectory}">
+                                            <TextBlock Classes="fieldLabel" Text="PI_CODING_AGENT_DIR" />
+                                            <TextBox Grid.Column="1" Classes="compact" Text="{Binding ProviderPiDirectory}" AutomationProperties.Name="PI_CODING_AGENT_DIR" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="5">
+                                            <TextBlock Classes="fieldLabel" Text="SSL_CERT_FILE" />
+                                            <TextBox Grid.Column="1" Classes="compact" Text="{Binding ProviderSslCertFile}" AutomationProperties.Name="SSL_CERT_FILE" />
+                                            <TextBlock Grid.Row="1" Classes="fieldLabel" Text="NODE_EXTRA_CA_CERTS" />
+                                            <TextBox Grid.Row="1" Grid.Column="1" Classes="compact" Text="{Binding ProviderNodeExtraCaCerts}" AutomationProperties.Name="NODE_EXTRA_CA_CERTS" />
+                                        </Grid>
+                                    </StackPanel>
                                     <TextBlock Classes="fieldLabel" Text="{local:UiString '启动参数'}" />
                                     <TextBox Classes="compact" Text="{Binding ProviderArguments}" AutomationProperties.Name="{local:UiString '启动参数'}" />
                                     <StackPanel Spacing="5" IsVisible="{Binding ShowProviderRegistryId}">

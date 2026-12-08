@@ -65,7 +65,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string ConversationTitle => UiText.T(ActiveThread?.Title ?? "新会话");
 
-    public bool CanSteer => !IsActiveThreadSettling && ActiveThread?.Status == ThreadStatus.Running;
+    public bool CanSteer => ActiveThread is { Status: ThreadStatus.Running } thread && !IsActiveThreadSettling &&
+        (IsStaticPreview || IsConfirmedNativeSteerAvailable(thread.ThreadId));
     public bool IsActiveThreadRunning => ActiveThread is not null && IsRunning(ActiveThread);
     public static bool IsRunning(ThreadRecord thread) => thread.Status is
         ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting;

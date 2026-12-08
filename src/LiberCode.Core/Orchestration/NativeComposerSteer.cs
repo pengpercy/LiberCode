@@ -41,6 +41,9 @@ public sealed class NativeSteerLease(
     private const int Ready = 0, Sending = 1, Retired = 2;
     private int _state;
 
+    public bool IsAvailable => advertised && Volatile.Read(ref _state) == Ready &&
+        turn.RunId != Guid.Empty && !string.IsNullOrWhiteSpace(turn.ThreadId) && !string.IsNullOrWhiteSpace(turn.NativeTurnId);
+
     /// <summary>Revoke admission when the owning application run ends or changes.</summary>
     public void Retire() => Interlocked.Exchange(ref _state, Retired);
 
@@ -52,8 +55,7 @@ public sealed class NativeSteerLease(
         CancellationToken ct = default)
     {
         if (ct.IsCancellationRequested) return NativeSteerOutcome.CancelledBeforeDispatch;
-        if (!advertised || !plainText || string.IsNullOrWhiteSpace(text) ||
-            turn.RunId == Guid.Empty || string.IsNullOrWhiteSpace(turn.ThreadId) || string.IsNullOrWhiteSpace(turn.NativeTurnId) ||
+        if (!IsAvailable || !plainText || string.IsNullOrWhiteSpace(text) ||
             Interlocked.CompareExchange(ref _state, Sending, Ready) != Ready)
             return NativeSteerOutcome.Unavailable;
 
