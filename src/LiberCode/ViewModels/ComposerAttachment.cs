@@ -222,6 +222,7 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     private readonly Lazy<SentAttachmentInfo> _info = new(() => SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? ""));
     public string Name => string.IsNullOrWhiteSpace(attachment.Name) ? UiText.T("附件") : attachment.Name;
     public bool IsGenerated => generated;
+    internal bool MatchesGeneratedAttachment(MessageAttachment candidate) => generated && attachment == candidate;
     private SentAttachmentKind Kind => SentAttachmentPresentation.Classify(attachment.MimeType);
     public bool IsImage => Kind == SentAttachmentKind.Image;
     public bool IsAudio => Kind == SentAttachmentKind.Audio;

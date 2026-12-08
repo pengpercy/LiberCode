@@ -59,6 +59,26 @@ public sealed class T3ComposerInlineTokensTests
         Assert.Equal(new(Mention, value, source.TrimEnd(), start, start + source.TrimEnd().Length),
             Assert.Single(ComposerInlineTokens.Collect(text)));
 
+    [Fact]
+    public void ReadsManyPunctuatedMentionsWithoutTimingDependentTruncation()
+    {
+        var text = string.Concat(Enumerable.Repeat("Check @dir/file(1). Next ", 1_000));
+        var tokens = ComposerInlineTokens.Collect(text);
+        Assert.Equal(1_000, tokens.Count);
+        Assert.All(tokens, token => Assert.Equal("dir/file(1)", token.Value));
+    }
+
+    [Fact]
+    public void MalformedQuotedMentionDoesNotSwallowLaterIndependentMentions()
+    {
+        Assert.Equal(["AGENTS.md"], ComposerInlineTokens.Collect("""before @"unterminated text @AGENTS.md please""")
+            .Select(token => token.Value));
+        Assert.Equal(["AGENTS.md", "NEXT.md"], ComposerInlineTokens.Collect("""before @"bad @AGENTS.md here"continued @NEXT.md please""")
+            .Select(token => token.Value));
+        Assert.Equal(["closed @inner.md here", "NEXT.md"], ComposerInlineTokens.Collect("""before @"closed @inner.md here" @NEXT.md please""")
+            .Select(token => token.Value));
+    }
+
     [Fact] // T3 :59, projection only (native editor retains source text).
     public void KeepsExactPreviouslyConfirmedTrailingToken()
     {

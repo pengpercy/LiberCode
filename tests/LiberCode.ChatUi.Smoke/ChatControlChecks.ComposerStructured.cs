@@ -85,6 +85,7 @@ internal static partial class ChatControlChecks
             Console.WriteLine("Composer structured editing: literal fenced clipboard, quote boundaries, undo/redo, draft ownership, payload limits.");
         }
         finally { window.Close(); }
+        T3NativeClipboardContext();
 
         static void Select(TextBox editor, int start, int end)
         {

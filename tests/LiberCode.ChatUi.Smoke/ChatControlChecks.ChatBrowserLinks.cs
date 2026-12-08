@@ -17,12 +17,41 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    private static void WorkspaceRouteDoesNotLaunchApplicationCandidates()
+    {
+        const string markdown = "[ob](obsidian://open?vault=vault&file=Note) [thread](t3-thread://v2/env/thread) " +
+            "[mail](mailto:a@example.invalid) [script](JaVaScRiPt:alert) [blob](blob:https://example.invalid/id) " +
+            "[file](file:///example/blocked) [browser](https://example.invalid/approved)";
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("app-links", "Offline", "Link classification", Selection);
+        engine.AppendTurn(thread.ThreadId, "Read the fixture", markdown, Selection);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 900, Height = 560, Content = timeline };
+        var launched = new List<Uri>();
+        ChatBrowserLink.SetLauncher(window, launched.Add);
+        window.Show();
+        try
+        {
+            Pump(220);
+            var buttons = timeline.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.IsEffectivelyVisible && button.Classes.Contains("chatWebLink")).ToArray();
+            Require(buttons.Length == 1 && AutomationProperties.GetName(buttons[0]) == "browser" && launched.Count == 0,
+                "custom and browser-internal Markdown schemes remain inert without automatic handoff");
+            Click(window, buttons[0]);
+            Require(launched.Select(uri => uri.AbsoluteUri).SequenceEqual(["https://example.invalid/approved"]),
+                "only the existing explicit HTTPS click reaches the capture-only browser launcher");
+        }
+        finally { window.Close(); }
+    }
+
     internal static void ChatBrowserLinks()
     {
         WorkspaceFilePreviewRoute();
         InspectorFileClipboard();
         WorkspaceExtendedInspectorPreviews();
         DesktopWebLinkActivation();
+        WorkspaceRouteDoesNotLaunchApplicationCandidates();
         const string user = "User https://example.invalid/user?q=1. Inline `https://example.invalid/inert-user`.\n\n~~~\nhttps://example.invalid/user-fence\n~~~";
         const string assistant = "[Documentation](https://example.invalid/docs) and http://localhost:8080/health.\n\n" +
             "`https://example.invalid/inert`\n\n~~~\nhttps://example.invalid/also-inert\n~~~\n\n" +

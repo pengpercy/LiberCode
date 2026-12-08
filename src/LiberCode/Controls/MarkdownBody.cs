@@ -599,6 +599,11 @@ public sealed class MarkdownBody : ContentControl
                 inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare));
                 end = urlEnd;
             }
+            else if (TryReadWindowsProsePath(text, index, out var windowsPath, out var windowsEnd))
+            {
+                inline = new Run(windowsPath);
+                end = windowsEnd;
+            }
 
             if (inline is null)
             {
@@ -643,16 +648,18 @@ public sealed class MarkdownBody : ContentControl
     private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
     {
         var workspaceDir = ResolveWorkspaceDirectory();
-        Bitmap? preview = null;
-        string? resolvedPath = null;
-        if (LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
+        var generated = Turn?.ResolveGeneratedImageRenderTarget(target);
+        Bitmap? preview = generated?.Preview;
+        string? resolvedPath = generated?.ValidatedLocalPath;
+        if (generated is null && Turn?.IsDirectManagedImagePath(target, workspaceDir) != true &&
+            LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
         {
             try
             {
                 using (stream) preview = ComposerAttachment.DecodePreview(stream, 550);
                 if (preview is not null) _ownedBitmaps.Add(preview);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             {
                 preview = null;
             }
@@ -708,10 +715,19 @@ public sealed class MarkdownBody : ContentControl
         button.Classes.Add("assistantImage");
         ToolTip.SetTip(button, fallbackName);
         AutomationProperties.SetName(button, fallbackName);
-        FileStream? OpenRaster() =>
-            LocalMarkdownImage.TryOpenRaster(target, ResolveWorkspaceDirectory(), out var raster, out _) ? raster : null;
-        string? ResolveFullPath() =>
-            LocalMarkdownImage.ResolveLocalPath(target, ResolveWorkspaceDirectory());
+        FileStream? OpenRaster() => generated is not null
+            ? (generated.TryOpenPreview(out var generatedRaster) ? generatedRaster : null)
+            : OpenUnmanaged();
+        FileStream? OpenUnmanaged()
+        {
+            var currentWorkspace = ResolveWorkspaceDirectory();
+            return Turn?.IsDirectManagedImagePath(target, currentWorkspace) != true &&
+                LocalMarkdownImage.TryOpenRaster(target, currentWorkspace, out var raster, out _) ? raster : null;
+        }
+        string? ResolveFullPath() => generated is not null
+            ? generated.ValidatedLocalPath
+            : Turn?.IsDirectManagedImagePath(target, ResolveWorkspaceDirectory()) != true
+                ? LocalMarkdownImage.ResolveLocalPath(target, ResolveWorkspaceDirectory()) : null;
         ChatImageInteraction.Attach(button, OpenRaster, ResolveFullPath, () => fallbackName);
         button.Click += async (_, args) =>
         {
@@ -724,7 +740,8 @@ public sealed class MarkdownBody : ContentControl
     private Control? TryBuildLocalImageLink(FindTextBlock paragraph, string label, string href)
     {
         var workspaceDir = ResolveWorkspaceDirectory();
-        if (!LocalMarkdownImage.TryOpenRaster(href, workspaceDir, out var probe, out _))
+        if (Turn?.IsDirectManagedImagePath(href, workspaceDir) == true ||
+            !LocalMarkdownImage.TryOpenRaster(href, workspaceDir, out var probe, out _))
             return null;
         probe.Dispose();
 

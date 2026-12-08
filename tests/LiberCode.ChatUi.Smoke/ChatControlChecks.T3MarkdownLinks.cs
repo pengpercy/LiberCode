@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
@@ -46,7 +47,37 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         T3NativeCodexCitationRoute();
+        T3RenderedWindowsPathSpellings();
         Console.WriteLine("T3 Markdown destinations: rendered balanced paths, safe referenced-file range, and browser route capture.");
+    }
+
+    private static void T3RenderedWindowsPathSpellings()
+    {
+        const string authoredPath = @"C:\R&D folder\.t3\shot.png";
+        const string copied = @"C\:\proj\\\_\_init\_\_.py and C:\me\.t3\shot.png";
+        const string expected = @"C:\proj\__init__.py and C:\me\.t3\shot.png";
+        var known = new InlineFileReference("shot.png", authoredPath, null, "", "PNG");
+        var linkSource = $"[shot](<{authoredPath}>)";
+        var turn = new ChatTurnViewModel(new ChatTurnRecord("windows-path-fixture", "", linkSource, "Offline", "Local", "", Time, [], [known]));
+        var link = new MarkdownBody { Turn = turn, SourceText = linkSource, OpenChatLinksExternally = true };
+        var prose = new MarkdownBody { SourceText = copied, OpenChatLinksExternally = true };
+        var window = new Window { Width = 920, Height = 300, Content = new StackPanel { Children = { link, prose } } };
+        var browser = new List<Uri>();
+        ChatBrowserLink.SetLauncher(window, browser.Add);
+        window.Show();
+        try
+        {
+            Pump(150);
+            var chip = link.GetVisualDescendants().OfType<InlineFileChip>().Single(item => item.IsEffectivelyVisible);
+            Require(chip.File?.FullPath == authoredPath, "existing structured Windows chip retains authored separators and ampersand");
+            var block = prose.GetVisualDescendants().OfType<FindTextBlock>().Single();
+            var rendered = string.Concat(block.Inlines!.OfType<Run>().Select(run => run.Text));
+            Require(rendered == expected && ThreadFind.VisibleMarkdown(copied) == expected &&
+                browser.Count == 0 && !prose.GetVisualDescendants().OfType<Button>().Any(),
+                "copied drive colon decodes once in native rendering and find, but stays inert prose");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("T3 Windows path spellings: existing structured reference, inert copied-prose projection, no file/browser invocation.");
     }
 
     private static void T3NativeCodexCitationRoute()

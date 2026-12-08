@@ -341,19 +341,6 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool HasFinalReply => !IsLive && (HasGeneratedImages || HasAssistantText);
     public bool HasGeneratedImages => GeneratedImages.Count > 0;
     public IReadOnlyList<SentAttachmentViewModel> GeneratedImages { get; private set; } = [];
-    private IReadOnlyList<MessageAttachment> _generatedImageRecords = [];
-    private void SetGeneratedImages(IEnumerable<TurnActivityItem> items)
-    {
-        var images = items.Select(item => item.GeneratedImage).OfType<MessageAttachment>()
-            .Where(item => item.MimeType == "image/png").Distinct().Take(8).ToArray();
-        if (_generatedImageRecords.SequenceEqual(images)) return;
-        _generatedImageRecords = images;
-        GeneratedImages = images.Select(image => new SentAttachmentViewModel(image, _attachmentSnapshotRoot, generated: true)).ToArray();
-        OnPropertyChanged(nameof(GeneratedImages));
-        OnPropertyChanged(nameof(HasGeneratedImages));
-        OnPropertyChanged(nameof(HasFinalReply));
-        OnPropertyChanged(nameof(CanForkResponse));
-    }
     public bool HasGitCheckpoint => !IsReadOnlyConversation && Record.Execution?.GitCheckpoint is not null;
     public bool CanForkResponse => !IsReadOnlyConversation && HasFinalReply && Record.Execution is not { Status: not ThreadStatus.Completed };
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
@@ -686,6 +673,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanCopyUserMessage));
         OnPropertyChanged(nameof(CanCopyUserPromptLink));
         OnPropertyChanged(nameof(AssistantMessage));
+        OnPropertyChanged(nameof(AssistantDisplayMarkdown));
         OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(HasFinalReply));
         OnPropertyChanged(nameof(CanForkResponse));
@@ -718,6 +706,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void RefreshLanguage()
     {
+        if (!IsLive) SetGeneratedImages(Record.Activities);
         RefreshUserDelivery();
         RefreshLiveActivityLabels();
         foreach (var group in _workGroups.Values) group.RefreshLanguage();
@@ -730,6 +719,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(AssistantTimestamp));
         OnPropertyChanged(nameof(AssistantTimestampTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
+        OnPropertyChanged(nameof(AssistantDisplayMarkdown));
         OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(WorkedDuration));
         NotifyTerminalStatus();

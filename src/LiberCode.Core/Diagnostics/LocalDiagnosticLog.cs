@@ -104,13 +104,75 @@ public sealed partial class LocalDiagnosticLog
                 catch (Exception) { /* writing the current log matters more than cleanup */ }
             }
         }
+        var older = Path.Combine(_directory, _name + ".older.log");
+        var staged = Path.Combine(_directory, _name + RotationStageSuffix);
+        RecoverRotation(path, older, staged);
+
         if (File.Exists(path) && new FileInfo(path).Length + bytes.Length > _maxBytes)
-            File.Move(path, Path.Combine(_directory, _name + ".older.log"), overwrite: true);
-        var options = new FileStreamOptions { Mode = FileMode.Append, Access = FileAccess.Write, Share = FileShare.ReadWrite };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using var file = new FileStream(path, options);
+        {
+            // Publish a complete next segment before moving the active one.
+            // A blocked rename keeps the candidate available to the next write.
+            using (var pending = OpenPrivateLog(staged, FileMode.CreateNew))
+            {
+                pending.Write(bytes);
+                pending.Flush(flushToDisk: true);
+            }
+            RecoverRotation(path, older, staged);
+            return;
+        }
+
+        using var file = OpenPrivateLog(path, FileMode.Append);
         file.Write(bytes);
         file.Flush();
+    }
+
+    private static FileStream OpenPrivateLog(string path, FileMode mode)
+    {
+        if (File.Exists(path) && !IsOwnLogFile(path)) throw new IOException("Invalid diagnostic segment.");
+        var options = new FileStreamOptions { Mode = mode, Access = FileAccess.Write, Share = FileShare.ReadWrite };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path, options);
+    }
+
+    private const string RotationStageSuffix = ".rotating.log";
+
+    private void RecoverRotation(string current, string older, string staged)
+    {
+        if (!File.Exists(staged)) return;
+        if (!IsOwnLogFile(staged)) throw new IOException("Invalid diagnostic rotation candidate.");
+        // Check the metadata before opening; empty/special files and
+        // unbounded candidates must not block the diagnostic write.
+        var size = new FileInfo(staged).Length;
+        var complete = false;
+        if (size is > 0 && size <= _maxBytes)
+        {
+            using var candidate = new FileStream(staged, FileMode.Open, FileAccess.Read, FileShare.Read);
+            // An interrupted staging write must not replace the active file.
+            // A flushed record always has exactly one newline at its end.
+            complete = candidate.Length == size && HasCompleteStagedRecord(candidate);
+        }
+        if (!complete)
+        {
+            File.Delete(staged);
+            return;
+        }
+        if (File.Exists(current))
+        {
+            if (!IsOwnLogFile(current) || (File.Exists(older) && !IsOwnLogFile(older)))
+                throw new IOException("Invalid diagnostic rotation companion.");
+            File.Move(current, older, overwrite: true);
+        }
+        File.Move(staged, current, overwrite: false);
+    }
+
+    private static bool HasCompleteStagedRecord(FileStream candidate)
+    {
+        var bytes = new byte[checked((int)candidate.Length)];
+        if (candidate.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length ||
+            candidate.Length != bytes.Length || bytes.AsSpan().IndexOf((byte)'\n') != bytes.Length - 1)
+            return false;
+        try { return TryReadLifecycleLine(StrictUtf8.GetString(bytes.AsSpan(0, bytes.Length - 1)), new LifecycleEvidence()); }
+        catch (DecoderFallbackException) { return false; }
     }
 
     private void Prune()

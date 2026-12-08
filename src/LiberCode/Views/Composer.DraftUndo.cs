@@ -45,6 +45,7 @@ public partial class Composer
     private void ResetDraftUndoScopeAfterBinding()
     {
         _draftUndoScopeRevision++;
+        _capturedContext = null;
         if (_undoScopeResetPending || !MessageInput.IsUndoEnabled) return;
 
         // One TextBox serves several drafts. Discard native undo/redo even if

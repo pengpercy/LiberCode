@@ -29,6 +29,7 @@ public partial class Composer : UserControl
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
         MessageInput.PastingFromClipboard += PasteIntoComposer;
+        MessageInput.CopyingToClipboard += CopyComposerContext;
         DragDrop.SetAllowDrop(InputCard, true);
         InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
@@ -89,6 +90,7 @@ public partial class Composer : UserControl
 
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
+        if (args.Property == TextBox.TextProperty) _capturedContext = null;
         if (args.Property != TextBox.CaretIndexProperty && args.Property != TextBox.TextProperty) return;
         if (_editorSyncPosted) return;
         // The text binding and the native editor set their caret on separate notifications.

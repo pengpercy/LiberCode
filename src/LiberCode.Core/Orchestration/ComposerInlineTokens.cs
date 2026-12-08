@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace LiberCode.Core.Orchestration;
@@ -31,10 +33,64 @@ public static partial class ComposerInlineTokens
         return result.Append(text, cursor, text.Length - cursor).ToString();
     }
 
-    public static bool IsMoney(string query) => query.Length is > 0 and <= 128 && Money().IsMatch(query);
+    public static bool IsMoney(string query)
+    {
+        if (query.Length is 0 or > 128) return false;
+        var index = query[0] == '.' ? 1 : 0;
+        if (index == query.Length || !char.IsAsciiDigit(query[index++])) return false;
+        while (index < query.Length && (char.IsAsciiDigit(query[index]) || query[index] is ',' or '.' or '_')) index++;
+        if (index < query.Length && "kKmMbBtT".Contains(query[index])) index++;
+        else if (index < query.Length && query[index] is 'e' or 'E')
+        {
+            if (++index == query.Length || !char.IsAsciiDigit(query[index])) return false;
+            do { index++; } while (index < query.Length && char.IsAsciiDigit(query[index]));
+        }
+        while (index < query.Length && ".,;:!?)".Contains(query[index])) index++;
+        return index == query.Length;
+    }
 
-    public static bool IsNonFileReference(string candidate) => candidate.Length is > 0 and <= 512 &&
-        (Scoped().IsMatch(candidate) || Decorator().IsMatch(candidate));
+    private static bool IsNonFileReference(string candidate)
+    {
+        if (candidate.Length is 0 or > 512) return false;
+        var slash = candidate.IndexOf('/');
+        if (slash > 0 && PackagePart(candidate.AsSpan(0, slash)))
+        {
+            var rest = candidate.AsSpan(slash + 1);
+            var next = rest.IndexOf('/');
+            if (next < 0 ? PackagePart(rest) : PackagePart(rest[..next]) && ValidPackageTail(rest[(next + 1)..]))
+                return true;
+        }
+        if (!Rune.TryGetRuneAt(candidate, 0, out var first) || !IsIdentifierStart(first)) return false;
+        foreach (var rune in candidate.AsSpan(first.Utf16SequenceLength).EnumerateRunes())
+        {
+            if (rune.Value == '(') return true;
+            if (rune.Value is '.' or '$' or '_' or 0x200c or 0x200d or 0x00b7 or 0x0387 or 0x19da or >= 0x1369 and <= 0x1371)
+                continue;
+            if (!IsIdentifierStart(rune) && Rune.GetUnicodeCategory(rune) is not (
+                UnicodeCategory.DecimalDigitNumber or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or
+                UnicodeCategory.ConnectorPunctuation)) return false;
+        }
+        return false;
+
+        static bool PackagePart(ReadOnlySpan<char> value)
+        {
+            if (value.IsEmpty || !IsLowerLetterOrDigit(value[0])) return false;
+            foreach (var character in value)
+                if (!IsLowerLetterOrDigit(character) && character is not ('.' or '_' or '-')) return false;
+            return true;
+        }
+        static bool ValidPackageTail(ReadOnlySpan<char> value)
+        {
+            if (value.IsEmpty) return false;
+            foreach (var character in value)
+                if (char.IsWhiteSpace(character) || character is '@' or '"') return false;
+            return true;
+        }
+        static bool IsLowerLetterOrDigit(char value) => value is >= 'a' and <= 'z' || char.IsAsciiDigit(value);
+        static bool IsIdentifierStart(Rune rune) => rune.Value is '_' or '$' ||
+            Rune.IsLetter(rune) || Rune.GetUnicodeCategory(rune) == UnicodeCategory.LetterNumber ||
+            rune.Value is 0x1885 or 0x1886 or 0x2118 or 0x212e or 0x309b or 0x309c;
+    }
 
     private static IReadOnlyList<ComposerInlineToken> CollectCore(string text,
         IReadOnlyList<ComposerInlineToken>? previous, bool linksOnly)
@@ -64,23 +120,15 @@ public static partial class ComposerInlineTokens
 
             if (!linksOnly)
             {
-                foreach (Match match in Mentions().Matches(text))
-                {
-                    var start = match.Index + match.Groups[1].Length;
-                    var isQuoted = match.Groups[2].Success;
-                    var source = isQuoted ? match.Groups[2].Value : match.Groups[3].Value;
-                    var path = isQuoted ? QuotedPathEscape().Replace(source, "$1") : TrimPunctuation(source);
-                    if (path.Length == 0 || path.Any(char.IsControl) || MarkdownFileLinks.IsNetwork(path) ||
-                        !isQuoted && IsNonFileReference(path)) continue;
-                    Add(ComposerInlineTokenKind.Mention, path, start,
-                        match.Index + match.Length - (isQuoted ? 0 : source.Length - path.Length));
-                }
-                foreach (Match match in Skills().Matches(text))
-                {
-                    var token = match.Groups[2].Value;
-                    if (token.Length == 0 || !token.Any(char.IsAsciiLetter) || IsMoney(token)) continue;
-                    Add(ComposerInlineTokenKind.Skill, token, match.Index + match.Groups[1].Length, match.Index + match.Length);
-                }
+                foreach (var (start, stop, path) in ReadMentions(text))
+                    Add(ComposerInlineTokenKind.Mention, path, start, stop);
+                if (text.Any(character => char.GetUnicodeCategory(character) == UnicodeCategory.CurrencySymbol))
+                    foreach (Match match in Skills().Matches(text))
+                    {
+                        var token = match.Groups[2].Value;
+                        if (token.Length == 0 || !token.Any(char.IsAsciiLetter) || IsMoney(token)) continue;
+                        Add(ComposerInlineTokenKind.Skill, token, match.Index + match.Groups[1].Length, match.Index + match.Length);
+                    }
 
                 foreach (var token in previous ?? [])
                     if (token.Start >= 0 && token.Start < token.End && token.End == text.Length &&
@@ -91,7 +139,8 @@ public static partial class ComposerInlineTokens
 
             // Conservative single-line formulas and code stay literal. Mask
             // serialized filenames before looking for formula delimiters.
-            if (matches.Count > 0)
+            if (matches.Count > 0 && (text.Contains('`') || text.Contains('$') ||
+                text.Contains("\\(") || text.Contains("\\[")))
             {
                 var masked = text.ToCharArray();
                 foreach (var match in matches.Where(match => match.Kind == ComposerInlineTokenKind.Mention && match.Source[0] == '['))
@@ -114,6 +163,75 @@ public static partial class ComposerInlineTokens
                 matches.Add(new(kind, value, text[start..finish], start, finish));
         }
         catch (RegexMatchTimeoutException) { return []; }
+    }
+
+    private static IEnumerable<(int Start, int End, string Path)> ReadMentions(string text)
+    {
+        int[]? nextQuote = null;
+        for (var cursor = 0; cursor < text.Length; cursor++)
+        {
+            if (text[cursor] != '@' || cursor + 1 == text.Length ||
+                cursor > 0 && !char.IsWhiteSpace(text[cursor - 1])) continue;
+            var start = cursor;
+            var quoted = text[start + 1] == '"';
+            int end;
+            string value;
+            if (quoted)
+            {
+                // Find the closing quote in O(1), even when many malformed
+                // candidates overlap. A failed quoted token must not swallow
+                // a later independent valid mention.
+                nextQuote ??= NextUnescapedQuotes(text);
+                var close = nextQuote[start + 2];
+                if (close < 0 || close + 1 == text.Length || !char.IsWhiteSpace(text[close + 1]))
+                    continue;
+                var output = new StringBuilder(close - start - 2);
+                for (var at = start + 2; at < close; at++)
+                {
+                    var character = text[at];
+                    if (character == '\\' && at + 1 < close)
+                    {
+                        var escaped = text[++at];
+                        if (escaped is not ('"' or '\\')) output.Append(character);
+                        output.Append(escaped);
+                    }
+                    else output.Append(character);
+                }
+                value = output.ToString();
+                end = close + 1;
+            }
+            else
+            {
+                end = start + 1;
+                while (end < text.Length && !char.IsWhiteSpace(text[end]) && text[end] is not ('@' or '"')) end++;
+                value = TrimPunctuation(text[(start + 1)..end]);
+            }
+            // Skip only the recognized portion; progress is always forward, including malformed quotes.
+            cursor = end - 1;
+            if (end == text.Length || !char.IsWhiteSpace(text[end]) || value.Length == 0 ||
+                value.Any(char.IsControl) || MarkdownFileLinks.IsNetwork(value) || !quoted && IsNonFileReference(value))
+                continue;
+            yield return (start, quoted ? end : start + 1 + value.Length, value);
+        }
+    }
+
+    private static int[] NextUnescapedQuotes(string text)
+    {
+        var next = new int[text.Length + 1];
+        var escaped = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '"' && !escaped) next[i] = 1;
+            escaped = text[i] == '\\' && !escaped;
+        }
+        var nearest = -1;
+        next[^1] = nearest;
+        for (var i = text.Length - 1; i >= 0; i--)
+        {
+            if (next[i] == 1) nearest = i;
+            next[i] = nearest;
+        }
+        return next;
     }
 
     private static string Basename(string path) => path[(Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\')) + 1)..];
@@ -145,22 +263,12 @@ public static partial class ComposerInlineTokens
 
     [GeneratedRegex(@"\G\[(?<label>(?:\\.|[^\[\]\\]){0,512})\]\((?<path>[^)\s]+)\)", RegexOptions.CultureInvariant, 50)]
     private static partial Regex DisplayFileLink();
-    [GeneratedRegex("""(^|\s)@(?:"((?:\\.|[^"\\])*)"|([^\s@"]+))(?=\s)""", RegexOptions.CultureInvariant, 50)]
-    private static partial Regex Mentions();
     [GeneratedRegex(@"(^|\s)\p{Sc}([a-zA-Z0-9][a-zA-Z0-9:_-]*)(?=\s)", RegexOptions.CultureInvariant, 50)]
     private static partial Regex Skills();
-    [GeneratedRegex(@"^\.?[0-9][0-9,._]*(?:[kKmMbBtT]|[eE][0-9]+)?[.,;:!?)]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
-    private static partial Regex Money();
-    [GeneratedRegex("""^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*(?:/[^\s@"]+)*$""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
-    private static partial Regex Scoped();
-    [GeneratedRegex(@"^[\p{L}_$][\p{L}\p{N}\p{M}_.$\u200c\u200d]*\(", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
-    private static partial Regex Decorator();
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
     private static partial Regex Scheme();
     [GeneratedRegex(@"\\(.)|&#9(1|3);", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
     private static partial Regex LabelEscape();
-    [GeneratedRegex("""\\(["\\])""", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, 50)]
-    private static partial Regex QuotedPathEscape();
     [GeneratedRegex("""`+[^`\r\n]+`+|\\\([^\r\n]*?\\\)|\\\[[^\r\n]*?\\\]|(?<!\\)\$(?!\s)[^$\r\n]+?(?<!\s)\$(?![A-Za-z0-9])""", RegexOptions.CultureInvariant, 50)]
     private static partial Regex ProtectedSpans();
 }

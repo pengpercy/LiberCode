@@ -28,17 +28,20 @@ public partial class Composer
         if (DataContext is not MainWindowViewModel workspace || args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard } ||
             workspace.BeginComposerImport() is not { } import) return;
         args.Handled = true;
+        var visit = _draftUndoScopeRevision;
+        var revision = _structuredEditRevision;
         try
         {
             using var data = await clipboard.TryGetDataAsync();
-            if (data is not null) await PasteDataAsync(workspace, import, data);
+            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
         finally { workspace.EndComposerImport(import); }
     }
 
-    private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import, IAsyncDataTransfer data)
+    private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
+        IAsyncDataTransfer data, long visit, long revision)
     {
         var files = await data.TryGetFilesAsync();
         if (files?.OfType<IStorageFile>().Any() == true)
@@ -55,8 +58,18 @@ public partial class Composer
         if (image is not null && (string.IsNullOrWhiteSpace(text) ||
             Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"))
             await AttachBitmapAsync(workspace, import, image, "粘贴的图片.png");
-        else if (text is not null && import.Context == workspace.ComposerContextId && MessageInput.IsFocused)
+        else if (text is not null)
+        {
+            var context = await ReadClipboardContextAsync(data, text);
+            import.Token.ThrowIfCancellationRequested();
+            if (DataContext != workspace || import.Context != workspace.ComposerContextId || !MessageInput.IsFocused ||
+                visit != _draftUndoScopeRevision || revision != _structuredEditRevision) return;
+            var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
             MessageInput.SelectedText = text;
+            if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&
+                updated.AsSpan(start).StartsWith(text, StringComparison.Ordinal))
+                _capturedContext = new(visit, start, text, context);
+        }
     }
 
     private static async Task AttachBitmapAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,

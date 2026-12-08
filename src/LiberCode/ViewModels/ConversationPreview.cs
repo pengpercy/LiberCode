@@ -751,7 +751,9 @@ public sealed partial class MainWindowViewModel
                             !activities.Any(activity => activity.GeneratedImage == generated))
                         {
                             activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool, "生成图片", "", DateTimeOffset.UtcNow.ToString("O"),
-                                Lifecycle: TurnActivityLifecycle.Completed, GeneratedImage: generated));
+                                Lifecycle: TurnActivityLifecycle.Completed, GeneratedImage: generated,
+                                GeneratedImageSourceKey: image.SavedPath is { } original
+                                    ? GeneratedImageMarkdown.PathIdentity(original) : null));
                             model.SetLiveActivities(activities);
                         }
                         break;

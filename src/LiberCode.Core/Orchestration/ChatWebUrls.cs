@@ -3,15 +3,16 @@ namespace LiberCode.Core.Orchestration;
 /// <summary>Recognizes explicit chat web destinations without opening, resolving, or fetching them.</summary>
 public static class ChatWebUrls
 {
-    private const int MaximumUrlLength = 8192;
+    private const int MaximumUrlLength = AppLinkClassifier.MaximumUrlLength;
 
     public static bool TryCreate(string text, out Uri uri)
     {
         uri = null!;
-        if (text.Length is 0 or > MaximumUrlLength || text.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\') ||
-            !(text.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) ||
-            !Uri.TryCreate(text, UriKind.Absolute, out var parsed) || parsed.Scheme is not ("http" or "https") ||
-            string.IsNullOrEmpty(parsed.Host))
+        // External-app candidates and browser-internal URLs are deliberately
+        // inert; an explicit HTTP(S) prefix plus a host is still required.
+        if (!(text.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) ||
+            AppLinkClassifier.Classify(text, out var parsed) != AppLinkKind.BrowserWeb ||
+            parsed is null || string.IsNullOrEmpty(parsed.Host))
             return false;
         uri = parsed;
         return true;
