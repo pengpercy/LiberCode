@@ -59,6 +59,15 @@ public static class ComposerContextPresentation
             ? "Ultrathink:\n" + AttachmentOnlyBootstrapPrompt : providerInput;
     }
 
+    // Old native drafts stored only the turn ID; later native tool references
+    // use a reserved key in that same column. Never infer either from the body.
+    public static (ChatTurnRecord Turn, string? ActivityId)? FindStoredLocalReplySource(ThreadRecord owner, string? key)
+    {
+        if (!ToolStepCitation.TryGetStorageSource(key, out var turnId, out var activityId)) return null;
+        var reference = new TurnReplyReference(owner.ThreadId, turnId, "", activityId);
+        return FindLocalReplySource(owner, owner.ThreadId, reference) is { } turn ? (turn, activityId) : null;
+    }
+
     public static ChatTurnRecord? FindLocalReplySource(ThreadRecord? owner, string? routeThreadId, TurnReplyReference reference)
     {
         if (owner is null || owner.ThreadId != routeThreadId || owner.ThreadId != reference.ThreadId)

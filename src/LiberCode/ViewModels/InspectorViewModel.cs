@@ -275,7 +275,8 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         if (_transcript.Append(line))
             Dispatcher.UIThread.Post(() =>
             {
-                if (!_disposed) Output = _transcript.ReadForPublication();
+                if (!_disposed && _transcript.TryReadPendingPublication(out var output) && !_disposed)
+                    Output = output;
             });
     }
 
@@ -283,6 +284,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _transcript.Close();
         try { _terminalStartup?.Cancel(); }
         catch (ObjectDisposedException) { }
         Interlocked.Exchange(ref _cancelLifecycle, null)?.Invoke();

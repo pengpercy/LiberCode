@@ -43,7 +43,50 @@ internal static partial class ChatControlChecks
         T3NativeFrontmatterMasking();
         T3NativeProseEscapes();
         T3NativeCommittedMarkdown();
+        T3NativeMathProjection();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
+    }
+
+    private static void T3NativeMathProjection()
+    {
+        const string source = "Energy \\(E = mc^2\\) and $$\\sum_i x_i$$ done.";
+        var body = new MarkdownBody();
+        var window = new Window { Width = 810, Height = 360, Content = body };
+        window.Show();
+        try
+        {
+            for (var end = 1; end <= source.Length; end++)
+            {
+                body.SourceText = source[..end];
+                var cold = new MarkdownBody { SourceText = body.SourceText };
+                var blocks = (StackPanel)body.Content!;
+                Require(Signature(blocks).SequenceEqual(Signature((StackPanel)cold.Content!)),
+                    $"stream/cold agree at math offset {end}");
+                Require(string.Concat(Signature(blocks).Select(x => x.Text)) == ThreadFind.VisibleMarkdown(body.SourceText),
+                    $"stream/find agree at math offset {end}");
+            }
+            Require(FormulaRuns().SequenceEqual(new[] { "E = mc^2", @"\sum_i x_i" }), "stream settles as two formulas");
+            body.SourceText = @"Inline $x^2$ and \(y_1\), display $$a+b$$ and \[c\].";
+            Require(FormulaRuns().SequenceEqual(new[] { "x^2", "y_1", "a+b", "c" }) &&
+                ThreadFind.VisibleMarkdown(body.SourceText) == "Inline x^2 and y_1, display a+b and c.",
+                "four delimiters render selectable TeX and find agrees");
+            body.SourceText = @"Cost $a\$b$ and \(\left(x\right)\). \[1\] Costs $5-$10; set $HOME,$PATH.";
+            Require(FormulaRuns().SequenceEqual(new[] { @"a\$b", @"\left(x\right)" }) &&
+                ThreadFind.VisibleMarkdown(body.SourceText).EndsWith("[1] Costs $5-$10; set $HOME,$PATH.", StringComparison.Ordinal),
+                "preserve literal TeX escapes and leave citations, prices and shell variables as prose");
+            body.SourceText = "| Name | Value |\n| --- | --- |\n" + @"| x | \(\frac{1}{|x|}\) |" + "\n\n- [ ] next";
+            Pump(30);
+            Require(body.GetVisualDescendants().OfType<FindTextBlock>().SelectMany(x => x.Inlines!.OfType<Run>())
+                    .Count(x => x.FontStyle == FontStyle.Italic && x.Text == @"\frac{1}{|x|}") == 1 &&
+                ThreadFind.VisibleMarkdownBlocks(body.SourceText).SequenceEqual(new[] { "Name", "Value", "x", @"\frac{1}{|x|}", "next" }),
+                "TeX pipes stay in one native table cell");
+        }
+        finally { window.Close(); }
+
+        IEnumerable<string?> FormulaRuns() => Signature((StackPanel)body.Content!)
+            .Where(x => x.FontStyle == FontStyle.Italic).Select(x => x.Text);
+        static IEnumerable<(string? Text, FontStyle FontStyle)> Signature(StackPanel blocks) =>
+            blocks.Children.OfType<FindTextBlock>().SelectMany(x => x.Inlines!.OfType<Run>()).Select(x => (x.Text, x.FontStyle));
     }
 
     private static void T3NativeCommittedMarkdown()

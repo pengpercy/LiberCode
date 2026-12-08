@@ -14,6 +14,21 @@ internal static class OpenCodeServerTurn
 {
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
 
+    internal static ProviderStreamEvent ProjectToolActivity(JsonElement part)
+    {
+        var state = part.Field("state");
+        var status = state.Text("status");
+        var tool = part.Text("tool");
+        var kind = status is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
+        // T3's glob output is a listing: a filename containing :line:
+        // must not accidentally become a match. Only native grep opts in.
+        var searchOutput = status == "completed" && string.Equals(tool, "grep", StringComparison.OrdinalIgnoreCase)
+            ? GrepOutput.FormatForTimeline(state.Text("output"), state.Field("input").Text("path") ?? state.Field("input").Text("filePath"))
+            : null;
+        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput,
+            ActivityId: part.Text("id"), ToolFailed: status == "error");
+    }
+
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null,
         int maximumNativeSessionLength = 160, bool requireSessionDirectory = false, string? ownedQuestionAttachmentRoot = null)
@@ -68,13 +83,13 @@ internal static class OpenCodeServerTurn
         using var subscribe = Request(HttpMethod.Get, "/event");
         subscribe.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var events = await client.SendAsync(subscribe, HttpCompletionOption.ResponseHeadersRead, setup.Token);
-        if (!events.IsSuccessStatusCode || events.Content.Headers.ContentType?.MediaType != "text/event-stream")
+        if (!events.IsSuccessStatusCode || !OpenCodeResponsePayloads.IsEventStream(events.Content))
             throw new InvalidOperationException("OpenCode 服务器未提供工具审批事件流。");
-        using var reader = new StreamReader(await events.Content.ReadAsStreamAsync(setup.Token));
+        await using var reader = await OpenCodeResponsePayloads.OpenEventStreamAsync(events.Content, setup.Token);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = lifetime.Token;
         var questions = new OpenCodeQuestions(sessionId);
-        await using var output = new ProviderLineReader(reader, token, (line, approvals) =>
+        await using var output = new ProviderLineReader(reader.ReadAsync, token, (line, approvals) =>
         {
             ObserveReply(line, sessionId, approvals);
             questions.Observe(line);
@@ -176,11 +191,7 @@ internal static class OpenCodeServerTurn
                         break;
                     }
                     case "message.part.updated" when data.Field("part").Text("type") == "tool":
-                        var part = data.Field("part");
-                        var state = part.Field("state");
-                        var kind = state.Text("status") is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
-                        yield return new(kind, state.Text("title") ?? part.Text("tool") ?? "OpenCode tool", part.Text("tool"),
-                            ActivityId: part.Text("id"), ToolFailed: state.Text("status") == "error");
+                        yield return ProjectToolActivity(data.Field("part"));
                         break;
                 }
             }
@@ -237,7 +248,7 @@ internal static class OpenCodeServerTurn
             using var response = await client.SendAsync(message, cancellation);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException($"OpenCode 服务器拒绝协议请求（HTTP {(int)response.StatusCode}）。");
-            return Parse(await response.Content.ReadAsStringAsync(cancellation));
+            return await OpenCodeResponsePayloads.ReadJsonAsync(response.Content, cancellation);
         }
     }
 
@@ -276,7 +287,7 @@ internal static class OpenCodeServerTurn
         return new(ProviderStreamEventKind.Error, message, UsageLimit: limited ? new ProviderUsageLimit(reset) : null);
     }
 
-    private static JsonElement ReadEvent(string line) => line.StartsWith("data:", StringComparison.Ordinal) ? Parse(line[5..]) : default;
+    private static JsonElement ReadEvent(string payload) => Parse(payload);
 
     private static void ObserveReply(string line, string sessionId, ProviderApprovals approvals)
     {

@@ -438,15 +438,13 @@ public sealed class ProviderApprovalTests : IDisposable
                 case "/session": return Json("{\"id\":\"own-session\"}");
                 case "/event":
                     var content = new StreamContent(_events);
-                    content.Headers.ContentType = new("text/event-stream");
+                    content.Headers.ContentType = new("Text/Event-Stream");
                     return new(HttpStatusCode.OK) { Content = content };
                 case "/session/own-session/message":
-                    _events.Write("""
-                        data: {"type":"permission.asked","properties":{"sessionID":"other-session","id":"other","permission":"bash"}}
-
-                        data: {"type":"permission.asked","properties":{"sessionID":"own-session","id":"permission-1","permission":"bash","patterns":["printf ready"]}}
-
-                        """ + "\n");
+                    _events.Write(
+                        "data: {\"type\":\"permission.asked\",\"properties\":{\"sessionID\":\"other-session\",\"id\":\"other\",\"permission\":\"bash\"}}\n\n" +
+                        "data: {\"type\":\"permission.asked\",\r\n" +
+                        "data: \"properties\":{\"sessionID\":\"own-session\",\"id\":\"permission-1\",\"permission\":\"bash\",\"patterns\":[\"printf ready\"]}}\r\n\r\n");
                     await _decision.Task.WaitAsync(ct);
                     return Json("{\"parts\":[{\"type\":\"text\",\"text\":\"Done\"}]}");
                 case "/permission/permission-1/reply":

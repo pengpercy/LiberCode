@@ -629,6 +629,23 @@ public sealed class MarkdownBody : ContentControl
                 inline = new Run(windowsPath);
                 end = windowsEnd;
             }
+            else if (!inert && !OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var plainUrlEnd, out _))
+            {
+                plain.Append(text, index, plainUrlEnd - index);
+                index = plainUrlEnd;
+                continue;
+            }
+            else if (!inert && TryReadNativeMath(text, index, out var math))
+            {
+                inline = new Run(math.Tex) { FontStyle = FontStyle.Italic };
+                end = math.End;
+            }
+            else if (!inert && TryReadMathProseEscape(text, index, out var mathText, out var mathEnd))
+            {
+                plain.Append(mathText);
+                index = mathEnd;
+                continue;
+            }
             else if (TryReadProseEmphasisEscape(text, index, out var escaped))
             {
                 plain.Append(escaped);

@@ -93,6 +93,7 @@ internal static partial class ChatControlChecks
         finally { window.Close(); language.Value = previousLanguage; }
         Console.WriteLine("T3 composer submission: raw limit, composed limit, corrected send, separate eligible pending answer.");
         T3NativeComposerContextReferences();
+        T3NativeComposerContextLegacy();
     }
 
     private static MainWindowViewModel CreateT3UiWorkspace(InMemoryOrchestrationEngine engine, ThreadRecord thread)

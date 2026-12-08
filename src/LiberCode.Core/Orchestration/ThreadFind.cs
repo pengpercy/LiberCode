@@ -175,7 +175,7 @@ public static class ThreadFind
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation,
         bool inert = false)
     {
-        if (source.AsSpan().IndexOfAny("`*[<~\\") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
+        if (source.AsSpan().IndexOfAny("`*[<~\\$") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
         AppendVisibleInline(text, source, files, cancellation, inert);
         return text.ToString();
@@ -228,10 +228,25 @@ public static class ThreadFind
                 text.Append(citedFile is null ? citation.Label : FileReferenceLabel(citedFile));
                 i = citation.End;
             }
+            else if (!inert && ChatWebUrls.TryReadBare(line, i, out var bareEnd, out _))
+            {
+                text.Append(line, i, bareEnd - i);
+                i = bareEnd;
+            }
             else if (TryReadWindowsProsePath(line, i, out var windowsPath, out var windowsEnd))
             {
                 text.Append(windowsPath);
                 i = windowsEnd;
+            }
+            else if (!inert && TryReadNativeMath(line, i, out var math))
+            {
+                text.Append(math.Tex);
+                i = math.End;
+            }
+            else if (!inert && TryReadMathProseEscape(line, i, out var mathText, out var mathEnd))
+            {
+                text.Append(mathText);
+                i = mathEnd;
             }
             else if (TryReadProseEmphasisEscape(line, i, out var escaped))
             {

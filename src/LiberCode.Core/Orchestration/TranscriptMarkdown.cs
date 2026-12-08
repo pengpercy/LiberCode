@@ -130,6 +130,11 @@ public static partial class TranscriptMarkdown
             var character = line[index];
             if (character == '\\' && index + 1 < line.Length && line[index + 1] == '|')
                 cell.Append(line[++index]);
+            else if (!code && character == '\\' && TryReadNativeMath(line, index, out var math))
+            {
+                cell.Append(line, index, math.End - index);
+                index = math.End - 1;
+            }
             else if (character == '|' && !code)
             {
                 if (index != 0)

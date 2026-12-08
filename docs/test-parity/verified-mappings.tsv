@@ -120,6 +120,12 @@ c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParser
 403b006e906a5f76	packages/shared/src/DrainableWorker.test.ts	22	verified	ChatControlChecks.DesktopWebLinkActivation	实际原生确认队列两种失败各记一次固定诊断，取消不记故障，下一项继续；系统打开由捕获替身承接。
 527c58c3c047d5f6	packages/shared/src/DrainableWorker.test.ts	52	verified	ChatControlChecks.DesktopWebLinkActivation	实际 App 退出用的 Dispose 关闭可见确认、丢待处理、拒绝新增并结束等待，不影响持久任务。
 9db73172588b9143	packages/shared/src/DrainableWorker.test.ts	83	verified	ChatControlChecks.DesktopWebLinkActivation	同一次等待在首项处理中又接纳第二项，实际 FIFO 到第二项都结束才完成。
+06eab61bda95fae5	packages/shared/src/KeyedCoalescingWorker.test.ts	10	verified	ChatControlChecks.TerminalUiPublication	真实 UI dispatcher 中繁忙和安静终端精确保持先后顺序，繁忙终端不饿死其他输出。
+960d7adcc517fd48	packages/shared/src/KeyedCoalescingWorker.test.ts	42	partial_verified	ChatControlChecks.TerminalUiPublication	等待的同一终端将 a/b/c 留在一个后续提交中，其他终端先显示；没有 T3 持久 drain 确认。
+9980dc2ed4c715d7	packages/shared/src/KeyedCoalescingWorker.test.ts	98	gap_confirmed		终端滚动记录仅在内存中，无等待正在进行的持久化再 flush。
+b68af951e3c85051	packages/shared/src/KeyedCoalescingWorker.test.ts	131	gap_confirmed		没有 T3 不可中断的已认领持久化 flush 或释放持久化键语义。
+508e3d1ae7c02100	packages/shared/src/KeyedCoalescingWorker.test.ts	175	partial_verified	ChatControlChecks.TerminalUiPublication	UI 提交期间的最新数据实际进入下一次发布，无 T3 drain 完成契约。
+07b267af8c4d1468	packages/shared/src/KeyedCoalescingWorker.test.ts	224	gap_confirmed		原生终端不运行落盘处理器，不支持失败后重入持久化队列。
 1a83e97eb97cd9a3	packages/shared/src/KeyedLock.test.ts	13	verified	T3WorktreeKeyedLockTests	临时真实 Git 同一 common directory 的本机工作树操作严格 FIFO。
 de539231c8f5430e	packages/shared/src/KeyedLock.test.ts	48	verified	T3WorktreeKeyedLockTests	两个不同真实临时仓库的生产工作树服务可以并行。
 959e6697899b12cc	packages/shared/src/KeyedLock.test.ts	66	verified	T3WorktreeKeyedLockTests	实际生产锁等待者和持有者离开后清除键，验证失败和取消释放。
@@ -167,6 +173,14 @@ e2ef78dcf6848f75	packages/shared/src/cloneUrl.test.ts	127	partial_verified	T3Clo
 16df445d1aca1783	packages/shared/src/composerContextClipboard.test.ts	22	verified	T3ComposerContextClipboardTests.EscapesCapturedTerminalTextAndRejectsInvalidEncoding; ChatControlChecks.T3NativeClipboardContext	冻结转义、损坏百分号和无元数据拒绝；实际原生合成剪贴板只带匹配的字面上下文，不解释 HTML。
 a11944978a6bd534	packages/shared/src/composerContextClipboard.test.ts	49	verified	T3ComposerContextClipboardTests.RetainsApostropheInEitherWrapperQuoteStyle; ChatControlChecks.T3NativeClipboardContext	真实编解码同时保留撇号和两种属性引号写法，实际 paste/copy 验证同一选区。
 93b2528ace5adbe9	packages/shared/src/composerContextClipboard.test.ts	76	verified	T3ComposerContextClipboardTests.DropsMalformedRecordsWithoutChangingTheValidSourceOrSkill	冻结来源线程与有效技能文本往返，不支持记录被丢弃；解码不运行技能。
+265a9f01ace802cd	packages/shared/src/composerContextLegacy.test.ts	7	gap_confirmed		无原生 U+FFFC 与 T3 terminal_context 占位升级；本地草稿保持原样。
+1311103ef5aad058	packages/shared/src/composerContextLegacy.test.ts	50	gap_confirmed		没有追加旧终端项或丢弃额外占位符的 T3 迁移。
+582f0190944785b9	packages/shared/src/composerContextLegacy.test.ts	61	gap_confirmed		没有将历史 element_context 文本升级成结构化元素记录。
+29ddbf111db9587e	packages/shared/src/composerContextLegacy.test.ts	96	gap_confirmed		没有旧预览批注或截图记录升级，不将自由文本作可信元数据。
+53a37189f603d501	packages/shared/src/composerContextLegacy.test.ts	156	gap_confirmed		相邻块保持原始文字和顺序，没有独立结构化旧批注。
+ae601263bf2cfbb8	packages/shared/src/composerContextLegacy.test.ts	181	gap_confirmed		自由输入中的伪造标记没有审查上下文权限，不执行原文内替换。
+2e021daeeec82ee2	packages/shared/src/composerContextLegacy.test.ts	215	gap_confirmed		没有混合 T3 历史上下文信封的迁移；原生草稿文本与已有附件保留。
+a8f987ad30134510	packages/shared/src/composerContextLegacy.test.ts	260	gap_confirmed		没有 T3 的 PR 选择来源分类。LiberCode 原生可信会话引用的修复并非此兼容格式。
 f9dc7ec4cb795032	packages/shared/src/composerContextReferences.test.ts	30	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
 5db0906f0f99b0d9	packages/shared/src/composerContextReferences.test.ts	38	gap_confirmed		尚无对应 T3 受信任引用载体、远端上下文或标注协议；不从用户字面 URI 推断授权。
 c56a60cf4ba20c3c	packages/shared/src/composerContextReferences.test.ts	58	partial_verified	T3ComposerContextReferencesTests; ChatControlChecks.T3ComposerContextReferences	原生真实只附图输入与伪造图片引用已区分，未移植 T3 URI 组成判定。
@@ -275,6 +289,11 @@ bed262bef9154288	packages/shared/src/git.test.ts	234	partial_verified	T3SharedGi
 eebbd9edc6f0701c	packages/shared/src/gitPatchPath.test.ts	17	verified	T3SharedGitPatchPathTests.HeaderRoundTripsEvenWhenAParserRemovedQuotes	保留输入及转义契约；另验证真实 diff 元数据解析。
 ff06fdc205e01bfc	packages/shared/src/gitPatchPath.test.ts	26	verified	T3SharedGitPatchPathTests.ReassemblesEscapedBytesAsUtf8	保留输入及转义契约；另验证真实 diff 元数据解析。
 0b3647bc371735a0	packages/shared/src/gitPatchPath.test.ts	35	verified	T3SharedGitPatchPathTests.UnescapesTokenAfterQuotesWereAlreadyStripped	保留输入及转义契约；另验证真实 diff 元数据解析。
+cd273668f0eb9fc4	packages/shared/src/grepOutput.test.ts	6	verified	T3GrepOutputTests	保留路径中的冒号和匹配行；实际 OpenCode grep 结果以纯文本展示。
+3baa07b785330898	packages/shared/src/grepOutput.test.ts	34	verified	T3GrepOutputTests	验证 ripgrep 内联和标题格式，以及空格和冒号文件名、缩进和 Windows 路径。
+4435c2899e520fb2	packages/shared/src/grepOutput.test.ts	87	verified	T3GrepOutputTests	解析 Gemini File 和 L 行格式，实际 ACP 本地 grep 入口验证。
+6bc584ff69f59d1d	packages/shared/src/grepOutput.test.ts	104	verified	T3GrepOutputTests	文件列表和无匹配两种展开行保留原始文本，歧义本地文件名单不误判为命中。
+bf41ef4cbba6f049	packages/shared/src/grepOutput.test.ts	111	verified	T3GrepOutputTests	长预览耗尽预算时仍保留文件与行号，随后短预览仍可显示。
 477d96896117c4f2	packages/shared/src/image.test.ts	6	verified	T3SvgAttachmentPolicyTests; ChatControlChecks.StaticSvgSentAttachment	冻结的四种 SVG MIME 提示及 PDF/PNG 负例完全核对；真实提供方序列化只用文件文本路径，已拥有的无脚本本机快照经被动原生预览。
 e26c04440e36a382	packages/shared/src/imageDimensions.test.ts	20	verified	T3RasterHeaderDimensionsTests.ReadsPngIhdr; ChatControlChecks.InspectorRasterDimensions	PNG 的 IHDR 长宽保留，实际 Files 图片入口验证。
 5d7a84c89f6e366a	packages/shared/src/imageDimensions.test.ts	33	verified	T3RasterHeaderDimensionsTests.SwapsPngExifAxesOnlyWithCompleteExifChunk; ChatControlChecks.InspectorRasterDimensions	仅完整 PNG eXIf 生效，实际文件和聊天放大图校验转轴及颜色位置。
@@ -339,6 +358,15 @@ f0637c801d927774	packages/shared/src/markdownLinks.test.ts	219	partial_verified	
 761ec69af4043154	packages/shared/src/markdownListIndentation.test.ts	27	verified	T3MarkdownListLayoutTests.SameLineOverIndentOnlyChangesListGutterAndKeepsProse; ChatControlChecks.T3SharedMarkdownLists	同一冻结过度缩进输入保持普通列表文本，不错误变成代码。
 d4add10eba5ce551	packages/shared/src/markdownListIndentation.test.ts	42	partial_verified	T3MarkdownListLayoutTests.BlankLinesKeepSeparateRecoveredBlocksAndFenceRetainsLiteralTabs; ChatControlChecks.T3SharedMarkdownLists	保留粗体、空行分段、普通链接与 fence 原始制表符；没有移植 [text][id] 的本地定义优先级。
 3242c7ba4ea13ac0	packages/shared/src/markdownListIndentation.test.ts	59	verified	T3MarkdownListLayoutTests.FencedCodeInsideAListItemKeepsLanguageAndDoesNotBecomeAnInlineSpan; ChatControlChecks.T3SharedMarkdownLists	同一冻结内嵌 TypeScript 围栏通过实际原生代码块、增量显示与查找。
+68d113a1133b281d	packages/shared/src/markdownMath.test.ts	32	verified	T3MarkdownMathTests.PairedDelimiterKeepsTexAndKind; ChatControlChecks.T3NativeMathProjection	四种同一行定界符的种类、原始 TeX 及显示顺序通过；原生可选择文本不是 KaTeX 排版。
+81e6e3929ef2a550	packages/shared/src/markdownMath.test.ts	41	gap_confirmed		未实现跨行独立显示公式。
+4b79509a22c144da	packages/shared/src/markdownMath.test.ts	48	gap_confirmed		未实现跨行公式包裹列表、标题、引用的块语义。
+15684258728709d0	packages/shared/src/markdownMath.test.ts	56	verified	T3MarkdownMathTests.PricesShellVariablesAndSkillTokensStayProse	15 个上游价格、Shell 变量和技能字样均无公式且原样可查。
+30e9bf5d12052473	packages/shared/src/markdownMath.test.ts	79	partial_verified	T3MarkdownMathTests.SearchKeepsInertSyntaxAndPartialStreamingSource	原生搜索保留转义和数字引用、链接目标不解析为公式；不声称 T3 text-only AST 投影相同。
+9e3cd479d666fe3f	packages/shared/src/markdownMath.test.ts	104	verified	T3MarkdownMathTests.PairedDelimiterKeepsTexAndKind; ChatControlChecks.T3NativeMathProjection	公式内部两种 TeX 转义原样保留。
+b183a7e0ffb3238d	packages/shared/src/markdownMath.test.ts	111	gap_confirmed		未提供 T3 AST 中数学节点与任务列表节点的源字符偏移组合。
+51a96bb4ea00a760	packages/shared/src/markdownMath.test.ts	126	partial_verified	ChatControlChecks.T3NativeMathProjection	原生两公式的每个前缀冷/流式与搜索结果一致；跨行未闭合公式无专用数学块。
+f868d20afbf6b992	packages/shared/src/markdownMath.test.ts	142	partial_verified	ChatControlChecks.T3NativeMathProjection	实际原生表格中的公式管道保留在同一单元格，后续列表可显示；无 T3 AST 公式/checkbox 原文偏移。
 f4988dd2beb81a6f	packages/shared/src/markdownPipeline.test.ts	16	partial_verified	T3MarkdownPipelineNativeTests.ExistingExplicitHttpBoundariesRetainTheRawUrlRatherThanProsePunctuation	原生显式裸 HTTP(S) 的 18x10 边界回归通过；无裸 WWW、mailto 或完整样式/引用 AST 规则。
 aaf5745dcb67425d	packages/shared/src/markdownPipeline.test.ts	186	partial_verified	TranscriptInsightTests; ChatControlChecks.StreamedInsights	标记 Insight 正文、普通周边块和真实围栏，原生内文保留为惰性内容，不采用引用重绑定。
 27c0c1ffde90914b	packages/shared/src/markdownPipeline.test.ts	214	partial_verified	TranscriptInsightTests; ChatControlChecks.StreamedInsights	原生流式多块和普通代码通过既有验证；Insight 内部粗体和代码并非相同 AST 或控件行为。
@@ -357,6 +385,10 @@ e4033d6345a87d02	packages/shared/src/markdownTaskList.test.ts	47	gap_confirmed		
 734ed09cabe36906	packages/shared/src/markdownTaskList.test.ts	58	gap_confirmed		没有可写任务点击或偏移流程，未移植过期索引/文本检查。
 f67ea7e8b8df6466	packages/shared/src/markdownWindowsPaths.test.ts	7	partial_verified	T3MarkdownWindowsPathTests.AngleDestinationPreservesDriveSeparatorsAndBareAmpersand; ChatControlChecks.T3RenderedWindowsPathSpellings	原生链接和图片目的地保留反斜杠、空格与 &；无 T3 Markdown 定义 AST，不在 Linux 打开 Windows 文件。
 dc5ff24fd51f18b9	packages/shared/src/markdownWindowsPaths.test.ts	22	verified	T3MarkdownWindowsPathTests.CopiedDriveColonOptsOutAndDecodesMarkdownEscapesOnce; ChatControlChecks.T3RenderedWindowsPathSpellings	冻结转义盘符只解码一次，正常反斜杠保留；原生显示和全文查找等价，正文不变为点击路径。
+ef9020854e8e7a7c	packages/shared/src/mcpResponsePayloads.test.ts	8	partial_verified	T3McpResponsePayloadTests; ProviderApprovalTests	实际 OpenCode SSE 支持 2,684 个 CR/LF/CRLF 与 UTF-8 字节断点，完成帧不等 EOF，丢弃未完成帧；MCP 传输仍使用 stdio。
+4d607fa2697b4b07	packages/shared/src/mcpResponsePayloads.test.ts	74	gap_confirmed		OpenCode 采用单事件 1 MiB 界限，不接受上游 8 MiB 载荷；512 KiB 分块通过，未拓宽 MCP。
+ecc3ea66cb001ed6	packages/shared/src/mcpResponsePayloads.test.ts	98	partial_verified	T3McpResponsePayloadTests; ProviderApprovalTests	实际 OpenCode SSE 严格匹配大小写不敏感的媒体类型，JSON 参数文本不误判 SSE；不是新的 MCP HTTP 传输。
+baa90d91ee7de354	packages/shared/src/mcpResponsePayloads.test.ts	120	partial_verified	T3McpResponsePayloadTests	原生 OpenCode HTTP 等待读取中断后释放响应体且拒收迟到字节；无 MCP HTTP 传输。
 d0d04714d77fc6af	packages/shared/src/messageTimestamp.test.ts	11	verified	MessageTimestampFormatterTests; ChatControlChecks.MessageTimestampPresentation	冻结当天/同年/历年数字日期和时间断言，原生用户和助手消息走同一格式器。
 b8b3dcaf95de39e4	packages/shared/src/messageTimestamp.test.ts	24	partial_verified	MessageTimestampFormatterTests	同一生产格式化器注入纽约到曼谷的变化并复验；未调用真实系统变更，不声称宿主设置对已打开控件即时广播。
 14dc858c6462f2cd	packages/shared/src/messageTimestamp.test.ts	58	verified	MessageTimestampFormatterTests	时钟偏好独立于界面语言，可验证英美语言反向设定的小时制及午夜。

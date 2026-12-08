@@ -140,10 +140,9 @@ public sealed partial class MainWindowViewModel
 
     private static TurnReplyReference? RestoreComposerReplyReference(ThreadRecord thread, string? sourceKey)
     {
-        if (!ToolStepCitation.TryGetStorageSource(sourceKey, out var turnId, out var activityId) ||
-            thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is not { } origin) return null;
-        return activityId is null ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(origin))
-            : ToolStepCitation.Create(thread.ThreadId, origin, activityId);
+        if (ComposerContextPresentation.FindStoredLocalReplySource(thread, sourceKey) is not { } source) return null;
+        return source.ActivityId is null ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(source.Turn))
+            : ToolStepCitation.Create(thread.ThreadId, source.Turn, source.ActivityId);
     }
 
     private bool ValidateComposerReplyForSend(string? threadId, TurnReplyReference? reply)

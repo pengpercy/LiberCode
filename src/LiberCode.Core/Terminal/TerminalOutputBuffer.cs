@@ -11,18 +11,20 @@ public sealed class TerminalOutputBuffer
     private readonly Queue<string> _lines = new();
     private int _length;
     private bool _publicationPending;
+    private bool _closed;
 
     /// <summary>Append a line and return true only if the caller needs to schedule a new publication.</summary>
     public bool Append(string line)
     {
-        if (line.Length > MaximumLineCharacters)
-        {
-            var start = line.Length - MaximumLineCharacters + 1;
-            if (char.IsLowSurrogate(line[start])) start++;
-            line = "…" + line[start..];
-        }
         lock (_gate)
         {
+            if (_closed) return false;
+            if (line.Length > MaximumLineCharacters)
+            {
+                var start = line.Length - MaximumLineCharacters + 1;
+                if (char.IsLowSurrogate(line[start])) start++;
+                line = "…" + line[start..];
+            }
             _lines.Enqueue(line);
             _length += line.Length + 1;
             while (_lines.Count > MaximumLines || _length > MaximumCharacters)
@@ -30,6 +32,31 @@ public sealed class TerminalOutputBuffer
             if (_publicationPending) return false;
             _publicationPending = true;
             return true;
+        }
+    }
+
+    /// <summary>Claims one queued UI update and lets later lines request the next update.</summary>
+    public bool TryReadPendingPublication(out string output)
+    {
+        lock (_gate)
+        {
+            output = "";
+            if (_closed || !_publicationPending) return false;
+            _publicationPending = false;
+            output = string.Join('\n', _lines);
+            return true;
+        }
+    }
+
+    /// <summary>Retires a disposed terminal's unpublished in-memory transcript.</summary>
+    public void Close()
+    {
+        lock (_gate)
+        {
+            _closed = true;
+            _publicationPending = false;
+            _lines.Clear();
+            _length = 0;
         }
     }
 

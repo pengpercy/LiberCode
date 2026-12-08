@@ -868,6 +868,47 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/prompt\",\"params\":{\"prompt\":[{\"type\":\"text\",\"text\":\"" + escaped + "\"}]}}";
     }
 
+    private static string? AcpLocalGrepOutput(JsonElement update)
+    {
+        var input = update.Field("rawInput");
+        var path = input.Text("path") ?? input.Text("filePath") ?? input.Text("file_path");
+        var hint = update.Text("name") ?? update.Text("title") ?? "";
+        if (string.IsNullOrWhiteSpace(path) || path.Length > TimelineToolOutput.MaximumPathCharacters ||
+            path.Any(char.IsControl) || path.Contains("://", StringComparison.Ordinal) ||
+            path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            hint.Contains("glob", StringComparison.OrdinalIgnoreCase) ||
+            hint.Contains("web", StringComparison.OrdinalIgnoreCase) ||
+            input.Field("url").ValueKind != JsonValueKind.Undefined)
+            return null;
+
+        var raw = update.Field("rawOutput");
+        var text = raw.ValueKind == JsonValueKind.String ? raw.GetString() : raw.Text("text") ?? raw.Text("output");
+        if (text is null && update.Field("content") is { ValueKind: JsonValueKind.Array } content)
+        {
+            // Accept only explicit ACP text content blocks, not structured or
+            // linked tool output. Do not resolve anything in these labels.
+            var buffer = new StringBuilder();
+            foreach (var entry in content.EnumerateArray())
+            {
+                var block = entry.Field("content");
+                if (entry.Text("type") != "content" || block.Text("type") != "text" ||
+                    block.Text("text") is not { } value || buffer.Length + (long)value.Length + 1 > TimelineToolOutput.MaximumCharacters)
+                    return null;
+                if (buffer.Length > 0) buffer.Append('\n');
+                buffer.Append(value);
+            }
+            text = buffer.ToString();
+        }
+        var knownGrep = hint.Equals("grep", StringComparison.OrdinalIgnoreCase) ||
+            hint.StartsWith("grep ", StringComparison.OrdinalIgnoreCase) ||
+            hint.Equals("search_file_content", StringComparison.OrdinalIgnoreCase);
+        // Some local ACP tools called "search" return only a path list; a
+        // filename like notes:12:draft is not a grep match by itself.
+        return knownGrep || GrepOutput.HasMatchSummary(text)
+            ? GrepOutput.FormatForTimeline(text, path)
+            : TimelineToolOutput.RetainTail(text);
+    }
+
     public static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine)
     {
         try
@@ -904,8 +945,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
                     status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed")
                 {
+                    var searchOutput = status.GetString() == "completed" && WorkKind() == ActivityKind.Search
+                        ? AcpLocalGrepOutput(update) : null;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        ActivityId: WorkField("toolCallId"), Activity: WorkKind(), ToolFailed: status.GetString() == "failed");
+                        Detail: searchOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
+                        ToolFailed: status.GetString() == "failed");
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String
