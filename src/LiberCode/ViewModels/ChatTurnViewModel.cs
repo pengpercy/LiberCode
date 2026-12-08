@@ -190,7 +190,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool HasTimelineNotices => Record.Notices?.Any(ShowLegacyNotice) == true;
     private bool ShowLegacyNotice(TurnNotice notice) =>
         (!(IsUsageLimitFailure || ShowProviderRetry) || notice.Kind != TurnNoticeKind.Failed) &&
-        (notice.Kind != TurnNoticeKind.Interrupted || RunInterruption is null);
+        // The run divider is the sole projection of a stop result, including
+        // old imports; the generic notice row must never duplicate or override it.
+        notice.Kind != TurnNoticeKind.Interrupted;
     public IReadOnlyList<string> NativeSteerInputs => Record.Execution?.SteerTexts() ?? [];
     internal IReadOnlyList<TurnSteerMessage> OrderedSteers => Record.Execution?.NativeSteerMessages ??
         (Record.Execution?.NativeFollowUps?.Select(text => new TurnSteerMessage(text, 0, 0, "")).ToArray() ?? []);

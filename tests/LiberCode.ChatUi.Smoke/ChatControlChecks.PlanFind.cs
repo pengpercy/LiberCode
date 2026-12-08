@@ -14,7 +14,9 @@ internal static partial class ChatControlChecks
     internal static void PlanFind()
     {
         const string hidden = "exact hidden proposal needle";
-        var contents = string.Join('\r', Enumerable.Range(1, 24).Select(i => $"Short plan item {i}").Append(hidden));
+        const string heading = "Provider proposal heading";
+        var contents = "# " + heading + "\r\r## Summary\r\r" +
+            string.Join('\r', Enumerable.Range(1, 24).Select(i => $"Short plan item {i}").Append(hidden));
         var plan = new ProviderTurnPlan(ProviderTurnPlanKind.Proposal, "offline-plan-find", "", [], contents);
         var activities = new List<TurnActivityItem>();
         Require(ProviderTurnPlanProjection.Apply(activities, plan, Time), "fixture creates a genuine proposal");
@@ -36,6 +38,12 @@ internal static partial class ChatControlChecks
 
             vm.OpenThreadFindCommand.Execute(null);
             Pump(180);
+            timeline.FindControl<TextBox>("ThreadFindField")!.Text = heading;
+            WaitFor(() => vm.ActiveThreadFindHit is { IsPlanTitle: true } &&
+                ProposalCard()?.FindControl<FindTextBlock>("ProposalTitle")?.FindQuery == heading &&
+                ProposalText()?.Text?.Contains(hidden, StringComparison.Ordinal) == false,
+                "Find reaches the exact visible plan heading without expanding the body");
+            Require(vm.ThreadFindCount == "1/1", "the heading appears only once in Find");
             timeline.FindControl<TextBox>("ThreadFindField")!.Text = hidden;
             WaitFor(() => vm.HasThreadFindMatches && ProposalText()?.Text?.Contains(hidden, StringComparison.Ordinal) == true,
                 "Find reveals the exact hidden proposal match");

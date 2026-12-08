@@ -136,6 +136,20 @@ public sealed class ProviderSetupTests
     [InlineData("gateway", "default", "Check the fixture", null, "Check the fixture")]
     [InlineData("claude-sonnet-4-6", "ultrathink", "Check the fixture", null, "Ultrathink:\nCheck the fixture")]
     [InlineData("claude-sonnet-4-6", "ultrathink", "/compact", null, "/compact")]
+    // Exact provider-wire vectors from T3 packages/shared/src/model.test.ts:125, :144, :155.
+    [InlineData("claude-sonnet-4-6", "ultrathink", " /compact keep recent errors ", null, "/compact keep recent errors")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", " /review src/model.ts ", null, "/review src/model.ts")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "/security-review", null, "/security-review")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "/plugin:skill run", null, "/plugin:skill run")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "/deploy.prod to staging", null, "/deploy.prod to staging")]
+    [InlineData("claude-sonnet-4-6", "", "\n    if ready:\n        print(\"go\")\n\n", null, "    if ready:\n        print(\"go\")")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "    if ready:\n        print(\"go\")", null, "Ultrathink:\n    if ready:\n        print(\"go\")")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "  /compact\n  keep errors", null, "/compact\n  keep errors")]
+    [InlineData("claude-sonnet-4-6", "", "\r\n  a:\r\n    b\r\n", null, "  a:\r\n    b")]
+    [InlineData("claude-sonnet-4-6", "", "  one line  ", null, "one line")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "Investigate this failure", null, "Ultrathink:\nInvestigate this failure")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "/home/theo/app.ts crashed on load", null, "Ultrathink:\n/home/theo/app.ts crashed on load")]
+    [InlineData("claude-sonnet-4-6", "ultrathink", "Ultrathink:\n    indented\n work", null, "Ultrathink:\n    indented\n work")]
     public async Task ClaudeSendsTheEffectiveReasoningTierOrPromptPrefix(string model, string effort, string prompt,
         string? expectedEffort, string expectedPrompt)
     {

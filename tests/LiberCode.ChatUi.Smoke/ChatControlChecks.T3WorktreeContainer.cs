@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -42,6 +46,45 @@ internal static partial class ChatControlChecks
                 var submit = flyout.GetVisualDescendants().OfType<Button>().Single(button =>
                     button.IsEffectivelyVisible && button.Classes.Contains("primary") &&
                     button.Content is "添加项目" or "Add Project" or "Add project");
+                void Paste(string previous, string value, string expected)
+                {
+                    input.Text = previous;
+                    input.CaretIndex = previous.Length;
+                    input.Focus();
+                    window.Clipboard!.SetTextAsync(value).GetAwaiter().GetResult();
+                    var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                    window.KeyPress(Key.V, modifier, PhysicalKey.V, null);
+                    window.KeyRelease(Key.V, modifier, PhysicalKey.V, null);
+                    Pump(150);
+                    Require(input.Text == expected, "real textbox paste respects native absolute, previous folder and scope boundary");
+                }
+                if (!OperatingSystem.IsWindows())
+                {
+                    var picked = fixture.CreateSubdirectory("Bob's Stuff").FullName;
+                    var spaced = fixture.CreateSubdirectory("Monarch Money").FullName;
+                    Paste("", "'" + spaced + "'", spaced);
+                    Paste("~/", "'" + parent + "'", parent);
+                    Paste("", picked.Replace("'", @"\'", StringComparison.Ordinal).Replace(" ", @"\ ", StringComparison.Ordinal), picked);
+                    Paste("", "\"C:\\Users\\me\\My Code\"", @"C:\Users\me\My Code");
+                    Paste("", @"C:\Users\me\code", @"C:\Users\me\code");
+                    Paste("", @"\/server/share", "");
+                    Require(!db.ReadProjectLocations().Values.Contains(picked) && !db.ReadProjectLocations().Values.Contains(parent), "clipboard paste only changes text and never registers a project");
+
+                    foreach (var typed in new[] { @"'/Users/me/My Code'", @"/Users/me/a\ b" })
+                    {
+                        input.Text = "";
+                        input.CaretIndex = 0;
+                        foreach (var c in typed) window.KeyTextInput(c.ToString());
+                        Require(input.Text == typed, "typing shell-looking text is not decoded as clipboard paste");
+                    }
+                    input.Text = "/Users/me";
+                    input.CaretIndex = input.Text.Length;
+                    window.KeyTextInput("/");
+                    Require(input.Text == "/Users/me/", "typing a separator keeps exact text");
+                    window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                    window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                    Require(input.Text == "/Users/me", "deleting retains regular textbox behavior");
+                }
                 input.Text = parent;
                 Pump(80);
                 Click(window, submit);

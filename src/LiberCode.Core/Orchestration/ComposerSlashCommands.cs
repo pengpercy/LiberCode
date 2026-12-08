@@ -19,7 +19,17 @@ public static class ComposerSlashCommands
 {
     /// <summary>Keep slash text exact, including its position; retain the established ordinary-text trim.</summary>
     public static string TextForSubmission(string text) =>
-        text.AsSpan().TrimStart().StartsWith("/", StringComparison.Ordinal) ? text : text.Trim();
+        text.AsSpan().TrimStart().StartsWith("/", StringComparison.Ordinal) ? text : TrimOrdinaryMessage(text);
+
+    /// <summary>Strip leading blank lines and trailing space without changing indentation of multiline text.</summary>
+    public static string TrimOrdinaryMessage(string text)
+    {
+        var afterBlankLines = 0;
+        for (var index = 0; index < text.Length && char.IsWhiteSpace(text[index]); index++)
+            if (text[index] == '\n') afterBlankLines = index + 1;
+        var body = text[afterBlankLines..].TrimEnd();
+        return body.Contains('\n') ? body : body.TrimStart();
+    }
 
     /// <summary>Only the leading token can address a provider command. Paths are never commands.</summary>
     public static bool TryParseLeading(string text, out ComposerSlashInvocation invocation)

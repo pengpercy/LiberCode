@@ -440,9 +440,12 @@ public sealed partial class MainWindowViewModel
                 try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token); }
                 catch (System.ComponentModel.Win32Exception) { /* A non-Git folder can still open in the current checkout. */ }
             }
-            var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
-                Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
-                Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host));
+            var checkout = Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host);
+            var mode = machine.IsRemote
+                ? ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                    Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost), checkout)
+                : ProjectConfiguration.ResolveLocalThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                    Settings.DeviceThreadWorkspace, checkout);
             if (mode != "worktree")
             {
                 if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);

@@ -51,9 +51,17 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string _baseBranch = "";
 
-    public bool UsesWorktree => (WorkspaceMode?.Value ?? ProjectConfiguration.ResolveThreadWorkspace(_project.Configuration.Workspace,
-            _projectFileWorkspace, _deviceWorkspace(), _environmentWorkspace(),
-            _checkoutWorkspace(_resolvedRepositoryRoot ? _repositoryRoot : _project.CheckoutIdentity?.CheckoutRoot))) == "worktree";
+    public bool UsesWorktree => (WorkspaceMode?.Value ?? ResolveDefaultWorkspace()) == "worktree";
+
+    private string ResolveDefaultWorkspace()
+    {
+        var checkout = _checkoutWorkspace(_resolvedRepositoryRoot ? _repositoryRoot : _project.CheckoutIdentity?.CheckoutRoot);
+        return _project.IsRemote
+            ? ProjectConfiguration.ResolveThreadWorkspace(_project.Configuration.Workspace, _projectFileWorkspace,
+                _deviceWorkspace(), _environmentWorkspace(), checkout)
+            : ProjectConfiguration.ResolveLocalThreadWorkspace(_project.Configuration.Workspace, _projectFileWorkspace,
+                _deviceWorkspace(), checkout);
+    }
 
     internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;

@@ -529,7 +529,7 @@ public sealed partial class MainWindowViewModel
 
     private static string? NormalizeProjectDirectory(string path, string? basePath = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path) || WorkspaceFolderPaste.IsNetwork(path))
             return null;
 
         if (path[0] == '~' && (path.Length == 1 || Path.EndsInDirectorySeparator(path[..2])))

@@ -266,7 +266,7 @@ public partial class MessagesTimeline : UserControl
             CancelFindNavigation();
             if (_jumpIsThreadFind) CancelScroll();
             var hit = workspace.ActiveThreadFindHit;
-            if (hit?.PlanActivityIndex is null || _findRevealedPlanKey != (hit.TurnId, hit.PlanItemId))
+            if (hit?.PlanActivityIndex is null || hit.IsPlanTitle || _findRevealedPlanKey != (hit.TurnId, hit.PlanItemId))
                 ClearFindPlanReveal();
             if (hit is null) return;
             var index = FindDisplayedTurn(hit.TurnId);
@@ -312,7 +312,8 @@ public partial class MessagesTimeline : UserControl
             hit.IsUser ? "SearchUserMessage" : workspace.ActiveTurns[turnIndex].IsLive ? "StreamingAssistantMessage" : "SearchAssistantMessage",
             occurrence: hit.AttachmentIndex is null ? hit.Occurrence : null,
             progressIndex: hit.ProgressIndex, attachmentIndex: hit.AttachmentIndex,
-            planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex, threadFind: true);
+            planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex,
+            threadFind: true, planTitle: hit.IsPlanTitle);
     }
 
     internal bool IsFindFocused => ThreadFindField.IsFocused;
@@ -937,7 +938,8 @@ public partial class MessagesTimeline : UserControl
     private void JumpToIndex(int index, string? targetName = null, bool toEnd = false, int? occurrence = null,
         double offset = TimelineFollowPolicy.NewTurnInset, int? progressIndex = null, bool animate = true,
         int? attachmentIndex = null, bool preserveFollowMode = false, bool animatedAnchor = false,
-        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false, string? workActivityId = null)
+        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false,
+        string? workActivityId = null, bool planTitle = false)
     {
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
@@ -1005,7 +1007,8 @@ public partial class MessagesTimeline : UserControl
                     .FirstOrDefault(body => body.DataContext is TurnProgressViewModel progress && progress.Index == note)
                 : planActivityIndex is not null
                 ? planOwner is not null ? row?.GetVisualDescendants().OfType<FindTextBlock>().FirstOrDefault(block =>
-                    block.Name == "SearchPlanProposal" && (ReferenceEquals(block.DataContext, planOwner.Item.Plan) ||
+                    block.Name == (planTitle ? "ProposalTitle" : "SearchPlanProposal") && block.IsEffectivelyVisible &&
+                    (ReferenceEquals(block.DataContext, planOwner.Item.Plan) ||
                     block.GetVisualAncestors().OfType<Control>().Any(parent => ReferenceEquals(parent.DataContext, planOwner)))) : null
                 : nativeSteerIndex is { } steer && steer >= 0
                 ? row?.GetVisualDescendants().OfType<FindTextBlock>().Where(block => block.Name == "SearchNativeSteer" && block.IsEffectivelyVisible).Skip(steer).FirstOrDefault()

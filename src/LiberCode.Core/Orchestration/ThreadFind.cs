@@ -5,11 +5,11 @@ using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 namespace LiberCode.Core.Orchestration;
 
 public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null, int? AttachmentIndex = null,
-    int? PlanActivityIndex = null, int? NativeSteerIndex = null, string? PlanItemId = null)
+    int? PlanActivityIndex = null, int? NativeSteerIndex = null, string? PlanItemId = null, bool IsPlanTitle = false)
 {
     public bool MatchesSameVisibleOccurrence(ThreadFindHit other) =>
         this == other || (PlanItemId is { Length: > 0 } id && id == other.PlanItemId &&
-            TurnId == other.TurnId && Occurrence == other.Occurrence && Offset == other.Offset);
+            TurnId == other.TurnId && IsPlanTitle == other.IsPlanTitle && Occurrence == other.Occurrence && Offset == other.Offset);
 }
 
 public static class ThreadFind
@@ -65,15 +65,20 @@ public static class ThreadFind
             {
                 cancellation.ThrowIfCancellationRequested();
                 var activity = activities[activityIndex];
-                // This particular LiberCode card displays its proposal as literal selectable text.
-                if (activity.Kind == ActivityKind.Plan && activity.Plan is { HasProposal: true, ProposedMarkdown: { } proposal })
-                    foreach (var match in Blocks([proposal], plan: activityIndex, planItemId: activity.Id))
+                // The visible heading and literal body are separate native targets.
+                if (activity.Kind != ActivityKind.Plan || activity.Plan is not { HasProposal: true, ProposedMarkdown: { } proposal })
+                    continue;
+                var display = ProviderPlanDisplay.Analyze(proposal, cancellation);
+                if (display.Title is { } title)
+                    foreach (var match in Blocks([title], plan: activityIndex, planItemId: activity.Id, isPlanTitle: true))
                         yield return match;
+                foreach (var match in Blocks([display.Body], plan: activityIndex, planItemId: activity.Id))
+                    yield return match;
             }
         }
 
         IEnumerable<ThreadFindHit> Blocks(IEnumerable<string> blocks, bool isUser = false, int? progress = null,
-            int? plan = null, int? steer = null, string? planItemId = null)
+            int? plan = null, int? steer = null, string? planItemId = null, bool isPlanTitle = false)
         {
             var occurrence = 0;
             var blockOffset = 0;
@@ -84,7 +89,7 @@ public static class ThreadFind
                 {
                     cancellation.ThrowIfCancellationRequested();
                     yield return new(turnId, isUser, occurrence++, blockOffset + offset, ProgressIndex: progress,
-                        PlanActivityIndex: plan, NativeSteerIndex: steer, PlanItemId: planItemId);
+                        PlanActivityIndex: plan, NativeSteerIndex: steer, PlanItemId: planItemId, IsPlanTitle: isPlanTitle);
                 }
                 blockOffset += block.Length + 1;
             }

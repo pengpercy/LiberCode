@@ -355,14 +355,15 @@ public sealed partial class MainWindowViewModel
         SelectedProvider = provider;
         SelectedModel = model;
         var candidateTier = restoreTier ? serviceTier : serviceTier ?? _speedBySelection.GetValueOrDefault(SpeedKey);
-        _selectedServiceTier = model.ServiceTiers?.Any(tier => tier.Id == candidateTier) == true ||
-            (model.Driver == ProviderDriverKind.Codex && candidateTier == "default") ? candidateTier : null;
+        var validated = ComposerModelOptionPolicy.ValidateCatalogSelection(
+            new(provider.InstanceId, provider.Driver, model.Id, effort, candidateTier, thinking, ultracode, contextWindow), model)
+            ?? new ModelSelection(provider.InstanceId, provider.Driver, model.Id, "", null);
+        _selectedServiceTier = validated.ServiceTier;
         ResponseSpeed = model.ServiceTiers?.FirstOrDefault(tier => tier.Id == (_selectedServiceTier ?? model.DefaultServiceTier))?.Label ?? "Standard";
-        _selectedThinking = model.SupportsThinkingToggle ? thinking : null;
-        SelectedUltracode = model.SupportsUltracode ? ultracode : null;
-        _selectedContextWindow = model.Driver == ProviderDriverKind.Claude &&
-            contextWindow is not null && model.ContextWindows?.Contains(contextWindow) == true ? contextWindow : null;
-        SelectedEffort = model.EffortLevels.FirstOrDefault(level => level.Equals(effort, StringComparison.OrdinalIgnoreCase)) ?? model.DefaultEffort;
+        _selectedThinking = validated.Thinking;
+        SelectedUltracode = validated.Ultracode;
+        _selectedContextWindow = validated.ContextWindow;
+        SelectedEffort = validated.Effort;
         RefreshPicker();
     }
 
@@ -789,11 +790,15 @@ public sealed partial class MainWindowViewModel
     private bool AreSelectedModelOptionsUnknown => SelectedProvider is { } provider && SelectedModel is { } model &&
         AreModelOptionsUnknown(provider, model);
 
-    private ModelSelection? CurrentSelection() => SelectedProvider is null || SelectedModel is null || !IsPickerProviderAllowed(SelectedProvider) || !HasUsablePickerModels(SelectedProvider)
-        ? null : ComposerModelOptionPolicy.ForDispatch(
-            new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort,
-                _selectedServiceTier, _selectedThinking, SelectedUltracode, ContextWindow: _selectedContextWindow),
-            AreSelectedModelOptionsUnknown);
+    private ModelSelection? CurrentSelection()
+    {
+        if (SelectedProvider is not { } provider || SelectedModel is not { } model ||
+            !IsPickerProviderAllowed(provider) || !HasUsablePickerModels(provider)) return null;
+        var selection = ComposerModelOptionPolicy.ValidateCatalogSelection(
+            new(provider.InstanceId, provider.Driver, model.Id, SelectedEffort, _selectedServiceTier, _selectedThinking,
+                SelectedUltracode, _selectedContextWindow), model, restore: false);
+        return selection is null ? null : ComposerModelOptionPolicy.ForDispatch(selection, AreSelectedModelOptionsUnknown);
+    }
 
     [RelayCommand]
     private void SelectRuntimeMode(string modeName)

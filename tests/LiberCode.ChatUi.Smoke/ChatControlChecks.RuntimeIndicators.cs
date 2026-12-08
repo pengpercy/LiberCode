@@ -81,6 +81,32 @@ internal static partial class ChatControlChecks
             Require(timeline.GetVisualDescendants().OfType<SymbolIcon>().Count(x =>
                 x.IconKey == "CircleStopIcon" && x.IsEffectivelyVisible) == 2, "T3-style stop glyph");
 
+            var reopenedTurns = reopened.GetThread(id)!.Turns;
+            var typedWithStaleNotice = reopenedTurns.Single(t => t.UserMessage == "Second submission") with
+            {
+                Notices = [new(TurnNoticeKind.Interrupted, "Stale synthetic notice")]
+            };
+            var completed = new ChatTurnViewModel(typedWithStaleNotice);
+            Require(completed.RunInterruption is null && !completed.HasTimelineNotices &&
+                completed.Record.AssistantMarkdown == "Completed handoff",
+                "persisted typed success wins over a stale legacy interruption without discarding the reply");
+            var cancelled = new ChatTurnViewModel(typedWithStaleNotice with
+            {
+                Execution = typedWithStaleNotice.Execution! with { Status = ThreadStatus.Cancelled, Started = false, ProviderCompletedAt = null }
+            });
+            Require(cancelled.RunInterruption is null && !cancelled.HasTimelineNotices && cancelled.ShowTerminalStatus,
+                "typed cancellation keeps its own status instead of showing a stale interruption");
+            var legacy = new ChatTurnViewModel(typedWithStaleNotice with { Execution = null });
+            Require(legacy.RunInterruption?.Detail == "Stale synthetic notice" && !legacy.HasTimelineNotices,
+                "old imports without typed execution still show exactly one interruption");
+            completed.IsLive = true;
+            Require(completed.RunInterruption is null && !completed.HasTimelineNotices,
+                "an unfinished turn does not display a legacy stop result");
+            typeof(ChatTurnViewModel).GetMethod("MarkLocalSaveFailed", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(legacy, null);
+            Require(legacy.RunInterruption is null && !legacy.HasTimelineNotices && legacy.ShowTerminalStatus,
+                "a local settlement error supersedes a legacy stop display");
+
             var running = new ChatTurnViewModel(new("live-single", "Run", "", "Codex", "Fixture", "", stamp.ToString("O"), [], [],
                 Execution: new(target, null, null, Status: ThreadStatus.Running))) { IsLive = true };
             var method = typeof(ChatTurnViewModel).GetMethod("SetLiveActivities", BindingFlags.Instance | BindingFlags.NonPublic)!;

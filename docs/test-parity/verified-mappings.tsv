@@ -393,6 +393,21 @@ d0d04714d77fc6af	packages/shared/src/messageTimestamp.test.ts	11	verified	Messag
 b8b3dcaf95de39e4	packages/shared/src/messageTimestamp.test.ts	24	partial_verified	MessageTimestampFormatterTests	同一生产格式化器注入纽约到曼谷的变化并复验；未调用真实系统变更，不声称宿主设置对已打开控件即时广播。
 14dc858c6462f2cd	packages/shared/src/messageTimestamp.test.ts	58	verified	MessageTimestampFormatterTests	时钟偏好独立于界面语言，可验证英美语言反向设定的小时制及午夜。
 86fa17bd9e0b2b5a	packages/shared/src/messageTimestamp.test.ts	66	verified	MessageTimestampFormatterTests	较早消息走用户界面所选语言原生数字日期，不使用系统语言。
+02587bd27d4185bf	packages/shared/src/model.test.ts	37	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	实际有类型的选项请求，原生目录默认值不同且无 T3 描述符数组。
+c2f8eab3052f91c5	packages/shared/src/model.test.ts	53	verified	T3ModelSelectionOptionTests; ProviderSetupTests	已发布 xhigh 和 Ultracode 的原生模型等价迁移旧 effort，并保留明确关闭。
+a7fe87793156724d	packages/shared/src/model.test.ts	79	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	依据有类型的完整序列选择，重排字面 JSON 字段不变；无任意选项对象。
+5e9aaeac50624215	packages/shared/src/model.test.ts	102	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	重新选相同原生模型保留有效选项，无跨实例元数据矩阵。
+d3a64486b2c247de	packages/shared/src/model.test.ts	125	verified	T3ModelSelectionOptionTests; ProviderSetupTests	模拟 Claude 实际请求中的斜线命令和参数保留。
+814cb0dffa4faafa	packages/shared/src/model.test.ts	144	verified	T3ModelSelectionOptionTests; ProviderSetupTests	多行首行缩进和原 CRLF 在实际 Claude 请求中保留。
+a5efd69a072e8982	packages/shared/src/model.test.ts	155	verified	T3ModelSelectionOptionTests; ProviderSetupTests	普通提示词只增加一次原生 Ultrathink 前缀。
+14486e20e5aae486	packages/shared/src/model.test.ts	178	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	原生模型 slug 去首尾空格与去重；无 T3 命名对象数组。
+9aefe8a963af2964	packages/shared/src/model.test.ts	198	partial_verified	T3ModelSelectionOptionTests; ProviderSetupTests	有明确选择才保留 fast；无 T3 Cursor ACP 自动注入 false。
+88098526c289dd32	packages/shared/src/orchestrationV2Timeline.test.ts	35	gap_confirmed		没有 T3 超级置换运行与请求结果生命周期。
+e96c8991507532a7	packages/shared/src/orchestrationV2Timeline.test.ts	46	gap_confirmed		未建模成对旧结果与 rolled_back 运行。
+8142242f246c3033	packages/shared/src/orchestrationV2Timeline.test.ts	66	verified	ChatControlChecks.RuntimeIndicators	无中断请求的真实终态旧记录仍显示 typed divider，部分回复保持；SQLite 重开与原生视图实测。
+4cd9f305e3999965	packages/shared/src/orchestrationV2Timeline.test.ts	77	partial_verified	ChatControlChecks.RuntimeIndicators	本机开跑/保留/已取消/已完成的可见行为保持；无完整 T3 条件行格式。
+7042dfa44455cce7	packages/shared/src/orchestrationV2Timeline.test.ts	145	gap_confirmed		没有按 superseded root 与请求关联的原生数据。
+be158433e26a6d1a	packages/shared/src/orchestrationV2Timeline.test.ts	190	gap_confirmed		没有 T3 ACP 收束分段；不通过文本规则吞掉正常助理回复。
 fbce407672b1ce12	packages/shared/src/paletteSearch.test.ts	34	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机整词优于前缀和词中命中；未重放使用次数权重。
 04399c8984736dc5	packages/shared/src/paletteSearch.test.ts	81	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	检索识别驼峰、短横线、路径、数字和缩写边界；未匹配所有上游分数。
 1a77bac0dd196b99	packages/shared/src/paletteSearch.test.ts	104	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	使用现有本机活动时间；不记累计打开次数。
@@ -416,6 +431,29 @@ fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	gap_confirmed		�
 d1c224e00573c956	packages/shared/src/paletteSearch.test.ts	601	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	折叠查询对应精确原文可见范围，短词不高亮。
 71e6b29000e35893	packages/shared/src/paletteSearch.test.ts	609	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	高亮保留尾随的拆分组合音标。
 1806c1821b33887e	packages/shared/src/paletteSearch.test.ts	615	gap_confirmed		命令面板不加入会话正文 matcher。
+45a59433bd092b7c	packages/shared/src/path.test.ts	11	partial_verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	POSIX 带冒号文件名按字面受限授权；Windows 不宣称磁盘验证。
+3421ec7a7f942454	packages/shared/src/path.test.ts	18	gap_confirmed		原生只注册已有目录，没有按键入名称生成目录。
+9ae4149c0c0be100	packages/shared/src/path.test.ts	36	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	四类真实粘贴格式及原生键盘流程通过，Windows 样例只验证文本。
+1d8c12baec1c7616	packages/shared/src/path.test.ts	45	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	手动键入或删除分隔符不被改写，原样 Windows 驱动器文本不变。
+d36af7052f6dc65b	packages/shared/src/path.test.ts	53	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	两个看起来像 shell 的路径逐字符输入保持原文。
+612049d238e4db83	packages/shared/src/path.test.ts	64	partial_verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	POSIX 真实文件入口验证大小写、同名前缀、内外越界；相对显示规范化，Windows/UNC 文件未验证。
+ec58059898004463	packages/shared/src/projectSettings.test.ts	24	gap_confirmed		原生没有用 T3 非 Git 布尔回退覆盖明确工作树要求。
+15f0b7b205f0e471	packages/shared/src/projectSettings.test.ts	28	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	Git 检出与明确选择的实际本机工作树选项；不是 T3 布尔发送改写。
+8fd42b06f8aa4213	packages/shared/src/projectSettings.test.ts	37	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	本机按字段保存和项目隔离，没有 T3 source schema 或自动 pull 聚合。
+9fcc2b28d3d2a949	packages/shared/src/projectSettings.test.ts	55	gap_confirmed		没有 T3 服务端聚合迁移。
+4d632efed3f4ef61	packages/shared/src/projectSettings.test.ts	88	gap_confirmed		不可用原生模型优先选仍可用实例，本机不使用 T3 环境默认模型契约。
+661bb4c5ac721cc6	packages/shared/src/projectSettings.test.ts	105	gap_confirmed		未验证 T3 显隐模型跨实例默认矩阵。
+af8d88fc6761fa84	packages/shared/src/projectSettings.test.ts	129	gap_confirmed		原生标题从用户提示提取，不走 T3 文本生成实例重选。
+d5267fe140946d01	packages/shared/src/projectSettings.test.ts	148	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	本机项目覆盖、显式设备设置、文件、内建默认依次；原生额外工作区覆盖，未返回来源枚举。
+a5d2ab5e25738f7d	packages/shared/src/projectSettings.test.ts	210	gap_confirmed		没有 T3 newProjectsRoot 与第一条会话例外。
+a273b3468553fb9b	packages/shared/src/projectSettings.test.ts	221	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	原生配置选择仅创建前默认、显式本机选择优先；没有 T3 新项目例外。
+48b5646129192f85	packages/shared/src/projectSettings.test.ts	237	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	本机记录按项目隔离、可清空类型化 Workspace；不整体替换通用配置记录。
+4f2c1f63e7c0c205	packages/shared/src/projectSettings.test.ts	265	gap_confirmed		没有 T3 旧逐键字典派生。
+186df55461d0c495	packages/shared/src/projectSettings.test.ts	277	gap_confirmed		没有 T3 旧逐键补丁翻译。
+417ddd5e1dc5f2b4	packages/shared/src/projectSettings.test.ts	294	gap_confirmed		本机按项目保存已授权清理选择；无 T3 机器规则自定义继承。
+e2f9612362b0c44d	packages/shared/src/projectSettings.test.ts	344	gap_confirmed		没有 T3 机器自定义规则补全或保持语义。
+e25aec9af4c055a5	packages/shared/src/proposedPlanText.test.ts	4	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生提取标题避开不同围栏、短结束标记、制表符缩进和未闭代码；确切六向量通过。
+b8219d097a1468ee	packages/shared/src/proposedPlanText.test.ts	20	verified	T3ProposedPlanTextTests; ChatControlChecks.PlanExport	原生标题独立，CRLF 标题与紧随 Summary 从可查找正文省略；复制、保存仍保留原文。
 350465f04c8bb1bb	packages/shared/src/semver.test.ts	6	gap_confirmed		没有动态 npm 范围组，保留原生 .NET 稳定发布版本。
 73af1a417127d139	packages/shared/src/semver.test.ts	17	partial_verified	UpdateServiceTests.StableUpdateComparesNumericReleasePartsWithoutChangingOfferPolicy	真实稳定更新入口数值排序，18.0 与 18.0.0 不重复更新；不接受单段版本或改变包身份。
 6421e143d363f48e	packages/shared/src/semver.test.ts	22	gap_confirmed		稳定发布检查不接收预发布标签，不提供 T3 的预发布比较。

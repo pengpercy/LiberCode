@@ -101,7 +101,7 @@ internal static partial class ChatControlChecks
         var desktop = new MainWindowViewModel(engine, staticPreview: true);
         ModelDescriptor[] models =
         [
-            new(Selection.ModelId, "Original model", Selection.Driver, ["default"], "default"),
+            new(Selection.ModelId, "Original model", Selection.Driver, ["default", "high"], "default"),
             new("target-model", "Target model", Selection.Driver, ["default"], "default")
         ];
         ProviderInstanceInfo[] catalog = [new(Selection.InstanceId, Selection.Driver, "Offline fixture", "", true, true, models)];
@@ -131,6 +131,15 @@ internal static partial class ChatControlChecks
             var picker = composer.FindControl<ProviderModelPicker>("ModelPicker")!;
             var search = picker.FindControl<TextBox>("ModelSearchField")!;
             var original = desktop.SelectedModel!.Id;
+            desktop.SelectEffortCommand.Execute(desktop.PickerEfforts.Single(option => option.Value == "high"));
+            Require(desktop.SelectedEffort == "high", "native picker stores the explicit fixture effort");
+            if (!desktop.IsModelPickerOpen) Click(window, trigger);
+            search.Text = original;
+            Pump(110);
+            Press(Key.Enter);
+            Require(!desktop.IsModelPickerOpen && desktop.SelectedModel?.Id == original && desktop.SelectedEffort == "high",
+                "reselecting the same model in the real picker preserves explicit effort");
+            Click(window, trigger);
             var target = desktop.SelectedProvider!.Models.First(model => model.Id != original);
             search.Text = target.Id;
             Pump(110);
@@ -148,7 +157,8 @@ internal static partial class ChatControlChecks
             Press(Key.ImeProcessed);
             Require(desktop.IsModelPickerOpen && desktop.SelectedModel?.Id == original, "platform IME sentinel is not a model command");
             Press(Key.Enter);
-            Require(!desktop.IsModelPickerOpen && desktop.SelectedModel?.Id == target.Id, "normal Enter commits and closes");
+            Require(!desktop.IsModelPickerOpen && desktop.SelectedModel?.Id == target.Id && desktop.SelectedEffort == target.DefaultEffort,
+                "normal Enter commits and closes without copying the previous model effort");
             Click(window, trigger);
             Require(desktop.IsModelPickerOpen, "picker can reopen after commit");
             Press(Key.Escape);

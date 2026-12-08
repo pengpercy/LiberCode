@@ -71,6 +71,12 @@ public sealed record ProjectConfiguration
         ValidWorkspaceMode(checkoutOverride) ?? ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(environmentDefault)
         ?? ValidWorkspaceMode(deviceDefault) ?? "local";
 
+    // Local user choices outrank recommendations from a checked-in file.
+    public static string ResolveLocalThreadWorkspace(string? projectOverride, string? projectFile,
+        string? deviceDefault, string? checkoutOverride = null) =>
+        ValidWorkspaceMode(checkoutOverride) ?? ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(deviceDefault)
+        ?? ValidWorkspaceMode(projectFile) ?? "local";
+
     public static string SettingKey(string projectId) => $"project.settings:{projectId}";
 
     public static ProjectConfiguration Read(string? json)

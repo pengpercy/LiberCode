@@ -27,8 +27,8 @@ public sealed class ThreadFindTranscriptTests
             hit => { Assert.True(hit.IsUser); Assert.Equal(5, hit.Offset); Assert.Null(hit.NativeSteerIndex); },
             hit => { Assert.True(hit.IsUser); Assert.Equal(1, hit.NativeSteerIndex); },
             hit => { Assert.Equal(0, hit.ProgressIndex); Assert.Equal(0, hit.Offset); },
-            hit => { Assert.Equal(1, hit.PlanActivityIndex); Assert.Equal(2, hit.Offset); },
-            hit => { Assert.Equal(1, hit.PlanActivityIndex); Assert.Equal(9, hit.Offset); Assert.Equal(1, hit.Occurrence); },
+            hit => { Assert.Equal(1, hit.PlanActivityIndex); Assert.True(hit.IsPlanTitle); Assert.Equal(0, hit.Offset); },
+            hit => { Assert.Equal(1, hit.PlanActivityIndex); Assert.False(hit.IsPlanTitle); Assert.Equal(0, hit.Offset); Assert.Equal(0, hit.Occurrence); },
             hit => { Assert.Equal(2, hit.ProgressIndex); Assert.Equal(7, hit.Offset); },
             hit => { Assert.Null(hit.ProgressIndex); Assert.Null(hit.PlanActivityIndex); Assert.Equal(0, hit.Offset); });
         Assert.All(results, hit => Assert.Equal("thread-turn", hit.TurnId));

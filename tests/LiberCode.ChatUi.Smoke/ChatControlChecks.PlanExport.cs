@@ -14,7 +14,8 @@ internal static partial class ChatControlChecks
 {
     internal static async Task PlanExport()
     {
-        var body = string.Join("\r\n", Enumerable.Range(1, 24).Select(index => $"  - Step {index} "))
+        var body = "\r\n# My Plan\r\n\r\n## Summary\r\n\r\n" +
+            string.Join("\r\n", Enumerable.Range(1, 24).Select(index => $"  - Step {index} "))
             + "\r\nEnd 🧩 [literal](https://example.invalid)  \r\n";
         var plan = new ProviderTurnPlan(ProviderTurnPlanKind.Proposal, "plan-export", "", [], body);
         var card = new ProviderTurnPlanView { DataContext = plan };
@@ -27,7 +28,12 @@ internal static partial class ChatControlChecks
             var copy = card.FindControl<Button>("CopyPlanButton")!;
             var save = card.FindControl<Button>("SavePlanButton")!;
             var status = card.FindControl<TextBlock>("PlanExportStatus")!;
-            Require(text.Text != body, "plan is still collapsed before export");
+            var title = card.FindControl<TextBlock>("ProposalTitle")!;
+            Require(title is { Text: "My Plan", IsEffectivelyVisible: true },
+                $"native card moves the title to its visible header, observed '{title.Text}'");
+            Require(text.Text is { } shown && shown.StartsWith("  - Step 1 ", StringComparison.Ordinal) &&
+                !shown.Contains("Summary", StringComparison.Ordinal) && !shown.Contains("Step 24", StringComparison.Ordinal),
+                "native plan omits the duplicate summary and stays collapsed before export");
             var clipboard = window.Clipboard ?? throw new InvalidOperationException("Headless clipboard unavailable.");
             await clipboard.SetTextAsync("before explicit copy");
             Require(await clipboard.TryGetTextAsync() == "before explicit copy", "display does not write anything to clipboard");
