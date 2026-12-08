@@ -123,6 +123,11 @@ public static class ThreadFind
             {
                 yield return ReadFenceBody(lines, fence, ref row);
             }
+            else if (TryReadNativeDisplayMath(lines, row, out var tex, out var next))
+            {
+                yield return tex;
+                row = next;
+            }
             else if (TryReadCodexArtifactCard(lines[row], 0, out var artifact))
             {
                 yield return artifact.CopyLabel;
@@ -172,6 +177,7 @@ public static class ThreadFind
             {
                 var block = new StringBuilder(line);
                 while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
+                       !TryReadNativeDisplayMath(lines, row, out _, out _) &&
                        !TryReadCodexArtifactCard(lines[row], 0, out _) &&
                        !IsGithubAlertStart(lines, row) &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row) &&

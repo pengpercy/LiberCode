@@ -55,6 +55,41 @@ public static partial class TranscriptMarkdown
         }
     }
 
+    public const int NativeDisplayMathLineLimit = 32;
+
+    // A bounded, complete top-level formula. Body characters remain literal TeX; they
+    // are not sent through Markdown, link, or code lexers and are never evaluated.
+    public static bool TryReadNativeDisplayMath(string[] lines, int start, out string tex, out int next)
+    {
+        tex = "";
+        next = start;
+        if ((uint)start >= (uint)lines.Length) return false;
+        var opening = lines[start].AsSpan().Trim();
+        if ((!opening.SequenceEqual("$$") && !opening.SequenceEqual(@"\[")) ||
+            lines[start].Length - lines[start].TrimStart(' ').Length > 3 ||
+            lines[start].StartsWith('\t')) return false;
+        var closing = opening[0] == '$' ? "$$" : @"\]";
+        var size = 0;
+        for (var row = start + 1; row < lines.Length && row - start <= NativeDisplayMathLineLimit; row++)
+        {
+            if (lines[row].AsSpan().Trim().SequenceEqual(closing))
+            {
+                if (row == start + 1) return false;
+                tex = string.Join("\n", lines, start + 1, row - start - 1);
+                if (string.IsNullOrWhiteSpace(tex))
+                {
+                    tex = "";
+                    return false;
+                }
+                next = row + 1;
+                return true;
+            }
+            if (ReadFence(lines[row]) is not null || lines[row].Length > 4096 - size) return false;
+            size += lines[row].Length + 1;
+        }
+        return false;
+    }
+
     public static bool TryReadMathProseEscape(string text, int start, out string token, out int end)
     {
         token = "";

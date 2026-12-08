@@ -189,7 +189,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     private void ShowTextMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (e.Source != this || TextLength == 0) return;
+        if (e.Source != this || TextLength == 0 && CopyTableCsv is null) return;
         if (ContextMenu is null)
         {
             var selectAllGesture = Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll.FirstOrDefault();
@@ -207,6 +207,17 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                     selectAll
                 }
             };
+            if (CopyTableCsv is { } copyTableCsv)
+            {
+                var copyCsv = new MenuItem
+                {
+                    Name = "MarkdownCopyTableCsv",
+                    Header = LiberCode.ViewModels.UiText.IsEnglish ? "Copy table as CSV" : "复制表格为 CSV"
+                };
+                copyCsv.Click += async (_, _) => await copyTableCsv();
+                ContextMenu.Items.Add(new Separator());
+                ContextMenu.Items.Add(copyCsv);
+            }
             if (RefillPromptRequested is not null)
             {
                 _refillPromptSeparator = new Separator();

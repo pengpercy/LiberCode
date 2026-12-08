@@ -52,4 +52,18 @@ public sealed class T3MarkdownMathTests
     [InlineData(@"Open https://example.invalid/$x$ there.", @"Open https://example.invalid/$x$ there.")]
     public void SearchKeepsInertSyntaxAndPartialStreamingSource(string source, string visible) =>
         Assert.Equal(visible, ThreadFind.VisibleMarkdown(source));
+    [Fact]
+    public void StandaloneDisplayMathProjectsAsOneInertSearchBlock()
+    {
+        Assert.Equal([@"\frac{a}{b}"], ThreadFind.VisibleMarkdownBlocks("$$\n" + @"\frac{a}{b}" + "\n$$"));
+        Assert.Equal(["Where", @"\begin{aligned} a &= b \\ c &= d \end{aligned}", "holds."],
+            ThreadFind.VisibleMarkdownBlocks("Where\n" + @"\[" + "\n" +
+                @"\begin{aligned} a &= b \\ c &= d \end{aligned}" + "\n" + @"\]" + "\nholds."));
+        Assert.Equal(["x\n- y\n# z", "after"],
+            ThreadFind.VisibleMarkdownBlocks(@"\[" + "\nx\n- y\n# z\n" + @"\]" + "\nafter"));
+        Assert.Equal(["$$\n$x$\n$$", "It costs $5 and $10."],
+            ThreadFind.VisibleMarkdownBlocks("```\n$$\n$x$\n$$\n```\nIt costs $5 and $10."));
+        Assert.False(TranscriptMarkdown.TryReadNativeDisplayMath(["$$", "x"], 0, out _, out _));
+        Assert.False(TranscriptMarkdown.TryReadNativeDisplayMath(["$$", new string('x', 4097), "$$"], 0, out _, out _));
+    }
 }

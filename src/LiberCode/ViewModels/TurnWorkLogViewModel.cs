@@ -235,7 +235,7 @@ internal static class TimelineWorkText
             ActivityKind.Command => Count(group.Count(), "已运行 {0} 条命令", "Ran {0} command"),
             ActivityKind.FileEdit => Count(group.SelectMany(entry => entry.Item.ChangedFiles ?? [entry.Item.Title])
                 .Distinct(StringComparer.Ordinal).Count(), "已更改 {0} 个文件", "Changed {0} file"),
-            ActivityKind.ReadOrSearch => Count(group.Count(), "已读取 {0} 个文件", "Read {0} file"),
+            ActivityKind.ReadOrSearch => Count(CountReadFiles(group), "已读取 {0} 个文件", "Read {0} file"),
             ActivityKind.Search => Count(group.Count(), "已搜索 {0} 次", "Searched {0} time"),
             _ => Count(group.Count(), "已使用 {0} 个工具", "Used {0} tool")
         }).ToList();
@@ -245,6 +245,24 @@ internal static class TimelineWorkText
         if (!UiText.IsEnglish) return string.Join(" 和 ", labels);
         for (var index = 1; index < labels.Count; index++) labels[index] = char.ToLowerInvariant(labels[index][0]) + labels[index][1..];
         return labels.Count == 2 ? string.Join(" and ", labels) : $"{string.Join(", ", labels.Take(labels.Count - 1))}, and {labels[^1]}";
+    }
+
+    private static int CountReadFiles(IEnumerable<TurnActivityViewModel> entries)
+    {
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        var unidentifiable = 0;
+        foreach (var entry in entries)
+        {
+            // Use only the exact file identities already owned by the row.
+            // A title such as "Read" is not evidence that two reads share a file.
+            if (entry.DisplayChangedFiles is { Count: > 0 } identified)
+                paths.UnionWith(identified);
+            else if (entry.File?.FullPath is { Length: > 0 } path)
+                paths.Add(path);
+            else
+                unidentifiable++;
+        }
+        return paths.Count + unidentifiable;
     }
 
     private static string Count(int count, string key, string singular) =>

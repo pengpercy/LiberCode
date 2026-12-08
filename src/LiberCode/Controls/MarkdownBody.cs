@@ -214,9 +214,21 @@ public sealed partial class MarkdownBody : ContentControl
         var append = reusePrefix && _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
             _renderedFrontmatterEnd == frontmatterEnd &&
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
+        var lines = SplitLines(maskedSource);
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
         while (keep > 0 && _renderedBlocks[keep - 1].NextLine >= _renderedLineCount - 1)
             keep--;
+        if (keep > 0)
+        {
+            // A just-completed display may start before the usual one-line lookback.
+            var horizon = Math.Max(0, _renderedLineCount - NativeDisplayMathLineLimit - 1);
+            for (var row = horizon; row < _renderedBlocks[keep - 1].NextLine; row++)
+                if (TryReadNativeDisplayMath(lines, row, out _, out var after) && after >= _renderedLineCount)
+                {
+                    while (keep > 0 && _renderedBlocks[keep - 1].NextLine > row) keep--;
+                    break;
+                }
+        }
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
@@ -230,7 +242,6 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedFrontmatterEnd = frontmatterEnd;
         _renderedFiles = files;
 
-        var lines = SplitLines(maskedSource);
         _renderedLineCount = lines.Length;
         var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
             ? NativeThreadLinks.LiteralLines(lines) : null;
@@ -248,6 +259,11 @@ public sealed partial class MarkdownBody : ContentControl
                 var openingLine = lineIndex;
                 var code = ReadFenceBody(lines, fence, ref lineIndex);
                 body.Children.Add(BuildCode(fence.Language, code, openingLine));
+            }
+            else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
+            {
+                body.Children.Add(BuildNativeDisplayMath(tex));
+                lineIndex = next;
             }
             else if (TryReadCodexArtifactCard(lines[lineIndex], 0, out var template))
             {
@@ -299,7 +315,8 @@ public sealed partial class MarkdownBody : ContentControl
                 var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       ReadFence(lines[lineIndex]) is null && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
+                       ReadFence(lines[lineIndex]) is null &&
+                       !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
@@ -480,6 +497,8 @@ public sealed partial class MarkdownBody : ContentControl
     {
         var columns = SplitCells(lines[index]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
+        var tableRows = new List<FindTextBlock[]>();
+        var copying = false;
         AddRow(columns, isHeader: true);
         index += 2;
         while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
@@ -493,9 +512,13 @@ public sealed partial class MarkdownBody : ContentControl
         {
             var row = table.RowDefinitions.Count;
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var visibleCells = new FindTextBlock[columns.Length];
+            tableRows.Add(visibleCells);
             for (var column = 0; column < columns.Length; column++)
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
+                visibleCells[column] = text;
+                text.CopyTableCsv = CopyCsv;
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
                 else if (row > 0) text.SelectionSeparator = "\n";
@@ -513,6 +536,23 @@ public sealed partial class MarkdownBody : ContentControl
                 Grid.SetRow(cell, row);
                 table.Children.Add(cell);
             }
+        }
+
+        async Task CopyCsv()
+        {
+            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard) return;
+            copying = true;
+            try
+            {
+                var csv = MarkdownTableCsv.Serialize(tableRows.Select(row =>
+                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : "")));
+                await clipboard.SetTextAsync(csv);
+            }
+            catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
+            {
+                // Clipboard access is best effort; do not log table content.
+            }
+            finally { copying = false; }
         }
     }
 

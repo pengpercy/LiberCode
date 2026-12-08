@@ -98,10 +98,19 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     internal void EndAttachmentPick(AttachmentPick pick)
     {
-        if (!ReferenceEquals(_attachmentImport, pick.Lifetime)) return;
-        _attachmentImport = null;
+        var ownsSlot = ReferenceEquals(_attachmentImport, pick.Lifetime);
+        if (ownsSlot) _attachmentImport = null;
         pick.Lifetime.Dispose();
-        Changed();
+        if (ownsSlot) Changed();
+    }
+
+    private void CancelAttachmentPick()
+    {
+        // Retire this picker immediately. A late finally may only dispose its
+        // own lifetime, never unlock or replace a subsequently opened picker.
+        var previous = _attachmentImport;
+        _attachmentImport = null;
+        previous?.Cancel();
     }
 
     private bool OwnsAttachmentPick(AttachmentPick pick) =>
@@ -139,7 +148,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         // Disclosure belongs to this exact pending card. It never answers,
         // dismisses, or changes the provider request's existing timeout.
         _isCollapsed = !_isCollapsed;
-        if (_isCollapsed) _attachmentImport?.Cancel();
+        if (_isCollapsed) CancelAttachmentPick();
         OnPropertyChanged(nameof(IsCollapsed));
         OnPropertyChanged(nameof(DisclosureLabel));
         Changed();
@@ -226,7 +235,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     internal void ClearAnswers()
     {
-        _attachmentImport?.Cancel();
+        CancelAttachmentPick();
         _answers.Clear();
         _changing = true;
         CustomAnswer = "";
@@ -248,7 +257,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     internal void RefreshAvailability()
     {
-        if (!CanToggleQuestion) _attachmentImport?.Cancel();
+        if (!CanToggleQuestion) CancelAttachmentPick();
         Changed();
     }
 

@@ -942,6 +942,7 @@ public sealed partial class MainWindowViewModel
         RecentThreads.Clear();
         RunningThreads.Clear();
         SettledThreads.Clear();
+        var settled = new List<ThreadRow>();
         // Delegated conversations stay available through the parent, including after they settle.
         foreach (var thread in Threads.Where(thread => _delegations.FindByChild(thread.ThreadId) is null &&
                      IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId))
@@ -951,10 +952,24 @@ public sealed partial class MainWindowViewModel
             // An owned question or approval requires the user's attention.
             // Keep its actual runtime/stop affordances but don't tuck it away
             // under a collapsed working shelf, even when the parent had settled.
-            var group = row.HasPendingTitleInput ? RecentThreads
-                : row.IsRunning && !thread.IsPinned ? RunningThreads
-                : thread.IsSettled ? SettledThreads : RecentThreads;
-            group.Add(row);
+            if (row.HasPendingTitleInput) RecentThreads.Add(row);
+            else if (row.IsRunning && !thread.IsPinned) RunningThreads.Add(row);
+            else if (thread.IsSettled) settled.Add(row);
+            else RecentThreads.Add(row);
+        }
+
+        // Change only local placement. Remote rows keep their existing
+        // slots and explicit pin precedence stays intact.
+        using var orderedLocal = settled.Where(row => !row.Project.IsRemote)
+            .OrderByDescending(row => row.Thread.IsPinned)
+            .ThenByDescending(row => LocalSettledThreadOrder.EffectiveTimestamp(row.Thread,
+                _threadUiStates.GetValueOrDefault(row.Thread.ThreadId)?.SettledAt))
+            .ThenBy(row => row.Thread.ThreadId, StringComparer.Ordinal)
+            .GetEnumerator();
+        foreach (var row in settled)
+        {
+            if (row.Project.IsRemote) SettledThreads.Add(row);
+            else if (orderedLocal.MoveNext()) SettledThreads.Add(orderedLocal.Current);
         }
         RefreshShelves();
         RefreshSidebarSearch();

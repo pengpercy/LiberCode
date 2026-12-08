@@ -904,7 +904,7 @@ e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3
 997ad32813e1b03c	apps/web/src/markdown-clipboard.test.ts	308	gap_confirmed		无截取代码同时拼接网页选区周边的 HTML 序列器。
 8d9f8e3cc603d260	apps/web/src/markdown-clipboard.test.ts	317	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	较长原生代码围栏的内外空白及 CRLF 在源文复制保持，不做网页列表引用序列。
 152ffd23c28e11a2	apps/web/src/markdown-clipboard.test.ts	390	gap_confirmed		原生表格 TSV 不提供 T3 表格 HTML 导出。
-35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	gap_confirmed		无网页表格 CSV 复制。
+35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	partial_verified	markdown-table-csv; T3MarkdownCsvTests	真实原生菜单复制可见单元格 CSV，包含换行/隐藏项和引号，普通选区 TSV 不变；不计浏览器 DOM/HTML 和所有 CSS 规则。
 1a51a4dca6c11e5e	apps/web/src/markdown-clipboard.test.ts	467	gap_confirmed		无网页表格列对齐复制。
 34c772303389c765	apps/web/src/markdown/wordsHast.test.ts	89	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生可见纯文字及部分 Markdown 搜索，无网页 HAST。
 a607d831320ae6f7	apps/web/src/markdown/wordsHast.test.ts	93	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	有原生 soft line 投影，不含完整 br/setext 语义。
@@ -975,6 +975,10 @@ f7b1be7f4d3de3f9	apps/web/src/providerInstances.test.ts	247	partial_verified	T3P
 8797c6149117715a	apps/web/src/providerInstances.test.ts	265	partial_verified	T3ProviderInstancePresentationTests	真实类型基础模型字段能往返和检查，无 T3 任意或陈旧 slug。
 a14d12138f3897c3	apps/web/src/providerInstances.test.ts	282	gap_confirmed		保存的原生失效线程显示原身份，无 T3 自动替换。
 88981e7131995767	apps/web/src/providerInstances.test.ts	305	partial_verified	T3ProviderInstancePresentationTests	已有原生路由显式 chooser ready，没有执行真实 provider。
+b558cc8518671769	apps/web/src/questionAttachments.test.ts	32	partial_verified	question-collapse	合成同字段 ID 的不同本机问题各持附件，普通草稿独立；无网页草稿键和 URL 回收。
+b2ae3e57cc7881a6	apps/web/src/questionAttachments.test.ts	71	partial_verified	question-collapse	已退役的本机选择器拒绝迟到输入，不能解除下一选择器；没有上游下载/搁置转移。
+3ea0c58a6bfc49a6	apps/web/src/questionAttachments.test.ts	87	partial_verified	question-collapse	本机精确请求取消只清自身附件快照，不验证跨设备答案广播。
+e5bfb778e23c4327	apps/web/src/questionAttachments.test.ts	121	gap_confirmed		本机折叠保留当前答案，但取消不会把答案、会话芯片或附件并回普通草稿。
 c98114e3a7ee9254	apps/web/src/rightPanelStore.test.ts	44	gap_confirmed		无网页 hosted 子→父操作路由。
 085cc898a7f22fd3	apps/web/src/rightPanelStore.test.ts	61	gap_confirmed		无排序的批量关闭/重开历史。
 e44cd5f188cf2e59	apps/web/src/rightPanelStore.test.ts	82	gap_confirmed		无网页主机设备实例 tab ID/改名。
@@ -1070,6 +1074,14 @@ b4363a57bbfb8812	packages/client-runtime/src/state/threadSearch.test.ts	144	veri
 07b4db0738f468d3	packages/client-runtime/src/state/threadSearch.test.ts	234	partial_verified	ChatControlChecks.T3SidebarSearch	实际本机项目隔离；不是跨环境项目 RPC。
 d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	gap_confirmed		未实现多来源结果到齐前自由重排、到齐后锁序。
 7d48a02125b76df6	packages/client-runtime/src/state/threadSearch.test.ts	287	partial_verified	T3SidebarThreadSearchTests.DeprioritizesOnlyANativeWakeWithoutAnyUserAuthoredPrompt	本机无人值守唤醒与置顶/settled 词义相近但不等同于 T3 服务端打开次数和时间戳。
+d4318e22f341f6ce	packages/client-runtime/src/state/threadSort.test.ts	31	verified	T3SettledThreadOrderingTests; native-settled-shelf-ordering	本机已结算栏以持久结算时间优先于较新的普通活动，离线生产投影和纯排序测试验证。
+2669a60bcb727974	packages/client-runtime/src/state/threadSort.test.ts	58	partial_verified	T3SettledThreadOrderingTests; native-settled-shelf-ordering	自动结算按已有模型记录的最近用户消息/完成时间，未映射网页 run 启动回退。
+5b66750bba254393	packages/client-runtime/src/state/threadSort.test.ts	80	gap_confirmed		未复制上游活动栏 updated-at 的倒序 ID 平局行为；本机已结算栏为不同路径。
+6a9060de38507d35	packages/client-runtime/src/state/threadSort.test.ts	96	gap_confirmed		无同一按真实用户作者身份与用户角色来源独立区分的排序。
+c50e43201481ef31	packages/client-runtime/src/state/threadSort.test.ts	118	partial_verified	WorkspaceViewModel.cs	本机过滤组排序保留其他组的槽位，无上游分数键实体。
+dfb161f38a0583ab	packages/client-runtime/src/state/threadSort.test.ts	136	gap_confirmed		无网页分数键扩展。
+a41f68630104c871	packages/client-runtime/src/state/threadSort.test.ts	154	partial_verified	WorkspaceViewModel.cs	本机已有持久活动排序，无上游新开/恢复线程的完整优先方案。
+3b0e3f1ed729b2d7	packages/client-runtime/src/state/threadSort.test.ts	186	partial_verified	WorkspaceViewModel.cs	本机已有组内重新排列，无与 T3 未编排行之间的分数键混排。
 1e642427adf075e6	packages/client-runtime/src/state/threadTagFilter.test.ts	56	partial_verified	T3ThreadTagVisibilityTests; ChatControlChecks.SidebarTagGoal	本机持久委派关系及 fork 非继承经过 SQLite 和侧栏验证；无跨环境委派链接。
 784c60ca42c9b923	packages/client-runtime/src/state/threadTagFilter.test.ts	66	gap_confirmed		没有独立加载的历史归档页与活跃父线程联合投影。
 4eed038609fb741f	packages/client-runtime/src/state/threadTagFilter.test.ts	74	partial_verified	T3ThreadTagVisibilityTests	本机开启隐藏过滤时不可解析的委派父会使子项隐藏；并未把其他环境标签模拟为已通过。
@@ -1093,6 +1105,13 @@ a86e50c283595c52	packages/client-runtime/src/turnFoldReplies.test.ts	43	partial_
 7a9cbd75365644af	packages/client-runtime/src/userMessage.test.ts	26	partial_verified	messages	纯附件显示原生类型卡片，非网页引用自动绑定和折叠。
 39104ba91046d6ca	packages/client-runtime/src/userMessage.test.ts	39	partial_verified	messages	正文和未绑定引用保留惰性，实际附件独立显示。
 597288732d7d1e17	packages/client-runtime/src/userMessage.test.ts	77	gap_confirmed		无 T3 guest 自己的话与访客名的独立正文投影。
+30bac2734e7ef1c8	packages/client-runtime/src/work-log/presentation.test.ts	18	partial_verified	TimelineWorkText	原生已有展示标签格式清理，非网页全部 Markdown 强调分词。
+a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	partial_verified	ToolActivityProjection	本机真实失败保持独立显示，非 T3 抽取命令和从详情隐去输出合约。
+0050b8d9c49841b3	packages/client-runtime/src/work-log/presentation.test.ts	112	partial_verified	T3NativeWireProjectionTests	本机结构化已知退出优先于纯文本，未证明 T3 各参数所有工具。
+677aee9d27a50684	packages/client-runtime/src/work-log/presentation.test.ts	130	partial_verified	T3NativeWireProjectionTests	本机展示已知结构化失败，非实时网页 MCP 标签投影。
+8171569778c4756d	packages/client-runtime/src/work-log/presentation.test.ts	152	gap_confirmed		未移植网页浏览器工具精确别名分类。
+67959ec0188e3b4c	packages/client-runtime/src/work-log/presentation.test.ts	178	gap_confirmed		无通过对应 Read 工具推导图片等待状态的呈现。
+80d3688019761fe8	packages/client-runtime/src/work-log/presentation.test.ts	229	partial_verified	work	本机只按已有精确路径/文件引用对读取分块去重摘要、保留明细；不计上游所有活动项解析。
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
 048560f6a1d64011	packages/provider-muse/src/server/itemPresentation.test.ts	15	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
@@ -1396,8 +1415,8 @@ f0637c801d927774	packages/shared/src/markdownLinks.test.ts	219	partial_verified	
 d4add10eba5ce551	packages/shared/src/markdownListIndentation.test.ts	42	partial_verified	T3MarkdownListLayoutTests.BlankLinesKeepSeparateRecoveredBlocksAndFenceRetainsLiteralTabs; ChatControlChecks.T3SharedMarkdownLists	保留粗体、空行分段、普通链接与 fence 原始制表符；没有移植 [text][id] 的本地定义优先级。
 3242c7ba4ea13ac0	packages/shared/src/markdownListIndentation.test.ts	59	verified	T3MarkdownListLayoutTests.FencedCodeInsideAListItemKeepsLanguageAndDoesNotBecomeAnInlineSpan; ChatControlChecks.T3SharedMarkdownLists	同一冻结内嵌 TypeScript 围栏通过实际原生代码块、增量显示与查找。
 68d113a1133b281d	packages/shared/src/markdownMath.test.ts	32	verified	T3MarkdownMathTests.PairedDelimiterKeepsTexAndKind; ChatControlChecks.T3NativeMathProjection	四种同一行定界符的种类、原始 TeX 及显示顺序通过；原生可选择文本不是 KaTeX 排版。
-81e6e3929ef2a550	packages/shared/src/markdownMath.test.ts	41	gap_confirmed		未实现跨行独立显示公式。
-4b79509a22c144da	packages/shared/src/markdownMath.test.ts	48	gap_confirmed		未实现跨行公式包裹列表、标题、引用的块语义。
+81e6e3929ef2a550	packages/shared/src/markdownMath.test.ts	41	partial_verified	T3MarkdownMathTests; markdown	闭合独立多行 TeX 在原生共享 Markdown 和查找中按区块保留；只显示惰性字面，不排版或求值。
+4b79509a22c144da	packages/shared/src/markdownMath.test.ts	48	partial_verified	T3MarkdownMathTests; markdown	保护顶层闭合公式附近 Markdown 标记和未闭合状态；不计嵌套/行内跨行公式或网页数学 AST。
 15684258728709d0	packages/shared/src/markdownMath.test.ts	56	verified	T3MarkdownMathTests.PricesShellVariablesAndSkillTokensStayProse	15 个上游价格、Shell 变量和技能字样均无公式且原样可查。
 30e9bf5d12052473	packages/shared/src/markdownMath.test.ts	79	partial_verified	T3MarkdownMathTests.SearchKeepsInertSyntaxAndPartialStreamingSource	原生搜索保留转义和数字引用、链接目标不解析为公式；不声称 T3 text-only AST 投影相同。
 9e3cd479d666fe3f	packages/shared/src/markdownMath.test.ts	104	verified	T3MarkdownMathTests.PairedDelimiterKeepsTexAndKind; ChatControlChecks.T3NativeMathProjection	公式内部两种 TeX 转义原样保留。

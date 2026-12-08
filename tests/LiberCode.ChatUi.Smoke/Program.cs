@@ -29,6 +29,16 @@ if (only == "native-sidebar-row-layout")
     ChatControlChecks.T3NativeSidebarRowLayout();
     return 0;
 }
+if (only == "markdown-table-csv")
+{
+    ChatControlChecks.T3MarkdownTableCsv();
+    return 0;
+}
+if (only == "native-settled-shelf-ordering")
+{
+    ChatControlChecks.T3NativeSettledShelfOrdering();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -89,8 +99,17 @@ if (only is null or "messages")
     ChatControlChecks.UserMessagePresentationBoundary();
     await ChatControlChecks.SentMessageActions();
 }
-if (only is null) ChatControlChecks.T3NativeSidebarRowLayout();
-if (only is null or "work") ChatControlChecks.WorkDisclosure();
+if (only is null)
+{
+    ChatControlChecks.T3NativeSidebarRowLayout();
+    ChatControlChecks.T3NativeSettledShelfOrdering();
+    ChatControlChecks.T3MarkdownTableCsv();
+}
+if (only is null or "work")
+{
+    ChatControlChecks.T3NativeWorkLogFileCount();
+    ChatControlChecks.WorkDisclosure();
+}
 if (only is null or "live-work") ChatControlChecks.LiveWorkDisclosure();
 if (only is null or "streaming-copy") await ChatControlChecks.StreamingCopyBoundary();
 if (only is null or "touch-actions") await ChatControlChecks.MessageActionsTouch();
@@ -112,7 +131,11 @@ if (only is null or "plan-find")
 if (only is null or "markdown") ChatControlChecks.StreamedInsights();
 if (only is null or "nested-insight") ChatControlChecks.NestedInsights();
 if (only is null or "plan-export") await ChatControlChecks.PlanExport();
-if (only is null or "question-collapse") ChatControlChecks.QuestionCollapse();
+if (only is null or "question-collapse")
+{
+    ChatControlChecks.QuestionAttachmentDraftBoundary();
+    ChatControlChecks.QuestionCollapse();
+}
 if (only is null or "reasoning-details") ChatControlChecks.ReasoningDetails();
 if (only is null or "chat-browser-links") ChatControlChecks.ChatBrowserLinks();
 if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColors();

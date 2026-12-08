@@ -47,6 +47,7 @@ internal static partial class ChatControlChecks
         T3NativeProseEscapes();
         T3NativeCommittedMarkdown();
         T3NativeMathProjection();
+        T3NativeDisplayMath();
         Console.WriteLine("Streamed insight: every prefix equals cold render and find text; links and raw HTML are inert.");
     }
 
