@@ -5,6 +5,20 @@ namespace LiberCode.Views;
 
 internal static class WorkspaceShortcutKeys
 {
+    internal static bool IsAltGraphText(KeyEventArgs args) =>
+        ReadAltGraphText(args) is { } text &&
+        KeybindingMatching.IsAltGraphText(text, altGraph: true, OperatingSystem.IsMacOS());
+
+    private static string? ReadAltGraphText(KeyEventArgs args)
+    {
+        // Do not confuse an ordinary Ctrl+Alt shortcut with layout text.
+        const KeyModifiers ctrlAlt = KeyModifiers.Control | KeyModifiers.Alt;
+        var text = args.AlternateKeyText ?? args.KeyText;
+        return !OperatingSystem.IsMacOS() && (args.KeyModifiers & ctrlAlt) == ctrlAlt &&
+            args.ConsumedModifiers is { } consumed && (consumed & ctrlAlt) == ctrlAlt &&
+            text is { Length: 1 } && !char.IsControl(text[0]) ? text : null;
+    }
+
     internal static bool MatchesPrimary(KeyEventArgs args, string key, bool shift = false)
     {
         const KeyModifiers known = KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift | KeyModifiers.Alt;
@@ -18,12 +32,8 @@ internal static class WorkspaceShortcutKeys
         var required = shift ? PickerShortcutModifiers.Shift : PickerShortcutModifiers.None;
         if (!KeybindingMatching.MatchesModifiers(modifiers, required, usePrimary: true, isMac)) return false;
 
-        // Only treat layout text as AltGraph when Avalonia positively reports
-        // that both modifiers contributed to text, not simply from Ctrl+Alt.
-        const KeyModifiers ctrlAlt = KeyModifiers.Control | KeyModifiers.Alt;
-        var altText = args.AlternateKeyText ?? args.KeyText;
-        var altGraph = !isMac && args.ConsumedModifiers is { } consumed && (consumed & ctrlAlt) == ctrlAlt &&
-            altText is { Length: 1 } && !char.IsControl(altText[0]);
+        var altText = ReadAltGraphText(args);
+        var altGraph = altText is not null;
         var logical = args.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Enter or Key.Escape or
                           Key.Tab or Key.Home or Key.End or Key.PageDown or Key.PageUp or Key.Delete or
                           Key.Back or Key.ImeProcessed or Key.DeadCharProcessed

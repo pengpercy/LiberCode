@@ -20,6 +20,35 @@ e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.
 cdda3f5fc7f33f68	apps/server/src/persistence/Sqlite.test.ts	37	partial_verified	T3ServerSqlitePersistenceTests.LegacyWalDatabaseUpgradesThroughProductionAndRemainsWritable	Linux 真实 WAL 旧库升级、写入和重开通过；Node worker 启动选项与 T3 迁移清单不是本项目的实现，未计入。
 a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	partial_verified	T3ServerSqlitePersistenceTests.PendingDatabaseRefusesCurrentOnlyOpenWithoutWritingOrMigrating; ChatControlChecks.ScheduledBackgroundLease	已注册本机后台进程按预检选择不迁移的当前版本，本机授权丢失前不会打开；已知旧库仍按原授权安全迁移，没有复现 T3 独立 CLI 和服务器家目录持有协议。
 1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.VersionedDatabaseOpensWithoutSchemaWritesEvenWithAnActiveOwner; ChatControlChecks.ScheduledBackgroundLease	真实当前版本后台打开跳过 DDL，仍正常写其任务状态；不是 T3 CLI 和独立服务器的持有握手。
+6b7d76632bbbeef6	apps/server/src/project/AgentSessionScanner.test.ts	320	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	读 Claude cwd；未覆盖同样的跨实例排序。
+273702294bfb4117	apps/server/src/project/AgentSessionScanner.test.ts	369	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	可按 cwd 组队，无 web 已导入项目标记。
+42adb5c41f44d41c	apps/server/src/project/AgentSessionScanner.test.ts	415	gap_confirmed		无多实例物理目录去重。
+ec9d18c51e61d64c	apps/server/src/project/AgentSessionScanner.test.ts	458	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	用显式本机 HomePath，无 T3 实例环境变量解析。
+8a6050c5c50c95a1	apps/server/src/project/AgentSessionScanner.test.ts	573	gap_confirmed		无对应候选剔除阶段。
+085e4eddebfc2522	apps/server/src/project/AgentSessionScanner.test.ts	591	gap_confirmed		无完全相同的 home/临时根/上游数据路径排除。
+0fd49066523280f7	apps/server/src/project/AgentSessionScanner.test.ts	618	gap_confirmed		无 T3 工作树沙箱识别。
+bf32b06ee51f01e2	apps/server/src/project/AgentSessionScanner.test.ts	639	gap_confirmed		无链接工作树按主 checkout 聚合。
+1a43f23944c847a8	apps/server/src/project/AgentSessionScanner.test.ts	765	gap_confirmed		无跨工作树项目导入来源合并。
+ce90d7db5b8fcdb6	apps/server/src/project/AgentSessionScanner.test.ts	833	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	逐记录可读 cwd，不声称同样完整发现。
+148804319b05cc27	apps/server/src/project/AgentSessionScanner.test.ts	853	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	坏行不阻断实际临时目录扫描，跳过坏文件并保留完整记录。
+09e8850fa026ec0d	apps/server/src/project/AgentSessionScanner.test.ts	892	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	直接读日志，不依赖 Codex 状态库，非错误回退。
+6e9d418a08375bdf	apps/server/src/project/AgentSessionScanner.test.ts	926	gap_confirmed		无 Zstd rollout 读取。
+4aa265f221561543	apps/server/src/project/AgentSessionScanner.test.ts	986	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	三类日志、本机项目过滤；不覆盖同样的跨提供方整体配额。
+ddac2531305578ae	apps/server/src/project/AgentSessionScanner.test.ts	1150	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	保留配置的实例，不自动决定共享 Home 所有权。
+ef03e4325c406263	apps/server/src/project/AgentSessionScanner.test.ts	1191	gap_confirmed		无 Codex scratch 移到项目的关联。
+705bd3fb363198ed	apps/server/src/project/AgentSessionScanner.test.ts	1325	gap_confirmed		无归档 base rollout 拼接。
+c75e2c960cba9427	apps/server/src/project/AgentSessionScanner.test.ts	1404	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	过滤子任务路径，但扫描预算顺序不同。
+af7be16c22c57df3	apps/server/src/project/AgentSessionScanner.test.ts	1492	gap_confirmed		无超大首提示图像跨字段流式发现。
+91f140abe086394b	apps/server/src/project/AgentSessionScanner.test.ts	1549	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	跳过已有本机导入键，无上游分页继续找旧项。
+b705ad4844798ae7	apps/server/src/project/AgentSessionScanner.test.ts	1606	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	原生键含提供方，无 inode/time receipt。
+322f1fdea342a2d0	apps/server/src/project/AgentSessionScanner.test.ts	1636	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	保留短历史文字/真实模型，未做超大工具历史回放。
+f28365c88160ad80	apps/server/src/project/AgentSessionScanner.test.ts	1717	gap_confirmed		不使用上游 libuv Git config 路由。
+e73e48ef5c352702	apps/server/src/project/AgentSessionScanner.test.ts	1757	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	末尾条数限制，无首提示置顶与遗漏计数。
+caff60f11ddf640b	apps/server/src/project/AgentSessionScanner.test.ts	1799	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	两条原生读取路径仅去掉明确的 Claude scratch 自动提醒。
+aa64001b29475fbb	apps/server/src/project/AgentSessionScanner.test.ts	1839	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	从提示取标题，保留原文，不以项目包装取名。
+500b109d7f6b7d73	apps/server/src/project/AgentSessionScanner.test.ts	1870	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	丢弃坏行、工具内容，保护标题/模型，不承诺 shell/slash 包装矩阵。
+d35d60aa30ef65a0	apps/server/src/project/AgentSessionScanner.test.ts	1951	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	真正读取选取权威 Codex 用户事件，不复制该轮生成的响应上下文。
+6bafe6a7763f1408	apps/server/src/project/AgentSessionScanner.test.ts	2026	gap_confirmed		无裸命令无回复时的上游请求判定矩阵。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 c091776c20dbbd04	apps/server/src/provider/TurnTokenUsage.test.ts	28	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	已恢复同一原生会话，重复帧不计入、历史线程累计不计入，当前主智能体完整测量 30/15/8，思考 0，外部轮次不置子智能体标记。
 f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	CodexLiveAppServerTests.T3CodexUsageAccountsForDuplicateFramesAndCompactionResets	压缩后累计值重置，保留重置前用量，当前失败轮次部分测量 120/45/23，承认已认证原生轮次的子智能体。
@@ -35,6 +64,42 @@ f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.te
 bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	verified	T3ServerScheduledParityTests.LoadsOnlyDueRowsAndDoesNotExposeCorruptPromptsOrCredentials	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
 1abdfc9709fedb8e	apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts	6	partial_verified	ChatControlChecks.T3UiLongActiveTools	1,000 条、相等时间戳、展开/折叠、最后活动与前一条思考验证；未移植 React 独立前置思考投影单元。
+2c033f55ae59e8c6	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	40	partial_verified	ConversationPreview	原生独立暂停审批或问题，不嵌入网页命令组。
+603a3f2678cee414	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	151	partial_verified	MessagesTimeline.axaml	原生 notice 独立，不按 V2 取代运行过滤。
+5ff4b180aaf38bda	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	251	gap_confirmed		有压缩提示但无 runless 压缩与恢复共用思考栏。
+fb118b14e157a50b	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	330	gap_confirmed		无上游 rewind 计时重建机制。
+1c969b8998bfcab5	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	387	partial_verified	ChatTurnViewModel	原生折叠已结束活动并保留最终回复，不等价于终态 phase 独立顺序。
+f06d642d842d76e8	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	501	partial_verified	native-steer	原生有已确认的工作、引导、最后回复次序，不覆盖 T3 多次引导矩阵。
+d95e3c4aa9f654c5	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	582	partial_verified	ChatTurnViewModel	原生按轮计算 IsLive，无上游 queued deferred row。
+7ed39a31c51f4fad	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	650	verified	live-work	实际时间线回复开始或结算后，迟到思考不会抢回提示。
+82e0a87798b67421	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	711	verified	live-work	正在运行的命令组占用显示位置时不再重复显示同类提示。
+78754d9bfe7c5582	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	785	gap_confirmed		原生按工作线程显示摘要，无上游每轮子线程投影。
+733af1aa07001c36	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	941	partial_verified	question-collapse	原生支持独立等待输入披露，旧的已回答行逻辑不同。
+0bc6a0a0ba805079	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1058	gap_confirmed		本机生成图附件不等价于智能体主动查看图的工具行。
+98e01121045da94d	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1167	partial_verified	live-work	原生状态和最新工具不重复，但不是同一上游行对象复用。
+77a21d04de47fdbb	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1245	verified	work	原生默认折叠活动并把已工作时长置顶。
+157ad645af0db4b2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1435	gap_confirmed		无区分收尾 housekeeping 的最后回复选择。
+32a76be69781a813	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1453	gap_confirmed		无网页 hideSuccessful/hideAll/zen 配置投影。
+3577357c8a7b8c17	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1576	gap_confirmed		无被取代尝试的独立时间线子图。
+e5ad2dc178710670	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1905	gap_confirmed		无按消息渠道和阶段组合后的网页时间遮罩。
+5b66e4ae0aaa368d	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1931	partial_verified	RuntimeIndicators	中断仍保留旧回复；无随后运行重算旧折叠。
+05508df774622430	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2031	gap_confirmed		无上游延后轮次行数据。
+d80673823d0a1c10	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2097	partial_verified	KeyedReplyProjectionTests	已有键控增量替换保留其他回复，不保证 V2 共享结构或回填全历史。
+75504fac48eceab2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2150	partial_verified	ChatTurnViewModel; RuntimeIndicators	活动协调保留已知引用；交接与生成图可见但不走同一 V2 构造器。
+a3e564ec46b5d98e	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2227	partial_verified	live-work; TimelineHistoryPagingTests	本机独立支持手动披露和旧历史分页，不覆盖上游多阶段构造。
+0044ded4b47242a9	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2342	partial_verified	ReasoningActivityProjectionTests	原生同思考槽更新与工具区分，不保证网页跨完整投影行引用。
+0447afec3319ac1f	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2401	partial_verified	ReasoningActivityProjectionTests	验证原生思考槽生命周期，未比较上游 blank/completion 重建。
+e539bbc18896fd22	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2462	partial_verified	live-work	验证本机工具活动、手动披露与完成，无上游隐藏工具模式。
+130ba68c3b7cee6e	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2567	gap_confirmed		本机不像上游从结构和文本结果匹配 MCP 子线程。
+3113f562d1d9c4ea	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2670	gap_confirmed		惰性线程 ID 不等价于创建会话摘要的时间顺序。
+fca731c76d6ad6e2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2728	partial_verified	PendingBackgroundWork	原生后台唤醒独立，无上游通知锚点排序。
+f1c284047437caed	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2794	partial_verified	ConversationPreview	同轮能显示原生工作树准备暂停，不分别保留工作树准备多阶段行。
+3f1f5463b20b2791	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3023	partial_verified	UsageLimit	原生提示保留在折叠外，不是上游通用错误历史与迟到工具矩阵。
+f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3256	gap_confirmed		无上游末尾失败、运行与已完成活动按此规则独立分组。
+4dfd098c901cce38	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3548	partial_verified	MessagesTimeline.axaml	本机 parent-run 子任务独立显示，但不是该上游 app_owned 组修剪。
+d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3561	gap_confirmed		本机子任务逐条显示，无启动批次挂起归组。
+999c8a41ab0cd091	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3570	gap_confirmed		本机略过空思考，没有上游 textOmitted 行。
+4c4953361499f546	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3700	gap_confirmed		无网页 deferredTurn 锚点工具可见性规则。
 45d456563dfa72d8	apps/web/src/components/chat/ProviderModelPicker.composition.browser.test.tsx	60	verified	ChatControlChecks.T3UiModelPickerComposition	实际 Avalonia 预输入、Enter、Escape 及模型提交。
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
@@ -68,6 +133,66 @@ d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	veri
 e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
+2666eab6be393e48	apps/web/src/composerDraftStore.test.ts	213	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机内容地址与名称去重，不同于浏览器图像上传。
+0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
+cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeComposerDraftStoreTests	原生 SQLite 仅持久化描述符，不包含快照的附件字节。
+ad7429a0af5a097f	apps/web/src/composerDraftStore.test.ts	329	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	损坏或缺失提示重附，不保留网页上传中状态。
+5b134511cabd0d80	apps/web/src/composerDraftStore.test.ts	371	gap_confirmed		没有上游跨两种附件更新的联合限额证据。
+7fac4ebb68f967b5	apps/web/src/composerDraftStore.test.ts	397	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生损坏附件可重附，无网页替换身份验证。
+7cba7919b6659403	apps/web/src/composerDraftStore.test.ts	427	gap_confirmed		无捕获两份同终端行的浏览器内联草稿模型。
+5177590bb61ac09a	apps/web/src/composerDraftStore.test.ts	452	gap_confirmed		无相同网页光标位置的终端上下文持久化。
+dc1f157a954907ff	apps/web/src/composerDraftStore.test.ts	489	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	实际损坏 SQLite 描述符仍保留原正文和完好项，数据库字节不被读取自动改写，非网页 merge。
+944a3d3dfd1cd7bd	apps/web/src/composerDraftStore.test.ts	538	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机保留文字及附件快照，无网页终端内联位置。
+4e1b9c144e3e42ba	apps/web/src/composerDraftStore.test.ts	565	verified	T3NativeComposerDraftStoreTests	独立真实 SQLite 句柄在不同线程保存，不覆盖后来写入的其他线程草稿。
+f4ce33811b92e779	apps/web/src/composerDraftStore.test.ts	607	gap_confirmed		无浏览器跨线程提及 chip 去重。
+f78c39464d93cf0f	apps/web/src/composerDraftStore.test.ts	641	gap_confirmed		无网页跨机器 chip 身份持久化。
+a3f183e547d99958	apps/web/src/composerDraftStore.test.ts	701	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	线程和项目 scope 隔离，非清理单 web 环境。
+a2cc82d285052403	apps/web/src/composerDraftStore.test.ts	755	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	普通和 flyout 有独立范围，非网页 group-draft。
+3857545b6cf27b9b	apps/web/src/composerDraftStore.test.ts	790	gap_confirmed		无 web 引导失败更换预留线程 ID。
+299912fbb3e45561	apps/web/src/composerDraftStore.test.ts	827	gap_confirmed		无 web 工程草稿重映射和未挂接保留。
+762df46ac99d01b0	apps/web/src/composerDraftStore.test.ts	841	gap_confirmed		无浏览器服务端已有线程 promotion cleanup。
+85a1eed29030a081	apps/web/src/composerDraftStore.test.ts	852	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生 scope 和版本保护，非 web promotion 的失败重绑。
+09a9cf1b2c7d8ba8	apps/web/src/composerDraftStore.test.ts	872	gap_confirmed		无 web 跨环境切换保留 env mode 同时清工作树选择。
+14884c5038d5c88f	apps/web/src/composerDraftStore.test.ts	896	gap_confirmed		无 web 跨环境改变目标时重建待传元数据。
+c9b2f9504eba1432	apps/web/src/composerDraftStore.test.ts	1130	gap_confirmed		无 web 服务端拥有发送的 promotion 合同。
+dd03e86dafdd2815	apps/web/src/composerDraftStore.test.ts	1162	gap_confirmed		无 web 预留线程 promotion 两阶段。
+0999c40731d8d7e1	apps/web/src/composerDraftStore.test.ts	1187	gap_confirmed		无相同 web 后台草稿接管状态。
+01627c402566b1fa	apps/web/src/composerDraftStore.test.ts	1207	gap_confirmed		无 web 失败恢复与 promotion 流程。
+497131c8af0d0d3e	apps/web/src/composerDraftStore.test.ts	1233	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生有模型草稿偏好，但不依赖浏览器 live shell。
+695bac011c44a13c	apps/web/src/composerDraftStore.test.ts	1253	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生可存本机选项，无网页连续 pick release。
+033bef32066bf9a8	apps/web/src/composerDraftStore.test.ts	1293	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生按线程读回模型草稿，无网页停用态 shell 接管。
+92d610b6a7f7d24c	apps/web/src/composerDraftStore.test.ts	1349	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机范围区分模型和选项，不等价替换网页同一选择的提供方子图。
+72ee7db5d637306c	apps/web/src/composerDraftStore.test.ts	1432	gap_confirmed		无 web 模型 seed 到显式 pick 的条件窗口。
+cc0611751b5ae3cf	apps/web/src/composerDraftStore.test.ts	1459	gap_confirmed		无浏览器 trait 与 seed 改变时同样保留线程模型。
+3d2d5ba77ee826c2	apps/web/src/composerDraftStore.test.ts	1485	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	有本机模型选项持久化，不覆盖网页 sticky 矩阵。
+405b84c47b5d2eef	apps/web/src/composerDraftStore.test.ts	1515	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	现有本机默认与草稿选项，无网页 sticky activeProvider。
+16318bce112a88fd	apps/web/src/composerDraftStore.test.ts	1568	gap_confirmed		无 web 空草稿 seed 上游升级清除。
+2a2ea3bad430c467	apps/web/src/composerDraftStore.test.ts	1683	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生延迟与显式落盘守卫，非浏览器 serializer 节奏。
+ad3343074c85914d	apps/web/src/composerDraftStore.test.ts	1719	gap_confirmed		无 web 添加或移除 review 评论后更新链接的对应状态。
+7e9d00fe2fb485f4	apps/web/src/composerDraftStore.test.ts	1741	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生可移除附件；没有验证网页特定内联链接裁剪。
+1c0c30e268371370	apps/web/src/composerDraftStore.test.ts	1796	gap_confirmed		无 checkout 状态短暂回退时网页记录链接资格。
+53035e8fa2d7c20a	apps/web/src/composerDraftStore.test.ts	1810	gap_confirmed		无网页草稿改分支后的特定 review 链接状态。
+4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
+ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
+8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
+288b2ee99dd87a10	apps/web/src/keybindings.test.ts	218	gap_confirmed		没有 when 表达式。
+fc15bd607e66da79	apps/web/src/keybindings.test.ts	254	gap_confirmed		没有 Web 线程数字键与标签仲裁。
+af03414dbeec85bd	apps/web/src/keybindings.test.ts	293	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	弹窗关闭不拦截模型数字键；非 Web。
+0cde2d27652cfd3a	apps/web/src/keybindings.test.ts	319	gap_confirmed		没有用户配置网页线程面板捷径。
+bc0a1d7cc86b1d1d	apps/web/src/keybindings.test.ts	346	gap_confirmed		没有按 when 与顺序覆盖的通用网页规则。
+654c3e6131a49baa	apps/web/src/keybindings.test.ts	386	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	使用当前项目动作，没有主次环境配置。
+6407a9054d209e13	apps/web/src/keybindings.test.ts	403	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	本机 app 路由，无环境优先级。
+14e12f66c632148e	apps/web/src/keybindings.test.ts	422	verified	T3WebShortcutNativeTests	物理标点的纯匹配等价，原生设置由逗号接线。
+3c007432dba66c90	apps/web/src/keybindings.test.ts	444	verified	T3WebShortcutNativeTests	Option 下物理字母的合成输入与上游一致。
+3a04efd3e3e72f4a	apps/web/src/keybindings.test.ts	455	verified	T3WebShortcutNativeTests	合成非拉丁输入按物理字母匹配。
+f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNativeTests	不同的实际拉丁字母优先于物理键。
+4599c42ba7408289	apps/web/src/keybindings.test.ts	484	gap_confirmed		没有富文本选择与侧栏 Mod+B 仲裁。
+2a65ba3150cb8813	apps/web/src/keybindings.test.ts	492	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+B 传控制字符，不包含无焦点侧栏。
+975732b2f7c7ab9e	apps/web/src/keybindings.test.ts	508	gap_confirmed		没有 macOS 聚焦终端 Cmd+B 保留侧栏动作。
+19ce0922a5c93e95	apps/web/src/keybindings.test.ts	519	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生 Composer 输入法和发送守卫，不含网页矩阵。
+95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
+2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
+9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
@@ -109,6 +234,8 @@ d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	gap_
 4eed038609fb741f	packages/client-runtime/src/state/threadTagFilter.test.ts	74	partial_verified	T3ThreadTagVisibilityTests	本机开启隐藏过滤时不可解析的委派父会使子项隐藏；并未把其他环境标签模拟为已通过。
 7672ce2f4c96ffc6	packages/client-runtime/src/state/threadTagFilter.test.ts	87	gap_confirmed		单一本机标签目录不兼容 T3 每环境独立标签筛选。
 6355044ba696a159	packages/client-runtime/src/state/threadTagFilter.test.ts	91	gap_confirmed		原生 PR 检查器未提供 T3 的 PR 所关联会话行投影。
+449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
+26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
 048560f6a1d64011	packages/provider-muse/src/server/itemPresentation.test.ts	15	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 e78c968e502b0807	packages/provider-muse/src/server/itemPresentation.test.ts	32	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 c8168dabe47b7804	packages/provider-muse/src/server/itemPresentation.test.ts	51	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。

@@ -324,7 +324,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void SetExecution(TurnExecutionInfo execution)
     {
+        var wasProviderTurnEnded = ProviderTurnEnded;
         Record = Record with { Execution = execution };
+        if (wasProviderTurnEnded != ProviderTurnEnded) RefreshLiveActivityLabels();
         RefreshUserDelivery();
         OnPropertyChanged(nameof(HasGitCheckpoint));
         OnPropertyChanged(nameof(ExecutionChange));
@@ -376,6 +378,13 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _streamingText = "";
+
+    partial void OnStreamingTextChanged(string? oldValue, string newValue)
+    {
+        if (_liveActivityKey == "正在思考…" &&
+            string.IsNullOrWhiteSpace(oldValue) != string.IsNullOrWhiteSpace(newValue))
+            RefreshLiveActivityLabels();
+    }
 
     private IReadOnlyList<TurnActivityViewModel> _visibleActivities;
     private readonly Dictionary<TurnActivityViewModel, TurnActivityGroupViewModel> _workGroups = [];
@@ -429,11 +438,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             var entry = tail.Entries.LastOrDefault();
             // Only promote a real observed entry matching the current phase. Ready, reply,
             // approvals, workspace setup and completion retain their status presentation.
-            var matchesPhase = _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
+            var matchesPhase = !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
                 entry is not null && !string.IsNullOrWhiteSpace(entry.Title) &&
                 (entry.IsReasoning
-                    ? _liveActivityKey == "正在思考…"
-                    : _liveActivityKey == "正在执行工具…" &&
+                    ? EffectiveLiveActivityKey == "正在思考…"
+                    : EffectiveLiveActivityKey == "正在执行工具…" &&
                       entry.Item.Lifecycle != TurnActivityLifecycle.Unknown);
             tail.SetLiveHeader(matchesPhase ? entry : null);
         }

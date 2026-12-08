@@ -16,18 +16,25 @@ public sealed partial class ChatTurnViewModel
     private string _liveActivityKey = "";
     private string? _livePauseKey;
 
+    private bool ProviderTurnEnded => Record.Execution?.ProviderCompletedAt is not null;
+
+    private string EffectiveLiveActivityKey => _liveActivityKey == "正在思考…" &&
+        !string.IsNullOrWhiteSpace(StreamingText) ? "正在回复…" : _liveActivityKey;
+
     public bool HasLiveActivity => _liveActivityState is LiveActivityState.Preparing or LiveActivityState.Starting or LiveActivityState.Working;
 
     public bool LiveActivityShowsProvider =>
-        _liveActivityState == LiveActivityState.Starting && _livePauseKey is null;
+        !ProviderTurnEnded && _liveActivityState == LiveActivityState.Starting && _livePauseKey is null;
 
     public string LiveActivityLabel => !HasLiveActivity
         ? ""
-        : _livePauseKey is { } pauseKey
+        : ProviderTurnEnded
+            ? UiText.T("提供方已完成，正在收尾。")
+            : _livePauseKey is { } pauseKey
             ? UiText.T(pauseKey)
             : _liveActivityState is LiveActivityState.Preparing or LiveActivityState.Starting
                 ? TimelineWorkText.Format(_liveActivityKey, _liveProviderName)
-                : UiText.T(_liveActivityKey);
+                : UiText.T(EffectiveLiveActivityKey);
 
     internal void ConfigureLiveActivity(string providerDisplayName)
     {
@@ -72,7 +79,7 @@ public sealed partial class ChatTurnViewModel
 
     internal void ObserveLiveProviderOutput(string activityKey = "正在思考…")
     {
-        if (!HasLiveActivity || _liveActivityState == LiveActivityState.Working && _liveActivityKey == activityKey)
+        if (ProviderTurnEnded || !HasLiveActivity || _liveActivityState == LiveActivityState.Working && _liveActivityKey == activityKey)
             return;
         _liveActivityState = LiveActivityState.Working;
         _liveActivityKey = activityKey;

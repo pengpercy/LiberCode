@@ -717,6 +717,14 @@ public partial class MainWindow : Window
             args.Handled = true;
             return;
         }
+        if (WorkspaceShortcutKeys.MatchesPrimary(args, ",") ||
+            args.Key == Key.OemComma &&
+            args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
+        {
+            workspace.IsSettingsOpen = true;
+            args.Handled = true;
+            return;
+        }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier)
         {
@@ -724,7 +732,6 @@ public partial class MainWindow : Window
             {
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N: workspace.OpenNewThreadCommand.Execute(null); break;
-                case Key.OemComma: workspace.IsSettingsOpen = true; break;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
                     TryProjectActionShortcut();
@@ -748,6 +755,7 @@ public partial class MainWindow : Window
 
         void TryProjectActionShortcut()
         {
+            if (WorkspaceShortcutKeys.IsAltGraphText(args)) return;
             var origin = args.Source as Visual;
             var terminalFocused = origin is TerminalDrawer or LiberCode.Controls.TerminalCanvas ||
                                   origin?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true ||

@@ -120,6 +120,7 @@ public sealed partial class SettingsViewModel
 
     internal string? ResolvePickerShortcut(KeyEventArgs args, bool pickerOpen, bool terminalFocus = false, bool composing = false)
     {
+        if (LiberCode.Views.WorkspaceShortcutKeys.IsAltGraphText(args)) return null;
         var flags = PickerShortcutModifiers.None;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Control)) flags |= PickerShortcutModifiers.Control;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Meta)) flags |= PickerShortcutModifiers.Meta;

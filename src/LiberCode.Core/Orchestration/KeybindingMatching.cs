@@ -20,10 +20,19 @@ public static class KeybindingMatching
             keys.Add(char.ToLowerInvariant(code[3]).ToString());
         else if (input.Code is { Length: 6 } digit && digit.StartsWith("Digit", StringComparison.Ordinal) && char.IsAsciiDigit(digit[5]))
             keys.Add(digit[5..]);
-        else if (input.Code is "BracketLeft" or "BracketRight")
-            keys.Add(input.Code == "BracketLeft" ? "[" : "]");
+        else if (input.Code is { } punctuation && PhysicalPunctuation(punctuation) is { } fallback)
+            keys.Add(fallback);
         return keys;
     }
+
+    private static string? PhysicalPunctuation(string code) => code switch
+    {
+        "Backquote" => "`", "Backslash" => "\\",
+        "BracketLeft" => "[", "BracketRight" => "]",
+        "Comma" => ",", "Equal" => "=", "Minus" => "-", "Period" => ".",
+        "Quote" => "'", "Semicolon" => ";", "Slash" => "/",
+        _ => null
+    };
 
     public static bool MatchesModifiers(PickerShortcutModifiers present, PickerShortcutModifiers requested,
         bool usePrimary, bool isMac)
@@ -35,8 +44,11 @@ public static class KeybindingMatching
     public static bool Matches(ShortcutKeyboardEvent input, string key, PickerShortcutModifiers modifiers,
         bool usePrimary, bool isMac) =>
         MatchesModifiers(input.Modifiers, modifiers, usePrimary, isMac) &&
-        (isMac || !input.AltGraph || input.Key.Length == 1 && char.IsAsciiLetterOrDigit(input.Key[0])) &&
+        !IsAltGraphText(input.Key, input.AltGraph, isMac) &&
         ResolveEventKeys(input).Contains(Normalize(key));
+
+    public static bool IsAltGraphText(string key, bool altGraph, bool isMac) =>
+        !isMac && altGraph && !(key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]));
 
     private static bool IsAsciiLetter(string key) => key.Length == 1 && char.IsAsciiLetter(key[0]);
 

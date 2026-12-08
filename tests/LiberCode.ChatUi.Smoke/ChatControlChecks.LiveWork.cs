@@ -89,6 +89,19 @@ internal static partial class ChatControlChecks
             Pump(80);
             Require(status.IsEffectivelyVisible && !group.HasLiveHeader && !group.IsExpanded,
                 "reply phase preserves the collapsed selection without pretending the tool is active");
+            Apply("AppendReply", "The beginning of the actual reply.", false);
+            Apply("ObserveLiveProviderOutput", "正在思考…");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && !group.HasLiveHeader &&
+                turn.LiveActivityLabel is "正在回复…" or "Responding…",
+                "late reasoning does not turn the status back to Thinking while authored text is visible");
+            Apply("SetExecution", turn.Record.Execution! with { ProviderCompletedAt = DateTimeOffset.Parse(Time) });
+            Apply("SetLivePauseLabel", "等待审批");
+            Apply("ObserveLiveProviderOutput", "正在执行工具…");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && !group.HasLiveHeader &&
+                turn.LiveActivityLabel is "提供方已完成，正在收尾。" or "Provider finished; finalizing.",
+                "confirmed completion retires thinking and tool headlines while preserving local settlement status");
             turn.IsLive = false;
             Pump(80);
             Require(!group.HasLiveHeader && !group.IsLiveTail && !group.IsExpanded,
