@@ -774,6 +774,7 @@ c4b7fed0ab71cdf6	apps/web/src/composer-rich-text-doc.test.ts	647	gap_confirmed		
 eb36f86183e2134a	apps/web/src/composer-rich-text-doc.test.ts	689	gap_confirmed		无该网页 composition 对应格式化。
 7ee88a8571d6f361	apps/web/src/composer-rich-text-doc.test.ts	701	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	纯文本框保留字面标记，没有网页富编辑格式模型。
 77a0dc04e9aa5931	apps/web/src/composer-rich-text-doc.test.ts	713	gap_confirmed		原生输入法防护不做 dead-key 网页格式化。
+cecd2b7322289be1	apps/web/src/composer-text-direction.test.ts	43	partial_verified	composer	原生输入保留阿拉伯文和代码围栏，单独 Markdown 代码块在 RTL 容器仍为 LTR；输入不是 T3 富文本逐段方向。
 2666eab6be393e48	apps/web/src/composerDraftStore.test.ts	213	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机内容地址与名称去重，不同于浏览器图像上传。
 0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
 cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeComposerDraftStoreTests	原生 SQLite 仅持久化描述符，不包含快照的附件字节。
@@ -827,6 +828,8 @@ bc6b6b31c2b1e703	apps/web/src/connection/platform.test.ts	336	gap_confirmed		无
 bb9599531ca231b8	apps/web/src/connection/platform.test.ts	365	gap_confirmed		无上游 token 恢复旋转。
 6ffe21fba7d8ff9d	apps/web/src/connection/platform.test.ts	389	gap_confirmed		无共享 SSH provision descriptor 生命周期。
 dbb69db21fcf8ee0	apps/web/src/connection/platform.test.ts	402	gap_confirmed		无上游 SSH bearer 旋转处置。
+b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	partial_verified	native-context-menu-keyboard	原生 Escape 关普通菜单且不触发操作；未覆盖相同的子菜单层级和线程焦点恢复。
+7066c00cfd8d3a7a	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	65	partial_verified	native-context-menu-keyboard	原生 Enter 仅激活一次当前启用项，不计 Space 或默认初始焦点。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
@@ -891,6 +894,7 @@ fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		�
 02b5b6162d06c5cf	apps/web/src/lib/imageCompression.test.ts	321	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	原生 JPEG 方向读取在预览生效，不重新编码。
 f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	对合成 2000×1200 头做原生元数据验收且原字节不变，不绕过原生编解码器。
 210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
+088c3df616cff5f3	apps/web/src/lib/readableSyntaxTheme.test.ts	23	partial_verified	T3ReadableSyntaxPresentationBoundaryTests	原生 diff 代码块有固定语法角色，源码核对原生代码面板的浅色对比度；不等于 T3 Pierre-light 颜色变换及 diff 行/词背景测试。
 f11d802ecca982d0	apps/web/src/markdown-clipboard.test.ts	170	gap_confirmed		无网页多行 heading DOM 反序列化。
 e8269fa415a08bc6	apps/web/src/markdown-clipboard.test.ts	187	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生独立复制代码内容免去围栏；不是浏览器 DOM 选区合同。
 180385cfe5816154	apps/web/src/markdown-clipboard.test.ts	194	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生保留作者源 Markdown 实字节；不做 DOM 的通用重转义。
@@ -996,6 +1000,7 @@ d4788e25afb8b57d	apps/web/src/session-logic.test.ts	92	partial_verified	T3Sessio
 480a50e575e647e6	apps/web/src/session-logic.test.ts	1501	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	保持独立活动邻行，非 V2 浏览器缓存更新。
 ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生单清单槽更新内容/步骤状态，未验证上游 artifact 完整状态。
 717c937f40c74674	apps/web/src/session-logic.test.ts	1593	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生唤醒标记不计入用户提示历史；只源码有证，不声称网页 V2 投影。
+52476c225828047f	apps/web/src/sidebarPendingFileDropStore.test.ts	39	partial_verified	T3SidebarFileDropDraftBoundaryTests	本机草稿连续追加保序并隔离会话；侧栏不接收同样的文件拖入，也没有上游待消费队列。
 ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	gap_confirmed		无 Windows 路径自动链接识别（能手动选并不等价）。
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	gap_confirmed		无引号路径的链接词法。
 2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	gap_confirmed		无自动检测并排除普通散文。
@@ -1018,6 +1023,8 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
+54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
+ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_verified	T3NativeFilePreviewReadTests	原生按既有字节预算截取、拒绝超大文件、预取消不留副作用；不是网页响应流中的 cancel。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

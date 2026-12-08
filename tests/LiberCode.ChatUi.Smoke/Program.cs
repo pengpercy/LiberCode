@@ -19,6 +19,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-context-menu-keyboard")
+{
+    ChatControlChecks.T3NativeContextMenuKeyboard();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -80,7 +85,11 @@ if (only is null or "streaming-copy") await ChatControlChecks.StreamingCopyBound
 if (only is null or "touch-actions") await ChatControlChecks.MessageActionsTouch();
 if (only is null or "attachments") ChatControlChecks.SentAttachmentCards();
 if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
-if (only is null or "composer") ChatControlChecks.ComposerSend();
+if (only is null or "composer")
+{
+    ChatControlChecks.T3NativeComposerTextDirection();
+    ChatControlChecks.ComposerSend();
+}
 if (only is null or "composer") ChatControlChecks.ComposerAttachmentImport();
 if (only is null or "provider") ChatControlChecks.ProviderPanels();
 if (only is null or "find") ChatControlChecks.FindFeedback();
@@ -97,6 +106,7 @@ if (only is null or "reasoning-details") ChatControlChecks.ReasoningDetails();
 if (only is null or "chat-browser-links") ChatControlChecks.ChatBrowserLinks();
 if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColors();
 if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface();
+if (only is null) ChatControlChecks.T3NativeContextMenuKeyboard();
 if (only is null or "update-dialog-first-open") ChatControlChecks.UpdateDialogFirstOpen();
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
 if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
