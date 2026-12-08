@@ -22,9 +22,11 @@ public static class TimelineHistoryPaging
 
     public static int Resolve(IReadOnlyList<ChatTurnRecord> turns, Cursor cursor)
     {
-        if (cursor.Position >= 0 && cursor.Position < turns.Count && IsSameTurn(turns[cursor.Position], cursor.Id))
+        if (cursor.Position >= 0 && cursor.Position < turns.Count && turns[cursor.Position].TurnId == cursor.Id)
             return cursor.Position;
-        var exact = IndexOf(turns, cursor.Id);
+        // A transient application-run alias is a fallback. It cannot
+        // outrank an exact durable turn, even at the original position.
+        var exact = IndexOf(turns, cursor.Id, preferredAliasPosition: cursor.Position);
         if (exact >= 0) return exact;
         // Once the anchor has disappeared, prefer its surviving left boundary so
         // that turns inserted where it used to be remain reachable.
@@ -39,14 +41,15 @@ public static class TimelineHistoryPaging
     public static bool IsSameTurn(ChatTurnRecord turn, string id) =>
         turn.TurnId == id || turn.Execution?.ApplicationRunId == id;
 
-    private static int IndexOf(IReadOnlyList<ChatTurnRecord> turns, string? id)
+    private static int IndexOf(IReadOnlyList<ChatTurnRecord> turns, string? id, int preferredAliasPosition = -1)
     {
         if (id is null) return -1;
         var settledAlias = -1;
         for (var i = turns.Count - 1; i >= 0; i--)
         {
             if (turns[i].TurnId == id) return i;
-            if (settledAlias < 0 && turns[i].Execution?.ApplicationRunId == id) settledAlias = i;
+            if ((settledAlias < 0 || i == preferredAliasPosition) && turns[i].Execution?.ApplicationRunId == id)
+                settledAlias = i;
         }
         return settledAlias;
     }

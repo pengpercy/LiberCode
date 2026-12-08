@@ -170,10 +170,10 @@
                             <local:SymbolIcon Classes="icon runningStatusIcon" IconKey="CircleDashedIcon" Width="13" Height="13"
                                               StrokeThickness="1.05" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
                             <TextBlock Classes="runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
-                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
+                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" IsVisible="{Binding HasStatusCaption}" />
                             <local:ThreadAgeTextBlock Classes="muted" Timestamp="{Binding Thread.LastActivityAt}"
                                        Fallback="{Binding Status}" FontSize="12" LineHeight="18"
-                                       VerticalAlignment="Center" IsVisible="{Binding !IsRunning}" />
+                                       VerticalAlignment="Center" IsVisible="{Binding !HasStatusCaption}" />
                             <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
                                      VerticalAlignment="Center" IsVisible="{Binding IsUnread}" />
                         </StackPanel>
@@ -229,7 +229,10 @@
                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
                         <local:ThreadAgeTextBlock Timestamp="{Binding Thread.LastActivityAt}" Fallback="{Binding Status}"
                                    Classes="settledAge" FontSize="12" LineHeight="18" HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                                   VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="{Binding !HasStatusCaption}" />
+                        <TextBlock Classes="settledAge runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding HasStatusCaption}" />
                     </Grid>
                 </Button>
                 <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"

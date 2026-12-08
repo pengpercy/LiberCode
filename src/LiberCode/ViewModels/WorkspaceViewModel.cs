@@ -53,6 +53,7 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
     public bool IsUnread { get; init; }
+    public bool HasStatusCaption => IsRunning || IsUnread && Thread.Status is (ThreadStatus.Completed or ThreadStatus.Failed);
     public bool IsBatchSelected { get; init; }
     public bool HasPendingTitleInput { get; init; }
     // T3 card rows keep active/selected/actionable titles at full foreground.
@@ -480,7 +481,13 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenNewThread()
     {
-        NewThreadProject = CurrentProject is { IsArchived: false } current ? current : AvailableProjects.FirstOrDefault();
+        var current = CurrentProject is { IsArchived: false } viewed ? viewed : null;
+        var available = AvailableProjects;
+        var scoped = _projectFilter is [var projectId] ? available.FirstOrDefault(project => project.Id == projectId) : null;
+        // Preselect the existing visible scope without switching chats or
+        // creating a thread. Keep an exact viewed checkout of the same group.
+        NewThreadProject = scoped is null ? current ?? available.FirstOrDefault()
+            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
         if (!IsNewThreadOpen) RestoreNewThreadDraft(NewThreadProject);
         Overlay = WorkspaceOverlay.NewThread;
     }
@@ -851,6 +858,7 @@ public sealed partial class MainWindowViewModel
             ProjectChildApproval(task) is { DecisionSubmitted: false });
         var phase = LocalThreadActivity.Resolve(thread.Status, question, approval,
             thread.Status == ThreadStatus.Completed && HasRunningAgentChildren(thread.ThreadId), childApproval);
+        var unread = _unreadThreads.Contains(thread.ThreadId);
         var label = phase switch
         {
             LocalThreadActivityPhase.WaitingForInput => "等待你的回答",
@@ -858,6 +866,8 @@ public sealed partial class MainWindowViewModel
             LocalThreadActivityPhase.Starting => "正在启动",
             LocalThreadActivityPhase.Running => "运行中",
             LocalThreadActivityPhase.Queued => "排队中",
+            _ when unread && thread.Status == ThreadStatus.Failed => UiText.IsEnglish ? "Failed" : "失败",
+            _ when unread && thread.Status == ThreadStatus.Completed => "已完成",
             _ => thread.UpdatedRelative
         };
         var project = GetOrAddProject(thread);
@@ -869,7 +879,7 @@ public sealed partial class MainWindowViewModel
             GroupName = groupName,
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
-            IsUnread = _unreadThreads.Contains(thread.ThreadId),
+            IsUnread = unread,
             IsBatchSelected = _batchSelection.Contains(thread.ThreadId),
             HasPendingTitleInput = phase is LocalThreadActivityPhase.WaitingForInput or LocalThreadActivityPhase.WaitingForApproval
         };
@@ -938,7 +948,12 @@ public sealed partial class MainWindowViewModel
                      .OrderByDescending(item => item.IsPinned))
         {
             var row = ToThreadRow(thread);
-            var group = row.IsRunning && !thread.IsPinned ? RunningThreads : thread.IsSettled ? SettledThreads : RecentThreads;
+            // An owned question or approval requires the user's attention.
+            // Keep its actual runtime/stop affordances but don't tuck it away
+            // under a collapsed working shelf, even when the parent had settled.
+            var group = row.HasPendingTitleInput ? RecentThreads
+                : row.IsRunning && !thread.IsPinned ? RunningThreads
+                : thread.IsSettled ? SettledThreads : RecentThreads;
             group.Add(row);
         }
         RefreshShelves();

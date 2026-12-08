@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
@@ -59,9 +60,11 @@ internal static partial class ChatControlChecks
         {
             Pump(215);
             ThreadRow OnlyParent() => vm.RunningThreads.Single(row => row.Thread.ThreadId == parent.ThreadId);
-            Require(OnlyParent().HasPendingTitleInput && vm.RunningThreads.All(row => row.Thread.ThreadId != child.ThreadId) &&
+            ThreadRow ActionableParent() => vm.RecentThreads.Single(row => row.Thread.ThreadId == parent.ThreadId);
+            Require(ActionableParent() is { HasPendingTitleInput: true, IsRunning: true } &&
+                vm.RunningThreads.All(row => row.Thread.ThreadId != child.ThreadId && row.Thread.ThreadId != parent.ThreadId) &&
                 !vm.RunningThreads.Single(row => row.Thread.ThreadId == other.ThreadId).HasPendingTitleInput,
-                "exact child approval belongs to the settled parent's live row, never a child or unrelated thread");
+                "an owned child approval keeps its parent actionable outside the folded Working shelf");
             var rowButton = sidebar.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
                 button.Classes.Contains("threadRow") && button.DataContext is ThreadRow row && row.Thread.ThreadId == parent.ThreadId);
             Click(window, rowButton);
@@ -75,7 +78,8 @@ internal static partial class ChatControlChecks
                 "the actual provider-question projection accepts an owned synthetic request");
             Change(parent, ThreadStatus.Running, settled: true);
             Invoke("UpdateThreadRows");
-            Require((OnlyParent().Status is "等待你的回答" or "Waiting for your answer") && vm.HasProviderQuestion,
+            Require((ActionableParent().Status is "等待你的回答" or "Waiting for your answer") &&
+                vm.RunningThreads.All(row => row.Thread.ThreadId != parent.ThreadId) && vm.HasProviderQuestion,
                 "input is displayed even while the settled run is still working");
             Require(Equals(Invoke("ClearProviderQuestion", parent.ThreadId, question), true), "owned request can clear without sending");
             tasks[task.TaskId] = task with { PendingApprovalId = "different-id" };
@@ -89,6 +93,19 @@ internal static partial class ChatControlChecks
             Require(vm.RunningThreads.All(row => row.Thread.ThreadId != parent.ThreadId) &&
                 vm.SettledThreads.Single(row => row.Thread.ThreadId == parent.ThreadId).HasPendingTitleInput == false,
                 "finished activity retires to settled history without creating a message or wake");
+            vm.MarkUnread(parent);
+            window.MouseMove(new Avalonia.Point(1, 1));
+            Pump(80);
+            Require(VisibleTerminalCaption() is "已完成" or "Completed",
+                "unseen completion is labeled independently of its age");
+            Change(parent, ThreadStatus.Failed, settled: true);
+            Invoke("UpdateThreadRows");
+            Pump(80);
+            Require(VisibleTerminalCaption() is "失败" or "Failed",
+                "an unseen failure never inherits the completion label");
+            string? VisibleTerminalCaption() => sidebar.GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(block =>
+                block.IsEffectivelyVisible && block.Classes.Contains("runningStatus") &&
+                block.DataContext is ThreadRow row && row.Thread.ThreadId == parent.ThreadId)?.Text;
             foreach (var liveStatus in new[] { ThreadStatus.Starting, ThreadStatus.Running, ThreadStatus.Waiting })
             {
                 Change(parent, liveStatus, settled: true);

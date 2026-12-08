@@ -17,9 +17,51 @@ eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	pla
 b656c8c777f8be33	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	19	partial_verified	UsageLimitRecoveryWakeGateTests.IdleTicksAndStreamingDoNotWakeUntilResetOrRunSettlement	确定性时间 0/60/95 秒验证生产门控，普通流式消息不唤醒；本机桌面启动首个定时 Tick 仍非 T3 启动即时扫描，跨窗口临近或已到期凭据仍重新读 SQLite。
 e8eb56d04d9adbde	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	96	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价拒绝：失败 5 天、重置 4 天前，未预先授权的旧失败不会因开启自动恢复或到期午睡被重新启用。
 0ddb8c980a8e566c	apps/server/src/orchestration-v2/UsageLimitRecoveryWorker.test.ts	102	verified	UsageLimitRecoverySqliteTests.FreshArmingHonorsOverdueResetWindowAcrossRestart	等价允许：失败 6 小时、重置 1 小时前，在现有授权范围创建本机 SQLite 恢复凭据；重启仍可领取且不重复。上游 JS 命令名换成生产持久化凭据。
+14654b17cc0af515	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	143	partial_verified	TimelineHistoryPagingTests	原生可保持完整大轮次内容和活动数估计，不服务端推迟单行。
+ae8ad7389cf94795	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	222	partial_verified	TimelineHistoryPagingTests	原生允许过大单轮完整可达，不做轮内字节分配。
+4bf639967172e59a	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	280	partial_verified	TimelineHistoryPagingTests	原生限制默认后台轮次数并保持可达，不是 150 条广播。
+995bfbfc16fe22cd	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	316	partial_verified	TimelineHistoryPagingTests	原生后台条数上限和重新分页，不是相同投影音量。
+a86080d083eb410b	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	346	partial_verified	TimelineHistoryPagingTests	持久化超长轮次仍可整体获取，不实现编码字节拆分。
+eebc8298023d456c	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	389	partial_verified	TimelineHistoryPagingTests	原生按用户项和活动数有实际预算；没有序列化字节预算。
+37b09c318440b9dd	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	431	partial_verified	TimelineHistoryPagingTests	实际 SQLite 保存与另一句柄追加不会移动已锚定旧页；原生优先已保存精确轮次，非 v1 wire。
+9366d7cf8df02106	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	456	gap_confirmed		无 T3 服务端投影字节配额。
+ec9e9fb279d37ef7	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	475	gap_confirmed		没有该 T3 序列化控制状态。
+f325ee52571d03fa	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	511	gap_confirmed		无同一表多处携带时的字节计量。
+fe34eddf0e85501b	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	542	gap_confirmed		无按该上游游标范围裁剪投影状态。
+ffef3216165dd29c	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	587	gap_confirmed		无该服务端 pending row 控制投影。
+e9b8f74f4d68b4a1	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	650	gap_confirmed		无该服务端审批状态与存储行组合。
+2630bce73ec93f2a	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	673	gap_confirmed		无 T3 compact plan artifact 与历史详情双投影。
+6a10cff442106a31	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	716	gap_confirmed		无上游 off-window 服务端裁剪。
+7320aec5d9f8223f	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	835	gap_confirmed		无服务端跨窗 pending ref 保留。
+7de67363cc987bde	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1013	gap_confirmed		无按该服务端流式 createdAt 顺序投影。
+ec497f07fe1ed990	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1120	gap_confirmed		无 T3 deferred-turn/work 持久化 schema。
+7e5a4b0211b655b1	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1320	gap_confirmed		无该服务端 deferred-turn 在重排中的合同。
+973e67a12cf0badd	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1464	gap_confirmed		无上游折叠阻止行贯穿分页。
+01374447d9a22e1a	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1650	gap_confirmed		无服务端 fold-candidate 输出。
+d7d5f7aabccff7b9	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1741	gap_confirmed		无 T3 v1 wire 游标表单验证。
+2f900da29ea5fbc0	apps/server/src/orchestration-v2/threadHistoryPaging.test.ts	1788	partial_verified	TimelineHistoryPagingTests	原生精确名不存在时可以相邻位置或旧别名回退，不验外部 dt 类型。
 cdda3f5fc7f33f68	apps/server/src/persistence/Sqlite.test.ts	37	partial_verified	T3ServerSqlitePersistenceTests.LegacyWalDatabaseUpgradesThroughProductionAndRemainsWritable	Linux 真实 WAL 旧库升级、写入和重开通过；Node worker 启动选项与 T3 迁移清单不是本项目的实现，未计入。
 a2200fc8b7f51cc3	apps/server/src/persistence/Sqlite.test.ts	108	partial_verified	T3ServerSqlitePersistenceTests.PendingDatabaseRefusesCurrentOnlyOpenWithoutWritingOrMigrating; ChatControlChecks.ScheduledBackgroundLease	已注册本机后台进程按预检选择不迁移的当前版本，本机授权丢失前不会打开；已知旧库仍按原授权安全迁移，没有复现 T3 独立 CLI 和服务器家目录持有协议。
 1f04fd5bb1c19acb	apps/server/src/persistence/Sqlite.test.ts	127	partial_verified	T3ServerSqlitePersistenceTests.VersionedDatabaseOpensWithoutSchemaWritesEvenWithAnActiveOwner; ChatControlChecks.ScheduledBackgroundLease	真实当前版本后台打开跳过 DDL，仍正常写其任务状态；不是 T3 CLI 和独立服务器的持有握手。
+2ffa6ed276830a2a	apps/server/src/preview/ServerBrowserPage.test.ts	71	gap_confirmed		没有 CDP 指标超时。
+9bef89b8f5f2403c	apps/server/src/preview/ServerBrowserPage.test.ts	80	gap_confirmed		没有截图超时后忽略迟到消息的控制器。
+7cc1c4246066e085	apps/server/src/preview/ServerBrowserPage.test.ts	170	gap_confirmed		无具体同名按钮定位与点击。
+0b2a2135acca355a	apps/server/src/preview/ServerBrowserPage.test.ts	186	gap_confirmed		无交互式浏览器对话框控制。
+9b4c62b0988cc556	apps/server/src/preview/ServerBrowserPage.test.ts	201	gap_confirmed		无 CSS 选择器交互。
+a69e6121fe1afbb2	apps/server/src/preview/ServerBrowserPage.test.ts	212	gap_confirmed		无浏览器节点引用替代。
+e2693cb50e58b0c7	apps/server/src/preview/ServerBrowserPage.test.ts	220	gap_confirmed		无 iframe 表单控制。
+7a23d82640ad6f03	apps/server/src/preview/ServerBrowserPage.test.ts	237	gap_confirmed		无浏览器 keydown 输入。
+b1f2a4ee49eee731	apps/server/src/preview/ServerBrowserPage.test.ts	267	partial_verified	T3ServerBrowserPassiveProjectionTests	原生惰性预览只保留可见文本，忽略表单属性和 frame/script；不生成浏览器 AX 树或动态密码遮挡。
+2c53e367649c139a	apps/server/src/preview/ServerBrowserPage.test.ts	301	partial_verified	T3ServerBrowserPassiveProjectionTests	原生纯文本保留链接标题、不输出 href；拒绝不可支持的 data 目标，不生成浏览器按媒体改写的链接。
+902cc944a179f32b	apps/server/src/preview/ServerBrowserPage.test.ts	329	gap_confirmed		无浏览器快照引用的导航更新。
+b946394be0c70372	apps/server/src/preview/ServerBrowserPage.test.ts	336	gap_confirmed		无浏览器快照版本检查。
+390c88bf7bdf3605	apps/server/src/preview/ServerBrowserPage.test.ts	345	gap_confirmed		无预览 JS 顶层 await 求值。
+1b15f2c1b983766e	apps/server/src/preview/ServerBrowserPage.test.ts	355	gap_confirmed		无预览异步 Promise 求值。
+c77c50532b21cc1b	apps/server/src/preview/ServerBrowserPage.test.ts	364	gap_confirmed		无浏览器表达式重试规则。
+6a75b3ef643f852f	apps/server/src/preview/ServerBrowserPage.test.ts	455	gap_confirmed		不能截图网页合成渲染。
+30c1260c8f55ac8a	apps/server/src/preview/ServerBrowserPage.test.ts	464	gap_confirmed		不能改变浏览器尺寸并截屏。
+057337ba3349be2c	apps/server/src/preview/ServerBrowserPage.test.ts	483	gap_confirmed		无拖拽操作超时控制。
+ad20230fb9853aa5	apps/server/src/preview/ServerBrowserPage.test.ts	524	gap_confirmed		无滚动查找并重新定位 DOM 节点。
 6b7d76632bbbeef6	apps/server/src/project/AgentSessionScanner.test.ts	320	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	读 Claude cwd；未覆盖同样的跨实例排序。
 273702294bfb4117	apps/server/src/project/AgentSessionScanner.test.ts	369	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	可按 cwd 组队，无 web 已导入项目标记。
 42adb5c41f44d41c	apps/server/src/project/AgentSessionScanner.test.ts	415	gap_confirmed		无多实例物理目录去重。
@@ -57,12 +99,60 @@ f42e084f3319ba96	apps/server/src/provider/TurnTokenUsage.test.ts	50	verified	Cod
 f22b5cc20622cd68	apps/server/src/provider/TurnTokenUsage.test.ts	117	verified	ClaudeTokenAccountingTests.OnlyAnOwnedRootTerminalProducesTypedUsageThatSurvivesSqliteReopen	真实 CLI 路径没有用量、也没有已确认分段时明确 Unavailable，不能当零消费；SQLite 保持未知。
 4dcfd6c13bfcb114	apps/server/src/provider/TurnTokenUsage.test.ts	127	gap_confirmed		Claude CLI 没有已证实同一原生进程/账户的连续累计账本基线；不可从轮次上报或重置后不相关数据推算。
 d10200e55d2efd3a	apps/server/src/provider/TurnTokenUsage.test.ts	136	verified	ClaudeNativeSteerDeliveryTests.UsesNextPriorityAndOnlyAcknowledgesAnExactRootSdkReceipt	实际 CLI 模拟回执在当前同会话正向确认分段身份，4/2 与 5/3 各计一次得完整 9/5，SQLite 重开保持。
+baea28f2b8a2e31a	apps/server/src/resourceTelemetry/HostResources.test.ts	166	gap_confirmed		无 cgroup CPU quota 及用量接口。
+67d9d4b13a616ded	apps/server/src/resourceTelemetry/HostResources.test.ts	188	gap_confirmed		无 cgroup memory.max。
+7b98397b02c66c28	apps/server/src/resourceTelemetry/HostResources.test.ts	206	gap_confirmed		无容器/agent 分离切片的归因统计。
+78e086832f207256	apps/server/src/resourceTelemetry/HostResources.test.ts	231	partial_verified	HostPressureMonitorTests; HostPressureMonitor	原生使用宿主压力，不报告解除上限后的 CPU 和内存完整度量。
+5f1ff08ce403fa69	apps/server/src/resourceTelemetry/HostResources.test.ts	242	gap_confirmed		无多盘扫描去重与排序。
+5a98fe0ed38ba630	apps/server/src/resourceTelemetry/HostResources.test.ts	281	gap_confirmed		无并行 realpath/statfs 在途计数上限。
+4e982752bac130e1	apps/server/src/resourceTelemetry/HostResources.test.ts	312	gap_confirmed		无挤压期间独立挂载探测信号保留。
+9b9da377e7ac9f62	apps/server/src/resourceTelemetry/HostResources.test.ts	357	gap_confirmed		无多个挂载的共享任选期限。
+a8594f900a215ab3	apps/server/src/resourceTelemetry/HostResources.test.ts	408	gap_confirmed		没有用系统 PowerShell 枚举 Windows 固定磁盘。
+64366e9038c23ea3	apps/server/src/resourceTelemetry/HostResources.test.ts	445	gap_confirmed		无 Linux mountinfo 去重归并。
+d4e2d02ca0427c72	apps/server/src/resourceTelemetry/HostResources.test.ts	473	gap_confirmed		无 macOS APFS 挂载解析。
+5429670019ed0b5c	apps/server/src/resourceTelemetry/HostResources.test.ts	528	partial_verified	HostPressureMonitorTests; HostPressureMonitor	真实阈值覆盖空闲和部分 CPU、mac 内存、接近满盘报警，不包含 agent slice 内存和 elevated 矩阵。
+bc364d384c7526ed	apps/server/src/resourceTelemetry/HostResources.test.ts	588	gap_confirmed		无 agent 外部内存限额归因。
+d5092d93fd389215	apps/server/src/resourceTelemetry/HostResources.test.ts	594	verified	HostPressureMonitorTests.MostlyIdleCpusVetoHostPressureEvenAfterSeverePressure	精确合成 59.5 CPU PSI 与 78% 空闲，原生无论先前是否严重都不报警，不采集或修改真实宿主。
+d80c9533f28a97c7	apps/server/src/resourceTelemetry/HostResources.test.ts	632	gap_confirmed		无热点智能体进程名称归因。
+062195ae4b980755	apps/server/src/resourceTelemetry/HostResources.test.ts	651	gap_confirmed		无单独严重周期开始时间保留。
+919ada3ca6723e56	apps/server/src/resourceTelemetry/HostResources.test.ts	675	gap_confirmed		无容器内存压力与宿主分级选择。
+0d083444b060ffb0	apps/server/src/resourceTelemetry/HostResources.test.ts	697	partial_verified	HostPressureMonitorTests; HostPressureMonitor	原生容量阈值可提示磁盘严重，响应不报告可用字节。
+e9e35a2a7b45486e	apps/server/src/resourceTelemetry/HostResources.test.ts	740	gap_confirmed		无 macOS sidecar 采样来源，不等价于不启动 sysctl。
 f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	51	verified	T3ServerScheduledParityTests.PersistsElapsedInterval	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 6bdd55cc61e6a85b	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	95	verified	T3ServerScheduledParityTests.PersistsFixedTimeAcrossLocalDstTransitions	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 70ed851d0546f4d9	apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts	130	verified	T3ServerScheduledParityTests.EarlyManualRunLeavesSlotButManualRunWithinDueConsumesItAtomically	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 143f5487265b9638	apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts	292	verified	T3ServerScheduledParityTests.MissedFixedSlotsAreVisibleAndOnlyTheMostRecentEligibleSlotCanClaim	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	verified	T3ServerScheduledParityTests.LoadsOnlyDueRowsAndDoesNotExposeCorruptPromptsOrCredentials	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
+d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
+6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
+6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
+a5f77a02a1dabe48	apps/web/src/components/Sidebar.logic.test.ts	150	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生保留审批、问题、终态标签，不定义完整重连缓存状态。
+2d5f31efaf6c2188	apps/web/src/components/Sidebar.logic.test.ts	171	gap_confirmed		建议计划在聊天显示，无侧栏 Plan Ready。
+f1ba614d8000594a	apps/web/src/components/Sidebar.logic.test.ts	188	verified	sidebar-tag-goal	真实侧栏未读成功按原生显示已完成，活跃阻塞仍优先。
+cfb8ce69e6cc6536	apps/web/src/components/Sidebar.logic.test.ts	206	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生已失败不会显示已完成，无 PR 观察和失败状态矩阵。
+2ba45a2bb9eaaca5	apps/web/src/components/Sidebar.logic.test.ts	278	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本地批量用去重 ID 后回退，非 scoped nearest。
+544b6f0e59eb7ef4	apps/web/src/components/Sidebar.logic.test.ts	310	gap_confirmed		原生旧回退不采用相同的子会话与 settled 排除。
+27b08f5ecc88e44b	apps/web/src/components/Sidebar.logic.test.ts	358	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生数值槽保持顺序，非分数 pin key。
+ee8a735824ac9ce6	apps/web/src/components/Sidebar.logic.test.ts	371	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按数值槽做中间排序，不用 web 分数键。
+e621403d2d9f0b20	apps/web/src/components/Sidebar.logic.test.ts	390	partial_verified	sidebar-tag-goal; WorkspaceViewModel	显式排序索引优先，无同样的 keyless 创建顺序。
+df12b2f73588710c	apps/web/src/components/Sidebar.logic.test.ts	411	partial_verified	sidebar-tag-goal; WorkspaceViewModel	剔除隐藏选择，无上游扫选时间矩阵。
+2ae003a58eafdbd2	apps/web/src/components/Sidebar.logic.test.ts	418	gap_confirmed		已结算与跳过的原生动作不会使用网页导航。
+a36e541f6a040167	apps/web/src/components/Sidebar.logic.test.ts	454	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机父会话汇总活跃子活动，无上游多类型 roster。
+75980f18dbfb1c73	apps/web/src/components/Sidebar.logic.test.ts	526	verified	sidebar-tag-goal	运行/后台等待保留工作区折叠，审批和问题仍在可操作最近列表。
+7b2a822ce0621f2c	apps/web/src/components/Sidebar.logic.test.ts	555	gap_confirmed		不采用九类返回时间排序，而用持久手排。
+42e64f06f1953f7a	apps/web/src/components/Sidebar.logic.test.ts	590	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生隔离运行组和拖放来源，无相同 pinned→active 拖放。
+90c2c67a6886626e	apps/web/src/components/Sidebar.logic.test.ts	640	gap_confirmed		无上游多个命名线程组的拖放位置。
+95406eef9bd55a2c	apps/web/src/components/Sidebar.logic.test.ts	686	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本地选择器排除归档并显示机器/checkout，不提供上游每组上下文菜单。
+162e810bcf73da48	apps/web/src/components/Sidebar.logic.test.ts	726	gap_confirmed		无组整块跨组拖动。
+81bce5d86fd15ff5	apps/web/src/components/Sidebar.logic.test.ts	750	gap_confirmed		无上游 section marker 的拖放边界。
+acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed		无离线分数排序键协调。
+30ce1917e9636fc8	apps/web/src/components/Sidebar.logic.test.ts	874	gap_confirmed		无跨机器匹配分数键的离线保留。
+27264ad4a3d371a4	apps/web/src/components/Sidebar.logic.test.ts	897	gap_confirmed		选择他项不会自动放宽用户已设范围。
+9fc622c387d0e025	apps/web/src/components/Sidebar.logic.test.ts	913	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按项目和 checkout 精确显示；不是 keep-empty 文件夹规则。
+909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
+8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
+7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
 1abdfc9709fedb8e	apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts	6	partial_verified	ChatControlChecks.T3UiLongActiveTools	1,000 条、相等时间戳、展开/折叠、最后活动与前一条思考验证；未移植 React 独立前置思考投影单元。
 2c033f55ae59e8c6	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	40	partial_verified	ConversationPreview	原生独立暂停审批或问题，不嵌入网页命令组。
 603a3f2678cee414	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	151	partial_verified	MessagesTimeline.axaml	原生 notice 独立，不按 V2 取代运行过滤。
@@ -193,6 +283,34 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
 2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
 9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
+c98114e3a7ee9254	apps/web/src/rightPanelStore.test.ts	44	gap_confirmed		无网页 hosted 子→父操作路由。
+085cc898a7f22fd3	apps/web/src/rightPanelStore.test.ts	61	gap_confirmed		无排序的批量关闭/重开历史。
+e44cd5f188cf2e59	apps/web/src/rightPanelStore.test.ts	82	gap_confirmed		无网页主机设备实例 tab ID/改名。
+63014e27c2feb006	apps/web/src/rightPanelStore.test.ts	115	gap_confirmed		无网页设备重载后的 dismissal 恢复。
+75ac4a68239d3015	apps/web/src/rightPanelStore.test.ts	154	gap_confirmed		无按会话的主动面板优先级。
+d27856702539d085	apps/web/src/rightPanelStore.test.ts	176	gap_confirmed		无上游主动面板 revision 约束。
+e510bbf21676d215	apps/web/src/rightPanelStore.test.ts	202	gap_confirmed		无 T3 主动面板状态监听。
+12777f6579bcbc51	apps/web/src/rightPanelStore.test.ts	274	gap_confirmed		无 T3 完成轮次主动面板去重。
+f9634096eb4d67ea	apps/web/src/rightPanelStore.test.ts	285	partial_verified	native-inspector-tabs; InspectorPreview	可展示单例子对话，无上游长期保留 host surface ID。
+8ea68fd179599517	apps/web/src/rightPanelStore.test.ts	328	partial_verified	native-inspector-tabs; InspectorPreview	支持单例子对话展示，不把它作为按子线程持久化迁移。
+cbdccd5a1228c7ec	apps/web/src/rightPanelStore.test.ts	341	gap_confirmed		无 registry host infer/migrate。
+9ee2c0d6666e3f6a	apps/web/src/rightPanelStore.test.ts	389	partial_verified	native-inspector-tabs; InspectorPreview	已有原生子线程侧栏面板，不采用上游自身线程 ID 规则。
+c2bff23850f8d386	apps/web/src/rightPanelStore.test.ts	415	partial_verified	native-inspector-tabs; InspectorPreview	本机文件树与文件列表，不是跨主机单文件夹 surface。
+03180debb27d4a59	apps/web/src/rightPanelStore.test.ts	452	partial_verified	native-inspector-tabs; InspectorPreview	有本机路径导航，无不同对等文件夹 tab 的网页契约。
+eb2cac9f20e9b391	apps/web/src/rightPanelStore.test.ts	480	partial_verified	native-inspector-tabs; InspectorPreview	本机按完整路径打开/去重，无 T3 划分临时与常驻模式。
+b385a0d49d453452	apps/web/src/rightPanelStore.test.ts	511	gap_confirmed		无 hosted 预览恢复。
+acbb2ae9ab7b6156	apps/web/src/rightPanelStore.test.ts	533	gap_confirmed		无尾斜杠的网页持久化验证。
+db2a01a5daa0f702	apps/web/src/rightPanelStore.test.ts	612	partial_verified	native-inspector-tabs; InspectorPreview	工作区路径与附加文件有不同入口，不是同一 pane 并列。
+34383e0b22e4b2ec	apps/web/src/rightPanelStore.test.ts	633	partial_verified	native-inspector-tabs; InspectorPreview	同文件位置范围可替换，无单调请求 ID。
+b5bb3330c5f121c0	apps/web/src/rightPanelStore.test.ts	678	partial_verified	native-inspector-tabs; InspectorPreview	本机同一 PR 面板一次一个详情，不是多标签。
+a002f2a4c83ac59e	apps/web/src/rightPanelStore.test.ts	700	partial_verified	native-inspector-tabs; InspectorPreview	本机可分终端视图；右栏是单例。
+a35f0f429e8ed4e5	apps/web/src/rightPanelStore.test.ts	723	partial_verified	native-inspector-tabs; InspectorPreview	实际最后一个原生标签关闭会收起右栏；未启动实际终端验证对应端到端。
+c21691e3778e6cb2	apps/web/src/rightPanelStore.test.ts	734	verified	native-inspector-tabs	关闭选中项选择同索引右邻居，没有右邻居才回到左侧；走真实原生命令。
+212168e8e4aa74ea	apps/web/src/rightPanelStore.test.ts	744	gap_confirmed		无浏览器会话列表 reconciliation。
+e319ec00af87bcaf	apps/web/src/rightPanelStore.test.ts	762	partial_verified	native-inspector-tabs; InspectorPreview	相同原生投影不再重置列表，不订阅浏览器状态。
+28df4dffb62ccb10	apps/web/src/rightPanelStore.test.ts	776	gap_confirmed		无网页服务管理器观察与重整。
+e62592ea30b55050	apps/web/src/rightPanelStore.test.ts	827	partial_verified	native-inspector-tabs; InspectorPreview	实际重排和 stale target 防守，无跨 surface reconciliation。
+29d3740d2275b4e5	apps/web/src/rightPanelStore.test.ts	853	gap_confirmed		无拖动时自动提升临时网页文件标签。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

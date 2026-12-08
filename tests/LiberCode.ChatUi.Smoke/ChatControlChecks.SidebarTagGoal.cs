@@ -56,6 +56,14 @@ internal static partial class ChatControlChecks
                 workspace.ToggleProjectFilter(first);
                 Require(workspace.RecentThreads.Single().Thread.ThreadId == first.ThreadId,
                     "tag selection intersects a project scope even when project names agree");
+                workspace.SelectThreadCommand.Execute(remote);
+                var threadCount = store.ListThreads().Count;
+                workspace.OpenNewThreadCommand.Execute(null);
+                Require(workspace.IsNewThreadOpen && workspace.NewThreadProject?.Id == first.ProjectId &&
+                    workspace.ActiveThread?.ThreadId == remote.ThreadId && store.ListThreads().Count == threadCount,
+                    "new-thread chooser uses the one exact scoped project without switching or creating a thread");
+                workspace.CloseOverlayCommand.Execute(null);
+                workspace.SelectThreadCommand.Execute(first);
                 var search = sidebar.FindControl<TextBox>("ThreadSearchField")!;
                 search.Text = "Same match";
                 Pump(180);

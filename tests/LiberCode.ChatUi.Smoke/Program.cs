@@ -59,6 +59,12 @@ if (only == "desktop-instance-guard")
     ChatControlChecks.DesktopInstanceGuard();
     return 0;
 }
+if (only == "native-inspector-tabs")
+{
+    ChatControlChecks.T3NativeInspectorTabLifecycle();
+    Console.WriteLine("Native inspector tabs: selection, reorder and independent window state verified.");
+    return 0;
+}
 if (only == "server-settings-favorites")
 {
     ChatControlChecks.ServerSettingsFavorites();
