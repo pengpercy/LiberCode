@@ -15,7 +15,7 @@ public sealed partial class ProviderSetup
     private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
     public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
-        bool checkModelUpdateChannel = false, bool offlineExecutableResolution = false)
+        bool checkModelUpdateChannel = false, bool offlineExecutableResolution = false, ProviderDevice? registeredAcpDevice = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var config = instance.Configuration ?? new();
@@ -91,9 +91,9 @@ public sealed partial class ProviderSetup
                 return Result(config.RemoteHost.Length > 0 ? ProviderHealth.RemoteUnavailable : ProviderHealth.Missing);
             if (launch.Remote is not null)
             {
-                if (instance.Driver == ProviderDriverKind.AcpRegistry && config.AcpV2Preview)
-                    return Result(ProviderHealth.Misconfigured);
-                var (resolved, remoteHealth) = await ResolveRemoteProviderAsync(launch, ct);
+                var (resolved, remoteHealth) = instance.Driver == ProviderDriverKind.AcpRegistry && config.AcpV2Preview
+                    ? await ResolveRegisteredRemoteAcpAsync(launch, registeredAcpDevice, projectDirectory: null, ct)
+                    : await ResolveRemoteProviderAsync(launch, ct);
                 launch = resolved;
                 if (launch is null) return Result(remoteHealth);
             }
@@ -389,12 +389,12 @@ public sealed partial class ProviderSetup
     private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> DetectAcpPreviewAsync(
         ProviderLaunch launch, CancellationToken ct)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() || launch.Remote is not null)
             launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
-        using var rpc = new RpcProcess(launch, [], ct);
+        using var rpc = new RpcProcess(launch, [], ct, discardError: true);
         var signedOut = false;
         var supportsPictures = false;
-        var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(UserHome, async (body, token) =>
+        var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(launch.Remote?.Directory ?? UserHome, async (body, token) =>
         {
             var message = await rpc.RequestAsync(body, false, token);
             var error = Field(message, "error");
@@ -402,7 +402,7 @@ public sealed partial class ProviderSetup
                 code.TryGetInt32(out var value) && value == -32000) signedOut = true;
             var result = error.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(message, "result") : default;
             if (AcpClientDriver.ReadInitializeContract(result, 2) == AcpInitializeContract.V2)
-                supportsPictures = AcpClientDriver.SupportsPreviewPictures(result);
+                supportsPictures = launch.Remote is null && AcpClientDriver.SupportsPreviewPictures(result);
             return result;
         }, ct, allowV1Downgrade: false);
         if (contract is AcpInitializeContract.V1 or AcpInitializeContract.UnsupportedVersion)
@@ -444,7 +444,8 @@ public sealed partial class ProviderSetup
     internal static async Task<ModelDescriptor?> ReadAcpPreviewModelOptionsAsync(ProviderLaunch launch, ModelDescriptor model,
         string directory, CancellationToken ct)
     {
-        if (launch.Remote is not null || model.Driver != ProviderDriverKind.AcpRegistry) return null;
+        if (model.Driver != ProviderDriverKind.AcpRegistry ||
+            launch.Remote is { } remote && (remote.AcpBinding is null || remote.Directory != directory)) return null;
         using var rpc = new RpcProcess(launch, [], ct, directory, discardError: true);
         var sequence = 0;
         async Task<JsonElement> Request(string body, CancellationToken ct)
@@ -526,7 +527,8 @@ public sealed partial class ProviderSetup
     }
 
     public async Task<ModelDescriptor?> ReadAcpModelOptionsAsync(ProviderInstanceInfo instance, ModelDescriptor model,
-        string directory, string secret, CancellationToken ct)
+        string directory, string secret, CancellationToken ct,
+        ProviderDevice? registeredAcpDevice = null)
     {
         if (instance.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return null;
         var preview = instance.Configuration?.AcpV2Preview == true;
@@ -536,9 +538,10 @@ public sealed partial class ProviderSetup
         var token = timeout.Token;
         try
         {
-            var launch = await PrepareTurnLaunchAsync(instance, secret, token);
+            var launch = await PrepareTurnLaunchAsync(instance, secret, token, registeredAcpDevice,
+                registeredAcpDevice is null ? null : directory);
             if (launch is null) return null;
-            if (!OperatingSystem.IsWindows())
+            if (!OperatingSystem.IsWindows() || launch.Remote?.AcpBinding is not null)
                 launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
             directory = launch.Remote?.Directory ?? (Directory.Exists(directory) ? directory : UserHome);
             if (preview)

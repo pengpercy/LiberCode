@@ -12,16 +12,24 @@ public sealed partial class AcpClientDriver
     private async IAsyncEnumerable<ProviderStreamEvent> ExecutePreviewTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        if (Kind != ProviderDriverKind.AcpRegistry || request.Launch?.Remote is not null ||
+        var remote = request.Launch?.Remote is not null || request.Configuration?.RemoteHost.Length > 0;
+        if (remote && (request.Launch is not { } launch ||
+            !ProviderSetup.IsRegisteredRemoteAcpTurn(launch, request.WorkingDirectory, request.Configuration) ||
+            request.Attachments?.Count > 0))
+        {
+            yield return PreviewError("SSH ACP v2 预览仅接受已登记设备项目目录中的纯文本轮次，不转发本机附件。未发送消息。");
+            yield break;
+        }
+        if (Kind != ProviderDriverKind.AcpRegistry ||
             request.InteractionMode == InteractionMode.Plan || request.RuntimeMode != RuntimeMode.FullAccess ||
             request.IsDelegated || request.Orchestrator is not null || request.AdditionalWorkingDirectories?.Count > 0 ||
             request.Command is not null || request.Prompt.TrimStart().StartsWith('/') ||
-            string.IsNullOrWhiteSpace(request.Prompt) || !Path.IsPathFullyQualified(request.WorkingDirectory) ||
+            string.IsNullOrWhiteSpace(request.Prompt) || !remote && !Path.IsPathFullyQualified(request.WorkingDirectory) ||
             !string.IsNullOrEmpty(request.Selection.ServiceTier) ||
             request.Selection.Thinking is not null || request.Selection.Ultracode is not null ||
             !string.IsNullOrEmpty(request.Selection.ContextWindow))
         {
-            yield return PreviewError("ACP v2 预览仅支持本地 ACP Registry 的全权限普通文本轮次，不支持附带设置或委派。未发送消息。");
+            yield return PreviewError("ACP v2 预览仅支持 ACP Registry 的全权限普通轮次，不支持附带设置或委派。未发送消息。");
             yield break;
         }
 
@@ -46,12 +54,14 @@ public sealed partial class AcpClientDriver
         if (request.Launch is null)
             foreach (var arg in _baseArgs) psi.ArgumentList.Add(arg);
 
-        using var process = StartPreviewProcess(psi);
+        using var process = StartPreviewProcess(ProviderSetup.WrapRemote(psi, request.Launch));
         if (process is null)
         {
             yield return PreviewError("无法启动 ACP v2 智能体。");
             yield break;
         }
+
+        if (remote) yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
 
         // Drain stderr without persisting tokens or private paths.
         using var drainLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);

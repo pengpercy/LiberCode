@@ -58,9 +58,9 @@ public static class ReadOnlyGuestPolicy
         return GuestReadDecision.Allowed;
     }
 
-    private static bool IsValidScope(GuestThreadScope? scope) =>
+    internal static bool IsValidScope(GuestThreadScope? scope) =>
         scope is not null && IsIdentifier(scope.EnvironmentId) && IsIdentifier(scope.ProjectId) && IsIdentifier(scope.ThreadId);
 
-    private static bool IsIdentifier(string? id) => id is { Length: > 0 and <= 160 } && char.IsAsciiLetterOrDigit(id[0]) &&
+    internal static bool IsIdentifier(string? id) => id is { Length: > 0 and <= 160 } && char.IsAsciiLetterOrDigit(id[0]) &&
         id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or ':');
 }

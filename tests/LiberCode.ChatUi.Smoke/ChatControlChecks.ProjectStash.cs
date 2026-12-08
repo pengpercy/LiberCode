@@ -61,6 +61,7 @@ internal static partial class ChatControlChecks
             finally { window.Close(); }
         }
         finally { dir.Delete(recursive: true); }
+        OwnerDraftExchangeAcceptance();
         Console.WriteLine("Project stash: cross-platform menu transfers a verified local attachment and strips the source reply.");
     }
 }

@@ -723,10 +723,22 @@ public sealed partial class MainWindowViewModel
         IsLoadingPickerModelOptions = true;
         try
         {
-            var updated = await Task.Run(() => _providerSetup.ReadAcpModelOptionsAsync(provider, model, directory,
-                _providerSecrets.Read(provider.InstanceId), request.Token), request.Token);
+            ProviderDevice? device = null;
+            var optionsProvider = provider;
+            if (provider is { Driver: ProviderDriverKind.AcpRegistry, Configuration: { AcpV2Preview: true, RemoteHost.Length: > 0 } config })
+            {
+                // A local project with a remote provider must not be mistaken for its remote checkout.
+                if (CurrentProject?.Configuration.RemoteHost != config.RemoteHost) return;
+                device = Settings.ProviderDevices.SingleOrDefault(item => item.Host == config.RemoteHost);
+                if (device is null) return;
+                optionsProvider = provider with { Configuration = config with { RemoteWorkingDirectory = directory } };
+            }
+            var updated = await Task.Run(() => _providerSetup.ReadAcpModelOptionsAsync(optionsProvider, model, directory,
+                _providerSecrets.Read(optionsProvider.InstanceId), request.Token, device), request.Token);
             if (request.IsCancellationRequested || updated is null || CurrentSelection() is not { } selection ||
-                SelectedProvider != provider || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory) return;
+                SelectedProvider != provider || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory ||
+                device is not null && (CurrentProject?.Configuration.RemoteHost != device.Host ||
+                    !Settings.ProviderDevices.Any(item => ReferenceEquals(item, device)))) return;
             _pickerModelOptions[(provider, model.Id, directory)] = updated;
             if (ActiveThread is { } thread && ResolveComposerPickerSelection(thread) is { } saved &&
                 saved.Driver == selection.Driver && saved.InstanceId == selection.InstanceId && saved.ModelId == selection.ModelId)
@@ -876,7 +888,8 @@ public sealed partial class MainWindowViewModel
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId && item.Driver == selection.Driver);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
         var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode;
-        if (remote && (!streamsImages || files.Any(file => !file.IsImage)))
+        if (remote && (!streamsImages || files.Any(file => !file.IsImage) ||
+            selection.Driver == ProviderDriverKind.AcpRegistry && provider?.Configuration?.AcpV2Preview == true))
             return UiText.T("此 SSH 提供方无法接收这些本地附件。");
         if (!files.Any(file => file.IsImage)) return null;
         if (FindPickerModel(provider, selection.ModelId)?.SupportsImageInput == false)

@@ -18,6 +18,7 @@ internal static partial class ChatControlChecks
     internal static void ProviderPanels()
     {
         PiSettingsCopy();
+        LocalDevicePairing();
         var sameLabel = new ProviderUserQuestionOption("Yes", "First choice");
         ProviderUserQuestionItem[] questions =
         [

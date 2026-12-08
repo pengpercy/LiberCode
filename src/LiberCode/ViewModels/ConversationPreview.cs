@@ -355,7 +355,15 @@ public sealed partial class MainWindowViewModel
             var provider = ProjectProvider(currentRoute.Provider, currentRoute.Project, directory);
             EnsureDeliveryAdapter(thread, provider, inbound?.EnforceLimits == true);
             var credentials = _providerSecrets.Read(provider.InstanceId);
-            var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token)
+            var remoteAcpPreview = selection.Driver == ProviderDriverKind.AcpRegistry &&
+                provider.Configuration is { AcpV2Preview: true, RemoteHost.Length: > 0 };
+            if (remoteAcpPreview && (inbound is not null || delegatedTask is not null || submission.IsAgentWake ||
+                submission.IsUnattendedSchedule || submission.IsWebhookSchedule))
+                throw new InvalidOperationException(UiText.T("SSH ACP v2 预览仅支持手动发送的对话。未发送消息。"));
+            var registeredProject = currentRoute.Route.Registration is { } device &&
+                currentRoute.Project?.Configuration.RemoteHost == device.Host ? device : null;
+            var launch = await _providerSetup.PrepareTurnLaunchAsync(provider, credentials, token,
+                    registeredProject, registeredProject is null ? null : directory)
                 ?? throw new InvalidOperationException("未找到此提供方的可执行文件。请在设置中检查路径。");
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             var externallyTriggeredSchedule = submission.IsUnattendedSchedule || submission.IsWebhookSchedule;
@@ -521,7 +529,7 @@ public sealed partial class MainWindowViewModel
                     ? input + "\n\n" + context
                     : context + "\n\nLatest request:\n" + input;
             }
-            if (!submission.IsAgentWake && deliveredTasks is { Count: > 0 })
+            if (!remoteAcpPreview && !submission.IsAgentWake && deliveredTasks is { Count: > 0 })
                 input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
             var machine = ProviderSetup.ProjectMachineFor(launch.Remote?.Host);
             var additionalDirectories = !externallyTriggeredSchedule &&
@@ -1045,12 +1053,20 @@ public sealed partial class MainWindowViewModel
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
             if (prompt.NeedsReview || prompt.NeedsContentReview || prompt.RequiresManualStart && !manualStart) return;
-            var canDispatch = TryClaimComposerQueueItem(threadId, prompt, out var deferred, out var modelChanged);
+            var canDispatch = TryClaimComposerQueueItem(threadId, prompt, out var deferred, out var claimedByAnotherWindow, out var modelChanged);
             if (deferred) return;
             if (canDispatch && prompt.Submission.ThreadDelivery is { } delivery)
                 canDispatch = _threadMailbox.TryStart(delivery.RunId);
             queue.RemoveAt(0);
             NotifyQueue();
+            // The winning window may already be sending this turn. Do not
+            // advance to the next queued turn on this competing window.
+            if (claimedByAnotherWindow)
+            {
+                if (ActiveThread?.ThreadId == threadId)
+                    AttachmentFeedback = UiText.T("另一窗口已领取该会话的排队消息，本窗口不会重复发送。");
+                return;
+            }
             if (!canDispatch)
             {
                 manualStart = false;

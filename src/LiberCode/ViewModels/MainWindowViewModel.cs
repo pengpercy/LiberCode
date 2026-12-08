@@ -118,6 +118,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
         InitializeScheduledTasks();
+        InitializeLocalDevicePairing();
         if (scheduledWorker)
         {
             Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
@@ -262,6 +263,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            Settings.DevicePairing.ScopeChanged();
             CloseThreadFind();
             DismissComposerSuggestions();
             _suggestionText = null;

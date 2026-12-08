@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
             CloseProjectIconOverlay();
             _resetInvoker = null;
             _settings?.CancelPickerShortcutFilePreview();
+            _settings?.DevicePairing.Leave();
             UnsubscribeSettings();
             SettingsSelectionSlide.ResetSelectionLayout();
             _settings = DataContext as SettingsViewModel;
@@ -59,6 +60,7 @@ public partial class SettingsWindow : Window
             {
                 _settings.CancelPickerShortcutFilePreview();
                 _settings.ResetAccountUsage();
+                _settings.DevicePairing.Leave();
                 _scheduledEditor?.CancelCommand.Execute(null);
                 UnsubscribeSettings();
                 _settings.CloseOverlaysCommand.Execute(null);

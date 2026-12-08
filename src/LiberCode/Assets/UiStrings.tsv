@@ -988,6 +988,7 @@ LiberCode 尚未读取这些数据。本机执行次数和耗时不能用于推�
 原提供方或模型暂不可用，排队消息仍已保留。	The original provider or model is unavailable. The queued message was kept.
 无法保存队列更改，原内容未清空。	Could not save the queue change. The original content was kept.
 无法确认排队消息的保存状态，暂未发送。	Could not confirm the queued message's saved state. It was not sent.
+另一窗口已领取该会话的排队消息，本窗口不会重复发送。	Another window claimed this conversation’s queued message. This window will not send it again.
 未选模型，原草稿未替换。	Choose a model before swapping. The original draft was kept.
 当前草稿不能换入可恢复队列，原内容未替换。	This draft cannot be moved into the recoverable queue. The original content was kept.
 发送前需检查内容	Review the message before sending
@@ -1864,3 +1865,34 @@ Linux 后台调度	Linux background scheduling
 用量账户实例	Usage account instance
 读取账户用量	Read account usage
 未提供	Not reported
+需在已登记的 SSH 设备上安装并登录智能体。仅支持远程项目中的全权限纯文本，不传输本机附件。	The agent must already be installed and signed in on the registered SSH device. Only full-access plain text in the remote project is supported. Local attachments are not sent.
+SSH ACP v2 预览需要使用已登记设备上的项目目录。	SSH ACP v2 preview requires a project directory on the registered device.
+SSH ACP v2 预览仅接受已登记设备项目目录中的纯文本轮次，不转发本机附件。未发送消息。	SSH ACP v2 preview only accepts plain-text turns in a project directory on the registered device. Local attachments are not sent. No message was sent.
+SSH ACP v2 预览仅支持手动发送的对话。未发送消息。	SSH ACP v2 preview only supports manually sent chat messages. No message was sent.
+本机只读共享	Read-only local sharing
+只在本机测试，不连接其他电脑。不自动发送聊天记录或附件；只发送下方明确批准的文字。	For testing on this computer only. No remote devices, chat history or attachments. Only text you explicitly approve below is shared.
+准备共享当前会话	Review sharing for this conversation
+接收端设备标识	Receiving device ID
+输入要共享的文字	Enter text to share
+允许此设备读取以上文字	Allow this device to read the text above
+生成一次性邀请	Generate one-time invite
+邀请只可使用一次，3 分钟内有效。仅交给你信任的本机接收端。	This invite can be used once and expires in 3 minutes. Give it only to a trusted receiver on this computer.
+撤销此共享	Revoke share
+接收本机共享	Receive local share
+粘贴一次性邀请	Paste one-time invite
+重新验证并读取	Reconnect and read
+请先打开一个已保存的本机会话。	Open a saved local conversation first.
+未共享：会话或批准状态已变化。	Not shared. The conversation or approval changed.
+请输入有效的设备标识和要共享的正文。	Enter a valid device ID and the text to share.
+无法生成配对邀请。	Could not generate a pairing invite.
+无法启动本机共享。	Could not start local sharing.
+共享已撤销。	Sharing revoked.
+共享已到期或会话不再可用。	Sharing expired or the conversation is no longer available.
+等待本机配对，截止时间	Waiting for local pairing until
+只读授权截止时间	Read-only access until
+本机配对邀请无效。	Invalid local pairing invite.
+配对邀请无效、已使用或已过期。	The pairing invite is invalid, already used or expired.
+无法验证本机共享连接。	Could not verify the local share connection.
+只读授权已失效。	Read-only access is no longer valid.
+已连接，只读。	Connected with read-only access.
+断开	Disconnect

@@ -28,7 +28,7 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | A03 发送键 | 已实现 | [Composer 实际输入](../src/LiberCode/Views/Composer.axaml.cs)：三种策略已接线；Mac IME、系统修饰键属于验收。 |
 | A04 设置作用域 | 部分 | [设置](../src/LiberCode/ViewModels/SettingsViewModel.cs) 只显示实际消费的选项；设备默认权限持久化，现有项目默认权限和工作区优先级保留。未联动的旧示例项不可编辑；复杂真实 SSH 和设备间差异另验。 |
 | A05 编辑器 | 部分 | [草稿撤销](../src/LiberCode/Views/Composer.DraftUndo.cs)：原生文本、Markdown 围栏与撤销已有。结构化富文本编辑和同等操作粒度未完成；不是要求换成浏览器编辑器。 |
-| A06 草稿/暂存 | 部分 | [暂存](../src/LiberCode/ViewModels/ComposerStash.cs)、[新会话草稿](../src/LiberCode/ViewModels/NewThreadDraft.cs)、[旧消息操作](../src/LiberCode/ViewModels/MessageActions.cs)：同会话富内容、本项目跨会话纯文字、文件草稿及编辑分叉都有；跨会话/跨项目富内容、原会话原生检查点回退再执行未接。新会话浮层高级模型字段需要逐项验证重开及不兼容回退，不以已有模型 ID 恢复当作全部通过。 |
+| A06 草稿/暂存 | 部分 | [暂存](../src/LiberCode/ViewModels/ComposerStash.cs)、[手动草稿交换](../src/LiberCode/Views/Composer.DraftExchange.cs)：同项目暂存可带本机附件；手动文件只填同项目同会话的空草稿，不自动发送。在线跨端写入、跨项目富内容与原会话回退仍未接。 |
 | A07 附件 | 部分 | [Composer 附件](../src/LiberCode/ViewModels/ComposerAttachment.cs)、[落盘](../src/LiberCode.Core/Persistence/SentAttachmentStore.cs)：本机校验、图片与草稿已有；跨设备附件同步/下载、完整大文件准备与取消生命周期未闭环。 |
 | A08 搜索/历史 | 待验 | [会话查找](../src/LiberCode/ViewModels/ThreadFindViewModel.cs)、[侧栏搜索](../src/LiberCode/ViewModels/SidebarSearch.cs)、[缩略轨](../src/LiberCode/Controls/TimelineMinimapRail.cs) 有真实入口；长历史的搜索到达位置、锚点、分页和实际性能待把合成回归落实到真机。 |
 | A09 计划/审批/问答 | 部分 | [计划入口](../src/LiberCode/ViewModels/ComposerProviderPlans.cs)、[问答入口](../src/LiberCode/ViewModels/ComposerProviderQuestions.cs)：单选、自填、收起、一次性审批，以及 OpenCode 本机多选与受管问答附件已有；未验证外部共享存储、任意受限或凭据表单，其他提供方不据此开放附件。 |
@@ -45,7 +45,7 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | C02 Codex / Claude | 部分 | [启动和续聊记录](#provider-runtime)：兼容本机 Codex 已加载原生线程的复用已发布；没有真实缓存计量。Claude 的 CLI 已有 UUID 确认的活动会话引导；完整 T3 SDK、动态权限/审批、真实 CLI 原生段边界仍待复核。 |
 | C03 Cursor / ACP | 部分 | [Cursor SDK](../src/LiberCode.Providers/CursorSdkProvider.cs)、[ACP v2](../src/LiberCode.Providers/AcpPreviewTurn.cs)：本机安装/目录与 ACP v1 有入口；v2 为有边界的可选预览，Cursor 复用 worker 而非完整 Agent 生命周期；真实认证、各平台分发、远端安装待验或未接。 |
 | C04 用量/收藏 | 部分 | [本地用量](../src/LiberCode.Core/Persistence/SqliteLocalUsage.cs) 与 [账户窗口](../src/LiberCode/ViewModels/SettingsAccountUsage.cs)：显式刷新可读取可核验的本机 ChatGPT Codex 账户额度；缺失与真实零分开显示，不推算账单。续跑不采用面板估算，只接受能核验原账户及会话的限制事件。其他提供方与 SSH 暂未接账户读数。 |
-| C05 SSH / OAuth | 部分 | [执行作用域](../src/LiberCode/ViewModels/ProviderExecutionScope.cs)、[启动配置](../src/LiberCode.Providers/ProviderSetup.cs)：SSH CLI 路由和本机 Codex 账号隔离已有；远程服务部署/SDK/Registry 管理和独立托管 OAuth 客户端/政策未接。 |
+| C05 SSH / OAuth | 部分 | [执行作用域](../src/LiberCode/ViewModels/ProviderExecutionScope.cs) 与 [注册远端 ACP v2](../src/LiberCode.Providers/RegisteredRemoteAcp.cs) 核验已登记设备及实际远端工作目录。只接已安装 ACP 的手动文本，不复制本机秘密、附件或 MCP；远端 SDK、平台部署和托管 OAuth 未接。 |
 | D01 项目 | 待验 | [项目作用域](../src/LiberCode.Core/Projects/SidebarProjectScope.cs)、[侧栏](../src/LiberCode/Views/WorkspaceSidebar.axaml)：现有项目/归档/排序经本机接线；主侧栏复杂多选、同名设备和真实 SSH 隔离待验，不先打成缺功能。 |
 | D02 多仓 / 工作树 | 部分 | [多仓工作树](../src/LiberCode.Core/Projects/ManagedProjectWorktrees.cs) 避免重复检出身份和嵌套路径撞到文件、符号链接或 gitlink；创建/恢复先核验各目标，不强删未确认归属或已变更的检出。复杂 submodule/sparse、真实 SSH 和所有仓库统一回滚仍待补验。 |
 | D03 Git 发布 | 部分 | [会话详情](../src/LiberCode/ViewModels/ThreadDetailsViewModel.cs) 可仅续推送；实际目标、分支、提交和检查点均复核，不重复提交。可查看或确认创建同仓 github.com PR；发出后结果不明则只核验已有 PR。跨 fork、Enterprise 和多仓依次发布未接。 |
@@ -60,8 +60,8 @@ v0.1.35 审计基线的 42 项主状态互斥：**24 部分实现、7 只有底�
 | E03 工作流 / triage | 部分 | [桌面入口](../src/LiberCode/Views/LocalWorkflowWindow.cs) 可编辑本机定义、预览、确认后执行内置步骤，并保存执行历史；失败依赖不运行，应用重开将旧运行标中断而非重发。任意命令、Agent、远程步骤与外部 triage 未接。 |
 | E04 更新与诊断 | 部分 | [下载验证](../src/LiberCode.Core/Updates/UpdatePackage.cs) 绑定官方平台发布包、SHA 与类型，未验证文件不提交给安装/手动入口。Mac 原有就绪确认和原位替换不变；Win/Linux 下载后交给用户手动更新，不执行、提权或改权限。真实安装、签名实例和跨平台回滚仍待验。 |
 | E05 性能 | 待验 | [本机基线](#local-validation) 已测 Headless 首帧、真实子进程长输出与 550 轮虚拟列表。复现并修了展开后虚拟列表回收刚点击的标题；对比 p50/p95 仅同环境。真实桌面输出、macOS NativeAOT 冷启动与长期内存仍待验。 |
-| F01 多端同步 | 仅底座 | [投影](../src/LiberCode.Core/Sync/ReadOnlyProjection.cs)、[版本协商](../src/LiberCode.Contracts/ReadOnlySyncVersionNegotiation.cs)：有快照/增量重放；无向客户端提供该协议的服务、认证连接和多端编辑。 |
-| F02 连接 / 中继 | 仅底座 | [SSH 运行边界](../src/LiberCode/ViewModels/ProviderExecutionScope.cs) 不是 T3 Connect；无 Tailscale 集成、设备配对、桌面远程主机部署、Relay 和重连控制面。 |
+| F01 多端同步 | 部分 | [回环读取](../src/LiberCode.Core/Sync/LoopbackReadOnlySyncServer.cs) 使用固定 TLS 身份、版本协商、获准的显示范围、快照/增量。UI 只发布用户明确审阅的摘录，默认不监听。不提供远程数据库或跨端写入。 |
+| F02 连接 / 中继 | 部分 | [本机配对](../src/LiberCode/ViewModels/SettingsDevicePairing.cs) 支持一次性请求、严格原范围重新认证、撤销与清理；只在本机回环验证。无 Tailscale、跨网连接或 Relay，未部署远程主机。 |
 | F03 访客共享 | 仅底座 | [离线访客判定](../src/LiberCode.Core/Sync/ReadOnlyGuestPolicy.cs)：无邀请/令牌签发、访客路由、组织策略生效和用户界面。 |
 | F04 移动端 | 仅底座 | [只读投影](../src/LiberCode.Core/Sync/ReadOnlyProjection.cs)：离线本机快照不是手机应用；无移动客户端、通知、移动端审批/队列。 |
 | F05 外部密钥 | 仅底座 | [临时凭据交付](../src/LiberCode.Core/Secrets/EphemeralSecretDelivery.cs)、[引用策略](../src/LiberCode.Core/Secrets/CredentialReferencePolicy.cs)：本机凭据和受限短期引用有实现；未接第三方 vault/1Password、环境管理策略和远程撤销分发。 |
@@ -225,7 +225,8 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 | 提供方补齐 | 五线已集成，按实际原生能力区分同一会话与同一轮次（见补齐批次） |
 | 6 | 桌面能力五线集成；各平台与真实设备验证状态见第 6 组 |
 | 7 | 工作流、定时后台、更新、用量和性能五线，见第 7 组 |
-| 8–9 | 依次推进，按组签收 |
+| 8 | 配对、受控读取和远端路径已接；跨端写入仍未开放 |
+| 9 | 按组推进 |
 
 ### 第 1 组变更范围
 
@@ -322,3 +323,14 @@ bash build/scripts/test-chat-controls.sh --only update-dialog-first-open
 Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进程到 Headless 位图 3.31/4.20 秒，20 次滚轮到偏移更新 83/107 ms，实际子进程首条输出 1.32/3.53 ms，读完 4 MiB 长行和 6,000 行输出 68.22/82.97 ms。脚本与可比较的本机采样保存在云电脑的本地验证区，不加入 GitHub Actions。未将 Headless 位图当作实际桌面首帧。
 
 验收：Linux Core 2,240 通过；6 项可选性能测试与 1 项 Windows 原生 PTY 跳过，另 1 项受限宿主命名管道未运行。应用严格 Release 零警告；工作流、调度、回环 Webhook、更新、用量与聊天工作视图共 16 项不同的深浅主题回放通过，其中两种主题都在最终合并树上重复了 550 轮位移门槛。未启用实际用户 systemd 服务、安装实际更新包、读取真实账户或运行 GitHub Actions。
+
+
+### 第 8 组变更范围
+
+- 8.1：本机只读投影按已允许的版本、设备和范围提供当前快照与增量；超出持续范围时重新取快照，撤销会令下次读取清空。监听只在明确开启后绑定回环，连接验证固定 TLS 身份；不公开端口或导出全库。
+- 8.2：「设置 → 提供方 → 本机只读共享」审阅接收设备和会话文本，再签发一次性配对凭据；重连只接受原范围，可撤销，不继承成草稿写权限。两端都在同一台 Linux 替身验证，不是完成跨网配对。
+- 8.3：显式注册的 SSH 工作区可用已安装的 ACP v2 接入受限文本对话。验证远端真实工作目录，拒绝本机凭据、附件、环境和 MCP 配置转发；不降级到 v1，不远端安装。Cursor/Claude SDK 仍需主机侧组件，不以 CLI 路径代替 SDK。
+- 8.4：真实输入区菜单可手动导出、导入 `.lcdraft`；仅把已核对的正文和经哈希校验的附件填入完全相同的项目/会话的空草稿。目标已编辑、附件缺损、取消或更换会话时不提交，不发送；不是在线自动同步。
+- 8.5：本机 SQLite 队列修复竞争领取，输了的窗口不会越过已领取的项重复发送；受限收据和租约组件可单独验证重连/未知结果等边界。未授权的只读设备既不能领取，也不能触发本机或外部 API。
+
+验收：最终合并树 Linux 严格 Release 零警告，Core 2,260 通过；6 项可选性能用例、1 项 Windows 原生测试跳过，另 1 项受限宿主管道未运行。提供方/配对、草稿、Composer、设置和引导共 10 项深浅主题回放通过。本机实际 TLS、两个 SQLite 连接、远端 ACP 替身及固定临时文件测试通过。未连真实 SSH/远程设备、未打开公网端口、未运行 GitHub Actions。

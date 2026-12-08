@@ -35,6 +35,7 @@ public partial class Composer
         var share = Add(ReviewPromptShare);
         share.Name = "ReviewPromptShare";
         AddProjectStashItems(menu);
+        AddDraftExchangeItems(menu);
         AddRecommendedPrompts(menu);
         menu.Opening += (_, _) =>
         {

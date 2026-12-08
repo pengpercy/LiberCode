@@ -80,7 +80,13 @@ public sealed partial class SettingsViewModel
     public bool ShowProviderPiDirectory => ShowProviderLocalPaths && Driver == ProviderDriverKind.Pi;
     public bool ShowProviderServer => !IsRemoteProvider && (Driver is ProviderDriverKind.OpenCode || Driver == ProviderDriverKind.Claude && ProviderLoginOption?.Id == "api-key");
     public bool ShowProviderRegistryId => Driver == ProviderDriverKind.AcpRegistry;
-    public bool ShowAcpV2Preview => ShowProviderRegistryId && !IsRemoteProvider;
+    public bool ShowAcpV2Preview => ShowProviderRegistryId;
+    public string AcpV2PreviewDescription => UiText.T(IsRemoteProvider
+        ? "需在已登记的 SSH 设备上安装并登录智能体。仅支持远程项目中的全权限纯文本，不传输本机附件。"
+        : "仅限本地、已登录的智能体。支持全权限文本、智能体声明的图片输入及部分前台工具审批，回复会实时更新。");
+    private ProviderDevice? RegisteredProviderDevice(ProviderInstanceInfo provider) =>
+        provider.Configuration?.RemoteHost is { Length: > 0 } host
+            ? ProviderDevices.SingleOrDefault(device => device.Host == host) : null;
     public bool ShowProviderCloud => !IsRemoteProvider && Driver == ProviderDriverKind.Antigravity && ProviderLoginOption?.Id is "oauth-business" or "agent-platform";
     public bool ShowProviderSecret => !IsRemoteProvider && (Driver is ProviderDriverKind.Cursor or ProviderDriverKind.Grok or ProviderDriverKind.Kiro
         || Driver == ProviderDriverKind.OpenCode && !string.IsNullOrWhiteSpace(ProviderServer)
@@ -256,7 +262,7 @@ public sealed partial class SettingsViewModel
     {
         if (_loadingProvider) return;
         foreach (var property in new[] { nameof(ProviderDefaultExecutable), nameof(ProviderTitle), nameof(ProviderSaveLabel),
-            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderLocalPaths), nameof(ShowProviderPiDirectory), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview),
+            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderLocalPaths), nameof(ShowProviderPiDirectory), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview), nameof(AcpV2PreviewDescription),
             nameof(ShowProviderCloud), nameof(ShowProviderSecret), nameof(ProviderSecretLabel), nameof(HasLoginOptions),
             nameof(CanOpenProviderGuide), nameof(CanSignInToProvider), nameof(ProviderSetupHint),
             nameof(ShowRegistryBrowser), nameof(ShowLocalProviderExecutable), nameof(IsRemoteProvider), nameof(CanBrowseProviderExecutable), nameof(IsCursorSdk), nameof(IsManagedCodex), nameof(CanDisconnectProviderAccount), nameof(ShowCursorSdkInstall), nameof(ShowProviderBrowserLogin) })
@@ -294,6 +300,7 @@ public sealed partial class SettingsViewModel
             return;
         }
         var secret = ShowProviderSecret ? ProviderSecret.Trim() : "";
+        var device = RegisteredProviderDevice(instance);
         if (ProviderSetup.Validate(instance.Driver, instance.Configuration!, secret) is { } message)
         {
             ProviderFeedback = UiText.T(message);
@@ -309,7 +316,7 @@ public sealed partial class SettingsViewModel
         {
             var detected = await Task.Run(() => instance.Driver == ProviderDriverKind.Antigravity && !refreshAntigravityModels
                 ? _providerSetup.CheckAntigravityHealthAsync(instance, secret, check.Token)
-                : _providerSetup.DetectAsync(instance, secret, check.Token, ProviderUpdateChecksEnabled));
+                : _providerSetup.DetectAsync(instance, secret, check.Token, ProviderUpdateChecksEnabled, registeredAcpDevice: device));
             if (_providerCheck != check) return;
             _draftDetection = detected;
             RefreshProviderModelOrder();
@@ -516,13 +523,14 @@ public sealed partial class SettingsViewModel
             Task.WhenAll(snapshot.Select(async provider =>
             {
                 ProviderDetection result;
+                var device = RegisteredProviderDevice(provider.Instance);
                 try
                 {
                     result = await Task.Run(() =>
                     {
                         var secret = _providerSecrets.Read(provider.Instance.InstanceId);
                         if (provider.Instance.Driver != ProviderDriverKind.Antigravity || refreshAntigravityModels)
-                            return _providerSetup.DetectAsync(provider.Instance, secret, refresh.Token, checkChannels, offlineExecutableResolution: true);
+                            return _providerSetup.DetectAsync(provider.Instance, secret, refresh.Token, checkChannels, offlineExecutableResolution: true, registeredAcpDevice: device);
                         return interactive
                             ? Task.FromResult(_providerSetup.InspectCachedAntigravityReadiness(provider.Instance, secret, refresh.Token))
                             : _providerSetup.CheckAntigravityHealthAsync(provider.Instance, secret, refresh.Token);

@@ -335,6 +335,9 @@
                                 <StackPanel IsVisible="{Binding IsScheduledTasksSection}">
                                     <views:ScheduledTasksSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ScheduledTasks}" />
                                 </StackPanel>
+                                <StackPanel IsVisible="{Binding IsProviderSection}">
+                                    <views:DevicePairingSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).DevicePairing}" />
+                                </StackPanel>
                                 <StackPanel IsVisible="{Binding IsAccountUsageSection}">
                                     <views:AccountUsageSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" />
                                 </StackPanel>
@@ -577,11 +580,11 @@
                                          AutomationProperties.Name="{Binding ProviderHomeLabel}" />
                             </Grid>
                             <StackPanel Spacing="7" IsVisible="{Binding ShowProviderRegistryId}">
-                                <CheckBox Content="{local:UiString '使用本地命令'}" IsChecked="{Binding UseLocalAcpCommand}" />
+                                <CheckBox Content="{local:UiString '使用本地命令'}" IsChecked="{Binding UseLocalAcpCommand}" IsVisible="{Binding !IsRemoteProvider}" />
                                 <StackPanel Spacing="4" IsVisible="{Binding ShowAcpV2Preview}">
                                     <CheckBox Content="{local:UiString 'ACP v2 预览'}" IsChecked="{Binding ProviderAcpV2Preview}" />
                                     <TextBlock Classes="muted" TextWrapping="Wrap"
-                                               Text="{local:UiString '仅限本地、已登录的智能体。支持全权限文本、智能体声明的图片输入及部分前台工具审批，回复会实时更新。'}" />
+                                               Text="{Binding AcpV2PreviewDescription}" />
                                 </StackPanel>
                                 <StackPanel Spacing="7" IsVisible="{Binding ShowRegistryBrowser}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

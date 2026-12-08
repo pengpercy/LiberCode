@@ -88,6 +88,25 @@ public sealed partial class SqliteOrchestrationEngine
         return cmd.ExecuteNonQuery();
     }
 
+    public bool TryImportEmptyComposerDraft(string projectId, string threadId, string body,
+        IReadOnlyList<ComposerQueueAttachment> files)
+    {
+        if (body.Length == 0 && files.Count == 0) return false;
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body, attachments_json)
+            SELECT thread_id, $body, $files FROM threads WHERE thread_id = $thread AND project_id = $project
+            ON CONFLICT(thread_id) DO NOTHING;
+            """;
+        cmd.Parameters.AddWithValue("$thread", threadId);
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$body", body);
+        cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(files));
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     public bool TryAppendComposerDraftAttachment(string threadId, ComposerQueueAttachment attachment)
     {
         using var conn = OpenConnection();

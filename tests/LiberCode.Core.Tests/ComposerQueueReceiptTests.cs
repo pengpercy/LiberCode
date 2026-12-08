@@ -13,6 +13,32 @@ public sealed class ComposerQueueReceiptTests : IDisposable
     private SqliteOrchestrationEngine Open() => new(Database);
 
     [Fact]
+    public void LosingLocalWindowCannotOvertakeTheClaimedPromptBeforeItsDurableReceipt()
+    {
+        using var winner = Open();
+        using var competing = Open();
+        var first = Queue(winner, "first");
+        var followup = first with { Id = Guid.NewGuid(), Text = "following" };
+        Assert.True(winner.TryQueueComposerPrompt(followup, promote: false));
+
+        Assert.Equal(ComposerQueueClaim.Claimed,
+            winner.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, first.Id, out _));
+        Assert.Equal(ComposerQueueClaim.StartedElsewhere,
+            competing.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, first.Id, out _));
+        Assert.Equal(ComposerQueueClaim.BlockedByPriorClaim,
+            competing.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, followup.Id, out _));
+        using var reopened = Open();
+        Assert.Equal(ComposerQueueClaim.BlockedByPriorClaim,
+            reopened.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, followup.Id, out _));
+
+        winner.AppendTurn(first.ThreadId, first.Text, "receipt", Model, execution: Execution(first));
+        Assert.Equal(ComposerQueueClaim.Unavailable,
+            reopened.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, first.Id, out _));
+        Assert.Equal(ComposerQueueClaim.Claimed,
+            reopened.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, followup.Id, out _));
+    }
+
+    [Fact]
     public void ClaimedSettlementReturnsTheIdenticalSavedTurnAfterReopen()
     {
         using var first = Open();

@@ -19,6 +19,7 @@ internal static partial class ChatControlChecks
 {
     internal static void ComposerSend()
     {
+        ComposerQueueRace();
         var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture", "Fixture", "Send row fixture", model);

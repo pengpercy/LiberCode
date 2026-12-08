@@ -522,6 +522,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         RefreshScopeMenu();
         if (oldValue?.IsKeybindingsSection == true && newValue?.IsKeybindingsSection != true)
             CancelPickerShortcutFilePreview();
+        if (oldValue?.IsProviderSection == true && newValue?.IsProviderSection != true)
+            DevicePairing.Leave();
         if (newValue?.IsScheduledTasksSection == true && ScheduledTasks is { } scheduled)
             _ = scheduled.RefreshAsync();
         if (newValue?.Name == UsagePage)

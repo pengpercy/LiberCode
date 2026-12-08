@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             x:Class="LiberCode.Views.DevicePairingSettingsView" x:DataType="vm:DevicePairingSettings">
+    <StackPanel Spacing="7" Margin="0,12,0,0">
+        <TextBlock Classes="settingsSectionHeading" Text="{local:UiString '本机只读共享'}" />
+        <Border Classes="setCard" Padding="13,11">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="{local:UiString '只在本机测试，不连接其他电脑。不自动发送聊天记录或附件；只发送下方明确批准的文字。'}" />
+                <Button Name="ReviewLocalShare" Classes="soft" HorizontalAlignment="Left"
+                        IsVisible="{Binding !Sharing}" IsEnabled="{Binding !Reviewing}"
+                        Content="{local:UiString '准备共享当前会话'}" Command="{Binding ReviewCommand}" />
+                <StackPanel IsVisible="{Binding Reviewing}" Spacing="7">
+                    <TextBlock Text="{Binding ReviewLabel}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                    <TextBox Name="ShareDeviceId" Classes="compact" MaxLength="160" Text="{Binding Device, Mode=TwoWay}"
+                             PlaceholderText="{local:UiString '接收端设备标识'}" />
+                    <TextBox Name="ShareExcerpt" Classes="compact" MinHeight="75" MaxHeight="155" MaxLength="8000"
+                             Text="{Binding Excerpt, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap"
+                             PlaceholderText="{local:UiString '输入要共享的文字'}" />
+                    <CheckBox Name="ApproveLocalShare" IsChecked="{Binding Approved, Mode=TwoWay}"
+                              Content="{local:UiString '允许此设备读取以上文字'}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Classes="ghost" Content="{local:UiString '取消'}" Command="{Binding CancelReviewCommand}" />
+                        <Button Name="StartLocalShare" Classes="soft" IsEnabled="{Binding Approved}"
+                                Content="{local:UiString '生成一次性邀请'}" Command="{Binding StartSharingCommand}" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding InvitationVisible}" Spacing="6">
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="{local:UiString '邀请只可使用一次，3 分钟内有效。仅交给你信任的本机接收端。'}" />
+                    <TextBox Name="LocalShareInvitation" Classes="compact" Text="{Binding Invitation, Mode=OneWay}"
+                             IsReadOnly="True" FontFamily="monospace" />
+                </StackPanel>
+                <Button Name="RevokeLocalShare" IsVisible="{Binding Sharing}" Classes="soft" HorizontalAlignment="Left"
+                        Content="{local:UiString '撤销此共享'}" Command="{Binding RevokeSharingCommand}" />
+                <TextBlock Classes="muted" Text="{Binding ShareStatus}" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+                <Separator />
+                <TextBlock FontWeight="SemiBold" Text="{local:UiString '接收本机共享'}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Name="LocalInviteInput" Classes="compact" MaxLength="900" PasswordChar="●"
+                             Text="{Binding GuestInviteInput, Mode=TwoWay}" PlaceholderText="{local:UiString '粘贴一次性邀请'}" />
+                    <Button Name="AcceptLocalInvite" Grid.Column="1" Classes="soft" IsEnabled="{Binding !GuestBusy}"
+                            Content="{local:UiString '连接'}" Command="{Binding AcceptInviteCommand}" />
+                </Grid>
+                <StackPanel IsVisible="{Binding CanReconnect}" Orientation="Horizontal" Spacing="8">
+                    <Button Name="ReconnectLocalShare" Classes="soft" IsEnabled="{Binding !GuestBusy}"
+                            Content="{local:UiString '重新验证并读取'}" Command="{Binding ReconnectCommand}" />
+                    <Button Classes="ghost" Content="{local:UiString '断开'}" Command="{Binding ForgetGuestCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding GuestStatus}" Classes="muted" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+                <SelectableTextBlock Name="ReceivedLocalExcerpt" Text="{Binding ReceivedExcerpt}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>
