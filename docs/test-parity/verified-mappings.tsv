@@ -1728,10 +1728,31 @@ c81233fbaec23528	packages/provider-core/src/modelShortName.test.ts	6	partial_ver
 503c2cf31bc1a3de	packages/provider-core/src/server/attachmentPrompt.test.ts	62	gap_confirmed	-	原生路径转义不等价捕获窗口的结构化元数据。
 823ce3f780c30b69	packages/provider-core/src/server/attachmentPrompt.test.ts	93	partial_verified	T3AttachmentPromptBoundaryTests	原生纯拼装保留合成120,000字和两条已给路径；未执行网页解析、按驱动过滤。
 400a8ae5d0d92198	packages/provider-core/src/server/attachmentPrompt.test.ts	110	gap_confirmed	-	原生无捕获元数据字数预算。
+2b7e16b8318bf516	packages/provider-core/src/server/collectStreamText.test.ts	10	partial_verified	T3NativeStreamCaptureBoundaryTests	原生每行保留 UTF-16 尾部且只加一条截断标记；非 T3 跨块按 UTF-8 字节保留前缀。
+7d9fabadec2ebb53	packages/provider-core/src/server/failure.test.ts	28	partial_verified	T3ProviderFailureDisplayTests	验证合成 Codex 重试错误的凭据脱敏及长度限制，不证明其他提供方统一归一。
+cb9e25042dc385ee	packages/provider-core/src/server/failure.test.ts	48	gap_confirmed	-	无 T3 通用凭据后缀遮蔽。
+7173278abb35d8f1	packages/provider-core/src/server/failure.test.ts	62	gap_confirmed	-	无 HTTP 413 专属且不可重试的分类。
+834680057ce033a7	packages/provider-core/src/server/failure.test.ts	88	gap_confirmed	-	无同样的通用嵌套原因与显式提示区分。
+d86ad532d04c7ea7	packages/provider-core/src/server/failure.test.ts	106	gap_confirmed	-	无同样的启动包装错误解包策略。
+ef35d011ca91d6ef	packages/provider-core/src/server/failure.test.ts	137	partial_verified	-	ACP 启动检查处理认证错误码和文本提示，非相同原生会话开启错误契约。
+b0a5051a67b73376	packages/provider-core/src/server/failure.test.ts	155	gap_confirmed	-	传递 Codex 策略，但无 T3 托管限制的专属错误归一。
+3b989eec281e6c4a	packages/provider-core/src/server/failure.test.ts	209	gap_confirmed	-	无同样的嵌套缺陷遮蔽；显式重试详情限制不是该行为。
+87bb8a565c2629b3	packages/provider-core/src/server/failure.test.ts	226	gap_confirmed	-	无对应的 Google 验证网址白名单字段。
+03e8227e216b3f60	packages/provider-core/src/server/failure.test.ts	248	gap_confirmed	-	无按提供方轮次统一重试与后备途径失败条目的标识。
+f5941e9c3bddb0ff	packages/provider-core/src/server/instanceEnvironment.test.ts	14	partial_verified	-	部分提供方原生配置目录展开，非通用实例环境覆盖。
+adb6b6043b576263	packages/provider-core/src/server/instanceEnvironment.test.ts	51	partial_verified	-	支持值和空值覆盖，非通用未解引用凭据投影。
+884001ae020fd924	packages/provider-core/src/server/instanceEnvironment.test.ts	81	verified	T3ProviderInstanceEnvironmentProjectionTests	合成字典验证 AppImage 继承项与挂载路径剔除且保留有效原生条目。
+f70ccc15ccbfe49f	packages/provider-core/src/server/instanceEnvironment.test.ts	118	partial_verified	-	代理别名有专用行为；未证明通用 Windows 大小写契约。
+992788f175c8b812	packages/provider-core/src/server/instanceEnvironment.test.ts	147	partial_verified	T3ShellPathProjectionTests	原生路径补全使用本机用户目录和不同空值处理。
+37540361cd86c992	packages/provider-core/src/server/instanceEnvironment.test.ts	178	gap_confirmed	-	无 Windows 实例自身 USERPROFILE/LOCALAPPDATA 双路径补全。
+45e32cdaf664e630	packages/provider-core/src/server/managedProvider.test.ts	146	partial_verified	-	先显示缓存、后台刷新，但没有相同首次检查状态流。
+aeda393b8e35c85e	packages/provider-core/src/server/managedProvider.test.ts	190	gap_confirmed	-	首次探测没有与 T3 同样的服务就绪屏障。
+ac9db3c6aa434693	packages/provider-core/src/server/mcpToolPresentation.test.ts	5	partial_verified	T3McpForeignLogoBoundaryTests	无效外部图标不进入原生事件，但缺少 T3 的工具来源及标题加工。
 cab839ba1b873631	packages/provider-core/src/server/notification.test.ts	18	gap_confirmed	-	原生无子代理、命令、监控分类的通知摘要投影。
 1a6489b57019e579	packages/provider-core/src/server/notification.test.ts	109	gap_confirmed	-	原生收到通用子代理结果，无单个任务通知与准确会话链接的投影。
 1f774ccb0127d413	packages/provider-core/src/server/textGenerationPrompts.test.ts	7	gap_confirmed	-	原生无网页文本生成 CLI 错误详细说明边界。
 61e6feacc208611b	packages/provider-core/src/server/textGenerationPrompts.test.ts	31	gap_confirmed	-	原生无模型生成 PR 正文提示和自定义模板覆盖。
+f89cb4487fe86773	packages/provider-core/src/server/textGenerationUtils.test.ts	6	gap_confirmed	T3NativeTitleQuoteBoundaryTests	原生从作者首行呈现标题，保留外引号；没有与 T3 生成标题对应的外引号清理。
 589c19fab24d1e7e	packages/provider-core/src/server/threadTitleContext.test.ts	7	gap_confirmed	-	原生本地标题无网页去掉启动文字并投影附件上下文。
 12884acc23d67030	packages/provider-core/src/server/threadTitleContext.test.ts	28	gap_confirmed	-	原生从起始草稿首行取标题，无网页多轮用户和助手文字上下文。
 d793bbac734cf608	packages/provider-core/src/server/usageLimits.test.ts	24	gap_confirmed	-	原生窗口按固定槽读取，无相同对象复用的网页发布。
