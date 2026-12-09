@@ -1100,6 +1100,8 @@ ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.te
 47951213da9c4957	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	108	partial_verified	native-provider-panel-device-scope	原生先本机并按合成设备标识隔离同名节点，无网页置顶与排序规则。
 0682944adcacd5d0	apps/web/src/components/settings/ProviderSetupSection.browser.test.tsx	186	partial_verified	ProviderSettingsViewModel.cs	原生不将未验证视为认证成功，但无按环境提交回调及验证状态结束通知。
 e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.test.ts	7	gap_confirmed	-	原生实例独立密钥栏非网页可插拔密钥提供者命名及账户校验。
+7ccf2a843c26cd20	apps/web/src/components/settings/SettingInheritance.test.ts	11	gap_confirmed	-	原生尚无 T3 自动压缩空闲模式设置。
+917c9b4135981719	apps/web/src/components/settings/SettingInheritance.test.ts	62	gap_confirmed	-	尚无 T3 智能体反馈范围继承。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
 c0d03b70bec5aa42	apps/web/src/components/settings/StorageSettings.browser.test.tsx	145	gap_confirmed	-	原生无该浏览器产物的首次保留天数及 Enter 提交。
@@ -1198,6 +1200,8 @@ a9c2a2bb776be4f1	apps/web/src/components/ui/toast.browser.test.tsx	16	partial_ve
 841cbffcdc2e5ce1	apps/web/src/components/ui/tooltip.browser.test.tsx	27	gap_confirmed	-	原生文件提示的路径为不可选择文本；独立复制菜单不是提示内三击全选。
 412fa1bc03440ffb	apps/web/src/components/ui/tooltip.browser.test.tsx	50	gap_confirmed	-	原生控件提示不区分鼠标与键盘滚动，也没有共享 ScrollDismissArea。
 69e2e21203395586	apps/web/src/components/ui/tooltip.browser.test.tsx	90	partial_verified	WorkspaceSidebar.axaml.cs; ThreadHoverCard.cs	原生已有父级会话悬停卡和嵌套动作提示；不具备网页共享提供器所有权或跳过退出的事件验证。
+ef7ad80f78ef9342	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	6	gap_confirmed	-	首次打开加载，不跟踪外部定义变更和草稿冲突。
+d9919cafc1dfe1a8	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	29	gap_confirmed	-	以保存按钮为入口，缺少对应工作流编辑器快捷键。
 9e6df343442fd6af	apps/web/src/composer-block-shortcuts.test.ts	94	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 7e45172b6e3baddb	apps/web/src/composer-block-shortcuts.test.ts	102	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 0f7e3596da24242d	apps/web/src/composer-block-shortcuts.test.ts	116	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
@@ -1360,6 +1364,14 @@ edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		�
 0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	gap_confirmed	-	没有明确接受初始文本的已连线新草稿入口；不改现有会话写入目标。
 e8791b560c2edfb4	apps/web/src/hooks/useHandleNewThread.test.ts	353	gap_confirmed	-	未按 T3 的会话组与普通命名空间分开复用。
 508acec2c2b951f0	apps/web/src/hooks/useHandleNewThread.test.ts	381	partial_verified	-	使用本机当前或首个可用项目，非持久环境/项目偏好。
+0a26e5970d7988c5	apps/web/src/hooks/useSettings.test.ts	45	partial_verified	-	本机收藏事务原子，非异步初次加载后合并复合字段。
+5180dac277e8d942	apps/web/src/hooks/useSettings.test.ts	72	gap_confirmed	-	没有浏览器初始加载失败后重试引导的流程。
+f9b256d3cbd30ee4	apps/web/src/hooks/useSettings.test.ts	89	gap_confirmed	-	没有待加载时缓存通用自动换行修改。
+74bdf547ba8c23ab	apps/web/src/hooks/useSettings.test.ts	116	partial_verified	-	SQLite 序列化本机收藏提交，不是通用乐观请求队列。
+09a11d8a27c43022	apps/web/src/hooks/useSettings.test.ts	146	partial_verified	ModelFavoritesTests	独立本机写入仅修改精确收藏，不是跨页广播。
+cc42f15d5f2b0de2	apps/web/src/hooks/useSettings.test.ts	169	gap_confirmed	-	无退出的设置键客户端/服务端合并。
+15d9a539f63861b7	apps/web/src/hooks/useSettings.test.ts	189	gap_confirmed	-	无同类引导完成回写失败控制。
+8717de9b9c04c313	apps/web/src/hooks/useSettings.test.ts	225	partial_verified	ModelFavoritesTests	能区分收藏未设置和明确空，缺少环境迁移优先级。
 19c83285417a872a	apps/web/src/hooks/useShownThreadRouteTarget.browser.test.tsx	55	partial_verified	T3NativeThreadSettingsContext	原生设置与用量页保留当前会话，未使用 T3 路由模态状态。
 48f7ec9f0034d865	apps/web/src/hooks/useThreadActionMenu.test.ts	187	partial_verified	-	本机确认结束后重查工作区和会话，没有远端授权检查菜单阶段。
 6c3a3cd225d6e6e8	apps/web/src/hooks/useThreadActions.permissions.test.ts	319	gap_confirmed	-	原生本机会话动作不具备网页远程按环境逐项授权。
@@ -1672,6 +1684,12 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
+261fb1fdc4abfbbc	apps/web/src/terminalUiStateStore.test.ts	26	partial_verified	T3NativeTerminalDisplayClose	无终端的原生显示默认态存在，未按带范围会话持久保存。
+ad17d9d31bf35b89	apps/web/src/terminalUiStateStore.test.ts	42	partial_verified	T3NativeTerminalDisplayClose	关次级后保留有效主视图，非 T3 的多分组选择和活动三分屏。
+4aa62a2f0e8ffd33	apps/web/src/terminalUiStateStore.test.ts	59	gap_confirmed	-	没有延迟关闭 ID 抑制。
+fa24912febe0fe37	apps/web/src/terminalUiStateStore.test.ts	82	gap_confirmed	-	无已观察和未观察终端的服务端核对。
+c1361a0ad5b5fff5	apps/web/src/terminalUiStateStore.test.ts	100	gap_confirmed	-	无按运行代数更新的服务器重启分屏恢复。
+2834c95f42321675	apps/web/src/terminalUiStateStore.test.ts	120	gap_confirmed	-	没有相同重开后的旧空快照拦截。
 7e7e49fcf87d232f	apps/web/src/themeBackground.test.ts	86	gap_confirmed		原生只用内置画刷，没有背景图下载、重试或 CSS blob 地址设置。
 6dd2da009a6f674a	apps/web/src/themeBoot.test.ts	197	partial_verified	native-theme-boot-choice	本机内置跟随系统、浅色、深色共用解析；没有自定义或网页存储、matchMedia 合约。
 3812eb3da81ae6d5	apps/web/src/themeBoot.test.ts	202	gap_confirmed		本机不运行网页 DOM 启动画面或多配色 CSS/meta。
@@ -1701,6 +1719,15 @@ a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	gap_confirmed		无�
 4ac6d25e6894dae4	apps/web/src/vscodeThemeImport.test.ts	126	gap_confirmed		无 TextMate 主题语法优先级。
 8a9c6dfdc08c2e04	apps/web/src/vscodeThemeImport.test.ts	156	gap_confirmed		无按导入主题家族配对深浅两色。
 924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
+b434736b000f08ad	apps/web/src/workspaceBasenameLookup.test.ts	17	partial_verified	T3WorkspaceBasenameReferenceTests	原生引用表精确匹配文件名，不用 T3 整库索引和重复名称首选。
+39aefa315e89d81b	apps/web/src/workspaceBasenameLookup.test.ts	34	gap_confirmed	-	无相对包内路径的后缀/根目录匹配。
+d957b40535f07bf4	apps/web/src/workspaceBasenameLookup.test.ts	43	partial_verified	T3WorkspaceBasenameReferenceTests	原生拒绝不精确分段路径与歧义，未实现分段后缀。
+bb0da6d3200c971a	apps/web/src/workspaceBasenameLookup.test.ts	56	gap_confirmed	-	原生不在所有登记项目间查找。
+088f6595607b1720	apps/web/src/workspaceBasenameLookup.test.ts	78	gap_confirmed	-	不从此前执行历史推断代理工作目录。
+24527fbf7d08cfda	apps/web/src/workspaceBasenameLookup.test.ts	99	gap_confirmed	-	不在未登记的代理目录查找。
+12d8a4bdaa8499d3	apps/web/src/worktreeCleanup.test.ts	39	partial_verified	-	原生只统计同路径拥有者；无删除会话之前的孤立工作树预览。
+2a5dd5fb2e861a43	apps/web/src/worktreeCleanup.test.ts	54	gap_confirmed	-	目前比较原始路径字符串；清理预览没有语义等价路径折叠。
+25d0f74cf97a3605	apps/web/src/worktreeCleanup.test.ts	66	partial_verified	-	不同工作树不计入联系，缺少对应删除前候选预览。
 906865c480dfa314	packages/client-runtime/src/device/model.test.ts	24	gap_confirmed		无 3D 设备资产请求取消与释放机制；非设备名标签。
 f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confirmed		无上游源文件优先测试和产物的排序分层。
 1a31966c4c6c092c	packages/client-runtime/src/diffFileOrder.test.ts	53	partial_verified	native-diff-order	原生相同路径添加和删除保留不同身份与显示，不验证上游树权重。

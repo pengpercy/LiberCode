@@ -473,6 +473,11 @@ if (only == "native-sidebar-range-marks")
     ChatControlChecks.T3NativeSidebarRangeMarks();
     return 0;
 }
+if (only == "native-terminal-display-close")
+{
+    ChatControlChecks.T3NativeTerminalDisplayClose();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
