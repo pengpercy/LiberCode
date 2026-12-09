@@ -226,10 +226,29 @@ public sealed partial class MainWindowViewModel
 
     public RuntimeMode DefaultRuntimeMode => Settings.DefaultPermission;
     private bool _draftRuntimeModeChosen;
-    public string ActiveModelTriggerLabel => _unavailablePickerModel is { } unavailable
-        ? $"{unavailable.Model.Label} · {UiText.T("不可用")}"
-        : SelectedModel is not { } model ? UiText.T("选择模型")
-        : Settings.ShowEffort && !AreSelectedModelOptionsUnknown && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
+    public string ActiveModelTriggerLabel
+    {
+        get
+        {
+            if (_unavailablePickerModel is { } unavailable)
+                return $"{unavailable.Model.Label} · {UiText.T("不可用")}";
+            if (SelectedModel is not { } model) return UiText.T("选择模型");
+            if (!Settings.ShowEffort || AreSelectedModelOptionsUnknown) return model.Label;
+
+            var effortLabel = SelectedEffort;
+            if (model.Driver == ProviderDriverKind.Pi && model.EffortLevels.Any(level => !string.IsNullOrWhiteSpace(level)))
+            {
+                // Pi may report reasoning capability without a current or default level.
+                // The name is a passive hint, not a level or a selection override.
+                effortLabel = model.EffortLevels.Contains(SelectedEffort, StringComparer.Ordinal) && SelectedEffort.Length > 0
+                    ? new PickerEffort(SelectedEffort, false,
+                        model.EffortOptions?.FirstOrDefault(option => option.Id == SelectedEffort)?.Label is { Length: > 0 } label
+                            ? label : null).DisplayLabel
+                    : "Thinking";
+            }
+            return effortLabel.Length == 0 ? model.Label : $"{model.Label} · {effortLabel}";
+        }
+    }
     public bool HasEffortLevels => !AreSelectedModelOptionsUnknown &&
         SelectedModel is { EffortLevels.Count: > 0 } or { SupportsThinkingToggle: true };
     public bool HasNoPickerEffort => !HasEffortLevels;

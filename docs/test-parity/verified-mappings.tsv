@@ -384,6 +384,7 @@ b599c0fd459c23b7	apps/web/src/components/ChatView.logic.test.ts	891	gap_confirme
 d80107015769f15c	apps/web/src/components/ChatView.logic.test.ts	911	gap_confirmed		无跨轮次保留网页背景终端与当前前台状态的投影。
 5a4a926212cccc41	apps/web/src/components/ChatView.logic.test.ts	949	gap_confirmed		无网页运行来源和草稿出错条件持久 dismissed 标记。
 2b6b89b9b56b87aa	apps/web/src/components/ChatView.logic.test.ts	987	verified	T3ModelSelectionOptionTests.NativeComposerPreservesMultilineCodeAndItsIntentionalRawCommand	原生提交使用真实文本规范化入口；单行普通空白去除且多行首行缩进原样保留。
+1613f9da7cd60976	apps/web/src/components/CommandPalette.composition.browser.test.tsx	197	gap_confirmed		本机项目添加串行且会拒绝过期结果，无两个同时添加请求按最新回复胜出的协议；原生 IME 回归为相邻行为。
 09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	gap_confirmed		无网页替换快捷方式模式的 reducer。
 6d8bc7eb565e7c4d	apps/web/src/components/CommandPalette.logic.test.ts	41	gap_confirmed		现有原生新增项目不是 T3 已连接机器选择。
 d2a327a62b121300	apps/web/src/components/CommandPalette.logic.test.ts	80	verified	picker-shortcut-file	真实原生命令面板按精确次要关键词优于弱标题前缀；不执行命令。
@@ -463,6 +464,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
+0825157b86e122f9	apps/web/src/components/chat/MarkdownCodeBlock.browser.test.tsx	9	verified	markdown-code-fence	真实原生复制按钮与上游相同省略围栏结束结构换行，正文有意留白仍保留。
 9d04644fe703bfd0	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	7	verified	TranscriptMarkdownFenceTests; markdown	共享原生解析区分完整、未闭合围栏，覆盖 LF、CRLF、CR。
 b8d5c044c55e181c	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	37	verified	TranscriptMarkdownFenceTests; markdown	下一层外侧围栏开头不能闭合引用里的代码。
 0049d9f124e0aea1	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	42	verified	TranscriptMarkdownFenceTests; markdown	原生同层引用正确结束围栏，不被不同深度伪闭合。
@@ -535,7 +537,16 @@ f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	325
 d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3561	gap_confirmed		本机子任务逐条显示，无启动批次挂起归组。
 999c8a41ab0cd091	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3570	gap_confirmed		本机略过空思考，没有上游 textOmitted 行。
 4c4953361499f546	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3700	gap_confirmed		无网页 deferredTurn 锚点工具可见性规则。
+5800b8e39f5115b5	apps/web/src/components/chat/ProposedPlanCard.browser.test.tsx	20	verified	plan-find	相同仅 CR 换行 21 步计划在本机折叠为首段，展开显示最后一步和原文。
 45d456563dfa72d8	apps/web/src/components/chat/ProviderModelPicker.composition.browser.test.tsx	60	verified	ChatControlChecks.T3UiModelPickerComposition	实际 Avalonia 预输入、Enter、Escape 及模型提交。
+925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。
+ce1bd837c0e5dbd5	apps/web/src/components/chat/chatCanvasLayout.test.ts	38	gap_confirmed		无可移动播放器导致对话重排的网页契约。
+5eb44b760ea22cd5	apps/web/src/components/chat/chatCanvasLayout.test.ts	47	gap_confirmed		无浮动播放器横跨聊天画布拖动。
+01da6421746dec21	apps/web/src/components/chat/chatCanvasLayout.test.ts	60	gap_confirmed		无拖动播放器遇到聊天框的交互边界。
+c49f3f18b74428f2	apps/web/src/components/chat/chatCanvasLayout.test.ts	72	gap_confirmed		没有独立播放器移至输入区上方的交互。
+916089397df16f90	apps/web/src/components/chat/chatCanvasLayout.test.ts	94	gap_confirmed		无独立内嵌 HTML 预览栏展开合同。
+a8bd2f17ee682037	apps/web/src/components/chat/chatCanvasLayout.test.ts	112	partial_verified	native-chat-canvas-layout	同一原生窗口宽窄切换同时保留阅读栏上限和边栏内容；非网页固定 48px 等几何。
+6c8a039b1c88d2f9	apps/web/src/components/chat/chatCanvasLayout.test.ts	115	partial_verified	native-chat-canvas-layout	原生在窄窗保持不重叠并记住详情偏好；非上游浮窗左右填充。
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
@@ -1123,6 +1134,7 @@ c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	partial_verif
 cd73f84ff3825c72	packages/client-runtime/src/modelSearch.test.ts	31	verified	T3ModelSearchNormalizationTests	组合和分解重音的模型名称、查询可双向匹配，保持原名称和非重音区别。
 e7b87f72dec03f46	packages/client-runtime/src/modelSearch.test.ts	129	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的 Opus 名称序列保持对应顺序。
 4468bd22a446ee00	packages/client-runtime/src/modelSearch.test.ts	140	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的精确 GPT、Claude、Grok 查询返回先位。
+fa41a17d1c269e83	packages/client-runtime/src/modelTraits.test.ts	7	partial_verified	composer	原生 Pi 五组目录等级显示验证，包括无默认显示 Thinking、不冒选中值；未等同网页能力描述协议。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

@@ -96,6 +96,16 @@ if (only == "native-file-menu-presentation")
     ChatControlChecks.T3NativeFileMenuPresentation();
     return 0;
 }
+if (only == "native-palette-composition")
+{
+    ChatControlChecks.T3NativePaletteComposition();
+    return 0;
+}
+if (only == "native-chat-canvas-layout")
+{
+    ChatControlChecks.T3NativeChatCanvasLayout();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -177,6 +187,7 @@ if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
 if (only is null or "composer")
 {
     ChatControlChecks.T3NativeComposerTextDirection();
+    ChatControlChecks.T3PiThinkingLabels();
     ChatControlChecks.T3NativeComposerPlainPaste();
     ChatControlChecks.T3NativeComposerFooterLayout();
     ChatControlChecks.ComposerSend();
@@ -216,6 +227,8 @@ if (only is null)
     ChatControlChecks.T3NativeContextMenuKeyboard();
     ChatControlChecks.T3NativeContextMenuRequest();
     ChatControlChecks.T3NativeSidebarLayout();
+    ChatControlChecks.T3NativePaletteComposition();
+    ChatControlChecks.T3NativeChatCanvasLayout();
     ChatControlChecks.T3NativeTerminalFocus();
     ChatControlChecks.T3NativeInspectorFocusBoundaries();
     ChatControlChecks.T3NativeFileMenuPresentation();
@@ -261,7 +274,11 @@ if (only is null or "main-window-text-palette")
     ChatControlChecks.MainWindowTextPalette();
 }
 if (only is null or "window-placement") ChatControlChecks.WindowPlacement();
-if (only is null or "markdown-code-fence") await ChatControlChecks.MarkdownCodeFence();
+if (only is null or "markdown-code-fence")
+{
+    await ChatControlChecks.T3NativeMarkdownFenceClipboard();
+    await ChatControlChecks.MarkdownCodeFence();
+}
 if (only is null or "picker-shortcut-file")
 {
     ChatControlChecks.T3ShortcutInlineHelp();
