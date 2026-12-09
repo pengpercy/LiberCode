@@ -77,6 +77,7 @@ public sealed class TerminalCanvas : Control
     private double _cellHeight = 20.0;
 
     private bool _selecting;
+    private (int Row, int Col)? _clickSpanAnchor;
     private (int Row, int Col)? _selStart;
     private (int Row, int Col)? _selEnd;
 
@@ -343,6 +344,18 @@ public sealed class TerminalCanvas : Control
             _selecting = true;
             _selStart = cell;
             _selEnd = cell;
+            _clickSpanAnchor = null;
+            if (e.ClickCount is 2 or 3 && _boundSession is { } session)
+            {
+                var snapshot = session.ScreenBuffer.GetSnapshot(_scrollOffset);
+                if ((uint)cell.Row < (uint)snapshot.Lines.Length &&
+                    TerminalClickSelection.Resolve(snapshot.Lines[cell.Row], cell.Col, e.ClickCount) is { } span)
+                {
+                    _selStart = (cell.Row, span.Start);
+                    _selEnd = (cell.Row, span.End);
+                    _clickSpanAnchor = cell;
+                }
+            }
             e.Pointer.Capture(this);
             InvalidateVisual();
             e.Handled = true;
@@ -353,7 +366,14 @@ public sealed class TerminalCanvas : Control
     {
         base.OnPointerMoved(e);
         if (!_selecting) return;
-        _selEnd = PointToCell(e.GetPosition(this));
+        var end = PointToCell(e.GetPosition(this));
+        if (_clickSpanAnchor is { } anchor)
+        {
+            if (end == anchor) return;
+            _selStart = anchor;
+            _clickSpanAnchor = null;
+        }
+        _selEnd = end;
         InvalidateVisual();
     }
 
@@ -363,7 +383,7 @@ public sealed class TerminalCanvas : Control
         if (!_selecting) return;
         _selecting = false;
         e.Pointer.Capture(null);
-        if (_selStart == _selEnd)
+        if (_selStart == _selEnd && _clickSpanAnchor is null)
             _selStart = _selEnd = null;
         InvalidateVisual();
     }
@@ -492,7 +512,7 @@ public sealed class TerminalCanvas : Control
 
     private bool TryGetOrderedSelection(out int sr, out int sc, out int er, out int ec)
     {
-        if (_selStart is not { } a || _selEnd is not { } b || a == b)
+        if (_selStart is not { } a || _selEnd is not { } b || (a == b && _clickSpanAnchor is null))
         {
             sr = sc = er = ec = 0;
             return false;

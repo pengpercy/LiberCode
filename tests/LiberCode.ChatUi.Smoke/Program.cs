@@ -478,6 +478,11 @@ if (only == "native-terminal-display-close")
     ChatControlChecks.T3NativeTerminalDisplayClose();
     return 0;
 }
+if (only == "native-terminal-history-attachment")
+{
+    ChatControlChecks.T3NativeTerminalHistoryAttachment();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

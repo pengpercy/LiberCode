@@ -1102,14 +1102,14 @@ ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.te
 47951213da9c4957	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	108	partial_verified	native-provider-panel-device-scope	原生先本机并按合成设备标识隔离同名节点，无网页置顶与排序规则。
 0682944adcacd5d0	apps/web/src/components/settings/ProviderSetupSection.browser.test.tsx	186	partial_verified	ProviderSettingsViewModel.cs	原生不将未验证视为认证成功，但无按环境提交回调及验证状态结束通知。
 45181ddd1fde1ca2	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	253	partial_verified	-	本机有独立删除确认和捕获目标，非同一远端任务标识语义。
-955f5f0a5e87713a	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	281	gap_confirmed	-	编辑器未保存推理强度选项。
-c9ca36504f669abf	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	307	gap_confirmed	-	无保存模型推理并切换丢弃的任务编辑路径。
+955f5f0a5e87713a	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	281	gap_confirmed	-	任务模型和持久化均无推理强度字段。
+c9ca36504f669abf	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	307	gap_confirmed	-	需要持久化及执行变更的同层授权复核；未暴露无法执行的选项。
 de8cce223bd93eb0	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	342	gap_confirmed	-	无随远端权限联动的辅助默认目标。
 e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.test.ts	7	gap_confirmed	-	原生实例独立密钥栏非网页可插拔密钥提供者命名及账户校验。
 7ccf2a843c26cd20	apps/web/src/components/settings/SettingInheritance.test.ts	11	gap_confirmed	-	原生尚无 T3 自动压缩空闲模式设置。
 917c9b4135981719	apps/web/src/components/settings/SettingInheritance.test.ts	62	gap_confirmed	-	尚无 T3 智能体反馈范围继承。
-7c78c449dd2d9752	apps/web/src/components/settings/SettingsPanels.logic.test.ts	14	gap_confirmed	-	没有同类按编辑结束提交的自动收尾天数设置。
-9f0648fa9a594ce4	apps/web/src/components/settings/SettingsPanels.logic.test.ts	26	gap_confirmed	-	无对应无效数字回退至保存值。
+7c78c449dd2d9752	apps/web/src/components/settings/SettingsPanels.logic.test.ts	14	gap_confirmed	-	本地目前没有可编辑的自动收尾天数。
+9f0648fa9a594ce4	apps/web/src/components/settings/SettingsPanels.logic.test.ts	26	gap_confirmed	-	同编辑器不存在，不能验证无效输入回退。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
 c0d03b70bec5aa42	apps/web/src/components/settings/StorageSettings.browser.test.tsx	145	gap_confirmed	-	原生无该浏览器产物的首次保留天数及 Enter 提交。
@@ -1372,14 +1372,14 @@ edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		�
 0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	gap_confirmed	-	没有明确接受初始文本的已连线新草稿入口；不改现有会话写入目标。
 e8791b560c2edfb4	apps/web/src/hooks/useHandleNewThread.test.ts	353	gap_confirmed	-	未按 T3 的会话组与普通命名空间分开复用。
 508acec2c2b951f0	apps/web/src/hooks/useHandleNewThread.test.ts	381	partial_verified	-	使用本机当前或首个可用项目，非持久环境/项目偏好。
-0a26e5970d7988c5	apps/web/src/hooks/useSettings.test.ts	45	partial_verified	-	本机收藏事务原子，非异步初次加载后合并复合字段。
+0a26e5970d7988c5	apps/web/src/hooks/useSettings.test.ts	45	partial_verified	ModelFavoritesTests	原生同步载入收藏，修改前事务重读，不同于混合字段异步加载。
 5180dac277e8d942	apps/web/src/hooks/useSettings.test.ts	72	gap_confirmed	-	没有浏览器初始加载失败后重试引导的流程。
 f9b256d3cbd30ee4	apps/web/src/hooks/useSettings.test.ts	89	gap_confirmed	-	没有待加载时缓存通用自动换行修改。
-74bdf547ba8c23ab	apps/web/src/hooks/useSettings.test.ts	116	partial_verified	-	SQLite 序列化本机收藏提交，不是通用乐观请求队列。
-09a11d8a27c43022	apps/web/src/hooks/useSettings.test.ts	146	partial_verified	ModelFavoritesTests	独立本机写入仅修改精确收藏，不是跨页广播。
+74bdf547ba8c23ab	apps/web/src/hooks/useSettings.test.ts	116	partial_verified	ModelFavoritesTests	本机精确交易，不同于客户端任意设置请求顺序。
+09a11d8a27c43022	apps/web/src/hooks/useSettings.test.ts	146	partial_verified	ModelFavoritesTests	收藏并发保留其他值，通用变更与同键重排未对齐。
 cc42f15d5f2b0de2	apps/web/src/hooks/useSettings.test.ts	169	gap_confirmed	-	无退出的设置键客户端/服务端合并。
 15d9a539f63861b7	apps/web/src/hooks/useSettings.test.ts	189	gap_confirmed	-	无同类引导完成回写失败控制。
-8717de9b9c04c313	apps/web/src/hooks/useSettings.test.ts	225	partial_verified	ModelFavoritesTests	能区分收藏未设置和明确空，缺少环境迁移优先级。
+8717de9b9c04c313	apps/web/src/hooks/useSettings.test.ts	225	partial_verified	ModelFavoritesTests	收藏区分明确空与未设置；同键顺序和环境迁移仍缺。
 19c83285417a872a	apps/web/src/hooks/useShownThreadRouteTarget.browser.test.tsx	55	partial_verified	T3NativeThreadSettingsContext	原生设置与用量页保留当前会话，未使用 T3 路由模态状态。
 48f7ec9f0034d865	apps/web/src/hooks/useThreadActionMenu.test.ts	187	partial_verified	-	本机确认结束后重查工作区和会话，没有远端授权检查菜单阶段。
 6c3a3cd225d6e6e8	apps/web/src/hooks/useThreadActions.permissions.test.ts	319	gap_confirmed	-	原生本机会话动作不具备网页远程按环境逐项授权。
@@ -1691,9 +1691,9 @@ d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引�
 9b6bd9e7db4448ab	apps/web/src/terminal/ghostty/core.test.ts	232	verified	T3NativeTerminalRenderBoundariesTests	前景与背景独立携带和复位，空格恢复默认主题。
 412696f7e4941c27	apps/web/src/terminal/ghostty/core.test.ts	252	partial_verified	-	原生主题调色盘用于重绘，未证明程序更新调色盘事件。
 fe9d3f0cd3be38ee	apps/web/src/terminal/ghostty/core.test.ts	307	partial_verified	T3NativeTerminalRenderBoundariesTests	验证分段 UTF-8、CJK 和 SGR；未涵盖附加字符及屏幕重放。
-94523bcfc124c952	apps/web/src/terminal/ghostty/core.test.ts	359	gap_confirmed	-	无落后渲染进度的一次有界恢复。
-18ab1de75772c65f	apps/web/src/terminal/ghostty/core.test.ts	386	gap_confirmed	-	无 WASM 延迟初始化和输出重放。
-4784ecb707b5c024	apps/web/src/terminal/ghostty/core.test.ts	407	partial_verified	-	原生显式清空和保留显示是部分边界，非相同重连快照代数。
+94523bcfc124c952	apps/web/src/terminal/ghostty/core.test.ts	359	gap_confirmed	-	没有落后渲染进度的一次受限输出恢复。
+18ab1de75772c65f	apps/web/src/terminal/ghostty/core.test.ts	386	partial_verified	T3NativeTerminalHistoryAttachment	迟挂载原生视图可见已有历史；不是 WASM 初始化后重放与更新代数。
+4784ecb707b5c024	apps/web/src/terminal/ghostty/core.test.ts	407	partial_verified	T3NativeTerminalHistoryAttachment	明确清除和同 ID 新对象不会继承旧数据，远端重复快照协议仍缺。
 a8f79b825aa9acd0	apps/web/src/terminal/ghostty/core.test.ts	454	verified	T3NativeTerminalRenderBoundariesTests	纯内存验证保留并可读取千行以上滚动回看。
 1304b053436ee90a	apps/web/src/terminal/ghostty/core.test.ts	479	partial_verified	-	原生坐标有网格边界钳位，没有同样的分数网格编码快照。
 ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT 重绘保持旧快照；未覆盖 Ghostty 原生锚点和选区恢复。
@@ -1702,7 +1702,7 @@ a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	gap_confirmed	-	本机鼠标移动只用于选择，不发终端鼠标报告或去重。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
-4664dcd129611bbb	apps/web/src/terminal/ghostty/surface.test.ts	662	gap_confirmed	-	没有按静止坐标识别双击或三击的选择逻辑。
+4664dcd129611bbb	apps/web/src/terminal/ghostty/surface.test.ts	662	partial_verified	T3TerminalLocalClickSelectionTests	原生根据 Avalonia 点击次数选词或可见行，未实现 Ghostty 的坐标和时间识别。
 261fb1fdc4abfbbc	apps/web/src/terminalUiStateStore.test.ts	26	partial_verified	T3NativeTerminalDisplayClose	无终端的原生显示默认态存在，未按带范围会话持久保存。
 ad17d9d31bf35b89	apps/web/src/terminalUiStateStore.test.ts	42	partial_verified	T3NativeTerminalDisplayClose	关次级后保留有效主视图，非 T3 的多分组选择和活动三分屏。
 4aa62a2f0e8ffd33	apps/web/src/terminalUiStateStore.test.ts	59	gap_confirmed	-	没有延迟关闭 ID 抑制。
@@ -1745,7 +1745,7 @@ bb0da6d3200c971a	apps/web/src/workspaceBasenameLookup.test.ts	56	gap_confirmed	-
 088f6595607b1720	apps/web/src/workspaceBasenameLookup.test.ts	78	gap_confirmed	-	不从此前执行历史推断代理工作目录。
 24527fbf7d08cfda	apps/web/src/workspaceBasenameLookup.test.ts	99	gap_confirmed	-	不在未登记的代理目录查找。
 12d8a4bdaa8499d3	apps/web/src/worktreeCleanup.test.ts	39	partial_verified	-	原生只统计同路径拥有者；无删除会话之前的孤立工作树预览。
-2a5dd5fb2e861a43	apps/web/src/worktreeCleanup.test.ts	54	gap_confirmed	-	目前比较原始路径字符串；清理预览没有语义等价路径折叠。
+2a5dd5fb2e861a43	apps/web/src/worktreeCleanup.test.ts	54	partial_verified	T3NativeWorktreeLexicalIdentityTests	Linux 验证本机路径比较可忽略末尾斜杠；清理引用预览仍按原字符串比对。
 25d0f74cf97a3605	apps/web/src/worktreeCleanup.test.ts	66	partial_verified	-	不同工作树不计入联系，缺少对应删除前候选预览。
 97cca41985fa3a48	apps/web/src/worktreeLayoutApproval.test.ts	102	partial_verified	ProjectSettingsTests	本机呈现准确命令与状态，非两条命令同时在发送前确认。
 7dde4d3f8dfcc602	apps/web/src/worktreeLayoutApproval.test.ts	126	partial_verified	ProjectSettingsTests	批准只适用于原文，界面未仅请求未批准命令。
