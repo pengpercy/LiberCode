@@ -1058,10 +1058,16 @@ e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.t
 68a82ebb3bf9f006	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	168	gap_confirmed	-	没有 ACP 会话历史导入失败后的重试面板。
 88e4d070eae16b83	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	186	gap_confirmed	-	无项目列表到达后才启用相同动作。
 7f5979b7280275ae	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	218	gap_confirmed	-	无同一项目会话面板的保留及移除后清理。
+f62be84c4fea4a8e	apps/web/src/components/settings/AddEnvironmentDialog.browser.test.tsx	93	gap_confirmed	-	没有从设备选择入口带期待环境标识的同一配对流。
+5f0eb5b8859a3293	apps/web/src/components/settings/AddEnvironmentDialog.browser.test.tsx	109	gap_confirmed	-	原生 SSH 输入无相同的期待环境 ID 合约；不改变其安全校验。
+e889d61c91554935	apps/web/src/components/settings/AddEnvironmentDialog.browser.test.tsx	128	partial_verified	-	原生重新打开会清空信息，无同样切换到 Remote link 模式。
 ead5cd1acf3a8a9c	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	138	partial_verified	ProviderSettingsViewModel.cs	原生会派生未占用 ID，命名与网页选择步骤不同。
 659134848f91b0d3	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	159	gap_confirmed	-	原生无网页远程原子创建成功后打开保留元数据的登录步骤。
 083e8de5dce60433	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	193	partial_verified	ProviderDevicesViewModel.cs	原生按设备关联命令，非网页参数与环境密钥格式的环境创建。
 3e6561dadf5b4781	apps/web/src/components/settings/AddProviderInstanceDialog.test.ts	9	gap_confirmed	-	原生自动分配实例 ID，无网页身份步骤的输入校验并阻止下一步。
+58b8dbad07e99f55	apps/web/src/components/settings/CodexSetupSection.logic.test.ts	32	gap_confirmed	-	没有同样的托管安装 operationId 与结束结算。
+80114f71160110f1	apps/web/src/components/settings/CodexSetupSection.logic.test.ts	48	gap_confirmed	-	没有对应安装启动回执为空时的复用分类。
+451100406f4f51f4	apps/web/src/components/settings/CodexSetupSection.logic.test.ts	62	partial_verified	-	现有本机校验 HTTPS 链接与进入的会话 ID，不等于 T3 授权阶段投影。
 ce2ec6f541f79a06	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	10	gap_confirmed	-	原生固定为经批准的有限本地摘录，不支持上游权限联动参数。
 27d8c2a093c58285	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	38	partial_verified	-	原生不生成浏览器端点邀请，相关 app scheme/环回分支不等价。
 3998409d097b0965	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	71	gap_confirmed	-	缺少二维码端点候选和回退。
@@ -1135,6 +1141,11 @@ f883354e46d28552	apps/web/src/components/settings/StorageSettings.browser.test.t
 ba1e09f5f88f9437	apps/web/src/components/settings/StorageSettings.browser.test.tsx	218	gap_confirmed	-	原生工作树保留期固定选项不是箭头增加的待提交浏览器天数。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
 7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
+a4c4b964ce6f2d72	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	87	gap_confirmed	-	没有按目标环境保存基准和级别。
+d68c986153640528	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	225	gap_confirmed	-	没有下载后测试模型和筛选间保留测试录音。
+ab99585199915c36	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	396	gap_confirmed	-	没有按服务端级别载入中继模型。
+5def449b56187f19	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	515	gap_confirmed	-	没有保存用户词典术语和别名的对应入口。
+73ed05b6333003d1	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	540	gap_confirmed	-	原生使用系统默认设备，不按保存的顺序找可用麦克风。
 7f0745504bcbb849	apps/web/src/components/settings/customModelEditor.logic.test.ts	17	gap_confirmed	-	原生自定义项只解析模型 ID，不往返显示名、选项和默认值。
 7b2fd2419ae1c063	apps/web/src/components/settings/customModelSaves.logic.test.ts	37	gap_confirmed	-	原生保存整个实例，无网页模型异步队列、回执及配置回显对账。
 eaacd0497cca2e0d	apps/web/src/components/settings/environmentsMap.logic.test.ts	148	gap_confirmed		无环境图独立路由边。
@@ -1737,12 +1748,12 @@ c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verif
 7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
 370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
 41b2d6534538ae9f	apps/web/src/terminal/ghostty/surface.test.ts	347	gap_confirmed	-	无 DEC1004 模式的焦点协议报告。
-ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT 重绘保持旧快照；未覆盖 Ghostty 原生锚点和选区恢复。
-48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT alternate grid 滚动不写历史；原生行数、坐标和选区实现不同。
-a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
-2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
+ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3NativeTerminalRenderBoundariesTests	原生重绘保留有界内容，不会像 T3 按所选文本变化清除选区。
+48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	gap_confirmed	-	拖动锚点按视口行列，不随输出滚动定位到文本。
+a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
+2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。
 3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	gap_confirmed	-	本机鼠标移动只用于选择，不发终端鼠标报告或去重。
-d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
+d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed	-	原生立即取整滚轮量，没有跨事件累计。
 4664dcd129611bbb	apps/web/src/terminal/ghostty/surface.test.ts	662	partial_verified	T3TerminalLocalClickSelectionTests	原生根据 Avalonia 点击次数选词或可见行，未实现 Ghostty 的坐标和时间识别。
 261fb1fdc4abfbbc	apps/web/src/terminalUiStateStore.test.ts	26	partial_verified	T3NativeTerminalDisplayClose	无终端的原生显示默认态存在，未按带范围会话持久保存。
 ad17d9d31bf35b89	apps/web/src/terminalUiStateStore.test.ts	42	partial_verified	T3NativeTerminalDisplayClose	关次级后保留有效主视图，非 T3 的多分组选择和活动三分屏。
@@ -1813,6 +1824,7 @@ cd73f84ff3825c72	packages/client-runtime/src/modelSearch.test.ts	31	verified	T3M
 e7b87f72dec03f46	packages/client-runtime/src/modelSearch.test.ts	129	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的 Opus 名称序列保持对应顺序。
 4468bd22a446ee00	packages/client-runtime/src/modelSearch.test.ts	140	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的精确 GPT、Claude、Grok 查询返回先位。
 fa41a17d1c269e83	packages/client-runtime/src/modelTraits.test.ts	7	partial_verified	composer	原生 Pi 五组目录等级显示验证，包括无默认显示 Thinking、不冒选中值；未等同网页能力描述协议。
+4bcfb018dc9a33fc	packages/client-runtime/src/state/archivedThreads.test.ts	37	gap_confirmed	-	当前只做本机归档隐藏，未对跨环境归档与委派父会话生成独立状态投影。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

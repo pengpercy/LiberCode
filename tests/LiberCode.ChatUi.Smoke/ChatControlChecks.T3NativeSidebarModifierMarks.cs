@@ -14,9 +14,14 @@ internal static partial class ChatControlChecks
     internal static void T3NativeSidebarModifierMarks()
     {
         var store = new InMemoryOrchestrationEngine();
-        var threads = Enumerable.Range(0, 5)
-            .Select(i => store.CreateThread("modifier-fixture", "Fixture", $"Synthetic row {i}", Selection)).ToArray();
-        var workspace = new MainWindowViewModel(store, staticPreview: true) { ActiveThread = threads[1] };
+        foreach (var index in Enumerable.Range(0, 5))
+            store.CreateThread("modifier-fixture", "Fixture", $"Synthetic row {index}", Selection);
+        var workspace = new MainWindowViewModel(store, staticPreview: true);
+        // Shift is defined over displayed rows, not creation order. Synthetic
+        // timestamps may tie; don't depend on their incidental tie-breaker.
+        var threads = workspace.RecentThreads.Select(row => row.Thread).ToArray();
+        Require(threads.Length == 5, "all five synthetic rows appear");
+        workspace.SelectThreadCommand.Execute(threads[1]);
         var sidebar = new WorkspaceSidebar { DataContext = workspace };
         var window = new Window { Width = 460, Height = 800, Content = sidebar };
         window.Show();
@@ -28,8 +33,8 @@ internal static partial class ChatControlChecks
             Mark(2, mod);
             Mark(3, RawInputModifiers.Shift);
             var hits = workspace.SelectedThreads.Select(t => t.ThreadId).ToHashSet();
-            Require(hits.IsSupersetOf(new[] { threads[0].ThreadId, threads[2].ThreadId, threads[3].ThreadId }) &&
-                    !hits.Contains(threads[4].ThreadId) && workspace.ActiveThread?.ThreadId == threads[1].ThreadId,
+            Require(hits.SetEquals(threads.Take(4).Select(thread => thread.ThreadId)) &&
+                    workspace.ActiveThread?.ThreadId == threads[1].ThreadId,
                 "modifier clicks preserve existing marks, mark chosen targets, and never navigate away from the active thread");
             Require(hits.All(id => Row(id).Classes.Contains("batch")) && store.GetThread(threads[1].ThreadId)!.Turns.Count == 0,
                 "the actual native row decoration reflects the batch marks without taking an action on them");

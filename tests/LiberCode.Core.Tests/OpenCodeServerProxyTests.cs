@@ -57,19 +57,26 @@ public sealed class OpenCodeServerProxyTests
         var setup = new ProviderSetup(Path.GetTempPath());
         var instance = BuiltInProviderCatalog.GetDefaultInstances().Single(item => item.Driver == ProviderDriverKind.OpenCode);
         var pending = setup.DetectAsync(instance with { Configuration = config }, "fixture-password", timeout.Token);
-        using var accepted = await proxy.AcceptTcpClientAsync(timeout.Token);
-        using var connection = accepted.GetStream();
-        using var reader = new StreamReader(connection, leaveOpen: true);
-        Assert.Equal($"GET {server}/global/health HTTP/1.1", await reader.ReadLineAsync(timeout.Token));
-        var headers = new List<string>();
-        while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 } line) headers.Add(line);
-        Assert.Contains(headers, line => string.Equals(line, "Authorization: Basic b3BlbmNvZGU6Zml4dHVyZS1wYXNzd29yZA==",
-            StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(headers, line => line.StartsWith("Proxy-Authorization:", StringComparison.OrdinalIgnoreCase));
-        await connection.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 302 Found\r\nLocation: http://{redirect.LocalEndpoint}/capture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), timeout.Token);
+        await RespondViaProxyAsync("/api/info", "HTTP/1.1 404 Not Found\r\n");
+        await RespondViaProxyAsync("/global/health", $"HTTP/1.1 302 Found\r\nLocation: http://{redirect.LocalEndpoint}/capture\r\n");
         Assert.Equal(ProviderHealth.Unverified, (await pending).Health);
         Assert.False(target.Pending());
         Assert.False(redirect.Pending());
         Assert.False(proxy.Pending());
+
+        async Task RespondViaProxyAsync(string path, string statusAndHeaders)
+        {
+            using var accepted = await proxy.AcceptTcpClientAsync(timeout.Token);
+            using var connection = accepted.GetStream();
+            using var reader = new StreamReader(connection, leaveOpen: true);
+            Assert.Equal($"GET {server}{path} HTTP/1.1", await reader.ReadLineAsync(timeout.Token));
+            var headers = new List<string>();
+            while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 } line) headers.Add(line);
+            Assert.Contains(headers, line => string.Equals(line, "Authorization: Basic b3BlbmNvZGU6Zml4dHVyZS1wYXNzd29yZA==",
+                StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(headers, line => line.StartsWith("Proxy-Authorization:", StringComparison.OrdinalIgnoreCase));
+            await connection.WriteAsync(Encoding.ASCII.GetBytes(
+                statusAndHeaders + "Content-Length: 0\r\nConnection: close\r\n\r\n"), timeout.Token);
+        }
     }
 }
