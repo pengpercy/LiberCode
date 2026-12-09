@@ -670,7 +670,7 @@ public sealed partial class AcpClientDriver
 
     // The provider stream carries keyed text updates. Replacement and clearing must not
     // be mistaken for append; reasoning remains buffered for the activity timeline.
-    private sealed class PreviewMessages
+    internal sealed class PreviewMessages
     {
         private readonly Dictionary<(ProviderStreamEventKind Kind, string Id), StringBuilder> _messages = [];
         private int _characters;
@@ -721,7 +721,24 @@ public sealed partial class AcpClientDriver
                 return true;
             }
 
-            static string ReadText(JsonElement block) => block.Text("type") == "text" ? block.Text("text") ?? "" : "";
+            string ReadText(JsonElement block)
+            {
+                if (block.Text("type") == "text") return block.Text("text") ?? "";
+                if (kind != ProviderStreamEventKind.TextDelta) return "";
+                // Render only fixed descriptive labels. Never copy payloads,
+                // URIs or arbitrary MIME strings into the transcript.
+                return block.Text("type") switch
+                {
+                    "image" when block.Text("mimeType") == "image/png" => "[ACP image (image/png)]",
+                    "image" when block.Text("mimeType") == "image/jpeg" => "[ACP image (image/jpeg)]",
+                    "image" => "[ACP image]",
+                    "audio" when block.Text("mimeType") == "audio/wav" => "[ACP audio (audio/wav)]",
+                    "audio" => "[ACP audio]",
+                    "resource" when block.Field("resource").Field("blob").ValueKind == JsonValueKind.String =>
+                        "[ACP binary resource]",
+                    _ => "",
+                };
+            }
         }
 
         internal IEnumerable<ProviderStreamEvent> ReasoningEvents() => _messages

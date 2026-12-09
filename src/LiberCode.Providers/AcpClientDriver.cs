@@ -504,9 +504,12 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 }
 
                 await proc.WaitForExitAsync(cancellationToken);
-                var error = await stderr;
+                var error = AcpStderrExcerpt.Sanitize(await stderr,
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    psi.Environment.TryGetValue("HOME", out var home) ? home : null,
+                    psi.Environment.TryGetValue("USERPROFILE", out var userProfile) ? userProfile : null);
                 yield return new ProviderStreamEvent(ProviderStreamEventKind.Error,
-                    $"ACP 在返回提示结果前退出（{proc.ExitCode}）。{error.Trim()}");
+                    $"ACP 在返回提示结果前退出（{proc.ExitCode}）。{error}");
             }
             finally
             {
