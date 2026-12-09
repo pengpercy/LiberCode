@@ -1835,6 +1835,20 @@ bb37dc33d44e0dd2	packages/provider-cursor/src/server/accountUsage.test.ts	145	ga
 47566290f90fd2a4	packages/provider-cursor/src/server/accountUsage.test.ts	290	gap_confirmed	-	没有 Cursor 账户历史数据源。
 c3d754881a6d2baa	packages/provider-cursor/src/server/accountUsage.test.ts	322	gap_confirmed	-	没有相同的停滞请求截止控制。
 881a2462b63d9eef	packages/provider-cursor/src/server/accountUsage.test.ts	338	gap_confirmed	-	没有并发历史页的有序结果及独立截止。
+f9495da718c4ca8e	packages/provider-cursor/src/server/status.test.ts	96	gap_confirmed	-	没有 SDK 参数与模型默认变体映射。
+538312b62038b807	packages/provider-cursor/src/server/status.test.ts	117	partial_verified	-	有模型目录和登录门槛，缺少账户元数据的相同投影。
+adde6201c5fc7e98	packages/provider-cursor/src/server/status.test.ts	158	partial_verified	T3CursorPassiveStatusTests	合成 401 验证明确认证提示，原生状态和翻译不同。
+4c6ea94683faee17	packages/provider-cursor/src/server/status.test.ts	183	partial_verified	T3CursorPassiveStatusTests	验证失败不继续读目录、错误不泄漏；不声称整个状态模型相同。
+c7a58ade11a0257e	packages/provider-cursor/src/server/status.test.ts	243	partial_verified	CursorSdkStartupRetryTests	原生探测超时后重试，但调用和时序不等价。
+f08c1460e5388248	packages/provider-cursor/src/server/status.test.ts	273	partial_verified	T3CursorPassiveStatusTests	空密钥直接停止，不向模拟服务发请求；无上游 installed 字段。
+8b1f793192ff2beb	packages/provider-cursor/src/server/textGeneration.test.ts	89	gap_confirmed	-	没有 Cursor 专用文案生成的浏览器账户刷新。
+0b70470fa93e8cf0	packages/provider-cursor/src/server/textGeneration.test.ts	116	gap_confirmed	-	没有不可沙箱化的 SDK 和无效结果恢复。
+27aded14722f5896	packages/provider-cursor/src/server/textGeneration.test.ts	170	gap_confirmed	-	没有专门生成流程的夹杂正文 JSON 提取。
+e2df89324454cabb	packages/provider-cursor/src/server/textGeneration.test.ts	199	gap_confirmed	-	没有无效结果后创建新生成实例。
+93188f06f5736670	packages/provider-cursor/src/server/textGeneration.test.ts	234	gap_confirmed	-	原生使用提示词截取而非 Cursor 模型生成标题。
+57435ee67e905ec0	packages/provider-cursor/src/server/textGeneration.test.ts	258	gap_confirmed	-	没有专用生成的空结果和不重试矩阵。
+f7d7ebd096295831	packages/provider-cursor/src/server/textGeneration.test.ts	306	gap_confirmed	-	没有该生成服务的拒绝承接已有沙箱策略。
+6d7aae66ee834e3f	packages/provider-cursor/src/server/textGeneration.test.ts	322	gap_confirmed	-	没有独立 sdkRunner.textGenerate 分派。
 78843c98b178979d	packages/provider-fx/src/server/status.test.ts	119	partial_verified	-	原生 CLI 十秒预算但与上游超时状态不同。
 6df3d021651e8703	packages/provider-fx/src/server/status.test.ts	153	partial_verified	T3FxStatusProjectionTests	使用原生模型/分组且过滤未登入后端，不展示上游结构化登录帮助。
 37376f5fd1be2e5f	packages/provider-fx/src/server/status.test.ts	212	partial_verified	T3FxStatusProjectionTests	默认后端未登入时其他已认证模型可选；状态样式与文字分层不同。
@@ -1846,6 +1860,10 @@ e78c968e502b0807	packages/provider-muse/src/server/itemPresentation.test.ts	32	p
 c8168dabe47b7804	packages/provider-muse/src/server/itemPresentation.test.ts	51	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 f8ae5dc0c650e05e	packages/provider-muse/src/server/modelCatalog.test.ts	6	verified	T3ProviderMuseProtocolTests.ResolvesEffortOfTheSelectedNativeModelBeforeTheWireTurn	实际发送前按实例发现的所选模型规格归一。
 c62c7e07ebf266c5	packages/provider-muse/src/server/protocol.test.ts	6	verified	T3ProviderMuseProtocolTests.KeepsNativeDeclineAndAbortDistinctAndSendsDeclineFromTheActualRouter	实际 native 路由的 decline 与 abort 选择不混淆。
+c3494a7ae91d7a3c	packages/provider-muse/src/server/textGeneration.test.ts	113	gap_confirmed	-	无 Muse 专用标题生成与结果验证。
+fca5eb2f8fd09ce1	packages/provider-muse/src/server/textGeneration.test.ts	145	gap_confirmed	-	普通聊天断流不等同专用生成故障。
+4f59c725fa6f9514	packages/provider-muse/src/server/textGeneration.test.ts	159	gap_confirmed	-	没有 Muse 分支名生成期限。
+4db2b5fe4d45bf09	packages/provider-muse/src/server/textGeneration.test.ts	176	gap_confirmed	-	普通会话权限不是 T3 的非交互生成拒绝与关闭。
 7ba9375c3d58fb76	packages/provider-muse/src/server/usage.test.ts	49	gap_confirmed	-	无 Muse 历史推理 Token 去重归一。
 3bc2dcf017e89111	packages/provider-muse/src/server/usage.test.ts	73	gap_confirmed	-	无复制父子推理事件的共享标识。
 d3bacb1e952cd810	packages/provider-muse/src/server/usage.test.ts	90	partial_verified	-	被动模型发现可初始化并结束，无按初始化目录读用量。
@@ -1853,6 +1871,22 @@ d3bacb1e952cd810	packages/provider-muse/src/server/usage.test.ts	90	partial_veri
 fc1080bf3f4325bc	packages/provider-muse/src/server/usage.test.ts	159	gap_confirmed	-	没有环境等价的历史目录发现缓存。
 dba1e568a2520644	packages/provider-muse/src/server/usage.test.ts	210	gap_confirmed	-	没有重启后复用的历史目录发现状态。
 c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	28	verified	T3ProviderOpenCodeFileTests.OnlySupportedBoundedAttachmentsEnterTheActualMessageRequest	本机离线 HTTP 路由验证已配置服务与受管服务两种传递。
+491b6d224587adfd	packages/provider-opencode/src/server/status.test.ts	42	gap_confirmed	-	没有 OpenCode Go 本机用量和重置快照。
+20b1023a58c2d979	packages/provider-opencode/src/server/status.test.ts	102	gap_confirmed	-	没有 Console 与 Go 分流认证回退。
+58a2b165f9bb9fcf	packages/provider-opencode/src/server/status.test.ts	408	partial_verified	T3OpenCodeStatusCatalogBoundaryTests	连通但模型空可重试，原生快照不同。
+e37f810faf994263	packages/provider-opencode/src/server/status.test.ts	435	gap_confirmed	-	无模型变体及智能体默认项投影。
+a243fa3d75a10d54	packages/provider-opencode/src/server/status.test.ts	494	gap_confirmed	-	无就绪快照中的 OpenCode skills。
+935bd66ddd3bc518	packages/provider-opencode/src/server/status.test.ts	561	gap_confirmed	-	无本机就绪探测 v2 分类和对应状态投影。
+c5b908f53751a6a3	packages/provider-opencode/src/server/status.test.ts	633	partial_verified	T3OpenCodeStatusCatalogBoundaryTests	保留明确弃用标记，不含上游供应商/时间/价格组合排序。
+85299b639698b1bf	packages/provider-opencode/src/server/status.test.ts	719	partial_verified	AcpOpenCodeStartupTests	原生提示认证被拒并用固定详情，快照类型不同。
+3f2bd364b61c2e0f	packages/provider-opencode/src/server/status.test.ts	737	gap_confirmed	-	配置服务时没有相同的 v2 `/api/info` 识别。
+e056a3647e6a48e6	packages/provider-opencode/src/server/status.test.ts	763	gap_confirmed	-	无就绪前已知故障版本门槛。
+3e13712cf7b10592	packages/provider-opencode/src/server/status.test.ts	794	gap_confirmed	-	无事件驱动的会话结束后目录监听。
+7bcfcc80257f69b6	packages/provider-opencode/src/server/status.test.ts	827	gap_confirmed	-	OpenCode 缺少读取失败保留先前目录机制。
+a7871077259fc23a	packages/provider-opencode/src/server/toolItems.test.ts	13	gap_confirmed	-	此 OpenCode 工具投影不呈现内联图像。
+247b5d06ba40ebb3	packages/provider-opencode/src/server/toolItems.test.ts	48	gap_confirmed	-	没有结构化文件编辑投影。
+dd48d6f7cfa2ca7f	packages/provider-opencode/src/server/toolItems.test.ts	83	gap_confirmed	-	没有工具结果变更列表与补丁投影。
+ec05819f139edffc	packages/provider-opencode/src/server/toolItems.test.ts	123	partial_verified	T3OpenCodeToolItemProjectionTests	原生保留 grep 文件、行号和预览文本，非结构化文件搜索结果。
 3bbaee1425167a31	packages/provider-opencode/src/server/usage.test.ts	107	gap_confirmed	-	没有扫描 OpenCode WAL 的去重用量汇总。
 7a06fb8d67532e46	packages/provider-opencode/src/server/usage.test.ts	182	gap_confirmed	-	没有重复分支推理用量去重。
 2b53d949279d8bc5	packages/provider-opencode/src/server/usage.test.ts	228	gap_confirmed	-	没有 v2 压缩请求用量与助手回复分桶。
@@ -1876,6 +1910,10 @@ df69c2fbb1a596d6	packages/provider-pi/src/server/status.test.ts	266	partial_veri
 4767104f74b9cdd6	packages/provider-pi/src/server/status.test.ts	327	gap_confirmed	-	没有扩展专属模型不可用于文本生成标记。
 c30783005baea703	packages/provider-pi/src/server/status.test.ts	353	gap_confirmed	-	支持思考等级但未投影并转发 Pi 服务档位。
 ab77a96a70631288	packages/provider-pi/src/server/status.test.ts	396	partial_verified	-	部分 EOF 后重试，没有相同的项目可信弹窗分类。
+c53ab9a1bf032380	packages/provider-pi/src/server/textGeneration.test.ts	86	gap_confirmed	-	没有 Pi 独立标题/文案生成的结果终止契约。
+ad41b3c1325e1bd4	packages/provider-pi/src/server/textGeneration.test.ts	140	gap_confirmed	-	没有同样的专用生成失败脱敏与生命周期。
+864cf0ce8c8c34b8	packages/provider-pi/src/server/textGeneration.test.ts	151	gap_confirmed	-	没有独立生成的失败后保留后续结果契约。
+7244a5441fc4ef71	packages/provider-pi/src/server/textGeneration.test.ts	162	partial_verified	T3NativePiThinkingArgumentsTests	实际启动参数区分明确关闭推理与不覆盖，不使用相同生成 RPC。
 403b006e906a5f76	packages/shared/src/DrainableWorker.test.ts	22	verified	ChatControlChecks.DesktopWebLinkActivation	实际原生确认队列两种失败各记一次固定诊断，取消不记故障，下一项继续；系统打开由捕获替身承接。
 527c58c3c047d5f6	packages/shared/src/DrainableWorker.test.ts	52	verified	ChatControlChecks.DesktopWebLinkActivation	实际 App 退出用的 Dispose 关闭可见确认、丢待处理、拒绝新增并结束等待，不影响持久任务。
 9db73172588b9143	packages/shared/src/DrainableWorker.test.ts	83	verified	ChatControlChecks.DesktopWebLinkActivation	同一次等待在首项处理中又接纳第二项，实际 FIFO 到第二项都结束才完成。
