@@ -3336,3 +3336,73 @@ d013b7c162b63e90	packages/shared/src/usageMerge.test.ts	253	gap_confirmed		无�
 fca1184605ec8577	packages/shared/src/usageMerge.test.ts	344	gap_confirmed		无 Windows 与 WSL 报告的同一物理来源身份对齐。
 899dd61133afa02c	packages/shared/src/video.test.ts	6	verified	T3PreviewFileFormatTests	真实现有类型识别以 .MOV + 通用 MIME 得到 QuickTime，未添播放。
 d51d3b25ea0325b3	packages/shared/src/video.test.ts	12	verified	T3PreviewFileFormatTests	clamp.ts 被误报两种 MPEG MIME 也按实际原生文本分类。
+aa663f23d9883d1d	packages/provider-opencode/src/server/adapter.test.ts	3602	gap_confirmed	-	No pending admission/idle/busy reducer.
+f157de8c5d8adb82	packages/provider-opencode/src/server/adapter.test.ts	3921	gap_confirmed	-	No steer+idle settlement.
+9c3ebbd8eb21ce4d	packages/provider-opencode/src/server/adapter.test.ts	4053	partial_verified	-	Native cancellation attempts same-session abort (OpenCodeServerTurn.cs:208–219); admission protocol differs.
+d167b122afb0da48	packages/provider-opencode/src/server/adapter.test.ts	4242	gap_confirmed	-	No distinct interrupt acknowledgment timeout.
+f019e6ebc78d5fef	packages/provider-opencode/src/server/adapter.test.ts	4295	partial_verified	-	Native reports premature SSE EOF but not T3 broken disposition or subsequent admission rejection (OpenCodeServerTurn.cs:104–115).
+7dabd76746555cd2	packages/provider-opencode/src/server/adapter.test.ts	4335	gap_confirmed	-	No assistant-assigned message admission projection.
+c4d7cde114591651	packages/provider-opencode/src/server/adapter.test.ts	4349	gap_confirmed	-	OpenCode payload bounds do not provide T3 structural protocol logging.
+97af1a8bb6d49dd6	packages/provider-opencode/src/server/adapter.test.ts	4389	partial_verified	-	Creates and checks native session ID; no handoff shell adoption (OpenCodeServerTurn.cs:73–114).
+dc60d85cefb154ae	packages/provider-opencode/src/server/adapter.test.ts	4494	gap_confirmed	-	Unsupported modes rejected rather than constructing T3 permission rules.
+cee093b6a59fa7af	packages/provider-opencode/src/server/adapter.test.ts	4563	gap_confirmed	-	Unsupported modes rejected rather than constructing T3 permission rules.
+f60efe3da7807145	packages/provider-opencode/src/server/adapter.test.ts	4602	gap_confirmed	-	Delegated guard is not T3 native task-child recursion.
+4ac7400859a895c2	packages/provider-opencode/src/server/adapter.test.ts	4640	gap_confirmed	-	No T3 native child/parent rule intersection.
+ef0879422fbbeae0	packages/client-runtime/src/rpc/session.test.ts	856	gap_confirmed	-	Pair scope is not validation of received config environment identity.
+01a2a0a26a54333e	packages/client-runtime/src/rpc/session.test.ts	888	gap_confirmed	-	No retained socket to continue replies after full stream buffer closes.
+23f2fa6db8049629	packages/client-runtime/src/rpc/session.test.ts	931	gap_confirmed	-	Native local wire deliberately rejects unmapped members.
+6f026d251f0e1693	packages/client-runtime/src/rpc/session.test.ts	965	gap_confirmed	-	No outgoing active-span tracing fields.
+cde388c06c9a7722	packages/client-runtime/src/rpc/session.test.ts	1006	gap_confirmed	-	No traffic-suppressed idle socket heartbeat or timeout.
+973c836cb37716fc	packages/client-runtime/src/rpc/session.test.ts	1044	gap_confirmed	-	No timer-throttled heartbeat recovery.
+ec4c0bafcd6a33f4	packages/client-runtime/src/rpc/session.test.ts	1112	gap_confirmed	-	Terminal byte windows are not count-windowed WebSocket acknowledgments.
+9ee277dfe362dfb5	packages/client-runtime/src/rpc/session.test.ts	1203	gap_confirmed	-	No push descriptor enabling acknowledgment batching from first chunk.
+8f6f3d742eae7f83	packages/client-runtime/src/rpc/session.test.ts	1253	gap_confirmed	-	No legacy per-chunk acknowledgments.
+84fcaa1dbc0d46b2	packages/client-runtime/src/rpc/session.test.ts	1307	gap_confirmed	-	No transparent compact settings/model profiles/keybindings.
+155f3dad077692a8	packages/client-runtime/src/rpc/session.test.ts	1450	gap_confirmed	-	No older-peer compact-flag opt-out contract.
+50f8b70ff613c28c	packages/client-runtime/src/rpc/session.test.ts	1485	gap_confirmed	-	No server-supplied settings recovery on digest mismatch.
+3931253c5d8942b1	packages/client-runtime/src/state/threads-sync.test.ts	1036	gap_confirmed	-	Native paginates whole stored turns, not deferred work-item demand/retry.
+67359ab3bd7c0866	packages/client-runtime/src/state/threads-sync.test.ts	1085	gap_confirmed	-	No live/synchronizing network merge race state.
+12ca6b58b345437d	packages/client-runtime/src/state/threads-sync.test.ts	1243	gap_confirmed	-	No server sync recheck for missing terminal event.
+c8dd7e309280995e	packages/client-runtime/src/state/threads-sync.test.ts	1269	gap_confirmed	-	No selective server pending reconciliation.
+8037338ded3027c7	packages/client-runtime/src/state/threads-sync.test.ts	1287	gap_confirmed	-	No pending-work fetch with newer event retention.
+d99061e27b370772	packages/client-runtime/src/state/threads-sync.test.ts	1317	gap_confirmed	-	No wire history request survival across replacement.
+2e47ba4d2cfc8179	packages/client-runtime/src/state/threads-sync.test.ts	1417	partial_verified	-	Exact stored target resolves atomically; no staged recovery fetch/retry (TimelineHistory.cs:77–92).
+c25af2950739d872	packages/client-runtime/src/state/threads-sync.test.ts	1568	partial_verified	-	Bounded detached local history exists, no disconnected wire gap stitching.
+f458cf6ec8b53661	packages/client-runtime/src/state/threads-sync.test.ts	1714	gap_confirmed	-	No compact socket snapshot restoration of omitted turn items.
+697c30a675c95622	packages/client-runtime/src/state/threads-sync.test.ts	1818	partial_verified	-	Per-thread local cursor exists, not bounded wire meta or afterSequence.
+fdc21a3dd80c4f1e	packages/client-runtime/src/state/threads-sync.test.ts	1858	partial_verified	-	Local viewport cache exists only in same ViewModel, no retained wire snapshot.
+5c1f2b1afea40f6f	packages/client-runtime/src/state/threads-sync.test.ts	1916	gap_confirmed	-	No socket supersession/reset of progressive metadata.
+a8b4823e2f0ec0a5	packages/client-runtime/src/state/server.test.ts	745	gap_confirmed	-	Native project overrides are not merging missing remote cwd snapshots.
+4efdccf5990e61d4	packages/client-runtime/src/state/server.test.ts	853	gap_confirmed	-	No environment cache contract keyed by changed remote config projection.
+d92f7fe3ba1ed9a5	packages/client-runtime/src/state/server.test.ts	1072	gap_confirmed	-	No unrelated launcher reappearance rejection protocol.
+a46e0e1382f20c0c	packages/client-runtime/src/state/server.test.ts	1087	gap_confirmed	-	No tracking own remote update outcome across reconnect baseline.
+ebffcb38f40398a3	packages/client-runtime/src/state/server.test.ts	1119	gap_confirmed	-	No shared remote lifecycle stream per environment.
+e39dbba11b6f82dd	packages/client-runtime/src/state/server.test.ts	1317	gap_confirmed	-	No mounted 15s host-resource polling contract.
+545771e4f78384d2	packages/client-runtime/src/state/server.test.ts	1407	gap_confirmed	-	No MCP gateway/icon trigger across shared remote lifecycle.
+8be7f9aea10879f8	packages/client-runtime/src/state/server.test.ts	1563	gap_confirmed	-	No leading/trailing recomputed telemetry bucket merge and fallback.
+c0b6c742c461e333	packages/client-runtime/src/state/server.test.ts	1776	gap_confirmed	-	No explicit usage history reload without retained bucket cache.
+8cb4d3fa3558cda0	packages/client-runtime/src/state/server.test.ts	1789	gap_confirmed	-	No partial leading time-series cutoff contract.
+1ba2f896ab794573	packages/client-runtime/src/state/server.test.ts	1819	gap_confirmed	-	Local last-good aggregate is not ifRevision across three remote reads.
+4f069a856bee20a5	packages/client-runtime/src/state/server.test.ts	2018	gap_confirmed	-	No exact-revision notModified bucket reuse.
+7c644a38649c5527	packages/client-runtime/src/connection/supervisor.test.ts	677	gap_confirmed	-	No SSH preparation failure precedence.
+eb9a81c953c00912	packages/client-runtime/src/connection/supervisor.test.ts	713	partial_verified	-	12s one-shot SSH check, not phase-specific post-preparation timeout (RemoteProvider.cs:18–25).
+90f129f62ec7e574	packages/client-runtime/src/connection/supervisor.test.ts	749	partial_verified	-	Local failed-read feedback/manual retry, not automatic transient reconnect.
+ebd3771d029b4d03	packages/client-runtime/src/connection/supervisor.test.ts	775	gap_confirmed	-	No per-step reconnect publication deduplication.
+117344226b0cd814	packages/client-runtime/src/connection/supervisor.test.ts	814	gap_confirmed	-	No suspended-loss versus failed state distinction.
+9931a37b1229ad98	packages/client-runtime/src/connection/supervisor.test.ts	853	gap_confirmed	-	No foreground active probe without reconnect.
+88d248a58d849cf9	packages/client-runtime/src/connection/supervisor.test.ts	878	platform_specific	-	Mobile resume behavior; native desktop does not have the mobile host.
+5fde4db0559e4d23	packages/client-runtime/src/connection/supervisor.test.ts	929	gap_confirmed	-	No LAN replacement after confirming fresh answering host.
+b39c8cdbca868395	packages/client-runtime/src/connection/supervisor.test.ts	957	gap_confirmed	-	No resume replacement arbitration versus pending probe.
+d507ef6e8e9a8606	packages/client-runtime/src/connection/supervisor.test.ts	995	gap_confirmed	-	No live old-socket preservation before replacement completes.
+d4d8c541f8b46281	packages/client-runtime/src/connection/supervisor.test.ts	1016	gap_confirmed	-	No 2.5-second silence gate.
+28063ac14eedd5c1	packages/client-runtime/src/connection/supervisor.test.ts	1042	gap_confirmed	-	No tailnet socket recovery before ping deadline.
+cea035953086d4fe	packages/client-runtime/src/work-log/threadFeed.test.ts	3415	gap_confirmed	-	No addressable retained deferredTurn work-fold across hidden-row modes; native disclosure delays binding already-local rows.
+c0bf6f4d6f081c52	packages/client-runtime/src/work-log/itemDetail.test.ts	26	gap_confirmed	-	No T3 JSON classifier for work-item detail; native command preview remains raw.
+9af07ae3c5540679	packages/client-runtime/src/work-log/itemDetail.test.ts	34	gap_confirmed	-	No typed scalar versus structured arguments projection.
+f36237821f2af2fa	packages/client-runtime/src/work-log/itemDetail.test.ts	246	gap_confirmed	-	No general structured plus visible media co-projection or T3 fallback.
+f3a8d0bdd1f852cf	packages/client-runtime/src/work-log/itemDetail.test.ts	294	gap_confirmed	-	No Claude render-once deduplication across structured text and envelope metadata.
+86ffb1bb70186ca6	packages/client-runtime/src/work-log/itemDetail.test.ts	304	partial_verified	T3NativeAcpItemDetailTests	Synthetic ACP literal detail test; not generic MCP unpack/reformat.
+d0fc67ac3662084d	packages/client-runtime/src/work-log/itemDetail.test.ts	313	partial_verified	T3NativeAcpItemDetailTests	Synthetic ACP explicit text ordered projection only; unrelated tool output is not enabled.
+de87eb37f7e14e93	packages/client-runtime/src/work-log/itemDetail.test.ts	326	gap_confirmed	-	Arbitrary MCP app result text is not projected; native intentionally preserves passive metadata boundary.
+c7deea02a13fdf88	packages/client-runtime/src/work-log/itemDetail.test.ts	391	gap_confirmed	-	No typed omitted reasoning/checkpoint/subagent fields and lazy fetch.
+98b7054dfcf13d85	packages/client-runtime/src/work-log/itemDetail.test.ts	464	gap_confirmed	-	No typed omitted reasoning/checkpoint/subagent fields and lazy fetch.
