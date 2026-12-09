@@ -5259,7 +5259,7 @@ b8f89e82fd9788ad	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.
 3333ecc8d57cd40d	apps/mobile/src/features/pull-requests/pullRequestNavigation.test.ts	30	gap_confirmed	-	Native ordinary local/browser links, no T3 same-environment PR routing.
 3ec4768d56460b30	apps/mobile/src/features/pull-requests/pullRequestNavigation.test.ts	57	partial_verified	-	Native ordinary local/browser links, no T3 same-environment PR routing.
 68862643b3d29f34	apps/mobile/src/features/pull-requests/pullRequestSavedViews.test.ts	25	gap_confirmed	-	No per-environment saved PR filter controls.
-ccebae37c6759c05	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4616	partial_verified	-	Native typed failure/cancelled status only, nonzero exit on a completion not yet reflected.
+ccebae37c6759c05	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4616	partial_verified	T3AntigravityCommandExitPresentationTests	Bounded typed numeric nonzero Antigravity execute result now displays failed; no raw output retention or T3 node/turn-disposition schema.
 33ae1f2a951797f4	packages/provider-opencode/src/server/driver.test.ts	180	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
 8311757dcba3f9d1	packages/provider-opencode/src/server/driver.test.ts	212	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
 60edde9124c23f23	packages/provider-opencode/src/server/driver.test.ts	279	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
@@ -5301,3 +5301,58 @@ ac7163611896689e	apps/web/src/components/pullRequest/pullRequestStackSnapshot.te
 3363679f3f3264b4	apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts	35	gap_confirmed	-	No matching route filter/sort/PR ID codec.
 6a6b0610e16ca7f2	apps/web/src/components/pullRequest/pullRequestSavedViews.test.ts	26	gap_confirmed	-	No saved PR filters view apply while preserving selection.
 71328e8ed9c89f54	apps/mobile/src/features/pull-requests/pullRequestFileJump.test.ts	5	platform_specific	-	Mobile sheet pending file selection routing.
+238461cfd00c58b5	apps/desktop/src/preview/Manager.test.ts	955	gap_confirmed	-	Native static local preview and bounded owner failure, no guest lifecycle, redirect navigation or find callback.
+cd9e6d11d9083821	apps/desktop/src/preview/Manager.test.ts	995	gap_confirmed	-	Native static local preview and bounded owner failure, no guest lifecycle, redirect navigation or find callback.
+0eb7d411238e8d54	apps/desktop/src/preview/Manager.test.ts	1107	gap_confirmed	-	Native static local preview and bounded owner failure, no guest lifecycle, redirect navigation or find callback.
+38eef41f8b346500	apps/desktop/src/preview/Manager.test.ts	1600	partial_verified	-	Native static local preview and bounded owner failure, no guest lifecycle, redirect navigation or find callback.
+0bf3408b99036ac6	apps/server/src/preview/Manager.test.ts	123	gap_confirmed	-	Native local owner check, no server resize/status event lifecycle.
+92c2dd616e2dcd9a	apps/server/src/preview/Manager.test.ts	152	partial_verified	-	Native local owner check, no server resize/status event lifecycle.
+742b92227607c21f	apps/mobile/src/lib/appLinking.test.ts	226	platform_specific	-	React mobile nested navigator route/query scope lifecycle.
+ca469a0a551bcaa3	apps/mobile/src/lib/appLinking.test.ts	250	platform_specific	-	React mobile nested navigator route/query scope lifecycle.
+b6cb38876ca8d176	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	177	gap_confirmed	-	Native scoped auth status/resume/steer partial, no T3 capability negotiation, rejection recovery or per-version PR instructions.
+b0edc2a2a79659af	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	383	partial_verified	-	Native scoped auth status/resume/steer partial, no T3 capability negotiation, rejection recovery or per-version PR instructions.
+a324daba133f040d	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	2964	partial_verified	-	Native scoped auth status/resume/steer partial, no T3 capability negotiation, rejection recovery or per-version PR instructions.
+035ff0976e16eeba	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4306	partial_verified	-	Native scoped auth status/resume/steer partial, no T3 capability negotiation, rejection recovery or per-version PR instructions.
+9a3133c745d9f974	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4314	gap_confirmed	-	Native scoped auth status/resume/steer partial, no T3 capability negotiation, rejection recovery or per-version PR instructions.
+15ac51b9bfbd762b	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4326	gap_confirmed	-	Native scoped auth status/resume/steer partial, no T3 capability negotiation, rejection recovery or per-version PR instructions.
+3453c619898396db	packages/provider-pi/src/server/driver.test.ts	130	partial_verified	-	Native provider+directory menu and exact default effort, no split machine/workspace published snapshot.
+ccecc36b257feaf3	packages/provider-pi/src/server/driver.test.ts	193	partial_verified	-	Native provider+directory menu and exact default effort, no split machine/workspace published snapshot.
+24fbde7a325dbf5e	packages/provider-pi/src/server/mcpExtensionSource.test.ts	665	gap_confirmed	-	Native Pi advertises effort, not separate Standard tier.
+0e5cb3c132a562bc	apps/server/src/provider/antigravityCliRelease.test.ts	11	gap_confirmed	-	No T3 native release metadata target, SHA/host or variant match.
+4434517fbc721d1e	apps/server/src/provider/antigravityCliRelease.test.ts	35	gap_confirmed	-	No T3 native release metadata target, SHA/host or variant match.
+c55087e1b2f383a0	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	156	gap_confirmed	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+e3d721d013176712	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	208	partial_verified	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+6267ed214aa3a4a4	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	232	gap_confirmed	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+a1a18f1ed54ae5ff	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	297	gap_confirmed	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+296f40ff3e0fb79e	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	329	gap_confirmed	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+a3409476f955ff3d	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	391	gap_confirmed	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+fe152c6bcdccd8ec	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	418	partial_verified	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+b1514d24ab27a2be	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	439	partial_verified	-	Native fixed scoped list, response cap, not threaded GraphQL/REST cursor, query interpolation or approvals.
+d7826adee00a4bed	packages/source-control-gitlab/src/server/GitLabIssueTracker.test.ts	160	gap_confirmed	-	Native single-page bounded listing, not joined issue projection and parameterized page walk.
+2e97f620ee312829	packages/source-control-gitlab/src/server/GitLabIssueTracker.test.ts	234	partial_verified	-	Native single-page bounded listing, not joined issue projection and parameterized page walk.
+cf7260b3ec57bd9c	packages/source-control-gitlab/src/server/GitLabSourceControlProvider.test.ts	126	gap_confirmed	-	Native checkout-bound scope and safe parse status, not linked host neutral details.
+f4c0671d571f5aad	packages/source-control-gitlab/src/server/GitLabSourceControlProvider.test.ts	173	partial_verified	-	Native checkout-bound scope and safe parse status, not linked host neutral details.
+8c4aa8218679ea4a	apps/server/src/usage/usageAggregation.test.ts	74	gap_confirmed	-	Native raw turn counters, not historical merged bucket/cost aggregation and timezone rules.
+077bdb6eab6b3d8a	apps/server/src/usage/usageAggregation.test.ts	91	gap_confirmed	-	Native raw turn counters, not historical merged bucket/cost aggregation and timezone rules.
+84b58676e6ac83e8	apps/server/src/usage/usageAggregation.test.ts	144	gap_confirmed	-	Native raw turn counters, not historical merged bucket/cost aggregation and timezone rules.
+f04d39eca3d61bf7	apps/server/src/usage/usageAggregation.test.ts	152	gap_confirmed	-	Native raw turn counters, not historical merged bucket/cost aggregation and timezone rules.
+c6dfe10b78ba3005	apps/server/src/usage/usageAggregation.test.ts	168	partial_verified	-	Native raw turn counters, not historical merged bucket/cost aggregation and timezone rules.
+176f65a712d59799	apps/server/src/usage/usageAggregation.test.ts	177	gap_confirmed	-	Native raw turn counters, not historical merged bucket/cost aggregation and timezone rules.
+b26747dc5b7aa200	apps/server/src/usage/usagePricing.test.ts	114	gap_confirmed	-	No same historical/context/model alias/reseller rate precedence.
+eb6aef75a8855e85	apps/server/src/usage/usagePricing.test.ts	180	gap_confirmed	-	No same historical/context/model alias/reseller rate precedence.
+07bfdd617f2e18bf	apps/server/src/usage/usagePricing.test.ts	189	gap_confirmed	-	No same historical/context/model alias/reseller rate precedence.
+d44ae2de1591383d	apps/server/src/usage/usagePricing.test.ts	200	gap_confirmed	-	No same historical/context/model alias/reseller rate precedence.
+06033cf961ef0b4c	apps/server/src/usage/usageScanCache.test.ts	63	gap_confirmed	-	No T3 historical reducer cache migration or placeholder cursor.
+005302ad71b73095	apps/server/src/usage/usageScanCache.test.ts	186	gap_confirmed	-	No T3 historical reducer cache migration or placeholder cursor.
+fb74186dda56c8ff	packages/client-runtime/src/pullRequestQuery.test.ts	10	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+1c912b73147897ef	packages/client-runtime/src/pullRequestQuery.test.ts	17	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+033f7351a8c1b1f6	packages/client-runtime/src/pullRequestQuery.test.ts	24	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+55f38c58ef9d5694	packages/client-runtime/src/pullRequestQuery.test.ts	47	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+f34ceef6c8579f72	packages/client-runtime/src/pullRequestQuery.test.ts	82	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+4869060716f3fbfd	packages/client-runtime/src/pullRequestQuery.test.ts	88	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+bb9f6cd13e398b84	packages/client-runtime/src/pullRequestQuery.test.ts	96	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+77c6e7114bea076d	packages/client-runtime/src/pullRequestQuery.test.ts	111	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+bdbbd505c1fb28e0	packages/client-runtime/src/pullRequestQuery.test.ts	134	gap_confirmed	-	Native literal whitespace PR search; no dedicated typed qualifier/negation/label menu precedence.
+272c3762973317c0	apps/mobile/src/features/pull-requests/pullRequestFilesViewed.test.ts	5	gap_confirmed	-	No Viewed optimistic overlay retires on next completed unchanged read.
+b9e281cdb4e471f4	packages/client-runtime/src/pullRequestSelection.test.ts	19	gap_confirmed	-	No staged bulk pick baseline diff.
+71dee1559bdb4b53	packages/client-runtime/src/pullRequestReactions.test.ts	23	gap_confirmed	-	No pending-projection reaction pill model.
