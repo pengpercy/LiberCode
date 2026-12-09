@@ -678,6 +678,7 @@ public sealed partial class AcpClientDriver
     internal sealed class PreviewMessages
     {
         private readonly Dictionary<(ProviderStreamEventKind Kind, string Id), StringBuilder> _messages = [];
+        private readonly AcpPreviewCompactionProjection _compaction = new();
         private int _characters;
         private string? _checklistId;
 
@@ -685,6 +686,11 @@ public sealed partial class AcpClientDriver
         {
             textEvent = null;
             var type = update.Text("sessionUpdate");
+            if (type == "compaction_update")
+            {
+                textEvent = _compaction.Observe(update);
+                return true;
+            }
             if (type is "plan_update" or "plan_removed")
             {
                 textEvent = ProjectChecklist(type, update);

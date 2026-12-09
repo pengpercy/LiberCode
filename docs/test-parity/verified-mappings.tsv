@@ -975,7 +975,7 @@ cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser
 b09ffc0e4dcabaab	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	82	gap_confirmed	-	原生平面评论列表不是带提交的虚拟化混合时间线。
 e3b0298eeafebfc9	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	102	gap_confirmed	-	无评审/议题/已解决会话锚点与滚动定位。
 8df49631b8785df3	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	192	gap_confirmed	-	PR 评论只读，没有刷新中保留编辑草稿。
-81c01507673ef2ee	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	240	gap_confirmed	-	未保存按 PR 分离的时间线滚动位置。
+81c01507673ef2ee	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	240	verified	T3NativePullRequestReadingPosition	合成活动注释验证同一 PR 与子页重挂时恢复滚动，跨仓库或子页保留独立位置。
 6e9f1c7fa079ec31	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	270	partial_verified	-	保留全局评论展开状态，未按 PR 恢复分组展开和滚动。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
@@ -1333,8 +1333,8 @@ b0c5d9e17f4e1b1c	apps/web/src/hooks/useThreadActions.undo.test.ts	207	gap_confir
 d3c99a4ee07f0ebb	apps/web/src/hooks/useThreadActions.undo.test.ts	233	gap_confirmed	-	本地删除选择不是缺失路由监听和清理。
 3003c794f895bd6a	apps/web/src/hooks/useThreadActions.undo.test.ts	252	gap_confirmed	-	没有动作完成后回退原置顶和稍后提醒。
 62eaaeb83a268a90	apps/web/src/hooks/useThreadActions.undo.test.ts	271	partial_verified	-	右键菜单能唤醒，无从通知提早唤醒。
-f48ec1a7580d36b1	apps/web/src/hooks/useThreadVisitedMigration.test.ts	64	gap_confirmed	-	窗口内存未读没有加载时保留较旧服务水位机制。
-771edbe9e250f760	apps/web/src/hooks/useThreadVisitedMigration.test.ts	70	gap_confirmed	-	没有按环境及会话迁移访问水位。
+f48ec1a7580d36b1	apps/web/src/hooks/useThreadVisitedMigration.test.ts	64	gap_confirmed	-	本机未读并不持久；没有可尊重的访问水位字段。
+771edbe9e250f760	apps/web/src/hooks/useThreadVisitedMigration.test.ts	70	gap_confirmed	-	没有独立历史源供按环境与会话迁移，不能从活动时间推算。
 5effc296f25c3ec2	apps/web/src/hooks/useWorkspaceRevision.test.ts	14	gap_confirmed		本机请求编号只过滤旧结果，不连接首批历史与语义版本。
 d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirmed		无首次历史空基线与之后第一次变更的协议。
 4c744a56dab81a44	apps/web/src/i18n/locales.test.ts	6	partial_verified	native-ui-language-choices	原生语言菜单固定，已支持明确选项即时切换资源；无浏览器语言序列与德语项。
@@ -1401,7 +1401,7 @@ cd2d60722fd50b79	apps/web/src/lib/contextWindow.test.ts	113	gap_confirmed	-	原�
 343e55ed02024c86	apps/web/src/lib/contextWindow.test.ts	166	gap_confirmed	-	原生分叉来源不带网页上下文缓存时限和恢复压缩字段。
 b60b8f762bdbd995	apps/web/src/lib/contextWindow.test.ts	184	gap_confirmed	-	原生无网页紧凑的上下文用量格式。
 ffa6204b0d6fa093	apps/web/src/lib/contextWindow.test.ts	192	gap_confirmed	-	原生账户配额与模型固定容量不等价网页上下文数字文本。
-1f1d6449adc0aea8	apps/web/src/lib/cycleThreadTerminal.test.ts	20	gap_confirmed	-	有直接焦点，未实现前后循环以及环绕。
+1f1d6449adc0aea8	apps/web/src/lib/cycleThreadTerminal.test.ts	20	partial_verified	T3NativeTerminalFocusTraversal	现有聚焦动作找可见分屏并验证焦点顺序；未实现上游全部标签、快捷键和跨环境范围。
 83b2ab52e2276be6	apps/web/src/lib/cycleThreadTerminal.test.ts	63	gap_confirmed	-	检查器与抽屉共用状态，无相互独立的终端面板循环。
 720e6bcf4dcce08e	apps/web/src/lib/diffRendering.test.ts	15	gap_confirmed		本机无忽略缩进的 Diff 呈现。
 b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	gap_confirmed		无上游忽略空白归并。
@@ -1777,7 +1777,7 @@ b624692212fb007e	packages/provider-acp/src/server/runtimeModel.test.ts	558	verif
 774e45fdd7b24b22	packages/provider-acp/src/server/runtimeModel.test.ts	578	gap_confirmed	-	无命令保持不变时的增长内容定向合并。
 dfa316313c95530f	packages/provider-acp/src/server/runtimeModel.test.ts	617	partial_verified	T3AcpMessageIdentityProjectionTests	离线验证文本消息标识与交错，不读取文件或资源，其他元数据仍缺。
 4e37189302068ebb	packages/provider-acp/src/server/runtimeModel.test.ts	672	verified	T3AcpPreviewChecklistProjectionTests	ACP v2 用原生计划标识替换条目，匹配的移除事件隐藏清单，错 ID 不影响当前条目。
-05416d673b45eaa4	packages/provider-acp/src/server/runtimeModel.test.ts	709	gap_confirmed	-	清单事件改进不等于压缩生命周期和提示用量。
+05416d673b45eaa4	packages/provider-acp/src/server/runtimeModel.test.ts	709	partial_verified	T3AcpPreviewCompactionProjectionTests	合成压缩进度与终态可显示，仍无摘要替换或提示用量，未触发压缩。
 9afd6c609fd53db5	packages/provider-acp/src/server/runtimeModel.test.ts	816	gap_confirmed	-	未投影代理自有终端快照和输出增量。
 e42bca5831274ec0	packages/provider-acp/src/server/runtimeModel.test.ts	844	gap_confirmed	-	被动预览字符限额不等价于原生终端尾部保留。
 3553e2373b52aa69	packages/provider-acp/src/server/runtimeModel.test.ts	862	partial_verified	T3AcpBinaryPreviewProjectionTests	ACP v2 回复显示固定二进制类型标签，不解码或保存 URI；未涵盖工具二进制流。
@@ -1916,7 +1916,7 @@ c3d754881a6d2baa	packages/provider-cursor/src/server/accountUsage.test.ts	322	ga
 ab6d95f378b104ef	packages/provider-cursor/src/server/adapter.test.ts	323	partial_verified	-	限流与其他出错已区分，其他终止原因和缓存用量生命周期不等价。
 0c95aff9d236a1e6	packages/provider-cursor/src/server/adapter.test.ts	603	gap_confirmed	-	没有独立 SDK 诊断过滤和同样的压缩摘要。
 428c4c8e03fcc366	packages/provider-cursor/src/server/adapter.test.ts	752	gap_confirmed	-	无原生检查点可用于区分失败后的提示丢弃。
-f5ac2f29a6ea206d	packages/provider-cursor/src/server/adapter.test.ts	1546	gap_confirmed	-	只显示工具名字及状态，未投影目录树和 lint 详情。
+f5ac2f29a6ea206d	packages/provider-cursor/src/server/adapter.test.ts	1546	gap_confirmed	-	当前 SDK 序列只转工具名和开始/终止，尚无目录结构和 lint 载荷。
 728026c3e2197796	packages/provider-cursor/src/server/adapter.test.ts	2028	gap_confirmed	-	没有从 Cursor 实时流映射应用内子会话。
 db0c5ef3a6f499f0	packages/provider-cursor/src/server/adapter.test.ts	2109	gap_confirmed	-	没有从保存步骤回填 Cursor 任务的子会话。
 547d2b2282f061a7	packages/provider-cursor/src/server/adapter.test.ts	2194	gap_confirmed	-	桥接未接收 Shell 输出尾部，通用限额不等同。
@@ -2042,7 +2042,7 @@ d940e9c908b7a9dc	packages/provider-pi/src/server/adapter.test.ts	1681	gap_confir
 61d7f6943ac3005e	packages/provider-pi/src/server/adapter.test.ts	1827	partial_verified	-	原生保留已确认的会话标识，没有该占位行合并流程。
 9d11cb0e11d21695	packages/provider-pi/src/server/adapter.test.ts	1865	partial_verified	T3NativePiSelectionProjectionTests	离线验证带斜杠的提供方和模型精确匹配；非同进程模型切换。
 e90927282aeb8851	packages/provider-pi/src/server/adapter.test.ts	1918	partial_verified	T3NativePiSelectionProjectionTests	启动参数保留显式推理，不是同运行进程切换证明。
-88485e6b81e3991b	packages/provider-pi/src/server/adapter.test.ts	1968	gap_confirmed	-	没有独立服务档位的 Pi 运行传参。
+88485e6b81e3991b	packages/provider-pi/src/server/adapter.test.ts	1968	gap_confirmed	T3NativePiTierBoundaryTests	用合成事件证明不可转发档位不改变推理，未实现同轮档位应用与复位。
 0c52aa768ace3000	packages/provider-pi/src/server/adapter.test.ts	2030	gap_confirmed	-	拒绝轮中切换已绑定的原生会话。
 7756a645f2e8c07d	packages/provider-pi/src/server/adapter.test.ts	2080	partial_verified	T3NativePiSelectionProjectionTests	原生回到默认不残留显式覆盖，没有同进程恢复和失败重试。
 07717692ba5981bb	packages/provider-pi/src/server/adapter.test.ts	2175	gap_confirmed	-	原生导入可显示分支，不是指定历史原生分叉。
@@ -2054,7 +2054,7 @@ b3e39cb54592097a	packages/provider-pi/src/server/status.test.ts	202	partial_veri
 eeba80eacd1fd0eb	packages/provider-pi/src/server/status.test.ts	251	partial_verified	-	原生未登录，但未以相同方式保留默认清单。
 df69c2fbb1a596d6	packages/provider-pi/src/server/status.test.ts	266	partial_verified	T3PiReadinessProjectionTests	离线验证本机默认模型诊断和已知目录匹配，未验证真实登入或所有相同文案。
 4767104f74b9cdd6	packages/provider-pi/src/server/status.test.ts	327	gap_confirmed	-	没有扩展专属模型不可用于文本生成标记。
-c30783005baea703	packages/provider-pi/src/server/status.test.ts	353	gap_confirmed	-	支持思考等级但未投影并转发 Pi 服务档位。
+c30783005baea703	packages/provider-pi/src/server/status.test.ts	353	gap_confirmed	T3NativePiTierBoundaryTests	Pi 实例尚无只负责档位的应答及转发通道；回归防止显示不能发送的档位。
 ab77a96a70631288	packages/provider-pi/src/server/status.test.ts	396	partial_verified	-	部分 EOF 后重试，没有相同的项目可信弹窗分类。
 c53ab9a1bf032380	packages/provider-pi/src/server/textGeneration.test.ts	86	gap_confirmed	-	没有 Pi 独立标题/文案生成的结果终止契约。
 ad41b3c1325e1bd4	packages/provider-pi/src/server/textGeneration.test.ts	140	gap_confirmed	-	没有同样的专用生成失败脱敏与生命周期。
