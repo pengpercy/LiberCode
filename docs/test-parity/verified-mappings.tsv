@@ -3795,3 +3795,52 @@ cf927be2d91c3074	packages/provider-acp-registry/src/server/AcpRegistrySupport.te
 83d60dcc88c1b3a2	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1305	gap_confirmed	-	Direct fetch lacks disk offline/backoff.
 a12b356ec9666716	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1400	gap_confirmed	-	No managed package/bin listing.
 c984403c6cd8cdfa	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1504	platform_specific	-	T3 Node report API unavailable in native architecture detection.
+074dbde715023136	apps/mobile/src/lib/composerFiles.test.ts	603	partial_verified	-	Native limits and bounds local streams, not negotiated environment upload limit.
+0218b457616b2691	apps/mobile/src/lib/composerFiles.test.ts	623	platform_specific	-	Android SAF URI with unknown size; native has no SAF ownership.
+cbc10586fa13da59	apps/mobile/src/lib/composerFiles.test.ts	661	partial_verified	-	Native deletes only private staging and preserves referenced or foreign files; no direct URI deletion.
+82a66d072ee2001d	apps/mobile/src/lib/composerFiles.test.ts	673	platform_specific	-	iOS sandbox rebase; native manifests use digest.
+9d03886eb9b55876	apps/mobile/src/lib/assetImageSource.test.ts	9	gap_confirmed	-	Native per-model lazy/local digest preview, no rotating signed URL identity.
+4c2042dc02a698a4	apps/mobile/src/lib/assetImageSource.test.ts	33	gap_confirmed	-	No host URL revision/environment/path fallback cache.
+69cecf0d25b8e3ec	apps/server/src/terminal/Manager.test.ts	383	partial_verified	-	Native bounded output and VT scrollback, not combined ANSI-aware UTF-8 history.
+027f84f2596ce4da	apps/server/src/terminal/Manager.test.ts	437	partial_verified	-	Native CSI parameter cap, not control-string persisted history recovery.
+260c18b1f38dbb01	apps/server/src/terminal/Manager.test.ts	1512	partial_verified	-	Native preserves in-memory blank lines, not persisted arbitrary chunk replay.
+49d3d74d15bd209f	apps/server/src/terminal/Manager.test.ts	1531	partial_verified	-	Bounded display, no durable versus live delivery cap distinction.
+004acea7a9e084ab	apps/server/src/terminal/Manager.test.ts	1556	partial_verified	-	Native clears live VT without asynchronous persistent save.
+e966c47939eff085	apps/server/src/terminal/Manager.test.ts	1587	gap_confirmed	-	No incremental durable transcript journal.
+7e70d8babd24961d	apps/server/src/terminal/Manager.test.ts	1660	partial_verified	-	Native bounded display queue evicts and clears; no delivered acknowledgment.
+fdfbcfb6c0c429c5	apps/server/src/terminal/Manager.test.ts	1746	partial_verified	-	Native ANSI parser ignores control strings, not a replay filter preserving setters.
+0b10bf2b79b49b2e	apps/server/src/terminal/Manager.test.ts	1787	partial_verified	-	Native parser persists read state, not split query replay sanitation.
+d9bcc27e12bdddde	apps/server/src/terminal/Manager.test.ts	1813	gap_confirmed	-	No reopen/replay of chunked OSC/DCS.
+fd890a0574190b4d	apps/server/src/terminal/Manager.test.ts	1869	gap_confirmed	-	No long-ID terminal history filename mapping.
+a283a93cf543f52e	apps/server/src/terminal/Manager.test.ts	2462	gap_confirmed	-	No per-subscriber byte-clipped history.
+4ddd2fcbc558ead6	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2685	gap_confirmed	-	No reconnect list/stream restore.
+96b2efbcb1b54c5e	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2771	partial_verified	-	Native request disposal, no recovery stop/backfill ledger.
+53e057ce8ebcb7f7	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2840	gap_confirmed	-	No outliving parent native child.
+7ebab66c597ec82c	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2872	gap_confirmed	-	No dismissed OpenCode child question.
+a959db5eb552c165	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2891	gap_confirmed	-	No live turn retention during disconnect.
+9c15bd5efe84b7d8	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2934	gap_confirmed	-	No streaming text reconciliation after reconnect.
+a529203dbc08020a	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2977	gap_confirmed	-	No permission detected during disconnect.
+2ef79ed04cc98a6a	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3005	partial_verified	-	Passive external-tool identity/state projection, not full V2 sequence and rich file images.
+94256f2e53384806	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3068	gap_confirmed	-	No post-return image job identity or history.
+501e73486bc289ea	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3177	gap_confirmed	-	No OpenCode native todo to checklist.
+fc281fbc4d9fbe21	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3302	gap_confirmed	-	No Code Mode script page publication.
+d2e81ee6e816effe	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3367	gap_confirmed	-	No Code Mode script-page message projection.
+34b3ae3d694a1d81	apps/server/src/provider/ProviderInstanceRegistry.test.ts	933	gap_confirmed	-	No T3 vault-backed missing/blank secret or unavailable shadow instance.
+67e1fa52fbeab3d1	apps/server/src/provider/ProviderInstanceRegistry.test.ts	955	gap_confirmed	-	No per-instance vault reload/rebuild on change.
+eaac774ab298d4f7	apps/server/src/provider/ProviderInstanceRegistry.test.ts	978	gap_confirmed	-	No generic typed SettingsSecretValue rebuild.
+5e2f224d70d3b0ce	apps/server/src/provider/ProviderInstanceRegistry.test.ts	998	gap_confirmed	-	No vault reload preserving route on transient read failure.
+d3aae30b661b6437	apps/server/src/provider/ProviderInstanceRegistry.test.ts	1012	gap_confirmed	-	No deferred vault read and pending instance subscription.
+cd2ee08fc1c8ef8f	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	946	gap_confirmed	-	No named GitCafe label resolution and updates.
+b3769a48d32a7814	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	982	gap_confirmed	-	No GitCafe destination-commit gate on merge.
+1755b408b28e5557	packages/provider-acp-registry/src/server/driver.test.ts	101	partial_verified	-	Native discovery can report login unknown without authenticated; no T3 snapshot/session-mgmt descriptor.
+126c5b413324b648	packages/provider-acp-registry/src/server/driver.test.ts	138	partial_verified	-	Native uses same-session live options, not merged probe-owned capabilities.
+6ac6928f3dcb61b5	packages/provider-acp-registry/src/server/driver.test.ts	311	partial_verified	-	Native discovery preserves unknown login even without methods; not same snapshot identity.
+ff2d75e8c0d50f89	packages/provider-acp-registry/src/server/driver.test.ts	372	partial_verified	AcpPreviewEffortTests	Native v1 fallback on empty and v2 default differ by path.
+edce68a023f89200	packages/provider-acp-registry/src/server/driver.test.ts	403	partial_verified	-	Native maps auth errors to signed-out before/after initialization, not T3 full inspection flow.
+f852b0c1e943d885	packages/provider-acp-registry/src/server/driver.test.ts	455	gap_confirmed	-	No richer known inventory promotion from a provisional catalog.
+7d823a48e97cc482	packages/provider-acp-registry/src/server/driver.test.ts	495	gap_confirmed	-	No expiry-aware local enrichment.
+ebbdef24c969ea77	packages/provider-acp-registry/src/server/driver.test.ts	513	gap_confirmed	-	No cached catalog promotion on a live update.
+15b8aabb961e3248	packages/provider-acp-registry/src/server/driver.test.ts	639	partial_verified	-	Native setup rows distinct from refresh, not server factory lifetime.
+96a0fdb32ead48e6	packages/provider-acp-registry/src/server/driver.test.ts	660	partial_verified	-	Native clears picker options on refresh, no two-cache invalidation contract.
+e18d9a66b68f01f0	packages/provider-acp-registry/src/server/driver.test.ts	727	gap_confirmed	-	No option cache durability across apply/refresh.
+4c48a4fda404487c	packages/provider-acp-registry/src/server/driver.test.ts	905	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	Native selected-model probe and offline v2 bounds, not all visible models before first session.
