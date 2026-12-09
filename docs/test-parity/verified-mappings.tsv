@@ -1721,6 +1721,23 @@ a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	pa
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
 c81233fbaec23528	packages/provider-core/src/modelShortName.test.ts	6	partial_verified	T3HandoffModelLabelTests; runtime-indicators	冻结四例在交接标签匹配，仅本机交接展示使用；显式别名和实例标签优先规则保留。
+13a50b127563340b	packages/provider-core/src/server/ModelCatalog.test.ts	31	partial_verified	T3ProviderModelCatalogProjectionTests	原生已知模型更新过时标记、保留未匹配行；非网页未列出当前模型和自定义标记逻辑。
+35a7d83ec975b7a9	packages/provider-core/src/server/ModelCatalog.test.ts	58	gap_confirmed	-	原生按配置或目录顺序选初值，无网页聊天默认模型迁移。
+31bf5788c4251187	packages/provider-core/src/server/ModelCatalog.test.ts	77	partial_verified	T3ProviderModelCatalogProjectionTests	原生清单按限定前缀匹配并保留已发现 ID；非网页产品家族聊天默认迁移。
+004dc80deb3ac48e	packages/provider-core/src/server/attachmentPrompt.test.ts	31	gap_confirmed	-	原生格式化现有路径，不解析宿主提取正文及空值门控。
+503c2cf31bc1a3de	packages/provider-core/src/server/attachmentPrompt.test.ts	62	gap_confirmed	-	原生路径转义不等价捕获窗口的结构化元数据。
+823ce3f780c30b69	packages/provider-core/src/server/attachmentPrompt.test.ts	93	partial_verified	T3AttachmentPromptBoundaryTests	原生纯拼装保留合成120,000字和两条已给路径；未执行网页解析、按驱动过滤。
+400a8ae5d0d92198	packages/provider-core/src/server/attachmentPrompt.test.ts	110	gap_confirmed	-	原生无捕获元数据字数预算。
+cab839ba1b873631	packages/provider-core/src/server/notification.test.ts	18	gap_confirmed	-	原生无子代理、命令、监控分类的通知摘要投影。
+1a6489b57019e579	packages/provider-core/src/server/notification.test.ts	109	gap_confirmed	-	原生收到通用子代理结果，无单个任务通知与准确会话链接的投影。
+1f774ccb0127d413	packages/provider-core/src/server/textGenerationPrompts.test.ts	7	gap_confirmed	-	原生无网页文本生成 CLI 错误详细说明边界。
+61e6feacc208611b	packages/provider-core/src/server/textGenerationPrompts.test.ts	31	gap_confirmed	-	原生无模型生成 PR 正文提示和自定义模板覆盖。
+589c19fab24d1e7e	packages/provider-core/src/server/threadTitleContext.test.ts	7	gap_confirmed	-	原生本地标题无网页去掉启动文字并投影附件上下文。
+12884acc23d67030	packages/provider-core/src/server/threadTitleContext.test.ts	28	gap_confirmed	-	原生从起始草稿首行取标题，无网页多轮用户和助手文字上下文。
+d793bbac734cf608	packages/provider-core/src/server/usageLimits.test.ts	24	gap_confirmed	-	原生窗口按固定槽读取，无相同对象复用的网页发布。
+f5090646d263cbe1	packages/provider-core/src/server/usageLimits.test.ts	61	partial_verified	T3UsageLimitWindowEvidenceTests	原生保留未上报的窗口；现有无重置信息更新不会误沿用旧数据。
+e65c215470a62af3	packages/provider-core/src/server/usageLimits.test.ts	78	gap_confirmed	-	原生无探测与实时发布的多时间戳数据合并。
+47bac406c14dad2d	packages/provider-core/src/server/usageLimits.test.ts	107	gap_confirmed	-	原生账户使用量失败后不保留同一网页探测快照。
 048560f6a1d64011	packages/provider-muse/src/server/itemPresentation.test.ts	15	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 e78c968e502b0807	packages/provider-muse/src/server/itemPresentation.test.ts	32	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 c8168dabe47b7804	packages/provider-muse/src/server/itemPresentation.test.ts	51	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
