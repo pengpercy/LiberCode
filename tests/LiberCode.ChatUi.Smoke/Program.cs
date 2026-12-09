@@ -353,6 +353,21 @@ if (only == "native-timeline-minimap-wheel")
     ChatControlChecks.T3NativeTimelineMinimapWheel();
     return 0;
 }
+if (only == "native-snooze-sweep")
+{
+    ChatControlChecks.T3NativeSnoozeSweep();
+    return 0;
+}
+if (only == "native-sidebar-refresh-focus")
+{
+    ChatControlChecks.T3NativeSidebarRefreshFocus();
+    return 0;
+}
+if (only == "native-sidebar-search-retention")
+{
+    ChatControlChecks.T3NativeSidebarSearchRetention();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

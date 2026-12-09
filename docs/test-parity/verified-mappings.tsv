@@ -468,6 +468,7 @@ e2330015e7a9d674	apps/web/src/components/Sidebar.drag.test.ts	311	gap_confirmed	
 e8e6f62bea9dadaa	apps/web/src/components/Sidebar.drag.test.ts	371	gap_confirmed		无网页变换几何缓存。
 f5c2947d2b48d207	apps/web/src/components/Sidebar.drag.test.ts	387	gap_confirmed		无拖动已分组的整组成员投影。
 75d009964d4dfba2	apps/web/src/components/Sidebar.drag.test.ts	436	gap_confirmed		没有网页 drag 标签 clamp 修饰器。
+600cd38cf1db7c95	apps/web/src/components/Sidebar.logic.browser.test.tsx	13	partial_verified	native-snooze-sweep	原生一次清理四十个不同过期时间、保留未来项并幂等；没有实际休眠或网页计时回调。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
@@ -497,6 +498,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
+40cc8d9c2d588730	apps/web/src/components/Sidebar.search.browser.test.tsx	33	partial_verified	native-sidebar-search-retention	原生打开合成结果后查询和结果保留并可按 Escape 清除；无网页最近历史和存储容错。
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
 055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
 030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
@@ -645,6 +647,7 @@ a27a82d416b1dc5b	apps/web/src/components/chat/composerCommandKey.test.ts	167	ver
 ce8e352112ebcfb3	apps/web/src/components/chat/composerContextUndo.test.ts	44	partial_verified	native-literal-context-undo	真实本机 undo/redo 恢复字面标记和输入，不恢复 T3 图片字节、附件或批注对象。
 f8f837b9588cfe16	apps/web/src/components/chat/composerControlsOwnership.test.ts	12	partial_verified	Composer.axaml; ComposerSuggestions.cs	原生计划模式独立图标，有提示和无障碍名，没有 T3 可见标签或 composer.mode 归属规则。
 61bb7e8faeecab79	apps/web/src/components/chat/composerImagePersistence.test.ts	27	partial_verified	native-image-draft-retention	原生切换会话保留未发送图片元数据，删除不复活；不验网页重新读取与 Base64 序列化。
+ae1f63d4241c6b99	apps/web/src/components/chat/composerMentionDrag.test.ts	50	gap_confirmed	-	原生没有独立的提及 MIME 拖放处理器，普通附件处理不是该处理器的放行。
 c33b8e0fca092b8c	apps/web/src/components/chat/composerPromptHistory.test.ts	27	partial_verified	ComposerPromptHistoryTests	原生过滤单附件历史并保留原文，不复原原生元数据；不解析 T3 序列化上下文引用。
 80094c9fdb8cc729	apps/web/src/components/chat/composerPromptHistory.test.ts	36	partial_verified	ComposerPromptHistoryTests	原生过滤智能体唤醒、其他会话和外部投递，未保存对应的定时任务历史来源。
 57855fa0ead13789	apps/web/src/components/chat/composerPromptHistory.test.ts	53	verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向后回溯并维持文字顺序。
@@ -860,6 +863,8 @@ c29c422ea1949b21	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts
 fc52b56ce69e9db0	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	44	verified	native-pr-markdown-lines	原生 PR 描述及评论的浏览显示均保留单个正文换行。
 cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	50	gap_confirmed	-	原生 Markdown 没有按 GitLab 主机将软换行合并的显示模式。
 8f99ec21cc5506f1	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	56	gap_confirmed	-	原生无基于 PR 所在仓库上下文加载远程托管媒体的路径。
+811dd935b3479ae6	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	102	gap_confirmed	-	原生 PR 描述及评论为只读，没有权限撤销期间的编辑草稿保留。
+2284a10944053f13	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	119	gap_confirmed	-	原生 PR 无编辑器的范围提及与引用补全。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
@@ -1061,6 +1066,10 @@ c4b7fed0ab71cdf6	apps/web/src/composer-rich-text-doc.test.ts	647	gap_confirmed		
 eb36f86183e2134a	apps/web/src/composer-rich-text-doc.test.ts	689	gap_confirmed		无该网页 composition 对应格式化。
 7ee88a8571d6f361	apps/web/src/composer-rich-text-doc.test.ts	701	partial_verified	T3ComposerRichTextDocTests; T3InlineSkillsTests	纯文本框保留字面标记，没有网页富编辑格式模型。
 77a0dc04e9aa5931	apps/web/src/composer-rich-text-doc.test.ts	713	gap_confirmed		原生输入法防护不做 dead-key 网页格式化。
+fd905c2b8cec60ee	apps/web/src/composer-rich-text.test.ts	6	partial_verified	Composer.axaml	原生输入保留 Unicode、未成对标记和转义原文，无富文本 marks 对象。
+f7c61c47a6fbc20e	apps/web/src/composer-rich-text.test.ts	21	gap_confirmed	-	原生编辑区没有三重标记与嵌套样式的实时投影。
+b382d41cec93f8fb	apps/web/src/composer-rich-text.test.ts	51	partial_verified	Composer.axaml	原生纯文本保留下划线，未验证链接与外层强调的富文本组合。
+03fc9b6b88907135	apps/web/src/composer-rich-text.test.ts	104	partial_verified	Composer.axaml	原生保留代码与分隔符文本，不产生编辑器 code mark。
 cecd2b7322289be1	apps/web/src/composer-text-direction.test.ts	43	partial_verified	composer	原生输入保留阿拉伯文和代码围栏，单独 Markdown 代码块在 RTL 容器仍为 LTR；输入不是 T3 富文本逐段方向。
 2666eab6be393e48	apps/web/src/composerDraftStore.test.ts	213	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机内容地址与名称去重，不同于浏览器图像上传。
 0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
@@ -1212,6 +1221,9 @@ f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	
 088c3df616cff5f3	apps/web/src/lib/readableSyntaxTheme.test.ts	23	partial_verified	T3ReadableSyntaxPresentationBoundaryTests	原生 diff 代码块有固定语法角色，源码核对原生代码面板的浅色对比度；不等于 T3 Pierre-light 颜色变换及 diff 行/词背景测试。
 0b31d2a2dfb0db43	apps/web/src/lib/sideChatPane.test.ts	13	partial_verified	native-side-pane-destination	原生已打开父会话时保留主栏并选中侧栏；不验证从子路由推断父会话。
 9676adbcbbb37b80	apps/web/src/lib/sideChatPane.test.ts	30	partial_verified	native-side-pane-destination	原生同一工作区明确打开关联项，不等价 T3 跨环境和主侧栏意图矩阵。
+a452e6a14339ce99	apps/web/src/lib/sidebarTree.browser.test.ts	37	gap_confirmed	-	原生没有通用树行方向键、Home、End 导航边界。
+bc67b5727a6a5409	apps/web/src/lib/sidebarTree.browser.test.ts	58	gap_confirmed	-	原生有展开入口，未实现右左键依次展开、进入子项和回到父项。
+d2a5a70f4ba289a0	apps/web/src/lib/sidebarTree.browser.test.ts	82	partial_verified	native-sidebar-refresh-focus	外部编辑器取得焦点后原生侧栏刷新不会抢焦点，未复刻非焦点空白点击和网页 DOM 观察。
 ab93bcff23a0077f	apps/web/src/lib/softwareKeyboard.test.ts	29	platform_specific		浏览器 VirtualKeyboard API 事件和取消订阅。
 81802e0783ca849a	apps/web/src/lib/softwareKeyboard.test.ts	46	platform_specific		浏览器 VisualViewport 回退以及 overlaysContent。
 23e8c65a7903d86e	apps/web/src/lib/softwareKeyboard.test.ts	61	platform_specific		浏览器键盘停靠状态首次订阅。
