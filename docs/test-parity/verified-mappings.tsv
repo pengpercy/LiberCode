@@ -4011,3 +4011,68 @@ d1efb856a2506128	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	84	verified
 bc9051f3917d459f	apps/mobile/src/lib/markdownTableBreaks.test.ts	13	partial_verified	-	Native fence/table parser, not raw-text source transformation.
 831525d477b52124	apps/mobile/src/lib/markdownTextDirection.test.ts	6	gap_confirmed	-	No injected RLM at mixed-script item start.
 1a31edb9790aa2e7	apps/mobile/src/lib/markdownTextDirection.test.ts	24	partial_verified	-	Native separate code/list presentation, no checkbox-preserving RLM insertion.
+c8bb4e05f3cf4358	apps/mobile/src/features/threads/threadListV2.test.ts	920	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+2b457b340255087b	apps/mobile/src/features/threads/threadListV2.test.ts	966	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+164b114918360ca2	apps/mobile/src/features/threads/threadListV2.test.ts	1018	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+51b0a51205aea521	apps/mobile/src/features/threads/threadListV2.test.ts	1051	gap_confirmed	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+154464de525119c6	apps/mobile/src/features/threads/threadListV2.test.ts	1121	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+5d4fe7d37729a258	apps/mobile/src/features/threads/threadListV2.test.ts	1152	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+57be173c7d43b5f7	apps/mobile/src/features/threads/threadListV2.test.ts	1170	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+2c222c3f85784ee8	apps/mobile/src/features/threads/threadListV2.test.ts	1217	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+93c4103fa8e0ecf5	apps/mobile/src/features/threads/threadListV2.test.ts	1281	partial_verified	-	Native local selection/order and sidebar shelves do not imply T3 fractional keys, wake marker, or mobile route projection.
+e0ac84073101ed34	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	33	partial_verified	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+4e9d8c351ae4563a	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	71	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+4c98b222af5e4483	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	106	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+ea47bdf6f16b260d	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	138	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+fa4fe0e74a2b0225	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	157	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+d75975138d6213b5	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	176	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+85302f7bffe7346c	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	277	partial_verified	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+0cb86ec3e15827f0	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	424	partial_verified	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+37e91bf552cf1931	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	496	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+f8def100d6395101	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	591	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+324f029491ec3616	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	642	partial_verified	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+f4342e55958ef3dd	packages/source-control-github/src/server/GitHubPullRequestProvider.test.ts	667	gap_confirmed	-	Native GH error/aggregate check presentation does not supply T3 access capabilities, retry/approval phases or reader projection.
+32875c54cf00d7e1	apps/mobile/src/state/use-composer-drafts.test.ts	351	partial_verified	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+7149d262833a39b3	apps/mobile/src/state/use-composer-drafts.test.ts	391	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+1a9638a7a79f41bb	apps/mobile/src/state/use-composer-drafts.test.ts	437	partial_verified	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+f6645950a72f7b95	apps/mobile/src/state/use-composer-drafts.test.ts	487	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+40e0ed314398f314	apps/mobile/src/state/use-composer-drafts.test.ts	522	partial_verified	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+0d3a6526915234b1	apps/mobile/src/state/use-composer-drafts.test.ts	556	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+33e3d3dde4a404b3	apps/mobile/src/state/use-composer-drafts.test.ts	606	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+8de39f664c68ac2b	apps/mobile/src/state/use-composer-drafts.test.ts	669	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+155705b18a5268c9	apps/mobile/src/state/use-composer-drafts.test.ts	690	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+1846158cf2d6b90e	apps/mobile/src/state/use-composer-drafts.test.ts	735	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+3f96cc3ae970825e	apps/mobile/src/state/use-composer-drafts.test.ts	804	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+66251d88943795b5	apps/mobile/src/state/use-composer-drafts.test.ts	842	gap_confirmed	-	Native durable attachments and exact thread selection differ from mobile rich inline-chip mutation, migration and retention lifecycles.
+a9a7bd2bf49cb4f1	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	1093	partial_verified	-	Native scope probes only chosen model and uses standalone options; no manifest alias or full inventory/live reconcile.
+91da03557828c78b	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	1134	gap_confirmed	-	Native scope probes only chosen model and uses standalone options; no manifest alias or full inventory/live reconcile.
+3d6c16e158e46b07	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	1185	partial_verified	-	Native scope probes only chosen model and uses standalone options; no manifest alias or full inventory/live reconcile.
+98cf59fc1cfc2fc4	apps/server/src/provider/acp/AntigravityAcpSupport.test.ts	63	partial_verified	-	Native source exact status/preflight subset, not T3 cold-session/grouped preferred model or stale prompt metadata.
+3a453bb2d3645d1c	apps/server/src/provider/acp/AntigravityAcpSupport.test.ts	72	gap_confirmed	-	Native source exact status/preflight subset, not T3 cold-session/grouped preferred model or stale prompt metadata.
+9d1bbbc917b48122	apps/server/src/provider/acp/AntigravityAcpSupport.test.ts	203	partial_verified	-	Native source exact status/preflight subset, not T3 cold-session/grouped preferred model or stale prompt metadata.
+25119a728e73308b	apps/server/src/provider/acp/AntigravityAcpSupport.test.ts	217	partial_verified	-	Native source exact status/preflight subset, not T3 cold-session/grouped preferred model or stale prompt metadata.
+d23c5508bd22ef04	apps/server/src/provider/acp/AntigravityAcpSupport.test.ts	233	gap_confirmed	-	Native source exact status/preflight subset, not T3 cold-session/grouped preferred model or stale prompt metadata.
+01596d195925b3af	apps/server/src/provider/acp/AntigravityAcpSupport.test.ts	268	partial_verified	-	Native source exact status/preflight subset, not T3 cold-session/grouped preferred model or stale prompt metadata.
+950a4fef53b90905	apps/mobile/src/state/thread-outbox.test.ts	178	partial_verified	-	Native selected service tier survives local queue; not T3 Fast-off wire payload.
+c14a0ea575f3c7b0	apps/mobile/src/state/thread-outbox.test.ts	431	gap_confirmed	-	No server-config-loading dispatch stage.
+f18f09a6d25ff32b	apps/mobile/src/state/thread-outbox.test.ts	441	gap_confirmed	-	No server-advertised size-limit stage.
+ec3872dc0097c02f	apps/mobile/src/state/thread-outbox.test.ts	465	gap_confirmed	-	No shell-sync missing-thread removal.
+c73be04cb8a31c5b	apps/mobile/src/state/thread-outbox.test.ts	492	gap_confirmed	-	No family-read decision about missing thread.
+730a83465383dc11	apps/mobile/src/state/thread-outbox.test.ts	504	partial_verified	-	Native local-active guidance separate from queue, no mobile connection route.
+39c3f858bdb6251c	apps/mobile/src/state/thread-outbox.test.ts	523	gap_confirmed	-	No remote queued thread-creation shell resolver.
+99a6d31d5f81dc6d	apps/mobile/src/state/thread-outbox.test.ts	558	gap_confirmed	-	No mobile queued PR checkout and upload-environment gate.
+55b66f020107e511	apps/mobile/src/state/thread-outbox.test.ts	634	gap_confirmed	-	No remote tagged retry classification.
+c3c92fa83b56e5cf	apps/mobile/src/state/thread-outbox.test.ts	658	gap_confirmed	-	No rejected-settings receipt restore.
+c50720899744272b	apps/mobile/src/state/thread-outbox.test.ts	673	gap_confirmed	-	No socket reconnect gate for mobile outbox.
+bcbbfbfdc5074d76	apps/mobile/src/lib/markdownDocument.test.ts	9	partial_verified	T3NativeMarkdownCjkLinkTests	Native exact destination bounds at fullwidth punctuation preserve source; no md4c rewrite.
+ddc7c984a43ef400	apps/mobile/src/lib/markdownDocument.test.ts	22	partial_verified	ChatWebUrlsTests	Native angle token handling; no md4c source transformation.
+afca53342a4c3f63	apps/mobile/src/lib/markdownMediaSource.test.ts	6	gap_confirmed	-	Native local workspace no remote image grant resolver.
+4125266d8d9d6da3	apps/mobile/src/lib/enrichedLinkPresentation.test.ts	6	partial_verified	T3MarkdownLinksTests	Native lexical link/inline code boundaries, no identical Nitro registry regular expressions.
+afa70518334fbdd8	apps/mobile/src/lib/enrichedLinkPresentation.test.ts	49	gap_confirmed	-	No mixed v1/v2 environment-aware thread/context targets.
+d3a12ab0bc0dd543	apps/mobile/src/lib/highlights.test.ts	13	gap_confirmed	-	Native theme-tone positions are not Pierre font and color token contract.
+c9ce134182bfa375	apps/mobile/src/lib/highlights.test.ts	39	partial_verified	MarkdownCodeHighlightTests	Native multiline comment offsets bounded, not WASM reusable line data.
+d9fc1d30886fd55e	apps/mobile/src/native/codeBlockMarkdown.test.ts	6	partial_verified	MarkdownCodeFenceEditTests	Native long-inner-fence and literal source preserved, no tagged serialization parity.
+df56dd9f0d285071	apps/mobile/src/native/codeBlockMarkdown.test.ts	15	partial_verified	-	Native generic code and math display, not Mermaid/math/Kotlin custom routing.
+51c66d869cb059a9	packages/client-runtime/src/markdownImages.test.ts	6	partial_verified	-	Native relative, Windows and escaped destination parsing; no identical WorkspaceFile response.
+9075d936e260d6a1	packages/client-runtime/src/markdownImages.test.ts	22	partial_verified	-	Local relative files need a workspace and unsupported scheme rejected; no remote-context resolver.
+d494edd0d498a86f	packages/client-runtime/src/markdownImages.test.ts	30	partial_verified	SentAttachmentPresentationTests	Native sent snapshots reject foreign/UNC and nonowned relative references, no remote support.
