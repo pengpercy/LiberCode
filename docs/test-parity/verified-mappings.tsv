@@ -16,6 +16,7 @@ c6eeb0fcd2853988	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	25	pla
 db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	partial_verified	ChatControlChecks.AccountUsageSettings	实际额度卡片无可验证重置时不声称有重置时刻；原生文案和移动端返回值不同。
 2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
 9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
+bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts	5	platform_specific		移动端底栏 PR 和 Issues 的互斥共享槽及隐藏项；本机右栏没有此底栏。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
 233e60400e8b4bb4	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	99	gap_confirmed		无 T3 交接 provider wire 字段裁剪。
 92f971232fce21b3	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	119	partial_verified	T3ContextHandoffBudgetBoundaryTests	真实原生字节规划排除思考与工具结构，不填入命令/文件的上游结构。
@@ -539,6 +540,7 @@ c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verif
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
+26cba0c34f6508cf	apps/web/src/components/chat/copySnapshot.test.ts	11	gap_confirmed		本机图片复制和文字上下文复制分离，未合并原始 PNG、HTML、文本与截图元数据；另有合成回归说明不转出截图私有字段。
 91ff0380009cd18b	apps/web/src/components/chat/markdownRenderer.test.tsx	22	gap_confirmed		原生使用单独受限链接/图片处理，无 HTML 和统一 URL 属性回调。
 be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	partial_verified	markdown	同一已挂载控件重复绑定等同源文本及刷新搜索不重建；非跨挂载 React HTML 元素缓存。
 b5a31d168a819bde	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	19	partial_verified	native-timeline-new-turn-anchor	本机历史延后投影不定位，但不是 T3 已有 live-run hydration。
@@ -621,6 +623,7 @@ d73be17a69e146aa	apps/web/src/components/files/pdfLayout.test.ts	27	gap_confirme
 b0ac5ec3815eae77	apps/web/src/components/files/pdfLayout.test.ts	40	gap_confirmed		不从外部 PDF 抽取文本节点供跨段高亮。
 46df19ace1744c5b	apps/web/src/components/files/pdfLayout.test.ts	48	gap_confirmed		无同一内嵌页面搜索与高亮。
 2e442cae0930c32a	apps/web/src/components/issue/IssueListFilterPickers.logic.test.ts	11	gap_confirmed		无 T3 问题标签选择器及描述/颜色；原生 GitLab 列表文本筛选仅相邻验证。
+4b502e1c0fead41e	apps/web/src/components/issue/issuesSearch.logic.test.ts	7	gap_confirmed		仅筛当前项目已加载行，无按环境合并和未加载隐藏项目恢复协议。
 54986033504d9d4c	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	330	gap_confirmed		无网页向导中分组默认/安装/设置界面。
 7ccb50896a106ef8	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	363	gap_confirmed		无相同网页授权码与复制流程。
 9d01b77f2ea22f19	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	414	gap_confirmed		无网页登录顺序协调。
@@ -763,6 +766,7 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+73463a3cd0c35d22	apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx	48	gap_confirmed		本机没有提供方安装任务的开始、成功和自动关闭提示；应用自身更新独立。
 1aa033f4d851f6f8	apps/web/src/composer-code-languages.test.ts	5	partial_verified	T3NativeCodeLanguageAliasesTests	共享原生高亮验证语言缩写映射，非网页语言编辑选择器排序。
 156af3e11886db4e	apps/web/src/composer-editor-mentions.test.ts	24	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生文件提及边界，不是 Lexical 芯片。
 4d75496f080bce6f	apps/web/src/composer-editor-mentions.test.ts	32	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生引号包裹路径边界，不是芯片替换。
@@ -884,6 +888,9 @@ dbb69db21fcf8ee0	apps/web/src/connection/platform.test.ts	402	gap_confirmed		无
 b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	partial_verified	native-context-menu-keyboard	原生 Escape 关普通菜单且不触发操作；未覆盖相同的子菜单层级和线程焦点恢复。
 7066c00cfd8d3a7a	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	65	partial_verified	native-context-menu-keyboard	原生 Enter 仅激活一次当前启用项，不计 Space 或默认初始焦点。
 9c06e148b422da23	apps/web/src/contextMenuFallback.test.ts	224	partial_verified	native-context-menu-request	原生无指针请求下方开菜单而不误动作，未移植同手势防重入帧。
+1487ac274e67bc90	apps/web/src/fileContextMenu.test.ts	45	gap_confirmed		无 T3 不可用远程项解析与菜单动作隐藏。
+a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 远程链接的专用菜单和 SSH 链接语义。
+4923732e204e5deb	apps/web/src/fileContextMenu.test.ts	85	partial_verified	native-file-menu-presentation	原生打开、显示、选择编辑器等项目可呈现且不误触动作；非网页按主机分发。
 5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
 9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。

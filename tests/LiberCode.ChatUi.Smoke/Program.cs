@@ -91,6 +91,11 @@ if (only == "native-context-menu-request")
     ChatControlChecks.T3NativeContextMenuRequest();
     return 0;
 }
+if (only == "native-file-menu-presentation")
+{
+    ChatControlChecks.T3NativeFileMenuPresentation();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -213,6 +218,7 @@ if (only is null)
     ChatControlChecks.T3NativeSidebarLayout();
     ChatControlChecks.T3NativeTerminalFocus();
     ChatControlChecks.T3NativeInspectorFocusBoundaries();
+    ChatControlChecks.T3NativeFileMenuPresentation();
     ChatControlChecks.T3IssueFilterBoundary();
     ChatControlChecks.T3PickerReasoningBars();
 }

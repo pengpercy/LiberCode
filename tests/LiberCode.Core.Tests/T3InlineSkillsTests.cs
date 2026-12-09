@@ -36,6 +36,34 @@ public sealed class T3InlineSkillsTests
                 "```text\nexample $design\n```\n$design", known));
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void PreviewKeepsKnownTokensLiteralInsideQuotedAndOuterCodeFences(string eol)
+    {
+        var known = new Skill("design", "Design");
+        string[] lines = [
+            "🧪 $design", "> > ```text", "> > sample $design", "> > > ```",
+            "> > next $design", "> > ```", "$design",
+            "> ```text", "> still $design", "```text", "outer $design", "```", "$design",
+        ];
+        var source = string.Join(eol, lines);
+        var matches = ComposerInlineSkills.Find(source, [known], s => s.Name).ToArray();
+        Assert.Equal(7, matches.Length);
+        Assert.All(matches, match =>
+        {
+            Assert.Same(known, match.Skill);
+            Assert.Equal("$design", source[match.Start..match.End]);
+        });
+        Assert.Equal(3, matches[0].Start);
+
+        lines[0] = "🧪 Design";
+        lines[6] = "Design";
+        lines[12] = "Design";
+        Assert.Equal(string.Join(eol, lines), Preview(source, known));
+    }
+
     private static string Preview(string text, params Skill[] skills) =>
         ComposerInlineSkills.ProjectPreview(text, skills, skill => skill.Name, skill => skill.DisplayName);
 }

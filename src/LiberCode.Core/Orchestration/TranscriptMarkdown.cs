@@ -31,7 +31,7 @@ public static partial class TranscriptMarkdown
 
     public static bool IsFenceBlockStart(ReadOnlySpan<char> line) => ReadFenceBlockStart(line, out _) is not null;
 
-    private static CodeFence? ReadFenceBlockStart(ReadOnlySpan<char> line, out int quoteDepth)
+    internal static CodeFence? ReadFenceBlockStart(ReadOnlySpan<char> line, out int quoteDepth)
     {
         // The same quote prefixes are already used by native alert and insight blocks.
         quoteDepth = ReadQuotePrefixes(ref line, maximumDepth: 8);

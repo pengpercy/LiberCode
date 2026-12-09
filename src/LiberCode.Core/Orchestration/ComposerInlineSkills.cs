@@ -70,7 +70,7 @@ public static class ComposerInlineSkills
 
     private static IEnumerable<(int Start, int End)> ProtectedRanges(string text)
     {
-        TranscriptMarkdown.CodeFence? fence = null;
+        (TranscriptMarkdown.CodeFence Marker, int Depth)? fence = null;
         for (var i = 0; i < text.Length;)
         {
             if (i == 0 || text[i - 1] is '\r' or '\n')
@@ -78,18 +78,29 @@ public static class ComposerInlineSkills
                 var relativeNewline = text.AsSpan(i).IndexOfAny('\r', '\n');
                 var lineEnd = relativeNewline < 0 ? text.Length : i + relativeNewline;
                 var line = text.AsSpan(i, lineEnd - i);
+                // Keep original UTF-16 offsets, but skip the entire CRLF
+                // separator before checking the next quote continuation.
+                var nextLine = lineEnd < text.Length - 1 && text[lineEnd] == '\r' &&
+                    text[lineEnd + 1] == '\n' ? lineEnd + 2 : lineEnd + 1;
                 if (fence is { } open)
                 {
-                    if (TranscriptMarkdown.IsClosingFence(line, open)) fence = null;
-                    yield return (i, lineEnd);
-                    i = lineEnd + 1;
-                    continue;
+                    var fencedLine = line;
+                    if (TranscriptMarkdown.ReadQuotePrefixes(ref fencedLine, open.Depth) == open.Depth)
+                    {
+                        if (TranscriptMarkdown.IsClosingFence(fencedLine, open.Marker)) fence = null;
+                        yield return (i, lineEnd);
+                        i = nextLine;
+                        continue;
+                    }
+                    // A shallower line may be an ordinary token or start a
+                    // new outer fence. Give it back to the regular scanner.
+                    fence = null;
                 }
-                if (TranscriptMarkdown.ReadFence(line) is { } first)
+                if (TranscriptMarkdown.ReadFenceBlockStart(line, out var depth) is { } first)
                 {
-                    fence = first;
+                    fence = (first, depth);
                     yield return (i, lineEnd);
-                    i = lineEnd + 1;
+                    i = nextLine;
                     continue;
                 }
             }
