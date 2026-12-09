@@ -3844,3 +3844,56 @@ ebbdef24c969ea77	packages/provider-acp-registry/src/server/driver.test.ts	513	ga
 96a0fdb32ead48e6	packages/provider-acp-registry/src/server/driver.test.ts	660	partial_verified	-	Native clears picker options on refresh, no two-cache invalidation contract.
 e18d9a66b68f01f0	packages/provider-acp-registry/src/server/driver.test.ts	727	gap_confirmed	-	No option cache durability across apply/refresh.
 4c48a4fda404487c	packages/provider-acp-registry/src/server/driver.test.ts	905	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	Native selected-model probe and offline v2 bounds, not all visible models before first session.
+fb714d8c18f23ae0	apps/mobile/src/state/asset-url-state.test.ts	7	gap_confirmed	-	Native local missing/not-local status, no typed remote disconnect lifecycle.
+6f3441d88d2fd410	apps/mobile/src/state/assets.test.ts	79	gap_confirmed	-	No deferred remote asset grant before preview loading.
+7e02e4d9cfcb700a	apps/mobile/src/state/assets.test.ts	91	partial_verified	SentAttachmentPresentationTests	Native refuses foreign/unowned sent snapshots without T3 host-grant versus minted separation.
+96fda1f623648a79	apps/mobile/src/lib/attachmentDocumentPresentation.test.ts	4	platform_specific	-	T3 mobile richDocuments:false classification is not native DOCX/font/Mermaid support.
+95baeba9bd9fdc69	apps/mobile/src/lib/localAttachmentPreview.test.ts	49	platform_specific	-	iOS container rebase and playback lease.
+71c9bb9311916c6a	apps/server/src/terminal/Manager.test.ts	2388	gap_confirmed	-	No stalled remote attach resync across generations.
+895cd2d52c856231	apps/server/src/terminal/Manager.test.ts	2513	partial_verified	-	Native bound local snapshot subscriptions, not independent raw observer.
+13c4835376d67db0	apps/server/src/terminal/Manager.test.ts	2565	gap_confirmed	-	No stopped-session observe-by-ID contract.
+a7ec8f2044c11ca5	apps/server/src/terminal/Manager.test.ts	2611	gap_confirmed	-	No observer-specific history-byte cap without changing full retention.
+2ddb05ed5d3aead5	apps/server/src/terminal/Manager.test.ts	2760	gap_confirmed	-	No indexed replay/eviction resync.
+cdf506d48726416c	apps/server/src/terminal/Manager.test.ts	2941	gap_confirmed	-	No sequence cursor bypassing ANSI token boundary.
+261d1b833d3b75d6	apps/server/src/terminal/Manager.test.ts	2992	gap_confirmed	-	No separate output/activity sequence for empty delta.
+7523e1e34dfbbe32	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3470	partial_verified	-	Native explicit tool state error; no V2 numeric exit override.
+8b9454506a530402	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3521	gap_confirmed	-	No background shell report injected after final answer.
+5fd2cec1b31ec88d	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3573	gap_confirmed	-	No per-turn MCP re-registration/instruction rollback.
+d79c9320f1ba40cf	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3695	gap_confirmed	-	No V2 per-thread server and skill settings.
+036f81287db8b90a	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3766	gap_confirmed	-	No bounded per-thread registration naming.
+ce82ca54a8e3e83f	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3789	partial_verified	-	Native owned-loopback raster markers, not V2 steer attachment paths.
+a4d04ee4e5968b81	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	3905	gap_confirmed	-	No native steer after async attachment acquisition or Stop arbitration.
+4866ffab6fc741b9	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	4074	partial_verified	-	Native projects final answer alone, not message-list user and assistant rows.
+e540b38e47169549	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	4098	gap_confirmed	-	No V2 cache creation usage.
+9b38ffe6c091a2fd	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	4194	gap_confirmed	-	No retry row recovery.
+ca3101dfbb8e7377	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	4231	gap_confirmed	-	No retry row overwrite semantics.
+09a9afd47cb3c38b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	4314	gap_confirmed	-	No bounded native rollback or cut prompt.
+c2899600c4601e5f	apps/mobile/src/native/workspace-stack-projection.test.ts	47	platform_specific	-	Mobile system Back and sheet history.
+719762f19e9f0b6a	apps/mobile/src/native/workspace-stack-projection.test.ts	73	platform_specific	-	Grouped native sheet stack pop.
+ed6faa6af651b21d	apps/mobile/src/native/workspace-stack-projection.test.ts	96	partial_verified	-	Native independent settings/inspector, no mobile route graph.
+21338e7abad5209f	apps/mobile/src/native/workspace-stack-projection.test.ts	113	partial_verified	-	Native settings list/details exists, not mobile primary route graph.
+3561259e0fb53693	apps/mobile/src/native/workspace-stack-projection.test.ts	124	platform_specific	-	Delayed JS to native pop callback.
+d02b53a28bc44b3c	apps/mobile/src/native/workspace-stack-projection.test.ts	138	platform_specific	-	Late native swipe cannot dismiss new screen.
+2f4d80ef5843389c	apps/mobile/src/native/workspace-stack-projection.test.ts	150	platform_specific	-	Cancelled or disappeared swipe source semantics.
+b61e8d97caf6d331	apps/mobile/src/native/workspace-stack-projection.test.ts	180	platform_specific	-	Native detail-pop acknowledgment and router list reselection.
+dfe5dd7f388cb04f	apps/mobile/src/native/workspace-stack-projection.test.ts	203	platform_specific	-	Mobile split detail appearance race.
+f53d39717d9a85b8	apps/mobile/src/native/workspace-stack-projection.test.ts	221	platform_specific	-	Cold link versus native Back.
+3405dda567d1b78a	apps/mobile/src/native/workspace-stack-projection.test.ts	252	platform_specific	-	Native pop acknowledgment release.
+22a096d7e2238587	apps/mobile/src/native/workspace-stack-projection.test.ts	264	platform_specific	-	Mobile pop-to-push reconciliation.
+4a7f5839df041eac	apps/server/src/provider/ProviderRegistry.test.ts	593	verified	CodexCatalogDetectionTests	Codex account and model pages through synthetic catalog seam.
+c40b93efbee54930	apps/server/src/provider/ProviderRegistry.test.ts	650	verified	CodexCatalogDetectionTests	Signed out when required and no inventory query.
+bf4c2976a86f52eb	apps/server/src/provider/ProviderRegistry.test.ts	677	verified	CodexCatalogDetectionTests	Scoped ready with unknown login without claiming auth.
+27ca78bcbc580726	apps/server/src/provider/ProviderRegistry.test.ts	695	gap_confirmed	-	No old Codex version fallback after initialization failure.
+cb485487f79071b1	apps/server/src/provider/ProviderRegistry.test.ts	731	partial_verified	-	Static local suggestions independent of provider refresh, not T3 built-ins.
+766421dba549fa92	apps/server/src/provider/ProviderRegistry.test.ts	749	partial_verified	-	Local suggestions while probe pending, not built-in command registry.
+eb27380dcadccdf7	apps/server/src/provider/ProviderRegistry.test.ts	1373	partial_verified	-	Same-instance incomplete catalog retains previous presentation, not full custom model lifecycle.
+1c73928329714259	apps/server/src/provider/ProviderRegistry.test.ts	1390	partial_verified	-	Native rereads executable search path, no T3 late-PATH recovery state machine.
+1fad7fcab2702fa8	apps/server/src/provider/ProviderRegistry.test.ts	1718	partial_verified	-	Native generation guard, no persisted boot reconciliation.
+bd7ceb801134b3c0	apps/server/src/provider/ProviderRegistry.test.ts	1826	partial_verified	-	Native authoritative empty-catalog rules, not complete persistence/action sequence.
+78033b2b16abadb3	apps/server/src/provider/ProviderRegistry.test.ts	1887	gap_confirmed	-	No T3-managed Google account persisted health identity.
+6d3beb94a99b6d47	apps/server/src/provider/ProviderRegistry.test.ts	1954	partial_verified	-	Native explicit Antigravity refresh flags, no general cache-only invalidation.
+9a4b6ff589a2be46	packages/provider-acp-registry/src/server/driver.test.ts	952	gap_confirmed	-	Manual refresh only; no stale-catalog background/installed-uninstalled backoff.
+fa7b2d60b45183e0	packages/provider-acp-registry/src/server/opencodeAcp.test.ts	46	partial_verified	T3OpenCodeAcpFormCatalogTests	Native companion choice remains independent; no T3 custom answer folded into original.
+fee23447330d73be	packages/provider-acp-registry/src/server/opencodeAcp.test.ts	80	gap_confirmed	-	No automatic custom answer ID routing.
+255217dd5e44fbe7	packages/provider-acp-registry/src/server/opencodeAcp.test.ts	91	partial_verified	-	Generic native choice or text input, not specialized extraction/fallback.
+2aa8fff098a57d85	packages/provider-acp-registry/src/server/AcpRegistryRuntimeCoordinator.test.ts	40	partial_verified	-	Native early and late ad projection; no keyed registry replay subscriber.
