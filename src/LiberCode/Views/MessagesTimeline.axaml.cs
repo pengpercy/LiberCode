@@ -415,13 +415,16 @@ public partial class MessagesTimeline : UserControl
             // wheel gesture. The manual click owns the viewport briefly.
             if (layoutChanged || !passive && offsetChanged) KeepWorkDisclosureHeader();
         }
-        else if (!_scrollAnimating && _jumpIndex is null && !passive)
+        else if (!_scrollAnimating && _jumpIndex is null)
         {
+            // A virtualization pass can acknowledge our last offset and change
+            // the measured end in the same notification. Follow the new layout
+            // before treating the notification as a passive offset echo.
             if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
-            else if (offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
+            else if (!passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
                 ApplyUserOffset();
-            else if (layoutChanged && _follow.Mode == TimelineFollowMode.FreeScrolling)
+            else if (!passive && layoutChanged && _follow.Mode == TimelineFollowMode.FreeScrolling)
                 RestoreFreeViewportAnchor();
         }
 

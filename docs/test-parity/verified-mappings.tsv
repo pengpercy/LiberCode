@@ -414,6 +414,7 @@ b599c0fd459c23b7	apps/web/src/components/ChatView.logic.test.ts	891	gap_confirme
 d80107015769f15c	apps/web/src/components/ChatView.logic.test.ts	911	gap_confirmed		无跨轮次保留网页背景终端与当前前台状态的投影。
 5a4a926212cccc41	apps/web/src/components/ChatView.logic.test.ts	949	gap_confirmed		无网页运行来源和草稿出错条件持久 dismissed 标记。
 2b6b89b9b56b87aa	apps/web/src/components/ChatView.logic.test.ts	987	verified	T3ModelSelectionOptionTests.NativeComposerPreservesMultilineCodeAndItsIntentionalRawCommand	原生提交使用真实文本规范化入口；单行普通空白去除且多行首行缩进原样保留。
+7e261b06a70170f1	apps/web/src/components/ChatView.previewAttach.browser.test.tsx	201	gap_confirmed	-	原生仅有直接截图加入草稿，无预览已保存截图或录像按产物标识加入当前对话。
 1613f9da7cd60976	apps/web/src/components/CommandPalette.composition.browser.test.tsx	197	gap_confirmed		本机项目添加串行且会拒绝过期结果，无两个同时添加请求按最新回复胜出的协议；原生 IME 回归为相邻行为。
 09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	gap_confirmed		无网页替换快捷方式模式的 reducer。
 6d8bc7eb565e7c4d	apps/web/src/components/CommandPalette.logic.test.ts	41	gap_confirmed		现有原生新增项目不是 T3 已连接机器选择。
@@ -608,6 +609,8 @@ bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	gap_confirmed	-	原生夹具补充明确重访的未读投影，未对齐后台完成、重新前台联动的访问水位。
+a825e9e31a6cf915	apps/web/src/components/chat/canvasStore.test.ts	27	partial_verified	native-chat-canvas-layout	本机宽时详情并列、窄时隐藏并保留偏好；没有 T3 的最窄宽度登记与自动弹层。
+d9b32e90002525dd	apps/web/src/components/chat/canvasStore.test.ts	41	partial_verified	native-chat-canvas-layout	原生重复测量保持控件及分栏值，只在真实宽度变化切换显示；不是浏览器不可变 store 对象身份。
 925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。
 ce1bd837c0e5dbd5	apps/web/src/components/chat/chatCanvasLayout.test.ts	38	gap_confirmed		无可移动播放器导致对话重排的网页契约。
 5eb44b760ea22cd5	apps/web/src/components/chat/chatCanvasLayout.test.ts	47	gap_confirmed		无浮动播放器横跨聊天画布拖动。
@@ -641,6 +644,8 @@ a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	veri
 451afdc11c89ea40	apps/web/src/components/chat/draftHeroTransition.test.ts	47	partial_verified	project-workspace-defaults	原生新会话面板同步打开；不含移动端、降动效及浏览器过渡支撑矩阵。
 3f67b877be383491	apps/web/src/components/chat/draftHeroTransition.test.ts	64	gap_confirmed	-	无浏览器过渡快照、等待和 CSS 状态清除逻辑。
 f6f4a6f53d6ff055	apps/web/src/components/chat/draftHeroTransition.test.ts	91	gap_confirmed	-	无草稿路由过渡回调或启动、更新失败时的 Promise 回退。
+5e29ca0d45ec5493	apps/web/src/components/chat/externalLinkContextMenu.test.ts	6	partial_verified	ChatWebUrlsTests; ChatBrowserLink.cs	原生显式 HTTPS 保持链接目标，不验证 T3 链接右键菜单。
+77a4f0de0e5ec3d3	apps/web/src/components/chat/externalLinkContextMenu.test.ts	15	partial_verified	ChatWebUrlsTests; AppLinkClassificationTests	原生只识别 HTTP(S) 的链接，浏览器菜单级输入和冻结参数未逐项执行。
 91ff0380009cd18b	apps/web/src/components/chat/markdownRenderer.test.tsx	22	gap_confirmed		原生使用单独受限链接/图片处理，无 HTML 和统一 URL 属性回调。
 be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	partial_verified	markdown	同一已挂载控件重复绑定等同源文本及刷新搜索不重建；非跨挂载 React HTML 元素缓存。
 979b89e5ef966a90	apps/web/src/components/chat/markdownStreamBlocks.test.ts	26	partial_verified	native-markdown-stream-blocks	原生每个输入前缀与完整重绘的安全子集一致，没有验证 HTML、数学与链接解析。
@@ -648,6 +653,9 @@ be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	parti
 cd00e4094101232c	apps/web/src/components/chat/markdownStreamBlocks.test.ts	58	partial_verified	native-markdown-stream-blocks; T3NativeCommittedMarkdown	原生保留已稳定控件，无网页主题分隔输出契约。
 f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	gap_confirmed	-	未实现 T3 引用、HTML 或双美元内容触发的特定不分块契约。
 56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	gap_confirmed		原生时间线 PageUp/Down 只处理自己子树；输入框到顶或底不会转交，滚轮边缘不是键盘路径。
+b7d18e1f9338fddc	apps/web/src/components/chat/threadDetailsItems.test.ts	10	gap_confirmed	-	原生详情固定分组，没有 T3 用量、上下文和 Labs 开关的显示覆盖。
+828b6a736ba6bc2e	apps/web/src/components/chat/threadDetailsItems.test.ts	23	gap_confirmed	-	原生详情没有从保存列表补齐顺序及剔除未知条目的 registry。
+ab95fca552f53db3	apps/web/src/components/chat/threadDetailsItems.test.ts	45	gap_confirmed	-	原生无详情块排序拖动及默认顺序规范化存储。
 1aa4d55c66f1ad00	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	14	verified	native-find-visible-ranges	原生跨格式片段生成冻结输入的三处有序高亮。
 4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	partial_verified	native-find-visible-ranges	保留 CRLF 和其后的范围；无网页跨 CRLF 归一化为空格匹配。
 c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
@@ -682,6 +690,8 @@ e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	
 84359b13560dd783	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	607	gap_confirmed		原生队列项消失后关闭编辑，无跨工作区自动保存失效编辑。
 8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
 18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
+c79c57e15aac3f8d	apps/web/src/components/chat/useTimelinePositionRestore.test.ts	5	partial_verified	timeline-streaming-restore	本机打开定位交还控制后继续贴底，不实现移动端动画帧的持续纠偏。
+b669bce14e8f7972	apps/web/src/components/chat/workspaceFileDrop.test.ts	5	partial_verified	Composer.AttachmentImport.cs	原生按真实存储项类型区分文件和目录；直接忽略目录，无网页的两类批次和未就绪图片计数。
 fc7df8c5ec82f143	apps/web/src/components/composerFooterLayout.test.ts	14	partial_verified	composer	原生固定列记忆半 DIP 来回变化后的稳定几何，不具备上游渐进折叠或移动端溢出解法。
 63c0db9b41f65f17	apps/web/src/components/composerInlineTokenPaste.test.ts	30	partial_verified	composer	原生保留完全未改动的获准剪贴板记录；不是 T3 应用协议会话芯片。
 cffad092cd17c81a	apps/web/src/components/composerInlineTokenPaste.test.ts	44	gap_confirmed		原生不会从公开链接合成会话芯片，保持字面。

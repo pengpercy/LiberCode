@@ -104,6 +104,7 @@ if (only == "native-palette-composition")
 if (only == "native-chat-canvas-layout")
 {
     ChatControlChecks.T3NativeChatCanvasLayout();
+    ChatControlChecks.T3NativeChatCanvasRepeatedMeasure();
     return 0;
 }
 if (only == "native-diff-order")
@@ -292,6 +293,11 @@ if (only == "composer-menu-keys")
     ChatControlChecks.T3NativeComposerMenuKeyOwnership();
     return 0;
 }
+if (only == "timeline-streaming-restore")
+{
+    ChatControlChecks.T3NativeStreamingRestoreHandoff();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
@@ -437,6 +443,7 @@ if (only is null)
     ChatControlChecks.T3ThreadPullRequestIndicator();
     ChatControlChecks.T3NativePaletteComposition();
     ChatControlChecks.T3NativeChatCanvasLayout();
+    ChatControlChecks.T3NativeChatCanvasRepeatedMeasure();
     ChatControlChecks.T3NativeTerminalFocus();
     ChatControlChecks.T3NativeInspectorFocusBoundaries();
     ChatControlChecks.T3NativeFileMenuPresentation();
