@@ -11,6 +11,7 @@ fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verifie
 525a0eda77d27451	apps/desktop/src/updates/releaseNotes.test.ts	6	gap_confirmed		无上游原始说明最新八条及 nightly 标签日期推导。
 a91b2a9d7e4f6b07	apps/desktop/src/updates/releaseNotes.test.ts	49	gap_confirmed		未移植原始 HTML 源转换或 DOM 节点筛选。
 bf669eafc7ee6ce8	apps/desktop/src/updates/releaseNotes.test.ts	64	partial_verified	T3ReleaseNotesPresentationTests; update-dialog-first-open	已识别生成版摘要隐藏末尾重复全文，原人工说明、可见条目次序和围栏不变；无上游总数和日期 DTO。
+e6192a25a9ac478d	apps/desktop/src/window/SpellCheckerLanguages.test.ts	9	platform_specific		Chromium/Electron 按系统次序替换自带词典，无对应的本机选词典入口。
 0a4f342d9a7f91f9	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	18	platform_specific		T3 移动端使用倒计时；本机原生显示经验证的重置绝对时间，并不承诺同一倒计时。
 c6eeb0fcd2853988	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	25	platform_specific		T3 移动端对已过或临近重置有特殊倒计时文案；本机拒绝把已过/未知时间显示为已确认重置。
 db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	partial_verified	ChatControlChecks.AccountUsageSettings	实际额度卡片无可验证重置时不声称有重置时刻；原生文案和移动端返回值不同。
@@ -424,6 +425,8 @@ df8147b1ef103721	apps/web/src/components/GitActionsControl.logic.test.ts	188	gap
 2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	partial_verified	T3GitActionsDisplayBoundaryTests	原生离线名称助手为同样占用标签生成下一候选，但未联到生产动作。
 ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	gap_confirmed		本机聚合文件增减，不是 T3 缓存与 files omitted。
 3a4e60180207f85e	apps/web/src/components/KeybindingsUpdateToast.logic.test.ts	22	partial_verified	picker-shortcut-file	原生已有快捷键设置去除重复行内提示，原因变化和恢复即时更新；不是全局限时 Toast 或服务端文件监听。
+7947dbe5756da5ec	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	201	gap_confirmed		本机显式再次打开文件栏不是浏览器快捷键与远端请求串行。
+e4688558bb947feb	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	227	gap_confirmed		没有跨路由恢复旧 PR 视图列表参数的规则。
 8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	gap_confirmed		无网页活动区整组碰撞。
 ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
@@ -463,6 +466,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
+392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
 030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
@@ -1155,6 +1159,12 @@ a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
 aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 CSS 选择器契约；原生浅深返回的同控件色彩仅相邻验证。
+622ca92d2429e76f	apps/web/src/themePalette.test.ts	55	gap_confirmed		无自定义主题规范化名称键。
+3b3dd8a3f238d203	apps/web/src/themePalette.test.ts	60	partial_verified	native-palette-contrast	内置主题的界面文字对比度实测，不验证任意种子派生或 OKLCH。
+6037cfcf5b36e407	apps/web/src/themePalette.test.ts	125	partial_verified	native-palette-contrast	有内置原生浅深两套配色，非单个导入 ID 的变体结构。
+86c47e294c74f575	apps/web/src/themePalette.test.ts	155	gap_confirmed		无导入集合原子替换与清除旧变体。
+4bcfb060a4182179	apps/web/src/themePalette.test.ts	249	gap_confirmed		无可导入主题写时规范化及迁移。
+6a929b36e46aab39	apps/web/src/themePalette.test.ts	309	gap_confirmed		无外部主题库与读取失败禁止覆盖的契约。
 508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 08b6facae3d2cd42	apps/web/src/vscodeThemeImport.test.ts	63	gap_confirmed		无 VS Code JSONC 主题导入。
 f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。
@@ -1255,6 +1265,8 @@ a136ba1fb17ba122	packages/client-runtime/src/state/threadVisits.test.ts	145	gap_
 a635920e84a50483	packages/client-runtime/src/state/threadVisits.test.ts	220	gap_confirmed		无独立访问重试时间窗。
 135993759398da42	packages/client-runtime/src/state/threadVisits.test.ts	271	gap_confirmed		无唤醒绕过访问上报间隔。
 a059b5ffee05d576	packages/client-runtime/src/state/turnItemPresentation.test.ts	72	gap_confirmed		本机准备失败为文字提示，无按工作树准备明确错误码展示的重试按钮。
+a48d62e96a0178ff	packages/client-runtime/src/t3ToolSummary.test.ts	10	partial_verified	T3NativeToolSummaryBoundariesTests	本机已有成功与特定错误标签；无发送、尝试或未完成数汇总。
+a9d375b22e8f8d6d	packages/client-runtime/src/t3ToolSummary.test.ts	32	partial_verified	T3NativeToolSummaryBoundariesTests	本机可区分工具失败、子项失败与等待超时；无 T3 按委派 ID 的汇总。
 7c42055ac9b9d9eb	packages/client-runtime/src/threadRowLayout.test.ts	21	partial_verified	native-sidebar-row-layout	固定原生模板恰有一处可见标题，不解析网页/Mobile 保存布局。
 090d6649d73474f3	packages/client-runtime/src/threadRowLayout.test.ts	55	partial_verified	native-sidebar-row-layout	正常/窄窗口的活动/非活动原生行保留唯一标题和字段顺序；无编辑、保存、恢复语义。
 d2d7923f76272e07	packages/client-runtime/src/turnFoldReplies.test.ts	11	gap_confirmed		无本机存储的已回答问题时间线条目和助手锚点。

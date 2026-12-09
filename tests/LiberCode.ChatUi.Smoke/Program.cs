@@ -146,6 +146,21 @@ if (only == "native-update-retry-presentation")
     ChatControlChecks.T3UpdateRetryPresentation();
     return 0;
 }
+if (only == "native-inspector-explicit-reopen")
+{
+    ChatControlChecks.T3NativeInspectorExplicitReopen();
+    return 0;
+}
+if (only == "native-thread-toolbar-navigation")
+{
+    ChatControlChecks.T3NativeThreadToolbarNavigation();
+    return 0;
+}
+if (only == "native-palette-contrast")
+{
+    ChatControlChecks.T3BuiltInPaletteContrast();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -268,6 +283,9 @@ if (only is null)
     ChatControlChecks.T3NativeContextMenuRequest();
     ChatControlChecks.T3NativeSidebarLayout();
     ChatControlChecks.T3NativeDiffOrder();
+    ChatControlChecks.T3NativeInspectorExplicitReopen();
+    ChatControlChecks.T3NativeThreadToolbarNavigation();
+    ChatControlChecks.T3BuiltInPaletteContrast();
     ChatControlChecks.T3NativeCatalogSelectionBoundary();
     ChatControlChecks.T3NativeComposerListLiteral();
     ChatControlChecks.T3SubagentHistoryPresentation();
