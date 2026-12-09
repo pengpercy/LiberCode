@@ -60,12 +60,16 @@ public partial class Composer
             await AttachBitmapAsync(workspace, import, image, "粘贴的图片.png");
         else if (text is not null)
         {
-            var context = await ReadClipboardContextAsync(data, text);
+            // Normalize only CRLF and CR, not other Unicode separators or
+            // ordinary whitespace. Clipboard metadata is bound to the exact
+            // literal source; it never follows a rewritten byte range.
+            var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            var context = normalized == text ? await ReadClipboardContextAsync(data, text) : null;
             import.Token.ThrowIfCancellationRequested();
             if (DataContext != workspace || import.Context != workspace.ComposerContextId || !MessageInput.IsFocused ||
                 visit != _draftUndoScopeRevision || revision != _structuredEditRevision) return;
             var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-            MessageInput.SelectedText = text;
+            MessageInput.SelectedText = normalized;
             if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&
                 updated.AsSpan(start).StartsWith(text, StringComparison.Ordinal))
                 _capturedContext = new(visit, start, text, context);

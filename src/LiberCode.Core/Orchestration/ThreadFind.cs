@@ -293,10 +293,20 @@ public static class ThreadFind
         {
             var index = haystack.IndexOf(needle, position, StringComparison.OrdinalIgnoreCase);
             if (index < 0) break;
+            var end = index + needle.Length;
+            // Layout offsets are UTF-16, but neither edge may bisect a displayed scalar.
+            if (BisectsSurrogatePair(text, index) || BisectsSurrogatePair(text, end))
+            {
+                position = index + 1;
+                continue;
+            }
             yield return index;
-            position = index + needle.Length;
+            position = end;
         }
     }
+
+    private static bool BisectsSurrogatePair(string text, int offset) =>
+        offset > 0 && offset < text.Length && char.IsHighSurrogate(text[offset - 1]) && char.IsLowSurrogate(text[offset]);
 
     // An embedded link occupies one layout character even when its visible
     // label has several characters. Match the label, then map back to that slot.

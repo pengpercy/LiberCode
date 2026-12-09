@@ -560,6 +560,9 @@ e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	
 8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
 18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
 fc7df8c5ec82f143	apps/web/src/components/composerFooterLayout.test.ts	14	partial_verified	composer	原生固定列记忆半 DIP 来回变化后的稳定几何，不具备上游渐进折叠或移动端溢出解法。
+63c0db9b41f65f17	apps/web/src/components/composerInlineTokenPaste.test.ts	30	partial_verified	composer	原生保留完全未改动的获准剪贴板记录；不是 T3 应用协议会话芯片。
+cffad092cd17c81a	apps/web/src/components/composerInlineTokenPaste.test.ts	44	gap_confirmed		原生不会从公开链接合成会话芯片，保持字面。
+1afdc146f7603e14	apps/web/src/components/composerInlineTokenPaste.test.ts	56	verified	composer	原生实际粘贴精确转换 CRLF、CR 为 LF 并保留空行。
 18354de1e38546f4	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	28	partial_verified	native-diff-disclosure	原生文件折叠切换会话并重挂载后保留，未实现目录子层折叠。
 6f1d14560a6a855e	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	42	partial_verified	native-diff-disclosure	暂不可见原生文件重新出现后保留精确范围内的选择；未实现目录和分页。
 0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
@@ -617,6 +620,7 @@ fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.t
 d73be17a69e146aa	apps/web/src/components/files/pdfLayout.test.ts	27	gap_confirmed		无本机窗口范围内虚拟挂载 PDF 页面。
 b0ac5ec3815eae77	apps/web/src/components/files/pdfLayout.test.ts	40	gap_confirmed		不从外部 PDF 抽取文本节点供跨段高亮。
 46df19ace1744c5b	apps/web/src/components/files/pdfLayout.test.ts	48	gap_confirmed		无同一内嵌页面搜索与高亮。
+2e442cae0930c32a	apps/web/src/components/issue/IssueListFilterPickers.logic.test.ts	11	gap_confirmed		无 T3 问题标签选择器及描述/颜色；原生 GitLab 列表文本筛选仅相邻验证。
 54986033504d9d4c	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	330	gap_confirmed		无网页向导中分组默认/安装/设置界面。
 7ccb50896a106ef8	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	363	gap_confirmed		无相同网页授权码与复制流程。
 9d01b77f2ea22f19	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	414	gap_confirmed		无网页登录顺序协调。
@@ -655,6 +659,11 @@ a05f97d25bc9d6e2	apps/web/src/components/preview/agentOpenedPreviews.test.ts	467
 37e7ee2cc1849414	apps/web/src/components/preview/agentOpenedPreviews.test.ts	634	gap_confirmed		无服务端会话短暂断联时基线差异。
 6cbd086bc6c1f39b	apps/web/src/components/preview/agentOpenedPreviews.test.ts	705	gap_confirmed		无重入 watch 跟踪/释放。
 f85b0ed47205aabc	apps/web/src/components/preview/agentOpenedPreviews.test.ts	794	gap_confirmed		无外部设备最后一个浮窗关闭的 baseline 重置。
+3692019c4ec4a604	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	22	partial_verified	RightPanelTabs.axaml	原生停靠静态图片等比例缩放，不是浮动播放器或浏览器来源。
+8017f6b3d31760d1	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	33	gap_confirmed		无浮动播放器障碍避让和保存宽度。
+3bb5a678a434612c	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	48	gap_confirmed		无浮动播放器角落宽高比缩放。
+595a679f881f93c2	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	60	gap_confirmed		无浮动播放器拖拽与窗口边缘限制。
+c29c422ea1949b21	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	74	gap_confirmed		无浮动播放器避开输入区。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
@@ -874,6 +883,7 @@ bb9599531ca231b8	apps/web/src/connection/platform.test.ts	365	gap_confirmed		无
 dbb69db21fcf8ee0	apps/web/src/connection/platform.test.ts	402	gap_confirmed		无上游 SSH bearer 旋转处置。
 b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	partial_verified	native-context-menu-keyboard	原生 Escape 关普通菜单且不触发操作；未覆盖相同的子菜单层级和线程焦点恢复。
 7066c00cfd8d3a7a	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	65	partial_verified	native-context-menu-keyboard	原生 Enter 仅激活一次当前启用项，不计 Space 或默认初始焦点。
+9c06e148b422da23	apps/web/src/contextMenuFallback.test.ts	224	partial_verified	native-context-menu-request	原生无指针请求下方开菜单而不误动作，未移植同手势防重入帧。
 5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
 9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
@@ -1090,6 +1100,7 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
+aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 CSS 选择器契约；原生浅深返回的同控件色彩仅相邻验证。
 508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 08b6facae3d2cd42	apps/web/src/vscodeThemeImport.test.ts	63	gap_confirmed		无 VS Code JSONC 主题导入。
 f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。
@@ -1859,7 +1870,7 @@ c968a56d84839540	packages/shared/src/themeCss.test.ts	39	gap_confirmed		原生�
 66f20d31af0bf5af	packages/shared/src/thirdPartyLicenses.test.ts	30	gap_confirmed		原生设置仅显示编译时确定的许可标题，不含来源链接入口或清单解码，不能代替不安全清单来源校验。
 ed48a7a171d02d1d	packages/shared/src/threadFindText.test.ts	4	gap_confirmed		LiberCode 没有同型的结构化审阅附件上下文胶囊；不在搜索时隐藏仍会显示的用户文字。
 b3b77ad27d6f6331	packages/shared/src/threadFindText.test.ts	21	gap_confirmed		没有上游结构化 context 附件模型和其段落隔离规则。
-468c8cf11f32940a	packages/shared/src/threadFindText.test.ts	35	partial_verified	T3ThreadFindTextTests.UsesRegisteredFileChipButNeverIndexesItsHiddenDestination	已授权原生文件胶囊使用可见标签/行范围，不索引隐藏目标；自动识别远程或未注册路径未移植。
+468c8cf11f32940a	packages/shared/src/threadFindText.test.ts	35	partial_verified	T3ThreadFindTextTests; T3ThreadFindUnicodeBoundaryTests	已配准原生可见链接标签及其位置；表情不匹配半个代理项，隐藏地址不可找，非上游完整投影。
 2c62723f2ee3b2e1	packages/shared/src/threadFindText.test.ts	103	partial_verified	T3ThreadFindTextTests.MatchesAcrossVisibleBoldAndStrikeWithAdjacentChineseText	五组中核验原样中文强调和删线组成连续文字；其余计划、未注册链接、平台路径和范围标签仍有不同。
 59848a321d3064de	packages/shared/src/threadFindText.test.ts	153	partial_verified	T3ThreadFindTextTests.DoesNotInterpretInlineMarkersInsideInertTagsOrCode	查找尊重实际原生惰性标签内文本，不误把属性 Markdown 解析掉；未复刻网页端按消息角色拆分或抑制 HTML。
 cb5942c212687531	packages/shared/src/threadFindText.test.ts	183	gap_confirmed		本机表格仍没有可搜索的 T3 技能胶囊，普通技能标记保持文字。

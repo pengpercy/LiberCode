@@ -22,6 +22,7 @@ var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
 if (only == "native-context-menu-keyboard")
 {
     ChatControlChecks.T3NativeContextMenuKeyboard();
+    ChatControlChecks.T3NativeContextMenuRequest();
     return 0;
 }
 if (only == "native-sidebar-row-layout")
@@ -85,6 +86,11 @@ if (only == "native-picker-reasoning-bars")
     ChatControlChecks.T3PickerReasoningBars();
     return 0;
 }
+if (only == "native-context-menu-request")
+{
+    ChatControlChecks.T3NativeContextMenuRequest();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -129,6 +135,7 @@ if (only == "native-inspector-tabs")
 {
     ChatControlChecks.T3NativeInspectorTabLifecycle();
     ChatControlChecks.T3NativePreviewTabState();
+    ChatControlChecks.T3IssueFilterBoundary();
     Console.WriteLine("Native inspector tabs: selection, reorder and independent window state verified.");
     return 0;
 }
@@ -165,6 +172,7 @@ if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
 if (only is null or "composer")
 {
     ChatControlChecks.T3NativeComposerTextDirection();
+    ChatControlChecks.T3NativeComposerPlainPaste();
     ChatControlChecks.T3NativeComposerFooterLayout();
     ChatControlChecks.ComposerSend();
 }
@@ -201,9 +209,11 @@ if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface
 if (only is null)
 {
     ChatControlChecks.T3NativeContextMenuKeyboard();
+    ChatControlChecks.T3NativeContextMenuRequest();
     ChatControlChecks.T3NativeSidebarLayout();
     ChatControlChecks.T3NativeTerminalFocus();
     ChatControlChecks.T3NativeInspectorFocusBoundaries();
+    ChatControlChecks.T3IssueFilterBoundary();
     ChatControlChecks.T3PickerReasoningBars();
 }
 if (only is null or "update-dialog-first-open")
@@ -239,7 +249,11 @@ if (only is null or "runtime-indicators")
     ChatControlChecks.RuntimeIndicators();
     ChatControlChecks.HostPressureWarning();
 }
-if (only is null or "main-window-text-palette") ChatControlChecks.MainWindowTextPalette();
+if (only is null or "main-window-text-palette")
+{
+    ChatControlChecks.T3NativeThemeHooks();
+    ChatControlChecks.MainWindowTextPalette();
+}
 if (only is null or "window-placement") ChatControlChecks.WindowPlacement();
 if (only is null or "markdown-code-fence") await ChatControlChecks.MarkdownCodeFence();
 if (only is null or "picker-shortcut-file")
