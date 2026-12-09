@@ -62,6 +62,10 @@ public sealed partial class MainWindowViewModel
             var name = project?.Name ?? candidate.Label;
             var configuration = project?.Configuration ?? new ProjectConfiguration { RemoteHost = local ? null : device.Host };
             var threads = new List<ThreadRecord>();
+            var appendExisting = new HashSet<string>(StringComparer.Ordinal);
+            bool CanRefreshImport(string threadId) => !_archivedThreads.Contains(threadId) &&
+                threadId != ActiveThread?.ThreadId && threadId != SideThread?.ThreadId &&
+                Threads.FirstOrDefault(item => item.ThreadId == threadId) is { } visible && !IsRunning(visible);
             if (includeSessions)
                 foreach (var session in candidate.Sessions)
                 {
@@ -69,7 +73,11 @@ public sealed partial class MainWindowViewModel
                     if ((session.Provider.Configuration?.RemoteHost ?? "") != device.Host ||
                         !comparer.Equals(ImportProjectPath(session.Folder, local), location)) continue;
                     var threadId = ImportKey("import", device.Host, session.Provider.InstanceId, session.Id);
-                    if (store.GetThread(threadId) is not null) continue;
+                    if (store.GetThread(threadId) is { } existing)
+                    {
+                        if (existing.ImportedConversation is null || !CanRefreshImport(threadId)) continue;
+                        appendExisting.Add(threadId);
+                    }
                     try
                     {
                         var history = await _providerSetup.ReadNativeSessionAsync(session, token);
@@ -84,15 +92,34 @@ public sealed partial class MainWindowViewModel
                 }
 
             token.ThrowIfCancellationRequested();
-            newThreads += store.ImportProjectHistory(id, location, configuration, threads);
+            if (project is not null && (!Projects.Contains(project) || project.IsArchived ||
+                    (project.Configuration.RemoteHost ?? "") != device.Host ||
+                    !comparer.Equals(ImportProjectPath(project.Location, local), location)))
+                continue;
+            if (project is null && Projects.Any(item => item.Id == id ||
+                    (item.Configuration.RemoteHost ?? "") == device.Host && item.Location.Length > 0 &&
+                    comparer.Equals(ImportProjectPath(item.Location, local), location)))
+                continue;
+            var candidates = threads.Where(thread => !appendExisting.Contains(thread.ThreadId) || CanRefreshImport(thread.ThreadId)).ToArray();
+            var result = store.ImportProjectHistoryChanges(id, location, configuration, candidates, appendExisting);
+            newThreads += result.Inserted;
             if (project is null)
             {
                 AddProjectOption(id, name, device.Label, location);
                 newProjects++;
             }
-            foreach (var thread in threads)
-                if (Threads.All(item => item.ThreadId != thread.ThreadId))
+            foreach (var thread in result.Accepted)
+            {
+                var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);
+                if (index < 0)
                     Threads.Add(thread);
+                else
+                {
+                    // Import is passive. Preserve sidebar-only metadata, and never rebind an open conversation.
+                    var prior = Threads[index];
+                    Threads[index] = thread with { Title = prior.Title, IsPinned = prior.IsPinned, IsSettled = prior.IsSettled };
+                }
+            }
             UpdateThreadRows();
         }
 
