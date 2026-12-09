@@ -3666,3 +3666,66 @@ d23c487d4dbfc32d	apps/server/src/keybindings.test.ts	410	gap_confirmed	-	No pers
 33fb5a4ced312323	apps/server/src/keybindings.test.ts	451	gap_confirmed	-	Native deliberately rejects unknown import entries rather than preserving adjacent untyped config.
 3fcfa034b0083baf	apps/server/src/keybindings.test.ts	498	partial_verified	-	Native invalid JSON yields no apply plan; no malformed on-disk config byte retention.
 f751dbd351ac7994	packages/contracts/src/keybindings.test.ts	26	gap_confirmed	-	Native fail-closed rejects mixed profiles rather than dropping unknown commands.
+032d9b2c7f5ab9c6	apps/mobile/src/lib/markdownHtml.test.ts	20	partial_verified	-	Native authored follow-up markers, not Nitro rewrite or marker-only HTML.
+87e32cbc039bdc72	apps/mobile/src/lib/markdownHtml.test.ts	44	gap_confirmed	-	No HTML screenshot/entity to Markdown conversion.
+882db26483828da5	apps/mobile/src/lib/markdownHtml.test.ts	57	gap_confirmed	-	No comment/details unwrapping and summary promotion.
+abae6e34a9ae0bc5	apps/mobile/src/lib/markdownHtml.test.ts	70	partial_verified	-	Native inert fences/inline literal behavior, no HTML/Markdown screenshot dedup.
+17b5153a74469b6c	apps/mobile/src/lib/markdownHtml.test.ts	79	gap_confirmed	-	No HTML anchor/br to native table line-break conversion.
+07063991d8d1b63f	apps/mobile/src/lib/markdownHtml.test.ts	102	partial_verified	-	Unsafe URL remains inert, not T3 raw anchor-to-label conversion.
+c6f478da76359f6b	apps/mobile/src/lib/markdownHtml.test.ts	123	partial_verified	-	Plain file chips exist; no HTML/image/reference embed rewrite.
+d33435641c2023ca	apps/mobile/src/lib/markdownHtml.test.ts	165	partial_verified	-	Standalone native Markdown image cards only; no same-line SVG/reference matrix.
+ea6e04c5d0ae7f88	apps/mobile/src/lib/markdownHtml.test.ts	197	partial_verified	-	Native local raster; no audio/video embed.
+023f8ced61bc96f9	apps/mobile/src/lib/markdownHtml.test.ts	211	partial_verified	-	Raw Windows Markdown paths exist, not full HTML entity/UNC/titles conversion.
+513c60b8e5e7426a	apps/mobile/src/lib/markdownHtml.test.ts	265	verified	T3NativeMarkdownHtmlLiteralTests	Native visible prose preserves Windows separators while stripping Markdown emphasis escapes.
+3a62ddd1394f0fba	apps/server/src/usage/UsageService.test.ts	2688	gap_confirmed	-	No background refresh of pricing cache.
+9db9b49327c84002	apps/server/src/usage/UsageService.test.ts	2841	gap_confirmed	-	No persistent provisional aggregate or secret-safe cache-key contract.
+fdb5147e6668d454	apps/server/src/usage/UsageService.test.ts	2950	gap_confirmed	-	No multi-account shared scans or staleness boundaries.
+fd63a9dd6b75507f	apps/server/src/usage/UsageService.test.ts	3031	gap_confirmed	-	No deterministic cache version with conditional bucket elision.
+b4fede253685d3ae	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1365	gap_confirmed	-	No native OpenCode background child retention.
+5d4194ad18205222	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1395	gap_confirmed	-	No background child stop lifecycle.
+8449f6449bb11bdf	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1418	gap_confirmed	-	No background child route when parent mode changes.
+5d3524c8fa942390	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1596	gap_confirmed	-	No failed/recovered OpenCode child lifecycle.
+1f90d04116c6cce8	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1711	gap_confirmed	-	No joined native report fanout.
+64ac73294f8b7579	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1735	gap_confirmed	-	No cached child report association.
+608ccf7cfd94209b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1886	gap_confirmed	-	No native foreground-child/background-grandchild end sequence.
+6958feece264e2e4	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1962	partial_verified	-	Bounded cleanup native, no explicit interrupt timeout.
+eae764f4a4003e85	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1979	partial_verified	-	Native separately owns request/response lifetime, no timeout-generation ending filter.
+a48134740a3e3e1a	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2020	partial_verified	-	Native verifies exact session before reuse, no still-stopping gate.
+b2034da6a00e5658	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2042	gap_confirmed	-	Native rejects changed worktree; no session move.
+03f0889fa3faf405	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2062	partial_verified	-	Native unavailable session does not reopen; no broken disposition/forget.
+21e555b41ae6d1ae	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	491	gap_confirmed	-	Missing head does not have a named GitCafe timeline.
+077d391d6edb2cff	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	508	gap_confirmed	-	No named-host review against current head.
+3d0e86c93696e724	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	536	gap_confirmed	-	No synchronous completed/failed GitCafe merge.
+0d0a1e0bdd9e2421	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	565	gap_confirmed	-	No mirrored GitHub log vs GitCafe rerun.
+c96e1ecfbd47db63	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	605	gap_confirmed	-	No stack merge conditioned on observed heads.
+65af99056a268f9a	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	658	gap_confirmed	-	No actor authored/reviewing filter.
+1cb0047f56ed8f24	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	683	gap_confirmed	-	No combined label IDs, draft or author filter.
+e11f0405c2196361	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	713	gap_confirmed	-	No stable pagination across closing rows.
+89e50c0976b550ec	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	752	gap_confirmed	-	No named metadata projection.
+e685190bde5cdcd1	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	826	gap_confirmed	-	No newest host run per check.
+8650e334864c7eb3	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	877	gap_confirmed	-	No readable GitCafe reviewer-visibility fallback.
+502d28c8795a1dd4	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	898	gap_confirmed	-	No host reviewer-list request/withdraw flow.
+a4c32f359cff9db1	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	145	gap_confirmed	-	No automated settle excluding lingering background command.
+c318b47e4a73cf76	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	881	gap_confirmed	-	No separate auto-settle gate for terminal subprocess.
+09799da6b5cb234d	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	926	gap_confirmed	-	No idle-child settle/busy retry policy.
+6e93d3e52bbfd643	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1106	gap_confirmed	-	No manual parent drain of hidden children.
+2d3eccf8f4053ae6	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1279	gap_confirmed	-	No idle/open-branch PR refresh timer.
+272c1affad5749f7	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1335	gap_confirmed	-	No age-based backoff for missing PR.
+fd4b9b9a9f8570c9	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1390	gap_confirmed	-	No fresh Git agreement for remembered merged PR.
+1146e691a5d3a4d8	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1421	gap_confirmed	-	No merged-event unrelated linked PR gate.
+23e012672fd0453a	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1485	gap_confirmed	-	No merged-event unrelated PR branch gate.
+0c86c5ed8112414c	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1646	gap_confirmed	-	No settlement command run in thread worktree.
+15df85d6ad37f49c	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1699	gap_confirmed	-	No suppress shared-parent settlement command.
+7f6f54e859438ef1	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1732	gap_confirmed	-	No serialized settle-command queue.
+9b4c02a80be00f12	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	152	partial_verified	T3AcpRegistryWindowsDistributionTests	Synthetic catalog prefers exact ARM64 and preserves pinned metadata; no x64 fallback.
+6472b8e13bcfb1ed	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	236	partial_verified	-	Local executable lookup only; no chosen environment source abstraction.
+99c14f96e241387e	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	288	partial_verified	-	Native fail-closed local lookup not same environment registry policy.
+4ec3637621cf8ed2	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	331	partial_verified	-	Prepared receipt preserves args/env with overrides; not T3 resolver.
+fffd3429fc7a0ea5	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	413	gap_confirmed	-	No libc detection; only musl fallback when generic absent.
+cd6a842e4d07b0df	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	431	partial_verified	-	Managed npm receipt layout differs; no runner execution proof.
+85a2d69aadcf07c2	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	490	partial_verified	-	Managed uv receipt rather than named provider PATH.
+cc5bd7bb7bf0f360	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	528	partial_verified	-	Managed per-version receipt/reuse; no full lifecycle validation.
+03d495f04388fe35	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	585	partial_verified	-	Explicit pinned binary launch preserved without index-refresh contract.
+64f4ed00b4796c3f	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	649	partial_verified	-	Managed defaults and explicit override; no older competing PATH test.
+f06ff44b8b524890	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	733	partial_verified	-	Streaming TAR root skip and extraction budget without threshold fixture.
+0cbb61264743d9f1	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	803	partial_verified	-	Native refuses all archive links; not T3 specific target handling.
