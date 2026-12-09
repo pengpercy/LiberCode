@@ -618,6 +618,7 @@ bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	1
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	gap_confirmed	-	原生夹具补充明确重访的未读投影，未对齐后台完成、重新前台联动的访问水位。
+002df79058d9ef7e	apps/web/src/components/chat/VoiceInputSetup.browser.test.tsx	28	gap_confirmed	-	原生无麦克风选择器、保存设备标签及枚举未就绪时的选项。
 a825e9e31a6cf915	apps/web/src/components/chat/canvasStore.test.ts	27	partial_verified	native-chat-canvas-layout	本机宽时详情并列、窄时隐藏并保留偏好；没有 T3 的最窄宽度登记与自动弹层。
 d9b32e90002525dd	apps/web/src/components/chat/canvasStore.test.ts	41	partial_verified	native-chat-canvas-layout	原生重复测量保持控件及分栏值，只在真实宽度变化切换显示；不是浏览器不可变 store 对象身份。
 925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。
@@ -686,6 +687,8 @@ c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.
 a40a896a1ee0287b	apps/web/src/components/chat/threadFindStore.test.ts	89	verified	T3SearchResultLiteralFindTests	侧栏消息查找打开会话内查找时保留原文分解重音，避免同前缀误命中。
 d2a5093d098ddc9b	apps/web/src/components/chat/timelineMinimapItems.test.ts	12	partial_verified	T3TimelineMinimapTextTests	原生显示字面文字及链接标签，不打开目标；不包含 T3 结构化引用和附件标签。
 cf52b1801f8e0b88	apps/web/src/components/chat/timelineMinimapItems.test.ts	39	verified	T3TimelineMinimapTextTests	原生缩略图和用户气泡一致保留单个波浪号。
+9cedaac8172bf4f9	apps/web/src/components/chat/timelineMinimapWheel.browser.test.ts	22	partial_verified	native-timeline-minimap-wheel	原生直接转发小幅缩略图滚动；未等价浏览器 macOS wheelDeltaY 归一化。
+b7547c17ff948d4e	apps/web/src/components/chat/timelineMinimapWheel.browser.test.ts	28	partial_verified	native-timeline-minimap-wheel	原生离散滚轮缓动并累加，未等价浏览器像素和模拟时钟。
 b5a31d168a819bde	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	19	partial_verified	native-timeline-new-turn-anchor	本机历史延后投影不定位，但不是 T3 已有 live-run hydration。
 3b763109602843e2	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	28	partial_verified	native-timeline-new-turn-anchor	本机空占位等首条实际用户消息后只定位一次；没有网页 run/message 元数据路径。
 e51cc50c396db8f7	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	37	gap_confirmed		本机不消费 T3 专门的队列启动锚状态。
@@ -714,6 +717,7 @@ e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	
 8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
 18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
 c79c57e15aac3f8d	apps/web/src/components/chat/useTimelinePositionRestore.test.ts	5	partial_verified	timeline-streaming-restore	本机打开定位交还控制后继续贴底，不实现移动端动画帧的持续纠偏。
+48a7b1f0233ffef9	apps/web/src/components/chat/useTimelineRewind.browser.test.tsx	71	partial_verified	MessageActions.cs; WorkspaceViewModel.cs	原生从当前来源打开同步分叉，未等价等待远端就绪期间用户离开来源后不跳转。
 b669bce14e8f7972	apps/web/src/components/chat/workspaceFileDrop.test.ts	5	partial_verified	Composer.AttachmentImport.cs	原生按真实存储项类型区分文件和目录；直接忽略目录，无网页的两类批次和未就绪图片计数。
 fc7df8c5ec82f143	apps/web/src/components/composerFooterLayout.test.ts	14	partial_verified	composer	原生固定列记忆半 DIP 来回变化后的稳定几何，不具备上游渐进折叠或移动端溢出解法。
 63c0db9b41f65f17	apps/web/src/components/composerInlineTokenPaste.test.ts	30	partial_verified	composer	原生保留完全未改动的获准剪贴板记录；不是 T3 应用协议会话芯片。
@@ -834,6 +838,9 @@ f85b0ed47205aabc	apps/web/src/components/preview/agentOpenedPreviews.test.ts	794
 3bb5a678a434612c	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	48	gap_confirmed		无浮动播放器角落宽高比缩放。
 595a679f881f93c2	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	60	gap_confirmed		无浮动播放器拖拽与窗口边缘限制。
 c29c422ea1949b21	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	74	gap_confirmed		无浮动播放器避开输入区。
+fc52b56ce69e9db0	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	44	verified	native-pr-markdown-lines	原生 PR 描述及评论的浏览显示均保留单个正文换行。
+cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	50	gap_confirmed	-	原生 Markdown 没有按 GitLab 主机将软换行合并的显示模式。
+8f99ec21cc5506f1	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	56	gap_confirmed	-	原生无基于 PR 所在仓库上下文加载远程托管媒体的路径。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
@@ -891,6 +898,9 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 27cb3c97545c1582	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	456	gap_confirmed		无按 host 的网页快捷操作。
 13626d976c858459	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	484	gap_confirmed		无多环境 PR 同时选择。
 5189263433e46138	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	525	gap_confirmed		无跨主机作者列表。
+69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
+18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
+e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	gap_confirmed	-	原生显示完整评论 Markdown，没有主机专属的精简评论摘录投影。
 b32c299248a91cc2	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	337	partial_verified	ProjectSettingsViewModel source	现有原生逐项目归档，不批量跨机器。
 063c1617f727581d	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	352	gap_confirmed		无针对每个成员的项目授权 UI。
 63ff184dd1fac7c7	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	365	partial_verified	ProjectSettingsViewModel source	原生本地项目可重命名，无同一跨机器授权 fanout。
@@ -1320,6 +1330,9 @@ d4788e25afb8b57d	apps/web/src/session-logic.test.ts	92	partial_verified	T3Sessio
 480a50e575e647e6	apps/web/src/session-logic.test.ts	1501	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	保持独立活动邻行，非 V2 浏览器缓存更新。
 ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生单清单槽更新内容/步骤状态，未验证上游 artifact 完整状态。
 717c937f40c74674	apps/web/src/session-logic.test.ts	1593	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生唤醒标记不计入用户提示历史；只源码有证，不声称网页 V2 投影。
+3b27b2f4cbbd73f3	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	58	gap_confirmed	-	原生没有 T3 按聊天路由、模态层和选择器优先级清除多选的 Escape 行为。
+8ecef7227ce8f5b4	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	75	gap_confirmed	-	原生预览不是网页浏览器焦点专用刷新、地址和缩放快捷键路由。
+d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	gap_confirmed	-	原生主界面查找键不按 Diff、Files 与 Preview 的当前焦点分流。
 52476c225828047f	apps/web/src/sidebarPendingFileDropStore.test.ts	39	partial_verified	T3SidebarFileDropDraftBoundaryTests	本机草稿连续追加保序并隔离会话；侧栏不接收同样的文件拖入，也没有上游待消费队列。
 ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	gap_confirmed		无 Windows 路径自动链接识别（能手动选并不等价）。
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	gap_confirmed		无引号路径的链接词法。

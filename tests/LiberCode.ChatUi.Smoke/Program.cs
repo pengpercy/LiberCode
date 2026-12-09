@@ -233,6 +233,11 @@ if (only == "native-inert-queue-skill")
     ChatControlChecks.T3InertQueueSkillPreview();
     return 0;
 }
+if (only == "native-pr-markdown-lines")
+{
+    ChatControlChecks.T3NativePullRequestMarkdownLineBreaks();
+    return 0;
+}
 if (only == "native-settings-search-composition")
 {
     ChatControlChecks.T3SettingsSearchComposition();
@@ -331,6 +336,16 @@ if (only == "native-turn-status-and-detail")
 if (only == "native-deferred-draft-owner")
 {
     ChatControlChecks.T3NativeDeferredDraftOwner();
+    return 0;
+}
+if (only == "native-pull-request-markdown")
+{
+    ChatControlChecks.T3NativePullRequestMarkdown();
+    return 0;
+}
+if (only == "native-timeline-minimap-wheel")
+{
+    ChatControlChecks.T3NativeTimelineMinimapWheel();
     return 0;
 }
 if (only == "native-ui-language-choices")
