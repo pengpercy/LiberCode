@@ -5121,3 +5121,68 @@ edb0dce9eec1a23f	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 0317ff3320548556	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17119	partial_verified	T3ClaudeChildModelMetadataTests	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
 6882c38df94f5bbb	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17246	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
 93ff668e2b8f678a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17432	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+2969bb1488e991dd	apps/web/src/components/files/diskImage.test.ts	13	gap_confirmed	-	Native DMG classified as archive, no HFS+/UDIF volume tree.
+fdfc76368b0bb801	apps/mobile-nitro/src/navigation/navigationTabs.test.ts	16	platform_specific	-	Phone navigation slots, saved bar normalization and promotion.
+dc55df39d2899979	apps/mobile-nitro/src/navigation/navigationTabs.test.ts	28	platform_specific	-	Phone navigation slots, saved bar normalization and promotion.
+e136f3022773eebb	apps/mobile-nitro/src/navigation/navigationTabs.test.ts	37	platform_specific	-	Phone navigation slots, saved bar normalization and promotion.
+4680a2d65a94fb68	apps/mobile-nitro/src/navigation/navigationTabs.test.ts	53	platform_specific	-	Phone navigation slots, saved bar normalization and promotion.
+319afa341f5008b3	apps/mobile-nitro/src/navigation/splitView.test.ts	27	platform_specific	-	Mobile detail compact navigation and iOS split exceptions.
+f66adbe80a35c107	apps/mobile-nitro/src/navigation/splitView.test.ts	51	platform_specific	-	Mobile detail compact navigation and iOS split exceptions.
+5c4a8a7b6430dd59	apps/web/src/components/RightPanelTabs.browser.test.tsx	105	gap_confirmed	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
+37047335135131ff	apps/web/src/components/RightPanelTabs.browser.test.tsx	138	partial_verified	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
+a8b43261ba06e6ce	apps/web/src/components/RightPanelTabs.browser.test.tsx	176	gap_confirmed	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
+36ea339922cfb276	apps/web/src/components/RightPanelTabs.test.tsx	28	gap_confirmed	-	No physical-key fallback on native panel shortcut layer.
+f18ece005695462f	apps/web/src/lib/assistantCitationNavigation.test.ts	70	gap_confirmed	-	No side-thread citation parent plus child panel selection.
+2629fc82d47e2cf1	apps/server/src/provider/acp/AntigravityChildWork.test.ts	140	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+730f7e6b1720fc3c	apps/server/src/provider/acp/AntigravityChildWork.test.ts	162	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+3b9c404254a2a404	apps/server/src/provider/acp/AntigravityChildWork.test.ts	207	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+8a9b3be68eb96696	apps/server/src/provider/acp/AntigravityChildWork.test.ts	361	partial_verified	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+8b32194937e98aa6	apps/server/src/provider/acp/AntigravityChildWork.test.ts	403	partial_verified	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+fb3e55ebe91cec23	apps/server/src/provider/acp/AntigravityChildWork.test.ts	453	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+7ab9bf52f884f123	apps/server/src/provider/acp/AntigravityChildWork.test.ts	564	partial_verified	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+81355d11325879cf	apps/server/src/provider/acp/AntigravityChildWork.test.ts	811	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
+b8101d07e52f05be	apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts	129	partial_verified	-	Native bounded same-session quota status; no generic own-turn upstream outcome.
+8c390bc45d5a8759	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	1062	gap_confirmed	-	Native summary/status only, not detached HTML or post-idle reply capture.
+e3e35c2d98d830ac	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	3158	partial_verified	-	Native summary/status only, not detached HTML or post-idle reply capture.
+f4dcc96997ef0537	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	3396	gap_confirmed	-	Native summary/status only, not detached HTML or post-idle reply capture.
+bf00e396bdf66715	packages/provider-muse/src/server/status.test.ts	77	partial_verified	-	Native catalog labels and effort options, not full handshake/version and custom status.
+21db34ab9d31b1f0	apps/mobile/src/features/threads/threadAgentsPresentation.test.ts	20	partial_verified	-	Native hover summary/status, not result-first row or missing-phase rail.
+b995cdd2e9ae4e36	apps/mobile/src/features/threads/threadAgentsPresentation.test.ts	80	gap_confirmed	-	Native hover summary/status, not result-first row or missing-phase rail.
+195ec82c458f91ae	apps/mobile-nitro/src/features/thread/threadAgentsPresentation.test.ts	17	gap_confirmed	-	No exact active-first sheet sort and workflow phase expansion selection.
+7542e8b7306e90f1	apps/mobile-nitro/src/features/thread/threadAgentsPresentation.test.ts	38	gap_confirmed	-	No exact active-first sheet sort and workflow phase expansion selection.
+ab915a5723c102c0	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	256	gap_confirmed	-	Native flat list skips malformed entries and not-all-pass summaries, not paging/approval inference and rerun identity.
+0656481828ba5b06	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	298	partial_verified	-	Native flat list skips malformed entries and not-all-pass summaries, not paging/approval inference and rerun identity.
+9f87741636bfdae2	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	414	gap_confirmed	-	Native flat list skips malformed entries and not-all-pass summaries, not paging/approval inference and rerun identity.
+178a8b4a6816a940	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	517	partial_verified	-	Native flat list skips malformed entries and not-all-pass summaries, not paging/approval inference and rerun identity.
+c15da9761a1e5667	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	527	partial_verified	-	Native flat list skips malformed entries and not-all-pass summaries, not paging/approval inference and rerun identity.
+46ced4545fe1f678	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	559	gap_confirmed	-	Native flat list skips malformed entries and not-all-pass summaries, not paging/approval inference and rerun identity.
+1853d051002c2748	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	53	partial_verified	-	Native basic scoped MR projection only, not GitLab rebase, files, pipeline or activity model.
+c7fa285fd710e941	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	96	gap_confirmed	-	Native basic scoped MR projection only, not GitLab rebase, files, pipeline or activity model.
+c4f353782383f07f	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	113	gap_confirmed	-	Native basic scoped MR projection only, not GitLab rebase, files, pipeline or activity model.
+cc1c50cd27bfff4d	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	142	gap_confirmed	-	Native basic scoped MR projection only, not GitLab rebase, files, pipeline or activity model.
+a42420b75245a6ba	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	177	gap_confirmed	-	Native basic scoped MR projection only, not GitLab rebase, files, pipeline or activity model.
+f70ce9e5d405c10d	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	241	gap_confirmed	-	Native basic scoped MR projection only, not GitLab rebase, files, pipeline or activity model.
+fb79e24ca56771b8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17552	partial_verified	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+423692fcb1cccf69	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17657	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+6b302af45ad89f5f	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17757	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+1805e1f82abbc4fd	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18145	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+d5e7bb83a09c2681	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18341	partial_verified	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+351069a0b41907ed	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18696	partial_verified	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+59186ee438cf392a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19010	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+c0719034ced53319	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19130	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+cb2e452d30cd8f81	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19184	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+c805eaf1eb5b9b73	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19299	partial_verified	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+665b1671407840f7	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19350	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+19f5748c1b09a207	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19399	gap_confirmed	-	Native explicit summary and owned synthetic child rows, not T3 workflow wake/roster, transcript or goal state.
+6a5090f9d44203fc	packages/client-runtime/src/pullRequestDiffFold.test.ts	13	partial_verified	-	Native current local rows and per-path state, no across-page viewed/fold state.
+370fc50039998523	packages/client-runtime/src/pullRequestDiffFold.test.ts	24	partial_verified	-	Native current local rows and per-path state, no across-page viewed/fold state.
+3bdc68f286e67411	packages/client-runtime/src/pullRequestDiffFold.test.ts	34	partial_verified	-	Native current local rows and per-path state, no across-page viewed/fold state.
+d22b77fe358321e0	packages/client-runtime/src/guideDiffFocus.test.ts	4	gap_confirmed	-	No cross-side forward/reverse focus range.
+3d26237f60c10405	apps/web/src/components/DiffPanel.browser.test.tsx	447	gap_confirmed	-	Native scoped disclosure retention, no remote omitted-diff banner, tool-specific tab or draft lifecycle.
+81654125837c4b3f	apps/web/src/components/DiffPanel.browser.test.tsx	477	gap_confirmed	-	Native scoped disclosure retention, no remote omitted-diff banner, tool-specific tab or draft lifecycle.
+797cc43b0221cbe6	apps/web/src/components/DiffPanel.browser.test.tsx	710	partial_verified	-	Native scoped disclosure retention, no remote omitted-diff banner, tool-specific tab or draft lifecycle.
+67e220089a609a62	apps/web/src/diffPanelStore.test.ts	26	gap_confirmed	-	Native scope path disclosure, no independent checkpoint and tool target store.
+b687dd863241ebd8	apps/web/src/diffPanelStore.test.ts	47	gap_confirmed	-	Native scope path disclosure, no independent checkpoint and tool target store.
+ae5cbe58d0109953	apps/web/src/diffPanelStore.test.ts	93	partial_verified	-	Native scope path disclosure, no independent checkpoint and tool target store.
+4ad71a0d699012c9	apps/web/src/diffPanelStore.test.ts	128	partial_verified	-	Native scope path disclosure, no independent checkpoint and tool target store.
+cc32cedc886c5ba2	apps/mobile/src/features/pull-requests/pullRequestDiffComments.test.ts	63	gap_confirmed	-	No native file-level PR review plus private drafts outside exact line anchors.
