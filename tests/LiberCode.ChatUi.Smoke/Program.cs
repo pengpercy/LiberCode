@@ -126,6 +126,26 @@ if (only == "native-thread-pr-indicator")
     ChatControlChecks.T3ThreadPullRequestIndicator();
     return 0;
 }
+if (only == "native-catalog-selection-boundary")
+{
+    ChatControlChecks.T3NativeCatalogSelectionBoundary();
+    return 0;
+}
+if (only == "native-composer-list-literal")
+{
+    ChatControlChecks.T3NativeComposerListLiteral();
+    return 0;
+}
+if (only == "native-subagent-history")
+{
+    ChatControlChecks.T3SubagentHistoryPresentation();
+    return 0;
+}
+if (only == "native-update-retry-presentation")
+{
+    ChatControlChecks.T3UpdateRetryPresentation();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -248,6 +268,10 @@ if (only is null)
     ChatControlChecks.T3NativeContextMenuRequest();
     ChatControlChecks.T3NativeSidebarLayout();
     ChatControlChecks.T3NativeDiffOrder();
+    ChatControlChecks.T3NativeCatalogSelectionBoundary();
+    ChatControlChecks.T3NativeComposerListLiteral();
+    ChatControlChecks.T3SubagentHistoryPresentation();
+    ChatControlChecks.T3UpdateRetryPresentation();
     ChatControlChecks.T3NativePendingQuestionNavigation();
     ChatControlChecks.T3NativeDraftReviewCancelBoundary();
     ChatControlChecks.T3ThreadPullRequestIndicator();

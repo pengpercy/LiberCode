@@ -585,6 +585,9 @@ fc7df8c5ec82f143	apps/web/src/components/composerFooterLayout.test.ts	14	partial
 63c0db9b41f65f17	apps/web/src/components/composerInlineTokenPaste.test.ts	30	partial_verified	composer	原生保留完全未改动的获准剪贴板记录；不是 T3 应用协议会话芯片。
 cffad092cd17c81a	apps/web/src/components/composerInlineTokenPaste.test.ts	44	gap_confirmed		原生不会从公开链接合成会话芯片，保持字面。
 1afdc146f7603e14	apps/web/src/components/composerInlineTokenPaste.test.ts	56	verified	composer	原生实际粘贴精确转换 CRLF、CR 为 LF 并保留空行。
+60ebc036b9c15a03	apps/web/src/components/desktopUpdate.logic.test.ts	31	partial_verified	native-update-retry-presentation	本机有效可重试失败提示打开详情，未运行上游重试调度。
+a3679c8602f8d74e	apps/web/src/components/desktopUpdate.logic.test.ts	44	gap_confirmed		无 T3 桥接器接受又回报拒绝的异步状态。
+72901020ea0a0891	apps/web/src/components/desktopUpdate.logic.test.ts	83	partial_verified	native-update-retry-presentation	新可用版本不误用旧安装件；只验证本机被动可用性。
 18354de1e38546f4	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	28	partial_verified	native-diff-disclosure	原生文件折叠切换会话并重挂载后保留，未实现目录子层折叠。
 6f1d14560a6a855e	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	42	partial_verified	native-diff-disclosure	暂不可见原生文件重新出现后保留精确范围内的选择；未实现目录和分页。
 0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
@@ -807,6 +810,9 @@ cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	gap_confirme
 b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	gap_confirmed		无 Shift+Tab 列表原文/光标复原。
 18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	gap_confirmed		无按两种编号分隔符续编号。
 ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	gap_confirmed		无按空行或分隔符停止续编号。
+3a74a62c5cd4b203	apps/web/src/composer-list-split.browser.test.ts	63	gap_confirmed		无富文本删除围栏或提升退出的编辑路径。
+0d743e6ccf6ede34	apps/web/src/composer-list-split.browser.test.ts	75	partial_verified	native-composer-list-literal	现有本机正文多行带空行保留原文，无富文本自动列表退出。
+997f8c4e106399f7	apps/web/src/composer-list-split.browser.test.ts	85	partial_verified	native-composer-list-literal	原生 Shift+Enter 字面换行保持实际标记，无富文本结构拆分。
 59fac3d276a2e84c	apps/web/src/composer-logic.test.ts	58	partial_verified	ComposerEnterPolicy; Composer source	原生区分发送、原生编辑和拦截，非 T3 完整快速/后台矩阵。
 bb0eba44d26aed3d	apps/web/src/composer-logic.test.ts	77	gap_confirmed		无网页草稿 modifier-to-background 派发，本线未扩大。
 97e027b901d5212e	apps/web/src/composer-logic.test.ts	93	gap_confirmed		无同一网页范围任意 remap 发送捷径。
@@ -914,6 +920,8 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 4923732e204e5deb	apps/web/src/fileContextMenu.test.ts	85	partial_verified	native-file-menu-presentation	原生打开、显示、选择编辑器等项目可呈现且不误触动作；非网页按主机分发。
 5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
 9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
+79f7acebb0f4963a	apps/web/src/hooks/useCopyToClipboard.test.ts	12	partial_verified	T3ComposerContextClipboardTests	本机保留可见文本与已验证片段，不回传任意调用者 HTML。
+7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
@@ -967,6 +975,15 @@ d9824fe2618eba75	apps/web/src/lib/composerContextRecords.test.ts	308	gap_confirm
 cd4160b6f4ab978e	apps/web/src/lib/composerContextRecords.test.ts	316	gap_confirmed		无结构 lookup 与嵌入 legacy 标识升级。
 d5652c574f4b6bec	apps/web/src/lib/composerContextRecords.test.ts	346	gap_confirmed		无网页 review ID 归并。
 ba5a2f1e6db1a8d7	apps/web/src/lib/composerContextRecords.test.ts	397	gap_confirmed		无 reference selection chip 同步富片段。
+720e6bcf4dcce08e	apps/web/src/lib/diffRendering.test.ts	15	gap_confirmed		本机无忽略缩进的 Diff 呈现。
+b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	gap_confirmed		无上游忽略空白归并。
+9dee6a6a44a8ba3c	apps/web/src/lib/diffRendering.test.ts	122	gap_confirmed		无同模式下纯插入重排。
+69d23cb0c7fefb42	apps/web/src/lib/diffRendering.test.ts	143	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	本机保持重命名元数据路径；无上游路径 DTO。
+49836573bd5f3889	apps/web/src/lib/diffRendering.test.ts	170	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	保留分段真实行号，无虚拟化页面压缩坐标。
+2c42b6836a762d44	apps/web/src/lib/diffRendering.test.ts	205	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	保持相同具体起始行，标题中的数字不参与；非上游统一行号 DTO。
+5e9591f597c456bf	apps/web/src/lib/diffRendering.test.ts	223	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	已有原生未改行实例稳定，非每文件内容版本哈希。
+2db6ccf38ecd130b	apps/web/src/lib/diffRendering.test.ts	289	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	本机已知转义路径正确还原；非整个上游查看器路径模型。
+5b4112858c0bedfb	apps/web/src/lib/diffRendering.test.ts	306	gap_confirmed		无多仓库共享目录文件分段缓存键。
 147700209eb8cc18	apps/web/src/lib/discardComposerDraft.test.ts	56	partial_verified	project-stash	已有原生暂存恢复文本和附件；非浏览器丢弃撤销与重新挂接预览。
 b345fb6aec0bb345	apps/web/src/lib/discardComposerDraft.test.ts	83	partial_verified	native-draft-review-cancel	关闭旧预览保留较新本机草稿；不是远程撤销或 URL 回收。
 1c894e39371d9c0f	apps/web/src/lib/imageCompression.test.ts	147	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	本机文件快照和头有像素上限；不是上传 URL 字符预算。
@@ -1213,6 +1230,15 @@ c50e43201481ef31	packages/client-runtime/src/state/threadSort.test.ts	118	partia
 dfb161f38a0583ab	packages/client-runtime/src/state/threadSort.test.ts	136	gap_confirmed		无网页分数键扩展。
 a41f68630104c871	packages/client-runtime/src/state/threadSort.test.ts	154	partial_verified	WorkspaceViewModel.cs	本机已有持久活动排序，无上游新开/恢复线程的完整优先方案。
 3b0e3f1ed729b2d7	packages/client-runtime/src/state/threadSort.test.ts	186	partial_verified	WorkspaceViewModel.cs	本机已有组内重新排列，无与 T3 未编排行之间的分数键混排。
+7359acf0376c6dec	packages/client-runtime/src/state/threadSubagents.test.ts	63	gap_confirmed		无按后续轮持有已结算工作流的血缘语义。
+2e444d1f8b5978ff	packages/client-runtime/src/state/threadSubagents.test.ts	87	partial_verified	native-subagent-history; pending-background-work	已有本机被动活动和拥有者范围，非按活跃 run 启动时机排序。
+7cf382cedc88cc00	packages/client-runtime/src/state/threadSubagents.test.ts	102	partial_verified	native-subagent-history; pending-background-work	已有本机父轮结束后保留在运行的后台子项；非上游范围全量。
+c6cb4626864234bf	packages/client-runtime/src/state/threadSubagents.test.ts	138	partial_verified	native-subagent-history; pending-background-work	本机已有当前父范围外层历史可见，非上游 roster 合并。
+03b9503a8db4d206	packages/client-runtime/src/state/threadSubagents.test.ts	159	gap_confirmed		无该无 run 工作流成员清单。
+5edb16b0c47b0697	packages/client-runtime/src/state/threadSubagents.test.ts	177	partial_verified	native-subagent-history; pending-background-work	本机结束的子项在历史面板可见，不是最新轮徽标。
+39a5b2069c667fe3	packages/client-runtime/src/state/threadSubagents.test.ts	189	gap_confirmed		已结束原生子项仍在历史，不是晚轮清掉徽标。
+cd65b48d2df2c2ac	packages/client-runtime/src/state/threadSubagents.test.ts	198	gap_confirmed		无旧后台结束与最新轮徽标合并。
+8eaee33f4b158d37	packages/client-runtime/src/state/threadSubagents.test.ts	240	partial_verified	native-subagent-history; pending-background-work	本机结束行没有停止动作；合成测试不调用指令，未引入上游 idle。
 1e642427adf075e6	packages/client-runtime/src/state/threadTagFilter.test.ts	56	partial_verified	T3ThreadTagVisibilityTests; ChatControlChecks.SidebarTagGoal	本机持久委派关系及 fork 非继承经过 SQLite 和侧栏验证；无跨环境委派链接。
 784c60ca42c9b923	packages/client-runtime/src/state/threadTagFilter.test.ts	66	gap_confirmed		没有独立加载的历史归档页与活跃父线程联合投影。
 4eed038609fb741f	packages/client-runtime/src/state/threadTagFilter.test.ts	74	partial_verified	T3ThreadTagVisibilityTests	本机开启隐藏过滤时不可解析的委派父会使子项隐藏；并未把其他环境标签模拟为已通过。

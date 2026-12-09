@@ -60,6 +60,9 @@ public sealed partial class MainWindowViewModel
     public string UpdateDownloadLabel => UiText.T(_updatePhase == UpdatePhase.DownloadFailed || _updateOpenFailed ? "重新下载" : "下载更新");
     public string UpdateOpenLabel => InstalledMacTarget is not null ? UiText.T("安装并重启")
         : MayOpenMacDiskImage ? UiText.T("打开安装包") : UiText.T("显示下载文件");
+    public string UpdatePillTooltip => UiText.T(_updatePhase == UpdatePhase.DownloadFailed && UpdateCanDownload
+        ? "下载未完成，点击查看详情并重试"
+        : "有可用更新，点击查看详情");
     public string UpdatePillText => _updatePhase switch
     {
         UpdatePhase.Downloading when !IsPreparingUpdate => $"↓ {UpdateProgressLabel}",
@@ -486,7 +489,7 @@ public sealed partial class MainWindowViewModel
                      nameof(UpdateHasNotes), nameof(UpdateReleaseNotes), nameof(UpdateStatusText), nameof(IsDownloadingUpdate),
                      nameof(IsPreparingUpdate), nameof(ShowUpdateProgress), nameof(ShowUpdatePulse), nameof(UpdateCanDownload),
                      nameof(UpdateCanOpenDownload), nameof(UpdateCanOpenRelease), nameof(UpdateCanCheck),
-                     nameof(IsInstallingAppUpdate), nameof(UpdateCanOpenInstallerManually), nameof(UpdateDownloadProgress), nameof(UpdateProgressLabel), nameof(UpdatePillText), nameof(UpdateOpenLabel), nameof(UpdateDownloadLabel) })
+                     nameof(IsInstallingAppUpdate), nameof(UpdateCanOpenInstallerManually), nameof(UpdateDownloadProgress), nameof(UpdateProgressLabel), nameof(UpdatePillText), nameof(UpdatePillTooltip), nameof(UpdateOpenLabel), nameof(UpdateDownloadLabel) })
             OnPropertyChanged(name);
         CheckForUpdateCommand.NotifyCanExecuteChanged();
         DownloadUpdateCommand.NotifyCanExecuteChanged();
