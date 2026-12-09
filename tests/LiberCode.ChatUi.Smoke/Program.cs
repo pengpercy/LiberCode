@@ -503,6 +503,16 @@ if (only == "native-thread-detail-stream")
     ChatControlChecks.T3NativeThreadDetailStream();
     return 0;
 }
+if (only == "native-feed-progress-disclosure")
+{
+    ChatControlChecks.T3NativeFeedProgressDisclosure();
+    return 0;
+}
+if (only == "native-repository-draft-scope")
+{
+    ChatControlChecks.T3NativeRepositoryDraftScope();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
