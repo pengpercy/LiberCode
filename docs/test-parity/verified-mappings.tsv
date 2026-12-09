@@ -3478,3 +3478,67 @@ efe87325ce7f07fc	packages/provider-acp/src/server/runtimeModel.test.ts	979	gap_c
 8740a0e1d0fdca09	packages/provider-acp/src/server/runtimeModel.test.ts	1022	gap_confirmed	-	No registry naming aliases.
 cd351cf39c61bb49	packages/provider-acp/src/server/runtimeModel.test.ts	1054	gap_confirmed	-	No proxy identity/arguments projection.
 25b2d9bb51938d5d	packages/provider-acp/src/server/runtimeModel.test.ts	1110	gap_confirmed	-	No Kiro at-scoped structured MCP identity.
+40228b8b69b7b897	apps/server/src/htmlRender/HtmlRender.test.ts	55	partial_verified	-	Native inert HTML text reads no local subresources; no capability-conditional reading.
+4e006fac3a9a3d7b	apps/server/src/htmlRender/HtmlRender.test.ts	71	gap_confirmed	-	No absolute local image inlining in native HTML preview.
+1d7fcc726693f12b	apps/server/src/htmlRender/HtmlRender.test.ts	143	gap_confirmed	-	No CSS layout or viewport-fit validation in inert text parser.
+26b6806527e39301	apps/server/src/htmlRender/HtmlRender.test.ts	205	gap_confirmed	-	No aggregation of local image-read diagnostics.
+0dab80b2cff741f2	apps/server/src/htmlRender/HtmlRender.test.ts	258	gap_confirmed	-	No HTML attachment publishing service.
+db40934ccc1a7051	apps/server/src/htmlRender/HtmlRender.test.ts	338	gap_confirmed	-	No reusable HTML render snapshot recovered through source path.
+b58e36c524068ad0	apps/server/src/htmlRender/HtmlRender.test.ts	379	gap_confirmed	-	No HTML publication regular/single-link and size policy; unrelated native preview bounds are distinct.
+b4035e8e3325a36b	apps/server/src/htmlRender/HtmlRender.test.ts	427	gap_confirmed	-	No HTML publication symlink refusal contract in native inert renderer.
+e2d7fbceeffd464c	apps/server/src/htmlRender/HtmlRender.test.ts	452	platform_specific	-	Live Chromium file-confinement test; native inert preview does not load HTML subresources.
+62261e75b1d8c27b	apps/server/src/htmlRender/HtmlRender.test.ts	481	platform_specific	-	Live Chromium network-confinement test; native inert preview runs no HTML engine.
+db77ac1f80cc278d	apps/server/src/keybindings.test.ts	54	partial_verified	T3KeybindingSettingsRepresentationTests	Native parses supported mod chords but not literal mod++ or mod+space.
+284030575e78ef3e	apps/server/src/keybindings.test.ts	84	gap_confirmed	-	Native When field is opaque, not an expression or terminal split compiler.
+6227611920080fd4	apps/server/src/keybindings.test.ts	114	partial_verified	-	Native in-memory defaults exist, no startup config file behavior.
+cf9b931a575c7ad1	apps/server/src/keybindings.test.ts	130	partial_verified	-	Native in-memory fallback, no malformed config retention.
+8fb915490a7d0ed4	apps/server/src/keybindings.test.ts	155	partial_verified	-	Native rejected known commands have issues; not generic incompatible-entry reporting.
+faa01065751c1708	apps/server/src/keybindings.test.ts	216	partial_verified	-	Default merging on restoration is not file-based rule upsert.
+b206725e3d8a3ae8	apps/server/src/keybindings.test.ts	260	partial_verified	-	Deterministic conflict rejection exists, not T3 startup warning contract.
+e95387be8e2a7b8f	apps/server/src/keybindings.test.ts	293	gap_confirmed	-	One active picker chord per command; no append of multiple rules.
+8b801f4dcb691e8f	apps/server/src/keybindings.test.ts	316	gap_confirmed	-	No targeted replacement of same-command independent rules.
+dc43e128e4f721a4	apps/server/src/keybindings.test.ts	341	gap_confirmed	-	No targeted removal of same-command independent rules.
+9f0c289c916d40c2	apps/server/src/keybindings.test.ts	362	gap_confirmed	-	No inherited sibling editing separate from whole-command override.
+257ded8f5c6ce39d	apps/server/src/keybindings.test.ts	391	gap_confirmed	-	No per-rule inherited upsert.
+e3d1872609ecf282	apps/server/src/provider/codexUsageLimits.test.ts	16	gap_confirmed	-	No seat-plan zero-cap dashboard exception; native only handles scoped terminal evidence.
+62889f902d2b191a	apps/server/src/provider/codexUsageLimits.test.ts	50	partial_verified	-	Native separates primary/secondary evidence without label/duration/percentage dashboard rows.
+2f1f45f364815518	apps/server/src/provider/codexUsageLimits.test.ts	83	partial_verified	-	Main ID precedence exists but no normalized dashboard rows.
+612446ef69d5a968	apps/server/src/provider/codexUsageLimits.test.ts	112	partial_verified	-	Native omits unchanged slots; no sparse public update DTO; empty frame can advance version.
+389e31af2778fb0d	apps/server/src/provider/codexUsageLimits.test.ts	131	verified	T3CodexMonthlyUsageEvidenceTests	Passive Spark bucket does not replace main bucket or advance its version.
+f0e51d8ac7bacc37	apps/server/src/provider/codexUsageLimits.test.ts	158	partial_verified	T3CodexMonthlyUsageEvidenceTests	Monthly reset survives absent field and clears on explicit null; no full monthly dashboard.
+4d28a670be2388e4	apps/server/src/provider/codexUsageLimits.test.ts	193	verified	T3CodexMonthlyUsageEvidenceTests	Foreign bucket does not advance or replace main evidence.
+d38602a010899a82	apps/server/src/provider/codexUsageLimits.test.ts	211	verified	T3UsageLimitWindowEvidenceTests	Pure classifier offers no retry time for unknown reset alone; separate terminal display fallback is not counted.
+5a3423e8df7071e9	apps/server/src/provider/codexUsageLimits.test.ts	231	verified	CodexUsageLimitWireTests	Local-zone dated and same-day reset with minute rounding.
+a71a56dd152abd59	apps/server/src/provider/codexUsageLimits.test.ts	243	verified	CodexUsageLimitWireTests	Later instant for a duplicate DST local clock time.
+7ab4b34d50a28900	apps/server/src/workspace/WorkspaceEntries.test.ts	158	gap_confirmed	-	Native excludes reparse entries rather than typed targets with failed links hidden.
+dadbb4d596c38d34	apps/server/src/workspace/WorkspaceEntries.test.ts	195	partial_verified	-	Local file listing excludes .git and separate preview normalizes routes; not T3 entry service.
+3420c8d8999b8ed4	apps/server/src/workspace/WorkspaceEntries.test.ts	358	gap_confirmed	-	No typed symbolic-link workspace index.
+2232bcbd4e349d5c	apps/server/src/workspace/WorkspaceEntries.test.ts	383	gap_confirmed	-	No glob/exclusion grammar for indexed workspace entries.
+24ca539d958e94c9	apps/server/src/workspace/WorkspaceEntries.test.ts	424	gap_confirmed	-	No short bang query plus linked-path behavior.
+1c70db5fcf3d07bc	apps/server/src/workspace/WorkspaceEntries.test.ts	445	gap_confirmed	-	No workspace content search match ranges and line numbers.
+d8b77ee166591b35	apps/server/src/workspace/WorkspaceEntries.test.ts	474	gap_confirmed	-	No case/ignore policy for workspace content search.
+5a40bfbb1b36e0c9	apps/server/src/workspace/WorkspaceEntries.test.ts	498	gap_confirmed	-	No invalid-regex recovery in workspace content search.
+c529ad14b69a1a04	apps/server/src/workspace/WorkspaceEntries.test.ts	524	gap_confirmed	-	No async index for slow initial workspace content scan.
+88fb7a182320d7b6	apps/server/src/workspace/WorkspaceEntries.test.ts	612	gap_confirmed	-	No linked-directory alias listing contract.
+8a8c5c1ece3ab447	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	12	partial_verified	-	Native standalone card, literal fenced image and separate list, not typed Nitro document parts.
+7a3aec1396794c5e	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	32	partial_verified	-	Native consecutive cards and rendered headings/captions, not Nitro positional parts.
+2e52c2e9add00163	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	56	partial_verified	-	Native inline images without HTML img activation or exact split.
+0a0738f63517e38d	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	71	partial_verified	-	Native prose image but no reference image parser or linked badge contract.
+7d055014e8ab2672	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	94	partial_verified	-	Common balanced/CRLF forms supported, not angle target with title/hard break.
+6472cc518a72d76f	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	104	partial_verified	-	Native table/list/code coexist, no signed URL extraction or rewrite.
+c89650da161c4275	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	126	partial_verified	T3NativeMarkdownImageFenceBoundaryTests	Inert fence markers and literal code retained; not Nitro extraction, rewriting or line-index parts.
+b63d26ce1028d264	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	137	partial_verified	T3NativeMarkdownImageFenceBoundaryTests	Fences and following standalone image distinguished; no Nitro parts contract.
+ca7e95245c240060	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	148	partial_verified	T3MarkdownLinksTests	Separates file, reference, and web links; no Nitro pill/Pierre equivalents.
+db4847c7f6c6a076	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	161	partial_verified	-	Native switch falls back to FileIcon, not dictionary or Pierre mapping.
+02b8572056bd0402	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	174	partial_verified	-	Inline LF normalization and fence skipping; no multi-line path/quote-to-pill rewrite.
+a0df8968e372a141	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	373	gap_confirmed	-	Current-run guard is not provider rewind branch rollback.
+aff3440c5564511b	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	619	gap_confirmed	-	No provider live run/lineage router for inherited terminal output.
+01b3a0c0f9abcaaa	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	733	partial_verified	-	Own-run end clears native question; not T3 saved question terminal style protocol.
+8493aaae931ac1eb	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	928	gap_confirmed	-	In-memory identity guard is not a stored answer/terminal transaction race.
+0f0704063e3a6f3e	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1443	gap_confirmed	-	Native images stay in owning turn, not routed to read-only child summary.
+2d46cf100013ac25	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1534	gap_confirmed	-	No child checkout scanning and cleanup recheck contract.
+932fa319d6355bd9	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1665	gap_confirmed	-	No preservation of child checkout on untracked file scan.
+8cb6a966cd528ee6	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1729	partial_verified	T3NativeChildMetadataProjectionTests	Native in-memory attempt identity/title/model projection, no persisted app child thread.
+e64ee7dd6fccef2c	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1813	gap_confirmed	-	No provider-mode update ordered against newer persisted settings.
+5dbea85e1a489ef6	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1867	partial_verified	T3NativeChildMetadataProjectionTests	Local metadata projection replaces title/model without reallocation, no event store lock retry.
+b24b25928a2c1ccc	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	2047	gap_confirmed	-	Ordinary database timeout is not guarded event store retry.
