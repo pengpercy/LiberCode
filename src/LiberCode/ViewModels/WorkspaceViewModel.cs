@@ -775,11 +775,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private static string TitleFromPrompt(string prompt)
-    {
-        var title = prompt.Length == 0 ? "新会话" : prompt.Split('\n', 2)[0].TrimEnd();
-        return title.Length > 48 ? title[..48] + "…" : title;
-    }
+    private static string TitleFromPrompt(string prompt) =>
+        ThreadTitlePresentation.FromPrompt(prompt, "新会话");
 
     private ThreadUiState CaptureThreadUiState(ThreadRecord thread)
     {

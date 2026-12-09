@@ -8,6 +8,7 @@ c77aab7aa7937627	apps/desktop/scripts/main-process-bundle.test.mjs	119	platform_
 3c12384f3b5fe170	apps/desktop/src/app/DesktopExitChildren.test.ts	18	platform_specific		Chromium zygote；不能用 LiberCode 通用进程清理充数。
 15d76594f16c0581	apps/desktop/src/app/DesktopWebLinks.test.ts	63	partial_verified	ChatControlChecks.DesktopWebLinkActivation	真实主窗口就绪后按 FIFO 显示，显式确认以前不打开外部浏览器；未覆盖 Electron 渲染器重载/唤起次数和真实 OS URI 投递。
 fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verified	ChatControlChecks.DesktopWebLinkActivation	还在运行的收件器持有待处理链接，等已有替代主窗口后显示；关闭主窗口即退出时不重启进程，也不自动建窗。
+982a9be3e0514d96	apps/desktop/src/ipc/methods/notificationBadge.test.ts	45	gap_confirmed	-	原生仅有逐会话未读点；没有此应用级徽标计数、聚焦与退出清零或桌面 IPC 校验。
 986ebcff5c1be0f1	apps/desktop/src/updates/githubUpdateFeed.test.ts	69	gap_confirmed		无 nightly Atom 指针优先级。
 9f6177cddecdb521	apps/desktop/src/updates/githubUpdateFeed.test.ts	80	gap_confirmed		无指针缺失后的 nightly REST 扫描。
 0f74f05f12d0c982	apps/desktop/src/updates/githubUpdateFeed.test.ts	88	gap_confirmed		无 feed nightly 排序和多版本说明逻辑。
@@ -23,7 +24,10 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 ff1800d620b507e6	apps/mobile/src/components/ui/Dialog.android.test.tsx	63	platform_specific	-	Android Activity Host 对话框机制，桌面无同一平台契约。
 bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts	5	platform_specific		移动端底栏 PR 和 Issues 的互斥共享槽及隐藏项；本机右栏没有此底栏。
 9610235d8f021088	apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts	71	platform_specific		Expo 冷启动从偏好生成 URL 并恢复 mcp: ID，无原生桌面等价流程。
+ae3a13ed17b04a92	apps/mobile/src/features/pull-requests/botBadgeImages.test.ts	5	gap_confirmed	-	原生 PR 通用 Markdown 对远程徽标和截图统一占位；没有该图像类别区分。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+8a84ca1823ec0f70	apps/mobile/src/lib/filePreviewGallery.test.ts	12	gap_confirmed	-	原生单图查看没有图库去重及草稿、上传与已交付状态的选中项连续性。
+0a776b54d314fbd4	apps/mobile/src/lib/filePreviewGallery.test.ts	70	platform_specific	-	移动图库逐页关联远程媒体来源；桌面是本机单图来源。
 0e556022d1321c78	apps/mobile/src/lib/markdownLinks.test.ts	6	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例保留文件 URI 的路径、行列及可见标签，不运行移动端导航。
 1f948bec5ef5db49	apps/mobile/src/lib/markdownLinks.test.ts	20	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例相对及裸文件名解析保持行号，无移动 SVG 识别。
 c1ddc038c3123935	apps/mobile/src/native/selectionCopyComposerContext.test.ts	27	partial_verified	composer; T3ComposerContextClipboardTests	原生已有精确选区和有效上下文携带，不按移动端规范改写显示文件标签。
@@ -271,6 +275,8 @@ bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
 00b639257c66bcfc	apps/server/src/speech/nativeLanguage.test.ts	7	gap_confirmed		原生仅现有自动语言说明，无传入模型提示的 locale 选取、透传与省略行为。
 da6a31f641b3f35b	apps/server/src/storageCleanup.test.ts	2871	partial_verified	T3StorageCleanupRetentionTests	原生诊断日志保留两个当次分段并整组选择旧运行；只用元数据，非 T3 的文件年龄和应用全局清理。
+3db00a655d1f66c6	apps/server/src/textGeneration/ThreadTitleLinks.test.ts	17	partial_verified	T3ThreadTitleLiteralPresentationTests	原生首行标题保持链接字面与完整字符，不做链接去重或查询。
+f78abbcdb2734a54	apps/server/src/textGeneration/ThreadTitleLinks.test.ts	57	gap_confirmed	-	原生没有服务器的链接提示生成器和 3 秒降级。
 91b6bb9dacfc994c	apps/server/src/usage/UsageService.test.ts	746	partial_verified	LocalUsageTests	本机 fork 不重复计入已有单次活动；未读取或核验 Pi 计费。
 79af8c7a7e0c8ec3	apps/server/src/usage/UsageService.test.ts	2328	partial_verified	LocalUsageTests	原生 SQLite 本机用量跨重开可见，删除后不会保留上游 transcript 统计。
 8f30ee940d0dc527	apps/server/src/usage/UsageService.test.ts	2757	partial_verified	LocalUsageTests	本机合法布尔标记与有效数值参与计量，非法的数据形态不计，非上游模型别名、价格和每日汇总。
@@ -502,6 +508,7 @@ a47c933cf67fbd86	apps/web/src/components/chat/ExpandedImageDialog.browser.test.t
 9d04644fe703bfd0	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	7	verified	TranscriptMarkdownFenceTests; markdown	共享原生解析区分完整、未闭合围栏，覆盖 LF、CRLF、CR。
 b8d5c044c55e181c	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	37	verified	TranscriptMarkdownFenceTests; markdown	下一层外侧围栏开头不能闭合引用里的代码。
 0049d9f124e0aea1	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	42	verified	TranscriptMarkdownFenceTests; markdown	原生同层引用正确结束围栏，不被不同深度伪闭合。
+ccbc866ad1da341c	apps/web/src/components/chat/MarkdownCopy.browser.test.tsx	24	platform_specific	-	网页不安全来源使用 execCommand 兜底，桌面使用本机剪贴板。
 1abdfc9709fedb8e	apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts	6	partial_verified	ChatControlChecks.T3UiLongActiveTools	1,000 条、相等时间戳、展开/折叠、最后活动与前一条思考验证；未移植 React 独立前置思考投影单元。
 afa2ce1efed38c44	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	282	gap_confirmed		无网页检查点编辑和回退选择。
 a2b9486cfab4d477	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	338	partial_verified	native timeline smoke and projection	原生保存同范围会话链接，无网页标题更新或跨机跳转。
@@ -639,6 +646,14 @@ fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.tes
 30eb8a3a4f43c792	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	739	platform_specific		T3 嵌入活动 HTML 页保留加载及资产续签；本机不会把未信任的附件当活动网页重放。
 909b5d93ff442dda	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	836	gap_confirmed		本机不是嵌入式 PDF 渲染，无法承诺修订后恢复页、滚动偏移与缩放。
 14b9448efef62b68	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	931	gap_confirmed		七组都同时要求保留小嵌入栅格和移除过大栅格并显示说明；本机独立栅格上限不等价，文档预览不加载嵌入图像。
+2a9daca2ed9906ca	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	48	partial_verified	T3OdsPreviewTests.RejectsOversizedDecodedXmlDuplicateContentOrForgedZipEntryCount	仅原生 ODS 压缩包限制，并非 DOCX 或 JSZip 限制。
+7e28c419a132a0f6	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	73	gap_confirmed	-	无 Office 内嵌光栅图片解码路径。
+6e712d72bec60a81	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	93	gap_confirmed	-	无原生 DOCX 段落及 DOM 预算。
+13ea45083a6ad066	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	176	gap_confirmed	-	无原生 DOCX 样式化预览。
+4ee876a2ab361713	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	316	partial_verified	T3OdsPreviewTests.BoundsSheetCountCellTextAndTextBudgetIndependently	仅原生 ODS 工作表与单元格限制，不验证 XLSX XFD200 重写。
+d86303b8580e69c8	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	368	partial_verified	native-office-date-display	原生 ODS 保留日期字面值与时区偏移，不涉及 XLSX 串号或样式。
+481f7c352408266d	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	445	gap_confirmed	-	无原生 Word 预览分页。
+869e3c4dedbbaa59	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	481	gap_confirmed	-	无原生加密 Word 密码预览流程。
 b20cf1fac2b84b67	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	282	gap_confirmed		无原生被动预览上的网页编辑器焦点/Mod+F。
 2603a9055ec273f0	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	331	gap_confirmed		无网页预览重载后 editor undo。
 48f6dd5904b1b66f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	361	partial_verified	T3BrowserPreviewTextBoundaryTests	原生读取保持混合 CRLF/LF 字面数据，未执行浏览器在线重载。
@@ -827,6 +842,11 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
 73463a3cd0c35d22	apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx	48	gap_confirmed		本机没有提供方安装任务的开始、成功和自动关闭提示；应用自身更新独立。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
+09a1d56c604f7c20	apps/web/src/components/ui/toast.browser.test.tsx	8	partial_verified	native-composer-inline-feedback	挂载前设置的原生输入框提示会保留；不是主体全局 Toast 队列。
+a9c2a2bb776be4f1	apps/web/src/components/ui/toast.browser.test.tsx	16	partial_verified	native-composer-inline-feedback	本机提示展示完整长文本；无网页行数限制选项或多条同时展示。
+841cbffcdc2e5ce1	apps/web/src/components/ui/tooltip.browser.test.tsx	27	gap_confirmed	-	原生文件提示的路径为不可选择文本；独立复制菜单不是提示内三击全选。
+412fa1bc03440ffb	apps/web/src/components/ui/tooltip.browser.test.tsx	50	gap_confirmed	-	原生控件提示不区分鼠标与键盘滚动，也没有共享 ScrollDismissArea。
+69e2e21203395586	apps/web/src/components/ui/tooltip.browser.test.tsx	90	partial_verified	WorkspaceSidebar.axaml.cs; ThreadHoverCard.cs	原生已有父级会话悬停卡和嵌套动作提示；不具备网页共享提供器所有权或跳过退出的事件验证。
 9e6df343442fd6af	apps/web/src/composer-block-shortcuts.test.ts	94	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 7e45172b6e3baddb	apps/web/src/composer-block-shortcuts.test.ts	102	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 0f7e3596da24242d	apps/web/src/composer-block-shortcuts.test.ts	116	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。

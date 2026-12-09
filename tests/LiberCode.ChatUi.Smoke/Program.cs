@@ -212,6 +212,21 @@ if (only == "native-confirmation-cancel")
     ChatControlChecks.T3ConfirmationCancellationBoundary();
     return 0;
 }
+if (only == "native-composer-inline-feedback")
+{
+    ChatControlChecks.T3ComposerInlineFeedbackBoundary();
+    return 0;
+}
+if (only == "native-office-date-display")
+{
+    ChatControlChecks.T3NativeOfficeDateDisplay();
+    return 0;
+}
+if (only == "native-passive-file-panel")
+{
+    ChatControlChecks.T3NativePassiveFilePanel();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
