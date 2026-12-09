@@ -825,6 +825,13 @@ d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.
 dca2b43d90877e69	apps/web/src/components/chat/useComposerStash.browser.test.tsx	110	verified	ComposerStashTests.ReopensMostRecentInSameConversationAndNeverOverwritesExistingDraft	原生合成暂存恢复保留首行与后续代码缩进。
 af54a639751e3d4d	apps/web/src/components/chat/useComposerStash.browser.test.tsx	147	partial_verified	ComposerStash.cs	原生阻止尚未完成的导入和未经校验的恢复，没有网页暂存行等待图像保存的状态。
 a8b1e9d580194d8d	apps/web/src/components/chat/useComposerStash.browser.test.tsx	229	partial_verified	Composer.axaml.cs	原生暂存键仅附在会话文本框，未验证网页 Shadow DOM 转发和阻止默认状态。
+766cc663ef15a5e9	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	277	gap_confirmed	-	发送前没有本机异步改选草稿目的环境。
+741d83489c261197	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	315	partial_verified	T3NativeDraftRouteMetadataTests	本机按项目/主机校验草稿，非自动或拒绝重新路由的三种 T3 态。
+636cab267114b86e	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	368	gap_confirmed	-	没有发送自动路由到可用 Worktree 基准。
+0dd2ca72084ee3af	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	412	gap_confirmed	-	没有跨机器多模型选中态迁移。
+87f61a0664b87961	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	432	partial_verified	T3NativeDraftRouteMetadataTests	保留本机约束，未跨机器迁移模型。
+ccbaeeed2e720bd6	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	458	partial_verified	T3NativeDraftRouteMetadataTests	默认工作区按本机项目处理，不等于切换到另一机器后采用默认。
+213f8da5ac0245a1	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	477	partial_verified	T3NativeDraftRouteMetadataTests	已显式工作区与未指定能区分，未切换机器。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
 9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
 6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。
@@ -1318,6 +1325,11 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
 edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		无环境默认主题 generation 及去重重放收据。
 16785eaab264dcec	apps/web/src/hooks/useDefaultTheme.test.ts	88	gap_confirmed		无服务端双时间戳协调默认主题和自定义外观。
+0ce6cd2685516b53	apps/web/src/hooks/useHandleNewThread.test.ts	300	partial_verified	-	本机新建浮层恢复当前项目态，无并发远端项目默认应用。
+0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	gap_confirmed	-	不会将调用方请求填入已打开的空草稿。
+e8791b560c2edfb4	apps/web/src/hooks/useHandleNewThread.test.ts	353	gap_confirmed	-	未按 T3 的会话组与普通命名空间分开复用。
+508acec2c2b951f0	apps/web/src/hooks/useHandleNewThread.test.ts	381	partial_verified	-	使用本机当前或首个可用项目，非持久环境/项目偏好。
+19c83285417a872a	apps/web/src/hooks/useShownThreadRouteTarget.browser.test.tsx	55	partial_verified	T3NativeThreadSettingsContext	原生设置与用量页保留当前会话，未使用 T3 路由模态状态。
 48f7ec9f0034d865	apps/web/src/hooks/useThreadActionMenu.test.ts	187	partial_verified	-	本机确认结束后重查工作区和会话，没有远端授权检查菜单阶段。
 6c3a3cd225d6e6e8	apps/web/src/hooks/useThreadActions.permissions.test.ts	319	gap_confirmed	-	原生本机会话动作不具备网页远程按环境逐项授权。
 670d32368eea814b	apps/web/src/hooks/useThreadActions.permissions.test.ts	326	gap_confirmed	-	原生无仅远程任务授权即可开启的网页环境动作矩阵。
@@ -1592,7 +1604,14 @@ ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3Sess
 d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	gap_confirmed	-	原生主界面查找键不按 Diff、Files 与 Preview 的当前焦点分流。
 714e734000885c93	apps/web/src/shortcuts/chatRouteCommands.test.ts	31	partial_verified	WorkspaceViewModel.cs	有两个项目时原生先开选择窗口，未等价一个项目直接新建或按浏览器最近项目快捷新建。
 52476c225828047f	apps/web/src/sidebarPendingFileDropStore.test.ts	39	partial_verified	T3SidebarFileDropDraftBoundaryTests	本机草稿连续追加保序并隔离会话；侧栏不接收同样的文件拖入，也没有上游待消费队列。
+d70e8dbdbc03159d	apps/web/src/state/linkedThreadView.test.ts	52	gap_confirmed	-	原生链接面板是 PR 条目，不跟踪跨设备会话配对过程中打开偏好。
 e02331f6ac64ae1d	apps/web/src/state/serverProviders.logic.test.ts	17	partial_verified	ProviderSettingsViewModel.cs	原生新增保留其他对象，无网页按仅检查时间变化重排列并复用对象。
+392b83d5030c4b65	apps/web/src/state/threads.test.ts	270	gap_confirmed	-	原生精确运行目标不等于只保留已启用本机的详细状态目录。
+69cf94ca0f1b5b6e	apps/web/src/state/threads.test.ts	288	gap_confirmed	-	没有同样引用稳定性和远端目录变更的过滤。
+b6166635c9d9a26f	apps/web/src/state/threads.test.ts	317	partial_verified	-	原生运行归属不依赖当前视图，没有后台详情流保留。
+2552c85db5b7f97c	apps/web/src/state/threads.test.ts	334	partial_verified	-	原生停止按所有者保留，没有 shell 传输活跃时序门槛。
+138bea9714bd913c	apps/web/src/state/threads.test.ts	357	gap_confirmed	-	没有 T3 的动态环境 shell 订阅。
+c1a716c96adb7c13	apps/web/src/state/threads.test.ts	373	partial_verified	-	能显示运行/审批/待输入，未在背景区分本机详情与远端只读壳。
 ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	gap_confirmed		无 Windows 路径自动链接识别（能手动选并不等价）。
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	gap_confirmed		无引号路径的链接词法。
 2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	gap_confirmed		无自动检测并排除普通散文。
@@ -1625,6 +1644,7 @@ aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 
 86c47e294c74f575	apps/web/src/themePalette.test.ts	155	gap_confirmed		无导入集合原子替换与清除旧变体。
 4bcfb060a4182179	apps/web/src/themePalette.test.ts	249	gap_confirmed		无可导入主题写时规范化及迁移。
 6a929b36e46aab39	apps/web/src/themePalette.test.ts	309	gap_confirmed		无外部主题库与读取失败禁止覆盖的契约。
+c3615a5ba329a072	apps/web/src/threadNotifications.test.ts	52	gap_confirmed	-	没有启动时的两种内置通知音解码预加载与复用。
 40285249a2688b73	apps/web/src/threadRoutes.test.ts	18	partial_verified	T3NativeThreadLinkTests	本地链接解析与窗内导航，不同于网页绝对路由及严格编码路径。
 03df7418db143035	apps/web/src/threadRoutes.test.ts	46	partial_verified	-	本机草稿晋升选择新会话，无跨环境路由助手。
 342e0626485ff3b7	apps/web/src/threadRoutes.test.ts	68	gap_confirmed	-	无缓存与在线壳地址权威切换。
@@ -1632,6 +1652,8 @@ da92d4dff8efe34c	apps/web/src/threadRoutes.test.ts	86	gap_confirmed	-	无加载�
 afaf334e0efc2186	apps/web/src/threadRoutes.test.ts	118	gap_confirmed	-	没有壳列表之外的远程详情先加载。
 9fd15805b72ed457	apps/web/src/threadRoutes.test.ts	162	partial_verified	-	本地可判断已归档和不可用，但不等待远程确认后跳转。
 d42dba7e68266eec	apps/web/src/threadRoutes.test.ts	206	gap_confirmed	-	无等待在线会话壳完成再重定向。
+dd112cba2e9a34be	apps/web/src/threadSelectionStore.test.ts	20	partial_verified	T3NativeSidebarModifierMarks	原生修饰键保留活动会话和标记目标，未使用 T3 的整段选择。
+057b63c6c052b19c	apps/web/src/threadSelectionStore.test.ts	36	partial_verified	T3NativeSidebarModifierMarks	保留之前标记，不覆盖 T3 范围扩选。
 508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 08b6facae3d2cd42	apps/web/src/vscodeThemeImport.test.ts	63	gap_confirmed		无 VS Code JSONC 主题导入。
 f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。

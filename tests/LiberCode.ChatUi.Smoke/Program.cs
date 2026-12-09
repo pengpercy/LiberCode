@@ -458,6 +458,16 @@ if (only == "native-terminal-focus-traversal")
     ChatControlChecks.T3NativeTerminalFocusTraversal();
     return 0;
 }
+if (only == "native-sidebar-modifier-marks")
+{
+    ChatControlChecks.T3NativeSidebarModifierMarks();
+    return 0;
+}
+if (only == "native-thread-settings-context")
+{
+    ChatControlChecks.T3NativeThreadSettingsContext();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
