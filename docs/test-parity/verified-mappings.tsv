@@ -7113,3 +7113,13 @@ d3f973175115b14a	apps/desktop/src/snapShot/snapShot.test.ts	135	gap_confirmed		N
 c2781489e3692d0a	native/hyprland-snap-shot/src/feedback.rs	677	gap_confirmed		No per-output synthetic clip geometry for screenshot flight.
 b511a62ee7cea9a5	native/hyprland-snap-shot/src/feedback.rs	728	gap_confirmed		No screenshot geometry flight into composer.
 da42b92a07afec81	native/hyprland-snap-shot/src/ipc.rs	274	gap_confirmed		No capture-window rectangle DTO validating finite dimensions and negative origins.
+3a5e3921b187700c	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	133	gap_confirmed		Native attachments are not browser app frames with unchanged content height when adding an optional border.
+476331a6ab5ac89f	apps/web/src/lib/baseRefChoices.test.ts	6	gap_confirmed		Native plain input lacks the branch-picker Greek sigma filter.
+f36f80c5905171a4	apps/web/src/environmentGrouping.test.ts	94	gap_confirmed		Native picker ranks concrete entries, not preferred environment checkout with logical fallback.
+2ca188cee41eb0ed	apps/web/src/uiStateStore.test.ts	66	partial_verified		Native order parser drops blank IDs but is not an aggregate parser for visit times, expansion and defaults.
+4b71f7d829158111	apps/server/src/environment/ServerEnvironment.test.ts	302	partial_verified		Native stored host label falls back to machine name but does not react to a live custom-name setting.
+eb277ebffb99b170	apps/mobile/src/features/pull-requests/pullRequestActions.test.ts	61	gap_confirmed		Native PR display lacks pure method preference selection.
+4ddccbb953a2df0c	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	327	gap_confirmed		Native PR display lacks the pure Nitro method preference precedence.
+b5e9120e17d8f3d6	apps/desktop/src/snapShot/snapShot.test.ts	56	gap_confirmed		Native image result has no synthetic accessibility tree simplification.
+94bed7e9f436a391	apps/desktop/src/snapShot/snapShot.test.ts	106	gap_confirmed		Native image-byte size bound is not a semantic tree truncation marker.
+d473412f0b9d9ab3	native/kde-snap-shot/src/main.rs	456	gap_confirmed		Native result lacks a window-metadata comparator treating a title spinner as cosmetic.
