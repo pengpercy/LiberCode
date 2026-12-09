@@ -87,6 +87,7 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.InstalledWithUncheckedLogin when Instance.Driver == ProviderDriverKind.Kiro => "需要注意",
         ProviderHealth.Missing => "未检测到 CLI",
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
+        ProviderHealth.SignedOut when Instance.Driver == ProviderDriverKind.Codex => "未认证",
         ProviderHealth.SignedOut => "未登录",
         ProviderHealth.Ready when Instance.Models.Count == 0 => "提供方未返回可用模型",
         ProviderHealth.Ready => "已连接",

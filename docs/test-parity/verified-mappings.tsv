@@ -463,6 +463,9 @@ df8147b1ef103721	apps/web/src/components/GitActionsControl.logic.test.ts	188	gap
 2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	partial_verified	T3GitActionsDisplayBoundaryTests	原生离线名称助手为同样占用标签生成下一候选，但未联到生产动作。
 ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	gap_confirmed		本机聚合文件增减，不是 T3 缓存与 files omitted。
 3a4e60180207f85e	apps/web/src/components/KeybindingsUpdateToast.logic.test.ts	22	partial_verified	picker-shortcut-file	原生已有快捷键设置去除重复行内提示，原因变化和恢复即时更新；不是全局限时 Toast 或服务端文件监听。
+9e01646fd4129f4e	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	65	gap_confirmed	-	原生无无本地命令的托管运行时一键更新资格。
+c5a6d4b4c6738859	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	84	gap_confirmed	-	原生无提供方更新成功／失败通知时间排序及关闭回退。
+976631c585cfbdf7	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	132	gap_confirmed	-	原生模型最低版本提示不等价兼容性运行策略放宽后的恢复建议。
 7947dbe5756da5ec	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	201	gap_confirmed		本机显式再次打开文件栏不是浏览器快捷键与远端请求串行。
 e4688558bb947feb	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	227	gap_confirmed		没有跨路由恢复旧 PR 视图列表参数的规则。
 dc18fb6913715e10	apps/web/src/components/Sidebar.browser.test.tsx	111	partial_verified	WorkspaceSidebar.axaml.cs	原生打开新建对话窗口，未验证网页两种新建样式派发。
@@ -1009,10 +1012,20 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 0a114a60583c81c1	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	491	gap_confirmed		无同一网页授权读取失败与重查联动。
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
+9e5079c3d18eda8c	apps/web/src/components/settings/ProviderInstanceCard.test.ts	16	partial_verified	ProviderSettingsViewModel.cs	原生独立保存遮蔽字段，无网页有序环境数组与敏感标记。
+3ad6f8c1e909f331	apps/web/src/components/settings/ProviderInstanceCard.test.ts	29	partial_verified	ProviderSecrets.cs	原生本地值替换，不处理网页序列化脱敏标记。
+b4880414ba27ebb9	apps/web/src/components/settings/ProviderInstanceCard.test.ts	46	gap_confirmed	-	原生实例设置不能用密钥提供者引用替换旧值。
+767a600874f4f4d7	apps/web/src/components/settings/ProviderModelsSection.browser.test.tsx	33	partial_verified	ProviderSettingsViewModel.cs	原生批量文本失败后保留，非网页独立模型行的异步代次及名称重试。
+50e6d245696475f4	apps/web/src/components/settings/ProviderSettingsForm.test.ts	19	partial_verified	ProviderSettingsViewModel.cs	原生专用密钥栏屏蔽显示，不实现按模式的隐藏字段与引用定义。
+6f5f06b08da46f03	apps/web/src/components/settings/ProviderSettingsForm.test.ts	37	partial_verified	native-provider-form-projection	原生地址去空白并保留同组字段，无任意未知配置键与空字段省略。
+bd51935bc186370c	apps/web/src/components/settings/ProviderSettingsForm.test.ts	55	gap_confirmed	-	原生不存在该 Claude 字段的配置模式拒绝类型。
+1572a31b9acbf530	apps/web/src/components/settings/ProviderSettingsForm.test.ts	81	gap_confirmed	-	原生逗号分隔自定义模型行无网页发布回显后的行身份映射。
+f4dce7186c5b59f0	apps/web/src/components/settings/ProviderSettingsForm.test.ts	91	gap_confirmed	-	原生无按外部发布值重置网页编辑行身份。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
 7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
+7f0745504bcbb849	apps/web/src/components/settings/customModelEditor.logic.test.ts	17	gap_confirmed	-	原生自定义项只解析模型 ID，不往返显示名、选项和默认值。
 eaacd0497cca2e0d	apps/web/src/components/settings/environmentsMap.logic.test.ts	148	gap_confirmed		无环境图独立路由边。
 528d6b7f28d62c79	apps/web/src/components/settings/environmentsMap.logic.test.ts	176	gap_confirmed		无跨环境图的转出、缺失、禁用、加载与错误。
 0ff4bcf4cefcac2e	apps/web/src/components/settings/environmentsMap.logic.test.ts	202	gap_confirmed		无图访问等级堆栈。
@@ -1023,6 +1036,10 @@ bac925a4b3464b63	apps/web/src/components/settings/environmentsMap.logic.test.ts	
 48e0beca9a4bbd90	apps/web/src/components/settings/environmentsMap.logic.test.ts	359	gap_confirmed		无图框选拖动批量连接。
 9267dd86c98b0a52	apps/web/src/components/settings/environmentsMap.logic.test.ts	372	partial_verified	project-workspace-defaults	已注册的本机设置环境按名称稳定排序，确认精确主机仍独立；无图搜索。
 7c263cb91c0d9bc7	apps/web/src/components/settings/environmentsMap.logic.test.ts	384	gap_confirmed		无上游环境图几何布局。
+28504f91260b5de0	apps/web/src/components/settings/providerStatus.test.ts	21	partial_verified	provider	原生检测未验证时不沿用已连接外观并保留诊断；非网页同一错误枚举。
+b18dab19c68eff05	apps/web/src/components/settings/providerStatus.test.ts	34	partial_verified	provider	原生 Codex 明确登出时显示未认证并保留诊断，未实现网页错误与认证两个独立字段。
+6361c46ad7b725b0	apps/web/src/components/settings/providerStatus.test.ts	49	gap_confirmed	-	原生无不兼容最新版本的命令建议过滤器。
+64a6f08f2dc49528	apps/web/src/components/settings/providerStatus.test.ts	78	gap_confirmed	-	原生无当前已安装版本已知不兼容的网页弹层。
 9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
 8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
 17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。

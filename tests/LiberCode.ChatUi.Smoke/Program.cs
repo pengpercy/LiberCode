@@ -413,6 +413,11 @@ if (only == "native-citation-history-seek")
     ChatControlChecks.T3NativeCitationHistorySeek();
     return 0;
 }
+if (only == "native-provider-form-projection")
+{
+    ChatControlChecks.T3ProviderFormDraftProjection();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
