@@ -554,6 +554,9 @@ f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	4
 25af6699fb668092	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	662	partial_verified	T3NativeTerminalHiddenProjection	保留原生网格和历史，未同等处理重连错误去重。
 a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	719	gap_confirmed	-	没有 Ctrl+C 用于取消分块粘贴且抑制过时错误。
 462901b2672c6676	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	772	gap_confirmed	-	没有重新连接代数丢弃旧分块与重新接受中断。
+1fdf8403fe3a58f2	apps/web/src/components/backgroundThreadAnnouncement.test.ts	52	gap_confirmed	-	本地阶段标签不发布 T3 的后台可访问性播报。
+17eee9c66f89a996	apps/web/src/components/backgroundThreadAnnouncement.test.ts	72	gap_confirmed	-	无后台轮次结束播报及去重。
+28b4de1619af2399	apps/web/src/components/backgroundThreadAnnouncement.test.ts	86	gap_confirmed	-	未实现重连与首次观察抑制策略。
 3b59df39cc2abe38	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	169	gap_confirmed	-	原生回复引用不是可编辑的独立引用批注；缺少来源临时不可见时的批注草稿。
 b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	gap_confirmed	-	原生没有该批注编辑器与独立保存快捷键。
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
@@ -685,6 +688,7 @@ b61dcabd5f5c2fff	apps/web/src/components/chat/ThreadRelationshipsControl.browser
 55bfbe935d0c7e45	apps/web/src/components/chat/ThreadServersPanel.browser.test.tsx	62	gap_confirmed	-	原生只展示本地端口和面板预览，没有远程转发后的系统浏览器入口。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	gap_confirmed	-	原生夹具补充明确重访的未读投影，未对齐后台完成、重新前台联动的访问水位。
 002df79058d9ef7e	apps/web/src/components/chat/VoiceInputSetup.browser.test.tsx	28	gap_confirmed	-	原生无麦克风选择器、保存设备标签及枚举未就绪时的选项。
+9cc7f0b6975613f1	apps/web/src/components/chat/assistantCitationCommentDismissal.test.ts	6	gap_confirmed	-	支持引用跳转，不支持引用评论弹窗及外按保存。
 a825e9e31a6cf915	apps/web/src/components/chat/canvasStore.test.ts	27	partial_verified	native-chat-canvas-layout	本机宽时详情并列、窄时隐藏并保留偏好；没有 T3 的最窄宽度登记与自动弹层。
 d9b32e90002525dd	apps/web/src/components/chat/canvasStore.test.ts	41	partial_verified	native-chat-canvas-layout	原生重复测量保持控件及分栏值，只在真实宽度变化切换显示；不是浏览器不可变 store 对象身份。
 925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。
@@ -968,6 +972,11 @@ cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser
 8f99ec21cc5506f1	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	56	gap_confirmed	-	原生无基于 PR 所在仓库上下文加载远程托管媒体的路径。
 811dd935b3479ae6	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	102	gap_confirmed	-	原生 PR 描述及评论为只读，没有权限撤销期间的编辑草稿保留。
 2284a10944053f13	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	119	gap_confirmed	-	原生 PR 无编辑器的范围提及与引用补全。
+b09ffc0e4dcabaab	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	82	gap_confirmed	-	原生平面评论列表不是带提交的虚拟化混合时间线。
+e3b0298eeafebfc9	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	102	gap_confirmed	-	无评审/议题/已解决会话锚点与滚动定位。
+8df49631b8785df3	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	192	gap_confirmed	-	PR 评论只读，没有刷新中保留编辑草稿。
+81c01507673ef2ee	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	240	gap_confirmed	-	未保存按 PR 分离的时间线滚动位置。
+6e9f1c7fa079ec31	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	270	partial_verified	-	保留全局评论展开状态，未按 PR 恢复分组展开和滚动。
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
@@ -1304,10 +1313,12 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 4923732e204e5deb	apps/web/src/fileContextMenu.test.ts	85	partial_verified	native-file-menu-presentation	原生打开、显示、选择编辑器等项目可呈现且不误触动作；非网页按主机分发。
 5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
 9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
+5fd7bf86b6e4e68c	apps/web/src/hooks/threadUndo.test.ts	6	gap_confirmed	-	本机没有延后置顶/取消置顶撤销令牌，而非已验证失效。
 79f7acebb0f4963a	apps/web/src/hooks/useCopyToClipboard.test.ts	12	partial_verified	T3ComposerContextClipboardTests	本机保留可见文本与已验证片段，不回传任意调用者 HTML。
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
 edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		无环境默认主题 generation 及去重重放收据。
 16785eaab264dcec	apps/web/src/hooks/useDefaultTheme.test.ts	88	gap_confirmed		无服务端双时间戳协调默认主题和自定义外观。
+48f7ec9f0034d865	apps/web/src/hooks/useThreadActionMenu.test.ts	187	partial_verified	-	本机确认结束后重查工作区和会话，没有远端授权检查菜单阶段。
 6c3a3cd225d6e6e8	apps/web/src/hooks/useThreadActions.permissions.test.ts	319	gap_confirmed	-	原生本机会话动作不具备网页远程按环境逐项授权。
 670d32368eea814b	apps/web/src/hooks/useThreadActions.permissions.test.ts	326	gap_confirmed	-	原生无仅远程任务授权即可开启的网页环境动作矩阵。
 b24b62ef821b98b5	apps/web/src/hooks/useThreadActions.permissions.test.ts	339	partial_verified	MainWindow.axaml.cs	本机精确标题、取消不删除，未验证未加载的归档引用。
@@ -1322,6 +1333,8 @@ b0c5d9e17f4e1b1c	apps/web/src/hooks/useThreadActions.undo.test.ts	207	gap_confir
 d3c99a4ee07f0ebb	apps/web/src/hooks/useThreadActions.undo.test.ts	233	gap_confirmed	-	本地删除选择不是缺失路由监听和清理。
 3003c794f895bd6a	apps/web/src/hooks/useThreadActions.undo.test.ts	252	gap_confirmed	-	没有动作完成后回退原置顶和稍后提醒。
 62eaaeb83a268a90	apps/web/src/hooks/useThreadActions.undo.test.ts	271	partial_verified	-	右键菜单能唤醒，无从通知提早唤醒。
+f48ec1a7580d36b1	apps/web/src/hooks/useThreadVisitedMigration.test.ts	64	gap_confirmed	-	窗口内存未读没有加载时保留较旧服务水位机制。
+771edbe9e250f760	apps/web/src/hooks/useThreadVisitedMigration.test.ts	70	gap_confirmed	-	没有按环境及会话迁移访问水位。
 5effc296f25c3ec2	apps/web/src/hooks/useWorkspaceRevision.test.ts	14	gap_confirmed		本机请求编号只过滤旧结果，不连接首批历史与语义版本。
 d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirmed		无首次历史空基线与之后第一次变更的协议。
 4c744a56dab81a44	apps/web/src/i18n/locales.test.ts	6	partial_verified	native-ui-language-choices	原生语言菜单固定，已支持明确选项即时切换资源；无浏览器语言序列与德语项。
@@ -1388,6 +1401,8 @@ cd2d60722fd50b79	apps/web/src/lib/contextWindow.test.ts	113	gap_confirmed	-	原�
 343e55ed02024c86	apps/web/src/lib/contextWindow.test.ts	166	gap_confirmed	-	原生分叉来源不带网页上下文缓存时限和恢复压缩字段。
 b60b8f762bdbd995	apps/web/src/lib/contextWindow.test.ts	184	gap_confirmed	-	原生无网页紧凑的上下文用量格式。
 ffa6204b0d6fa093	apps/web/src/lib/contextWindow.test.ts	192	gap_confirmed	-	原生账户配额与模型固定容量不等价网页上下文数字文本。
+1f1d6449adc0aea8	apps/web/src/lib/cycleThreadTerminal.test.ts	20	gap_confirmed	-	有直接焦点，未实现前后循环以及环绕。
+83b2ab52e2276be6	apps/web/src/lib/cycleThreadTerminal.test.ts	63	gap_confirmed	-	检查器与抽屉共用状态，无相互独立的终端面板循环。
 720e6bcf4dcce08e	apps/web/src/lib/diffRendering.test.ts	15	gap_confirmed		本机无忽略缩进的 Diff 呈现。
 b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	gap_confirmed		无上游忽略空白归并。
 9dee6a6a44a8ba3c	apps/web/src/lib/diffRendering.test.ts	122	gap_confirmed		无同模式下纯插入重排。
@@ -1412,6 +1427,7 @@ f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	
 210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
 4517c52b5bcc7af6	apps/web/src/lib/previewAnnotation.test.ts	30	partial_verified	CodexGeneratedImageTests; T3ToolOutputTests	已存在本机合法内联 PNG 字节和类型快照，不含预览注记 ID 命名或网页捕获。
 088c3df616cff5f3	apps/web/src/lib/readableSyntaxTheme.test.ts	23	partial_verified	T3ReadableSyntaxPresentationBoundaryTests	原生 diff 代码块有固定语法角色，源码核对原生代码面板的浅色对比度；不等于 T3 Pierre-light 颜色变换及 diff 行/词背景测试。
+013ecc52f0df933b	apps/web/src/lib/revealThreadTerminal.test.ts	19	gap_confirmed	-	无重新打开同一检查器面板及按归属定位已存在分屏的路由。
 0b31d2a2dfb0db43	apps/web/src/lib/sideChatPane.test.ts	13	partial_verified	native-side-pane-destination	原生已打开父会话时保留主栏并选中侧栏；不验证从子路由推断父会话。
 9676adbcbbb37b80	apps/web/src/lib/sideChatPane.test.ts	30	partial_verified	native-side-pane-destination	原生同一工作区明确打开关联项，不等价 T3 跨环境和主侧栏意图矩阵。
 a452e6a14339ce99	apps/web/src/lib/sidebarTree.browser.test.ts	37	gap_confirmed	-	原生没有通用树行方向键、Home、End 导航边界。
