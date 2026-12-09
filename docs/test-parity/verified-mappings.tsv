@@ -4312,3 +4312,67 @@ e4a6f9c189200b33	apps/mobile/src/lib/modelOptions.test.ts	216	gap_confirmed	-	No
 b54671423ef4afd4	apps/mobile/src/lib/modelOptions.test.ts	321	gap_confirmed	-	No per-project disabled-provider exclusion on same host.
 0ed845d896792f9c	apps/mobile/src/lib/modelOptions.test.ts	371	partial_verified	-	Native per-instance order, no server model visibility contract.
 11200b08eb99a24b	apps/mobile/src/lib/modelOptions.test.ts	385	partial_verified	-	Stored native aliases can resolve scoped catalog, not hidden canonical-slug policy.
+2abe46aca61a68f1	apps/mobile-nitro/src/features/thread/userMessageText.test.ts	8	verified	T3InertUserHtmlTimeline	Native ordinary source stays literal; bare HTTP link support does not cover all Markdown and context label lowering.
+354ed419f4ffa3d7	apps/mobile-nitro/src/features/thread/userMessageText.test.ts	12	partial_verified	-	Native ordinary source stays literal; bare HTTP link support does not cover all Markdown and context label lowering.
+ae63ee4507643f1a	apps/mobile-nitro/src/features/thread/userMessageText.test.ts	18	gap_confirmed	-	Native ordinary source stays literal; bare HTTP link support does not cover all Markdown and context label lowering.
+c55fe5c473394b24	apps/mobile-nitro/src/features/thread/composerTextSize.test.ts	8	gap_confirmed	-	No mobile measured width state/controls.
+faa835af4fb6bd71	apps/mobile-nitro/src/state/preferences.logic.test.ts	163	gap_confirmed	-	No native matching dynamic markdown metric scaling.
+fe93dbd7f96e8e66	apps/mobile/src/features/files/filePath.test.ts	21	verified	T3MarkdownLinksTests	Native lexical relative path collapses against Markdown directory preserving line and no file reads.
+b266c69661c79a5d	apps/mobile/src/features/read-aloud/readAloudTap.test.ts	15	gap_confirmed	-	No pointer/repeat quote or selection-to-original source map for read aloud.
+4d09c87e974612c3	apps/mobile/src/features/read-aloud/readAloudTap.test.ts	33	gap_confirmed	-	No pointer/repeat quote or selection-to-original source map for read aloud.
+fdb65e751680c257	apps/mobile/src/features/threads/threadContentPresentation.test.ts	6	partial_verified	-	Local history still rendered, no remote cached detail on reconnect.
+67b9f53f668a267b	packages/client-runtime/src/state/subagentDisplay.test.ts	6	gap_confirmed	-	No T3 active/settled subagent presentation selector.
+b1c281d9e54bbcbb	apps/mobile/src/lib/composerContext.test.ts	115	partial_verified	-	Native literal editor positions and ranges retained, no same merged skill/terminal/citation tokens.
+673dcaa31ee63fcb	apps/mobile-nitro/src/features/issues/issuePresentation.test.ts	37	gap_confirmed	-	No planned reason muted versus merged/completed issue state.
+8aef934c468a499e	apps/desktop/src/window/DesktopWindow.test.ts	524	platform_specific	-	Electron isolated renderer window close-repeat and capture IPC lifecycle.
+08ee1886f389eea4	apps/desktop/src/window/DesktopWindow.test.ts	953	platform_specific	-	Electron isolated renderer window close-repeat and capture IPC lifecycle.
+405da7f1cf645a95	apps/desktop/src/window/DesktopApplicationMenu.test.ts	234	gap_confirmed	-	Native menu updater shows offered version; Electron browser/native paste and role-specific accelerators differ.
+b90f81063dde4fbc	apps/desktop/src/window/DesktopApplicationMenu.test.ts	251	gap_confirmed	-	Native menu updater shows offered version; Electron browser/native paste and role-specific accelerators differ.
+209102a386d41ff2	apps/desktop/src/window/DesktopApplicationMenu.test.ts	277	gap_confirmed	-	Native menu updater shows offered version; Electron browser/native paste and role-specific accelerators differ.
+b28589c451857946	apps/desktop/src/window/DesktopApplicationMenu.test.ts	318	platform_specific	-	Native menu updater shows offered version; Electron browser/native paste and role-specific accelerators differ.
+d54994bd37bab36c	apps/desktop/src/window/DesktopApplicationMenu.test.ts	374	partial_verified	-	Native menu updater shows offered version; Electron browser/native paste and role-specific accelerators differ.
+0faf003668022af1	apps/desktop/src/window/QuitHold.test.ts	85	gap_confirmed	-	No async mode resolution and stale reply generation invariant for hold indication.
+72454c7b9439c578	apps/desktop/src/window/QuitHold.test.ts	130	gap_confirmed	-	No async mode resolution and stale reply generation invariant for hold indication.
+1df7e403b7397f51	apps/mobile/src/features/threads/use-composer-command-menu.select.test.tsx	26	partial_verified	-	Native /model target span removal and picker independent of menu selection route.
+dd01b11a9fefc6bc	apps/mobile/src/features/threads/use-composer-command-menu.test.ts	32	partial_verified	-	Native lexical and /clear leading rules exist; no matching contextual code/provider/native-plan/inline picker map.
+6c564ac99eac4499	apps/mobile/src/features/threads/use-composer-command-menu.test.ts	44	gap_confirmed	-	Native lexical and /clear leading rules exist; no matching contextual code/provider/native-plan/inline picker map.
+f1b0acf717824ca2	apps/mobile/src/features/threads/use-composer-command-menu.test.ts	68	partial_verified	-	Native lexical and /clear leading rules exist; no matching contextual code/provider/native-plan/inline picker map.
+4a67c86c0edc8ae2	apps/mobile/src/features/threads/use-composer-command-menu.test.ts	123	partial_verified	-	Native lexical and /clear leading rules exist; no matching contextual code/provider/native-plan/inline picker map.
+1c94c2dccc778797	apps/mobile/src/features/threads/use-composer-command-menu.test.ts	145	gap_confirmed	-	Native lexical and /clear leading rules exist; no matching contextual code/provider/native-plan/inline picker map.
+6f8c085fc61517af	apps/mobile/src/lib/menu-placement.test.ts	8	platform_specific	-	Mobile on-screen keyboard inset up/down placement.
+8d9592fbe5cc343d	apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx	133	gap_confirmed	-	No draft pairing code preserved via separate address field.
+0142c560fa3b251d	apps/mobile/src/features/pull-requests/pullRequestEnvironmentFallback.test.ts	32	gap_confirmed	-	No connected replica fallback and intended identity contract.
+6f61787c9ce8b609	apps/mobile/src/features/pull-requests/pullRequestEnvironmentFallback.test.ts	41	gap_confirmed	-	No connected replica fallback and intended identity contract.
+aa089849f32c528c	apps/mobile/src/features/pull-requests/usePullRequestEnvironmentFallback.test.tsx	97	gap_confirmed	-	No retained intended PR while environment loads.
+a6fbb792c036486f	apps/mobile/src/features/threads/thread-settings-options.test.ts	32	gap_confirmed	-	Native effort and service-tier options distinct, no T3 multi-target permissions projection or sheet Save contract.
+871ff5560573696e	apps/mobile/src/features/threads/thread-settings-options.test.ts	47	gap_confirmed	-	Native effort and service-tier options distinct, no T3 multi-target permissions projection or sheet Save contract.
+55f1200047af0156	apps/mobile/src/features/threads/thread-settings-options.test.ts	74	gap_confirmed	-	Native effort and service-tier options distinct, no T3 multi-target permissions projection or sheet Save contract.
+d1459f7df5a0ddd1	apps/mobile/src/features/threads/thread-settings-options.test.ts	91	partial_verified	-	Native effort and service-tier options distinct, no T3 multi-target permissions projection or sheet Save contract.
+d77f301a216d6ad0	apps/mobile/src/features/threads/thread-settings-options.test.ts	116	partial_verified	-	Native effort and service-tier options distinct, no T3 multi-target permissions projection or sheet Save contract.
+9572191e3727c9e5	apps/mobile/src/features/threads/thread-settings-sheet-state.test.ts	77	partial_verified	-	Native NFC search, remembered picker options and revalidation, no exact mobile staged Save.
+ba5cef71260b713a	apps/mobile/src/features/threads/thread-settings-sheet-state.test.ts	84	partial_verified	-	Native NFC search, remembered picker options and revalidation, no exact mobile staged Save.
+6934fb10725d3f63	apps/mobile/src/features/threads/thread-settings-sheet-state.test.ts	110	partial_verified	-	Native NFC search, remembered picker options and revalidation, no exact mobile staged Save.
+71fa24ea71618ab4	apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts	37	partial_verified	-	Native optional probe keeps local commands but no same parameter/argument-hint cache.
+7f590b746298999d	apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts	65	partial_verified	-	Native optional probe keeps local commands but no same parameter/argument-hint cache.
+aa38bf43066a4e2b	apps/server/src/provider/ClaudeCodeModelRoutes.test.ts	15	gap_confirmed	-	No independent startup route latch for first turn.
+266583002d934609	apps/server/src/provider/Drivers/ClaudeHome.test.ts	19	partial_verified	-	Native scoped HOME/config dir metadata, not same continuation cache identity.
+f0716974404e5b18	apps/server/src/provider/Drivers/ClaudeHome.test.ts	34	partial_verified	-	Native scoped HOME/config dir metadata, not same continuation cache identity.
+e38893a688589c4e	apps/server/src/provider/Drivers/claudeUsage.test.ts	35	partial_verified	-	Native root token result, no per-message dedup, advisor usage or TTL cache writes.
+9573dd254dca087f	apps/server/src/provider/Drivers/claudeUsage.test.ts	52	gap_confirmed	-	Native root token result, no per-message dedup, advisor usage or TTL cache writes.
+c4ddcad8709080ff	apps/server/src/provider/Drivers/claudeUsage.test.ts	107	gap_confirmed	-	Native root token result, no per-message dedup, advisor usage or TTL cache writes.
+d4ff439cb5d37109	apps/server/src/provider/Drivers/claudeUsage.test.ts	147	gap_confirmed	-	Native root token result, no per-message dedup, advisor usage or TTL cache writes.
+40fbd3e4a9dce529	packages/contracts/src/modelSelection.test.ts	11	gap_confirmed	-	Native typed config, no T3 legacy instance/options record migrations.
+2ab62c8c8b70ee9b	packages/contracts/src/modelSelection.test.ts	24	gap_confirmed	-	Native typed config, no T3 legacy instance/options record migrations.
+02a1b3b68576218d	packages/contracts/src/modelSelection.test.ts	35	gap_confirmed	-	Native typed config, no T3 legacy instance/options record migrations.
+6af5633a98196fea	apps/server/src/provider/providerStatusCache.test.ts	34	gap_confirmed	-	Native intentionally strips health/catalog on config hydration, unlike T3 persisted startup cache.
+36018361be4712c7	apps/server/src/provider/ProviderInstanceRegistryHydration.test.ts	31	gap_confirmed	-	No T3 machine/project effective enable or reference dependency revision.
+6ac06e3cefacaeb8	apps/server/src/provider/ProviderInstanceRegistryHydration.test.ts	46	gap_confirmed	-	No T3 machine/project effective enable or reference dependency revision.
+a8463e8efa9f43d3	apps/server/src/provider/ProviderInstanceRegistryHydration.test.ts	96	gap_confirmed	-	No T3 machine/project effective enable or reference dependency revision.
+51d57f67c8df8f74	apps/server/src/provider/providerCompatibility.test.ts	38	partial_verified	-	Native OpenCode build lanes and stable semantic gates, no generic compatibility manifest fallback or Cursor date rule.
+ca9ffd2a1e625a10	apps/server/src/provider/providerCompatibility.test.ts	81	gap_confirmed	-	Native OpenCode build lanes and stable semantic gates, no generic compatibility manifest fallback or Cursor date rule.
+338d9129d8ff61d6	apps/server/src/provider/providerCompatibility.test.ts	110	partial_verified	-	Native OpenCode build lanes and stable semantic gates, no generic compatibility manifest fallback or Cursor date rule.
+6480a06219eb85fe	apps/server/src/provider/providerCompatibility.test.ts	125	gap_confirmed	-	Native OpenCode build lanes and stable semantic gates, no generic compatibility manifest fallback or Cursor date rule.
+0cb166839ffb0607	apps/server/src/provider/ModelManifest.test.ts	139	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
+5c31969033269255	apps/server/src/provider/ModelManifest.test.ts	158	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
+57083bfa19bfd674	apps/server/src/provider/ModelManifest.test.ts	185	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
+8854b496d07fa632	apps/server/src/provider/ModelManifest.test.ts	212	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
