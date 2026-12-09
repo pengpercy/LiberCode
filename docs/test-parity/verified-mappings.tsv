@@ -545,6 +545,7 @@ e51cc50c396db8f7	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	3
 e2b4c8ffe9a75261	apps/web/src/components/chat/timelineScrollTarget.test.ts	64	partial_verified	native-timeline-wheel-routing	本机内层步骤可滚时保留滚轮输入；非网页事件树。
 1452556dcc56dd0e	apps/web/src/components/chat/timelineScrollTarget.test.ts	70	partial_verified	native-timeline-wheel-routing	相同方向边缘才传递，显式禁止时不传递；未计所有 DOM 参数。
 59997c9837a19b3b	apps/web/src/components/chat/timelineScrollTarget.test.ts	82	gap_confirmed		无浏览器 iframe-only 方向判定。
+5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
 9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
 6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。
 2b4af3ffaca52bcf	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	330	partial_verified	composer; queued editor source	原生附件稿保持空白和快照，非 T3 bootstrap 流。
@@ -555,6 +556,9 @@ e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	
 84359b13560dd783	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	607	gap_confirmed		原生队列项消失后关闭编辑，无跨工作区自动保存失效编辑。
 8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
 18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
+fc7df8c5ec82f143	apps/web/src/components/composerFooterLayout.test.ts	14	partial_verified	composer	原生固定列记忆半 DIP 来回变化后的稳定几何，不具备上游渐进折叠或移动端溢出解法。
+18354de1e38546f4	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	28	partial_verified	native-diff-disclosure	原生文件折叠切换会话并重挂载后保留，未实现目录子层折叠。
+6f1d14560a6a855e	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	42	partial_verified	native-diff-disclosure	暂不可见原生文件重新出现后保留精确范围内的选择；未实现目录和分页。
 0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
 efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	72	verified	native-diff-reading-position	原生 Diff 重开时各会话和 checkout 恢复自己的滚动位置，不借其他范围的位置。
 63d6b37b4bae09ca	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	87	gap_confirmed		恢复像素偏移，不是文件、侧别和行号跨几何变化定位。
@@ -601,9 +605,15 @@ d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	veri
 e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
+dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	10	partial_verified	T3ProjectFileNameSearchTests	本机原有文件树支持有序跳字匹配，冻结路径及名称的索引可验证，未做视觉高亮和上游预筛结果回退。
 9dc1f5ca71b73d3f	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	13	partial_verified	T3RenderedMarkdownFindBoundaryTests	公开原生聊天正文投影中，稀疏多块可沿两方向查找循环；文件预览暂无 Markdown 命中。
 fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	28	gap_confirmed		没有原生文件渲染单元重新计数时保留远处命中。
 71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	gap_confirmed		没有原生已渲染文件在行消失时迁移当前命中的规则。
+9d978001d9840afc	apps/web/src/components/files/pdfLayout.test.ts	17	gap_confirmed		不内嵌 PDF，因此未移植混合页高和间距。
+1056a4570f1bc4ba	apps/web/src/components/files/pdfLayout.test.ts	21	gap_confirmed		无本机 PDF 页面位置、跳转和当前页。
+d73be17a69e146aa	apps/web/src/components/files/pdfLayout.test.ts	27	gap_confirmed		无本机窗口范围内虚拟挂载 PDF 页面。
+b0ac5ec3815eae77	apps/web/src/components/files/pdfLayout.test.ts	40	gap_confirmed		不从外部 PDF 抽取文本节点供跨段高亮。
+46df19ace1744c5b	apps/web/src/components/files/pdfLayout.test.ts	48	gap_confirmed		无同一内嵌页面搜索与高亮。
 54986033504d9d4c	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	330	gap_confirmed		无网页向导中分组默认/安装/设置界面。
 7ccb50896a106ef8	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	363	gap_confirmed		无相同网页授权码与复制流程。
 9d01b77f2ea22f19	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	414	gap_confirmed		无网页登录顺序协调。
@@ -1178,6 +1188,7 @@ a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	pa
 80d3688019761fe8	packages/client-runtime/src/work-log/presentation.test.ts	229	partial_verified	work	本机只按已有精确路径/文件引用对读取分块去重摘要、保留明细；不计上游所有活动项解析。
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
+c81233fbaec23528	packages/provider-core/src/modelShortName.test.ts	6	partial_verified	T3HandoffModelLabelTests; runtime-indicators	冻结四例在交接标签匹配，仅本机交接展示使用；显式别名和实例标签优先规则保留。
 048560f6a1d64011	packages/provider-muse/src/server/itemPresentation.test.ts	15	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 e78c968e502b0807	packages/provider-muse/src/server/itemPresentation.test.ts	32	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。
 c8168dabe47b7804	packages/provider-muse/src/server/itemPresentation.test.ts	51	partial_verified	T3ProviderMuseProtocolTests.NativeEditWritePatchAndRejectedEventsAreProjectedThroughTheRealRouter	实际 MSP 流验证旧/新内容、补丁或失败状态；桌面原生 diff 的完整持久字段及呈现尚未等价。

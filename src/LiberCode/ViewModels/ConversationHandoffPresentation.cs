@@ -28,8 +28,9 @@ public sealed record HandoffPresentation(ProviderDriverKind FromDriver, string F
         var provider = providers.FirstOrDefault(item =>
             item.InstanceId == selection.InstanceId && item.Driver == selection.Driver);
         var model = provider?.Models.FirstOrDefault(item => item.Id == selection.ModelId);
-        var label = model?.ShortName is { Length: > 0 } shortName ? shortName : model?.Label ??
-            (string.IsNullOrWhiteSpace(selection.ModelId) ? provider?.DisplayName ?? selection.Driver.ToString() : selection.ModelId);
+        var label = model is not null
+            ? HandoffModelLabel.ShortName(model.Label, selection.Driver, model.ShortName) ?? model.Label
+            : string.IsNullOrWhiteSpace(selection.ModelId) ? provider?.DisplayName ?? selection.Driver.ToString() : selection.ModelId;
         if (provider is null || string.Equals(label, provider.DisplayName, StringComparison.OrdinalIgnoreCase)) return label;
 
         // Customized or duplicate provider instances should remain distinguishable in history.

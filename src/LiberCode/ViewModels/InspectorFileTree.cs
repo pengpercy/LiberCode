@@ -97,15 +97,14 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var query = value.Trim();
+        var query = new ProjectFileNameSearch(value);
         var version = ++_fileSearchVersion;
         var root = InspectorWorkingDirectory;
         if (IsStaticPreview)
         {
             VisibleFileTreeNodes.Clear();
             foreach (var file in InspectorFiles.Where(f =>
-                f.FileName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                f.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                query.Matches(f.FileName) || query.Matches(f.FullPath)))
             {
                 VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false));
             }
@@ -210,7 +209,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task SearchWorkspaceFilesAsync(string root, string query, int version)
+    private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query, int version)
     {
         var results = new List<FileTreeNode>(64);
         var pending = new Queue<string>();
@@ -238,7 +237,7 @@ public sealed partial class MainWindowViewModel
                 else
                 {
                     var rel = Path.GetRelativePath(root, entry);
-                    if (rel.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    if (query.Matches(rel))
                     {
                         results.Add(new FileTreeNode(rel, entry, rel, false, 0, false));
                         if (results.Count >= 80) break;

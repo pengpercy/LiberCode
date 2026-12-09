@@ -337,8 +337,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleDiffFileExpanded(DiffFileGroupViewModel? group)
     {
-        if (group is not null)
-            group.IsExpanded = !group.IsExpanded;
+        if (group is not null && InspectorDiffFiles.Contains(group))
+            SetDiffFileExpanded(group, !group.IsExpanded);
     }
 
     [RelayCommand]
@@ -346,7 +346,7 @@ public sealed partial class MainWindowViewModel
     {
         var anyExpanded = InspectorDiffFiles.Any(f => f.IsExpanded);
         foreach (var file in InspectorDiffFiles)
-            file.IsExpanded = !anyExpanded;
+            SetDiffFileExpanded(file, !anyExpanded);
     }
 
     [RelayCommand]

@@ -4,13 +4,31 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private (string? Conversation, string Directory, string CompareRef)? _diffProjectionScope;
+    private readonly record struct DiffDisclosureScope(string? Conversation, string Directory, string CompareRef);
+    private readonly record struct DiffDisclosureKey(DiffDisclosureScope Scope, string Path);
+
+    private DiffDisclosureScope? _diffProjectionScope;
+    private readonly Dictionary<DiffDisclosureKey, bool> _diffDisclosures = new();
+
+    private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
+    {
+        row.IsExpanded = expanded;
+        if (_diffProjectionScope is not { Conversation: { } conversation } scope ||
+            !string.Equals(conversation, ComposerContextId, StringComparison.Ordinal)) return;
+
+        // Window-only, just explicit choices; cache the exact path even while it is absent.
+        var key = new DiffDisclosureKey(scope, row.RelativePath);
+        const int capacity = 512;
+        if (_diffDisclosures.Count == capacity && !_diffDisclosures.ContainsKey(key))
+            _diffDisclosures.Remove(_diffDisclosures.Keys.First());
+        _diffDisclosures[key] = expanded;
+    }
 
     // Reconcile only the loaded, finite snapshot. Do not reuse a view model from
     // another conversation/checkout/ref, even if it shows the same relative path.
     private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries)
     {
-        var scope = (ComposerContextId, directory, compareRef);
+        var scope = new DiffDisclosureScope(ComposerContextId, directory, compareRef);
         if (_diffProjectionScope != scope)
         {
             _diffProjectionScope = scope;
@@ -28,9 +46,12 @@ public sealed partial class MainWindowViewModel
             var previous = existing.TryGetValue(entry.RelativePath, out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : null;
+            var expanded = previous?.IsExpanded ??
+                (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath), out var remembered)
+                    ? remembered : firstSnapshot && i == 0);
             desired[i] = previous is not null && Matches(previous, entry)
                 ? previous
-                : new DiffFileGroupViewModel(entry, expanded: previous?.IsExpanded ?? (firstSnapshot && i == 0));
+                : new DiffFileGroupViewModel(entry, expanded);
         }
 
         var keep = desired.ToHashSet();

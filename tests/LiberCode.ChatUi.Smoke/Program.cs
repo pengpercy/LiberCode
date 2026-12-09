@@ -60,6 +60,11 @@ if (only == "native-diff-refresh")
     ChatControlChecks.T3NativeDiffRefresh();
     return 0;
 }
+if (only == "native-diff-disclosure")
+{
+    ChatControlChecks.T3NativeDiffDisclosure();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -140,6 +145,7 @@ if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
 if (only is null or "composer")
 {
     ChatControlChecks.T3NativeComposerTextDirection();
+    ChatControlChecks.T3NativeComposerFooterLayout();
     ChatControlChecks.ComposerSend();
 }
 if (only is null or "composer") ChatControlChecks.ComposerAttachmentImport();
@@ -196,11 +202,13 @@ if (only is null or "native-steer") ChatControlChecks.NativeSteerTimeline();
 if (only is null or "sidebar-title")
 {
     ChatControlChecks.T3SidebarStableNavigation();
+    ChatControlChecks.T3NativeSidebarRenameFocus();
     ChatControlChecks.SidebarTitleForeground();
 }
 if (only is null) ChatControlChecks.T3TimelineWheelRouting();
 if (only is null or "runtime-indicators")
 {
+    ChatControlChecks.T3HandoffModelAliases();
     ChatControlChecks.RuntimeIndicators();
     ChatControlChecks.HostPressureWarning();
 }
@@ -212,7 +220,11 @@ if (only is null or "picker-shortcut-file")
     ChatControlChecks.T3ShortcutInlineHelp();
     ChatControlChecks.PickerShortcutFileImport();
 }
-if (only is null) ChatControlChecks.T3NativeDiffRefresh();
+if (only is null)
+{
+    ChatControlChecks.T3NativeDiffRefresh();
+    ChatControlChecks.T3NativeDiffDisclosure();
+}
 if (only is null or "project-stash") ChatControlChecks.ProjectStash();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
 return 0;
