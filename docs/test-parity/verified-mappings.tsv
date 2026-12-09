@@ -4568,3 +4568,66 @@ e71fd15f5efd1b40	apps/server/src/provider/Drivers/CodexDriver.test.ts	747	gap_co
 4f8ff9dc665e7742	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4707	partial_verified	-	Native canonical local import/resume with already retained thread; not exact protocol variants.
 a22ceb8d8b546512	packages/shared/src/codexArtifactTemplates.test.ts	17	partial_verified	-	Inert artifact label/skill/windows path parse retains source without exposing actionable directory.
 317c57423ed7c7c2	packages/shared/src/codexArtifactTemplates.test.ts	28	partial_verified	T3CodexArtifactWindowsMetadataTests	Inert artifact label/skill/windows path parse retains source without exposing actionable directory.
+d233715b0b8c495c	apps/mobile/src/features/files/source-file-document.test.ts	4	verified	T3NativeSourcePreviewLiteralRowsTests	Native source rows keep literal markup, tabs, blank lines and Unicode separators, no HTML DOM claims.
+2a374b720325d4bc	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	48	verified	native-thread-link-routing	Unresolved native thread link remains plain label with no unwarranted active navigation.
+e970ea4112088446	apps/web/src/lib/assistantCitationNavigation.test.ts	42	partial_verified	-	Native citation literal serialization boundary, no web reload/query router.
+11808246064263e6	apps/web/src/reviewCommentContext.test.ts	127	partial_verified	-	Native captures Git review line/side context, not all T3 comment labels/ranges.
+0fedcd00ac5cd467	apps/web/src/session-logic.test.ts	809	partial_verified	-	Native plan and file detail rows distinct, not T3 plan-store status and ordering.
+bd8e2f93553f9905	apps/mobile/src/features/review/reviewModel.test.ts	292	partial_verified	-	Native diff summaries separate from rendered caps, no partial metadata merge notice.
+6235b662335e819b	apps/mobile/src/features/pull-requests/pullRequestDiffDebug.test.ts	15	platform_specific	-	iOS RN visible-window warm token source.
+809a4e39aaf12da4	apps/mobile/src/features/files/fileTree.test.ts	5	gap_confirmed	-	No identical ancestor/depth-retaining search pruning.
+7dd8deb3825d65c5	packages/source-control-core/src/server/mergeMessage.test.ts	54	gap_confirmed	-	No equivalent semantic attribution cleanup/preservation display routine.
+b83ffe11accfa6a0	packages/source-control-core/src/server/mergeMessage.test.ts	66	gap_confirmed	-	No equivalent semantic attribution cleanup/preservation display routine.
+ab1300d3bd9940f7	packages/issue-tracker-jira/src/server/adf.test.ts	26	gap_confirmed	-	No native Jira ADF round-trip or writable fallback status.
+7ace035cbc866459	packages/issue-tracker-jira/src/server/adf.test.ts	36	gap_confirmed	-	No native Jira ADF round-trip or writable fallback status.
+bc1246faab5db1e9	packages/client-runtime/src/state/threadDetail.test.ts	488	partial_verified	-	Native scoped checkpoint and tool rows retained, not T3 thread graph updates/stop promotion/mutation identity.
+f135dd71b5181daa	packages/client-runtime/src/state/threadDetail.test.ts	512	gap_confirmed	-	Native scoped checkpoint and tool rows retained, not T3 thread graph updates/stop promotion/mutation identity.
+db628321731c4a66	packages/client-runtime/src/state/threadDetail.test.ts	558	gap_confirmed	-	Native scoped checkpoint and tool rows retained, not T3 thread graph updates/stop promotion/mutation identity.
+6937bd75551069eb	packages/client-runtime/src/state/threadDetail.test.ts	630	gap_confirmed	-	Native scoped checkpoint and tool rows retained, not T3 thread graph updates/stop promotion/mutation identity.
+871efc5436f689e4	packages/client-runtime/src/state/threadDetail.test.ts	649	partial_verified	-	Native scoped checkpoint and tool rows retained, not T3 thread graph updates/stop promotion/mutation identity.
+3dd3e1bdb701db09	apps/server/src/orchestration-v2/ThreadForkService.test.ts	135	partial_verified	-	Native fork origin and safe source/reset checks, not T3 side chat inheritance matrix.
+0bda6389e043e72f	apps/server/src/orchestration-v2/ThreadForkService.test.ts	200	partial_verified	-	Native fork origin and safe source/reset checks, not T3 side chat inheritance matrix.
+cceed31080b5605d	apps/server/src/orchestration-v2/ThreadForkService.test.ts	213	gap_confirmed	-	Native fork origin and safe source/reset checks, not T3 side chat inheritance matrix.
+f5167929a09f1c5e	apps/server/src/orchestration-v2/threadSnapshotBody.test.ts	235	gap_confirmed	-	No long-thread HTTP source/fork encoded endpoint.
+489e3ce3998292c1	packages/client-runtime/src/state/boundedThreadSnapshotHttp.test.ts	132	gap_confirmed	-	No HTTP snapshot encoding negotiation or wire fallback/error taxonomy.
+dba84cc5cae2f321	packages/client-runtime/src/state/boundedThreadSnapshotHttp.test.ts	172	gap_confirmed	-	No HTTP snapshot encoding negotiation or wire fallback/error taxonomy.
+5c4921288f09035f	packages/client-runtime/src/state/boundedThreadSnapshotHttp.test.ts	200	gap_confirmed	-	No HTTP snapshot encoding negotiation or wire fallback/error taxonomy.
+1f29f51a1059d940	packages/client-runtime/src/providerSkills.test.ts	44	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+2b25f100371e3f57	packages/client-runtime/src/providerSkills.test.ts	70	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+0474bbf966570235	packages/client-runtime/src/providerSkills.test.ts	79	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+260d410a58196a2b	packages/client-runtime/src/providerSkills.test.ts	88	gap_confirmed	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+c5af615497c6498b	packages/client-runtime/src/providerSkills.test.ts	93	gap_confirmed	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+56f400c2919a2e6d	packages/client-runtime/src/providerSkills.test.ts	176	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+ff129afb45963fa9	packages/client-runtime/src/providerSkills.test.ts	193	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+1a782afdefc66c36	packages/client-runtime/src/providerSkills.test.ts	203	gap_confirmed	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+b1906221abaf70b8	packages/client-runtime/src/providerSkills.test.ts	220	gap_confirmed	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+328037252c64af91	packages/client-runtime/src/providerSkills.test.ts	235	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
+525e97d01ae1c0c1	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	33	partial_verified	-	Native bounded heading and supported roots, not typed closed-header and scan ownership model.
+0f2fa6f05fa4f0ca	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	151	partial_verified	-	Native bounded heading and supported roots, not typed closed-header and scan ownership model.
+9c5297cb3fc35e09	apps/mobile/src/lib/nativeTheme.test.ts	29	partial_verified	-	Native ThemeVariant modes, no exact mobile WCAG tone palette check.
+75f63d96b7a0a7c9	apps/mobile/src/lib/projectFaviconDatabaseCache.test.ts	46	partial_verified	-	Native bounded thumbnail encoding, not SQLite favicon storage trial strategy.
+408bac2087e31e8c	apps/mobile/src/lib/projectFaviconRequests.test.ts	12	gap_confirmed	-	No superseded native remote favicon callback race (remote does not fetch).
+843511aa97e5321c	packages/client-runtime/src/state/shellReducer.test.ts	38	partial_verified	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+138e3ebb3a5527de	packages/client-runtime/src/state/shellReducer.test.ts	58	gap_confirmed	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+43dbb9e47c8164a4	packages/client-runtime/src/state/shellReducer.test.ts	75	gap_confirmed	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+f8cac1504fcd3991	packages/client-runtime/src/state/shellReducer.test.ts	104	gap_confirmed	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+60ce7fda64524273	packages/client-runtime/src/state/shellReducer.test.ts	142	partial_verified	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+bf73da1a5bf415be	packages/client-runtime/src/state/shellReducer.test.ts	177	partial_verified	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+cb119b8744a2676b	packages/client-runtime/src/state/shellReducer.test.ts	224	partial_verified	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+cc6114bae7b6daed	packages/client-runtime/src/state/shellReducer.test.ts	238	gap_confirmed	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+fa76c648bebfc469	packages/client-runtime/src/state/shellReducer.test.ts	308	partial_verified	-	Native keyed UI state and scoped sequence guard, not mixed sparse shell reducer/heartbeat.
+21ef44faec5d8b90	packages/client-runtime/src/state/threadShell.test.ts	202	partial_verified	-	Native delegate row visibility and approvals differ from aggregated side chat/action readiness.
+fdd63e671e5d61f8	packages/client-runtime/src/state/threadShell.test.ts	282	gap_confirmed	-	Native delegate row visibility and approvals differ from aggregated side chat/action readiness.
+7ee7428f304c60e7	packages/client-runtime/src/state/threadShell.test.ts	429	gap_confirmed	-	Native delegate row visibility and approvals differ from aggregated side chat/action readiness.
+218248672a0cdef2	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	90	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+f2a68e9fe5e5c9ed	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	125	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+29e15494b212f3dd	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	155	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+2e83fda6422fb84b	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2406	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+1bd3a1e064c0bc39	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2504	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+b42036b4430df4f7	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4328	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+5bf1f23ac927434a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	5148	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+8f99ef46d05a9afa	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	5644	gap_confirmed	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+0a928ab6cc7cc3f9	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6088	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+c63750897b1a7469	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6378	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+cfeacbd48b210b6e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6451	partial_verified	T3RepeatedFinalReplyProjectionTests	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+9b19ce755742c93e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6557	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
