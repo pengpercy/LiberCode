@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -25,9 +26,27 @@ internal static partial class ChatControlChecks
         try
         {
             Pump(110);
+            // Native attachments join a separate tray rather than being inserted
+            // into the prompt. Model a late metadata completion without clipboard or IO.
+            var editor = composer.FindControl<TextBox>("MessageInput")!;
+            Require(editor.Focus(), "the actual composer has focus before continued typing");
+            window.KeyTextInput("Before ");
+            window.KeyTextInput("yaz");
+            Pump(40);
+            var continuedCaret = editor.CaretIndex;
+            Require(editor.Text == "Before yaz" && continuedCaret == "Before yaz".Length,
+                "continued typing advances the native caret before attachment completion");
             model.Attachments.Add(a);
             Pump(80);
             AssertDraft(a);
+            Require(editor.IsFocused && editor.CaretIndex == continuedCaret &&
+                editor.SelectionStart == continuedCaret && editor.SelectionEnd == continuedCaret &&
+                model.ComposerText == "Before yaz",
+                "late attachment metadata changes the tray, never the current text or caret");
+            window.KeyTextInput("maya");
+            Pump(40);
+            Require(editor.Text == "Before yazmaya" && model.ComposerText == editor.Text,
+                "subsequent typing continues at the same native edit position");
 
             Open(other.ThreadId);
             AssertDraft();
