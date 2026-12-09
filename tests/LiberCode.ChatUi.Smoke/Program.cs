@@ -227,6 +227,21 @@ if (only == "native-passive-file-panel")
     ChatControlChecks.T3NativePassiveFilePanel();
     return 0;
 }
+if (only == "native-inert-queue-skill")
+{
+    ChatControlChecks.T3InertQueueSkillPreview();
+    return 0;
+}
+if (only == "native-settings-search-composition")
+{
+    ChatControlChecks.T3SettingsSearchComposition();
+    return 0;
+}
+if (only == "native-sidebar-remount")
+{
+    ChatControlChecks.T3NativeSidebarRemount();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

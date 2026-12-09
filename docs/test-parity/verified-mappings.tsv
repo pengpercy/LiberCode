@@ -30,6 +30,10 @@ eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	pla
 0a776b54d314fbd4	apps/mobile/src/lib/filePreviewGallery.test.ts	70	platform_specific	-	移动图库逐页关联远程媒体来源；桌面是本机单图来源。
 0e556022d1321c78	apps/mobile/src/lib/markdownLinks.test.ts	6	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例保留文件 URI 的路径、行列及可见标签，不运行移动端导航。
 1f948bec5ef5db49	apps/mobile/src/lib/markdownLinks.test.ts	20	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例相对及裸文件名解析保持行号，无移动 SVG 识别。
+bd9aaa6587ed57cd	apps/mobile/src/lib/mobileTheme.test.ts	45	platform_specific	-	移动端生成 CSS 键与静态样式表，无对应原生 Avalonia 产物。
+1b1ba1bb662eb3bd	apps/mobile/src/lib/mobileTheme.test.ts	55	partial_verified	T3BuiltInPaletteContrast; SidebarTitleForeground	原生单套浅深色具有相近颜色角色，不含移动多个主题和完整对比矩阵。
+2297722220558df9	apps/mobile/src/lib/mobileTheme.test.ts	132	platform_specific	-	移动端分组与 iOS/Android 动态调整设计；原生浅色选中行和旧侧栏背景对比未达到该移动用例门槛。
+337ef00cb332e528	apps/mobile/src/lib/mobileTheme.test.ts	197	gap_confirmed	-	原生保存单一系统或浅深偏好，未按外观独立保存主题或迁移旧主题。
 c1ddc038c3123935	apps/mobile/src/native/selectionCopyComposerContext.test.ts	27	partial_verified	composer; T3ComposerContextClipboardTests	原生已有精确选区和有效上下文携带，不按移动端规范改写显示文件标签。
 4ec1a7bc447146b4	apps/server/src/imageMime.test.ts	6	gap_confirmed		无 HTML data URL 参数分离；本机声明 MIME 不接受额外参数。
 88b66c24abf6f252	apps/server/src/imageMime.test.ts	13	partial_verified	T3NativeImageMimeBoundaryTests	合法合成内存普通 Base64 的 PNG/GIF 预检保留精确类型与字节，不含完整 data URL 路径。
@@ -496,6 +500,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
 f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
+f1a54cb767946250	apps/web/src/components/chat/CollapsedComposerPromptPreview.browser.test.tsx	31	partial_verified	native-inert-queue-skill	原生匹配范围的排队技能只显示名称且不执行；不含网页折叠输入框与各类芯片。
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
 b1fef623761a8969	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	124	partial_verified	native-pending-question-navigation	本机切开再切回保留位置和答案，不验证 React 重挂载或加载。
 d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	177	partial_verified	native-pending-question-navigation	本机未回答不允许推进，输入后可选下一题，不调用提交。
@@ -808,7 +813,9 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 0a114a60583c81c1	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	491	gap_confirmed		无同一网页授权读取失败与重查联动。
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
+0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
+7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
 eaacd0497cca2e0d	apps/web/src/components/settings/environmentsMap.logic.test.ts	148	gap_confirmed		无环境图独立路由边。
 528d6b7f28d62c79	apps/web/src/components/settings/environmentsMap.logic.test.ts	176	gap_confirmed		无跨环境图的转出、缺失、禁用、加载与错误。
 0ff4bcf4cefcac2e	apps/web/src/components/settings/environmentsMap.logic.test.ts	202	gap_confirmed		无图访问等级堆栈。
@@ -840,8 +847,10 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+2d1f3bce09c1ad48	apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx	37	gap_confirmed	-	原生输入框保存草稿但侧栏没有草稿预览、关联引用或转正移除组。
 73463a3cd0c35d22	apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx	48	gap_confirmed		本机没有提供方安装任务的开始、成功和自动关闭提示；应用自身更新独立。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
+56ff13ce4d837028	apps/web/src/components/ui/sidebar.browser.test.tsx	9	partial_verified	native-sidebar-remount	原生同一工作区内存可恢复状态，无重建 ViewModel 或浏览器持久化契约。
 09a1d56c604f7c20	apps/web/src/components/ui/toast.browser.test.tsx	8	partial_verified	native-composer-inline-feedback	挂载前设置的原生输入框提示会保留；不是主体全局 Toast 队列。
 a9c2a2bb776be4f1	apps/web/src/components/ui/toast.browser.test.tsx	16	partial_verified	native-composer-inline-feedback	本机提示展示完整长文本；无网页行数限制选项或多条同时展示。
 841cbffcdc2e5ce1	apps/web/src/components/ui/tooltip.browser.test.tsx	27	gap_confirmed	-	原生文件提示的路径为不可选择文本；独立复制菜单不是提示内三击全选。

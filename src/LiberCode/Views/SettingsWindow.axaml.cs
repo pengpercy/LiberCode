@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -385,6 +386,7 @@ public partial class SettingsWindow : Window
             }
             return;
         }
+        if (SettingsSearchOwnsComposition(args.Key)) return;
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier && args.Key == Key.F && !HasSettingsOverlay)
         {
@@ -418,6 +420,7 @@ public partial class SettingsWindow : Window
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
+        if (SettingsSearchOwnsComposition(args.Key)) return;
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
             if (_activeSheet == ScheduledEditorOverlay || _scheduledEditor?.EditorOpen == true)
@@ -430,6 +433,12 @@ public partial class SettingsWindow : Window
             args.Handled = true;
         }
     }
+
+    // Cooperate with the native text input path and leave the event unhandled
+    // here, including Escape bubbling back to the settings window.
+    private bool SettingsSearchOwnsComposition(Key key) => SettingsSearch.IsKeyboardFocusWithin &&
+        (key is Key.ImeProcessed or Key.DeadCharProcessed ||
+         SettingsSearch.GetVisualDescendants().OfType<TextPresenter>().Any(presenter => presenter.PreeditText is { Length: > 0 }));
 
     private bool HasSettingsOverlay => _scheduledEditor?.EditorOpen == true || _settings is { IsAddProviderOpen: true } or { IsProviderInstanceOpen: true }
         or { IsAddEnvironmentOpen: true } or { IsResetConfirmOpen: true };
