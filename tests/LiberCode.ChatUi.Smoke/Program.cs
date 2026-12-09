@@ -202,6 +202,16 @@ if (only == "native-workspace-entry-label-filter")
     ChatControlChecks.T3WorkspaceEntryLabelFilter();
     return 0;
 }
+if (only == "native-composer-block-literal")
+{
+    ChatControlChecks.T3NativeComposerBlockShortcutsLiteral();
+    return 0;
+}
+if (only == "native-confirmation-cancel")
+{
+    ChatControlChecks.T3ConfirmationCancellationBoundary();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
