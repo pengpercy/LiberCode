@@ -4497,3 +4497,74 @@ f33733fc37320433	apps/server/src/provider/Drivers/codexUsage.test.ts	293	partial
 f6fa630862461091	apps/server/src/provider/Drivers/CodexDriver.test.ts	362	partial_verified	-	Native local route scope and separate account identity, not combined model-catalog coupling.
 a6f60f3856e2bb82	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1225	gap_confirmed	-	Native picker/turn effort defaults ordinary; different startup manifest/status and thread+turn DTOs.
 8ea8a736d3c97809	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4611	partial_verified	-	Native picker/turn effort defaults ordinary; different startup manifest/status and thread+turn DTOs.
+4c0c63fc07e34ac4	apps/mobile/src/features/browser/LocalPreviewRouteScreen.test.tsx	38	partial_verified	-	Native lexical validation distinct from mobile route-mounted WebView.
+8744d5c44b3474c9	apps/mobile/src/lib/filePreview.test.ts	438	gap_confirmed	-	No native inline audio/video ownership and virtualization handoff.
+8a9e0a2db19bac5e	apps/mobile/src/lib/filePreview.test.ts	483	gap_confirmed	-	No native inline audio/video ownership and virtualization handoff.
+f8c00f597f13ffc3	apps/mobile/src/lib/filePreview.test.ts	522	gap_confirmed	-	No native inline audio/video ownership and virtualization handoff.
+b103e7080c52b539	apps/mobile/src/lib/pdfPreview.test.ts	28	partial_verified	-	Native explicit reviewed local PDF, not selected-env signed fetch and fragment-preserving remote ownership.
+20cfa7a905d12805	apps/mobile/src/lib/pdfPreview.test.ts	35	partial_verified	-	Native explicit reviewed local PDF, not selected-env signed fetch and fragment-preserving remote ownership.
+c722f524b8ed41e8	apps/mobile/src/lib/pdfPreview.test.ts	46	gap_confirmed	-	Native explicit reviewed local PDF, not selected-env signed fetch and fragment-preserving remote ownership.
+3c5fe9b05b3f5b66	apps/mobile/src/lib/pdfPreview.test.ts	61	partial_verified	-	Native explicit reviewed local PDF, not selected-env signed fetch and fragment-preserving remote ownership.
+b29f82ab7ea8f31d	apps/web/src/components/preview/useDiscoveredLocalServers.test.ts	20	gap_confirmed	-	Native configured preview address is not live discovery/alias consolidation.
+db35c8f1aeca8696	apps/web/src/components/preview/useDiscoveredLocalServers.test.ts	34	gap_confirmed	-	Native configured preview address is not live discovery/alias consolidation.
+c0b446d77911c37d	apps/web/src/components/preview/usePreviewSession.test.ts	78	gap_confirmed	-	No thread-keyed remote preview sessions/live events or idle refetch.
+c971dee1777be3ce	apps/web/src/components/preview/usePreviewSession.test.ts	140	gap_confirmed	-	No thread-keyed remote preview sessions/live events or idle refetch.
+fba4f476902a8f76	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	63	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+5f6c00de53b915ce	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	208	partial_verified	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+3faa50b75ff958c0	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	668	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+eeb02938b1fa11e6	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	744	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+515f1b2340c4363f	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	767	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+c06157ba3453a5c2	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	813	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+b30ec65f3fafa19a	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	958	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+fca1404eaba6841b	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	1108	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+f7b8a03f3dec0c44	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	1460	partial_verified	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+2b78284837d07610	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	1476	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+80c80edd075b06f0	apps/server/src/orchestration-v2/ThreadFork.execution.test.ts	1639	gap_confirmed	-	Native fork keeps visible turns and drops session identity; no T3 negotiated fork, side-chat lifecycle, inherited grouping or merge-back.
+738eb4738a360629	apps/server/src/provider/AgentContextBudget.test.ts	169	gap_confirmed	-	Native portable UTF-8 cap not aggregate instruction and schema budget.
+f1ea53ba21a6827b	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	89	gap_confirmed	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+a9430206a5804c95	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	145	gap_confirmed	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+5bbc687284de4465	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	388	gap_confirmed	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+8ea8efb342b53b29	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	436	partial_verified	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+05e5c9f065b06ae6	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	483	gap_confirmed	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+01cf631ff3b53e78	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	577	partial_verified	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+db201c3278cef32a	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	619	partial_verified	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+aef000445657570e	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	657	gap_confirmed	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+b936634c55aebd32	apps/server/src/provider/Drivers/ClaudeSkills.test.ts	698	gap_confirmed	-	Native bounded frontmatter/home launch source, not plugin catalog/override and disabled options.
+87af4d06455d3de3	apps/server/src/orchestration-v2/Adapters/claudeWorkflowProgress.test.ts	30	gap_confirmed	-	Native turn usage/read status not per-agent workflow phase or preservation rules.
+db898289adb3a58d	apps/server/src/orchestration-v2/Adapters/claudeWorkflowProgress.test.ts	77	gap_confirmed	-	Native turn usage/read status not per-agent workflow phase or preservation rules.
+0680740acc6bb125	apps/server/src/orchestration-v2/Adapters/claudeWorkflowProgress.test.ts	97	gap_confirmed	-	Native turn usage/read status not per-agent workflow phase or preservation rules.
+3a207440bc48bdb0	apps/mobile/src/features/threads/new-task-project-selection.test.ts	63	gap_confirmed	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+de9e1ec2de9a8250	apps/mobile/src/features/threads/new-task-project-selection.test.ts	83	partial_verified	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+67f547fea06d743c	apps/mobile/src/features/threads/new-task-project-selection.test.ts	98	gap_confirmed	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+9613a156de9c8675	apps/mobile/src/features/threads/new-task-project-selection.test.ts	113	partial_verified	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+005385752ee205e5	apps/mobile/src/features/threads/new-task-project-selection.test.ts	122	platform_specific	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+68d4ceaff58aa0c3	apps/mobile/src/features/threads/new-task-project-selection.test.ts	131	platform_specific	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+4b5f45e997de89bd	apps/mobile/src/features/threads/new-task-project-selection.test.ts	167	partial_verified	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+0ad75f31df966122	apps/mobile/src/features/threads/new-task-project-selection.test.ts	182	gap_confirmed	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+2fba1ac859eeb66f	apps/mobile/src/features/threads/new-task-project-selection.test.ts	195	gap_confirmed	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+5b0a7c1fd55d815a	apps/mobile/src/features/threads/new-task-project-selection.test.ts	213	gap_confirmed	-	Native project scope/filter/default differs from remote reachability and mobile first-picker route.
+296b2a42cbe30958	apps/mobile/src/components/ui/SearchField.test.tsx	42	platform_specific	-	React async pending-query echo handling, native direct two-way controls.
+8a975f7d07e66079	apps/mobile/src/lib/projectIcon.test.ts	15	partial_verified	-	Native custom icon before favicon/fallback; exact mobile class rules differ.
+2c076ced3b1ebc3f	apps/mobile/src/features/threads/useThreadListV2.test.tsx	25	partial_verified	-	Native keyed rows and reorder eligibility, no cross-host memoized selectors or prepend anchor.
+6a1e0b07cd4348aa	apps/mobile/src/features/threads/useThreadListV2.test.tsx	250	partial_verified	-	Native keyed rows and reorder eligibility, no cross-host memoized selectors or prepend anchor.
+01e890d0b2b01aa2	apps/mobile/src/features/threads/useThreadListV2.test.tsx	456	partial_verified	-	Native keyed rows and reorder eligibility, no cross-host memoized selectors or prepend anchor.
+74ef919506d27c65	apps/mobile/src/features/threads/useThreadListV2.test.tsx	697	gap_confirmed	-	Native keyed rows and reorder eligibility, no cross-host memoized selectors or prepend anchor.
+fff30223b9d060d4	packages/client-runtime/src/state/threadListEnvironments.test.ts	41	gap_confirmed	-	No per-host readiness selector and isolated selected collection invalidation.
+4f927cc244dd8563	packages/client-runtime/src/state/threadListEnvironments.test.ts	120	gap_confirmed	-	No per-host readiness selector and isolated selected collection invalidation.
+14d6894599561638	packages/client-runtime/src/state/threadListV2.test.ts	17	partial_verified	-	Native running and settled headers with selected exception, not identical mobile shelf ordering.
+7345535f0783f015	apps/mobile/src/features/home/home-empty-state.test.ts	46	gap_confirmed	-	No remote first-shell retry/offline empty reducer.
+3bd8630487451a49	apps/mobile/src/features/home/home-launch-splash.test.ts	12	platform_specific	-	Mobile splash depends on cached shells/first measured rows.
+e5aca877230b2631	apps/mobile/src/features/home/home-route-visibility.test.tsx	81	platform_specific	-	iPad split lifecycle and iPhone tab suspension.
+8f8ccf1eb8cbfb81	apps/mobile/src/features/home/home-route-visibility.test.tsx	102	platform_specific	-	iPad split lifecycle and iPhone tab suspension.
+ffcd36befaef02ea	apps/server/src/provider/Drivers/CodexDriver.test.ts	405	gap_confirmed	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+e7df41304388d100	apps/server/src/provider/Drivers/CodexDriver.test.ts	471	partial_verified	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+b83e1d2cda036247	apps/server/src/provider/Drivers/CodexDriver.test.ts	511	gap_confirmed	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+33a335f3cede963a	apps/server/src/provider/Drivers/CodexDriver.test.ts	566	gap_confirmed	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+4e970123205357bc	apps/server/src/provider/Drivers/CodexDriver.test.ts	697	gap_confirmed	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+e71fd15f5efd1b40	apps/server/src/provider/Drivers/CodexDriver.test.ts	747	gap_confirmed	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+53cf0adead70d1a1	apps/server/src/provider/Drivers/CodexDriver.test.ts	806	gap_confirmed	-	Native explicit selected CODEX_HOME, not T3 marketplace, environment lifecycle or installation owners.
+49d8bb1e88de4e6b	apps/server/src/provider/Drivers/CodexHomeLayout.test.ts	43	gap_confirmed	-	No dedicated shared continuation plus shadow runtime home.
+4f8808cb6f6db006	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2608	partial_verified	-	Native canonical local import/resume with already retained thread; not exact protocol variants.
+4f8ff9dc665e7742	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4707	partial_verified	-	Native canonical local import/resume with already retained thread; not exact protocol variants.
+a22ceb8d8b546512	packages/shared/src/codexArtifactTemplates.test.ts	17	partial_verified	-	Inert artifact label/skill/windows path parse retains source without exposing actionable directory.
+317c57423ed7c7c2	packages/shared/src/codexArtifactTemplates.test.ts	28	partial_verified	T3CodexArtifactWindowsMetadataTests	Inert artifact label/skill/windows path parse retains source without exposing actionable directory.
