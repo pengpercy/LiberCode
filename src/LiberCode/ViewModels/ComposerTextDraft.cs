@@ -20,15 +20,24 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<string, string> _projectComposerDraftRevisions = new(StringComparer.Ordinal);
     private sealed record ProjectComposerDraftSnapshot(string ProjectId, string Context, string Text, string? Revision);
     private bool _restoringComposerTextDraft;
+    private readonly Dictionary<string, string> _missingRestoredComposerReplies = new(StringComparer.Ordinal);
 
     partial void OnComposerTextChanged(string value)
     {
+        PruneComposerDraftPullRequests(value);
+        if (ActiveThread is { } thread && _nativeFollowUps.GetValueOrDefault(thread.ThreadId)?.Registration?.PiCompactScope is not null)
+            OnPropertyChanged(nameof(CanSteer));
         if (_applyingComposerHistory) return;
         _composerHistoryPosition = null;
         SaveComposerDraftFields(persistImmediately: value.Length == 0);
     }
 
-    partial void OnReplyDraftChanged(TurnReplyReference? value) => AdoptComposerDraftMetadataChange();
+    partial void OnReplyDraftChanged(TurnReplyReference? value)
+    {
+        if (!_restoringComposerTextDraft && ComposerContextId is { } context)
+            _missingRestoredComposerReplies.Remove(context);
+        AdoptComposerDraftMetadataChange();
+    }
 
     private void AdoptComposerDraftMetadataChange()
     {
@@ -216,16 +225,18 @@ public sealed partial class MainWindowViewModel
         {
             var cachedReply = _replyDrafts.GetValueOrDefault(context);
             if (cachedReply is not null && (ActiveThread is not { } owningThread || owningThread.ThreadId != cachedReply.ThreadId ||
-                !owningThread.Turns.Any(turn => turn.TurnId == cachedReply.TurnId &&
-                    !string.IsNullOrWhiteSpace(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown))))
+                RestoreComposerReplyReference(owningThread, ToolStepCitation.StorageKey(cachedReply)) != cachedReply))
             {
                 _replyDrafts.Remove(context);
+                _missingRestoredComposerReplies[context] = cachedReply.ActivityId is null
+                    ? MissingReplySourceFeedback : MissingActivityReplySourceFeedback;
                 cachedReply = null;
-                AttachmentFeedback = UiText.T("找不到被引用的回复。");
             }
             SetComposerDraftFields(text, cachedReply, persist: false,
                 files: _draftAttachments.GetValueOrDefault(context) ?? []);
             _draftAttachments.Remove(context);
+            if (cachedReply is null && _missingRestoredComposerReplies.TryGetValue(context, out var notice))
+                AttachmentFeedback = UiText.T(notice);
             ShowMissingComposerAttachments();
             return;
         }
@@ -243,6 +254,15 @@ public sealed partial class MainWindowViewModel
                     // Only restore a reference if its original response still exists in
                     // this conversation. Never persist or replay an excerpt by itself.
                     reply = RestoreComposerReplyReference(thread, saved.ReplyTurnId);
+                    if (reply is null && saved.ReplyTurnId is not null)
+                    {
+                        var toolSource = ToolStepCitation.TryGetStorageSource(saved.ReplyTurnId, out _, out var activityId) &&
+                            activityId is not null;
+                        var notice = toolSource ? MissingActivityReplySourceFeedback : MissingReplySourceFeedback;
+                        _missingRestoredComposerReplies[context] = notice;
+                        AttachmentFeedback = UiText.T(notice);
+                    }
+                    else _missingRestoredComposerReplies.Remove(context);
                 }
             }
             catch (DbException exception)

@@ -31,6 +31,7 @@ public sealed partial class MainWindowViewModel
     private bool _updateOpenFailed;
     private bool _openingManualInstaller;
     private string? _updateInstallNotice;
+    private bool _checkedUpdateCacheCleanup;
 
     public string CurrentUpdateVersion => AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly).ToString();
     public string AvailableUpdateVersion => _pendingUpdate?.TagName ?? "";
@@ -46,9 +47,11 @@ public sealed partial class MainWindowViewModel
     public bool IsInstallingAppUpdate => _updatePhase == UpdatePhase.Installing;
     public bool CanPostponeUpdate => HasUpdateAvailable && !IsDownloadingUpdate && !IsInstallingAppUpdate;
     public bool ShowUpdateRetryCheck => UpdateHasVersion && _updatePhase == UpdatePhase.CheckFailed;
-    public bool UpdateCanDownload => _pendingUpdate is { } found && UpdateService.AllowsOfficialAsset(found) &&
+    public bool UpdateCanDownload => _pendingUpdate is { } found && IsNewerPackage(found) && UpdateService.AllowsOfficialAsset(found) &&
+        PendingPackage?.MatchesCurrentPlatform() == true &&
         _updatePhase is not (UpdatePhase.Downloading or UpdatePhase.Checking or UpdatePhase.Ready or UpdatePhase.Installing);
-    public bool UpdateCanOpenDownload => _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null;
+    public bool UpdateCanOpenDownload => _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null &&
+        _pendingUpdate is { } found && IsNewerPackage(found) && PendingPackage?.MatchesCurrentPlatform() == true;
     public bool UpdateCanOpenInstallerManually => UpdateCanOpenDownload && InstalledMacTarget is not null;
     public bool UpdateCanOpenRelease => _pendingUpdate is { } available && UpdateService.AllowsOfficialReleasePage(available);
     public bool UpdateCanCheck => _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing);
@@ -72,19 +75,36 @@ public sealed partial class MainWindowViewModel
             UpdatePhase.Idle => "尚未检查软件更新。",
             UpdatePhase.Checking => "正在检查软件更新…",
             UpdatePhase.Current => "你正在使用最新稳定版本。",
+            UpdatePhase.Available when !UpdateCanDownload && _pendingUpdate?.MatchedAsset is { } candidate &&
+                !UpdateService.TryReadSha256(candidate.Digest, out _) => "这个安装包没有可验证的摘要。请前往官方发布页手动下载。",
             UpdatePhase.Available when !UpdateCanDownload => "发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。",
             UpdatePhase.Available => "有稳定版可用，下载不会中断当前工作。",
             UpdatePhase.Downloading => _updateDownloadProgress >= 99 ? "正在验证下载…" : "正在下载更新，你可以继续使用 LiberCode。",
             UpdatePhase.Ready when InstalledMacTarget is not null => "下载已验证。安装时会退出并重新打开 LiberCode。",
             UpdatePhase.Ready when MayOpenMacDiskImage => "下载已验证。请打开安装包，按 macOS 提示完成安装。",
-            UpdatePhase.Ready => "下载完成。可显示文件，并按系统提示安装。",
+            UpdatePhase.Ready => ManualPackageDescription,
             UpdatePhase.Installing => "正在准备安装。验证完成后将正常退出并重新打开 LiberCode。",
             UpdatePhase.CheckFailed => "暂时无法检查更新，请稍后重试。",
             UpdatePhase.DownloadFailed => "下载未完成。可重试，现有安装未更改。",
             _ => "尚未检查软件更新。"
         }));
 
+    private static bool IsNewerPackage(AvailableUpdate update) =>
+        update.Version > AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
+
+    private UpdatePackage? PendingPackage => _pendingUpdate is { MatchedAsset: { } asset } release
+        ? UpdatePackage.ForRelease(release.Version, asset.Name) : null;
+
+    private string ManualPackageDescription => PendingPackage?.Kind switch
+    {
+        UpdatePackageKind.WindowsPortable => "便携 ZIP 已验证。关闭 LiberCode 后手动解压替换；应用不会运行安装程序。",
+        UpdatePackageKind.LinuxAppImage => "AppImage 已验证。可显示文件，退出后手动替换；应用不会运行它或修改权限。",
+        UpdatePackageKind.LinuxDebian or UpdatePackageKind.LinuxRpm => "软件包已验证。可显示文件，使用系统软件包管理器手动更新。",
+        _ => "下载完成。可显示文件，并按系统提示安装。"
+    };
+
     private bool MayOpenMacDiskImage => OperatingSystem.IsMacOS() &&
+        PendingPackage is { Kind: UpdatePackageKind.MacDiskImage } package && package.MatchesCurrentPlatform() &&
         _downloadedUpdatePath?.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase) == true &&
         UpdateService.TryReadSha256(_pendingUpdate?.MatchedAsset?.Digest, out _);
 
@@ -176,6 +196,18 @@ public sealed partial class MainWindowViewModel
         try
         {
             var current = AppVersionProvider.GetCurrentVersion(typeof(MainWindowViewModel).Assembly);
+            if (!_checkedUpdateCacheCleanup)
+            {
+                _checkedUpdateCacheCleanup = true;
+                await Task.Run(() =>
+                {
+                    try { UpdateService.PruneOwnedUpdateCache(_updateCacheDirectory, current, DateTimeOffset.UtcNow); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+                    {
+                        AppDiagnostics.Event("update.cache_cleanup_failed", error);
+                    }
+                });
+            }
             var update = await _updateService.CheckForUpdateAsync(current, _hostLifetime.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             _pendingUpdate = update;
@@ -187,33 +219,24 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _showUpdateIndicator = update.TagName != _dismissedUpdateTag;
-            // Only an unsigned asset already downloaded in this session has no
-            // digest to recheck. A signed cache can change even when release
-            // metadata and the file path are unchanged.
-            if (update.MatchedAsset is { Digest: null } && previousDownload is not null &&
-                previousUpdate?.MatchedAsset == update.MatchedAsset && previousUpdate?.TagName == update.TagName &&
-                File.Exists(previousDownload))
-                SetUpdatePhase(UpdatePhase.Ready);
-            else
+            _downloadedUpdatePath = await FindVerifiedCachedUpdateAsync(update, _hostLifetime.Token);
+            if (_hostLifetime.IsCancellationRequested) return;
+            if (_downloadedUpdatePath is not null)
             {
-                _downloadedUpdatePath = await FindVerifiedCachedUpdateAsync(update, _hostLifetime.Token);
-                if (_hostLifetime.IsCancellationRequested) return;
-                if (_downloadedUpdatePath is not null)
+                AppDiagnostics.Event("update.cache_verified");
+                _updateDownloadProgress = 100;
+                SetUpdatePhase(UpdatePhase.Ready);
+                if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
                 {
-                    _updateDownloadProgress = 100;
-                    SetUpdatePhase(UpdatePhase.Ready);
-                    if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
-                    {
-                        _updateInstallNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
-                        NotifyUpdate();
-                    }
-                    return;
+                    _updateInstallNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
+                    NotifyUpdate();
                 }
-                SetUpdatePhase(UpdatePhase.Available);
-                if (automatic && AutomaticallyDownloadAppUpdates && UpdateCanDownload &&
-                    update.TagName != _dismissedUpdateTag && update.TagName != _cancelledUpdateTag)
-                    await DownloadUpdateAsync();
+                return;
             }
+            SetUpdatePhase(UpdatePhase.Available);
+            if (automatic && AutomaticallyDownloadAppUpdates && UpdateCanDownload &&
+                update.TagName != _dismissedUpdateTag && update.TagName != _cancelledUpdateTag)
+                await DownloadUpdateAsync();
         }
         catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
         catch (Exception exception)
@@ -221,6 +244,8 @@ public sealed partial class MainWindowViewModel
             AppDiagnostics.Event("update.check_failed", exception);
             // Keep the previously offered candidate, and don't surface URL,
             // exception text or a modal when a background refresh fails.
+            _pendingUpdate = previousUpdate;
+            _downloadedUpdatePath = previousDownload;
             SetUpdatePhase(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready);
         }
     }
@@ -244,8 +269,6 @@ public sealed partial class MainWindowViewModel
         try
         {
             var directory = Path.Combine(_updateCacheDirectory, update.Version.ToString());
-            if (!OperatingSystem.IsWindows())
-                Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var progress = new Progress<double>(value =>
             {
                 if (_updateDownload != download || _updatePhase != UpdatePhase.Downloading || timeout.IsCancellationRequested ||
@@ -265,6 +288,7 @@ public sealed partial class MainWindowViewModel
             var path = await _updateService.GetOrDownloadOfficialAssetAsync(update, directory, progress, timeout.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             _downloadedUpdatePath = path;
+            AppDiagnostics.Event("update.package_verified");
             _updateDownloadProgress = 100;
             SetUpdatePhase(UpdatePhase.Ready);
         }
@@ -391,35 +415,26 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task OpenInstallerManuallyAsync()
     {
-        if (!UpdateCanOpenDownload || _openingManualInstaller || _downloadedUpdatePath is not { } path || _hostLifetime.IsCancellationRequested) return;
+        if (!UpdateCanOpenDownload || _openingManualInstaller || _downloadedUpdatePath is not { } path ||
+            _pendingUpdate is not { } release || _hostLifetime.IsCancellationRequested) return;
         _openingManualInstaller = true;
         _updateInstallNotice = null;
         try
         {
-            if (!File.Exists(path))
+            // Every click uses the exact candidate's official cache root, size,
+            // digest and format again. Do not open a changed/symlinked cache path.
+            var verified = await FindVerifiedCachedUpdateAsync(release, _hostLifetime.Token);
+            if (_hostLifetime.IsCancellationRequested || _downloadedUpdatePath != path || _pendingUpdate != release) return;
+            if (verified != path)
             {
+                AppDiagnostics.Event("update.cached_package_rejected");
                 _downloadedUpdatePath = null;
-                SetUpdatePhase(UpdatePhase.Available);
-                _updateOpenFailed = true;
-                NotifyUpdate();
+                SetUpdatePhase(UpdatePhase.DownloadFailed);
                 return;
             }
             _updateOpenFailed = false;
-            if (MayOpenMacDiskImage && UpdateService.TryReadSha256(_pendingUpdate?.MatchedAsset?.Digest, out var digest))
+            if (MayOpenMacDiskImage)
             {
-                // Re-check on the explicit click, since a cached file might
-                // have been edited after the initial download.
-                await using (var file = File.OpenRead(path))
-                {
-                    var actual = await System.Security.Cryptography.SHA256.HashDataAsync(file, _hostLifetime.Token);
-                    if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(actual, digest))
-                    {
-                        _downloadedUpdatePath = null;
-                        SetUpdatePhase(UpdatePhase.DownloadFailed);
-                        return;
-                    }
-                }
-                if (_hostLifetime.IsCancellationRequested || _downloadedUpdatePath != path) return;
                 await MarkMacDownloadAsQuarantinedAsync(path, _hostLifetime.Token);
                 if (_hostLifetime.IsCancellationRequested || _downloadedUpdatePath != path) return;
                 // Present the package with the OS; no replacement, sudo, or forced quit.

@@ -12,7 +12,8 @@ namespace LiberCode.Providers;
 internal sealed record CursorSdkCredential(string Key, long ExpiresAt);
 internal sealed record CursorSdkLoginRequest(string DisplayName);
 internal sealed record CursorSdkTurnInput(string Cwd, string StoreDirectory, string Prompt, string ModelId,
-    string RuntimeMode, string Mode, string? AgentId, IReadOnlyList<CursorSdkImage> Images, ProviderOrchestrator? Orchestrator);
+    string RuntimeMode, string Mode, string? AgentId, IReadOnlyList<CursorSdkImage> Images, ProviderOrchestrator? Orchestrator,
+    string ProviderInstanceId, string? ConversationOwnerId);
 internal sealed record CursorSdkImage(string Data, string MimeType);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -410,14 +411,15 @@ public sealed partial class ProviderSetup
         var launch = request.Launch ?? throw new InvalidOperationException("Cursor SDK is not installed or signed in.");
         var state = request.SessionDirectory ?? throw new InvalidOperationException("Missing Cursor session directory.");
         Directory.CreateDirectory(state);
-        var agentId = request.ResumeSessionId;
+        var agentId = string.IsNullOrEmpty(request.ResumeSessionId) ? null : request.ResumeSessionId;
         var files = request.Attachments ?? [];
         var images = new List<CursorSdkImage>();
         foreach (var image in files.Where(file => file.IsImage))
             images.Add(new(Convert.ToBase64String(await File.ReadAllBytesAsync(image.FilePath, ct)), image.MimeType));
         var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
         var input = new CursorSdkTurnInput(request.WorkingDirectory, Path.Combine(state, "store"), prompt,
-            request.Selection.ModelId, request.RuntimeMode.ToString(), request.InteractionMode == InteractionMode.Plan ? "plan" : "agent", agentId, images, request.Orchestrator);
+            request.Selection.ModelId, request.RuntimeMode.ToString(), request.InteractionMode == InteractionMode.Plan ? "plan" : "agent", agentId, images, request.Orchestrator,
+            request.Selection.InstanceId, request.ConversationOwnerId);
         ct.ThrowIfCancellationRequested();
         // A caller without a driver lifetime must never keep a warm process.
         var workerProtocol = launch.Remote is null && launch.Arguments.Count == 2 && launch.Arguments[1] == "worker";
@@ -434,6 +436,7 @@ public sealed partial class ProviderSetup
         ProviderStreamEvent? terminal = null;
         var idleAcknowledged = false;
         var started = !workerProtocol;
+        string? establishedIdentity = null;
         var fault = CursorWorkerFault.None;
         using var startup = workerProtocol ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
         try
@@ -462,14 +465,25 @@ public sealed partial class ProviderSetup
                 switch (type)
                 {
                     case "started":
+                        if (establishedIdentity is null) { fault = CursorWorkerFault.Protocol; break; }
                         started = true;
                         startup?.CancelAfter(Timeout.InfiniteTimeSpan);
                         if (phase != "ready") yield return new(ProviderStreamEventKind.StartupPhase, "ready");
+                        // The worker's scoped started frame is emitted only after Agent.send
+                        // resolves. Its earlier agent frame confirms ownership, not delivery.
+                        if (turnId is not null)
+                            yield return new(ProviderStreamEventKind.PromptAccepted, establishedIdentity, PromptReceiptId: turnId);
                         break;
                     case "agent":
                         var id = Text(frame, "id");
-                        if (ProviderOrchestrationEvents.IsSessionId(id))
-                            yield return new(ProviderStreamEventKind.SessionIdentity, id);
+                        if (!ProviderOrchestrationEvents.IsSessionId(id) || establishedIdentity is not null ||
+                            (agentId is not null && !string.Equals(agentId, id, StringComparison.Ordinal)))
+                        {
+                            fault = CursorWorkerFault.Protocol;
+                            break;
+                        }
+                        establishedIdentity = id;
+                        yield return new(ProviderStreamEventKind.SessionIdentity, id);
                         break;
                     case "text": yield return new(ProviderStreamEventKind.TextDelta, Text(frame, "text")); break;
                     case "reasoning": yield return new(ProviderStreamEventKind.ReasoningDelta, Text(frame, "text")); break;
@@ -484,6 +498,7 @@ public sealed partial class ProviderSetup
                         var failureCode = Text(frame, "code");
                         terminal = new(ProviderStreamEventKind.Error, failureCode switch
                         {
+                            "ownership-unverified" => "无法确认 Cursor SDK 会话属于当前凭据。未发送消息，也未新建替代会话。",
                             "resume-mismatch" => "Cursor SDK 未恢复原会话。未发送消息，也未新建替代会话。",
                             "authentication" => "Cursor SDK 需要重新登录。",
                             "permissions" => "Cursor SDK 无法用当前权限设置恢复此会话。",
@@ -503,7 +518,7 @@ public sealed partial class ProviderSetup
             // Tokens used by the caller are already canceled when this is most needed.
             // Only a clean terminal enters the warm pool. Everything else retires this process.
             var returned = rental.Scope is not null && idleAcknowledged && !ct.IsCancellationRequested &&
-                !rpc.HasExited && pool!.TryReturn(rental);
+                !rpc.HasExited && pool!.TryReturn(rental with { NativeId = establishedIdentity });
             if (!returned)
             {
                 try { await FinishCursorSdkWorkerAsync(rpc, abort: terminal is null,

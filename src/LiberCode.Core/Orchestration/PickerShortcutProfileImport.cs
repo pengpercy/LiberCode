@@ -27,6 +27,7 @@ public sealed class PickerShortcutImportPlan
 
     public IReadOnlyList<PickerShortcutImportChange> Changes { get; }
     internal string Store { get; }
+    internal string DefaultsSignature { get; } = ModelPickerShortcuts.DefaultsSignature;
     internal IReadOnlyDictionary<string, string?> Before { get; }
     internal IReadOnlyDictionary<string, string?> After { get; }
 

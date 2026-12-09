@@ -176,10 +176,10 @@
         <Border x:Name="InputCard" Classes="card" Background="{DynamicResource SurfaceCardBrush}"
                 BorderThickness="1" CornerRadius="12">
             <StackPanel>
-                <Panel IsVisible="{Binding HasProviderQuestion}">
+                <Panel x:Name="ProviderQuestionSurface" IsVisible="False">
                     <views:ComposerProviderQuestionPanel Margin="8,8,8,0" DataContext="{Binding ProviderQuestion}" />
                 </Panel>
-                <Panel IsVisible="{Binding HasPendingPreviewAction}">
+                <Panel x:Name="ProviderActionSurface" IsVisible="False">
                     <StackPanel DataContext="{Binding PendingAction}" x:DataType="vm:PendingPreviewAction">
                         <views:ApprovalCard IsVisible="{Binding IsApproval}" Margin="8,8,8,0" />
                         <Border IsVisible="{Binding IsQuestion}" Padding="14,12"
@@ -250,7 +250,7 @@
                                     <Panel>
                                         <Button Classes="ghost" Padding="0" Width="64" Height="64" CornerRadius="9"
                                                 Loaded="InitializeDraftImage" Click="PreviewDraftImage"
-                                                ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                                                ToolTip.Tip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}">
                                             <Image Source="{Binding Preview}" Width="64" Height="64" Stretch="UniformToFill" />
                                         </Button>
                                         <Button Classes="attachmentClose" Width="20" Height="20" CornerRadius="6"
@@ -269,7 +269,7 @@
                                     <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <local:SymbolIcon Classes="icon" IconKey="FileIcon" Width="12" />
-                                            <TextBlock Text="{Binding Name}" MaxWidth="168" TextTrimming="CharacterEllipsis" FontSize="12" ToolTip.Tip="{Binding Name}" />
+                                            <TextBlock Text="{Binding DisplayName}" MaxWidth="168" TextTrimming="CharacterEllipsis" FontSize="12" ToolTip.Tip="{Binding DisplayName}" />
                                         </StackPanel>
                                         <Button Grid.Column="1" Classes="ghost tool" Width="20" Height="20" VerticalAlignment="Center"
                                                 ToolTip.Tip="{local:UiString '移除附件'}" AutomationProperties.Name="{local:UiString '移除附件'}"
@@ -283,6 +283,28 @@
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </ScrollViewer>
+                    <Grid x:Name="AttachmentImportStatus" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                          IsVisible="{Binding ShowsAttachmentImportStatus}">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="{local:UiString '正在准备附件，请稍候。'}" Classes="muted" FontSize="12"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <ProgressBar x:Name="AttachmentImportProgress" Height="3" Maximum="100"
+                                         Value="{Binding AttachmentImportPercent}" IsIndeterminate="{Binding IsAttachmentImportIndeterminate}"
+                                         AutomationProperties.Name="{local:UiString '正在准备附件，请稍候。'}" />
+                        </StackPanel>
+                        <Button x:Name="CancelAttachmentImport" Grid.Column="1" Classes="ghost compact"
+                                HorizontalAlignment="Right" Content="{local:UiString '取消'}"
+                                Command="{Binding CancelAttachmentImportCommand}" IsEnabled="{Binding CanCancelAttachmentImport}"
+                                AutomationProperties.Name="{local:UiString '取消'}" />
+                    </Grid>
+                    <Grid x:Name="ComposerMediaStatus" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                          IsVisible="{Binding IsComposerMediaActive}">
+                        <TextBlock Classes="muted" Text="{Binding ComposerMediaState}" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="1" x:Name="CancelComposerMedia" Classes="ghost compact"
+                                Content="{local:UiString '取消'}" Command="{Binding CancelComposerMediaCommand}"
+                                IsEnabled="{Binding CanCancelComposerMedia}"/>
+                    </Grid>
                     <TextBlock Text="{Binding AttachmentFeedback}" IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" />
                     <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
@@ -293,7 +315,7 @@
                              AutomationProperties.Name="{local:UiString '输入消息'}" />
                     <Grid x:Name="ComposerToolbar" MinHeight="32" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Classes="ghost tool" Width="32" Height="30" VerticalAlignment="Center" Click="AttachFile"
-                                ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
+                                IsEnabled="{Binding !IsAttachmentImporting}" ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
                             <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" />
                         </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
@@ -302,7 +324,11 @@
                                     ToolTip.Tip="{local:UiString '切换计划模式'}" AutomationProperties.Name="{local:UiString '切换计划模式'}">
                                 <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
                             </Button>
-                            <TextBlock Text="{local:UiString '语音输入预览'}" Classes="muted" IsVisible="{Binding IsRecordingVoice}" />
+                            <Button x:Name="ComposerScreenshotButton" Classes="ghost tool" Width="30" Height="30"
+                                    ToolTip.Tip="{Binding ComposerScreenshotToolTip}" AutomationProperties.Name="{local:UiString '截取屏幕区域'}"
+                                    IsEnabled="{Binding !IsComposerMediaActive}" Command="{Binding CaptureComposerScreenshotCommand}">
+                                <local:SymbolIcon Classes="icon" IconKey="ImageFileIcon" />
+                            </Button>
                         </StackPanel>
                         <Button Grid.Column="2" x:Name="ModelPickerButton" Classes="ghost" MinHeight="27" Padding="8,3,7,3"
                                 CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Center" ClickMode="Press"
@@ -321,15 +347,15 @@
                             </Grid>
                         </Button>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
-                            <Button Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
-                                    ToolTip.Tip="{local:UiString '语音输入'}" AutomationProperties.Name="{local:UiString '语音输入'}"
+                            <Button x:Name="ComposerVoiceButton" Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
+                                    ToolTip.Tip="{Binding ComposerVoiceToolTip}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
                             <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding IsActiveThreadRunning}"
                                     Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
                                 <Button.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="{local:UiString '引导'}" Click="SendFollowUpAsSteer" />
+                                        <MenuItem Header="{local:UiString '引导'}" IsEnabled="{Binding CanSteer}" Click="SendFollowUpAsSteer" />
                                         <MenuItem Header="{local:UiString '排队'}" Click="SendFollowUpAsQueue" />
                                     </ContextMenu>
                                 </Button.ContextMenu>

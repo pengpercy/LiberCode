@@ -114,7 +114,12 @@ public sealed record ProviderConfiguration(
     string CredentialProfileId = "",
     ProviderProxySettings? Proxy = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool AcpV2Preview = false);
+    bool AcpV2Preview = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProviderLocalPaths? LocalPaths = null);
+
+// Only known filesystem settings cross this boundary; no arbitrary names or secret values.
+public sealed record ProviderLocalPaths(string PiAgentDirectory = "", string SslCertFile = "", string NodeExtraCaCerts = "");
 
 // Instance-specific settings contain endpoints only. Authenticated proxy URLs remain
 // in the user's own environment, not in the persisted provider configuration.
@@ -137,7 +142,8 @@ public sealed record InlineFileReference(
     string FullPath,
     string? LineRange,
     string FileSizeLabel,
-    string FileTypeBadge);
+    string FileTypeBadge,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Column = null);
 
 public enum TurnActivityLifecycle { Unknown, Running, Completed, Failed }
 
@@ -152,11 +158,12 @@ public sealed record TurnActivityItem(
     string? CommandOutput = null,
     IReadOnlyList<string>? ChangedFiles = null, TurnActivityLifecycle Lifecycle = TurnActivityLifecycle.Unknown,
     ProviderTurnPlan? Plan = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MessageAttachment? GeneratedImage = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MessageAttachment? GeneratedImage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GeneratedImageSourceKey = null);
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {
-    public bool IsImage => MimeType.StartsWith("image/", StringComparison.Ordinal);
+    public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
 }
 
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
@@ -172,14 +179,29 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageLimitRecoveryOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TurnSteerMessage>? NativeSteerMessages = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProviderRetryProgress? ProviderRetry = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NativeSessionConfirmed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CodexTurnUsage? CodexUsage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GitTurnCheckpoint? GitCheckpoint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaudeTurnUsage? ClaudeUsage = null)
 {
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
 
+// Read-only evidence of one committed checkout at turn settlement. This
+// does not authorize rollback or claim a provider snapshot can be reapplied.
+public sealed record GitTurnCheckpoint(string ThreadId, string ApplicationRunId, string CheckoutFingerprint,
+    string Commit, string NativeTurnId);
+
 public sealed record ProviderRetryProgress(int Attempt, int? MaxAttempts, string Detail, DateTimeOffset StartedAt);
 
-public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int AfterProgressCount, string Timestamp);
+public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int AfterProgressCount, string Timestamp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SessionOnly = false)
+{
+    [JsonIgnore] public bool Pending { get; init; }
+    [JsonIgnore] public bool ShowNativeBadge => !Pending && !SessionOnly;
+    [JsonIgnore] public bool ShowSessionBadge => !Pending && SessionOnly;
+}
 
 public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);

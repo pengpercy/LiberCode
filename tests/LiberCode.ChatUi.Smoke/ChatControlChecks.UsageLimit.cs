@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -10,6 +12,7 @@ using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
+using LiberCode.Providers;
 using LiberCode.Views;
 
 namespace LiberCode.ChatUi.Smoke;
@@ -146,5 +149,139 @@ internal static partial class ChatControlChecks
         Require(!settings.AutoResumeLimitedThreads && settings.SnoozeLimitedThreads &&
             saved.GetValueOrDefault("autoResumeLimitedThreads") == "false", "auto-resume can be disabled without unsnoozing");
         Console.WriteLine("Usage limit settings: independent defaults, hydration and persistence writes");
+        AccountUsageSettings();
+    }
+
+    private static void AccountUsageSettings()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-account-usage-ui-");
+        Window? owner = null;
+        var previousCulture = CultureInfo.CurrentCulture;
+        var uiText = typeof(SettingsViewModel).Assembly.GetType("LiberCode.ViewModels.UiText")!;
+        var previousLanguage = (string)uiText.GetProperty("LanguagePreference", BindingFlags.Static | BindingFlags.NonPublic)!
+            .GetValue(null)!;
+        void SetLanguage(string language) => uiText.GetMethod("SetLanguage")!.Invoke(null, [language]);
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            SetLanguage("跟随系统");
+            var a = new ProviderInstanceInfo("route-a", ProviderDriverKind.Codex, "Local Codex", "", false, false, []);
+            var b = a with { InstanceId = "route-b" };
+            var other = a with { InstanceId = "other", Driver = ProviderDriverKind.Claude };
+            var settings = new SettingsViewModel([a,b,other], [a,b,other], new ProviderSetup(root.FullName),
+                new ProviderSecrets(Path.Combine(root.FullName, "fixture-secrets")), []);
+            typeof(SettingsViewModel).GetMethod("BindLocalUsageReader", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(settings, [(Func<LocalUsageSummary>)(() => new(0,0,0))]);
+            var first = new TaskCompletionSource<AccountUsageReading>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var second = new TaskCompletionSource<AccountUsageReading>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var requested = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            Func<ProviderInstanceInfo, CancellationToken, Task<AccountUsageReading>> read = (provider, _) =>
+            {
+                requested.Enqueue(provider.InstanceId);
+                if (requested.Count == 4 && provider.InstanceId == "route-b")
+                {
+                    var frozenAt = new DateTimeOffset(2026, 9, 3, 12, 0, 0, TimeSpan.Zero);
+                    return Task.FromResult(new AccountUsageReading(AccountUsageReadStatus.Ready, frozenAt, "•••@second.invalid",
+                        [new(AccountUsageWindowKind.Primary, 40, 300, frozenAt.AddHours(2)),
+                         new(AccountUsageWindowKind.Secondary, 62, 300, frozenAt.AddHours(2)),
+                         new(AccountUsageWindowKind.Individual, 20, 300, frozenAt.AddHours(2))]));
+                }
+                return provider.InstanceId == "route-a" ? first.Task : second.Task;
+            };
+            typeof(SettingsViewModel).GetMethod("BindAccountUsageFixture", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(settings, [read]);
+            settings.OpenPage("Usage");
+            var window = new SettingsWindow { DataContext = settings, Width = 920, Height = 800 };
+            owner = window;
+            window.Show();
+            Pump(240);
+            T Visible<T>(string name) where T : Control => window.GetVisualDescendants().OfType<T>()
+                .Single(control => control.Name == name && control.IsEffectivelyVisible);
+            var refresh = Visible<Button>("RefreshAccountUsageButton");
+            Require(requested.IsEmpty && !refresh.IsEnabled, "opening Settings > Usage does not access any account");
+            Visible<ComboBox>("AccountUsageProviderPicker").SelectedItem = settings.AccountUsageProviders.Single(x => x.InstanceId == "route-a");
+            Pump(100);
+            Require(settings.SelectedAccountUsageProvider?.InstanceId == "route-a" && refresh.IsEnabled,
+                $"selection is wired bidirectionally (selected {settings.SelectedAccountUsageProvider?.InstanceId}, enabled {refresh.IsEnabled}, status {settings.AccountUsageStatus})");
+            ActivateRead();
+            for (var i = 0; requested.IsEmpty && i < 20; i++) Pump(20);
+            Require(requested.SequenceEqual(["route-a"]) && settings.AccountUsageBusy,
+                $"click reads only the chosen Codex registration (reads {string.Join(',', requested)}, busy {settings.AccountUsageBusy}, status {settings.AccountUsageStatus}, focus {refresh.IsFocused}, bounds {refresh.Bounds})");
+            Visible<ComboBox>("AccountUsageProviderPicker").SelectedItem = settings.AccountUsageProviders.Single(x => x.InstanceId == "route-b");
+            Pump(100);
+            ActivateRead();
+            for (var i = 0; requested.Count < 2 && i < 20; i++) Pump(20);
+            var at = DateTimeOffset.UtcNow;
+            second.SetResult(new(AccountUsageReadStatus.Ready, at, "•••@second.invalid",
+                [new(AccountUsageWindowKind.Primary, 0, 300, at.AddHours(2)),
+                 new(AccountUsageWindowKind.Secondary, null, null, null),
+                 new(AccountUsageWindowKind.Individual, 12.5m, null, at.AddMinutes(-1))]));
+            for (var i = 0; settings.AccountUsageBusy && i < 20; i++) Pump(20);
+            first.SetResult(new(AccountUsageReadStatus.Ready, at, "•••@first.invalid",
+                [new(AccountUsageWindowKind.Primary, 88, null, null)]));
+            Pump(150);
+            var status = Visible<TextBlock>("AccountUsageStatus");
+            Require(requested.SequenceEqual(["route-a","route-b"]) && status.Text is { } text &&
+                text.Contains("second.invalid", StringComparison.Ordinal) && !text.Contains("first.invalid", StringComparison.Ordinal),
+                "a cancelled older account read cannot overwrite the newer one");
+            Require(settings.AccountUsageRows.Count == 3 && settings.AccountUsageRows[0].Value.Contains("0%", StringComparison.Ordinal) &&
+                !settings.AccountUsageRows[1].Value.Contains('%'),
+                "the actual settings panel distinguishes reported zero from unknown");
+            Require(settings.AccountUsageRows[2].Value.Contains("12,5%", StringComparison.Ordinal) &&
+                window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == settings.AccountUsageRows[2].Value),
+                "Settings > Usage follows the system decimal separator in system language mode");
+            SetLanguage("English");
+            ActivateRead();
+            for (var i = 0; settings.AccountUsageBusy && i < 20; i++) Pump(20);
+            Require(settings.AccountUsageRows.Count == 3 && settings.AccountUsageRows[2].Value == "12.5% remaining" &&
+                window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "12.5% remaining"),
+                "explicit English quota formatting stays English when the operating-system decimal separator is a comma");
+            Require(settings.AccountUsageRows[0].Detail.Contains("40% of window time left at refresh (Usage is below pace)", StringComparison.Ordinal) &&
+                window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == settings.AccountUsageRows[0].Detail) &&
+                !settings.AccountUsageRows[1].Detail.Contains("pace", StringComparison.Ordinal) &&
+                !settings.AccountUsageRows[2].Detail.Contains("pace", StringComparison.Ordinal),
+                "an observed five-hour window with two hours left shows 40%, without extrapolating missing or expired windows");
+            const string missingReset = "No verified reset time reported";
+            Require(settings.AccountUsageRows[0].Detail.Contains("Resets at", StringComparison.Ordinal) &&
+                settings.AccountUsageRows[1].Detail.EndsWith(missingReset, StringComparison.Ordinal) &&
+                settings.AccountUsageRows[2].Detail.EndsWith(missingReset, StringComparison.Ordinal),
+                "future reset is displayed, whereas unavailable and already-passed resets are not presented as valid");
+            ActivateRead();
+            for (var i = 0; settings.AccountUsageBusy && i < 20; i++) Pump(20);
+            foreach (var (index, expectedPace) in new[] { (0, "below pace"), (1, "on pace"), (2, "ahead of pace") })
+            {
+                var row = settings.AccountUsageRows[index];
+                Require(row.Detail.Contains($"40% of window time left at refresh (Usage is {expectedPace})",
+                    StringComparison.Ordinal) &&
+                    window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == row.Detail),
+                    $"verified five-hour window pace: {expectedPace}");
+            }
+            Visible<ComboBox>("AccountUsageProviderPicker").SelectedItem = settings.AccountUsageProviders.Single(x => x.InstanceId == "other");
+            Pump(80);
+            Require(!refresh.IsEnabled && settings.AccountUsageRows.Count == 0 && requested.Count == 4,
+                "unsupported providers are visible but no call is sent and no old balance leaks");
+            void ActivateRead()
+            {
+                // Settings scrolls its page content; focus the actual rendered
+                // button and use its keyboard activation rather than a point
+                // offscreen during page-transition layout.
+                refresh.BringIntoView();
+                Pump(140);
+                Require(refresh.Focus(NavigationMethod.Tab), "account read button accepts keyboard focus");
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Pump(80);
+            }
+            settings.OpenPage("General");
+            Pump(70);
+            Require(settings.AccountUsageRows.Count == 0, "leaving the page does not retain account windows");
+        }
+        finally
+        {
+            owner?.Close();
+            CultureInfo.CurrentCulture = previousCulture;
+            SetLanguage(previousLanguage);
+            root.Delete(recursive: true);
+        }
+        Console.WriteLine("Account usage settings: selected account / stale response / unknown vs zero / reset visibility / pace / locale decimal.");
     }
 }

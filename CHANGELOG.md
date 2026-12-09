@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.36
+
+### 中文
+
+- 改进对话、输入框和侧栏：优化 Markdown 表格与公式、文件引用、会话搜索、快捷键和排队消息编辑。
+- 扩展本地文件预览与终端支持，改进 Git 变更分组、暂存、工作树管理及 PR 查看。
+- 改进智能体会话续接、原生引导和用量展示，并更新定时任务、应用更新及本地数据恢复。
+
+### English
+
+- Refine chat, composer, and sidebar behavior, including Markdown tables and math, file references, conversation search, shortcuts, and queued message editing.
+- Expand local file previews and terminal support, and improve Git change grouping, staging, worktree management, and PR viewing.
+- Improve native session continuation, steering, and usage display, along with scheduled tasks, app updates, and local data recovery.
+
 ## 0.1.35
 
 ### 中文
@@ -19,14 +33,14 @@
 - 提供方启动探测按 T3 Code 拆分：Claude、Codex、Cursor SDK、Kiro、Muse、OpenCode、FX 与 ACP 注册表各自独立探测，按工具真实能力判断可用性并生成模型目录。
 - Pi CLI 提供商启动探测对齐 T3 Code，错误提示与安装引导文案同步更新。
 - 将 Antigravity 健康检查与模型发现分离：健康状态不再阻塞模型列表，设置页分别显示就绪与目录状态。
-- 新增 `docs/PROVIDER_STARTUP_PARITY.md` 记录与 T3 的对照验收结果及剩余差异。
+- 新增 [`docs/PROVIDER_STARTUP_PARITY.md`](https://github.com/pengpercy/LiberCode/blob/v0.1.35/docs/PROVIDER_STARTUP_PARITY.md) 记录与 T3 的对照验收结果及剩余差异。
 
 ### English
 
 - Split provider startup detection the way T3 Code does: Claude, Codex, Cursor SDK, Kiro, Muse, OpenCode, FX, and the ACP registry are detected independently, deciding availability and model catalogs from each tool's real capabilities.
 - Align Pi CLI provider startup detection with T3 Code, including updated error and install guidance copy.
 - Separate Antigravity health checks from model discovery so health no longer blocks the model list; settings show readiness and catalog state separately.
-- Add `docs/PROVIDER_STARTUP_PARITY.md` recording the T3 parity review and remaining differences.
+- Add [`docs/PROVIDER_STARTUP_PARITY.md`](https://github.com/pengpercy/LiberCode/blob/v0.1.35/docs/PROVIDER_STARTUP_PARITY.md) recording the T3 parity review and remaining differences.
 
 ## 0.1.33
 

@@ -15,7 +15,7 @@ public sealed partial class ProviderSetup
     private static readonly HttpClient OpenCodeClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
     public async Task<ProviderDetection> DetectAsync(ProviderInstanceInfo instance, string secret, CancellationToken cancellationToken = default,
-        bool checkModelUpdateChannel = false, bool offlineExecutableResolution = false)
+        bool checkModelUpdateChannel = false, bool offlineExecutableResolution = false, ProviderDevice? registeredAcpDevice = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var config = instance.Configuration ?? new();
@@ -91,9 +91,9 @@ public sealed partial class ProviderSetup
                 return Result(config.RemoteHost.Length > 0 ? ProviderHealth.RemoteUnavailable : ProviderHealth.Missing);
             if (launch.Remote is not null)
             {
-                if (instance.Driver == ProviderDriverKind.AcpRegistry && config.AcpV2Preview)
-                    return Result(ProviderHealth.Misconfigured);
-                var (resolved, remoteHealth) = await ResolveRemoteProviderAsync(launch, ct);
+                var (resolved, remoteHealth) = instance.Driver == ProviderDriverKind.AcpRegistry && config.AcpV2Preview
+                    ? await ResolveRegisteredRemoteAcpAsync(launch, registeredAcpDevice, projectDirectory: null, ct)
+                    : await ResolveRemoteProviderAsync(launch, ct);
                 launch = resolved;
                 if (launch is null) return Result(remoteHealth);
             }
@@ -389,12 +389,12 @@ public sealed partial class ProviderSetup
     private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models)> DetectAcpPreviewAsync(
         ProviderLaunch launch, CancellationToken ct)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() || launch.Remote is not null)
             launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
-        using var rpc = new RpcProcess(launch, [], ct);
+        using var rpc = new RpcProcess(launch, [], ct, discardError: true);
         var signedOut = false;
         var supportsPictures = false;
-        var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(UserHome, async (body, token) =>
+        var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(launch.Remote?.Directory ?? UserHome, async (body, token) =>
         {
             var message = await rpc.RequestAsync(body, false, token);
             var error = Field(message, "error");
@@ -402,7 +402,7 @@ public sealed partial class ProviderSetup
                 code.TryGetInt32(out var value) && value == -32000) signedOut = true;
             var result = error.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Field(message, "result") : default;
             if (AcpClientDriver.ReadInitializeContract(result, 2) == AcpInitializeContract.V2)
-                supportsPictures = AcpClientDriver.SupportsPreviewPictures(result);
+                supportsPictures = launch.Remote is null && AcpClientDriver.SupportsPreviewPictures(result);
             return result;
         }, ct, allowV1Downgrade: false);
         if (contract is AcpInitializeContract.V1 or AcpInitializeContract.UnsupportedVersion)
@@ -410,11 +410,78 @@ public sealed partial class ProviderSetup
         if (signedOut) return (ProviderHealth.SignedOut, []);
         if (!AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V2))
             return (ProviderHealth.Unverified, []);
-        var options = AcpClientDriver.EnumerateConfigChoices(AcpClientDriver.ReadPreviewModelOption(session));
-        var models = new List<ModelDescriptor> { new("default", "Default", ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: supportsPictures) };
+        return (ProviderHealth.ReadyWithUnknownLogin, ReadAcpPreviewModels(session, supportsPictures));
+    }
+
+    internal static IReadOnlyList<ModelDescriptor> ReadAcpPreviewModels(JsonElement session, bool supportsPictures)
+    {
+        var model = AcpClientDriver.ReadPreviewModelOption(session);
+        var options = AcpClientDriver.EnumerateConfigChoices(model);
+        var nativeModel = Text(model, "currentValue");
+        var models = new List<ModelDescriptor> { Describe("default", "Default", active: true) };
         models.AddRange(options.Where(item => Text(item, "value") != "default").Select(item =>
-            new ModelDescriptor(Text(item, "value"), Text(item, "name"), ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: supportsPictures)));
-        return (ProviderHealth.ReadyWithUnknownLogin, models);
+            Describe(Text(item, "value"), Text(item, "name"), Text(item, "value") == nativeModel)));
+        return models;
+
+        // Discovery observes a single live model, not all agents' config permutations.
+        // Never advertise that model's effort levels for a different named model.
+        ModelDescriptor Describe(string id, string name, bool active)
+        {
+            var descriptor = new ModelDescriptor(id, name, ProviderDriverKind.AcpRegistry, [], "", SupportsImageInput: supportsPictures);
+            return active ? WithAcpPreviewEffort(descriptor, session) : descriptor;
+        }
+    }
+
+    private static ModelDescriptor WithAcpPreviewEffort(ModelDescriptor model, JsonElement session)
+    {
+        var effort = AcpClientDriver.ReadPreviewEffortOption(session);
+        var efforts = AcpClientDriver.EnumerateConfigChoices(effort).Select(item =>
+            new ModelEffortOption(Text(item, "value"), Text(item, "name"), Text(item, "description"))).ToArray();
+        return model with { EffortLevels = efforts.Select(choice => choice.Id).ToArray(), EffortOptions = efforts,
+            DefaultEffort = Text(effort, "currentValue") };
+    }
+
+    internal static async Task<ModelDescriptor?> ReadAcpPreviewModelOptionsAsync(ProviderLaunch launch, ModelDescriptor model,
+        string directory, CancellationToken ct)
+    {
+        if (model.Driver != ProviderDriverKind.AcpRegistry ||
+            launch.Remote is { } remote && (remote.AcpBinding is null || remote.Directory != directory)) return null;
+        using var rpc = new RpcProcess(launch, [], ct, directory, discardError: true);
+        var sequence = 0;
+        async Task<JsonElement> Request(string body, CancellationToken ct)
+        {
+            var id = ++sequence;
+            var response = await rpc.RequestAsync(body, false, ct);
+            return response.IsResponse(id) && Text(response, "jsonrpc") == "2.0" &&
+                (Field(response, "error").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+                ? Field(response, "result") : default;
+        }
+
+        var (contract, session) = await AcpClientDriver.StartPreviewSessionAsync(directory, Request, ct, allowV1Downgrade: false);
+        if (contract != AcpInitializeContract.V2 || !AcpClientDriver.IsValidSessionSetup(session, AcpInitializeContract.V2))
+            return null;
+
+        // The picker's temporary session is empty: a named-model query may configure
+        // it, but never resumes stored history, authenticates, grants tools or sends a prompt.
+        if (model.Id != "default")
+        {
+            var option = AcpClientDriver.ReadPreviewModelOption(session);
+            var configId = Text(option, "configId");
+            if (configId.Length == 0 || !AcpClientDriver.EnumerateConfigChoices(option).Any(choice => Text(choice, "value") == model.Id))
+                return null;
+            if (Text(option, "currentValue") != model.Id)
+            {
+                var sessionId = Text(session, "sessionId");
+                session = AcpClientDriver.ValidatePreviewConfigResult(await Request(
+                    AcpClientDriver.BuildPreviewSelectBody(sessionId, configId, model.Id), ct), sessionId);
+                var selected = AcpClientDriver.ReadPreviewModelOption(session);
+                if (Text(selected, "configId") != configId || Text(selected, "currentValue") != model.Id)
+                    return null;
+            }
+        }
+
+        return Field(session, "configOptions").ValueKind == JsonValueKind.Array
+            ? WithAcpPreviewEffort(model, session) : null;
     }
 
     private static async Task<(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, IReadOnlyList<ProviderAuthMethod> Methods, string? Version, string? Detail)> DetectAcpAsync(ProviderDriverKind driver, ProviderLaunch launch, CancellationToken ct, string? catalogDirectory)
@@ -460,20 +527,25 @@ public sealed partial class ProviderSetup
     }
 
     public async Task<ModelDescriptor?> ReadAcpModelOptionsAsync(ProviderInstanceInfo instance, ModelDescriptor model,
-        string directory, string secret, CancellationToken ct)
+        string directory, string secret, CancellationToken ct,
+        ProviderDevice? registeredAcpDevice = null)
     {
-        if (instance.Configuration?.AcpV2Preview == true ||
-            instance.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return null;
+        if (instance.Driver is not (ProviderDriverKind.AcpRegistry or ProviderDriverKind.Antigravity)) return null;
+        var preview = instance.Configuration?.AcpV2Preview == true;
+        if (preview && instance.Driver != ProviderDriverKind.AcpRegistry) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         var token = timeout.Token;
         try
         {
-            var launch = await PrepareTurnLaunchAsync(instance, secret, token);
+            var launch = await PrepareTurnLaunchAsync(instance, secret, token, registeredAcpDevice,
+                registeredAcpDevice is null ? null : directory);
             if (launch is null) return null;
-            if (!OperatingSystem.IsWindows())
+            if (!OperatingSystem.IsWindows() || launch.Remote?.AcpBinding is not null)
                 launch = launch with { Environment = new Dictionary<string, string>(launch.Environment) { ["BROWSER"] = "/usr/bin/false" } };
             directory = launch.Remote?.Directory ?? (Directory.Exists(directory) ? directory : UserHome);
+            if (preview)
+                return await ReadAcpPreviewModelOptionsAsync(launch, model, directory, token);
             using var rpc = new RpcProcess(launch, [], token, directory);
             if (!AcpClientDriver.SupportsInitializeResponse(await InitializeAcpAsync(rpc, token))) return null;
             var session = Field(await rpc.RequestAsync(AcpClientDriver.BuildSessionNewBody(directory, AcpInitializeContract.V1), false, token), "result");

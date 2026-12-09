@@ -19,6 +19,12 @@ internal static partial class ChatControlChecks
 {
     internal static void ComposerSend()
     {
+        ComposerQueueRace();
+        T3NativeQueuedComposerEdit();
+        T3NativeTypingGuard();
+        T3NativeLiteralComposerInput();
+        T3ComposerWorkspaceFileLinks();
+        T3NativeComposerInlineSkills();
         var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture", "Fixture", "Send row fixture", model);
@@ -103,6 +109,9 @@ internal static partial class ChatControlChecks
             Console.WriteLine("Composer send: empty / inactive / hover / press / attachment-only / pending question keyboard guard");
         }
         finally { window.Close(); }
+        ComposerStructuredEditing();
+        T3UiComposerSubmission();
+        T3UiModelPickerComposition();
     }
 
     private static Color BrushColor(IBrush? brush) => brush is ISolidColorBrush solid ? solid.Color : default;

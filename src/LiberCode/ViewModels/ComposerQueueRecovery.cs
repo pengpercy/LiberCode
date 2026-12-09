@@ -127,11 +127,12 @@ public sealed partial class MainWindowViewModel
         return false;
     }
 
-    private bool TryClaimComposerQueueItem(string threadId, QueuedPrompt prompt, out bool deferred, out ThreadRecord? modelChanged)
+    private bool TryClaimComposerQueueItem(string threadId, QueuedPrompt prompt, out bool deferred, out bool claimedByAnotherWindow, out ThreadRecord? modelChanged)
     {
         deferred = false;
+        claimedByAnotherWindow = false;
         modelChanged = null;
-        if (!ValidateActivityReplyForSend(threadId, prompt.Submission.ReplyTo))
+        if (!ValidateComposerReplyForSend(threadId, prompt.Submission.ReplyTo))
         {
             deferred = true;
             return false;
@@ -145,7 +146,13 @@ public sealed partial class MainWindowViewModel
             deferred = true;
             return false;
         }
-        try { return store.TryClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged); }
+        try
+        {
+            var claim = store.ClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged);
+            claimedByAnotherWindow = claim == ComposerQueueClaim.StartedElsewhere;
+            deferred = claim == ComposerQueueClaim.BlockedByPriorClaim;
+            return claim == ComposerQueueClaim.Claimed;
+        }
         catch (DbException)
         {
             AttachmentFeedback = UiText.T("无法确认排队消息的保存状态，暂未发送。");

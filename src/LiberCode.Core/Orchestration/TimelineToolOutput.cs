@@ -4,7 +4,7 @@ using LiberCode.Contracts;
 namespace LiberCode.Core.Orchestration;
 
 /// <summary>Limits timeline payloads without changing what the provider executes or logging provider output.</summary>
-public static class TimelineToolOutput
+public static partial class TimelineToolOutput
 {
     // T3's command-output tail is also capped at 64 Ki UTF-16 units.
     public const int MaximumCharacters = 64 * 1024;

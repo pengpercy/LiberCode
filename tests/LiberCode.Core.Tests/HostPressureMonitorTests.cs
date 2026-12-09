@@ -28,6 +28,16 @@ public sealed class HostPressureMonitorTests
         Assert.Equal(HostPressureKind.None, monitor.ApplySample(Header + "cores 8\nload 24\ncpu-times 4000 1060\n", Start.AddSeconds(45)));
     }
 
+    [Fact]
+    public void MostlyIdleCpusVetoHostPressureEvenAfterSeverePressure()
+    {
+        var monitor = new HostPressureMonitor();
+        const string cappedButIdle = Header + "cpu-pressure 59.5\nidle 0.78\n";
+        Assert.Equal(HostPressureKind.None, monitor.ApplySample(cappedButIdle, Start));
+        Assert.Equal(HostPressureKind.Cpu, monitor.ApplySample(Header + "cpu-pressure 70\nidle 0.02\n", Start.AddSeconds(1)));
+        Assert.Equal(HostPressureKind.None, monitor.ApplySample(cappedButIdle, Start.AddSeconds(2)));
+    }
+
     [Theory]
     [InlineData("mac-memory 2\ndisk 1000000 20000000\n", HostPressureKind.None)]
     [InlineData("mac-memory 4\ndisk 999999 20000000\n", HostPressureKind.Memory | HostPressureKind.Disk)]

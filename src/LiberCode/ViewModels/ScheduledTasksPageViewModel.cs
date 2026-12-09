@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -44,6 +45,16 @@ public sealed partial class ScheduledTasksPageViewModel(
 {
     public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
+    private WebhookDraftSnapshot? _webhookDraftSnapshot;
+
+    private sealed record WebhookDraftSnapshot(string Name, string Prompt, ScheduleTriggerKind Trigger, string Value,
+        int Weekdays, ScheduledProjectChoice? Project, ScheduledModelChoice? Model, ScheduledThreadChoice? Destination,
+        ScheduledWorkspaceChoice? Workspace, string BaseBranch, string Checkout, bool Enabled, bool AllowBackground);
+
+    private WebhookDraftSnapshot CaptureWebhookDraft() => new(TaskName, Prompt, Trigger, ScheduleValue,
+        Weekdays.Where(day => day.Selected).Aggregate(0, (mask, day) => mask | day.Bit),
+        SelectedProject, SelectedModel, Destination, SelectedWorkspaceMode, WorkspaceBaseBranch, WorkspaceCheckout,
+        Enabled, AllowBackground);
     private IReadOnlyList<ScheduledTaskOverview> _overview = [];
     private IReadOnlyList<ScheduledProjectChoice> _allProjects = [];
     private IReadOnlyList<ScheduledModelChoice> _allModels = [];
@@ -96,6 +107,11 @@ public sealed partial class ScheduledTasksPageViewModel(
     public bool CanDisableBackgroundWorker => !ChangingBackgroundWorker && workerRegistration?.CanDisable == true;
     public bool CanAllowBackground => CanManageBackgroundWorker && SelectedProject is { Host: null or "" } &&
         SelectedModel?.Driver == "Codex" && Destination is { Id: null } && SelectedWorkspaceMode?.Mode == ProjectMode;
+    public string BackgroundWorkerTitle => UiText.T(workerRegistration?.UsesLinuxSystemd == true
+        ? "Linux 后台调度" : "macOS 后台调度");
+    public string BackgroundWorkerDescription => UiText.T(workerRegistration?.UsesLinuxSystemd == true
+        ? "开启后，当前 Linux 用户的 systemd 每分钟检查一次。不启用登出后运行。退出应用后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。"
+        : "开启后，当前 macOS 用户每分钟检查一次。退出后，仅单独授权、用本机 Codex 在项目原目录新建会话的任务可运行。");
     public string BackgroundWorkerStatus => UiText.T(workerRegistration?.IsEnabled == true
         ? "已允许本机后台调度。" : "未授权本机后台调度。");
 
@@ -107,6 +123,13 @@ public sealed partial class ScheduledTasksPageViewModel(
         OnPropertyChanged(nameof(CanDisableBackgroundWorker));
         OnPropertyChanged(nameof(BackgroundWorkerStatus));
     }
+
+    private static bool SameBackgroundExecution(ScheduledTaskRecord old, ScheduledTaskRecord replacement) =>
+        old.Prompt == replacement.Prompt && old.ProjectId == replacement.ProjectId &&
+        old.ProviderId == replacement.ProviderId && old.ProviderDriver == replacement.ProviderDriver &&
+        old.ModelId == replacement.ModelId && old.DestinationThreadId == replacement.DestinationThreadId &&
+        old.EnvironmentHost == replacement.EnvironmentHost && old.WorkspaceMode == replacement.WorkspaceMode &&
+        old.WorkspaceBaseBranch == replacement.WorkspaceBaseBranch && old.WorkspaceCheckout == replacement.WorkspaceCheckout;
 
     [RelayCommand]
     private Task EnableBackgroundWorker() => ChangeBackgroundWorkerAsync(true);
@@ -147,6 +170,10 @@ public sealed partial class ScheduledTasksPageViewModel(
     public bool UsesWorktree => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == WorktreeMode;
     public bool UsesCheckout => CanSelectWorkspace && SelectedWorkspaceMode?.Mode == CheckoutMode;
     public string SelectedEnvironmentLabel => EnvironmentLabel(SelectedProject?.Host ?? _baseline?.Definition.EnvironmentHost);
+    public bool ShowWebhookEditor => EditorOpen && WebhookPanel is not null;
+    public bool ShowWebhookSavedTask => ShowWebhookEditor && _baseline is not null;
+    public bool WebhookDraftChanged => _webhookDraftSnapshot is { } saved && saved != CaptureWebhookDraft();
+    public bool ShowWebhookHelp => ShowWebhookEditor && (_baseline is null || !MainWindowViewModel.IsScheduledWebhookEligible(_baseline.Definition));
     public string EditorHeading => UiText.T(_baseline is null ? "新建任务" : "编辑任务");
 
     private static string? HostId(string? host) => string.IsNullOrEmpty(host) ? null : host;
@@ -247,7 +274,6 @@ public sealed partial class ScheduledTasksPageViewModel(
                 RebuildProjectFilters();
             }
             _overview = result;
-            WebhookPanel?.UpdateChoices(result.Select(row => row.Task));
             TimeZoneLabel = store.TimeZoneId;
             _displayZone = TimeZoneInfo.FindSystemTimeZoneById(store.TimeZoneId);
             BuildRows();
@@ -282,7 +308,8 @@ public sealed partial class ScheduledTasksPageViewModel(
                     "running" => live ? "正在运行" : "结果未确认",
                     "completed" => "已完成", "failed" => "失败", "interrupted" => "已中断", _ => ""
                 };
-                var last = t.LastRunAt is null ? UiText.T("尚未运行") : Format("上次：{0} · {1}", DateLabel(t.LastRunAt), UiText.T(lastStatus));
+                var last = t.LastRunStatus == "missed" ? UiText.T("错过计划时段（未运行）") :
+                    t.LastRunAt is null ? UiText.T("尚未运行") : Format("上次：{0} · {1}", DateLabel(t.LastRunAt), UiText.T(lastStatus));
                 var mode = t.WorkspaceMode switch
                 {
                     WorktreeMode => Format("新工作树：{0}", t.WorkspaceBaseBranch ?? ""),
@@ -325,11 +352,12 @@ public sealed partial class ScheduledTasksPageViewModel(
     [RelayCommand]
     private async Task Edit(ScheduledSettingsRow? row)
     {
-        if (row is null) return;
+        if (row is null || EditorOpen) return;
         try
         {
             var store = await storeFactory();
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(row.Overview.Task.TaskId));
+            if (EditorOpen) return;
             if (baseline is null) { Feedback = UiText.T("任务已更改，请刷新后重试。"); return; }
             _allProjects = projectChoices();
             _allModels = modelChoices();
@@ -372,15 +400,67 @@ public sealed partial class ScheduledTasksPageViewModel(
         WorkspaceBaseBranch = record?.WorkspaceBaseBranch ?? "";
         WorkspaceCheckout = record?.WorkspaceCheckout ?? "";
         Enabled = record?.Enabled ?? false;
-        AllowBackground = record?.AllowBackground ?? false;
+        AllowBackground = workerRegistration?.AllowsScheduledTask(record) == true;
         Feedback = record is not null && SelectedProject is null
             ? UiText.T("原项目不再属于已保存的运行环境；请在同一环境重新选择项目，不会自动切换。")
             : record is not null && (SelectedModel is null || Destination is null)
                 ? UiText.T("目标项目、模型或会话已更改；请刷新后重新确认。") : "";
         DeleteConfirmation = false;
         EditorOpen = true;
+        if (WebhookPanel is { } webhook && record is not null)
+        {
+            _webhookDraftSnapshot = CaptureWebhookDraft();
+            foreach (var day in Weekdays) day.PropertyChanged += OnWebhookWeekdayChanged;
+            webhook.SelectEditorTask(record);
+            NotifyWebhookDraftChanged();
+        }
+        NotifyWebhookEditor();
         OnPropertyChanged(nameof(EditorHeading));
         OnPropertyChanged(nameof(EditorSaveLabel));
+    }
+
+    partial void OnEditorOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            foreach (var day in Weekdays) day.PropertyChanged -= OnWebhookWeekdayChanged;
+            _webhookDraftSnapshot = null;
+            if (WebhookPanel is { } webhook)
+            {
+                webhook.EditorTaskUnchanged = false;
+                webhook.SelectEditorTask(null);
+            }
+            OnPropertyChanged(nameof(WebhookDraftChanged));
+        }
+        NotifyWebhookEditor();
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (_webhookDraftSnapshot is not null && e.PropertyName is nameof(TaskName) or nameof(Prompt)
+            or nameof(Trigger) or nameof(ScheduleValue) or nameof(SelectedProject) or nameof(SelectedModel)
+            or nameof(Destination) or nameof(SelectedWorkspaceMode) or nameof(WorkspaceBaseBranch)
+            or nameof(WorkspaceCheckout) or nameof(Enabled) or nameof(AllowBackground))
+            NotifyWebhookDraftChanged();
+    }
+
+    private void OnWebhookWeekdayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ScheduledWeekday.Selected)) NotifyWebhookDraftChanged();
+    }
+
+    private void NotifyWebhookDraftChanged()
+    {
+        if (WebhookPanel is { } webhook) webhook.EditorTaskUnchanged = !WebhookDraftChanged;
+        OnPropertyChanged(nameof(WebhookDraftChanged));
+    }
+
+    private void NotifyWebhookEditor()
+    {
+        OnPropertyChanged(nameof(ShowWebhookEditor));
+        OnPropertyChanged(nameof(ShowWebhookSavedTask));
+        OnPropertyChanged(nameof(ShowWebhookHelp));
     }
 
     [RelayCommand]
@@ -453,7 +533,18 @@ public sealed partial class ScheduledTasksPageViewModel(
                 Trigger, Enabled, interval, time, once, WeekdayMask: days, ProjectId: project.Id,
                 ProviderId: model.ProviderId, ModelId: model.ModelId, ProviderDriver: model.Driver, DestinationThreadId: destination.Id,
                 EnvironmentHost: HostId(project.Host), WorkspaceMode: mode == ProjectMode && _baseline?.Definition.WorkspaceMode != ProjectMode ? null : mode,
-                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout, AllowBackground: allowBackground);
+                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout);
+            // Keep a different platform's authorization only for an unchanged execution route and prompt.
+            // Enabling Linux does not copy the historical macOS flag (nor the reverse).
+            var prior = baseline?.Definition;
+            var sameExecution = prior is not null && SameBackgroundExecution(prior, record);
+            record = record with
+            {
+                AllowBackground = workerRegistration is { IsSupported: true, UsesLinuxSystemd: false }
+                    ? allowBackground : sameExecution && prior!.AllowBackground,
+                AllowLinuxBackground = workerRegistration?.UsesLinuxSystemd == true
+                    ? allowBackground : sameExecution && prior!.AllowLinuxBackground
+            };
             var state = store.PreviewDefinition(record);
             if (state.Status is ScheduledDefinitionStatus.Invalid or ScheduledDefinitionStatus.NoRepresentableOccurrence ||
                 state.Status == ScheduledDefinitionStatus.Expired && _baseline?.Definition.RunAt != once)

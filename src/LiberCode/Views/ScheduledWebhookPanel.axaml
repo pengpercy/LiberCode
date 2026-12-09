@@ -6,30 +6,12 @@
              x:DataType="vm:ScheduledWebhookPanelViewModel">
     <Border Classes="setCard" Padding="13">
         <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
-                <StackPanel Spacing="3">
-                    <TextBlock Text="{local:UiString '本机 Webhook'}" FontWeight="SemiBold" FontSize="14"/>
-                    <TextBlock Text="{Binding ListenerLabel}" Classes="muted" FontSize="12"/>
-                </StackPanel>
-                <Button Grid.Column="1" x:Name="ToggleWebhookListener" Classes="soft" VerticalAlignment="Center"
-                        Command="{Binding ToggleListeningCommand}" IsEnabled="{Binding !Busy}"
-                        Content="{Binding ToggleLabel}"/>
-            </Grid>
-            <TextBlock Text="{local:UiString '默认关闭，仅在应用运行时监听本机地址。只触发已绑定的本机 Codex 任务，不将请求正文发送给智能体。'}"
-                       Classes="muted" FontSize="12" TextWrapping="Wrap"/>
-            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
-                      IsEnabled="{Binding !Busy}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{local:UiString 'Webhook 目标任务'}">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ScheduledWebhookTaskOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
             <StackPanel IsVisible="{Binding HasSelection}" Spacing="7">
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="7">
                     <TextBox Text="{Binding FilterPath, Mode=TwoWay}" PlaceholderText="{local:UiString '过滤字段（可选）'}"
-                             AutomationProperties.Name="{local:UiString '过滤字段（可选）'}" IsEnabled="{Binding !Busy}"/>
+                             AutomationProperties.Name="{local:UiString '过滤字段（可选）'}" IsEnabled="{Binding CanEnroll}"/>
                     <TextBox Grid.Column="1" Text="{Binding FilterValue, Mode=TwoWay}" PlaceholderText="{local:UiString 'JSON 标量（可选）'}"
-                             AutomationProperties.Name="{local:UiString 'JSON 标量（可选）'}" IsEnabled="{Binding !Busy}"/>
+                             AutomationProperties.Name="{local:UiString 'JSON 标量（可选）'}" IsEnabled="{Binding CanEnroll}"/>
                 </Grid>
                 <Grid IsVisible="{Binding HasEndpoint}" ColumnDefinitions="*,Auto" ColumnSpacing="7">
                     <TextBox Text="{Binding EndpointUrl, Mode=OneWay}" IsReadOnly="True" Classes="mono"
@@ -43,10 +25,10 @@
                     <Button Grid.Column="2" Classes="ghost" Content="{local:UiString '隐藏密钥'}" Command="{Binding ForgetSecretCommand}"/>
                 </Grid>
                 <WrapPanel ItemSpacing="6" LineSpacing="4">
-                    <Button Classes="soft" Content="{Binding EnrollmentLabel}" Command="{Binding ConfigureCommand}" IsEnabled="{Binding CanEnroll}"/>
-                    <Button Classes="ghost" IsVisible="{Binding HasEndpoint}" Content="{local:UiString '撤销地址'}"
+                    <Button x:Name="ConfigureTaskWebhook" Classes="soft" Content="{Binding EnrollmentLabel}" Command="{Binding ConfigureCommand}" IsEnabled="{Binding CanEnroll}"/>
+                    <Button Classes="ghost" IsVisible="{Binding HasEndpoint}" Content="{local:UiString '撤销地址'}" x:Name="RevokeTaskWebhook"
                             Command="{Binding RequestRevokeCommand}" IsEnabled="{Binding !Busy}"/>
-                    <Button Classes="ghost" IsVisible="{Binding HasEndpoint}" Content="{local:UiString '刷新投递记录'}"
+                    <Button Classes="ghost" Content="{Binding RefreshLabel}" IsEnabled="{Binding !LoadingEndpoint}"
                             Command="{Binding RefreshCommand}"/>
                 </WrapPanel>
                 <Border Classes="settingRow" IsVisible="{Binding ConfirmRevoke}" Padding="6">
@@ -54,7 +36,7 @@
                         <TextBlock Text="{local:UiString '撤销后，旧地址和密钥将失效。'}" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Spacing="7">
                             <Button Classes="ghost" Content="{local:UiString '取消'}" Command="{Binding CancelRevokeCommand}"/>
-                            <Button Classes="destructive" Content="{local:UiString '撤销地址'}" Command="{Binding ConfirmRevokeEndpointCommand}"/>
+                            <Button Classes="destructive" Content="{local:UiString '撤销地址'}" x:Name="ConfirmRevokeTaskWebhook" Command="{Binding ConfirmRevokeEndpointCommand}"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

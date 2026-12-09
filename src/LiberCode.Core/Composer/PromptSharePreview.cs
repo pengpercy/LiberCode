@@ -56,7 +56,7 @@ public static class PromptSharePreviewParser
             if (IsHidden(rune)) removed++;
             else visible.Append(rune.ToString());
         }
-        var body = visible.ToString().Trim();
+        var body = TrimVisiblePrompt(visible.ToString());
         if (body.Length == 0)
             return Error(removed == 0 ? PromptSharePreviewError.MissingPrompt : PromptSharePreviewError.HiddenOnly);
         var line = body.AsSpan(0, body.IndexOf('\n') is var newline && newline >= 0 ? newline : body.Length).Trim();
@@ -71,6 +71,29 @@ public static class PromptSharePreviewParser
         }
         if (length == 0) return Error(PromptSharePreviewError.TooLong);
         return new(new(line[..length].ToString(), body, removed), PromptSharePreviewError.None);
+    }
+
+    // Discard leading blank lines, not indentation on the first visible
+    // line of a multiline prompt. As in T3, inline and slash prompts trim edges.
+    private static string TrimVisiblePrompt(string text)
+    {
+        var start = 0;
+        for (var index = 0; index < text.Length && char.IsWhiteSpace(text[index]); index++)
+            if (text[index] == '\n') start = index + 1;
+
+        var trimmed = text.AsSpan(start).TrimEnd();
+        var unindented = trimmed.TrimStart();
+        if (!trimmed.Contains('\n') || StartsWithSlashCommand(unindented))
+            return unindented.ToString();
+        return trimmed.ToString();
+    }
+
+    private static bool StartsWithSlashCommand(ReadOnlySpan<char> text)
+    {
+        if (text.Length < 2 || text[0] != '/' || text[1] == '/' || char.IsWhiteSpace(text[1])) return false;
+        for (var index = 2; index < text.Length && !char.IsWhiteSpace(text[index]); index++)
+            if (text[index] == '/') return false;
+        return true;
     }
 
     private static bool IsSupportedTarget(string target)

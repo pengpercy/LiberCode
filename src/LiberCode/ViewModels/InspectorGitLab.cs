@@ -1,0 +1,193 @@
+using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Integrations;
+using LiberCode.Core.Projects;
+
+namespace LiberCode.ViewModels;
+
+public sealed record GitLabInspectorRow(GitLabReviewItem Item)
+{
+    public string Title => Item.Title;
+    public string Reference => (Item.Kind == GitLabReviewKind.Issue ? "#" : "!") + Item.Number;
+    public string Kind => UiText.T(Item.Kind == GitLabReviewKind.Issue ? "GitLab 议题" : "合并请求");
+    public string Labels => string.Join(" · ", Item.Labels);
+    public string Owner => string.Join(", ", Item.Assignees);
+    public string Badge => Item.Draft ? UiText.T("草稿") : Item.NeedsTriage ? UiText.T("待分类") : "";
+}
+
+public sealed partial class MainWindowViewModel
+{
+    private sealed record GitLabPanelScope(ProjectOption Project, string Checkout);
+    private GitLabReviewService _inspectorGitLab = new();
+    private GitLabPanelScope? _gitLabPanelScope;
+    private GitLabCheckout? _gitLabConsent;
+    private CancellationTokenSource? _gitLabPanelWork;
+    private IReadOnlyList<GitLabInspectorRow> _gitLabAllRows = [];
+
+    public bool IsGitLabTab => ActiveRightPanelTab == "GitLab";
+    public bool CanReadGitLab => _gitLabConsent is not null && !GitLabBusy;
+    public bool HasGitLabConsent => _gitLabConsent is not null;
+    public string GitLabEndpoint => _gitLabConsent?.DisplayEndpoint ?? "";
+    [ObservableProperty] private string _gitLabToken = "";
+    [ObservableProperty] private string _gitLabStatus = "";
+    [ObservableProperty] private string _gitLabSearch = "";
+    [ObservableProperty] private bool _gitLabOnlyTriage;
+    [ObservableProperty] private bool _gitLabBusy;
+    [ObservableProperty] private IReadOnlyList<GitLabInspectorRow> _gitLabRows = [];
+
+    partial void OnIsRightPanelOpenChanged(bool value) { if (!value) ResetGitLabPanel(); }
+    partial void OnGitLabSearchChanged(string value) => FilterGitLabRows();
+    partial void OnGitLabOnlyTriageChanged(bool value) => FilterGitLabRows();
+    partial void OnGitLabBusyChanged(bool value) => OnPropertyChanged(nameof(CanReadGitLab));
+
+    private void FilterGitLabRows()
+    {
+        var term = GitLabSearch.Trim();
+        GitLabRows = _gitLabAllRows.Where(row => !GitLabOnlyTriage || row.Item.NeedsTriage)
+            .Where(row => term.Length == 0 || row.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                row.Reference.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                row.Labels.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                row.Owner.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+
+    private GitLabPanelScope? CurrentGitLabScope() =>
+        !IsStaticPreview && !IsImportedPreview && IsRightPanelOpen && IsGitLabTab &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        Path.IsPathFullyQualified(InspectorWorkingDirectory)
+            ? new(project, InspectorWorkingDirectory) : null;
+
+    private bool OwnsGitLabScope(GitLabPanelScope scope) => CurrentGitLabScope() is { } current &&
+        ReferenceEquals(current.Project, scope.Project) && ProjectWorkspace.PathComparer.Equals(current.Checkout, scope.Checkout);
+
+    private void RefreshGitLabScope()
+    {
+        if (_gitLabPanelScope is { } old && !OwnsGitLabScope(old)) ResetGitLabPanel();
+    }
+
+    private void SetGitLabConsent(GitLabCheckout? target)
+    {
+        _gitLabConsent = target;
+        OnPropertyChanged(nameof(HasGitLabConsent));
+        OnPropertyChanged(nameof(CanReadGitLab));
+        OnPropertyChanged(nameof(GitLabEndpoint));
+    }
+
+    private void ResetGitLabPanel()
+    {
+        var work = _gitLabPanelWork;
+        _gitLabPanelWork = null;
+        work?.Cancel();
+        _gitLabPanelScope = null;
+        SetGitLabConsent(null);
+        GitLabToken = "";
+        GitLabBusy = false;
+        GitLabStatus = "";
+        _gitLabAllRows = [];
+        GitLabSearch = "";
+        GitLabOnlyTriage = false;
+        GitLabRows = [];
+    }
+
+    [RelayCommand]
+    private async Task IdentifyGitLabProject()
+    {
+        ResetGitLabPanel();
+        if (CurrentGitLabScope() is not { } scope)
+        {
+            GitLabStatus = UiText.T("请先打开本机未归档 Git 项目的工作区。");
+            return;
+        }
+
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _gitLabPanelWork = work;
+        _gitLabPanelScope = scope;
+        GitLabBusy = true;
+        GitLabStatus = UiText.T("正在识别本机仓库…");
+        try
+        {
+            var identified = await Task.Run(() => GitLabReviewService.IdentifyAsync(scope.Checkout, work.Token), work.Token);
+            if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
+            SetGitLabConsent(identified);
+            GitLabStatus = identified is null
+                ? UiText.T("无法确认此工作区唯一的 GitLab.com origin。未发送网络请求。") : "";
+        }
+        catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+        finally
+        {
+            if (_gitLabPanelWork == work)
+            {
+                _gitLabPanelWork = null;
+                GitLabBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task ReadGitLabProject()
+    {
+        if (_gitLabPanelScope is not { } scope || _gitLabConsent is not { } consent || !CanReadGitLab || !OwnsGitLabScope(scope))
+        {
+            ResetGitLabPanel();
+            return;
+        }
+        var tokenInput = GitLabToken.Trim();
+        GitLabToken = "";
+        GitLabRows = _gitLabAllRows = [];
+        GitLabStatus = UiText.T("正在读取 GitLab…");
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _gitLabPanelWork = work;
+        GitLabBusy = true;
+
+        try
+        {
+            var data = await Task.Run(() => _inspectorGitLab.ReadAsync(consent, tokenInput, work.Token), work.Token);
+            if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
+            _gitLabAllRows = data.Items.OrderByDescending(item => item.NeedsTriage).Select(item => new GitLabInspectorRow(item)).ToArray();
+            FilterGitLabRows();
+            GitLabStatus = UiText.T(data.Items.Count == 0 ? "此项目没有打开的议题或合并请求。"
+                : data.MayHaveMore ? "已读取最近的议题和合并请求，每类最多 20 条。" : "只读列表已更新。");
+        }
+        catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
+            GitLabStatus = UiText.T((error as GitLabReadException)?.Failure switch
+            {
+                GitLabReadFailure.ScopeChanged => "项目的 GitLab origin 已更改，请重新识别。",
+                GitLabReadFailure.InvalidToken => "GitLab 令牌格式无效。",
+                GitLabReadFailure.AccessDenied => "无法读取此项目。私有项目需要此项目的只读令牌。",
+                GitLabReadFailure.RateLimited => "GitLab 请求过于频繁，请稍后手动重试。",
+                GitLabReadFailure.UnexpectedResponse => "GitLab 返回了无法确认归属的结果或重定向，未显示数据。",
+                _ => "无法读取 GitLab。请稍后重试。"
+            });
+            if (error is GitLabReadException { Failure: GitLabReadFailure.ScopeChanged }) SetGitLabConsent(null);
+        }
+        finally
+        {
+            if (_gitLabPanelWork == work)
+            {
+                _gitLabPanelWork = null;
+                GitLabBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenGitLabItem(GitLabInspectorRow? row)
+    {
+        if (row is null || _gitLabPanelScope is not { } scope || _gitLabConsent is not { } consent ||
+            !OwnsGitLabScope(scope) || !_gitLabAllRows.Any(item => ReferenceEquals(item, row))) return;
+        try
+        {
+            if (!await Task.Run(() => GitLabReviewService.IsCurrentAsync(consent, _hostLifetime.Token), _hostLifetime.Token) ||
+                !OwnsGitLabScope(scope) || !ReferenceEquals(_gitLabConsent, consent) ||
+                !_gitLabAllRows.Any(item => ReferenceEquals(item, row))) return;
+            // The adapter has already proved the URL and constructs it from the authorized project and confirmed iid.
+            Process.Start(new ProcessStartInfo(row.Item.Url) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) { }
+    }
+}

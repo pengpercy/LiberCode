@@ -29,6 +29,66 @@ public sealed class MacAppUpdateInstallerTests
     private const string OldHash = "0123456789ab0123456789ab0123456789ab0123";
     private const string NewHash = "9876543210ab9876543210ab9876543210ab9876";
     private const string TestTeam = "ABC12DE345";
+    private const string Transaction = ".libercode-update-0123456789abcdef0123456789abcdef";
+    private const string Token = "abcdef0123456789abcdef0123456789";
+
+    [Fact]
+    public void ReadinessMarkerRequiresBoundTokenVersionAndOriginalAppLocation()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = new Fixture();
+        var home = fixture.Directory;
+        var installed = CreateExecutable("LiberCode.app");
+        var otherCopy = CreateExecutable("Other LiberCode.app");
+        var dir = Path.Combine(home, "Applications", Transaction);
+        var ready = Path.Combine(dir, "startup-ready");
+        var pending = Path.Combine(dir, "pending-startup");
+        System.IO.Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var version = new Version("1.2.3");
+        string[] args = [MacAppUpdateInstaller.StartupArgument, Transaction, Token];
+        var marker = $"{Token}\n{version}\n{Path.Combine(home, "Applications", "LiberCode.app")}\n";
+        File.WriteAllText(pending, marker);
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, otherCopy, home, ready: false));
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, new Version("1.2.2"), installed, home, ready: false));
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(
+            [args[0], args[1], "0" + Token[1..]], version, installed, home, ready: false));
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(
+            [args[0], "../" + Transaction, args[2]], version, installed, home, ready: false));
+        File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherRead);
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: false));
+        File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.Delete(pending);
+        var sibling = Path.Combine(fixture.Directory, "other-marker");
+        File.WriteAllText(sibling, marker);
+        File.CreateSymbolicLink(pending, sibling);
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: false));
+        Assert.False(File.Exists(ready));
+
+        File.Delete(pending);
+        File.WriteAllText(pending, marker);
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
+        Assert.True(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: false));
+        var starting = Path.Combine(dir, "startup-initializing");
+        foreach (var mismatched in new[] { "{}", marker + "\n", "0" + marker[1..],
+                     marker.Replace("1.2.3\n", "1.2.4\n", StringComparison.Ordinal) })
+        {
+            File.WriteAllText(starting, mismatched);
+            Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
+            Assert.False(File.Exists(ready));
+        }
+        File.WriteAllText(starting, marker);
+        Assert.True(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
+        Assert.Equal(marker, File.ReadAllText(ready));
+        Assert.False(MacAppUpdateInstaller.WriteStartupMarker(args, version, installed, home, ready: true));
+
+        string CreateExecutable(string bundle)
+        {
+            var executable = Path.Combine(home, "Applications", bundle, "Contents", "MacOS", "LiberCode");
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+            File.WriteAllText(executable, "");
+            return executable;
+        }
+    }
 
     [Fact]
     public void AdHocUsesPinnedCodeHashAndCannotReplaceADeveloperIdInstallation()
@@ -109,19 +169,23 @@ public sealed class MacAppUpdateInstallerTests
     }
 
     [Theory]
-    [InlineData(false, false, false, false, false, 1)]
-    [InlineData(true, true, false, false, false, 1)]
-    [InlineData(true, false, false, true, false, 1)]
-    [InlineData(true, false, true, false, false, 1)]
-    [InlineData(true, false, false, false, false, 0)]
-    [InlineData(true, false, false, false, true, 0)]
-    public async Task HandoffUsesApprovedStagingAndRollsBackWhenRelaunchFails(
-        bool approved, bool rejectStaged, bool failLaunchingNew, bool tamperAfterStaging, bool signed, int exit)
+    [InlineData(false, false, "ready", false, false, 1, false)]
+    [InlineData(true, true, "ready", false, false, 1, false)]
+    [InlineData(true, false, "ready", true, false, 1, false)]
+    [InlineData(true, false, "reject", false, false, 1, true)]
+    [InlineData(true, false, "exit-before-ready", false, false, 1, true)]
+    [InlineData(true, false, "exit-after-initializing", false, false, 1, true)]
+    [InlineData(true, false, "ready", false, false, 0, false)]
+    [InlineData(true, false, "ready", false, true, 0, false)]
+    [InlineData(true, false, "pending", false, false, 1, true)]
+    [InlineData(true, false, "wrong-token", false, false, 1, true)]
+    public async Task HandoffCleansUpOnlyAfterReadyAndPreservesBackupOnUnconfirmedLaunch(
+        bool approved, bool rejectStaged, string launchMode, bool tamperAfterStaging, bool signed, int exit, bool keepBackup)
     {
         if (OperatingSystem.IsWindows()) return;
         using var fixture = new Fixture();
         var target = Path.Combine(fixture.Directory, "Installed 'App'.app");
-        var transaction = Path.Combine(fixture.Directory, "transaction");
+        var transaction = Path.Combine(fixture.Directory, Transaction);
         var staged = Path.Combine(transaction, "new.app");
         WriteBundle(target, "1.0.0");
         WriteBundle(staged, rejectStaged ? "0.1.0" : "1.2.3");
@@ -143,30 +207,60 @@ public sealed class MacAppUpdateInstallerTests
         var open = WriteTool("open", """
             version=$(cat "$2/Contents/Info.plist")
             printf '%s\n' "$version" >> "$FIXTURE_LAUNCHES"
-            [ "$FAIL_NEW" != 1 ] || [ "$version" != 1.2.3 ]
+            [ "$#" != 2 ] || exit 0
+            [ "$1" = -n ] && [ "$3" = --args ] &&
+                [ "$4" = --libercode-update-startup ] && [ "$5" = "${FIXTURE_TRANSACTION##*/}" ] &&
+                [ "$6" = "$FIXTURE_TOKEN" ] || exit 1
+            case "$STARTUP_MODE" in
+                reject) exit 1;;
+                exit-before-ready) exit 0;;
+                exit-after-initializing)
+                    cp "$FIXTURE_TRANSACTION/pending-startup" "$FIXTURE_TRANSACTION/startup-initializing"
+                    exit 0
+                    ;;
+                ready)
+                    # The backup must exist when startup actually becomes ready.
+                    [ -f "$FIXTURE_TRANSACTION/old.app/Contents/Info.plist" ] || exit 1
+                    cp "$FIXTURE_TRANSACTION/pending-startup" "$FIXTURE_TRANSACTION/startup-initializing"
+                    cp "$FIXTURE_TRANSACTION/pending-startup" "$FIXTURE_TRANSACTION/startup-ready"
+                    ;;
+                wrong-token)
+                    cp "$FIXTURE_TRANSACTION/pending-startup" "$FIXTURE_TRANSACTION/startup-initializing"
+                    printf 'earlier-transaction\n%s\n%s\n' "$version" "$2" > "$FIXTURE_TRANSACTION/startup-ready"
+                    ;;
+            esac
+            # Even a stuck Launch Services request cannot block the deadline.
+            exec sleep 15
             """);
         var script = Path.Combine(transaction, "apply.sh");
         File.WriteAllText(script, MacAppUpdateInstaller.SwapScript);
         if (approved) File.WriteAllText(Path.Combine(transaction, "approved"), "");
-        var processStart = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+        var processStart = new ProcessStartInfo(MacAppUpdateInstaller.SwapShell) { UseShellExecute = false };
         processStart.Environment["FIXTURE_LAUNCHES"] = launches;
         var team = signed ? TestTeam : null;
         processStart.Environment["FIXTURE_TEAM_REQUIREMENT"] = signed
             ? $" and anchor apple generic and certificate leaf[subject.OU] = \"{TestTeam}\""
             : "";
-        processStart.Environment["FAIL_NEW"] = failLaunchingNew ? "1" : "0";
+        processStart.Environment["STARTUP_MODE"] = launchMode;
+        processStart.Environment["FIXTURE_TOKEN"] = Token;
+        processStart.Environment["FIXTURE_TRANSACTION"] = transaction;
         var oldRequirement = MacAppUpdateInstaller.CreateBundleRequirement(new(OldHash, team));
         var newRequirement = MacAppUpdateInstaller.CreateBundleRequirement(new(NewHash, team));
         foreach (var arg in new[] { script, transaction, target, "2147483647", oldRequirement, newRequirement, "1.0.0", "1.2.3",
-                     open, codesign, plist }) processStart.ArgumentList.Add(arg);
+                     open, codesign, plist, Token, "1" }) processStart.ArgumentList.Add(arg);
         using var process = Process.Start(processStart)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await process.WaitForExitAsync(timeout.Token);
         Assert.Equal(exit, process.ExitCode);
-        Assert.Equal(exit == 0 ? "1.2.3" : "1.0.0",
+        Assert.Equal(exit == 0 || keepBackup ? "1.2.3" : "1.0.0",
             File.ReadAllText(Path.Combine(target, "Contents", "Info.plist")));
-        Assert.Equal(!approved, System.IO.Directory.Exists(transaction));
-        Assert.Equal(!approved ? [] : failLaunchingNew ? ["1.2.3", "1.0.0"] : exit == 0 ? ["1.2.3"] : ["1.0.0"],
+        Assert.Equal(!approved || keepBackup, System.IO.Directory.Exists(transaction));
+        if (keepBackup)
+        {
+            Assert.Equal("1.0.0", File.ReadAllText(Path.Combine(transaction, "old.app", "Contents", "Info.plist")));
+            Assert.True(File.Exists(Path.Combine(transaction, "startup-unconfirmed")));
+        }
+        Assert.Equal(!approved ? [] : exit == 0 || keepBackup ? ["1.2.3"] : ["1.0.0"],
             File.Exists(launches) ? File.ReadAllLines(launches) : []);
 
         string WriteTool(string name, string command)

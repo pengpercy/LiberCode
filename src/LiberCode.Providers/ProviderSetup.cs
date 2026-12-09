@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Providers;
 
@@ -39,6 +40,7 @@ public sealed record ProviderLaunch(string Executable, IReadOnlyList<string> Arg
     IReadOnlyDictionary<string, string> Environment, RemoteProviderExecution? Remote = null)
 {
     public IReadOnlyList<string> RemovedEnvironment { get; init; } = [];
+    internal IReadOnlyList<ModelDescriptor> MuseModelCatalog { get; init; } = [];
 
     public void Apply(ProcessStartInfo start)
     {
@@ -84,11 +86,19 @@ public sealed partial class ProviderSetup(string dataDirectory)
         return FindCommand(Path.Combine(UserHome, ".cursor/bin/agent"));
     }
 
-    private static string SearchPath => string.Join(Path.PathSeparator,
-        (AppImageChildEnvironment.GetInheritedSearchPath() ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-        .Concat(SearchDirectories).Distinct());
+    private static string SearchPath => BuildSearchPath(AppImageChildEnvironment.GetInheritedSearchPath(), SearchDirectories);
 
-    private static string? FindCommand(string command)
+    // Ignore the same cwd-relative entries for both discovery and the PATH
+    // passed to children. Path text itself is literal: do not trim/expand it.
+    internal static string BuildSearchPath(string? inherited, IEnumerable<string> fallback) =>
+        string.Join(Path.PathSeparator, (inherited ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Concat(fallback).Where(IsSearchDirectory)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+
+    private static bool IsSearchDirectory(string path) => !path.Any(char.IsControl) && Path.IsPathFullyQualified(path);
+    private static string? FindCommand(string command) => FindCommand(command, SearchPath);
+
+    internal static string? FindCommand(string command, string searchPath)
     {
         if (command.Length == 0)
             return null;
@@ -96,8 +106,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
         var names = OperatingSystem.IsWindows() && !Path.HasExtension(command) ? new[] { command + ".exe", command } : [command];
         if (Path.IsPathRooted(command) || command.Contains('/') || command.Contains('\\'))
             return names.Where(File.Exists).Select(Path.GetFullPath).FirstOrDefault(IsExecutable);
-        return SearchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(Path.IsPathFullyQualified)
+        return searchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(IsSearchDirectory)
             .SelectMany(directory => names.Select(name => Path.Combine(directory, name)))
             .FirstOrDefault(IsExecutable);
     }
@@ -117,40 +127,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     private static string ExpandHome(string path) => path.StartsWith("~/", StringComparison.Ordinal)
         || path.StartsWith("~\\", StringComparison.Ordinal) ? Path.Combine(UserHome, path[2..]) : path;
 
-    public static string[] ParseArguments(string text)
-    {
-        var args = new List<string>();
-        var token = new StringBuilder();
-        var quote = '\0';
-        var started = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (quote == '\0' && char.IsWhiteSpace(ch))
-            {
-                if (started)
-                    args.Add(token.ToString());
-                token.Clear();
-                started = false;
-                continue;
-            }
-            started = true;
-            if (ch == quote)
-                quote = '\0';
-            else if (quote == '\0' && ch is '\'' or '"')
-                quote = ch;
-            else if (ch == '\\' && quote != '\'' && i + 1 < text.Length &&
-                     (text[i + 1] is '"' or '\'' or '\\' || quote == '\0' && char.IsWhiteSpace(text[i + 1])))
-                token.Append(text[++i]);
-            else
-                token.Append(ch);
-        }
-        if (quote != '\0')
-            throw new FormatException("Unclosed quote in launch arguments.");
-        if (started)
-            args.Add(token.ToString());
-        return args.ToArray();
-    }
+    public static string[] ParseArguments(string text) => CliArguments.Tokenize(text);
 
     public static string? Validate(ProviderDriverKind kind, ProviderConfiguration config, string secret)
     {
@@ -179,6 +156,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
                 || kind == ProviderDriverKind.Antigravity && config.LoginMethod is "gemini-api-key" or "agent-platform")
                 return "此 SSH 设备使用远程 CLI 和设备上的凭据。";
         }
+        if (ValidateLocalPaths(kind, config) is { } pathsError)
+            return pathsError;
         if (config.RemoteHost.Length == 0 && ValidateProxySettings(config.Proxy) is { } proxyError)
             return proxyError;
         if (kind == ProviderDriverKind.Claude && config.RemoteHost.Length == 0 && !string.IsNullOrWhiteSpace(config.HomePath))
@@ -211,6 +190,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
     public ProviderLaunch? CreateLaunch(ProviderInstanceInfo instance, string secret, bool forTurn = true)
     {
         var config = instance.Configuration ?? new();
+        if (ValidateLocalPaths(instance.Driver, config) is not null) return null;
         if (config.RemoteHost.Length > 0) return CreateRemoteLaunch(instance, forTurn);
         if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
             return CreateCursorSdkTurn(instance, secret);
@@ -281,7 +261,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
             args.AddRange(ParseArguments(config.LaunchArguments));
         var launch = new ProviderLaunch(executable, args, environment);
         if (instance.Driver == ProviderDriverKind.Muse)
-            launch = PrepareMuseLaunch(launch);
+            launch = PrepareMuseLaunch(launch with { MuseModelCatalog = instance.Models.ToArray() });
         return DecorateLocalLaunch(launch, instance.Driver, config);
     }
 
@@ -332,7 +312,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     private sealed record CommandResult(int ExitCode, string Output, string Error);
 
-    private static ProcessStartInfo StartInfo(ProviderLaunch launch, IReadOnlyList<string> arguments, bool rpc = false, string? workingDirectory = null)
+    internal static ProcessStartInfo StartInfo(ProviderLaunch launch, IReadOnlyList<string> arguments, bool rpc = false, string? workingDirectory = null)
     {
         var start = new ProcessStartInfo(launch.Executable)
         {

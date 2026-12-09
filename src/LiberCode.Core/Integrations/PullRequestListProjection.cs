@@ -1,0 +1,36 @@
+namespace LiberCode.Core.Integrations;
+
+/// <summary>Orders one already-read native PR list, without loading any further PR fields.</summary>
+public static class PullRequestListProjection
+{
+    public static IReadOnlyList<PullRequestDetail> Rank(IReadOnlyList<PullRequestDetail> items)
+    {
+        // The exact response URL is only used as a row identity. It never
+        // grants access or causes rows from a different host to be combined.
+        var seen = new HashSet<(string Repository, int Number, string Url)>();
+        return items.OrderByDescending(item => item.UpdatedAt)
+            .Where(item => item.Number <= 0 || string.IsNullOrWhiteSpace(item.Url) ||
+                seen.Add((item.Repository, item.Number, item.Url)))
+            .OrderBy(Tier)
+            .ThenByDescending(item => ChangedLines(item) > 0)
+            .ThenBy(ChangedLines)
+            .ThenByDescending(item => item.UpdatedAt)
+            .ToArray();
+    }
+
+    private static int Tier(PullRequestDetail item)
+    {
+        if (!string.Equals(item.State, "OPEN", StringComparison.OrdinalIgnoreCase)) return 2;
+        // GH's current read returns both CheckRun (status/conclusion) and
+        // StatusContext (state only). Unknown or incomplete checks aren't green.
+        return item.Checks is { Count: > 0 } checks && checks.All(Passed) ? 0 : 1;
+    }
+
+    private static bool Passed(PullRequestCheckItem item) => item.Conclusion.Length == 0
+        ? string.Equals(item.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase)
+        : string.Equals(item.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(item.Conclusion, "SUCCESS", StringComparison.OrdinalIgnoreCase);
+
+    private static long ChangedLines(PullRequestDetail item) =>
+        (long)Math.Max(0, item.Additions) + Math.Max(0, item.Deletions);
+}

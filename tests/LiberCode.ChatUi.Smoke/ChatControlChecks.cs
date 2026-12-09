@@ -24,6 +24,8 @@ internal static partial class ChatControlChecks
 
     internal static async Task SentMessageActions()
     {
+        MessageTimestampPresentation();
+        T3InertUserHtmlTimeline();
         const string stored = "/review exact  &  text\r\n\r\n  second line \t\r\n \t";
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture-project", "Fixture", "Clipboard", Selection);
@@ -178,6 +180,16 @@ internal static partial class ChatControlChecks
                 Near(VisibleWorkHeader(timeline).TranslatePoint(default, scroll)!.Value.Y, oldY, "clicked row is anchored during reflow");
             }
             Require(scroll.ScrollBarMaximum.Y > oldBottom + 50, "disclosure grows the timeline rather than jumping to its new end");
+
+            var opened = scroll.Offset.Y;
+            var expandedHeader = VisibleWorkHeader(timeline);
+            var wheelPoint = Center(expandedHeader, timelineWindow);
+            Click(timelineWindow, expandedHeader, settleMs: 0);
+            // A real wheel gesture must release the disclosure repair immediately,
+            // including when the same row collapses and the extent shrinks.
+            timelineWindow.MouseWheel(wheelPoint, new Vector(0, 2), default);
+            Pump(320);
+            Require(scroll.Offset.Y < opened - 50, "wheel input owns the viewport after a disclosure click");
         }
         finally { timelineWindow.Close(); }
         Console.WriteLine("Work row: no empty status space / hover / press / downward expansion / anchored virtual timeline");

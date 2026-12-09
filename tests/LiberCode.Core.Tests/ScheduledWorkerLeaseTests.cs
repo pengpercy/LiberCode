@@ -139,6 +139,40 @@ public sealed class ScheduledWorkerLeaseTests : IDisposable
         Assert.Equal(clock.Now.AddMinutes(1), migrated.GetNextDueAt(task.TaskId));
     }
 
+    [Fact]
+    public void ExistingMacOptInDoesNotMigrateIntoLinuxOrResetClaimedOutcome()
+    {
+        var clock = new FixtureClock();
+        var store = ScheduledTaskService.OpenLocal(Database, TimeZoneInfo.Utc, clock);
+        var task = new ScheduledTaskRecord("a", "Work", "Prompt", ScheduleTriggerKind.Interval, true,
+            IntervalMs: 60_000, AllowBackground: true);
+        store.Upsert(task);
+        clock.Now += TimeSpan.FromMinutes(1);
+        Assert.NotNull(store.TryClaimDue(task.TaskId));
+
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "ALTER TABLE local_scheduled_tasks DROP COLUMN allow_linux_background;";
+            command.ExecuteNonQuery();
+        }
+        var migrated = ScheduledTaskService.OpenLocal(Database, TimeZoneInfo.Utc, clock);
+        var record = Assert.Single(migrated.List());
+        Assert.True(record.AllowBackground);
+        Assert.False(record.AllowLinuxBackground);
+        Assert.Null(migrated.TryClaimDue(task.TaskId));
+        clock.Now += TimeSpan.FromMinutes(1);
+        var due = Assert.Single(migrated.PreviewDueForClaim());
+        var edit = migrated.CaptureLocalDefinitionEdit(task.TaskId)!;
+        Assert.Equal(ScheduledDefinitionEditStatus.Updated,
+            migrated.TryApplyLocalDefinitionEdit(edit, record with { AllowLinuxBackground = true }));
+        Assert.Null(migrated.TryClaimPreviewedDue(due));
+        var reopened = ScheduledTaskService.OpenLocal(Database, TimeZoneInfo.Utc, clock);
+        Assert.Equal(due.DueAt, reopened.GetNextDueAt(task.TaskId));
+        Assert.True(Assert.Single(reopened.List()).AllowLinuxBackground);
+    }
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private sealed class FixtureClock : TimeProvider

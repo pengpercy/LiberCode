@@ -69,16 +69,58 @@ public sealed partial class ProviderSetup
         (uri.AbsolutePath is "" or "/") && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
         uri.Scheme is "http" or "https" or "socks4" or "socks4a" or "socks5" or "socks5h";
 
+    private static string? NormalizeProviderLocalPath(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return null;
+        if (value.Length > 4096 || value.Any(char.IsControl) || value.Contains("://", StringComparison.Ordinal))
+            throw new ArgumentException("Invalid provider path.");
+        var expanded = value == "~" ? UserHome : ExpandHome(value);
+        if (!Path.IsPathFullyQualified(expanded))
+            throw new ArgumentException("A provider path must be absolute.");
+        return Path.GetFullPath(expanded);
+    }
+
+    private static string? ValidateLocalPaths(ProviderDriverKind driver, ProviderConfiguration configuration)
+    {
+        if (configuration.LocalPaths is not { } paths) return null;
+        if (!SupportsLocalProcessProxy(driver, configuration))
+            return "本机环境路径仅适用于本机启动的提供方。";
+        if (driver != ProviderDriverKind.Pi && !string.IsNullOrEmpty(paths.PiAgentDirectory))
+            return "PI_CODING_AGENT_DIR 仅适用于 Pi。";
+        try
+        {
+            var pi = NormalizeProviderLocalPath(paths.PiAgentDirectory);
+            if (pi is not null && File.Exists(pi))
+                return "PI_CODING_AGENT_DIR 必须指向目录，不能指向文件。";
+            _ = NormalizeProviderLocalPath(paths.SslCertFile);
+            _ = NormalizeProviderLocalPath(paths.NodeExtraCaCerts);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException)
+        {
+            return "本机环境路径必须是绝对路径，或以 ~/ 开头。";
+        }
+        return null;
+    }
+
     internal static ProviderLaunch? DecorateLocalLaunch(ProviderLaunch? launch, ProviderDriverKind driver,
         ProviderConfiguration configuration)
     {
         if (launch is null || launch.Remote is not null || !SupportsLocalProcessProxy(driver, configuration)) return launch;
         if (driver == ProviderDriverKind.Claude)
             launch = launch with { RemovedEnvironment = ClaudeHostSessionKeys };
-        if (configuration.Proxy is not { } proxy || ValidateProxySettings(proxy) is not null)
-            return launch;
+        if (ValidateLocalPaths(driver, configuration) is not null) return null;
+        var proxy = ValidateProxySettings(configuration.Proxy) is null ? configuration.Proxy : null;
+        if (proxy is null && configuration.LocalPaths is null) return launch;
         var environment = new Dictionary<string, string>(launch.Environment, OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        if (configuration.LocalPaths is { } paths)
+        {
+            AddPath("PI_CODING_AGENT_DIR", paths.PiAgentDirectory);
+            AddPath("SSL_CERT_FILE", paths.SslCertFile);
+            AddPath("NODE_EXTRA_CA_CERTS", paths.NodeExtraCaCerts);
+        }
+
+        if (proxy is null) return launch with { Environment = environment };
         Add("HTTP_PROXY", proxy.Http);
         Add("HTTPS_PROXY", proxy.Https);
         Add("ALL_PROXY", proxy.All);
@@ -92,6 +134,11 @@ public sealed partial class ProviderSetup
             Add("NO_PROXY", CodexProxyEnvironment.DefaultLoopbackNoProxy);
         }
         return launch with { Environment = environment };
+
+        void AddPath(string key, string? value)
+        {
+            if (NormalizeProviderLocalPath(value) is { } path) environment[key] = path;
+        }
 
         void Add(string key, string? value)
         {

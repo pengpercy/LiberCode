@@ -90,6 +90,7 @@ internal static partial class ChatControlChecks
             outside.Close();
             window.Close();
         }
+        NativeThemeValueIsNotCss();
         Console.WriteLine("Main window text: light/dark transcript prose; unchanged headings, code, links, title, composer and settings");
 
         static object? Resource(Window owner, string key, ThemeVariant variant) =>

@@ -16,6 +16,9 @@ internal static partial class ChatControlChecks
 {
     internal static void SentAttachmentCards()
     {
+        InspectorRasterDimensions();
+        GeneratedImageMarkdownPresentation();
+        StaticSvgSentAttachment();
         var fixture = Directory.CreateTempSubdirectory("libercode-sent-card-ui-");
         var root = fixture.CreateSubdirectory("attachments").FullName;
         MessageAttachment Local(string name, string mime, byte[] bytes)
@@ -31,7 +34,7 @@ internal static partial class ChatControlChecks
         try
         {
             var png = Local("picture.png", "image/png", Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwCLn2HwAEbAJamnjzzQAAAABJRU5ErkJggg=="));
+                "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAAGmVYSWZJSSoACAAAAAEAEgEDAAEAAAAGAAAAAAAAALdIESkAAAALSURBVHicY2CAAgAACQAB+1K4qQAAAABJRU5ErkJggg=="));
             var audio = Local("voice.wav", "audio/wav", "RIFF fixture audio"u8.ToArray());
             var missing = Local("missing.ogg", "audio/ogg", "gone"u8.ToArray());
             File.Delete(missing.FilePath);
@@ -73,7 +76,8 @@ internal static partial class ChatControlChecks
                 Require(button.Focus(NavigationMethod.Tab) && button.IsFocused, "each attachment remains a single keyboard focus target");
             }
             var states = buttons.Select(button => (SentAttachmentViewModel)button.DataContext!).ToDictionary(state => state.Name);
-            Require(states[png.Name] is { IsImage: true, Preview: not null }, "owned raster uses the existing safe thumbnail decoder");
+            Require(states[png.Name] is { IsImage: true, Preview.PixelSize.Width: 3, Preview.PixelSize.Height: 2 },
+                $"owned rotated PNG thumbnail displays 3 × 2; got {states[png.Name].Preview?.PixelSize}");
             Require(states[audio.Name] is { IsAudio: true, Preview: null }, "audio card is typed without a fake image or player");
             Require(states[missing.Name] is { IsAudio: true, Preview: null }, "missing audio remains a named audio card");
             Require(states[foreign.Name] is { IsFile: true, Preview: null }, "remote file is listed without retrieval");
@@ -87,8 +91,9 @@ internal static partial class ChatControlChecks
             {
                 Click(window, imageButton, 100);
                 var preview = window.OwnedWindows.OfType<ImagePreviewWindow>().SingleOrDefault(item => item.IsVisible);
-                Require(preview?.GetVisualDescendants().OfType<ZoomImageCanvas>().Any(canvas => canvas.Source is not null) == true,
-                    "mouse click opens image preview for both roles");
+                var displayed = preview?.GetVisualDescendants().OfType<ZoomImageCanvas>().Single().Source;
+                Require(displayed?.PixelSize.Width == 3 && displayed.PixelSize.Height == 2,
+                    $"mouse click opens an EXIF-upright 3 × 2 image for both roles; got {displayed?.PixelSize}");
                 preview!.Close();
                 Pump(100);
             }

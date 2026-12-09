@@ -5,11 +5,13 @@ using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 namespace LiberCode.Core.Orchestration;
 
 public sealed record ThreadFindHit(string TurnId, bool IsUser, int Occurrence, int Offset, int? ProgressIndex = null, int? AttachmentIndex = null,
-    int? PlanActivityIndex = null, int? NativeSteerIndex = null, string? PlanItemId = null)
+    int? PlanActivityIndex = null, int? NativeSteerIndex = null, string? PlanItemId = null, bool IsPlanTitle = false)
 {
+    // A plan item has a stable identifier within its turn. Its activity
+    // index and rendered offset may move while the same occurrence stays selected.
     public bool MatchesSameVisibleOccurrence(ThreadFindHit other) =>
         this == other || (PlanItemId is { Length: > 0 } id && id == other.PlanItemId &&
-            TurnId == other.TurnId && Occurrence == other.Occurrence && Offset == other.Offset);
+            TurnId == other.TurnId && IsPlanTitle == other.IsPlanTitle && Occurrence == other.Occurrence);
 }
 
 public static class ThreadFind
@@ -65,15 +67,20 @@ public static class ThreadFind
             {
                 cancellation.ThrowIfCancellationRequested();
                 var activity = activities[activityIndex];
-                // This particular LiberCode card displays its proposal as literal selectable text.
-                if (activity.Kind == ActivityKind.Plan && activity.Plan is { HasProposal: true, ProposedMarkdown: { } proposal })
-                    foreach (var match in Blocks([proposal], plan: activityIndex, planItemId: activity.Id))
+                // The visible heading and literal body are separate native targets.
+                if (activity.Kind != ActivityKind.Plan || activity.Plan is not { HasProposal: true, ProposedMarkdown: { } proposal })
+                    continue;
+                var display = ProviderPlanDisplay.Analyze(proposal, cancellation);
+                if (display.Title is { } title)
+                    foreach (var match in Blocks([title], plan: activityIndex, planItemId: activity.Id, isPlanTitle: true))
                         yield return match;
+                foreach (var match in Blocks([display.Body], plan: activityIndex, planItemId: activity.Id))
+                    yield return match;
             }
         }
 
         IEnumerable<ThreadFindHit> Blocks(IEnumerable<string> blocks, bool isUser = false, int? progress = null,
-            int? plan = null, int? steer = null, string? planItemId = null)
+            int? plan = null, int? steer = null, string? planItemId = null, bool isPlanTitle = false)
         {
             var occurrence = 0;
             var blockOffset = 0;
@@ -84,7 +91,7 @@ public static class ThreadFind
                 {
                     cancellation.ThrowIfCancellationRequested();
                     yield return new(turnId, isUser, occurrence++, blockOffset + offset, ProgressIndex: progress,
-                        PlanActivityIndex: plan, NativeSteerIndex: steer, PlanItemId: planItemId);
+                        PlanActivityIndex: plan, NativeSteerIndex: steer, PlanItemId: planItemId, IsPlanTitle: isPlanTitle);
                 }
                 blockOffset += block.Length + 1;
             }
@@ -101,7 +108,7 @@ public static class ThreadFind
     {
         cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(source)) yield break;
-        var lines = SplitLines(source);
+        var lines = SplitLines(MaskMarkdownFrontmatter(source, cancellation));
         for (var row = 0; row < lines.Length;)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -116,10 +123,25 @@ public static class ThreadFind
             {
                 yield return ReadFenceBody(lines, fence, ref row);
             }
+            else if (TryReadNativeDisplayMath(lines, row, out var tex, out var next))
+            {
+                yield return tex;
+                row = next;
+            }
+            else if (TryReadCodexArtifactCard(lines[row], 0, out var artifact))
+            {
+                yield return artifact.CopyLabel;
+                row++;
+            }
             else if (ReadInsight(lines, ref row, cancellation) is { } insight)
             {
                 foreach (var paragraph in insight)
                     yield return paragraph.Text;
+            }
+            else if (ReadGithubAlert(lines, ref row, cancellation) is { } alert)
+            {
+                foreach (var block in alert.Blocks)
+                    yield return block.Literal ? block.Text : VisibleInline(block.Text, files, cancellation, inert: true);
             }
             else if (IsTableStart(lines, row))
             {
@@ -134,16 +156,13 @@ public static class ThreadFind
                     row++;
                 }
             }
-            else if (ListMarker(lines[row]) is { } item)
+            else if (ReadNativeListItem(lines, ref row, cancellation) is { } item)
             {
-                var block = new StringBuilder(item.Text);
-                while (++row < lines.Length && ListMarker(lines[row]) is null && !string.IsNullOrWhiteSpace(lines[row]) &&
-                       lines[row].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
+                foreach (var part in item.Blocks)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    block.Append('\n').Append(lines[row].Trim());
+                    yield return part.FenceLanguage is null ? VisibleInline(part.Text, files, cancellation) : part.Text;
                 }
-                yield return VisibleInline(block.ToString(), files, cancellation);
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {
@@ -158,6 +177,9 @@ public static class ThreadFind
             {
                 var block = new StringBuilder(line);
                 while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
+                       !TryReadNativeDisplayMath(lines, row, out _, out _) &&
+                       !TryReadCodexArtifactCard(lines[row], 0, out _) &&
+                       !IsGithubAlertStart(lines, row) &&
                        HeadingLevel(lines[row].Trim()) == 0 && ListMarker(lines[row]) is null && !IsTableStart(lines, row) &&
                        !TryReadStandaloneImage(lines[row].Trim(), out _, out _))
                 {
@@ -169,23 +191,29 @@ public static class ThreadFind
         }
     }
 
-    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation)
+    private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation,
+        bool inert = false)
     {
-        if (source.AsSpan().IndexOfAny('`', '*', '[') < 0) return source;
+        if (source.AsSpan().IndexOfAny("`*[<~\\$") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source, files, cancellation);
+        AppendVisibleInline(text, source, files, cancellation, inert);
         return text.ToString();
     }
 
     private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files,
-        CancellationToken cancellation)
+        CancellationToken cancellation, bool inert)
     {
         for (var i = 0; i < line.Length;)
         {
             cancellation.ThrowIfCancellationRequested();
             // Match the order used by the timeline renderer: never parse
             // nested Markdown inside displayed code, bold, or a link label.
-            if (TryReadInlineCode(line, i, out var code, out var codeEnd))
+            if (ChatWebUrls.EndOfInertTag(line, i) is var tagEnd && tagEnd > i)
+            {
+                text.Append(line, i, tagEnd - i);
+                i = tagEnd;
+            }
+            else if (TryReadInlineCode(line, i, out var code, out var codeEnd))
             {
                 text.Append(code);
                 i = codeEnd;
@@ -196,18 +224,58 @@ public static class ThreadFind
                 text.Append(line, i + 2, boldEnd - i - 2);
                 i = boldEnd + 2;
             }
-            else if (TryReadInlineImage(line, i, out var imageAlt, out _, out var imageEnd))
+            else if (TryReadStrike(line, i, out var strike, out var strikeEnd))
+            {
+                text.Append(strike);
+                i = strikeEnd;
+            }
+            else if (!inert && TryReadInlineImage(line, i, out var imageAlt, out _, out var imageEnd))
             {
                 text.Append(imageAlt);
                 i = imageEnd;
             }
-            else if (line[i] == '[' && line.IndexOf("](", i + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > i &&
-                     line.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)
+            else if (!inert && TryReadInlineLink(line, i, out var link))
             {
-                var reference = files is { Count: > 0 } ? ResolveFileReference(line[(labelEnd + 2)..linkEnd], files) : null;
+                var reference = ResolveFileReference(link.Destination, files);
                 if (reference is not null) text.Append(FileReferenceLabel(reference));
-                else text.Append(line, i + 1, labelEnd - i - 1);
-                i = linkEnd + 1;
+                else text.Append(link.Label);
+                i = link.End;
+            }
+            else if (!inert && TryReadCodexFileCitation(line, i, out var citation))
+            {
+                var citedFile = ResolveCodexFileCitation(citation, files);
+                text.Append(citedFile is null ? citation.Label : FileReferenceLabel(citedFile));
+                i = citation.End;
+            }
+            else if (!inert && TryReadCodexFollowUp(line, i, out var followUpLabel, out var followUpEnd))
+            {
+                foreach (var run in CodexFollowUpLabelRuns(followUpLabel)) text.Append(run.Text);
+                i = followUpEnd;
+            }
+            else if (!inert && ChatWebUrls.TryReadBare(line, i, out var bareEnd, out _))
+            {
+                text.Append(line, i, bareEnd - i);
+                i = bareEnd;
+            }
+            else if (TryReadWindowsProsePath(line, i, out var windowsPath, out var windowsEnd))
+            {
+                text.Append(windowsPath);
+                i = windowsEnd;
+            }
+            else if (!inert && TryReadNativeMath(line, i, out var math))
+            {
+                text.Append(math.Tex);
+                i = math.End;
+            }
+            else if (!inert && TryReadMathProseEscape(line, i, out var mathText, out var mathEnd))
+            {
+                text.Append(mathText);
+                i = mathEnd;
+            }
+            else if (TryReadProseEmphasisEscape(line, i, out var escaped))
+            {
+                text.Append(escaped);
+                i += 2;
             }
             else
             {
@@ -262,5 +330,7 @@ public static class ThreadFind
             yield return (positions[offset], positions[offset + query.Length - 1] - positions[offset] + 1);
     }
 
-    private static string Fold(string text) => text.Replace('’', '\'').Replace('‘', '\'').Replace('ς', 'σ');
+    // Fold only one UTF-16 unit to one unit: offsets still address the displayed text.
+    private static string Fold(string text) => text.Replace('’', '\'').Replace('‘', '\'')
+        .Replace('“', '"').Replace('”', '"').Replace('ς', 'σ').Replace('İ', 'i');
 }

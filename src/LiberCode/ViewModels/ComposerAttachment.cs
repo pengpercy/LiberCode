@@ -26,6 +26,7 @@ public sealed class ComposerAttachment
         _draftPath = path;
         _fingerprint = fingerprint;
         Name = name;
+        DisplayName = ComposerContextPresentation.SanitizeLabel(name, "file");
         MimeType = mimeType;
         SizeBytes = size;
         _queueFiles = queueFiles;
@@ -33,14 +34,15 @@ public sealed class ComposerAttachment
         {
             if (queueFiles is null || !IsImage || !SnapshotIsAvailable) return preview;
             try { using var file = File.OpenRead(_draftPath); return DecodePreview(file, 128); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return null; }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return null; }
         });
     }
 
     public string Name { get; }
+    public string DisplayName { get; }
     public string MimeType { get; }
     public long SizeBytes { get; }
-    public bool IsImage => MimeType.StartsWith("image/", StringComparison.Ordinal);
+    public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
     public Bitmap? Preview => _preview.Value;
     internal ComposerQueueAttachment? QueueSnapshot => _queueFiles is null ? null : Descriptor;
     private ComposerQueueAttachment Descriptor => new(_fingerprint, Name, MimeType, SizeBytes);
@@ -88,9 +90,12 @@ public sealed class ComposerAttachment
         catch (UnauthorizedAccessException) { }
     }
 
-    public static async Task<ComposerAttachment> ReadAsync(string name, Stream stream)
+    public static async Task<ComposerAttachment> ReadAsync(string name, Stream stream,
+        CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
-        if (stream.CanSeek && stream.Length > MaxFileBytes) throw new InvalidDataException("file-size");
+        cancellationToken.ThrowIfCancellationRequested();
+        var total = stream.CanSeek ? Math.Max(0, stream.Length - stream.Position) : (long?)null;
+        if (total > MaxFileBytes) throw new InvalidDataException("file-size");
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(DraftRoot);
         else Directory.CreateDirectory(DraftRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var path = Path.Combine(DraftRoot, Guid.NewGuid().ToString("N"));
@@ -101,14 +106,26 @@ public sealed class ComposerAttachment
             await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
             {
                 var chunk = new byte[65536];
-                while (await stream.ReadAsync(chunk) is > 0 and var count)
+                var last = -1;
+                while (await stream.ReadAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false) is > 0 and var count)
                 {
                     size += count;
                     if (size > MaxFileBytes) throw new InvalidDataException("file-size");
                     hash.AppendData(chunk, 0, count);
-                    await file.WriteAsync(chunk.AsMemory(0, count));
+                    await file.WriteAsync(chunk.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                    if (progress is not null && total is > 0)
+                    {
+                        // Leave 100% for the completed copy/probe, not an early size estimate.
+                        var percentage = (int)Math.Min(99, size * 100 / total.Value);
+                        if (percentage != last)
+                        {
+                            last = percentage;
+                            progress.Report(percentage);
+                        }
+                    }
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             using var original = File.OpenRead(path);
             using var wrapped = new SKManagedStream(original, false);
             using var codec = SKCodec.Create(wrapped);
@@ -123,13 +140,19 @@ public sealed class ComposerAttachment
             // using the codec's byte-derived format for the immutable snapshot.
             if (DeclaredImageMime(name) is { } declared && declared != mime)
                 throw new InvalidDataException("image-type");
+            cancellationToken.ThrowIfCancellationRequested();
             var fingerprint = Convert.ToHexString(hash.GetHashAndReset());
             if (codec is null || !mime.StartsWith("image/", StringComparison.Ordinal))
                 return new(path, fingerprint, name, mime, size, null);
             if (size > MaxImageBytes) throw new InvalidDataException("image-size");
-            var width = PreviewWidth(codec, 128);
             using var content = File.OpenRead(path);
-            return new(path, fingerprint, name, mime, size, Bitmap.DecodeToWidth(content, width));
+            var preview = DecodePreview(content, 128);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                preview.Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            return new(path, fingerprint, name, mime, size, preview);
         }
         catch
         {
@@ -172,24 +195,8 @@ public sealed class ComposerAttachment
         return DecodePreview(stream, 960);
     }
 
-    private static int PreviewWidth(SKCodec codec, int maxDimension)
-    {
-        var info = codec.Info;
-        if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > 64_000_000)
-            throw new InvalidDataException("dimensions");
-        return Math.Max(1, (int)Math.Min(info.Width, (long)maxDimension * info.Width / Math.Max(info.Width, info.Height)));
-    }
-
-    internal static Bitmap DecodePreview(Stream stream, int maxDimension)
-    {
-        // Match a tall image to the viewport by height rather than expanding it to the target width.
-        int width;
-        using (var wrapped = new SKManagedStream(stream, false))
-        using (var codec = SKCodec.Create(wrapped) ?? throw new InvalidDataException("image"))
-            width = PreviewWidth(codec, maxDimension);
-        stream.Position = 0;
-        return Bitmap.DecodeToWidth(stream, width);
-    }
+    internal static Bitmap DecodePreview(Stream stream, int maxDimension) =>
+        NativeRasterPreview.Decode(stream, maxDimension);
 
     // The caller should discard only a newly imported attachment that was
     // never made visible, queued, or given to another owner.
@@ -217,7 +224,12 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     private readonly Lazy<SentAttachmentInfo> _info = new(() => SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? ""));
     public string Name => string.IsNullOrWhiteSpace(attachment.Name) ? UiText.T("附件") : attachment.Name;
     public bool IsGenerated => generated;
-    private SentAttachmentKind Kind => SentAttachmentPresentation.Classify(attachment.MimeType);
+    internal bool MatchesGeneratedAttachment(MessageAttachment candidate) => generated && attachment == candidate;
+    internal bool IsSvgPreviewCandidate => AttachmentImagePolicy.IsSvgPreviewHint(attachment.Name, attachment.MimeType);
+    internal bool BlocksOriginalVectorOpen => IsSvgPreviewCandidate || AttachmentImagePolicy.HasSvgExtension(attachment.Name);
+    internal Bitmap? DecodeSvgPreview(int maxDimension) =>
+        NativeStaticSvgAttachmentPreview.Decode(attachment, snapshotRoot ?? "", maxDimension);
+    private SentAttachmentKind Kind => IsSvgPreviewCandidate ? SentAttachmentKind.Image : SentAttachmentPresentation.Classify(attachment.MimeType);
     public bool IsImage => Kind == SentAttachmentKind.Image;
     public bool IsAudio => Kind == SentAttachmentKind.Audio;
     public bool IsFile => Kind == SentAttachmentKind.File;
@@ -247,10 +259,12 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     {
         try
         {
+            if (AttachmentImagePolicy.IsSvgPreviewHint(attachment.Name, attachment.MimeType))
+                return NativeStaticSvgAttachmentPreview.Decode(attachment, snapshotRoot ?? "", maxDimension);
             if (!SentAttachmentPresentation.TryOpenRaster(attachment, snapshotRoot ?? "", out var stream)) return null;
             using (stream) return ComposerAttachment.DecodePreview(stream, maxDimension);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return null; }
     }
 }

@@ -3,7 +3,8 @@ using LiberCode.Contracts;
 
 namespace LiberCode.Providers;
 
-public sealed record ProviderComposerAction(string Name, string Description, bool IsSkill = false, string? FilePath = null);
+public sealed record ProviderComposerAction(string Name, string Description, bool IsSkill = false, string? FilePath = null,
+    string? Scope = null, string? DisplayName = null, string? ShortDescription = null, string? NativeSourceIdentity = null);
 
 public sealed record ProviderComposerCapabilities(IReadOnlyList<ProviderComposerAction> Actions, bool? SupportsImages = null)
 {
@@ -52,11 +53,10 @@ public sealed partial class ProviderSetup
                     break;
                 case ProviderDriverKind.Pi:
                     if (NormalizePiArguments(launch.Arguments, out _) is not { } piArgs) break;
+                    if (launch.Remote is null)
+                        AddAction(actions, "compact", "Summarize the conversation and reduce context usage");
                     var piResponse = await ReadPiWorkspaceCommandsAsync(PiProbeLaunch(launch), piArgs, directory, ct);
-                    if (Field(piResponse, "commands") is { ValueKind: JsonValueKind.Array } commands)
-                        foreach (var entry in commands.EnumerateArray())
-                            AddAction(actions, Text(entry, "name"), Text(entry, "description"), Text(entry, "source") == "skill",
-                                Text(Field(entry, "sourceInfo"), "path") is { Length: > 0 } path ? path : Text(entry, "path"));
+                    ReadPiComposerCommands(piResponse, actions);
                     break;
                 case ProviderDriverKind.OpenCode:
                     var inventory = await RunAsync(launch, ["debug", "skill", "--pure"], ct, directory);
@@ -100,6 +100,43 @@ public sealed partial class ProviderSetup
         cancellationToken.ThrowIfCancellationRequested();
         return new(actions.DistinctBy(action => (action.IsSkill, action.Name)).ToArray(), images);
     }
+
+    private static void ReadPiComposerCommands(JsonElement response, List<ProviderComposerAction> actions)
+    {
+        if (Field(response, "commands") is not { ValueKind: JsonValueKind.Array } values) return;
+        foreach (var entry in values.EnumerateArray())
+        {
+            var name = PiMetadata(entry, "name");
+            if (name is null) continue;
+            var description = PiMetadata(entry, "description") ?? "";
+            if (PiMetadata(entry, "source") != "skill")
+            {
+                // Only the local native RPC provides the built-in. An extension
+                // with this name cannot become an alternate dispatch path.
+                if (name.TrimStart('/') != "compact") AddAction(actions, name, description);
+                continue;
+            }
+            if (name.StartsWith("skill:", StringComparison.Ordinal)) name = name[6..];
+            if (name.Length is 0 or > 160 || name.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch))) continue;
+            var source = Field(entry, "sourceInfo");
+            var contract = Field(entry, "interface");
+            var path = PiMetadata(source, "path") ?? PiMetadata(entry, "path");
+            var scope = PiMetadata(source, "scope") ?? PiMetadata(entry, "location");
+            scope = scope?.ToLowerInvariant() switch
+            {
+                "global" or "personal" => "user",
+                "workspace" or "local" => "project",
+                _ => scope
+            };
+            actions.Add(new(name, description, true, path, scope,
+                PiMetadata(entry, "displayName") ?? PiMetadata(source, "displayName") ?? PiMetadata(contract, "displayName"),
+                PiMetadata(entry, "shortDescription") ?? PiMetadata(source, "shortDescription") ?? PiMetadata(contract, "shortDescription"),
+                path ?? $"pi:skill:{name}"));
+        }
+    }
+
+    private static string? PiMetadata(JsonElement record, string key) =>
+        Text(record, key).Trim() is { Length: > 0 } selected ? selected : null;
 
     private static void ReadActionArray(JsonElement entries, List<ProviderComposerAction> actions, bool skill = false, string pathKey = "path")
     {

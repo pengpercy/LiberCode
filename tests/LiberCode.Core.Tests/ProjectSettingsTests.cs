@@ -12,6 +12,36 @@ public sealed class ProjectSettingsTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-settings-").FullName;
 
     [Theory]
+    [InlineData("local", "worktree", "worktree", null, "local")]
+    [InlineData(null, "local", "worktree", null, "local")]
+    [InlineData(null, null, "worktree", null, "worktree")]
+    [InlineData(null, null, null, null, "local")]
+    [InlineData("invalid", "invalid", "worktree", null, "worktree")]
+    [InlineData("worktree", "worktree", "worktree", "local", "local")]
+    public void LocalNewThreadWorkspacePrefersExplicitUserSettingsOverRepositoryFile(string? projectMode,
+        string? deviceMode, string? fileMode, string? checkoutMode, string expected)
+    {
+        var key = ProjectConfiguration.SettingKey("local-project-a");
+        var checkoutKey = ProjectConfiguration.LocalCheckoutWorkspaceKey(_root);
+        var path = Path.Combine(_root, "native-precedence.db");
+        using (var store = new SqliteOrchestrationEngine(path))
+            store.WriteSettings([
+                (key, new ProjectConfiguration { Workspace = projectMode }.Serialize()),
+                (ProjectConfiguration.DeviceThreadWorkspaceKey, deviceMode ?? ""),
+                (checkoutKey, checkoutMode ?? ""),
+                (ProjectConfiguration.SettingKey("local-project-b"), new ProjectConfiguration { Workspace = "worktree" }.Serialize())
+            ]);
+        File.WriteAllText(Path.Combine(_root, "t3.json"), fileMode is null ? "{}" :
+            $$"""{"defaultThreadEnvMode":"{{fileMode}}"}""");
+        using var reopened = new SqliteOrchestrationEngine(path);
+        var project = ProjectConfiguration.Read(reopened.ReadSetting(key));
+        var file = Assert.IsType<ProjectFile>(ProjectFileResult.Read(_root).File);
+        Assert.Equal(expected, ProjectConfiguration.ResolveLocalThreadWorkspace(project.Workspace, file.DefaultThreadEnvMode,
+            reopened.ReadSetting(ProjectConfiguration.DeviceThreadWorkspaceKey), reopened.ReadSetting(checkoutKey)));
+        Assert.Equal("worktree", ProjectConfiguration.Read(reopened.ReadSetting(ProjectConfiguration.SettingKey("local-project-b"))).Workspace);
+    }
+
+    [Theory]
     [InlineData("local", "worktree", "worktree", "local")]
     [InlineData("worktree", "local", "local", "worktree")]
     [InlineData(null, "local", "worktree", "local")]

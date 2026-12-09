@@ -1,0 +1,115 @@
+// Native visual projection of T3 list indentation rules at 15a3ce8; see docs/test-parity/t3-license.txt.
+using System.Text;
+
+namespace LiberCode.Core.Orchestration;
+
+public static partial class TranscriptMarkdown
+{
+    public sealed record NativeListBlock(string Text, string? FenceLanguage = null, int OpeningLine = -1);
+    public sealed record NativeListItem(int Indent, int? Number, bool? TaskChecked, IReadOnlyList<NativeListBlock> Blocks);
+
+    public static NativeListItem? ReadNativeListItem(string[] lines, ref int index, CancellationToken cancellation = default)
+    {
+        if ((uint)index >= (uint)lines.Length || ListMarker(lines[index]) is not { } marker) return null;
+        cancellation.ThrowIfCancellationRequested();
+        var openerIndex = index;
+        var opener = lines[index];
+        var contentColumn = marker.Indent;
+        if (char.IsAsciiDigit(opener[contentColumn]))
+            while (contentColumn < opener.Length && char.IsAsciiDigit(opener[contentColumn])) contentColumn++;
+        contentColumn++; // one bullet or the ordered delimiter
+        var minimumContentColumn = contentColumn + 1;
+        while (contentColumn < opener.Length && opener[contentColumn] is ' ' or '\t') contentColumn++;
+        var first = marker.Text.TrimStart(' ', '\t');
+        bool? taskChecked = null;
+        if (first.Length >= 3 && first[0] == '[' && first[1] is ' ' or 'x' or 'X' && first[2] == ']' &&
+            (first.Length == 3 || first[3] is ' ' or '\t'))
+        {
+            taskChecked = first[1] is 'x' or 'X';
+            first = first[3..].TrimStart(' ', '\t');
+        }
+
+        var blocks = new List<NativeListBlock>();
+        var prose = new StringBuilder();
+        (CodeFence Fence, int Row, StringBuilder Text, int Lines)? code = null;
+        Add(first, openerIndex, mayStartFence: true);
+        for (index++; index < lines.Length;)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var raw = lines[index];
+            var indent = LeadingIndent(raw);
+            if (code is { } inside)
+            {
+                if (index == lines.Length - 1 && raw.Length == 0) break;
+                if (raw.Length != indent && indent < contentColumn) break;
+                var body = raw.AsSpan(Math.Min(contentColumn, indent));
+                if (IsClosingFence(body, inside.Fence)) FinishCode();
+                else
+                {
+                    if (inside.Lines > 0) inside.Text.Append('\n');
+                    inside.Text.Append(body);
+                    code = (inside.Fence, inside.Row, inside.Text, inside.Lines + 1);
+                }
+                index++;
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                var next = index + 1;
+                while (next < lines.Length && string.IsNullOrWhiteSpace(lines[next]))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    next++;
+                }
+                if (next >= lines.Length || ListMarker(lines[next]) is not null || LeadingIndent(lines[next]) < contentColumn) break;
+                FinishProse();
+                index = next;
+                continue;
+            }
+
+            if (indent <= marker.Indent || ListMarker(raw) is not null) break;
+            var relative = raw[Math.Min(contentColumn, indent)..];
+            Add(relative, index, mayStartFence: indent >= Math.Max(minimumContentColumn, contentColumn));
+            index++;
+        }
+        FinishCode();
+        FinishProse();
+        return new(marker.Indent, marker.Number, taskChecked, blocks.ToArray());
+
+        static int LeadingIndent(string line)
+        {
+            var count = 0;
+            while (count < line.Length && line[count] is ' ' or '\t') count++;
+            return count;
+        }
+
+        void Add(string text, int row, bool mayStartFence)
+        {
+            if (mayStartFence && ReadFence(text) is { } fence)
+            {
+                FinishProse();
+                code = (fence, row, new StringBuilder(), 0);
+                return;
+            }
+            var trimmed = text.Trim();
+            if (trimmed.Length == 0) return;
+            if (prose.Length > 0) prose.Append('\n');
+            prose.Append(trimmed);
+        }
+
+        void FinishProse()
+        {
+            if (prose.Length == 0) return;
+            blocks.Add(new(prose.ToString()));
+            prose.Clear();
+        }
+
+        void FinishCode()
+        {
+            if (code is not { } inside) return;
+            blocks.Add(new(inside.Text.ToString(), inside.Fence.Language, inside.Row));
+            code = null;
+        }
+    }
+}

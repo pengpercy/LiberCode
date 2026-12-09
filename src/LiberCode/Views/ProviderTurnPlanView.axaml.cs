@@ -13,6 +13,7 @@ public partial class ProviderTurnPlanView : UserControl
 {
     private ProviderTurnPlan? _plan;
     private string _body = "";
+    private string _displayBody = "";
     private PlanProposalDisclosure _disclosure;
     private bool _manuallyExpanded;
     private bool _findRevealed;
@@ -36,7 +37,12 @@ public partial class ProviderTurnPlanView : UserControl
         if (SearchPlanProposal is null || ReferenceEquals(_plan, DataContext)) return;
         _plan = DataContext as ProviderTurnPlan;
         _body = _plan?.ProposedMarkdown ?? "";
-        _disclosure = PlanProposalDisclosure.Analyze(_body);
+        var display = ProviderPlanDisplay.Analyze(_body);
+        ProposalTitle.Text = display.Title;
+        ProposalTitle.IsVisible = display.Title is not null;
+        DefaultProposalTitle.IsVisible = display.Title is null;
+        _displayBody = display.Body;
+        _disclosure = PlanProposalDisclosure.Analyze(_displayBody);
         _manuallyExpanded = _findRevealed = false;
         SetExportStatus(null);
         RefreshDisclosure();
@@ -47,8 +53,8 @@ public partial class ProviderTurnPlanView : UserControl
     private void RefreshDisclosure()
     {
         var folded = IsCollapsed;
-        SearchPlanProposal.Text = folded ? _body[.._disclosure.PreviewLength] : _body;
-        PlanPreviewOmission.IsVisible = folded && _disclosure.PreviewLength < _body.Length;
+        SearchPlanProposal.Text = folded ? _displayBody[.._disclosure.PreviewLength] : _displayBody;
+        PlanPreviewOmission.IsVisible = folded && _disclosure.PreviewLength < _displayBody.Length;
         PlanDisclosureButton.IsVisible = _disclosure.CanCollapse;
         PlanDisclosureButton.Content = UiText.T(folded ? "展开计划" : "收起计划");
     }
@@ -134,7 +140,7 @@ public partial class ProviderTurnPlanView : UserControl
     {
         if (!IsCollapsed || indexInMessage < 0 || SearchPlanProposal.FindQuery?.Trim() is not { Length: > 0 } query)
             return false;
-        var span = ThreadFind.LayoutOccurrences(_body, query, null).Skip(indexInMessage).FirstOrDefault();
+        var span = ThreadFind.LayoutOccurrences(_displayBody, query, null).Skip(indexInMessage).FirstOrDefault();
         if (!_disclosure.HidesOccurrence(span.Offset, span.Length)) return false;
         _findRevealed = true;
         RefreshDisclosure();

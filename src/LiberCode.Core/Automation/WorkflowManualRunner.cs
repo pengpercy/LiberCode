@@ -35,10 +35,13 @@ public sealed class WorkflowManualRunner
         _stepTimeout = stepTimeout;
     }
 
-    public async Task<WorkflowManualRunResult> RunAsync(IReadOnlyList<WorkflowStepDefinition> definitions,
-        CancellationToken cancellationToken = default)
+    public Task<WorkflowManualRunResult> RunAsync(IReadOnlyList<WorkflowStepDefinition> definitions,
+        CancellationToken cancellationToken = default) => RunAsync(definitions, Guid.NewGuid(), null, cancellationToken);
+
+    internal async Task<WorkflowManualRunResult> RunAsync(IReadOnlyList<WorkflowStepDefinition> definitions, Guid runId,
+        Action<WorkflowStepObservation>? observe, CancellationToken cancellationToken)
     {
-        var runId = Guid.NewGuid();
+        if (runId == Guid.Empty) throw new ArgumentException("An explicit run identity is required.", nameof(runId));
         var plan = WorkflowDryRun.Validate(definitions);
         if (!plan.IsValid)
             return new(runId, WorkflowManualRunStatus.Rejected, plan, [], []);
@@ -62,7 +65,9 @@ public sealed class WorkflowManualRunner
 
             var outcome = await DispatchAsync(new(runId, step.Id, step.Kind, step.DependsOn), cancellationToken)
                 .ConfigureAwait(false);
-            observed.Add(new(step.Id, outcome));
+            var observation = new WorkflowStepObservation(step.Id, outcome);
+            observed.Add(observation);
+            observe?.Invoke(observation);
             switch (outcome)
             {
                 case WorkflowStepOutcome.Succeeded:

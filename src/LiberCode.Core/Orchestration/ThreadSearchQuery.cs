@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 
@@ -12,9 +13,11 @@ public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet
 public readonly record struct SearchSpan(int Start, int Length);
 
 /// <summary>Ranks sidebar metadata separately from the best message in each conversation.</summary>
-public sealed class ThreadSearchQuery
+public sealed partial class ThreadSearchQuery
 {
     public const int MaximumLength = 200;
+    public const int SidebarTitleLimit = 50;
+    private static readonly ConditionalWeakTable<ThreadRecord, SearchActivity> Activities = new();
     private const CompareOptions Fold = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
     private static readonly CompareInfo Comparison = CultureInfo.InvariantCulture.CompareInfo;
     private static readonly Regex MarkdownLink = new(@"!?\[([^\]]*)\]\([^\r\n)]*\)", RegexOptions.CultureInvariant);
@@ -44,13 +47,33 @@ public sealed class ThreadSearchQuery
     public bool CanSearchMessages => _words.Any(word => word.EnumerateRunes().Count() >= 3 ||
         word.EnumerateRunes().Count() == 2 && word.Any(IsCjk));
 
-    public IReadOnlyList<ThreadMetadataHit> RankMetadata(IReadOnlyList<ThreadSearchEntry> entries)
+    public IReadOnlyList<ThreadMetadataHit> RankMetadata(IReadOnlyList<ThreadSearchEntry> entries,
+        int titleLimit = int.MaxValue, DateTimeOffset? now = null)
     {
+        var at = now ?? DateTimeOffset.UtcNow;
         var ranked = entries.Select(entry => MatchMetadata(entry)).OfType<ThreadMetadataHit>().ToArray();
         if (!ranked.Any(hit => hit.Strong) && !_exact && _words is [var word] && word.Length >= 4)
             ranked = entries.Select(entry => MatchMetadata(entry, includeTypos: true)).OfType<ThreadMetadataHit>().ToArray();
-        return ranked.OrderByDescending(hit => hit.Strong).ThenByDescending(hit => hit.Score).ToArray();
+        // Limit the presented titles before the caller suppresses duplicate message hits.
+        return ranked.OrderByDescending(hit => hit.Strong)
+            .ThenByDescending(hit => hit.Score * UseBoost(hit.Entry.Thread, at))
+            .Take(titleLimit).ToArray();
     }
+
+    private static double UseBoost(ThreadRecord thread, DateTimeOffset now)
+    {
+        // Native records have activity and pin/settled state, but not T3's open-count telemetry.
+        var activity = Activities.GetValue(thread, static record => new(
+            record.Turns.Any(turn => turn.Execution is { IsAgentWake: true, Started: true }) &&
+            !record.Turns.Any(turn => ComposerPromptHistory.CanRecall(turn) ||
+                turn.Execution is { NativeFollowUps.Count: > 0 })));
+        if (activity.UntouchedAutomated) return 0.65;
+        var recent = thread.LastActivityAt is { } lastActivity
+            ? Math.Pow(2, -Math.Max(0, (now - lastActivity).TotalDays) / 14) : 0;
+        return 1 + recent + (thread.IsPinned ? 0.15 : 0) - (thread.IsSettled ? 0.15 : 0);
+    }
+
+    private sealed record SearchActivity(bool UntouchedAutomated);
 
     private ThreadMetadataHit? MatchMetadata(ThreadSearchEntry entry, bool includeTypos = false)
     {
@@ -161,13 +184,28 @@ public sealed class ThreadSearchQuery
         var displayed = Normalize(MarkdownLink.Replace(text, "$1").Replace("**", "").Replace("`", ""));
         if (Match(displayed, _words, requireWordStart: true) is not { } match) return null;
 
-        var start = Math.Max(0, match.Offset - 24);
-        if (start > 0 && char.IsLowSurrogate(displayed[start])) start--;
-        var length = Math.Min(238, displayed.Length - start);
-        if (start + length < displayed.Length && char.IsHighSurrogate(displayed[start + length - 1])) length--;
-        var snippet = (start > 0 ? "…" : "") + displayed.Substring(start, length) +
-            (start + length < displayed.Length ? "…" : "");
+        var start = PreviousTextBoundary(displayed, 0, Math.Max(0, match.Offset - 24));
+        var tentativeEnd = start + Math.Min(238, displayed.Length - start);
+        var end = PreviousTextBoundary(displayed, start, tentativeEnd);
+        var snippet = (start > 0 ? "…" : "") + displayed[start..end] +
+            (end < displayed.Length ? "…" : "");
         return new(turnId, isUser, snippet, match.Quality);
+    }
+
+    // Use the same UTF-16 size budget, but don't emit half of a flag, joined
+    // emoji, or accented letter. The span overload avoids allocating an array
+    // of all text-element offsets in long transcripts.
+    private static int PreviousTextBoundary(string text, int knownBoundary, int cut)
+    {
+        if (cut == text.Length) return cut;
+        for (var index = knownBoundary; index < cut;)
+        {
+            var next = index + StringInfo.GetNextTextElementLength(text.AsSpan(index));
+            if (next > cut) return index;
+            if (next == cut) return cut;
+            index = next;
+        }
+        return cut;
     }
 
     private (int Quality, int Offset, bool Strong)? Match(string text, string[] words, bool requireWordStart)

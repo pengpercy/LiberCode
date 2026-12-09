@@ -97,6 +97,15 @@
                             </Border>
                         </Grid>
                     </Button>
+                    <Button x:Name="OpenGitLabInspectorButton" Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="GitLab">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
+                            <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="GitLab" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Classes="chip" Width="23" Height="21" VerticalAlignment="Center">
+                                <TextBlock Text="G" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TertiaryTextBrush}" />
+                            </Border>
+                        </Grid>
+                    </Button>
                     <Button Classes="ghost launcher-row" Command="{Binding SelectInspectorTabCommand}" CommandParameter="Devices">
                         <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,11,0">
                             <local:SymbolIcon Classes="icon" IconKey="SettingsDevicesIcon" VerticalAlignment="Center" />
@@ -135,6 +144,12 @@
                                     Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <ToggleButton x:Name="HideDiffTestFilesToggle" Classes="ghost tool" Width="26" Height="26"
+                                          IsVisible="{Binding HasDiffTestFiles}" IsChecked="{Binding HideDiffTestFiles, Mode=TwoWay}"
+                                          ToolTip.Tip="{Binding DiffTestFilesTooltip}"
+                                          AutomationProperties.Name="{local:UiString '隐藏测试文件'}">
+                                <local:SymbolIcon Classes="icon" IconKey="HideTestFilesIcon" Width="14" Height="14" />
+                            </ToggleButton>
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '折叠或展开全部'}" AutomationProperties.Name="{local:UiString '折叠或展开全部'}"
                                     Command="{Binding CollapseAllDiffFilesCommand}">
@@ -147,9 +162,56 @@
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
+                        <TextBlock Text="{Binding DiffHunkFeedback}" Classes="muted" TextWrapping="Wrap"
+                                   Margin="12,6" FontSize="12" IsVisible="{Binding !!DiffHunkFeedback}" />
+                        <ProgressBar Margin="12,3" Height="2" IsIndeterminate="True" IsVisible="{Binding IsDiffHunkBusy}" />
+                        <ContentControl x:Name="DiffHunkPanel" Content="{Binding InspectorHunks}" IsVisible="{Binding !!InspectorHunks}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:DiffHunkPanel">
+                                    <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding Path}" Classes="mono" FontSize="12" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button x:Name="StageDiffHunksButton" Classes="ghost" Content="{local:UiString '暂存所选片段'}"
+                                                        IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).StageSelectedDiffHunksCommand}" />
+                                                <Button Classes="ghost" Content="{local:UiString '关闭'}"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CloseDiffHunkPanelCommand}" />
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Rows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:DiffHunkRow">
+                                                        <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
+                                                            <StackPanel Spacing="5">
+                                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                                                    <CheckBox x:Name="DiffHunkCheckbox" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                              AutomationProperties.Name="{Binding Header}">
+                                                                        <TextBlock Text="{Binding Header}" Classes="mono" FontSize="11.5" TextWrapping="Wrap"/>
+                                                                    </CheckBox>
+                                                                    <ToggleButton Grid.Column="1" Classes="ghost" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
+                                                                                  Content="{local:UiString '审查片段'}" />
+                                                                </Grid>
+                                                                <SelectableTextBlock Classes="mono" Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" />
+                                                                <StackPanel Spacing="4" IsVisible="{Binding IsReviewOpen}">
+                                                                    <TextBox x:Name="DiffHunkReviewNote" Text="{Binding Note}" AcceptsReturn="True" MaxLength="4000"
+                                                                             TextWrapping="Wrap" PlaceholderText="{local:UiString '撰写审查备注'}" />
+                                                                    <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{local:UiString '添加到对话草稿'}"
+                                                                            IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
+                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDiffHunkReviewCommand}" CommandParameter="{Binding}" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                         <ItemsControl ItemsSource="{Binding InspectorDiffFiles}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffFileGroupViewModel">
-                                <StackPanel Spacing="0">
+                                <StackPanel x:Name="DiffChangeFileRow" Spacing="0" IsVisible="{Binding IsShown}">
                                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
                                         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="7" Margin="10,7,12,7">
                                             <Button Classes="ghost" Padding="0" Background="Transparent" VerticalAlignment="Center"
@@ -178,6 +240,10 @@
                                             </StackPanel>
                                         </Grid>
                                     </Border>
+                                    <Button x:Name="OpenDiffHunksButton" Classes="ghost" IsVisible="{Binding OffersUnstagedHunks}"
+                                            Margin="12,4" HorizontalAlignment="Left" Content="{local:UiString '未暂存片段'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffHunksCommand}"
+                                            CommandParameter="{Binding}" />
                                     <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
                                             <Grid ColumnDefinitions="3,38,*" MinHeight="21">
@@ -267,7 +333,7 @@
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
                                     Command="{Binding ShowFileTreeCommand}">
@@ -280,7 +346,10 @@
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Classes="ghost tool" Width="24" Height="24"
+                            <Button Grid.Column="2" Name="CopyInspectorContents" Classes="ghost tool" Height="24"
+                                    Content="{local:UiString '复制内容'}" AutomationProperties.Name="{local:UiString '复制内容'}"
+                                    IsEnabled="{Binding !CopyingInspectorContents}" Click="CopyInspectorFile" />
+                            <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
                                     ToolTip.Tip="{local:UiString '关闭文件'}" AutomationProperties.Name="{local:UiString '关闭文件'}"
                                     Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}">
                                 <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
@@ -290,6 +359,12 @@
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10,10,10,14" Spacing="8">
                             <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock x:Name="InspectorDelimitedStatus" Classes="muted" Text="{Binding InspectorDelimitedSummary}"
+                                       IsVisible="{Binding !!InspectorDelimitedSummary}" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock Name="InspectorCopyStatus" Classes="muted" TextWrapping="Wrap"
+                                       Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
+                                       AutomationProperties.LiveSetting="Polite" />
+
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
                                        IsVisible="{Binding IsStaticPreview}" />
@@ -305,16 +380,21 @@
                                                 Content="{local:UiString '用系统阅读器打开 PDF'}" Click="OpenInspectorPdf"
                                                 IsVisible="{Binding CanOpenInspectorPdf}" />
                                     </StackPanel>
-                                    <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
-                                                  IsVisible="{Binding !IsInspectorPdfSelected}">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                            <Grid ColumnDefinitions="37,*" MinHeight="20">
-                                                <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
-                                                <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
-                                                <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
-                                            </Grid>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
+                                        <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
+                                            Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
+                                            FontSize="12" TextWrapping="Wrap" />
+                                        <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
+                                                      IsVisible="{Binding !HasInspectorStyledDocument}">
+                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
+                                                <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                                    <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
+                                                    <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                                    <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                </Grid>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Panel>
                                 </Panel>
                             </Border>
                         </StackPanel>
@@ -329,8 +409,8 @@
                             CornerRadius="6" Height="31" Padding="10,0">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                             <local:SymbolIcon Classes="icon" IconKey="GlobeIcon" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Classes="flat" FontSize="12" VerticalContentAlignment="Center" Text="{Binding PreviewAddress}" PlaceholderText="{local:UiString '本地预览地址'}" />
-                            <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '刷新预览'}" AutomationProperties.Name="{local:UiString '刷新预览'}" Command="{Binding RefreshPreviewCommand}" Grid.Column="2" VerticalAlignment="Center">
+                            <TextBox x:Name="InspectorPreviewAddress" Grid.Column="1" Classes="flat" FontSize="12" VerticalContentAlignment="Center" Text="{Binding PreviewAddress}" PlaceholderText="{local:UiString '本地预览地址'}" />
+                            <Button x:Name="ValidateInspectorPreviewAddressButton" Classes="ghost tool" ToolTip.Tip="{local:UiString '刷新预览'}" AutomationProperties.Name="{local:UiString '刷新预览'}" Command="{Binding RefreshPreviewCommand}" Grid.Column="2" VerticalAlignment="Center">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" />
                             </Button>
                         </Grid>
@@ -341,16 +421,46 @@
                             <local:SymbolIcon Classes="icon accent" IconKey="GlobeIcon" Width="15" Height="15" HorizontalAlignment="Left" />
                             <TextBlock Text="{local:UiString '打开本地预览'}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
                             <TextBlock Text="{local:UiString '启动项目服务后，在上方输入它的地址。'}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
+                            <TextBlock x:Name="InspectorPreviewAddressStatus" Text="{Binding PreviewAddressStatus}" Classes="muted mono" FontSize="11" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" />
                             <Button x:Name="RestorePreviewAddressButton" Classes="ghost" HorizontalAlignment="Left"
                                     IsVisible="{Binding CanRestorePreviewAddress}"
                                     Content="{local:UiString '恢复上次有效地址'}"
                                     Command="{Binding RestorePreviewAddressCommand}" CommandParameter="{Binding PreviewAddressRecovery}" />
+                            <StackPanel Spacing="7" IsVisible="{Binding HasLocalWebControls}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="DiscoverLocalPreviewButton" Classes="ghost" Content="{local:UiString '查找本机端口'}"
+                                            Command="{Binding DiscoverLocalPreviewPortsCommand}" />
+                                    <Button x:Name="LoadTypedLocalPreviewButton" Classes="ghost" Content="{local:UiString '加载本机预览'}"
+                                            Command="{Binding LoadTypedLocalPreviewCommand}" />
+                                </WrapPanel>
+                                <ItemsControl ItemsSource="{Binding LocalPreviewPorts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:InspectorLocalPortRow">
+                                            <Button x:Name="OpenLocalPreviewPortButton" Classes="ghost" HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch" Padding="4,3"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenLocalPreviewPortCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <TextBlock Text="{Binding Address}" Classes="mono" TextTrimming="CharacterEllipsis" FontSize="11" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Terminal}" Classes="muted" FontSize="11" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding LocalPreviewBusy}" />
+                                <TextBlock Text="{Binding LocalPreviewFeedback}" Classes="muted" TextWrapping="Wrap"
+                                           IsVisible="{Binding !!LocalPreviewFeedback}" AutomationProperties.LiveSetting="Polite" />
+                                <SelectableTextBlock Text="{Binding LocalPreviewText}" IsVisible="{Binding !!LocalPreviewText}"
+                                                     TextWrapping="Wrap" />
+                                <Image Source="{Binding LocalPreviewImage}" IsVisible="{Binding !!LocalPreviewImage}"
+                                       MaxHeight="420" Stretch="Uniform" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                     <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
-                            CornerRadius="9" Padding="16,12">
+                            CornerRadius="9" Padding="16,12" IsVisible="{Binding IsStaticPreview}">
                         <StackPanel Spacing="8">
                             <TextBlock Text="SessionHistory history" FontSize="13" FontWeight="SemiBold" />
                             <Border Classes="rule" />
@@ -650,6 +760,52 @@
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
+
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsGitLabTab}" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="16,12,16,18" Spacing="10">
+                    <TextBlock Text="GitLab" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="{local:UiString '只读查看当前 GitLab.com 项目的议题和合并请求。不会创建、修改或评论。'}" />
+                    <Button x:Name="IdentifyGitLabProjectButton" Classes="soft" HorizontalAlignment="Left"
+                            Content="{local:UiString '识别当前仓库'}" Command="{Binding IdentifyGitLabProjectCommand}" />
+                    <StackPanel Spacing="8" IsVisible="{Binding HasGitLabConsent}">
+                        <SelectableTextBlock Text="{Binding GitLabEndpoint}" TextWrapping="Wrap" Classes="mono" />
+                        <TextBox x:Name="GitLabTokenBox" Classes="compact" PasswordChar="●" MaxLength="512" IsUndoEnabled="False"
+                                 Text="{Binding GitLabToken, Mode=TwoWay}"
+                                 PlaceholderText="{local:UiString '可选：仅本次读取的 read_api 令牌'}"
+                                 AutomationProperties.Name="{local:UiString '可选：仅本次读取的 read_api 令牌'}" />
+                        <Button x:Name="ReadGitLabProjectButton" Classes="soft" HorizontalAlignment="Left"
+                                IsEnabled="{Binding CanReadGitLab}" Content="{local:UiString '读取只读列表'}"
+                                Command="{Binding ReadGitLabProjectCommand}" />
+                        <TextBox x:Name="GitLabFilterBox" Classes="compact" MaxLength="160"
+                                 Text="{Binding GitLabSearch, Mode=TwoWay}" PlaceholderText="{local:UiString '筛选议题、合并请求或标签'}"
+                                 AutomationProperties.Name="{local:UiString '筛选议题、合并请求或标签'}" />
+                        <CheckBox x:Name="GitLabOnlyTriageToggle" IsChecked="{Binding GitLabOnlyTriage, Mode=TwoWay}"
+                                  Content="{local:UiString '仅显示待分类'}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding GitLabStatus}" TextWrapping="Wrap" Classes="muted" />
+                    <ItemsControl ItemsSource="{Binding GitLabRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GitLabInspectorRow">
+                                <Button Classes="ghost row" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="7"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenGitLabItemCommand}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <TextBlock Text="{Binding Reference}" Classes="muted mono" />
+                                            <TextBlock Text="{Binding Kind}" Classes="muted" />
+                                            <TextBlock Text="{Binding Badge}" Classes="muted" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Labels}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Labels}" />
+                                        <TextBlock Text="{Binding Owner}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Owner}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
 
             <!-- Linked items: exact T3 44px rounded-md row metrics from CDP. -->
             <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLinkedItemsTab}" VerticalScrollBarVisibility="Auto">

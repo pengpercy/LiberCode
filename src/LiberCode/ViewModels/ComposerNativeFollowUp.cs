@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
         internal TaskCompletionSource? PendingReceipt { get; set; }
         internal string? UncertainText { get; set; }
         internal bool AwaitingReceipt { get; set; }
+        internal TurnSteerMessage? ReplyBoundary { get; set; }
 
         internal void Register(ProviderNativeSteerRegistration? registration)
         {
@@ -27,6 +28,22 @@ public sealed partial class MainWindowViewModel
 
     private readonly Dictionary<string, NativeFollowUpOwner> _nativeFollowUps = new(StringComparer.Ordinal);
 
+    private bool IsConfirmedNativeSteerAvailable(string threadId) =>
+        CanSendActiveFollowUp && _nativeFollowUps.GetValueOrDefault(threadId) is
+            { AwaitingReceipt: false, AcceptedCount: < 8, Registration.Lease.IsAvailable: true } owner &&
+        OwnsProviderRun(threadId, owner.Run) && !owner.Run.IsCancellationRequested &&
+        (owner.Registration?.PiCompactScope is null || ProviderSetup.TryParsePiCompact(ComposerText, out _));
+
+    private void NotifyNativeSteerAvailability(string threadId)
+    {
+        void Refresh()
+        {
+            if (ActiveThread?.ThreadId == threadId) OnPropertyChanged(nameof(CanSteer));
+        }
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Refresh();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+    }
+
     private async Task<bool> TryDispatchSteerAsync(ComposerSubmission submission, ModelSelection selection,
         Func<bool> ownsDraft)
     {
@@ -35,7 +52,11 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview)
         {
             _ = AddStaticPreviewRepliesAsync(thread, submission, [selection], steering: true);
-            if (ownsDraft()) ClearComposer();
+            if (ownsDraft())
+            {
+                ComposerDispatchAccepted?.Invoke();
+                ClearComposer();
+            }
             return true;
         }
         var threadId = thread.ThreadId;
@@ -49,11 +70,15 @@ public sealed partial class MainWindowViewModel
         if (owner.Registration is not { } registration || owner.AcceptedCount >= 8 || submission.Text.Length > 32_000)
             return false;
         var plain = submission.Attachments.Count == 0 && submission.ReplyTo is null &&
-            !string.IsNullOrWhiteSpace(submission.Text) && !submission.Text.AsSpan().TrimStart().StartsWith("/") &&
-            !submission.Text.Any(IsCurrencyPrefix);
+            !string.IsNullOrWhiteSpace(submission.Text) && (registration.PiCompactScope is not null
+                ? selection.Driver == ProviderDriverKind.Pi && ProviderSetup.TryParsePiCompact(submission.Text, out _)
+                : !submission.Text.AsSpan().TrimStart().StartsWith("/") && !submission.Text.Any(IsCurrencyPrefix));
         if (CurrentAdmission() is null || !plain) return false;
 
         owner.AwaitingReceipt = true;
+        owner.Model.ShowPendingNativeFollowUp(submission.Text);
+        if (ownsDraft()) AttachmentFeedback = UiText.T("正在确认原生引导…");
+        NotifyNativeSteerAvailability(threadId);
         var receipt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         owner.PendingReceipt = receipt;
         try
@@ -64,12 +89,17 @@ public sealed partial class MainWindowViewModel
                 !run.IsCancellationRequested && !IsActiveThreadSettling)
                 return false;
 
-            if (outcome == NativeSteerOutcome.Acknowledged)
+            if (outcome is NativeSteerOutcome.Acknowledged or NativeSteerOutcome.AcceptedInSession)
             {
                 owner.AcceptedCount++;
                 if (OwnsProviderRun(threadId, run) && ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner))
-                    owner.Model.RecordNativeSteer(submission.Text);
-                if (ownsDraft()) ClearComposer();
+                    owner.Model.RecordNativeFollowUp(submission.Text, sessionOnly: outcome == NativeSteerOutcome.AcceptedInSession,
+                        observedBoundary: owner.ReplyBoundary);
+                if (ownsDraft())
+                {
+                    ComposerDispatchAccepted?.Invoke();
+                    ClearComposer();
+                }
                 return true;
             }
 
@@ -86,6 +116,9 @@ public sealed partial class MainWindowViewModel
         finally
         {
             owner.AwaitingReceipt = false;
+            owner.ReplyBoundary = null;
+            owner.Model.ClearPendingNativeFollowUp();
+            NotifyNativeSteerAvailability(threadId);
             owner.PendingReceipt = null;
             receipt.TrySetResult();
         }
@@ -99,10 +132,31 @@ public sealed partial class MainWindowViewModel
                 active.Selection != selection || active.RuntimeMode != submission.RuntimeCeiling ||
                 active.InteractionMode != submission.InteractionCeiling || IsMultiModel ||
                 (_pendingActions.ContainsKey(threadId) || _providerQuestions.ContainsKey(threadId)) || _settlementLabels.ContainsKey(threadId) ||
-                _delegations.ListByParent(threadId).Any(task => task.IsActive))
+                _delegations.ListByParent(threadId).Any(task => task.IsActive) ||
+                registration.PiCompactScope is { } piScope && !IsCurrentPiCompactScope(thread, selection, piScope))
                 return null;
             return new(registration.Identity, new ComposerRunningTurn(active.Selection, active.RuntimeMode, active.InteractionMode),
                 IsLocal: true, HasPendingApproval: false, IsMultiModel: false, HasActiveChildren: false);
+        }
+    }
+
+    private bool IsCurrentPiCompactScope(ThreadRecord thread, ModelSelection selection, string expected)
+    {
+        try
+        {
+            var target = CaptureThreadWorkspaceTarget(thread);
+            if (target.Host is not null || target.Path is not { } directory) return false;
+            var route = RequireExecutionRoute(thread, selection);
+            var provider = ProjectProvider(route.Provider, route.Project, directory);
+            var secret = _providerSecrets.Read(provider.InstanceId);
+            if (provider.Configuration is { } config && ProviderSetup.Validate(provider.Driver, config, secret) is not null)
+                return false;
+            return _providerSetup.CreateLaunch(provider, secret) is { Remote: null } local &&
+                ProviderSessionScope(provider, local, directory, secret) == expected;
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 }

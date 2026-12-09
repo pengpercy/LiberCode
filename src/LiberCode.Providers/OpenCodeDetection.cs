@@ -20,7 +20,7 @@ public sealed partial class ProviderSetup
 
     private static async Task<OpenCodeProbeResult> DetectLocalOpenCodeAsync(ProviderLaunch launch, CancellationToken ct)
     {
-        // The existing local/SSH adapter uses the CLI, not T3's owned HTTP server.
+        // Inventory is an independent CLI preflight; an owned HTTP turn still verifies its own server.
         // An empty stored-credentials list cannot prove sign-out (env and external auth also exist).
         var credentials = await RunAsync(launch, ["auth", "list"], ct);
         if (credentials.ExitCode != 0) return new(ProviderHealth.Unverified, [], OpenCodeHealthCheckFailed);

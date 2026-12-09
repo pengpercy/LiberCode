@@ -59,16 +59,25 @@ public static class ChatBrowserLink
                 openInPreview(verified);
                 return;
             }
-            try
-            {
-                if (window.GetValue(LauncherProperty) is { } launch) launch(verified);
-                else Process.Start(new ProcessStartInfo(verified.AbsoluteUri) { UseShellExecute = true })?.Dispose();
-            }
-            catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
-            {
-                Trace.TraceWarning("Unable to open chat link in the system browser: {0}", error.GetType().Name);
-            }
+            OpenApproved(window, verified);
         };
         return link;
+    }
+
+    internal static void OpenApproved(TopLevel window, Uri uri, Action? reportFailure = null)
+    {
+        if (!ChatWebUrls.TryCreate(uri.AbsoluteUri, out var verified)) return;
+        try
+        {
+            if (window.GetValue(LauncherProperty) is { } launch) launch(verified);
+            else Process.Start(new ProcessStartInfo(verified.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException or NotSupportedException)
+        {
+            if (reportFailure is null)
+                Trace.TraceWarning("Unable to open link in the system browser: {0}", error.GetType().Name);
+            else
+                reportFailure();
+        }
     }
 }

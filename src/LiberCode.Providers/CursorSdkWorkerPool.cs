@@ -20,7 +20,7 @@ public sealed partial class ProviderSetup
         private const int IdleLimit = 4;
         private const long MaximumAgeMs = 5 * 60 * 1000;
 
-        internal sealed record Rental(RpcProcess Process, string? Store, string? Scope, long Started, bool Reused = false);
+        internal sealed record Rental(RpcProcess Process, string? Store, string? Scope, long Started, bool Reused = false, string? NativeId = null);
         private sealed class IdleWorker(Rental rental)
         {
             public Rental Rental { get; } = rental;
@@ -71,6 +71,7 @@ public sealed partial class ProviderSetup
                     if (!_active.Comparer.Equals(candidate.Rental.Store, store)) continue;
                     _idle.RemoveAt(index);
                     if (scope is not null && candidate.Rental.Scope == scope &&
+                        candidate.Rental.NativeId is { } nativeId && string.Equals(nativeId, request.ResumeSessionId, StringComparison.Ordinal) &&
                         Environment.TickCount64 - candidate.Rental.Started < MaximumAgeMs &&
                         !candidate.Rental.Process.HasExited)
                     {
@@ -146,7 +147,7 @@ public sealed partial class ProviderSetup
 
         public bool TryReturn(Rental rental)
         {
-            if (rental.Scope is null || rental.Store is null ||
+            if (rental.Scope is null || rental.Store is null || rental.NativeId is null ||
                 Environment.TickCount64 - rental.Started >= MaximumAgeMs) return false;
             List<IdleWorker> evicted = [];
             lock (_gate)

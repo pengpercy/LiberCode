@@ -317,7 +317,7 @@
                                         <StackPanel Spacing="6">
                                             <Border x:Name="SearchAssistantMessage" CornerRadius="5" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantMessage}" FontSize="14"
+                                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" FontSize="14"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
                                             <ItemsControl ItemsSource="{Binding GeneratedImages}" IsVisible="{Binding HasGeneratedImages}">
@@ -373,6 +373,10 @@
                                                 <Button Classes="ghost tool metaAction" Click="ForkResponse" IsVisible="{Binding CanForkResponse}"
                                                         ToolTip.Tip="{local:UiString '从这条消息分叉'}" AutomationProperties.Name="{local:UiString '从这条消息分叉'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ForkMessageIcon" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Classes="ghost tool metaAction" Click="PreviewGitCheckpoint" IsVisible="{Binding HasGitCheckpoint}"
+                                                        ToolTip.Tip="{local:UiString '查看 Git 检查点'}" AutomationProperties.Name="{local:UiString '查看 Git 检查点'}">
+                                                    <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="14" Height="14" />
                                                 </Button>
                                                 <Button Classes="ghost tool metaAction" Click="ReplyToResponse" IsVisible="{Binding !IsReadOnlyConversation}" ToolTip.Tip="{local:UiString '回复这条消息'}"
                                                         AutomationProperties.Name="{local:UiString '回复这条消息'}">

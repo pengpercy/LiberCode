@@ -56,12 +56,20 @@ public sealed class ClaudeGatewayStartupTests
                     *) exit 3 ;;
                 esac
                 printf '%s\n' '__FRAME__'
-                """.Replace("__FRAME__", frame, StringComparison.Ordinal));
+                # A successful stream-json initialize keeps the connection alive.
+                # Deliberately stale or error fixtures still exercise end-of-stream.
+                if [ '__KEEP_OPEN__' = 'yes' ]; then
+                    IFS= read -r ignored || :
+                fi
+                """.Replace("__FRAME__", frame, StringComparison.Ordinal)
+                    .Replace("__KEEP_OPEN__", expected == ProviderHealth.ReadyWithUnknownLogin ? "yes" : "no",
+                        StringComparison.Ordinal));
             var instance = new ProviderInstanceInfo("fixture", ProviderDriverKind.Claude, "Claude", "", false,
                 false, [], new(BinaryPath: binary, HomePath: root.FullName, ServerUrl: "https://gateway.example.invalid"));
             var setup = new ProviderSetup(root.FullName);
             var result = await ExecutableFixture.RunAsync(() => setup.DetectAsync(instance, ""));
-            Assert.Equal(expected, result.Health);
+            Assert.True(expected == result.Health,
+                $"Expected {expected}; received {result.Health}. {result.Detail}");
             Assert.False(result.Instance.IsAuthenticated);
             Assert.False(File.Exists(authStatusMarker));
             Assert.Equal(models, result.Instance.Models.Count);

@@ -10,6 +10,31 @@ public sealed class ToolActivityProjection
 
     private readonly record struct Entry(int Index, bool Completed);
 
+    /// <summary>Classifies display rows from typed metadata only; names are never execution authority.</summary>
+    public static ActivityKind Classify(string? name, string? kind = null)
+    {
+        var typed = kind?.Trim().ToLowerInvariant();
+        if (typed == "execute") return ActivityKind.Command;
+        if (typed is "edit" or "move" or "delete" or "write") return ActivityKind.FileEdit;
+
+        var trimmed = name?.Trim();
+        var token = trimmed is { Length: > 0 and <= 128 } && !trimmed.Contains("__", StringComparison.Ordinal) &&
+            trimmed.AsSpan().IndexOfAny('.', '/') < 0
+            ? string.Concat(trimmed.Where(c => c is not ('_' or '-') && !char.IsWhiteSpace(c))).ToLowerInvariant()
+            : null;
+        if (typed == "search" || token is "find" or "grep" or "glob" or "rg" or "ls" or "search" or "websearch")
+            return ActivityKind.Search;
+        if (typed == "read") return ActivityKind.ReadOrSearch;
+        return token switch
+        {
+            "terminal" or "shell" or "bash" or "execute" or "runcommand" => ActivityKind.Command,
+            "read" or "readfile" => ActivityKind.ReadOrSearch,
+            "edit" or "write" or "multiedit" or "applypatch" => ActivityKind.FileEdit,
+            _ => ActivityKind.Tool
+        };
+    }
+
+
     /// <returns>Whether a row or its lifecycle state changed.</returns>
     public bool Apply(IList<TurnActivityItem> activities, TurnActivityItem incoming,
         string? correlationId, string? fallbackName, bool completed)

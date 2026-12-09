@@ -5,10 +5,11 @@ using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
-public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption option) : ViewModelBase
+public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption option, bool multiple = false) : ViewModelBase
 {
     public string Label => option.Label;
     public string Description => option.Description;
+    public bool IsMultiple => multiple;
     public string AccessibilityStatus => IsSelected ? UiText.T("已选中") : "";
 
     [ObservableProperty]
@@ -18,7 +19,11 @@ public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption op
 
 public sealed partial class ComposerProviderQuestion : ViewModelBase
 {
-    private sealed record Response(string Text, bool Custom);
+    private sealed record Response(IReadOnlyList<string> Choices, string Custom)
+    {
+        public IReadOnlyList<string> Values => string.IsNullOrWhiteSpace(Custom) ? Choices : [Custom];
+    }
+    private static readonly Response EmptyResponse = new([], "");
     private readonly Dictionary<string, Response> _answers = new(StringComparer.Ordinal);
     private readonly Func<bool> _ownsActiveRequest;
     private int _index;
@@ -26,6 +31,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private bool _changing;
     private bool _submitted;
     private bool _isCollapsed;
+    private CancellationTokenSource? _attachmentImport;
 
     internal ComposerProviderQuestion(ProviderUserQuestion request, Func<bool> ownsActiveRequest)
     {
@@ -43,13 +49,82 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public IReadOnlyList<ProviderQuestionChoice> Choices => _choices;
     public bool AllowsOther => Current.AllowsOther;
     public bool CanGoBack => IsEditable && _index > 0;
-    public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && _answers.ContainsKey(Current.Id);
-    public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && _answers.Count == Request.Questions.Count;
+    public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && IsAnswered(Current);
+    public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && Request.Questions.All(IsAnswered);
     public bool ShowSubmit => _index + 1 == Request.Questions.Count;
     public bool IsCollapsed => _isCollapsed;
     public string DisclosureLabel => UiText.T(IsCollapsed ? "展开问题" : "收起问题");
     public bool CanToggleQuestion => !_submitted && Request.IsPending && _ownsActiveRequest();
-    public bool IsEditable => !IsCollapsed && CanToggleQuestion;
+    public bool IsEditable => !IsCollapsed && CanToggleQuestion && _attachmentImport is null;
+    public bool SupportsAttachments => Request.CanAttachTo(Current.Id);
+    public IReadOnlyList<ProviderQuestionAttachment> Attachments => Request.AttachmentsFor(Current.Id);
+
+    internal sealed record AttachmentPick(string Question, CancellationTokenSource Lifetime)
+    {
+        public CancellationToken Token { get; } = Lifetime.Token;
+    }
+
+    internal AttachmentPick? BeginAttachmentPick()
+    {
+        if (!IsEditable || !SupportsAttachments) return null;
+        var lifetime = new CancellationTokenSource();
+        _attachmentImport = lifetime;
+        Changed();
+        return new(Current.Id, lifetime);
+    }
+
+    internal async Task AddPickedAttachmentAsync(AttachmentPick pick, string name, Stream stream)
+    {
+        if (!OwnsAttachmentPick(pick)) return;
+        try
+        {
+            var imported = await Request.ImportAttachmentAsync(pick.Question, name, stream, pick.Token);
+            if (!OwnsAttachmentPick(pick))
+            {
+                if (imported is not null) Request.RemoveAttachment(pick.Question, imported.Id);
+                return;
+            }
+            Feedback = imported is null ? UiText.T("每次问答最多添加 4 个附件。") : "";
+            OnPropertyChanged(nameof(Attachments));
+        }
+        catch (OperationCanceledException) when (pick.Token.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            if (OwnsAttachmentPick(pick)) ReportAttachmentPickFailure();
+        }
+    }
+
+    internal void ReportAttachmentPickFailure() => Feedback = UiText.T("无法添加问答附件（每个文件最多 8 MiB）。");
+
+    internal void EndAttachmentPick(AttachmentPick pick)
+    {
+        var ownsSlot = ReferenceEquals(_attachmentImport, pick.Lifetime);
+        if (ownsSlot) _attachmentImport = null;
+        pick.Lifetime.Dispose();
+        if (ownsSlot) Changed();
+    }
+
+    private void CancelAttachmentPick()
+    {
+        // Retire this picker immediately. A late finally may only dispose its
+        // own lifetime, never unlock or replace a subsequently opened picker.
+        var previous = _attachmentImport;
+        _attachmentImport = null;
+        previous?.Cancel();
+    }
+
+    private bool OwnsAttachmentPick(AttachmentPick pick) =>
+        CanToggleQuestion && !IsCollapsed && Current.Id == pick.Question &&
+        ReferenceEquals(_attachmentImport, pick.Lifetime) && !pick.Token.IsCancellationRequested;
+
+    [RelayCommand]
+    private void RemoveQuestionAttachment(ProviderQuestionAttachment? attachment)
+    {
+        if (!IsEditable || attachment is null || !Request.RemoveAttachment(Current.Id, attachment.Id)) return;
+        OnPropertyChanged(nameof(Attachments));
+        Feedback = "";
+        Changed();
+    }
 
     private string _customAnswer = "";
     public string CustomAnswer
@@ -64,8 +139,6 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         }
     }
     [ObservableProperty]
-    private string _selection = "";
-    [ObservableProperty]
     private string _feedback = "";
 
     [RelayCommand(CanExecute = nameof(CanToggleQuestion))]
@@ -75,6 +148,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         // Disclosure belongs to this exact pending card. It never answers,
         // dismisses, or changes the provider request's existing timeout.
         _isCollapsed = !_isCollapsed;
+        if (_isCollapsed) CancelAttachmentPick();
         OnPropertyChanged(nameof(IsCollapsed));
         OnPropertyChanged(nameof(DisclosureLabel));
         Changed();
@@ -82,12 +156,9 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     private void UpdateCustomResponse(string value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            if (_answers.GetValueOrDefault(Current.Id)?.Custom == true) _answers.Remove(Current.Id);
-        }
-        else _answers[Current.Id] = new(value, true);
-        Selection = _answers.GetValueOrDefault(Current.Id) is { Custom: false } selected ? selected.Text : "";
+        var previous = _answers.GetValueOrDefault(Current.Id, EmptyResponse);
+        var choices = string.IsNullOrWhiteSpace(value) ? previous.Choices : [];
+        Save(new(choices, value));
         Feedback = "";
         Changed();
     }
@@ -99,11 +170,24 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private void Choose(ProviderQuestionChoice? option)
     {
         if (option is null || !CanChoose(option)) return;
-        _answers[Current.Id] = new(option.Label, false);
-        _changing = true;
-        CustomAnswer = "";
-        Selection = option.Label;
-        _changing = false;
+        var previous = _answers.GetValueOrDefault(Current.Id, EmptyResponse);
+        if (Current.Multiple)
+        {
+            IReadOnlyList<string> choices = previous.Choices.Contains(option.Label, StringComparer.Ordinal)
+                ? previous.Choices.Where(label => label != option.Label).ToArray()
+                : [.. previous.Choices, option.Label];
+            Save(new(choices, ""));
+            _changing = true;
+            CustomAnswer = "";
+            _changing = false;
+        }
+        else
+        {
+            Save(new([option.Label], ""));
+            _changing = true;
+            CustomAnswer = "";
+            _changing = false;
+        }
         Feedback = "";
         Changed();
     }
@@ -124,7 +208,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     private void Submit()
     {
         if (!CanSubmit) return;
-        if (!Request.TryAnswer(_answers.ToDictionary(pair => pair.Key, pair => pair.Value.Text, StringComparer.Ordinal)))
+        if (!Request.TryAnswer(Request.Questions.ToDictionary(item => item.Id, item => _answers.GetValueOrDefault(item.Id, EmptyResponse).Values, StringComparer.Ordinal)))
         {
             Feedback = UiText.T("无法提交此回答，问题可能已过期。");
             Changed();
@@ -141,34 +225,47 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         _choices = BuildChoices();
         var saved = _answers.GetValueOrDefault(Current.Id);
         _changing = true;
-        CustomAnswer = saved?.Custom == true ? saved.Text : "";
-        Selection = saved?.Custom == false ? saved.Text : "";
+        CustomAnswer = saved?.Custom ?? "";
         _changing = false;
         Feedback = "";
-        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit) })
+        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit), nameof(Attachments), nameof(SupportsAttachments) })
             OnPropertyChanged(name);
         Changed();
     }
 
     internal void ClearAnswers()
     {
+        CancelAttachmentPick();
         _answers.Clear();
         _changing = true;
         CustomAnswer = "";
-        Selection = "";
         _changing = false;
         Changed();
     }
 
     private IReadOnlyList<ProviderQuestionChoice> BuildChoices() =>
-        Current.Options.Select(option => new ProviderQuestionChoice(option)).ToArray();
+        Current.Options.Select(option => new ProviderQuestionChoice(option, Current.Multiple)).ToArray();
 
-    internal void RefreshAvailability() => Changed();
+    private bool IsAnswered(ProviderUserQuestionItem question) =>
+        _answers.ContainsKey(question.Id) || Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
+
+    private void Save(Response response)
+    {
+        if (response.Values.Count == 0) _answers.Remove(Current.Id);
+        else _answers[Current.Id] = response;
+    }
+
+    internal void RefreshAvailability()
+    {
+        if (!CanToggleQuestion) CancelAttachmentPick();
+        Changed();
+    }
 
     private void Changed()
     {
+        var selected = _answers.GetValueOrDefault(Current.Id, EmptyResponse).Choices;
         foreach (var choice in Choices)
-            choice.IsSelected = Selection.Length > 0 && choice.Label == Selection;
+            choice.IsSelected = selected.Contains(choice.Label, StringComparer.Ordinal);
 
         ToggleQuestionCommand.NotifyCanExecuteChanged();
         ChooseCommand.NotifyCanExecuteChanged();
@@ -185,7 +282,7 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<string, ComposerProviderQuestion> _providerQuestions = new(StringComparer.Ordinal);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProviderQuestion), nameof(CanSendActiveFollowUp))]
+    [NotifyPropertyChangedFor(nameof(HasProviderQuestion), nameof(CanSendActiveFollowUp), nameof(CanSteer))]
     private ComposerProviderQuestion? _providerQuestion;
 
     public bool HasProviderQuestion => ProviderQuestion is not null;

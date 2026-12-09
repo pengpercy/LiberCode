@@ -35,7 +35,8 @@ public sealed record ScheduledTaskRecord(
     string? WorkspaceMode = null,
     string? WorkspaceBaseBranch = null,
     string? WorkspaceCheckout = null,
-    bool AllowBackground = false);
+    bool AllowBackground = false,
+    bool AllowLinuxBackground = false);
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 
@@ -105,7 +106,7 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
     public ScheduledTaskRecord Upsert(ScheduledTaskRecord record)
     {
         var id = string.IsNullOrWhiteSpace(record.TaskId) ? $"sched:{Guid.NewGuid():N}" : record.TaskId;
-        var saved = record with { TaskId = id };
+        var saved = record with { TaskId = id, RunAt = record.RunAt?.ToUniversalTime() };
         if (_store is not null) ValidateLocalDefinition(saved);
         return Mutate(id, previous => (UpdateState(saved, previous), saved));
     }
@@ -158,7 +159,7 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
         {
             var now = _clock.GetUtcNow();
             var dueOccurrences = new List<(ScheduleState State, DateTimeOffset Due)>();
-            IEnumerable<ScheduleState> states = _store is null ? _tasks.Values : _store.ReadAll();
+            IEnumerable<ScheduleState> states = _store is null ? _tasks.Values : _store.ReadDue(now);
             foreach (var state in states)
                 if (DueAt(state, now) is { } due && !MissedSlot(state, now, due))
                     dueOccurrences.Add((state, due));
@@ -227,7 +228,7 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
         });
 
     private static DateTimeOffset? DueAt(ScheduleState state, DateTimeOffset now) =>
-        state.Record.Enabled && state.NextAt is { } due && now >= due ? due : null;
+        state.Record.Enabled && state.Record.LastRunStatus != "running" && state.NextAt is { } due && now >= due ? due : null;
 
     private static bool MissedSlot(ScheduleState state, DateTimeOffset now, DateTimeOffset due) =>
         state.Record.TriggerKind == ScheduleTriggerKind.FixedTime && now - due > FixedTimeGrace;

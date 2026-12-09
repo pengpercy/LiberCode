@@ -19,7 +19,14 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     private readonly Task<InteractivePtySession>? _ptySession;
     private readonly Task<TerminalSession>? _session;
     private readonly bool _isLocalLinuxPty;
+    private readonly ControlledSshPtyPlan? _controlledSsh;
+    private readonly CancellationTokenSource? _terminalStartup;
+    private InteractiveTerminalKind? _transport;
+    private bool _transportFailed;
+    private int _terminalColumns = 110, _terminalRows = 32;
+    private bool _resizeErrorReported;
     private volatile bool _disposed;
+    private Action? _cancelLifecycle;
 
     [ObservableProperty]
     private bool _isSelected;
@@ -27,16 +34,27 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public string Id { get; }
     public string Title { get; }
+    internal int? DisplayNumber { get; init; }
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
+    internal ProjectActionRoute? LifecycleRoute { get; private init; }
     public VtScreenBuffer ScreenBuffer { get; } = new(110, 32);
 
-    public string? TransportDescription => string.IsNullOrWhiteSpace(WorkingDirectory)
+    public string? TransportDescription => LifecycleRoute is not null
+        ? UiText.T("项目操作输出（只读）。") : _transportFailed
+        ? UiText.T("终端未能启动。") : string.IsNullOrWhiteSpace(WorkingDirectory)
         ? UiText.T("静态终端预览")
         : _isLocalLinuxPty ? UiText.T("此终端使用本机 Linux PTY。")
-        : RemoteHost is not null
-            ? UiText.T("SSH 远程终端会话。")
-            : UiText.T("本机交互式 PTY 终端（支持 Tab 补全与彩色输出）。");
+        : _transport switch
+        {
+            InteractiveTerminalKind.WindowsConPty => UiText.T("Windows ConPTY（支持调整终端尺寸）。"),
+            InteractiveTerminalKind.MacPty => UiText.T("macOS 原生 PTY（支持调整终端尺寸）。"),
+            InteractiveTerminalKind.SshPty => UiText.T("SSH PTY 已确认（支持调整终端尺寸）。"),
+            InteractiveTerminalKind.LocalScriptPty => UiText.T("本机 PTY（不支持调整终端尺寸）。"),
+            InteractiveTerminalKind.Redirected => UiText.T("重定向输入输出，不是 PTY。"),
+            _ when _controlledSsh is not null => UiText.T("正在确认 SSH PTY…"),
+            _ => UiText.T("正在启动终端…")
+        };
 
     [ObservableProperty]
     private string _output;
@@ -47,18 +65,24 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal TerminalTab(string id, string title, string initialOutput, LocalLinuxPtyLaunchPlan localPty)
         : this(id, title, initialOutput, localPty.WorkingDirectory, remoteHost: null, localPty) { }
 
+    internal TerminalTab(string id, string title, string initialOutput, ControlledSshPtyPlan controlledSsh)
+        : this(id, title, initialOutput, controlledSsh.Directory, controlledSsh.Host, localPty: null,
+            controlledSsh: controlledSsh) { }
+
     private TerminalTab(string id, string title, string initialOutput, string? workingDirectory, string? remoteHost,
-        LocalLinuxPtyLaunchPlan? localPty)
+        LocalLinuxPtyLaunchPlan? localPty, bool projectLifecycle = false, ControlledSshPtyPlan? controlledSsh = null)
     {
         Id = id;
         Title = title;
         WorkingDirectory = workingDirectory;
         RemoteHost = remoteHost;
         _isLocalLinuxPty = localPty is not null;
+        _controlledSsh = controlledSsh;
         if (!string.IsNullOrWhiteSpace(initialOutput))
             _transcript.Append(initialOutput);
         _output = _transcript.ReadForPublication();
 
+        if (projectLifecycle) return;
         if (string.IsNullOrWhiteSpace(workingDirectory))
         {
             if (!string.IsNullOrWhiteSpace(initialOutput))
@@ -73,23 +97,59 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
         else
         {
-            var customLaunch = remoteHost is null ? null : ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory);
-            _ptySession = Task.Run(() => new InteractivePtySession(id, workingDirectory, customLaunch, 110, 32, ScreenBuffer));
+            if (controlledSsh is not null)
+            {
+                _terminalStartup = new();
+                var token = _terminalStartup.Token;
+                _ptySession = Task.Run(() => InteractivePtySession.StartControlledSshAsync(id, controlledSsh, 110, 32, ScreenBuffer, token));
+            }
+            else
+            {
+                _ptySession = Task.Run(() => new InteractivePtySession(id, workingDirectory,
+                    string.IsNullOrEmpty(remoteHost) ? null : ProviderSetup.StartSshProjectShell(remoteHost, workingDirectory), 110, 32, ScreenBuffer));
+            }
             _ = AttachPtyAsync(_ptySession);
         }
+    }
+
+    internal static TerminalTab ForUnavailableSsh(string id, string title, int displayNumber) => new(id, title,
+        UiText.T("SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY 支持。"))
+        { _transportFailed = true, DisplayNumber = displayNumber };
+
+    internal static TerminalTab ForProjectLifecycle(string id, string title, ProjectActionRoute route, Action cancel) =>
+        new(id, title, "", route.Checkout, remoteHost: null, localPty: null, projectLifecycle: true)
+        { _cancelLifecycle = cancel, LifecycleRoute = route };
+
+    internal void AppendLifecycleText(string line) => AppendLine(line);
+    internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
+
+    internal PreviewTerminalOwner? PinLocalPreviewOwner()
+    {
+        if (_disposed || RemoteHost is not null || LifecycleRoute is not null || WorkingDirectory is null) return null;
+        return _ptySession is { IsCompletedSuccessfully: true } pty ? pty.Result.PinLocalPreviewOwner() :
+            _session is { IsCompletedSuccessfully: true } basic ? basic.Result.PinLocalPreviewOwner() : null;
     }
 
     private async Task AttachPtyAsync(Task<InteractivePtySession> startup)
     {
         InteractivePtySession pty;
         try { pty = await startup; }
-        catch (Exception)
+        catch (Exception error)
         {
-            var msg = UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。");
-            AppendLine(msg);
-            ScreenBuffer.FeedText(msg + "\r\n");
+            if (_disposed) return;
+            _transportFailed = true;
+            OnPropertyChanged(nameof(TransportDescription));
+            AppendLine(UiText.T(error is ControlledSshPtyException ssh ? ssh.Failure switch
+            {
+                ControlledSshPtyFailure.Timeout => "确认 SSH PTY 超时，未开启终端。",
+                ControlledSshPtyFailure.DirectoryUnavailable => "SSH 工作目录不可用，未开启终端。",
+                ControlledSshPtyFailure.PseudoterminalRefused => "SSH 服务器未提供 PTY，未开启终端。",
+                ControlledSshPtyFailure.ConnectionFailed => "无法连接 SSH。请检查设备、主机密钥和登录。",
+                _ => "无法确认 SSH PTY，未开启终端。"
+            } : "终端未能启动。请检查 shell、工作目录或 SSH 配置。"));
             return;
         }
+        finally { _terminalStartup?.Dispose(); }
 
         if (_disposed)
         {
@@ -97,6 +157,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             return;
         }
 
+        _transport = pty.Kind;
+        OnPropertyChanged(nameof(TransportDescription));
+        Resize(_terminalColumns, _terminalRows);
         // Mirror PTY screen updates into this tab's ScreenBuffer reference.
         try
         {
@@ -119,30 +182,40 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public void SendText(string text)
     {
         if (_disposed || string.IsNullOrEmpty(text)) return;
-        if (_ptySession is { } ptyTask)
-            _ = Task.Run(async () =>
-            {
-                try { await (await ptyTask).WriteTextAsync(text); }
-                catch { }
-            });
+        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
+            _ = WriteInteractiveAsync(ptyTask.Result, System.Text.Encoding.UTF8.GetBytes(text));
     }
 
     public void SendBytes(byte[] bytes)
     {
         if (_disposed || bytes.Length == 0) return;
-        if (_ptySession is { } ptyTask)
-            _ = Task.Run(async () =>
-            {
-                try { await (await ptyTask).WriteBytesAsync(bytes); }
-                catch { }
-            });
+        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
+            _ = WriteInteractiveAsync(ptyTask.Result, bytes);
+    }
+
+    private static async Task WriteInteractiveAsync(InteractivePtySession terminal, byte[] bytes)
+    {
+        try { await terminal.WriteBytesAsync(bytes).ConfigureAwait(false); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
     }
 
     public void Resize(int cols, int rows)
     {
-        ScreenBuffer.Resize(cols, rows);
-        if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
-            ptyTask.Result.Resize(cols, rows);
+        _terminalColumns = cols;
+        _terminalRows = rows;
+        if (_ptySession is not { IsCompletedSuccessfully: true } ptyTask)
+        {
+            ScreenBuffer.Resize(cols, rows);
+            return;
+        }
+        try { ptyTask.Result.Resize(cols, rows); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or
+            System.Runtime.InteropServices.ExternalException)
+        {
+            if (_resizeErrorReported || _disposed) return;
+            _resizeErrorReported = true;
+            AppendLine(UiText.T("终端无法应用新的尺寸。"));
+        }
     }
 
     private async Task ReportLifecycleAsync(Task<TerminalSession> startup)
@@ -169,7 +242,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     public async Task RunCommandAsync(string command)
     {
-        if (string.IsNullOrWhiteSpace(command) || _disposed) return;
+        if (string.IsNullOrWhiteSpace(command) || _disposed || LifecycleRoute is not null) return;
         if (_ptySession is { } ptyTask)
         {
             try { await (await ptyTask).WriteCommandAsync(command); }
@@ -203,7 +276,8 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         if (_transcript.Append(line))
             Dispatcher.UIThread.Post(() =>
             {
-                if (!_disposed) Output = _transcript.ReadForPublication();
+                if (!_disposed && _transcript.TryReadPendingPublication(out var output) && !_disposed)
+                    Output = output;
             });
     }
 
@@ -211,6 +285,10 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _transcript.Close();
+        try { _terminalStartup?.Cancel(); }
+        catch (ObjectDisposedException) { }
+        Interlocked.Exchange(ref _cancelLifecycle, null)?.Invoke();
         if (_ptySession is { } ptyStartup)
             _ = Task.Run(async () =>
             {
@@ -257,7 +335,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(IsFilesTab),
-        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab))]
+        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsGitLabTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab))]
     private string _activeRightPanelTab = "";
 
     [ObservableProperty]
@@ -315,11 +393,12 @@ public sealed partial class MainWindowViewModel
 
     private string RetainedPreviewAddressStatus()
     {
-        if (DisplayedPreviewAddress.Length == 0) return "";
+        var label = PreviewAddressPolicy.RedactedDisplayLabel(DisplayedPreviewAddress);
+        if (label.Length == 0) return "";
         if (_previewAddressSession.IsDirty || _previewAddressSession.Error == PreviewAddressError.None)
-            return "\n" + DisplayedPreviewAddress;
+            return "\n" + label;
         return "\n" + string.Format(System.Globalization.CultureInfo.CurrentCulture,
-            UiText.T("保留上次有效地址：{0}"), DisplayedPreviewAddress);
+            UiText.T("保留上次有效地址：{0}"), label);
     }
 
     [ObservableProperty]
@@ -452,9 +531,12 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        InspectorCopyFeedback = "";
+        InspectorDelimitedSummary = "";
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         ResetInspectorPdf();
+        InspectorStyledDocument = null;
         _liveFileText = "";
         var previous = InspectorImage;
         InspectorImage = null;
@@ -470,36 +552,51 @@ public sealed partial class MainWindowViewModel
             }
 
             var root = InspectorWorkingDirectory;
-            string[] imageRoots = CurrentProject is { IsRemote: false } ? [root,
-                .. (LocalCheckoutSettings(root)?.Folders ?? []).Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()] : [];
-            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, imageRoots));
+            var roots = InspectorLocalPreviewRoots(root);
+            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, roots));
         }
     }
 
-    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] imageRoots)
+    private string[] InspectorLocalPreviewRoots(string root) => CurrentProject is { IsRemote: false }
+        ? [root, .. (LocalCheckoutSettings(root)?.Folders ?? [])
+            .Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()]
+        : [];
+
+    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] allowedRoots)
     {
         Bitmap? image = null;
+        StyledTextDocument? richText = null;
         string text = "";
+        var delimitedSummary = "";
         try
         {
-            var full = Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, root);
-            if (LocalMediaPreviewSource.IsRasterCandidate(path))
-                (image, text) = await LoadInspectorRasterAsync(full, imageRoots);
-            else
+            var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
+            if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } full })
+                text = UiText.T("无法读取当前项目文件");
+            else if (LocalMediaPreviewSource.IsRasterCandidate(full))
+                (image, text) = await LoadInspectorRasterAsync(full, allowedRoots);
+            else if (GetExtendedInspectorFormat(full) is { } format)
             {
-                using var reader = new StreamReader(full);
-                var buffer = new char[64 * 1024 + 1];
-                var length = await reader.ReadBlockAsync(buffer.AsMemory());
-                var lines = new string(buffer, 0, Math.Min(length, buffer.Length - 1))
-                    .ReplaceLineEndings("\n").Split('\n');
-                text = string.Join('\n', lines.Take(200).Select((line, index) => $"{index + 1,4}  {line}"));
-                if (length == buffer.Length || lines.Length > 200)
-                    text += "\n预览已截断。";
+                var content = await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
+                (text, richText) = (content.Text, content.Styled);
             }
+            else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
+            {
+                var preview = await ReadInspectorTextAsync(full);
+                // Discard the result if the reviewed file changed during the read.
+                if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
+                    text = UiText.T("无法读取当前项目文件");
+                else if (preview.Failure == InspectorTextFailure.None && DelimitedPreviewReader.DelimiterFor(full) is { } delimiter)
+                    (text, delimitedSummary) = FormatDelimitedInspectorText(preview, delimiter);
+                else
+                    text = FormatInspectorText(preview);
+            }
+            else text = UiText.T("无法读取当前项目文件");
         }
-        catch (Exception error)
+        catch (Exception)
         {
-            text = LocalMediaPreviewSource.IsRasterCandidate(path) ? UiText.T("无法读取图像预览。") : error.Message;
+            text = LocalMediaPreviewSource.IsRasterCandidate(path)
+                ? UiText.T("无法读取图像预览。") : UiText.T("无法读取当前项目文件");
         }
 
         Dispatcher.UIThread.Post(() =>
@@ -510,11 +607,21 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorDelimitedSummary = delimitedSummary;
+            InspectorStyledDocument = richText;
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));
         });
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInspectorStyledDocument))]
+    private StyledTextDocument? _inspectorStyledDocument;
+
+    public bool HasInspectorStyledDocument => InspectorStyledDocument is not null;
+
+    [ObservableProperty] private string _inspectorDelimitedSummary = "";
 
     public string InspectorFileText
     {
@@ -538,7 +645,11 @@ public sealed partial class MainWindowViewModel
     {
         IsRightPanelOpen = !IsRightPanelOpen;
         if (!IsRightPanelOpen)
+        {
             IsRightPanelMaximized = false;
+            ResetDiffHunkPanel();
+            ClearLiveLocalWeb(clearChoices: true);
+        }
     }
 
     [RelayCommand]
@@ -568,9 +679,38 @@ public sealed partial class MainWindowViewModel
             SelectSideThread(thread);
     }
 
+    internal bool CanOpenChatCitation(InlineFileReference file)
+    {
+        // Chat citations cannot infer an owning checkout from a relative or stale path.
+        if (IsStaticPreview || ActiveThread is null || !Path.IsPathFullyQualified(file.FullPath)) return false;
+        var root = InspectorWorkingDirectory;
+        var roots = InspectorLocalPreviewRoots(root);
+        return roots.Length > 0 && WorkspaceFilePreviewRoute.Resolve(file.FullPath, root, roots).Kind == WorkspaceFilePreviewKind.File;
+    }
+
     [RelayCommand]
     private void OpenFileInRightPanel(InlineFileReference file)
     {
+        if (!IsStaticPreview)
+        {
+            var roots = InspectorLocalPreviewRoots(InspectorWorkingDirectory);
+            var route = roots.Length == 0
+                ? new WorkspaceFilePreviewRoute(WorkspaceFilePreviewKind.Rejected)
+                : WorkspaceFilePreviewRoute.Resolve(file.FullPath, InspectorWorkingDirectory, roots);
+            if (route.Kind == WorkspaceFilePreviewKind.Explorer)
+            {
+                ShowFileTree();
+                SelectInspectorTab("Files");
+                return;
+            }
+            if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } full })
+            {
+                ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                return;
+            }
+            file = file with { FullPath = full };
+        }
+
         // Reselect by path, updating the target line without adding a duplicate tab.
         var previous = OpenFiles.FirstOrDefault(item => item.FullPath == file.FullPath);
         if (previous is null)
@@ -625,13 +765,30 @@ public sealed partial class MainWindowViewModel
         IsTerminalSplitVertical = true;
     }
 
+    private int NextTerminalDisplayNumber() =>
+        TerminalLabelNumbers.NextAvailable(Terminals.Select(tab => tab.DisplayNumber).OfType<int>());
+
     private TerminalTab CreateDetachedTerminal()
     {
-        var number = _nextTerminal++;
+        // A retired display slot is reusable. A session ID is not: async output
+        // and project action ownership may still refer to the closed tab.
+        var number = NextTerminalDisplayNumber();
+        var id = $"terminal-{_nextTerminal++}";
         var cwd = IsStaticPreview ? DemoConversation.Root : InspectorWorkingDirectory;
         var initial = $"LiberCode Shell · {cwd}";
-        var terminal = new TerminalTab($"terminal-{number}", $"Terminal {number}", initial,
-            IsStaticPreview ? null : cwd, CurrentProject?.Configuration.RemoteHost);
+        var title = $"Terminal {number}";
+        TerminalTab terminal;
+        if (!IsStaticPreview && CurrentProject?.Configuration.RemoteHost is { Length: > 0 } host)
+        {
+            var registered = Settings.ProviderDevices.Any(device => string.Equals(device.Host, host, StringComparison.Ordinal));
+            if (InteractivePtySession.CanStartControlledSsh &&
+                ProviderSetup.PrepareControlledSshProjectTerminal(host, cwd, registered) is { } plan)
+                terminal = new TerminalTab(id, title, initial, plan) { DisplayNumber = number };
+            else
+                terminal = TerminalTab.ForUnavailableSsh(id, title, number);
+        }
+        else
+            terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd) { DisplayNumber = number };
         Terminals.Add(terminal);
         return terminal;
     }
@@ -658,6 +815,7 @@ public sealed partial class MainWindowViewModel
             ShowInspectorFeedback(UiText.T("工作树正在更新，请稍后再试。"));
             return;
         }
+        if (ActiveTerminal?.LifecycleRoute is not null) CreateTerminal();
         EnsureTerminal();
         if (!IsInspectorTerminal)
             IsTerminalOpen = true;
@@ -673,7 +831,10 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void SelectTerminal(TerminalTab terminal) => ActiveTerminal = terminal;
+    private void SelectTerminal(TerminalTab terminal)
+    {
+        if (CanShowActionTerminal(terminal)) ActiveTerminal = terminal;
+    }
 
     [RelayCommand]
     private void CloseTerminal()
@@ -691,13 +852,8 @@ public sealed partial class MainWindowViewModel
         if (ActiveTerminal is null)
             return;
         var closing = ActiveTerminal;
-        foreach (var key in _projectActionTerminals.Where(entry => entry.Value.Terminal == closing).Select(entry => entry.Key).ToArray())
-            _projectActionTerminals.Remove(key);
-        var index = Terminals.IndexOf(closing);
-        Terminals.Remove(closing);
-        closing.Dispose();
-        ActiveTerminal = Terminals.Count == 0 ? null : Terminals[Math.Clamp(index - 1, 0, Terminals.Count - 1)];
-        if (Terminals.Count == 0)
+        RemoveActionTerminal(closing);
+        if (!Terminals.Any(CanShowActionTerminal))
         {
             IsTerminalOpen = false;
             if (InspectorTabs.FirstOrDefault(tab => tab.Id == "Terminal") is { } tab)
@@ -720,6 +876,7 @@ public sealed partial class MainWindowViewModel
     partial void OnPreviewAddressChanged(string value)
     {
         if (_resettingPreviewScope) return;
+        ClearLiveLocalWeb(clearChoices: false);
         _previewAddressSession.Edit(value);
         NotifyPreviewAddress();
     }
@@ -768,9 +925,9 @@ public sealed partial class MainWindowViewModel
         _previewScopeInitialized = true;
         _previewProject = next;
 
-        // Preview is address-only and temporary. Keep the values for the same
-        // checkout across conversation or tab switches; never carry them into
-        // another checkout or store potentially private addresses on disk.
+        // Addresses and network previews are temporary and checkout-scoped.
+        ClearLiveLocalWeb(clearChoices: true);
+        OnPropertyChanged(nameof(HasLocalWebControls));
         _resettingPreviewScope = true;
         try
         {
@@ -787,6 +944,10 @@ public sealed partial class MainWindowViewModel
     private void RefreshInspector(bool switchedThread)
     {
         SyncPreviewProject();
+        if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
+            ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);
+        if (switchedThread && Terminals.LastOrDefault(tab => tab.LifecycleRoute is not null && CanShowActionTerminal(tab)) is { } owned)
+            ActiveTerminal = owned;
         OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {

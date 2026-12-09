@@ -7,7 +7,8 @@ public sealed partial class MainWindowViewModel
 {
     private static async Task<(Bitmap? Image, string Text)> LoadInspectorRasterAsync(string path, string[] imageRoots)
     {
-        var snapshot = await LocalMediaPreviewSource.ReadAsync(path, imageRoots);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var snapshot = await LocalMediaPreviewSource.ReadAsync(path, imageRoots, timeout.Token);
         if (snapshot.Bytes is not { } bytes)
         {
             return (null, UiText.T(snapshot.Error switch
@@ -23,17 +24,20 @@ public sealed partial class MainWindowViewModel
             }));
         }
 
-        // Signature checks alone do not prove that a raster is renderable. Never
-        // fall back to treating a rejected image as text or expose decoder errors.
+        return DecodeInspectorRaster(bytes) is { } image
+            ? (image, "") : (null, UiText.T("图像内容损坏或无法解码。"));
+    }
+
+    internal static Bitmap? DecodeInspectorRaster(byte[] bytes)
+    {
+        // The file and the web preview share a stricter decoded-pixel budget,
+        // independently of the existing encoded-byte and visible-size budgets.
         try
         {
             using var content = new MemoryStream(bytes, writable: false);
-            if (ComposerAttachment.DecodePreview(content, 1024) is { } image)
-                return (image, "");
+            return NativeRasterPreview.Decode(content, 1024, 16_000_000);
         }
         catch (Exception error) when (error is InvalidDataException or ArgumentException or
-            InvalidOperationException or NotSupportedException) { }
-
-        return (null, UiText.T("图像内容损坏或无法解码。"));
+            InvalidOperationException or NotSupportedException) { return null; }
     }
 }

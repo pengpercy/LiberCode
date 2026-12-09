@@ -83,9 +83,15 @@ internal static partial class ProjectFavicon
             foreach (var value in links.Concat(ObjectIcon().Matches(source).Select(match => match.Groups[1].Value)))
             {
                 var href = value.Split(['?', '#'], 2)[0].Trim();
-                if (href.Length == 0 || href.StartsWith("//", StringComparison.Ordinal) || href.StartsWith('{') || UrlScheme().IsMatch(href))
+                if (href.Length is 0 or > 1024 || href.StartsWith("//", StringComparison.Ordinal) ||
+                    href.StartsWith('{') || UrlScheme().IsMatch(href))
                     continue;
                 var path = Uri.UnescapeDataString(href.TrimStart('/'));
+                // A declaration is not a URI or a file picker. Apply the
+                // local-image rule to the decoded path, not only the source spelling.
+                if (path.Length == 0 || path[0] is '/' or '{' || path.Contains(':') || path.Contains('\\') ||
+                    path.Any(char.IsControl) || path.Split('/').Any(part => part.Length == 0 || part == "..") ||
+                    !IsImagePath(path)) continue;
                 yield return "public/" + path;
                 yield return path;
             }
@@ -154,7 +160,7 @@ internal static partial class ProjectFavicon
             Math.Max(1, (int)Math.Round(info.Height * scale))), new SKSamplingOptions(SKFilterMode.Linear));
     }
 
-    private static SKBitmap? ReadVector(Stream stream)
+    internal static SKBitmap? ReadVector(Stream stream, int maximumDimension = 128)
     {
         using (var reader = System.Xml.XmlReader.Create(stream, new System.Xml.XmlReaderSettings
         {
@@ -176,9 +182,11 @@ internal static partial class ProjectFavicon
         var bounds = picture.CullRect;
         if (!float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) || bounds.Width <= 0 || bounds.Height <= 0)
             return null;
-        var scale = 128 / Math.Max(bounds.Width, bounds.Height);
-        var thumbnail = new SKBitmap(Math.Max(1, (int)Math.Ceiling(bounds.Width * scale)),
-            Math.Max(1, (int)Math.Ceiling(bounds.Height * scale)));
+        var scale = maximumDimension / Math.Max(bounds.Width, bounds.Height);
+        if (!float.IsFinite(scale) || scale <= 0 || !float.IsFinite(bounds.Left) || !float.IsFinite(bounds.Top))
+            return null;
+        var thumbnail = new SKBitmap(Math.Clamp((int)Math.Ceiling(bounds.Width * scale), 1, maximumDimension),
+            Math.Clamp((int)Math.Ceiling(bounds.Height * scale), 1, maximumDimension));
         using var canvas = new SKCanvas(thumbnail);
         canvas.Clear(SKColors.Transparent);
         canvas.Scale(scale);

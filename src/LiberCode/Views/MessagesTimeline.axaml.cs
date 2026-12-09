@@ -56,7 +56,12 @@ public partial class MessagesTimeline : UserControl
     private int _scrollRevision;
     private bool _scrollAnimating;
     private double? _inputScrollTarget;
-    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderY, string? HeaderName, string? PlanItemId, TurnActivityGroupViewModel? Group);
+    private sealed record WorkDisclosureAnchor(long Visit, string RowKey, double HeaderYWithinList, double InitialOffset,
+        string? HeaderName, string? PlanItemId, TurnActivityGroupViewModel? Group)
+    {
+        public double RepairedOffset { get; set; } = InitialOffset;
+        public bool RestoreRequested { get; set; }
+    }
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
     private bool _repairingWorkDisclosure;
@@ -261,7 +266,7 @@ public partial class MessagesTimeline : UserControl
             CancelFindNavigation();
             if (_jumpIsThreadFind) CancelScroll();
             var hit = workspace.ActiveThreadFindHit;
-            if (hit?.PlanActivityIndex is null || _findRevealedPlanKey != (hit.TurnId, hit.PlanItemId))
+            if (hit?.PlanActivityIndex is null || hit.IsPlanTitle || _findRevealedPlanKey != (hit.TurnId, hit.PlanItemId))
                 ClearFindPlanReveal();
             if (hit is null) return;
             var index = FindDisplayedTurn(hit.TurnId);
@@ -307,7 +312,8 @@ public partial class MessagesTimeline : UserControl
             hit.IsUser ? "SearchUserMessage" : workspace.ActiveTurns[turnIndex].IsLive ? "StreamingAssistantMessage" : "SearchAssistantMessage",
             occurrence: hit.AttachmentIndex is null ? hit.Occurrence : null,
             progressIndex: hit.ProgressIndex, attachmentIndex: hit.AttachmentIndex,
-            planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex, threadFind: true);
+            planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex,
+            threadFind: true, planTitle: hit.IsPlanTitle);
     }
 
     internal bool IsFindFocused => ThreadFindField.IsFocused;
@@ -571,6 +577,13 @@ public partial class MessagesTimeline : UserControl
         _workspace?.ForkFromResponse(turn);
     }
 
+    private async void PreviewGitCheckpoint(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatTurnViewModel turn } || _workspace is not { } workspace) return;
+        args.Handled = true;
+        await workspace.PreviewGitCheckpointAsync(turn);
+    }
+
     private void ReplyToResponse(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;
@@ -603,7 +616,7 @@ public partial class MessagesTimeline : UserControl
     private void InitializeSentAttachment(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
-            attachment.Preview is null || button.ContextMenu is not null)
+            attachment.Preview is null || attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null)
             return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
@@ -628,10 +641,19 @@ public partial class MessagesTimeline : UserControl
         args.Handled = true;
         try
         {
+            if (attachment.BlocksOriginalVectorOpen)
+            {
+                using var svg = attachment.IsSvgPreviewCandidate ? attachment.DecodeSvgPreview(960) : null;
+                if (svg is not null)
+                    await ImagePreviewWindow.ShowAsync(owner, svg, attachment.Name, () => null, () => null, readOnly: true);
+                else
+                    _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                return;
+            }
             if (attachment.Preview is not null && attachment.TryOpenPreview(out var stream))
             {
                 using (stream)
-                using (var image = new Bitmap(stream))
+                using (var image = NativeRasterPreview.Decode(stream, int.MaxValue))
                     await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
                         () => attachment.TryOpenPreview(out var s) ? s : null,
                         () => attachment.ValidatedLocalPath);
@@ -645,7 +667,7 @@ public partial class MessagesTimeline : UserControl
             }
             _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
         }
@@ -769,39 +791,76 @@ public partial class MessagesTimeline : UserControl
     {
         var visit = _follow.Visit;
         if (!OwnsViewport(visit) || (string.IsNullOrEmpty(headerName) && planItemId is null && group is null) ||
-            header.TranslatePoint(default, MessageScroll) is not { } point) return;
+            header.TranslatePoint(default, TurnList) is not { } point) return;
 
         // Keep the clicked header, not the first visible row. The virtual
         // list may recycle the actual button as it estimates new heights.
+        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, MessageScroll.Offset.Y, headerName, planItemId, group);
         ReleaseForNavigation();
-        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, headerName, planItemId, group);
         _workDisclosureAnchor = anchor;
-        _workDisclosureEnd = DispatcherTimer.RunOnce(() =>
+        _workDisclosureEnd = DispatcherTimer.RunOnce(Finish, TimeSpan.FromMilliseconds(90));
+
+        void Finish()
+        {
+            if (!ReferenceEquals(anchor, _workDisclosureAnchor)) return;
+            var hadRestore = anchor.RestoreRequested;
+            KeepWorkDisclosureHeader();
+            // A long virtual list can evict the clicked row while measuring the
+            // expanded placeholder. Give one keyed realization pass time to
+            // arrange the same row instead of ending with its stale offset.
+            if (hadRestore || anchor.RestoreRequested)
+                _workDisclosureEnd = DispatcherTimer.RunOnce(End, TimeSpan.FromMilliseconds(180));
+            else End();
+        }
+
+        void End()
         {
             if (!ReferenceEquals(anchor, _workDisclosureAnchor)) return;
             KeepWorkDisclosureHeader();
             ClearWorkDisclosureAnchor();
             if (OwnsViewport(visit)) SyncMinimap();
-        }, TimeSpan.FromMilliseconds(90));
+        }
     }
 
     private void KeepWorkDisclosureHeader()
     {
         if (_repairingWorkDisclosure || _workDisclosureAnchor is not { } anchor || !OwnsViewport(anchor.Visit)) return;
         var index = FindRowKey(anchor.RowKey);
-        if (index < 0 || TurnList.ContainerFromIndex(index) is not { } container) return;
-        Visual? header = anchor.PlanItemId is { } planId
-            ? container.GetVisualDescendants().OfType<ProviderTurnPlanView>()
-                .FirstOrDefault(card => card.IsEffectivelyVisible && card.DataContext is ProviderTurnPlan plan && plan.ItemId == planId)
-            : container.GetVisualDescendants().OfType<Button>()
-                .FirstOrDefault(button => button.IsEffectivelyVisible && (anchor.Group is { } owner
-                    ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
-                    : button.Name == anchor.HeaderName));
-        if (header?.TranslatePoint(default, MessageScroll) is not { } current) return;
-        var delta = current.Y - anchor.HeaderY;
-        if (Math.Abs(delta) < 0.5) return;
+        if (index < 0) return;
+        if (TurnList.ContainerFromIndex(index) is { } container)
+        {
+            Visual? header = anchor.PlanItemId is { } planId
+                ? container.GetVisualDescendants().OfType<ProviderTurnPlanView>()
+                    .FirstOrDefault(card => card.IsEffectivelyVisible && card.DataContext is ProviderTurnPlan plan && plan.ItemId == planId)
+                : container.GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(button => button.IsEffectivelyVisible && (anchor.Group is { } owner
+                        ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
+                        : button.Name == anchor.HeaderName));
+            if (header?.TranslatePoint(default, TurnList) is { } current)
+                anchor.RepairedOffset = anchor.InitialOffset + current.Y - anchor.HeaderYWithinList;
+        }
+
+        else if (!anchor.RestoreRequested)
+        {
+            anchor.RestoreRequested = true;
+            // Never force layout recursively from LayoutUpdated or reuse an
+            // index from a previous thread visit or an interrupted gesture.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(anchor, _workDisclosureAnchor) || !OwnsViewport(anchor.Visit)) return;
+                var current = FindRowKey(anchor.RowKey);
+                if (current >= 0 && TurnList.ContainerFromIndex(current) is null)
+                    TurnList.ScrollIntoView(current);
+            }, DispatcherPriority.Loaded);
+        }
+
+        // The native scroll presenter can set Offset before arranging its child to that
+        // offset, and the virtual panel may recycle the clicked row on the next layout.
+        // Derive one absolute target from list-space coordinates, never from a mixture
+        // of a new Offset and an old viewport transform. When the row is temporarily
+        // unrealized, use the last target for this visit until layout has it again.
         _repairingWorkDisclosure = true;
-        try { ApplyPassiveOffset(MessageScroll.Offset.Y + delta); }
+        try { ApplyPassiveOffset(anchor.RepairedOffset); }
         finally { _repairingWorkDisclosure = false; }
     }
 
@@ -879,7 +938,8 @@ public partial class MessagesTimeline : UserControl
     private void JumpToIndex(int index, string? targetName = null, bool toEnd = false, int? occurrence = null,
         double offset = TimelineFollowPolicy.NewTurnInset, int? progressIndex = null, bool animate = true,
         int? attachmentIndex = null, bool preserveFollowMode = false, bool animatedAnchor = false,
-        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false, string? workActivityId = null)
+        int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false,
+        string? workActivityId = null, bool planTitle = false)
     {
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
@@ -947,7 +1007,8 @@ public partial class MessagesTimeline : UserControl
                     .FirstOrDefault(body => body.DataContext is TurnProgressViewModel progress && progress.Index == note)
                 : planActivityIndex is not null
                 ? planOwner is not null ? row?.GetVisualDescendants().OfType<FindTextBlock>().FirstOrDefault(block =>
-                    block.Name == "SearchPlanProposal" && (ReferenceEquals(block.DataContext, planOwner.Item.Plan) ||
+                    block.Name == (planTitle ? "ProposalTitle" : "SearchPlanProposal") && block.IsEffectivelyVisible &&
+                    (ReferenceEquals(block.DataContext, planOwner.Item.Plan) ||
                     block.GetVisualAncestors().OfType<Control>().Any(parent => ReferenceEquals(parent.DataContext, planOwner)))) : null
                 : nativeSteerIndex is { } steer && steer >= 0
                 ? row?.GetVisualDescendants().OfType<FindTextBlock>().Where(block => block.Name == "SearchNativeSteer" && block.IsEffectivelyVisible).Skip(steer).FirstOrDefault()

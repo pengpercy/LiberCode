@@ -5,7 +5,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
@@ -23,12 +22,14 @@ public partial class Composer : UserControl
     {
         InitializeComponent();
         ObserveDraftUndoScope();
+        ObserveComposerTyping();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
         MessageInput.PastingFromClipboard += PasteIntoComposer;
+        MessageInput.CopyingToClipboard += CopyComposerContext;
         DragDrop.SetAllowDrop(InputCard, true);
         InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
@@ -89,6 +90,7 @@ public partial class Composer : UserControl
 
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
+        if (args.Property == TextBox.TextProperty) _capturedContext = null;
         if (args.Property != TextBox.CaretIndexProperty && args.Property != TextBox.TextProperty) return;
         if (_editorSyncPosted) return;
         // The text binding and the native editor set their caret on separate notifications.
@@ -256,142 +258,6 @@ public partial class Composer : UserControl
         else ModelPicker.FocusSearch();
     }
 
-    private async void AttachFile(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage)
-            return;
-        var threadId = workspace.ComposerContextId;
-        workspace.AttachmentFeedback = "";
-        workspace.BeginComposerImport();
-        try
-        {
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = UiText.T("添加附件"), AllowMultiple = true });
-            await AttachFilesAsync(workspace, threadId, files);
-        }
-        catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
-        finally { workspace.EndComposerImport(); }
-    }
-
-    private async void PasteIntoComposer(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not MainWindowViewModel workspace || args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard }) return;
-        args.Handled = true;
-        var threadId = workspace.ComposerContextId;
-        workspace.AttachmentFeedback = "";
-        workspace.BeginComposerImport();
-        try
-        {
-            using var data = await clipboard.TryGetDataAsync();
-            if (data is not null) await PasteDataAsync(workspace, threadId, data);
-        }
-        catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
-        finally { workspace.EndComposerImport(); }
-    }
-
-    private async Task PasteDataAsync(MainWindowViewModel workspace, string? threadId, IAsyncDataTransfer data)
-    {
-        var files = await data.TryGetFilesAsync();
-        if (files?.OfType<IStorageFile>().Any() == true)
-        {
-            await AttachFilesAsync(workspace, threadId, files);
-            return;
-        }
-        var text = await data.TryGetTextAsync();
-        using var image = await data.TryGetBitmapAsync();
-        if (image is not null && (string.IsNullOrWhiteSpace(text) || Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"))
-            await AttachBitmapAsync(workspace, threadId, image, "粘贴的图片.png");
-        else if (text is not null && threadId == workspace.ComposerContextId && MessageInput.IsFocused)
-        {
-            MessageInput.SelectedText = text;
-        }
-    }
-
-    private static async Task AttachBitmapAsync(MainWindowViewModel workspace, string? threadId, Bitmap bitmap, string name)
-    {
-        using var buffer = new MemoryStream();
-        bitmap.Save(buffer, PngBitmapEncoderOptions.Default);
-        buffer.Position = 0;
-        await workspace.AddComposerAttachmentAsync(threadId, await ComposerAttachment.ReadAsync(UiText.T(name), buffer));
-    }
-
-    private static bool HasDropAttachment(IDataTransfer data) => data.Formats.Contains(DataFormat.File) || data.Formats.Contains(DataFormat.Bitmap);
-
-    private void DragOverComposer(object? sender, DragEventArgs args)
-    {
-        var acceptsDrop = HasDropAttachment(args.DataTransfer);
-        InputCard.Classes.Set("attachmentDrop", acceptsDrop);
-        if (!acceptsDrop) return;
-        args.DragEffects = DragDropEffects.Copy;
-        args.Handled = true;
-    }
-
-    private async void DropIntoComposer(object? sender, DragEventArgs args)
-    {
-        InputCard.Classes.Set("attachmentDrop", false);
-        if (DataContext is not MainWindowViewModel workspace || !HasDropAttachment(args.DataTransfer))
-            return;
-        args.Handled = true;
-        workspace.AttachmentFeedback = "";
-        var threadId = workspace.ComposerContextId;
-        workspace.BeginComposerImport();
-        try { await DropDataAsync(workspace, threadId, args.DataTransfer); }
-        catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
-        finally { workspace.EndComposerImport(); }
-        if (threadId == workspace.ComposerContextId) MessageInput.Focus();
-    }
-
-    private static async Task DropDataAsync(MainWindowViewModel workspace, string? threadId, IDataTransfer data)
-    {
-        // A native drag can advertise both formats for one file. Prefer its original bytes and name.
-        var files = data.TryGetFiles();
-        if (files?.OfType<IStorageFile>().Any() == true)
-        {
-            await AttachFilesAsync(workspace, threadId, files);
-            return;
-        }
-        if (files is not null)
-            foreach (var item in files) item.Dispose();
-        using var image = data.TryGetBitmap();
-        if (image is not null)
-            await AttachBitmapAsync(workspace, threadId, image, "拖入的图片.png");
-    }
-
-    private static async Task AttachFilesAsync(MainWindowViewModel workspace, string? threadId, IEnumerable<IStorageItem> files)
-    {
-        foreach (var item in files)
-        {
-            using (item)
-            {
-                if (item is not IStorageFile file) continue;
-                if (threadId == workspace.ComposerContextId && workspace.Attachments.Count >= ComposerAttachment.MaxCount)
-                {
-                    workspace.AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
-                    continue;
-                }
-                try
-                {
-                    await using var stream = await file.OpenReadAsync();
-                    await workspace.AddComposerAttachmentAsync(threadId, await ComposerAttachment.ReadAsync(file.Name, stream));
-                }
-                catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
-            }
-        }
-    }
-
-    private static bool IsAttachmentError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException;
-
-    private static void ReportAttachmentError(MainWindowViewModel workspace, string? threadId, Exception ex)
-    {
-        if (threadId != workspace.ComposerContextId) return;
-        workspace.AttachmentFeedback = UiText.T(ex is InvalidDataException ? ex.Message switch
-        {
-            "file-size" => "文件附件大小不能超过 50 MB。",
-            "image-size" => "图片大小不能超过 10 MB。",
-            "image-type" => "文件扩展名与可读取的图片格式不符。请检查文件后重试。",
-            _ => "无法读取附件或图片。"
-        } : "无法读取附件或图片。");
-    }
-
     private void InitializeDraftImage(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ComposerAttachment attachment } button || !attachment.IsImage || button.ContextMenu is not null)
@@ -413,7 +279,7 @@ public partial class Composer : UserControl
                 if (!attachment.TryOpenImageStream(out var stream))
                     throw new FileNotFoundException("draft", attachment.Name);
                 using (stream)
-                using (var image = new Bitmap(stream))
+                using (var image = NativeRasterPreview.Decode(stream, int.MaxValue))
                     await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
                         () => attachment.TryOpenImageStream(out var s) ? s : null,
                         () => attachment.LocalPath);

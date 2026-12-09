@@ -10,17 +10,15 @@ public static class PromptShareLink
 
     public static string? Create(string? prompt)
     {
-        if (prompt is null) return null;
-        var text = prompt.Trim();
-        if (text.Length is 0 or > PromptSharePreviewParser.MaximumPromptLength) return null;
-        try { _ = StrictUtf8.GetByteCount(text); }
+        if (prompt is null || prompt.Length is 0 or > PromptSharePreviewParser.MaximumPromptLength) return null;
+        try { _ = StrictUtf8.GetByteCount(prompt); }
         catch (EncoderFallbackException) { return null; }
 
         // Reuse the same normalization and hidden-character rules as the preview
         // on paste, so the URL never carries invisible extra instructions.
-        var link = Target + Uri.EscapeDataString(text);
+        var link = Target + Uri.EscapeDataString(prompt);
         var parsed = PromptSharePreviewParser.Parse(link);
         if (parsed.Preview is not { } preview) return null;
-        return preview.Body == text ? link : Target + Uri.EscapeDataString(preview.Body);
+        return preview.Body == prompt ? link : Target + Uri.EscapeDataString(preview.Body);
     }
 }

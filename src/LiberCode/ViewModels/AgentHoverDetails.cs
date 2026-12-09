@@ -1,4 +1,3 @@
-using System.Text;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 
@@ -47,7 +46,7 @@ public sealed partial class MainWindowViewModel
         var elapsed = ChildConversationState.Elapsed(task, DateTimeOffset.UtcNow) is { } duration
             ? FormatAgentElapsed(duration) : "";
         return new(AgentTitle(child?.Title ?? task.Title), selection.Driver, model, row.Status, icon,
-            completed, failed, task.IsActive, elapsed, workspace, AgentPreview(task.Summary));
+            completed, failed, task.IsActive, elapsed, workspace, NativeAgentResultPreview.FromSummary(task.Summary).DisplayText);
     }
 
     private static string AgentTitle(string title)
@@ -68,26 +67,5 @@ public sealed partial class MainWindowViewModel
             < 3600 => TimelineWorkText.Format("{0} 分 {1} 秒", seconds / 60, (seconds % 60).ToString("00")),
             _ => TimelineWorkText.Format("{0} 小时 {1} 分", seconds / 3600, (seconds % 3600 / 60).ToString("00"))
         };
-    }
-
-    private static string AgentPreview(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return "";
-        const int limit = 280;
-        var preview = new StringBuilder();
-        var gap = false;
-        foreach (var rune in text.EnumerateRunes())
-        {
-            if (Rune.IsWhiteSpace(rune))
-            {
-                gap = preview.Length > 0;
-                continue;
-            }
-            if (preview.Length + rune.Utf16SequenceLength + (gap ? 1 : 0) > limit) return preview + "…";
-            if (gap) preview.Append(' ');
-            preview.Append(rune.ToString());
-            gap = false;
-        }
-        return preview.ToString();
     }
 }

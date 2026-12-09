@@ -70,6 +70,7 @@ public sealed record AvailableUpdate(
 public sealed class UpdateService : IDisposable
 {
     private const string DefaultReleaseRepository = "pengpercy/LiberCode";
+    private static readonly SemaphoreSlim OfficialTransfer = new(1, 1);
 
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
@@ -79,6 +80,7 @@ public sealed class UpdateService : IDisposable
         : this(new HttpClientHandler
         {
             UseProxy = true,
+            AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         }, repoSlug) { }
 
@@ -101,7 +103,16 @@ public sealed class UpdateService : IDisposable
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.ListGitHubReleaseDto, ct).ConfigureAwait(false);
-        return SelectBestUpdate(releases, currentVersion);
+        var latest = SelectBestUpdate(releases, currentVersion);
+        if (latest is null) return null;
+        var assets = releases!.FirstOrDefault(release => release.TagName == latest.TagName)?.Assets;
+        var matching = (assets ?? []).Select(asset => (Asset: asset, Package: UpdatePackage.ForRelease(latest.Version, asset.Name)))
+            .Where(item => item.Package?.MatchesCurrentPlatform() == true &&
+                AllowsOfficialAssetLocation(latest with { MatchedAsset = item.Asset }))
+            .OrderByDescending(item => TryReadSha256(item.Asset.Digest, out _))
+            .ThenBy(item => item.Package!.Value.Kind)
+            .FirstOrDefault();
+        return latest with { MatchedAsset = matching.Asset };
     }
 
     public static async Task<string?> FindVerifiedCachedAssetAsync(AvailableUpdate update, string destinationDirectory,
@@ -109,15 +120,16 @@ public sealed class UpdateService : IDisposable
     {
         ct.ThrowIfCancellationRequested();
         if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset ||
+            UpdatePackage.ForRelease(update.Version, asset.Name) is not { } package ||
             !TryReadSha256(asset.Digest, out var expected)) return null;
         var path = Path.Combine(destinationDirectory, asset.Name);
         try
         {
-            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return null;
+            if (!IsPlainCacheDirectory(destinationDirectory) || !IsPlainCacheFile(path)) return null;
             await using var file = File.OpenRead(path);
             if (file.Length != asset.Size) return null;
             var actual = await SHA256.HashDataAsync(file, ct).ConfigureAwait(false);
-            return CryptographicOperations.FixedTimeEquals(expected, actual) ? path : null;
+            return CryptographicOperations.FixedTimeEquals(expected, actual) && package.MatchesContainer(file, ct) ? path : null;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
@@ -126,30 +138,46 @@ public sealed class UpdateService : IDisposable
     public async Task<string> GetOrDownloadOfficialAssetAsync(AvailableUpdate update, string destinationDirectory,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset)
-            throw new ArgumentException("The update asset must match the official release.", nameof(update));
-        return await FindVerifiedCachedAssetAsync(update, destinationDirectory, ct).ConfigureAwait(false)
-            ?? await DownloadAssetAsync(asset, destinationDirectory, progress, ct).ConfigureAwait(false);
+        if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset ||
+            UpdatePackage.ForRelease(update.Version, asset.Name) is not { } package)
+            throw new ArgumentException("The update asset must match the verified official release.", nameof(update));
+        await OfficialTransfer.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var cached = await FindVerifiedCachedAssetAsync(update, destinationDirectory, ct).ConfigureAwait(false);
+            if (cached is not null)
+            {
+                progress?.Report(100);
+                return cached;
+            }
+            return await DownloadAssetCoreAsync(asset, destinationDirectory, progress, ct, package).ConfigureAwait(false);
+        }
+        finally { OfficialTransfer.Release(); }
     }
 
-    public async Task<string> DownloadAssetAsync(
-        GitHubReleaseAssetDto asset,
-        string destinationDirectory,
-        IProgress<double>? progress = null,
-        CancellationToken ct = default)
+    public Task<string> DownloadAssetAsync(GitHubReleaseAssetDto asset, string destinationDirectory,
+        IProgress<double>? progress = null, CancellationToken ct = default) =>
+        DownloadAssetCoreAsync(asset, destinationDirectory, progress, ct, package: null);
+
+    private async Task<string> DownloadAssetCoreAsync(GitHubReleaseAssetDto asset, string destinationDirectory,
+        IProgress<double>? progress, CancellationToken ct, UpdatePackage? package)
     {
         ct.ThrowIfCancellationRequested();
         if (!IsPlainFileName(asset.Name))
             throw new ArgumentException("The update asset must have a plain file name.", nameof(asset));
-        Directory.CreateDirectory(destinationDirectory);
+        if (package is not null)
+            PreparePrivateUpdateDirectory(destinationDirectory);
+        else Directory.CreateDirectory(destinationDirectory);
         var targetPath = Path.Combine(destinationDirectory, asset.Name);
+        if (package is not null && IsUnsafeExistingEntry(targetPath))
+            throw new IOException("The update target is not a regular file.");
         // Do not expose a partial download as the finished asset, or truncate
         // a previously downloaded copy when the app is closing.
         var stagingPath = Path.Combine(destinationDirectory, $".libercode-update-{Guid.NewGuid():N}.partial");
 
         try
         {
-            using (var response = await _downloadClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+            using (var response = await OpenDownloadAsync(asset.DownloadUrl, restrictRedirects: package is not null, ct).ConfigureAwait(false))
             {
                 response.EnsureSuccessStatusCode();
                 var totalBytes = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
@@ -183,8 +211,12 @@ public sealed class UpdateService : IDisposable
                 var actual = await SHA256.HashDataAsync(source, ct).ConfigureAwait(false);
                 if (!CryptographicOperations.FixedTimeEquals(expected, actual))
                     throw new IOException("The update digest does not match release metadata.");
+                if (package is { } published && !published.MatchesContainer(source, ct))
+                    throw new IOException("The downloaded package does not match its release platform.");
             }
             ct.ThrowIfCancellationRequested();
+            if (package is not null && (!IsPlainCacheDirectory(destinationDirectory) || IsUnsafeExistingEntry(targetPath)))
+                throw new IOException("The update cache path changed before publication.");
             File.Move(stagingPath, targetPath, overwrite: true);
         }
         finally
@@ -213,15 +245,120 @@ public sealed class UpdateService : IDisposable
         IsCanonicalTag(update) && IsOfficialGithubPath(update.ReleasePageUrl, $"/{DefaultReleaseRepository}/releases/tag/{update.TagName}");
 
     public static bool AllowsOfficialAsset(AvailableUpdate update) =>
-        IsCanonicalTag(update) && update.MatchedAsset is { } asset && IsPlainFileName(asset.Name) &&
+        AllowsOfficialAssetLocation(update) && TryReadSha256(update.MatchedAsset?.Digest, out _);
+
+    private static bool AllowsOfficialAssetLocation(AvailableUpdate update) =>
+        IsCanonicalTag(update) && update.MatchedAsset is { } asset &&
+        UpdatePackage.ForRelease(update.Version, asset.Name) is not null &&
         asset.Size > 0 && asset.Size <= 1024L * 1024 * 1024 &&
-        (asset.Digest is null || TryReadSha256(asset.Digest, out _)) &&
         IsOfficialGithubPath(asset.DownloadUrl,
             $"/{DefaultReleaseRepository}/releases/download/{update.TagName}/{asset.Name}");
 
-    private static bool IsCanonicalTag(AvailableUpdate update) =>
-        string.Equals(update.TagName, $"v{update.Version}", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(update.TagName, update.Version.ToString(), StringComparison.Ordinal);
+    private async Task<HttpResponseMessage> OpenDownloadAsync(string rawUri, bool restrictRedirects, CancellationToken ct)
+    {
+        var uri = new Uri(rawUri, UriKind.Absolute);
+        for (var attempt = 0; ; attempt++)
+        {
+            var result = await _downloadClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!restrictRedirects) return result;
+            // Only official HTTPS release-storage hops are allowed. They can carry
+            // short-lived query tokens; never include that URL in application diagnostics.
+            if (result.RequestMessage?.RequestUri is { } effective && effective != uri && !IsReleaseStorage(effective))
+            {
+                result.Dispose();
+                throw new IOException("The release server redirected outside trusted download storage.");
+            }
+            if ((int)result.StatusCode is not (301 or 302 or 303 or 307 or 308)) return result;
+            var next = result.Headers.Location is { } location ?
+                location.IsAbsoluteUri ? location : new Uri(uri, location) : null;
+            result.Dispose();
+            if (attempt >= 2 || next is null || !IsReleaseStorage(next))
+                throw new IOException("The release server redirected outside trusted download storage.");
+            uri = next;
+        }
+    }
+
+    private static bool IsReleaseStorage(Uri uri) =>
+        uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+        uri.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com";
+
+    private static bool IsPlainCacheFile(string path)
+    {
+        try
+        {
+            var attrs = File.GetAttributes(path);
+            return (attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static bool IsUnsafeExistingEntry(string path)
+    {
+        try
+        {
+            var attrs = File.GetAttributes(path);
+            return (attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    private static bool IsPlainCacheDirectory(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        if (!IsPlainDirectory(directory)) return false;
+        // The caller supplies the version directory within its private cache.
+        // Only derive one parent; OS-managed ancestors may intentionally alias.
+        return directory.Parent is { } parent && IsPlainDirectory(parent);
+    }
+
+    private static bool IsPlainDirectory(DirectoryInfo directory) =>
+        directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) == 0;
+
+    private static void PreparePrivateUpdateDirectory(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        if (directory.Parent is not { } parent)
+            throw new IOException("The update cache has no parent.");
+        if (parent.LinkTarget is not null || directory.LinkTarget is not null)
+            throw new IOException("The update cache cannot be a symbolic link.");
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
+        else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!IsPlainCacheDirectory(path))
+            throw new IOException("The update cache is not a plain directory.");
+    }
+
+    public static void PruneOwnedUpdateCache(string cacheRoot, Version installedVersion, DateTimeOffset now)
+    {
+        var root = new DirectoryInfo(cacheRoot);
+        if (!IsPlainDirectory(root)) return;
+        foreach (var directory in root.EnumerateDirectories())
+        {
+            if (!IsPlainDirectory(directory) || !Version.TryParse(directory.Name, out var version) ||
+                directory.Name != version.ToString()) continue;
+            foreach (var file in directory.EnumerateFiles())
+            {
+                if (!IsPlainDirectory(root) || !IsPlainDirectory(directory)) break;
+                if (!IsPlainCacheFile(file.FullName)) continue;
+                var partial = file.Name.StartsWith(".libercode-update-", StringComparison.Ordinal) &&
+                    file.Name.EndsWith(".partial", StringComparison.Ordinal) &&
+                    Guid.TryParseExact(file.Name[18..^8], "N", out _);
+                var knownPackage = UpdatePackage.ForRelease(version, file.Name) is not null;
+                if (!(partial && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-1)) &&
+                    !(knownPackage && version < installedVersion && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
+                    continue;
+                try { file.Delete(); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private static bool IsCanonicalTag(AvailableUpdate update) => IsCanonicalTag(update.TagName, update.Version);
+
+    private static bool IsCanonicalTag(string tag, Version version) =>
+        string.Equals(tag, $"v{version}", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(tag, version.ToString(), StringComparison.Ordinal);
 
     private static bool IsPlainFileName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && name is not ("." or "..") &&
@@ -243,11 +380,15 @@ public sealed class UpdateService : IDisposable
             return null;
 
         var candidates = new List<(Version Version, GitHubReleaseDto Release)>();
+        var installed = CompareKey(currentVersion);
         foreach (var rel in releases)
         {
             if (rel.Draft || rel.Prerelease)
                 continue;
-            if (Version.TryParse(rel.TagName?.TrimStart('v', 'V'), out var ver) && ver > currentVersion)
+            // Do not let a higher malformed tag hide an offer that the
+            // existing canonical release/asset checks would actually allow.
+            if (rel.TagName is { } tag && Version.TryParse(tag.TrimStart('v', 'V'), out var ver) &&
+                IsCanonicalTag(tag, ver) && CompareKey(ver) > installed)
                 candidates.Add((ver, rel));
         }
 
@@ -258,6 +399,10 @@ public sealed class UpdateService : IDisposable
         var asset = MatchAssetForPlatform(best.Release.Assets, osHint, archHint);
         return new AvailableUpdate(best.Version, best.Release.TagName, best.Release.Body ?? string.Empty, best.Release.HtmlUrl, asset);
     }
+
+    // Compare a two-part version as x.y.0 without changing the release's package identity.
+    private static Version CompareKey(Version version) =>
+        version.Build < 0 ? new Version(version.Major, version.Minor, 0) : version;
 
     public static GitHubReleaseAssetDto? MatchAssetForPlatform(
         IReadOnlyList<GitHubReleaseAssetDto>? assets,

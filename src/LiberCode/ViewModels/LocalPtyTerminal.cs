@@ -38,9 +38,12 @@ public sealed partial class MainWindowViewModel
                 plan.WorkingDirectory != source.Checkout)
                 return UiText.T("本机 Linux PTY 不可用，未开启终端。");
 
-            var number = _nextTerminal++;
+            var number = NextTerminalDisplayNumber();
             var title = UiText.T("Linux PTY 终端");
-            var terminal = new TerminalTab($"terminal-{number}", $"{title} {number}", $"{title} · {source.Checkout}", plan);
+            var terminal = new TerminalTab($"terminal-{_nextTerminal++}", $"{title} {number}", $"{title} · {source.Checkout}", plan)
+            {
+                DisplayNumber = number
+            };
             Terminals.Add(terminal);
             ActiveTerminal = terminal;
             if (!IsInspectorTerminal) IsTerminalOpen = true;

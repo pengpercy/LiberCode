@@ -14,7 +14,7 @@
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-        <Version>0.1.35</Version>
+        <Version>0.1.36</Version>
         <InformationalVersion>$(Version)</InformationalVersion>
         <EffectiveRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</EffectiveRuntimeIdentifier>
         <EffectiveRuntimeIdentifier Condition="'$(EffectiveRuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</EffectiveRuntimeIdentifier>
@@ -99,6 +99,7 @@
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="12.2.0" />
         <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+        <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
         <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
         <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -111,6 +112,30 @@
         <ProjectReference Include="..\LiberCode.Providers\LiberCode.Providers.csproj" />
         <ProjectReference Include="..\LiberCode.Generators\LiberCode.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
+
+    <!-- forkpty runs in a standalone helper, never in the managed runtime.
+         Native Linux packages opt in for SSH; local Linux still uses its existing route. -->
+    <PropertyGroup>
+        <BuildUnixPtyBroker Condition="'$(BuildUnixPtyBroker)' == '' and $([MSBuild]::IsOSPlatform('OSX')) and
+            ('$(EffectiveRuntimeIdentifier)' == 'osx-arm64' or '$(EffectiveRuntimeIdentifier)' == 'osx-x64')">true</BuildUnixPtyBroker>
+        <BuildUnixPtyBroker Condition="'$(BuildUnixPtyBroker)' == '' and '$(_IsPublishing)' == 'true' and
+            $([MSBuild]::IsOSPlatform('Linux')) and '$(EffectiveRuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)'">true</BuildUnixPtyBroker>
+        <UnixPtyBrokerFlags Condition="'$(EffectiveRuntimeIdentifier)' == 'osx-arm64'">-arch arm64 -mmacosx-version-min=13.0</UnixPtyBrokerFlags>
+        <UnixPtyBrokerFlags Condition="'$(EffectiveRuntimeIdentifier)' == 'osx-x64'">-arch x86_64 -mmacosx-version-min=13.0</UnixPtyBrokerFlags>
+        <UnixPtyBrokerLinkFlags Condition="$([MSBuild]::IsOSPlatform('Linux'))">-lutil</UnixPtyBrokerLinkFlags>
+        <UnixPtyBrokerSource>$(MSBuildProjectDirectory)/../LiberCode.Core/Terminal/Native/pty-broker.c</UnixPtyBrokerSource>
+        <UnixPtyBrokerDirectory>$(BaseIntermediateOutputPath)native-pty/$(Configuration)/$(EffectiveRuntimeIdentifier)</UnixPtyBrokerDirectory>
+        <UnixPtyBrokerFile>$(UnixPtyBrokerDirectory)/libercode-pty-broker</UnixPtyBrokerFile>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(BuildUnixPtyBroker)' == 'true'">
+        <Content Include="$(UnixPtyBrokerFile)" Link="libercode-pty-broker" CopyToOutputDirectory="PreserveNewest"
+                 CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+    <Target Name="BuildNativeUnixPtyBroker" Condition="'$(BuildUnixPtyBroker)' == 'true'"
+            BeforeTargets="AssignTargetPaths" Inputs="$(UnixPtyBrokerSource);$(MSBuildProjectFullPath)" Outputs="$(UnixPtyBrokerFile)">
+        <MakeDir Directories="$(UnixPtyBrokerDirectory)" />
+        <Exec Command="cc -std=c11 -O2 -Wall -Wextra -Werror $(UnixPtyBrokerFlags) &quot;$(UnixPtyBrokerSource)&quot; $(UnixPtyBrokerLinkFlags) -o &quot;$(UnixPtyBrokerFile)&quot;" />
+    </Target>
 
     <ItemGroup>
         <TrimmerRootAssembly Include="Avalonia.Themes.Fluent2" />

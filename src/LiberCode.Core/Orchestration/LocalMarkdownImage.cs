@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Orchestration;
 
@@ -41,6 +42,25 @@ public static class LocalMarkdownImage
         }
 
         return ResolveCandidate(target, workspaceDirectory);
+    }
+
+    /// <summary>Checks lexical containment without opening or probing any raw Markdown destination.</summary>
+    public static bool TargetsManagedRoot(string? rawTarget, string? workspaceDirectory, string? managedRoot)
+    {
+        if (string.IsNullOrWhiteSpace(managedRoot) || !Path.IsPathFullyQualified(managedRoot)) return false;
+        var target = ExtractDestination(rawTarget);
+        if (target.Length == 0) return false;
+        if (Uri.TryCreate(target, UriKind.Absolute, out var uri))
+        {
+            if (!uri.IsFile || uri.IsUnc) return false;
+            target = uri.LocalPath;
+        }
+
+        return Contained(target) || target.Contains('%', StringComparison.Ordinal) &&
+            Contained(Uri.UnescapeDataString(target));
+
+        bool Contained(string value) => ResolveCandidate(value, workspaceDirectory) is { } candidate &&
+            ProjectWorkspace.ContainsFolder(managedRoot, candidate);
     }
 
     /// <summary>Opens a verified local raster image (PNG, JPEG, GIF, WebP, BMP). Caller owns the stream.</summary>

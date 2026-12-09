@@ -1,0 +1,951 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+3b112dac243d0b92	955	640	it.effect.each	1	not_reviewed	recovers Auto stream finalization on a fresh CPU worker with retained audio: %s
+36bc441336d00a62	956	18	it		not_reviewed	retains pre-roll, onset and offline/streaming tails without duplicating edges
+31c2fb16ae52b476	956	36	it		not_reviewed	plans at pauses while recording and preserves ordered audio and final tails
+625856dc74dad643	957	82	it.effect.each	2	not_reviewed	guards speech generation and model discovery with operate scope (%s)
+de409627ae378063	957	190	it.live		not_reviewed	rejects oversized chunked audio without invoking transcription
+d0ea9a6b47a765e1	957	270	it.effect		not_reviewed	keeps keys write-only and returns provider failures without an auth challenge
+61d0ba1411e520bb	957	478	it.effect.each	2	not_reviewed	returns a typed client error for $reason instead of HTTP 500
+f9fa17898da2a70e	958	6	it		not_reviewed	offers the full eligible catalog through one canonical registry
+698203f7d4c14a05	959	25	it		not_reviewed	returns transcription from an isolated process and disposes it
+fd419930501ba9b9	959	45	it		not_reviewed	terminates hung native inference when the service shuts down
+57d4363e0579009b	959	66	it		not_reviewed	returns streaming previews and final text from an isolated process
+c702c75b658ee6aa	959	150	it		not_reviewed	filters silence and preserves partial speech through the production worker and resets between recordings
+863f8db74e79b21f	959	188	it		not_reviewed	decodes complete stable chunks before Stop and returns the ordered final tail
+3a583e84f63e9b62	959	208	it		not_reviewed	uses bounded offline chunks for a native streaming model without opening a session
+00b639257c66bcfc	960	7	it.each	3	not_reviewed	%s
+218ae0ea195c09e2	961	67	it.live		not_reviewed	acknowledges binary audio and returns the finalized transcript over a real socket
+571d32b7596a5318	961	106	it.live		not_reviewed	releases in-flight inference after disconnect
+abef4ec69e93d103	961	130	it.live		not_reviewed	processes pipelined audio before the finish command
+58420de49cc68a10	961	174	it.effect		not_reviewed	releases the stream when a started client goes silent
+214803449fb36fd7	962	25	it		not_reviewed	reads the samples of a 16-bit PCM WAV past any chunk before its data
+ca3bff0fa334ab4e	962	50	it		not_reviewed	turns down peaks a model overshoots without touching quieter speech
+e090a11a53aa21e2	962	77	it		not_reviewed	encodes model samples as clipped mono 16-bit PCM
+b83577b74f000412	962	83	it		not_reviewed	speaks one sentence at a time and halves a refused one at its latest break before the middle
+6f6e138ae12cd9bd	962	113	it		not_reviewed	cleans text the way Supertonic's reference implementation does before it reads it
+620775c0b6206f57	962	127	it.effect.each	9	not_reviewed	encodes %i Hz speech without resampling it
+581c7023489c81f3	962	137	it.each	5	not_reviewed	maps the %s reading language onto a local model language
+e2c8a847b8a67bbd	962	147	it.each	9	not_reviewed	installs the speech build that loads on $platform-$architecture with glibc $glibc
+be8bf90332d9593b	962	197	it.effect		not_reviewed	lists ElevenLabs voices by name and sends its key only in its own header
+1a093f100568bf37	962	290	it.effect		not_reviewed	places ElevenLabs word timings of later pieces after the earlier pieces' audio
+6f956850509b151b	962	349	it.effect.each	2	not_reviewed	synthesizes with %s without leaking keys to another destination
+596651a07c4e0adc	963	43	it.effect		not_reviewed	hands every reader the audio from its start while synthesis continues
+92977aef5147e404	963	60	it.effect		not_reviewed	opens the audio at a time for players that cannot seek it
+c6235fc01dc8172d	963	85	it.effect		not_reviewed	answers word timings as they arrive and the audio length once synthesis ends
+37994c66b61894ae	963	115	it.effect		not_reviewed	times PCM-only audio with the aligner and ends timings once it has finished
+eb5c4ac509e86374	963	165	it.effect		not_reviewed	starts audio picked up mid-sentence at its word, keeping the lead-in for context
+ef5762f5544aec4f	963	211	it.effect		not_reviewed	reports the loudness of PCM audio on the MP3's clock, shifted with a lead-in
+aa2641712092dd9b	963	265	it.effect		not_reviewed	plays the lead-in at once when no model can time the word picked
+4a74a15aee0a2b5f	963	291	it.effect.each	2	not_reviewed	fails to start on %s before any audio
+691ced4b25e41bf0	963	305	it.effect		not_reviewed	fails readers when synthesis breaks off after the first audio
+b52e20865e45c14d	963	321	it.effect.each	2	not_reviewed	cancels synthesis when %s
+7cece3dbb85d4532	964	4	it		not_reviewed	counts MP3 playing time across split chunks and after an ID3 tag
+df5279d5736979a8	964	16	it		not_reviewed	builds words from character alignment that spans chunks
+fe7e4f8da1c4f093	964	40	it		not_reviewed	measures loudness in windows centered on the audio's clock, silence as 0 and loud as 1
+2263c56c901d76d8	965	6	it		not_reviewed	spreads words over the span with longer pauses after punctuation
+c7a56c5c8a43af6b	966	35	it		not_reviewed	resolves wildcard hosts to a concrete external interface when one is available
+e8a218e7cbd96270	966	44	it		not_reviewed	skips public and container addresses for a private-network listener
+04eca73259427a6b	966	71	it		not_reviewed	names the bound loopback address instead of localhost
+02f77c009a67fe7b	966	81	it		not_reviewed	targets the bound interface when the listener binds a specific address
+a791014c84bc370f	966	97	it		not_reviewed	serves loopback, LAN, and tailnet clients
+2fd5036df8bdb1ee	966	103	it		not_reviewed	closes connections from or to a public address
+2baabac1d4686dff	966	113	it.effect		not_reviewed	logs the local and remote address of a connection it closes
+c7879484b8ddf32e	966	168	it.effect		not_reviewed	prints pairing details for a server run in a terminal
+73209551cf69cba0	966	177	it.effect		not_reviewed	prints the address and the pair command for the background service
+178119fb75847acd	967	122	it		not_reviewed	allows an idle worktree and rejects the project checkout
+0f948e7a5c073e20	967	127	it.each	1	not_reviewed	retains a worktree while its thread is %s
+3e2f1ef640c72806	967	133	it.each	1	not_reviewed	retains %s while background work is pending
+ea947806160b8c6c	967	146	it.each	1	not_reviewed	retains %s while a runtime request is pending
+c6d7db2746f89c2a	967	163	it		not_reviewed	retains an active run even if the shell status is idle
+acbfeaded9b245a0	967	173	it		not_reviewed	retains a queued prompt before the new run has been projected
+267d076b2721c876	967	183	it.each	10	not_reviewed	treats a usage-limited thread $name as idle: $idle
+b7fad606d1e6c030	967	273	it		not_reviewed	removes a worktree whose head reached the default branch through a merged pull request
+e6faa79fc8fd0f68	967	277	it		not_reviewed	removes a squash-merged worktree when the pull request names its exact head
+a4bbf8c520d9594e	967	281	it.each	4	not_reviewed	keeps a squash worktree whose pull request %s
+212141b15f07c087	967	290	it		not_reviewed	keeps a worktree with no pull request, or one that is not merged
+f5fe1e9693272e40	967	764	it.live		not_reviewed	prunes refs owned by deleted threads after their worktree is removed
+a3fcab4461ef92d0	967	796	it.live		not_reviewed	keeps deleted fork ancestry while a live or archived descendant needs it
+2e3928e9090edee6	967	812	it.live		not_reviewed	cleans many deleted checkpoint scopes without removing live refs
+6cb4ab756844f011	967	828	it.live.each	3	not_reviewed	keeps a worktree holding an ignored nested %s
+584d6917bf566505	967	898	it.live		not_reviewed	removes a task folder's clean worktrees and keeps the one with uncommitted work
+7db78867dacd20a8	967	1023	it.live.each	2	not_reviewed	$name
+3b970c27b3c77fcc	967	1261	it.live		not_reviewed	removes a merged task folder whose outer repository records a tracked folder as a gitlink
+e2d97051f12bbe40	967	1266	it.live		not_reviewed	keeps a merged task folder whose checkout has files inside another repository's gitlink
+5a482aed7f9a3428	967	1271	it.live.each	2	not_reviewed	runs the approved layout teardown before removing a merged nested checkout (%s)
+51183d45b94287ac	967	1276	it.live		not_reviewed	removes clean submodules recursively, including deinitialized repositories
+dd794232ecf1bdcf	967	1366	it.live		not_reviewed	keeps nested submodule files protected by the current keep rule
+f6a2542cb8b363f2	967	1410	it.live		not_reviewed	keeps unpushed submodule history after checkout and deinitialization
+4b7cc2622099b7a0	967	1459	it.effect.each	16	not_reviewed	checks isolated subagent settlement (%s)
+e849da9ff7e03e89	967	1553	it.effect.each	2	not_reviewed	removes an isolated subagent worktree whose branch reached the default branch through its parent's merged pull request (%s)
+15d722c698b057d2	967	1634	it.effect.each	5	not_reviewed	cancels inherited settlement during measurement (%s)
+0f67940226c2a9e4	967	1697	it.effect.each	23	not_reviewed	checks the whole owner group (%s)
+161b62f977c4a8ab	967	1843	it.effect.each	8	not_reviewed	cancels removal when a child changes during measurement (%s)
+6849ae5ef5c2dc0b	967	1925	it.effect.each	2	not_reviewed	removes a deleted thread's worktree with %s
+6270649760856ca2	967	1998	it.effect		not_reviewed	does not sweep when a live thread's session stops and no deleted worktree waits
+887300c39a94ce3b	967	2007	it.effect		not_reviewed	removes a deleted No project thread's scratch folder
+6a4f28a0d5ac025c	967	2034	it.effect		not_reviewed	removes a deleted thread's worktree once its session stops
+c4b139b464759e5c	967	2056	it.effect		not_reviewed	waits out the settle grace of a subagent that just settled
+7d2ed64899a9ec80	967	2079	it.live.each	3	not_reviewed	reports a linked orphan's size without removing its files (%s)
+2ce0a1f758446278	967	2125	it.live.each	2	not_reviewed	on $home home, a custom worktrees folder ends $customFolderOutcome
+f9a35b1dfa48153a	967	2176	it.live.each	1	not_reviewed	matches a terminal at the worktree root with host casing rules (%s, %s)
+67d1c68588ead3a1	967	2200	it.live		not_reviewed	keeps a worktree while its thread's settle script is queued
+c433792a9309284a	967	2217	it.effect		not_reviewed	automatically removes an eligible archived thread checkout
+3e2b64f9db149b0a	967	2252	it.effect		not_reviewed	removes an idle No project thread's scratch folder past the retention
+ba69d8513e036157	967	2276	it.effect.each	3	not_reviewed	keeps an idle No project thread's scratch folder with $name
+43afb3de0e3d49a5	967	2336	it.effect		not_reviewed	keeps a thread's worktree folder that lost its .git link
+854bf9369da148f9	967	2354	it.live.each	4	not_reviewed	keeps a worktree protected by a missing project root (%s, %s spelling)
+7ca03de789e541da	967	2393	it.live.each	2	not_reviewed	never stats a network pnpm store %o
+939441cfdc7f7b16	967	2421	it.live		not_reviewed	never probes a WSL share
+9c25bb2b6eac0e93	967	2494	it.effect.each	3	not_reviewed	keeps an ineligible age/delete-only worktree without Git ($days)
+5c2171eac59ae1a5	967	2526	it.live		not_reviewed	lets a turn acquire the checkout during accounting and protects its new activity
+538406b46871f3bf	967	2555	it.live		not_reviewed	keeps a worktree when the inspection cannot read its directories
+6f2888f3d7ed70fe	967	2577	it.effect		not_reviewed	removes an eligible worktree whose ignored files take over 30 seconds to walk
+8a8d569ddd15e46b	967	2609	it.effect.each	1	not_reviewed	keeps a worktree when %s during size measurement
+11e8cc2fd2cb69e2	967	2641	it.live		not_reviewed	follows a branch switched while nothing watched the worktree
+15cb8b795c9a1258	967	2655	it.live		not_reviewed	does not measure a worktree kept for an open provider session
+944ec408aa091631	967	2686	it.live		not_reviewed	removes a clean detached worktree only when every commit is on a branch
+ae64b32c01363556	967	2714	it.live.each	5	not_reviewed	applies %j
+d2e6e813609e6152	967	2754	it.effect.each	4	not_reviewed	cleans archived local-only worktrees: %s
+3b0ab1349204b1fe	967	2788	it.live		not_reviewed	keeps an unsettled new thread's unchanged worktree after its first turn
+c02c92d51b727126	967	2825	it.live		not_reviewed	preserves tracked edits written after the final status check
+85d274540ce08a6d	967	2843	it.live		not_reviewed	keeps staged edits in tracked-only mode
+64d2aca2ba83fa0e	967	2858	it.live.each	2	not_reviewed	keeps tracked edits that git status hides (%s)
+da6a31f641b3f35b	967	2871	it.live		not_reviewed	aggregates expired artifacts and rotated logs while retaining current logs
+0e7e9d286cd924f5	967	2914	it.live.each	2	not_reviewed	rotated logs behind a symlinked $linked are $outcome
+e626a11808a077ad	967	2950	it.live		not_reviewed	reports git failures without aborting the remaining categories
+f641a44c57c496e5	967	2970	it.effect.each	1	not_reviewed	keeps a usage-limited checkout when %s is enabled during measurement
+18ab17277109d7bc	967	3001	it.effect.each	1	not_reviewed	keeps a checkout changed during measurement (%j)
+6232c017ddeead50	968	173	it.effect		not_reviewed	waits for desktop shell consent and honors a late telemetry opt-out
+2143bb3b7dd40660	968	199	it.effect		not_reviewed	sends nothing while DO_NOT_TRACK is set
+216e2da5cd86e656	968	221	it.effect		not_reviewed	sends an anonymous event under its own id and without the install id
+449dabe7f32a2214	968	245	it.effect		not_reviewed	sends nothing when a managed policy turns telemetry off, despite the environment
+2107b16bd7fb82c3	968	263	it.effect		not_reviewed	shutdown stops waiting for a telemetry endpoint that never answers
+02192edc97e91473	968	278	it.effect		not_reviewed	flush drains all buffered events across multiple batches
+7a266812ea76b347	968	386	it.effect		not_reviewed	does not send batch requests when telemetry is disabled
+2aa162372f96da5b	969	64	it.effect		not_reviewed	uses the install id as distinct_id and ignores provider sign-in files
+9794392eca5c32ac	970	46	it		not_reviewed	reports custom models as custom:<driver> and never instance names
+cc84abf1a4884244	970	76	it		not_reviewed	reports only identifier-shaped failure codes and known delivery values
+6cf3902b9a84edb1	971	106	it.effect		not_reviewed	records one request across a continuation, a child, a replay, and a late child
+59717f0dfb8dd4fb	971	194	it		not_reviewed	reports catalog models by slug, custom models by driver, and closed efforts only
+cd7060df5e25c7d0	972	21	it.effect.each	4	not_reviewed	keeps visible history correct when the title $part is queued
+b71132ade73a1290	973	56	it.effect		not_reviewed	recovers a stalled metadata feed with a snapshot and later changes
+5ae0d585955ada71	974	42	it.effect.each	3	not_reviewed	$name
+69cecf0d25b8e3ec	975	383	it		not_reviewed	preserves line and byte limits across arbitrary chunks, Unicode, ANSI sequences, and clear
+027f84f2596ce4da	975	437	it		not_reviewed	stops holding a control sequence that outgrows its limit
+2fe32c9a67c75a68	975	537	it.effect.each	5	not_reviewed	recovers $method with a $location cwd without a cleanup gap
+15c28baa26780f80	975	633	it.effect		not_reviewed	opens while a Git action runs in the same checkout
+ba3d8bf07908d020	975	678	it.effect		not_reviewed	spawns lazily and reuses running terminal per thread
+3e00b93827d88b65	975	695	it.effect		not_reviewed	keeps attach streams live when a terminal id is closed and reopened
+1b22201258769396	975	722	it.effect		not_reviewed	tells every attached stream the shared PTY size when attaches disagree
+e6709c3c40443d52	975	763	it.effect		not_reviewed	gives the PTY back to the remaining viewer when the narrowest one detaches
+affcb311f9f41e02	975	805	it.effect		not_reviewed	lets one attached viewer answer terminal queries on a shared PTY
+79f83c90f4cb390b	975	837	it.effect.each	4	not_reviewed	releases pending terminal input after paste %s
+03cdc80819e01a40	975	892	it.effect.each	3	not_reviewed	releases input after a plain split write ends by %s without adding a bracket
+8a32ca979e117fa9	975	921	it.effect		not_reviewed	checks permission for a write after a pending paste finishes
+07dcad759c1c68ad	975	948	it.effect.each	3	not_reviewed	holds a new shell's overlong command until its terminal leaves canonical mode (%s)
+41228dccdb694678	975	1014	it.effect		not_reviewed	resumed attaches after close never respawn until the terminal is reopened
+2708c80550434b39	975	1036	it.effect		not_reviewed	resumed attaches leave exited and evicted terminals stopped
+48a969a2b3fd64b7	975	1079	it.effect		not_reviewed	resumed attaches recreate terminals this server has never seen
+09d89d9484f51ab0	975	1097	it.effect		not_reviewed	rejects conditional paste chunks when the process has gone
+1a9dcfc38a704dc8	975	1131	it.effect		not_reviewed	supports multiple terminals per thread independently
+fd734f4cc815dfcb	975	1158	it.effect		not_reviewed	closes idle shells and opted-in actions on settlement without stopping other commands
+2261a5b2323478f2	975	1206	it.effect		not_reviewed	reports whether any terminal session for a thread has an active subprocess
+23e1a581c5e05bdc	975	1231	it.effect.each	2	not_reviewed	closing a %s terminal hangs up the shell's jobs
+8338542f632b25bb	975	1254	it.effect.each	1	not_reviewed	settles a shell with a childless shell-named child by its foreground group: $label ($platform)
+08d1fd8e5acaed5f	975	1276	it.effect		not_reviewed	backs off polling a steady command and still sees it exit within five seconds
+35948443310c1efd	975	1359	it.effect.each	1	not_reviewed	bounds closeIdle's %s query so other operations on the thread still run
+a5a426572950d3dd	975	1389	it.effect.each	1	not_reviewed	closes a successful %s setup shell whose prompt redraw ends in a separate write
+6a001d1ebf69d9ca	975	1481	it.effect		not_reviewed	does not start a trace span for each output chunk
+260c18b1f38dbb01	975	1512	it.effect		not_reviewed	caps incrementally appended history without losing partial or empty lines
+49d3d74d15bd209f	975	1531	it.effect		not_reviewed	bounds persisted and attached history without truncating live output
+004acea7a9e084ab	975	1556	it.effect		not_reviewed	clears a terminal that keeps printing while its history is saved
+e966c47939eff085	975	1587	it.effect		not_reviewed	persists small terminal updates without rewriting the retained history
+7e70d8babd24961d	975	1660	it.effect		not_reviewed	releases delivered output while the process queue stays busy
+fdfbcfb6c0c429c5	975	1746	it.effect		not_reviewed	strips replayable CSI, DCS and OSC traffic while preserving setters
+0b10bf2b79b49b2e	975	1787	it.effect		not_reviewed	handles CSI and DCS query sequences split across output chunks
+d9bcc27e12bdddde	975	1813	it.effect		not_reviewed	preserves large chunked OSC 52 and DCS strings across reopen
+fd890a0574190b4d	975	1869	it.effect.each	1	not_reviewed	persists history for a $label thread id too long to encode into a filename
+50f6d9b59378a57c	975	1894	it.effect		not_reviewed	keeps a startup failure in the snapshot every later attachment receives
+e1a46de2ce46cc97	975	1929	it.effect		not_reviewed	retries with fallback shells when preferred shell spawn fails
+33d3855f5195a630	975	1966	it.effect.each	1	not_reviewed	prefers the configured terminal shell on $platform: $shell
+c73a8e66462eb2c5	975	1980	it.effect		not_reviewed	preserves Windows Path casing when appending managed ACP binaries
+a43da103eb60db8f	975	2044	it.effect		not_reviewed	falls back to built-in PowerShell by absolute path on Windows
+8674d1ec43efc09d	975	2073	it.effect		not_reviewed	filters app runtime env variables from terminal sessions
+e2b564a276d8b154	975	2113	it.effect		not_reviewed	strips AppImage runtime env from terminal sessions
+a8662d10a239372b	975	2146	it.effect		not_reviewed	resolves a provider instance environment before spawning
+28a1115933ca4212	975	2175	it.effect		not_reviewed	keeps an inherited value out of a provider secret that did not resolve
+abdf013d2b971644	975	2218	it.effect		not_reviewed	fails closed when a provider instance is missing
+5cc48bdc4ca87839	975	2240	it.effect.each	2	not_reviewed	prefers $name over the instance environment
+bdab0e20d562dfd2	975	2283	it.effect		not_reviewed	keeps a running terminal when only the order of unset provider variables changes
+dd4966a6bcd69c6b	975	2302	it.effect		not_reviewed	force-kills a closed terminal that ignores SIGTERM when the manager shuts down
+3ec57b4b027323e7	975	2329	it.effect		not_reviewed	starts bash as a login shell on macOS and Windows
+3e67d9f453dedee4	975	2351	it.effect		not_reviewed	finishes shell startup when its creating attachment is cancelled
+71c9bb9311916c6a	975	2388	it.effect		not_reviewed	resyncs bounded history and follows close/reopen across a stalled stream
+a283a93cf543f52e	975	2462	it.effect		not_reviewed	sends bounded attach streams only the history the client retains
+895cd2d52c856231	975	2513	it.effect		not_reviewed	observes terminal history and live output without changing the process
+13c4835376d67db0	975	2565	it.effect		not_reviewed	observes exited terminals without restarting and rejects missing sessions
+a7ec8f2044c11ca5	975	2611	it.effect		not_reviewed	clips read-only observe snapshots to maxHistoryBytes while keeping full history
+4a597a0c8c3eee67	975	2669	it.effect		not_reviewed	drains pending saves of evicted terminals before thread-wide history erase
+e0b892b42089dc74	975	2706	it.effect		not_reviewed	keeps persisting terminal output when close is interrupted before removing the session
+2ddb05ed5d3aead5	975	2760	it.effect		not_reviewed	replays only missed output for incremental attach and observe, falling back on reset or eviction
+cdf506d48726416c	975	2941	it.effect		not_reviewed	falls back to a full snapshot when afterSequence lands inside an unfinished escape sequence
+261d1b833d3b75d6	975	2992	it.effect		not_reviewed	replays missed output when activity bumps eventSequence and returns empty incremental delta once caught up on output
+5c29d178a3c03cbe	976	76	it.effect		not_reviewed	waits for the Windows PID without requiring output
+4057ac6a41a6a30b	976	111	it.effect.each	1	not_reviewed	fails Windows startup on %s and cleans up
+a93c27096113618f	976	131	it.effect		not_reviewed	replays an exit to late subscribers and respects unsubscription
+a06f6d992aa1764c	976	148	it.effect		not_reviewed	retries the spawn-helper repair after a stalled check times out
+78c98675ed228a28	976	190	it.effect.each	7	not_reviewed	Windows ConPTY initial clear: $name
+9bf767fc39b2d05d	977	71	it.effect.each	9	not_reviewed	limits $tag ($size-byte $field, ackWindow=$ackWindow) to $limit pending and releases $releasedPerAck per Ack
+da4d99a9d09bbaff	977	196	it.effect.each	2	not_reviewed	preserves 64 KiB byte backpressure on %s across large chunks with a slow reader when ackWindow=4
+c80175f948e48961	977	342	it.effect.each	1	not_reviewed	releases only the ACK-stalled subscriber on %s and resumes safely
+f2fdc18c79c8d134	977	442	it.effect		not_reviewed	emits idle output immediately and coalesces a burst until a fixed deadline
+55aee0c4804eecf3	977	464	it.effect		not_reviewed	coalesces consecutive output with latest sequence and preserves barriers
+2d8750ca9c0d78f9	977	506	it.effect		not_reviewed	flushes pending output early, in order, when a lifecycle event arrives
+b284aa996c2a3bd3	977	525	it.effect		not_reviewed	flushes full batches early and caps each at the output window in UTF-8 bytes
+69c36f3c36c796a6	977	556	it.effect		not_reviewed	charges snapshot history but never overflows on one snapshot
+03834d9708c42ed3	978	36	it		not_reviewed	returns the helper's list when it replies and then closes
+b94dba0398516cee	978	45	it		not_reviewed	falls back to the shell PID when the helper closes without replying
+5bb737b8d5f9247a	979	97	it		not_reviewed	keeps the socket open when buffered output is read right after a stalled timer expires
+237cd523bf5f380f	980	329	it.effect.each	1	not_reviewed	generates all helper types and cleans up with startupSkills=%s
+9d3f21187b37ab1e	980	387	it.effect.each	1	not_reviewed	aborts on %s even without a permission request
+6b294102110baa5b	980	406	it.effect		not_reviewed	rejects native permission and choice requests instead of answering them
+5140c796306595dc	980	431	it.effect.each	2	not_reviewed	denies unexpected %s requests
+e4953d1e8494a8c3	980	458	it.effect.each	4	not_reviewed	generates a title with the thinking level $name
+bc7a42eaf48023d6	980	503	it.effect.each	3	not_reviewed	checks $name before starting a helper, available=$available
+0989100a26a8c8c8	980	531	it.effect.each	1	not_reviewed	closes all helper resources when stopped by %s
+73e5f24bdb97afe9	980	550	it.effect		not_reviewed	refuses unsafe native session IDs without deleting other files
+1614054f59141692	980	563	it.effect		not_reviewed	keeps native sessions whose metadata belongs to a different workspace
+54beb7bfcf1d9a42	981	133	it.effect		not_reviewed	gives a review guide the user's settings without their pre-approved tools
+b494dd2357062e50	981	177	it.effect		not_reviewed	generates thread titles outside the project with tools, skills, and hooks disabled
+935baa723363f2aa	981	211	it.effect.each	1	not_reviewed	still generates text when images are rejected: $rejection
+113526fae490c1dc	981	268	it.effect		not_reviewed	runs Claude text generation with the configured CLAUDE_CONFIG_DIR
+7f972d098911c6c0	981	299	it.effect		not_reviewed	passes --settings from the instance launch args to Claude text generation
+109b60e3bc6154e9	981	328	it.effect.each	1	not_reviewed	reads the result from verbose Claude output when $label a title
+3033933b62f24fa7	981	365	it.effect.each	1	not_reviewed	reports %s when the Claude CLI fails
+39da09a99bca3946	982	253	it.effect.each	1	not_reviewed	kills a stalled %s CLI when its request is interrupted
+4fd1eb93940ec799	982	281	it.effect.each	2	not_reviewed	dispatches $expected for $selectedModel from $models
+20a1f4c71b4312d6	982	311	it.effect		not_reviewed	preserves custom PR instructions while allowing checkout inspection
+f65558bc436abbdb	982	344	it.effect.each	2	not_reviewed	marks text generation threads as not user threads ($cliVersion)
+d58a2993fe335698	982	370	it.effect		not_reviewed	does not generate when Codex cannot list its MCP servers
+2f1315058e41dce4	982	390	it.effect		not_reviewed	keeps user hooks off over launch args that turn them on
+9c92d61fe4936b24	982	410	it.effect		not_reviewed	passes exec-safe launch args into codex exec
+6280002848306930	982	432	it.effect		not_reviewed	generates branch names even when the ambient scope is already closed
+ce5682d271ddbf31	982	475	it.effect.each	dynamic	not_reviewed	text generation preflight: %s
+9fa60ea17b083432	982	650	it.effect		not_reviewed	a review guide aimed at a text generator falls back to an agent that can read the checkout
+8b280532d3c00797	983	22	it.effect.each	1	not_reviewed	generates a title in a temporary session on the free tier and removes it (external: %s)
+1cbbaa3860ada7e9	983	76	it.effect		not_reviewed	times out when the prompt request and its interrupt never answer
+c8d4065857878c85	984	45	it.effect.each	2	not_reviewed	$kind generates structured text with its API's request shape
+f0f4307061d9295a	984	90	it.effect		not_reviewed	a turned-off text generator fails instead of calling its API
+617f09d1391cd672	984	105	it.effect		not_reviewed	checks unsaved settings, keeping the saved key behind a redaction marker
+3db00a655d1f66c6	985	17	it.effect		not_reviewed	uses provider-selected links, deduplicates anchors, and bounds lookups and summaries
+f78abbcdb2734a54	985	57	it.effect		not_reviewed	keeps lookup and driver failures out of generation and skips unlinked messages
+dc0b2f5dcfff18a9	986	20	it		not_reviewed	clones the server's release tag, peeling annotated tags to their commit
+ae4559d83167d460	986	83	it.effect		not_reviewed	reuses a finished clone without fetching
+8d8e413947d208f6	986	99	it.effect		not_reviewed	still starts triage when the source lookup fails
+46f50f25fd3f7d64	987	9	it		not_reviewed	stays byte-identical to .github/triage/PLAYBOOK.md
+836b64a3a829c334	988	39	it.effect		not_reviewed	keeps malformed source URLs encodable for config subscribers
+701cb239967faaca	988	124	it.effect		not_reviewed	publishes validated HTTP quotas as display-only accounts
+ae377539db8bedf2	988	202	it.effect		not_reviewed	names an anonymous HTTP quota source by its exact path
+0be25d6424c1ef8a	988	252	it.effect		not_reviewed	reads a management key from its secret provider
+8f0c82b9a202ebe3	988	351	it.each	7	not_reviewed	hub pool reset: $name
+2ef25084723e9ebb	988	413	it.effect		not_reviewed	the reset fallback refreshes its hub, and a stalled hub cannot hold the failure
+7adc64cfc8309be7	988	456	it.effect		not_reviewed	keeps checkedAt fresh for pooled multi-environment limits on unchanged polls while ignoring unrelated settings edits
+bcd6eafd8c86b65c	988	633	it.effect		not_reviewed	subscribes to settings changes before the initial getSettings read so edits in flight are not missed
+9d52075e7fa1ce06	988	719	it.effect		not_reviewed	re-polls secret-backed usage limit sources when secretProviders changes without polling on unrelated settings
+10598cf26b0642f8	989	459	it.effect		not_reviewed	resolves a batch from each attempt's first running selection
+bb88e644d213c759	989	481	it.effect		not_reviewed	counts compressed Codex rollouts across refresh, rewrites, and cache restarts
+9f4d89a09da5feac	989	594	it.effect		not_reviewed	repairs initial Codex prices after unchanged-file retries, persists evidence and corrections, and honors later native tiers
+91b6bb9dacfc994c	989	746	it.effect		not_reviewed	reads Pi per-model usage and auxiliary costs once across forks and repeated entries
+c5d1e83127467a16	989	934	it.effect		not_reviewed	reads Muse inference history once, persists appended usage, and reprices unknown models
+06f68371a0de569b	989	1154	it.effect		not_reviewed	returns other providers' usage while Muse home discovery is still pending
+be9073a91c73c637	989	1213	it.effect.each	2	not_reviewed	propagates the $label cutoff and restores the Cursor account cache after a restart
+f8ea2a01631660fd	989	1264	it.effect		not_reviewed	reads the Cursor account of an API key or T3 sign-in instead of a CLI login
+a53802ac17621386	989	1316	it.effect		not_reviewed	does not restore saved Cursor usage after the API key becomes an unresolved secret
+e5ec6fbb0ccfeb7c	989	1379	it.effect		not_reviewed	includes OpenCode history but does not substitute desktop usage for an unavailable Cursor account
+cd0faf695dd235ec	989	1442	it.effect		not_reviewed	reads Antigravity history from the default instance's T3-managed profile
+63a97eef1a347df1	989	1482	it.effect		not_reviewed	does not count a denied Antigravity instance's T3-managed profile beside an allowed one
+66e4242c2541db18	989	1525	it.effect		not_reviewed	reads enabled accounts once across shared and aliased homes
+863a43cd71067f16	989	1655	it.effect		not_reviewed	asks before reading an enabled instance's history and reads it once allowed
+ae3f7f60fb54d128	989	1712	it.effect		not_reviewed	uses explicit account settings before environment and default homes, then refreshes them
+6a269a7b1bd9caaa	989	1797	it.effect		not_reviewed	answers a provisional read from the last scan, then the exact read adds what changed
+18d0aff53c6f02c6	989	1866	it.effect		not_reviewed	filters original model IDs before aliases, pricing, buckets and session counts
+d0d0eaf4d32281ec	989	1971	it.effect		not_reviewed	reprices unchanged transcripts when custom prices are added, edited, or removed
+ad76e5954600963f	989	2015	it.effect		not_reviewed	retains Codex reconciliation and partial coverage through persisted restart, append and repair
+8a1b85d4ecd03f13	989	2138	it.effect		not_reviewed	merges partial Claude copies through tail replacement, newline completion and restart
+9c2366e2bbbaa952	989	2197	it.effect.each	2	not_reviewed	upgrades a v%s cache: reparses live Codex usage, keeps deleted rollouts, removes the old file
+79af8c7a7e0c8ec3	989	2328	it.effect		not_reviewed	preserves saved tokens, costs and sessions after transcript cleanup and restart
+d5858e95b650adee	989	2429	it.effect.each	2	not_reviewed	retains deleted transcripts according to $label across restart and settings changes
+abd9d0544b058fa4	989	2490	it.effect.each	4	not_reviewed	recovers pricing through the GitHub API after a %s failure
+14bf48a56a9f126f	989	2549	it.effect		not_reviewed	does not orphan an in-flight scan when its first caller is interrupted
+f78f8f50f2934858	989	2627	it.effect		not_reviewed	reuses fresh superset scans and cached summaries under maxStaleMs while bypassing them on explicit refresh
+3a62ddd1394f0fba	989	2688	it.effect		not_reviewed	refreshes stale cached LiteLLM rates in the background without blocking readSummary
+8f30ee940d0dc527	989	2757	it.effect		not_reviewed	matches exact aggregation with pre-aggregated daily rollups across duplicates, aliases, overrides, filters, and malformed lines
+9db9b49327c84002	989	2841	it.effect		not_reviewed	answers cold provisional reads from the persisted summary snapshot, omits secrets from its cache key, and invalidates it when rates change
+fdb5147e6668d454	989	2950	it.effect		not_reviewed	keeps distinct maxStaleMs bounds separate and preserves usage when two providers share a directory
+fd63a9dd6b75507f	989	3031	it.effect		not_reviewed	returns a deterministic revision, omits buckets on matching ifRevision, coalesces conditional and plain scans, and works with maxStaleMs
+3c578a81a8075ea3	990	133	it.effect		not_reviewed	does not follow a redirect from the hub
+7a71b4a27442adca	990	154	it.effect		not_reviewed	reads both accounts and their earliest unexpired credits without plugin endpoints
+1d6262803ed7458f	990	184	it.effect		not_reviewed	names the models the hub routes to each account, when the hub lists them
+c467d9516e57edf9	990	202	it.effect.each	3	not_reviewed	keeps the path of a hub served under a prefix: %s
+38683c00f282cb7c	990	218	it.effect		not_reviewed	keeps usage when the credits endpoint fails
+01a8d0e59438335d	990	233	it.effect		not_reviewed	isolates a failed account and never publishes upstream error bodies
+63d3992eb98f520c	990	257	it.effect		not_reviewed	maps Claude scoped windows without a scheduler plugin
+4b6d191f69208107	990	290	it.effect		not_reviewed	reads an xAI account as Grok with Grok CLI headers
+25024b5b5f411d89	990	322	it.effect		not_reviewed	pins redemption to the displayed credit and clears only that account's cooldown
+08800bdba8f9a104	990	347	it.effect		not_reviewed	skips disabled accounts and rejects redemption on them
+1e0ae569637ed1b2	990	359	it.effect		not_reviewed	names the providers of enabled accounts it cannot read
+d2b53087257ad73d	991	58	it		not_reviewed	extracts per-model totals and provider-reported cost ticks
+d02cc52e3f8731ae	991	80	it		not_reviewed	emits one record per model when modelUsage has several entries
+5923027aea90e209	991	118	it		not_reviewed	keeps later turns that reuse a prompt id after the session resumes in a new process
+8c4aa8218679ea4a	992	74	it		not_reviewed	splits a bucket's cost by category and speed
+077bdb6eab6b3d8a	992	91	it		not_reviewed	merges partial copies of a key by channel maximum in the first copy's bucket
+84b58676e6ac83e8	992	144	it		not_reviewed	buckets by the day in the requested time zone
+f04d39eca3d61bf7	992	152	it		not_reviewed	splits an hourly request into fixed buckets anchored to its exact start
+c6dfe10b78ba3005	992	168	it		not_reviewed	counts tokens but not cost for a model with no rate
+176f65a712d59799	992	177	it		not_reviewed	folds a mapped model into its target and prices it there
+6303d0c7626b876d	993	36	it		not_reviewed	uses custom token rates ahead of public and provider-reported costs
+aee016e9c7f51af8	993	56	it		not_reviewed	splits cost by category and prices the speed premium
+80fdf620ce2e20af	993	90	it		not_reviewed	prices Codex priority and ultrafast requests at their published tier rates
+b26747dc5b7aa200	993	114	it		not_reviewed	prices a request above the model's long-context threshold at its above-tier rates
+eb6aef75a8855e85	993	180	it		not_reviewed	prices a bracketed context-tier variant at the base model's rate
+07bfdd617f2e18bf	993	189	it		not_reviewed	adds a bare alias when every qualified entry has the same rate
+d44ae2de1591383d	993	200	it		not_reviewed	prices a bare name at the model maker's rate when a reseller marks it up
+06033cf961ef0b4c	994	63	it		not_reviewed	restores cached history unchanged except for Claude local placeholders
+005302ad71b73095	994	186	it.each	3	not_reviewed	retains v%s history and compatible positions but invalidates obsolete state
+196fd180bcf75d59	994	274	it		not_reviewed	re-parses a v14 Codex entry that skipped records and restarts a clean one when it grows
+8cf0fbd898fbe7cd	994	309	it.each	1	not_reviewed	re-parses v16 Grok transcripts with key %s
+e565af51f73d93de	994	329	it		not_reviewed	rewrites only changed entries and still restores the whole cache
+c737b943a16525b4	994	350	it		not_reviewed	treats a corrupt or foreign document as an empty cache
+11665943bc48c38f	995	79	it		not_reviewed	discovers nested plain and zstd JSONL files within the requested window
+9696e05468ec1640	995	101	it.each	1	not_reviewed	matches plain Codex records and unfinished tails through long lines ($parser)
+44f40168672e4855	995	145	it		not_reviewed	parses only appended lines when resuming a grown file
+399461d01a46c8fb	995	166	it		not_reviewed	carries the Codex reducer state across the resume boundary
+533bfa199bd36184	995	186	it		not_reviewed	suppresses a Codex duplicate usage event that straddles the boundary
+f864cfede6453813	995	207	it		not_reviewed	defers an unterminated trailing line to tailRecords, then consumes it once terminated
+f02af4d1e1410db1	995	228	it		not_reviewed	re-parses from the start when the guard bytes no longer match
+5993eb7bf6700170	995	244	it		not_reviewed	parses a line larger than one stream chunk
+144b07401450ecac	995	293	it		not_reviewed	names a drvfs directory as the Windows server names it, whatever its typed case
+f425c1fe2c0fdff5	996	111	it		not_reviewed	keeps Pi model, cost, and fork identity after large assistant content
+fdf62d514b019d8a	996	154	it		not_reviewed	keeps usage after large Claude tool input, including fast-mode cost and dedupe metadata
+35cbfc64a684e3e2	996	176	it.each	2	not_reviewed	matches ordinary %s records with large irrelevant fields in either order
+666cf553b5e95dac	996	197	it		not_reviewed	does not count usage-looking text or nested objects inside tool output
+3b3544520bb4317f	997	82	it.effect.each	1	not_reviewed	lists the fetch and push URLs of a partial clone remote (%j)
+714911a1b20e37a6	997	127	it.live.skipIf		conditional	runs git from the process launcher instead of forking the server
+53b95e7614eba65b	997	190	it.effect.each	3	not_reviewed	checkpoint bulk staging cleans operation-owned packs after $0 and can retry
+d1f18885d16fdf91	997	349	it.effect.each	dynamic	not_reviewed	checkpoint staging moves Git LFS objects into configured storage %s
+2aca044b55aecd0a	997	399	it.effect.each	1	not_reviewed	checkpoint publication $0 preserves existing refs and permits retry
+c51740df55e0f6f7	997	509	it.effect.each	dynamic	not_reviewed	checkpoint capture through a kept index stages what a rebuilt index would: $name
+c6fda212c5d0579b	997	845	it.effect.each	1	not_reviewed	checkpoint object isolation supports linked worktrees with $0 objects
+9d28a71c8810e5ee	997	877	it.effect		not_reviewed	checkpoint capture skips untracked nested repositories without a commit
+d67cf815a31481aa	997	925	it.effect.skipIf		conditional	checkpoint capture keeps the indexed version of files it cannot read
+5a9e04ca2f0bf198	997	966	it.effect		not_reviewed	checkpoint capture keeps the shared index a split index still uses
+364e4fd7f5ac171b	997	986	it.effect		not_reviewed	checkpoint capture still fails when a clean filter rejects a file
+903f7162281dbff7	997	1013	it.effect		not_reviewed	checkpoint capture skips an ignored project while keeping its allowed sibling
+0ce881f97c1d1720	997	1052	it.effect.each	2	not_reviewed	checkpoint capture keeps new files in $workspace when the root .gitignore has a blank CRLF line
+fada97aba0f09fb9	997	1079	it.effect.each	dynamic	not_reviewed	sparse checkpoint preserves two captures (nested=$nested, index=$indexState)
+e378f95f39d4e28b	997	1188	it.effect.each	1	not_reviewed	checkpoint capture preserves same-size edits with racy index timestamps (%s)
+4d855abb4708d9e7	997	1218	it.effect.each	5	not_reviewed	checkpoint authorship uses local evidence or full fallback ($0)
+20146845db28e804	997	1325	it.effect		not_reviewed	checkpoint authorship works with git that rejects --diff-merges=remerge
+ad8981fb62cc33a3	997	1379	it.effect.each	2	not_reviewed	a turn that switched branches from a clean folder starts on the branch it landed on (snapshot $snapshot)
+9e38e371859adbd8	997	1439	it.effect.each	dynamic	not_reviewed	checkpoint index reuse preserves two turns (nested=$nested, index=$indexMode)
+acef40355e43b8f3	997	1537	it.effect.each	2	not_reviewed	checkpoint capture reads the repository with one rev-parse (HEAD=%s)
+11c2a9f932aeee4d	997	1584	it.effect		not_reviewed	restores empty checkpoints without changing paths outside the workspace
+1792167a27ab522a	997	1688	it.effect		not_reviewed	restores a checkpoint before the first commit without staging its files
+1a30a3f390ae6d05	997	1729	it.effect		not_reviewed	restores edits to skip-worktree files whose checkpoint content matches HEAD
+75261de6d148e58a	997	1752	it.effect		not_reviewed	sparse restore rewrites manual skip-worktree files and keeps exclusions absent
+81aaa5ecc67e2233	997	1810	it.effect		not_reviewed	restores and deletes checkpoints inside populated submodules
+eed0f9078ba3b36f	997	1910	it.effect		not_reviewed	copies a checkpoint under another name without making a commit
+fd06fb18491fa686	997	1940	it.effect		not_reviewed	copies a checkpoint only while a capture would record the same files
+7668f71af8640d97	997	2037	it.effect		not_reviewed	GitVcsDriver treats a missing git executable as outside any repository
+977c26f1a475b994	997	2051	it.effect		not_reviewed	GitVcsDriver reports no repository for a deleted cwd or a bare repository
+30607cb7ef442541	997	2093	it.effect		not_reviewed	GitVcsDriver fails a checkpoint ref lookup when git cannot read its object
+253148393f77aa0b	997	2109	it.effect		not_reviewed	GitVcsDriver reads an absent checkpoint ref as absent despite a Git warning
+a49ada688c349b10	997	2158	it.effect		not_reviewed	GitVcsDriver meters each git command once under its operation
+005c3fbbf2c08d47	998	142	it.each	2	not_reviewed	classifies %j as a non-repository
+34176dfb9e8b9250	998	151	it.effect		not_reviewed	runs background Git in its own lane so user commands never queue behind it
+e6c488d773d44a58	998	221	it.effect		not_reviewed	returns the same split UTF-8 and NUL output with and without line callbacks
+87c660a9e99395d8	998	258	it.effect		not_reviewed	caps output without line callbacks
+bc2149a5da446f95	998	412	it.effect.each	3	not_reviewed	skips clean filters while the %s index is locked and resumes after unlock
+01c1a8adb45b3259	998	455	it.effect.each	1	not_reviewed	recognizes %s as the primary remote after a driver mutation
+aba48c6390060ae5	998	475	it.effect.each	1	not_reviewed	invalidates sibling worktree refs and status after checkout hook exit $hookExitCode with common-dir failure $commonDirFailure
+9552c82b094e2e26	998	573	it.effect.each	5	not_reviewed	refuses worktrees from folders the repository does not track, checked from %s
+f6b42fa38da72b86	998	645	it.effect		not_reviewed	reads the project's own repository when the server inherited GIT_DIR
+9c238de4a80d32a5	998	664	it.effect.each	1	not_reviewed	follows a checkout of %s branch made outside the driver after refs were cached
+0de891162cd10a44	998	691	it.effect.each	3	not_reviewed	reuses the cached repository layout for review requests when %s
+ee860f966b074ea6	998	799	it.effect		not_reviewed	resolves a branch's base once while its refs and branch config are unchanged
+7859aa843629830c	998	973	it.effect		not_reviewed	resolves a status waiter when Pull claims its queued fetch
+630094d6f7154b39	998	1049	it.effect.each	dynamic	not_reviewed	falls back to the claimed status fetch when Pull is %s
+d68162ae724233f5	998	1191	it.effect		not_reviewed	waits for a running status fetch before starting Pull
+9b05a175a866fc29	998	1256	it.effect		not_reviewed	does not scan the working tree to pull
+06d1dd4e018718ee	998	1285	it.effect		not_reviewed	pulls a branch whose configured upstream's tracking ref is missing
+12436cca8995136d	998	1302	it.effect.each	1	not_reviewed	pulls past an unrelated lock with custom fetch mapping=%s
+3e26a8f2c46ad9a4	998	1333	it.effect.each	1	not_reviewed	reports a fast-forward whose %s passes the cap as pulled
+2cb34d94b9465e3f	998	1359	it.effect.each	2	not_reviewed	lets a slow %s checkout finish instead of killing it at 30 seconds
+8dd38607828e2c19	998	1400	it.effect.each	2	not_reviewed	moves only the expected branch when another is switched in %s the refresh
+95d6277d50ede7ba	998	1458	it.effect		not_reviewed	finds a Greek branch when the uppercase query prefix ends in sigma
+8ef482a666682108	998	1474	it.effect		not_reviewed	lists external worktrees and branches even within the ref snapshot refresh window
+c531428ff67e2641	998	1510	it.effect		not_reviewed	ignores worktree metadata for directories that no longer exist
+2821dcd4eeaedb93	998	1552	it.effect		not_reviewed	lists only current working tree roots of the requested repository
+a6100990b01e0508	998	1625	it.effect		not_reviewed	reads worktrees from git that rejects worktree list -z
+d60f7586631e83d0	998	1686	it.effect.each	6	not_reviewed	reports $name during fetch without retaining remote output
+b0f5968c362e0453	998	1771	it.effect		not_reviewed	retries a fetch that lost a ref update to another Git process
+ed80b6ef432370ac	998	1807	it.effect.each	5	not_reviewed	uses $name for background fetch and remote HEAD refresh
+b529b774d1a2fae9	998	1924	it.effect		not_reviewed	does not fetch for status when the automatic fetch interval is zero
+df5d6469c4ace2d2	998	1955	it.effect		not_reviewed	lets a worktree checkout that is still working run past five minutes
+6484cdbf4d855764	998	2011	it.effect.each	1	not_reviewed	bounds a %s remote fetch at five minutes
+4d4800508c3c9d15	998	2091	it.effect.each	2	not_reviewed	names $label without quoting stderr
+27305725e7707e93	998	2126	it.effect.skipIf		conditional	kills a timed-out git command that ignores SIGTERM
+9b0f3fa84ff00c96	998	2164	it.effect		not_reviewed	does not retain git arguments or stderr in command failures
+d958a284b1f01ff1	998	2197	it.effect		not_reviewed	names a missing repository behind a failed command
+5a5d5b03774443ff	998	2220	it.effect.each	1	not_reviewed	reports a missing ref during $action with stable, redacted diagnostics
+0772cd83d121120b	998	2268	it.effect		not_reviewed	lets a slow remote branch checkout finish without blocking config writes
+94cdce1eebffe252	998	2316	it.effect.each	2	not_reviewed	names $label rather than an unreachable remote
+71c835ac58d1b54a	998	2363	it.effect		not_reviewed	recovers a structurally identified missing cwd as a non-repository
+a8f5be04324ab0aa	998	2385	it.effect		not_reviewed	diffs a root commit against the empty tree but rejects a shallow boundary
+c7b2719c5a7a9811	998	2437	it.effect		not_reviewed	lists the branch's commits newest first, at most 100, and flags the rest
+2fd6b4b6a202aa4c	998	2471	it.effect		not_reviewed	previews one selected commit, a merge against its first parent
+053a9eca000eafac	998	2544	it.effect		not_reviewed	loads repository-relative files from nested directories and aliases
+ae93d919e4c3ef1c	998	2600	it.effect		not_reviewed	returns an incomplete selected tracked preview while untracked discovery is held
+fe6dae2ea1a8aa38	998	2672	it.effect		not_reviewed	returns completionDelta unchanged or append-files on completionToken pass 2 and falls back on renames
+4f1f33214534a62c	998	2775	it.effect		not_reviewed	attaches stable per-file fingerprints when includeFileFingerprints is requested
+060284f28dda6f9a	998	2925	it.effect		not_reviewed	omits a file read's fingerprint when content, mode, or attributes change only while Git reads the patch
+b85d7b4f98790afc	998	3046	it.effect		not_reviewed	changes worktree fingerprints when the index entry changes CRLF conversion
+d4c24139eb2f0d7b	998	3121	it.effect		not_reviewed	omits fingerprints while replace refs swap diffed objects
+4601e6f617fdff8f	998	3160	it.effect		not_reviewed	omits fingerprints instead of using size+mtime when dirty files exceed the hashing budget
+b1b6c864e51214bc	998	3206	it.effect		not_reviewed	bounds working-tree fingerprint reads and charges actual bytes when files grow after stat
+9d820d11c14ed10c	998	3357	it.effect		not_reviewed	shares one 1 MiB fingerprint budget and reuses per-path hashes across comparison sources
+896f33cb31a320dd	998	3536	it.effect		not_reviewed	reserves growth bytes before reading so concurrent overflow probes cannot make budget negative
+af8c503336c5553b	998	3693	it.effect		not_reviewed	omits fingerprints for worktree gitlinks while retaining OID fingerprints for commit-to-commit gitlinks
+a38b30f4cc896271	998	3770	it.effect		not_reviewed	changes working-tree fingerprints when attributes, indexed .gitattributes, or conversion config changes and omits them for external clean filters or oversized conversion config
+c83972d97bf6eb22	998	4013	it.effect		not_reviewed	changes OID-backed and symlink fingerprints when .gitattributes or info/attributes changes without changing OIDs
+c6cf8b217dbe7ee3	998	4243	it.effect		not_reviewed	keeps the patch format clients parse when the repository changes it
+4f7b899bbd56ac22	998	4273	it.effect		not_reviewed	keeps the review working beside a nested repository with no commits
+509326754a6b4bd0	998	4302	it.effect		not_reviewed	reviews untracked files outside the sparse-checkout cone
+8eb1ff9aa4f04947	998	4329	it.effect		not_reviewed	detects an unstaged rename with edits without mutating a split index
+3add5ae8077016ab	998	4391	it.effect.each	2	not_reviewed	keeps tracked changes visible when untracked discovery %s
+dd42eb3462ccf317	998	4435	it.effect.each	1	not_reviewed	preserves same-size edits with a racy review index (%s, split: %s)
+03ee0831f6feb88e	998	4484	it.effect		not_reviewed	keeps complete stats for files beyond the combined patch limit
+e4a7f995c15d5d07	998	4581	it.effect		not_reviewed	preserves renames, unusual paths, modes, and binary statistics
+c9d01257bb9c69de	998	4670	it.effect		not_reviewed	reports staged and untracked changes before the first commit
+85b340e8a92d27ed	998	4702	it.effect		not_reviewed	loads full file contents for working-tree diff expansion
+49cc94d326429f4b	998	4720	it.effect		not_reviewed	shows GBK-encoded files as readable text in the review diff and expansion
+92c5eeae91097d53	998	4749	it.effect		not_reviewed	shows CP949-encoded Korean files as Korean in the review diff and expansion
+548a95e166b259a4	998	4778	it.effect		not_reviewed	reads a base ref that looks like an option as a revision
+52b2bd90e2506629	998	4798	it.effect		not_reviewed	loads new and deleted files without reading their missing side
+b5f913ffbf3f3b6b	998	4832	it.effect		not_reviewed	loads merge-base and disk contents for Changes expansion
+50c42d58b428157d	998	4856	it.effect		not_reviewed	Changes combines commits, uncommitted edits, and untracked files
+5e5e1c0e111ce2ef	998	4910	it.effect		not_reviewed	Changes on the default branch compares with its remote copy
+e89a9e07a4bc16bb	998	4945	it.effect		not_reviewed	honors configured remote-qualified bases for Changes and ahead counts
+82c5d76db66ed3d9	998	5052	it.effect		not_reviewed	compares a plain recorded base with the remote that base branch tracks
+ca32b01fc7870fe4	998	5092	it.effect		not_reviewed	Changes does not show newer base commits as deletions
+e1e0101328918693	998	5128	it.effect		not_reviewed	does not open a project folder laid out as a bare repository
+85b55debd9b14b49	998	5152	it.effect		not_reviewed	saves stale index stats and leaves byte-identical refreshes alone
+6053afac8992e6fe	998	5189	it.effect		not_reviewed	keeps the real index's shared index when it saves an index refresh
+f0d4344aa8effd8c	998	5221	it.effect		not_reviewed	keeps the untracked cache when it saves an index refresh
+def0e92aa58651a2	998	5251	it.effect		not_reviewed	leaves a submodule's index alone when it saves an index refresh
+f093250a365c35dc	998	5281	it.effect		not_reviewed	reads Changes totals with untracked files when requested
+2220ada420b3045a	998	5314	it.effect		not_reviewed	counts many untracked files exactly while collapsing their directory in status
+21d3d97d6c28e322	998	5407	it.effect		not_reviewed	reports a new repository without waiting on a huge untracked file's line count
+d2568a15d7d81ac8	998	5475	it.effect		not_reviewed	keeps an oversized untracked file out of the review diff
+7b4a432513a636a0	998	5500	it.effect		not_reviewed	reports renamed and non-ASCII files by paths that can be committed
+5eddf8a78e566c7a	998	5527	it.effect		not_reviewed	commits selected files from a nested project directory
+08a70f631eb4299d	998	5564	it.effect		not_reviewed	reports default-branch delta separately from upstream delta
+97f9c5a1b820564b	998	5587	it.effect		not_reviewed	reports status on unborn HEAD without failing or dropping its upstream
+32edea3b78a006d5	998	5615	it.effect		not_reviewed	can read cached remote divergence without fetching upstream
+dae16590e33e04c9	998	5665	it.effect.each	1	not_reviewed	scopes linked worktree poll inputs and matches Git after ref moves (reftable: $reftable)
+b45dabc505bcdaaf	998	5824	it.effect		not_reviewed	a ref snapshot detects branch identity, ref and ancestry changes
+d2196a19009f3b16	998	5929	it.effect.each	1	not_reviewed	does not start Git auto-maintenance from $fetch
+f51b7f5787d1cf03	998	5969	it.effect		not_reviewed	returns refreshed upstream status while repacking fetched objects
+8be861de8b745674	998	6038	it.effect		not_reviewed	leaves FETCH_HEAD to the user's own pulls in background upstream fetches
+175a171c3bfe0efd	998	6073	it.effect.each	4	not_reviewed	leaves only finished objects after a background upstream fetch that is $transfer
+3451eabe75f51be9	998	6142	it.effect		not_reviewed	makes background upstream status fetches non-interactive
+f38ce8c9bc8d9f1e	998	6185	it.effect		not_reviewed	reuses the no-upstream fallback ahead count for default-branch delta
+6b7562875b994c81	998	6207	it.effect		not_reviewed	reports combined staged and unstaged edits to the same file
+4326122f900b6dfd	998	6231	it.effect		not_reviewed	lists root and upstream metadata and optionally includes matching remote refs
+3f753635c1c70c5e	998	6304	it.effect.each	1	not_reviewed	marks the origin default ref %s as default when no local copy exists
+8d7c95fd473ad3b0	998	6336	it.effect		not_reviewed	preserves exact custom names and refuses collisions without a suffix
+466785462824ba77	998	6362	it.effect.each	1	not_reviewed	flattens a generated name when parent %s blocks it
+8d382b319c682772	998	6383	it.effect.each	2	not_reviewed	refuses a remote switch that collides with a local branch (%s)
+9737915e7146e7c1	998	6435	it.effect		not_reviewed	rejects a missing branch without restoring a matching dirty file
+cd99102622a62fe9	998	6462	it.effect		not_reviewed	explains how to proceed when local changes block a branch switch
+25303ea0b4be7c8b	998	6484	it.effect		not_reviewed	treats ref names that look like options as ref names
+c574e85ad2e3b997	998	6560	it.effect.each	2	not_reviewed	removes its worktree and branch when cancelled before the claim (%s)
+b968874ceb373692	998	6660	it.effect		not_reviewed	uses parallel checkout without skipping filters or hooks
+2a5cf28f158909d2	998	6732	it.effect.each	1	not_reviewed	creates the worktree when git worktree add writes over 1 MB (progress: %s)
+3d5608bbc0889309	998	6766	it.effect.each	1	not_reviewed	creates a worktree from a %s without recording it as a PR base
+11230fe5100cfe54	998	6802	it.effect		not_reviewed	removes the new branch when the worktree cannot be added
+f39e5a334b487137	998	6833	it.effect		not_reviewed	creates parallel worktrees in one repository without racing on its config
+a9cd623ec4198e90	998	6912	it.effect		not_reviewed	gives parallel renames to one generated name distinct branches
+daa5eaa9cca75318	998	6950	it.effect.each	1	not_reviewed	records the branch name when creating a worktree from %s
+3c4a8309e249841e	998	6975	it.effect.each	2	not_reviewed	records a remote-only PR base when creating a worktree from %s
+a9cbeaa1dfbea233	998	7013	it.effect.each	1	not_reviewed	finishes a slow submodule checkout (%s, progress: %s)
+fb3fde10a7a45c8d	998	7120	it.effect		not_reviewed	still creates the worktree when submodule checkout fails
+821b370a046ebe52	998	7174	it.effect		not_reviewed	resumes submodule clones that stopped before checkout, keeping edits
+6e38612a573d1372	998	7228	it.effect		not_reviewed	creates worktrees under the configured worktrees directory
+df89e0756e893063	998	7285	it.effect		not_reviewed	keeps generated paths distinct across branch spellings and equal repository basenames
+f4ddbd474e9e5558	998	7312	it.effect		not_reviewed	resolves the submodule mode from the option, then t3.json
+da77487d68c1a762	998	7390	it.effect		not_reviewed	checks out only the t3.json sparse patterns in a new worktree
+c0b91c21456f80e9	998	7459	it.effect.each	1	not_reviewed	cleans up links left by successful worktree removal, preserving ordinary files: %s
+85482cb4d9f8e3c0	998	7510	it.effect.each	1	not_reviewed	force-removes a worktree without deleting junction targets: %s
+d9b9d584a6317b96	998	7559	it.effect		not_reviewed	keeps the junctions of a worktree that git refuses to remove
+f23a80494e03fd06	998	7588	it.effect		not_reviewed	removes a worktree when called from inside it
+75f5e7c32d45dbb2	998	7609	it.effect		not_reviewed	refuses to remove a worktree through a repository that does not own it
+87d96a96c27ee038	998	7635	it.effect		not_reviewed	prunes stale registrations when removing an already-gone worktree
+f69a6667ab0b90e0	998	7665	it.effect.each	2	not_reviewed	sets a fetched branch's upstream with $configuration fetch configuration
+7d91c1561d47c360	998	7729	it.effect		not_reviewed	retries a config write while another process holds the config lock
+55f18307f59b1cd0	998	7753	it.effect		not_reviewed	explains a real fetch failure for a missing local remote
+892f323e89280490	998	7769	it.effect		not_reviewed	fetches from a configured remote whose name looks like an option
+9e21a41fbba7b1bd	998	7801	it.effect		not_reviewed	ensureRemote reuses an existing remote across ssh/https transport variants
+601ce2849df2ca52	998	7856	it.effect.each	2	not_reviewed	prepares selected files without staging and commits only those files from %s
+9c40260c1f40abd3	998	7910	it.effect.each	dynamic	not_reviewed	rejects selected-file merge commits without mutation ($location, conflict: $conflict, $encoding)
+2f8df4ee1a3f4b35	998	8045	it.effect.each	1	not_reviewed	rejects selected-file commits during a $operation ($refs)
+55e64b7a9212b561	998	8098	it.effect		not_reviewed	treats selected file paths literally
+0111e25c1b3629f2	998	8125	it.effect		not_reviewed	keeps other files conflicted through a selected-file commit
+a553c42c9aa98d2c	998	8195	it.effect.each	2	not_reviewed	keeps the staged version of a selected file when a hook rejects the commit with $name
+b20ff2229bc1bfcd	998	8236	it.effect		not_reviewed	leaves nothing staged when a hook rejects the first commit of a new repository
+e1c1836c87576e4b	998	8370	it.effect		not_reviewed	reports each commit hook finishing with its exit code
+4e171fda7b7e7f21	998	8391	it.effect		not_reviewed	reports the exit code of a commit hook that rejects the commit
+c7006aecfe670789	998	8410	it.effect.each	1	not_reviewed	preserves partial staging and split-index files (split: %s)
+3dcfb4ade82714c3	998	8441	it.effect		not_reviewed	prepares an unborn repository without creating a real index
+1f0178d86487169b	998	8461	it.effect		not_reviewed	creates a worktree from the latest fetched remote commit
+9904a5766c7399da	998	8566	it.effect		not_reviewed	fetches the selected worktree base for Changes
+eac7c45f5fbcd686	998	8655	it.effect.each	1	not_reviewed	pushes with upstream setup and skips when already up to date (autoSetupMerge=%s)
+a5c28a5e7c1b7f65	998	8718	it.effect		not_reviewed	publishes a new branch at the same commit as its local upstream
+b6cf331446b62e16	998	8770	it.effect		not_reviewed	republishes a branch whose upstream was deleted
+064fb4c26811ddc1	998	8856	it.effect		not_reviewed	pushes upstream branches to the remote branch name, not the upstream shorthand
+e3c7637a735b206d	998	8895	it.effect.each	2	not_reviewed	publishes $branch tracking $baseBranch (local=$local, deleted=$deleted) without updating the base
+c742344a619e7062	998	9005	it.effect.each	2	not_reviewed	keeps a recorded $baseKey when publishing a branch tracking $upstreamRef
+cb3af0c943856147	998	9051	it.effect		not_reviewed	publishes a new branch prefixed with another remote's name under its full name
+0fe10dcda3185cd3	998	9080	it.effect		not_reviewed	runs approved push hooks only while they are the files that were approved
+dbd220b31a1a5fda	998	9158	it.effect		not_reviewed	turns hooks off for a Git that reads no configuration from the environment
+eb57d67b5e62c0a8	998	9198	it.effect		not_reviewed	finds the hooks from a folder inside the checkout
+092a5294a21370ca	998	9211	it.effect		not_reviewed	a hook set up in Git's configuration is approved and turned off like a file
+86608d004a0d7230	998	9313	it.effect		not_reviewed	an approval of a husky hook covers the script husky runs for it
+db75d60423208203	998	9357	it.effect		not_reviewed	pushes to the requested remote instead of the primary remote
+90e1ddec7260226a	998	9393	it.effect.each	1	not_reviewed	pushes a branch tracking its upstream head to the %s remote
+2d2ba788f79b5edd	998	9473	it.effect		not_reviewed	enables long paths for every Git command on Windows
+4d61d846f032eba2	998	9482	it.effect		not_reviewed	do not list untracked files again on every status read
+0bdfefa03e048b17	999	69	it.effect		not_reviewed	detects a repository created after a negative lookup
+ced5e349e96ac55e	1000	56	it.effect		not_reviewed	explains a locked Git index and allows restore after the lock is released
+b7fae73560dd03a3	1000	98	it.effect.each	9	not_reviewed	classifies Git exit retryability and safe detail without retaining stderr: $stderr
+9ec78aa3532a0447	1000	153	it.effect		not_reviewed	reads Git failures in English when Git would follow the system language
+87b32bfec3a478d4	1000	201	it.effect.each	9	not_reviewed	falls back to writeout-only only for unsupported flushes on macOS ($fsyncMethods): $stderr
+ef1dfd7315ecaff7	1000	312	it.effect		not_reviewed	bounds a burst of processes that share a concurrency key
+c4b4e579cec5781a	1000	370	it.effect		not_reviewed	leaves git a slot while slow forge CLI processes are running
+37e9bc24ed567a3f	1000	424	it.effect		not_reviewed	keeps git from opening a folder laid out as a bare repository
+610b6dea9909ad1b	1000	450	it.effect		not_reviewed	classifies authentication failures without retaining stderr
+2f6b136e09fbc4a7	1000	475	it.effect		not_reviewed	classifies API rate limits without retaining provider stderr
+738d77ba3f8b1820	1000	500	it.effect		not_reviewed	retains spawn causes without exposing process arguments in the error message
+4e429d426a6bef87	1000	521	it.effect		not_reviewed	streams all stdout bytes beyond the buffered output cap
+1b35bc5aa8a65e26	1001	281	it.effect		not_reviewed	does not replay an older status over the initial snapshot while connecting
+bb5ba74affb276e2	1001	325	it.effect		not_reviewed	a subscriber that stops reading does not keep every change it missed
+d50fc83c14340ae2	1001	381	it.effect		not_reviewed	a subscriber blocked on its snapshot does not keep the changes it missed
+3fd5e1bd6b6f2576	1001	418	it.effect		not_reviewed	keeps a watched cwd's snapshot until its last subscriber leaves
+5c5763852299a74d	1001	471	it.effect		not_reviewed	refreshes queued behind a running one share the next git status read
+febad872e70c11db	1001	512	it.effect		not_reviewed	streams fresh branch-only reads, detached HEAD, non-repositories, and detailed demand without mixing results
+38985214f6614d91	1001	608	it.effect		not_reviewed	publishes the new branch before pending detailed status completes
+9ad4e267721c7c3c	1001	638	it.effect		not_reviewed	publishes terminal branch switches and validates cached status reads
+62f4ade720fb680b	1001	704	it.effect		not_reviewed	preserves cached remote status when a local-only refresh stays on the same branch
+46e20ccfb2ea35fd	1001	732	it.effect.skipIf		conditional	automatically pulls an enabled clean default branch when status detects it is behind
+aff68de0d14a0441	1001	797	it.effect		not_reviewed	refreshes a loaded cwd without reusing a previous branch's PR
+dff14fb0b2b13c9c	1001	843	it.effect		not_reviewed	publishes a checkout's branch before returning, ahead of the remote read
+5e57eed6a0c91e6b	1001	886	it.effect		not_reviewed	a remote poll that moves no ref does not re-read local status
+dc54ec4046584c82	1001	953	it.effect		not_reviewed	reads Changes totals only while a subscriber shows them
+6686ccb15e6804e7	1001	1014	it.effect		not_reviewed	an explicit refresh re-reads local totals only after refs moved
+dad310a72981fe58	1001	1095	it.effect		not_reviewed	publishes local changes before a remote error and propagates that error
+72214f0a91905b88	1001	1157	it.effect		not_reviewed	recovers a discarded branch lookup on the next turn-end refresh
+89ad3e9a4ec0a265	1001	1206	it.effect		not_reviewed	a terminal checkout publishes the new branch without waiting for a poll
+f18301d495f037ad	1001	1265	it.live		not_reviewed	a terminal commit or soft reset refreshes local-only Changes totals
+f9084254fc7d4f2a	1001	1349	it.effect		not_reviewed	a checkout read that fails while index.lock is held retries until it succeeds
+fbc0c3595aaa8f77	1001	1409	it.effect		not_reviewed	subscribers share one HEAD watch and branch check until the last leaves
+aac321753649cee8	1001	1464	it.effect		not_reviewed	a HEAD watch ends when its git directory is removed
+015c2c3036233727	1001	1508	it.effect		not_reviewed	releases remote demand while passive observers remain
+0f4e6e28bbc1b009	1001	1606	it.effect		not_reviewed	refreshes requested during a refresh share one follow-up refresh
+66e89349860ab557	1001	1666	it.effect		not_reviewed	publishes overlapping branch reads in checkout order
+ab3afc562ccfeeca	1001	1696	it.effect		not_reviewed	omits workingTree.files for opt-in subscribers while serving cached files to full subscribers
+990e7508241a2d80	1001	1794	it.effect		not_reviewed	a branch subscriber blocked on its snapshot does not keep the branches it missed
+77c978a913734068	1002	76	it.effect		not_reviewed	makes Git trust copied files without reading them
+c03050e5ec4c93a9	1002	100	it.effect		not_reviewed	rejects a copy whose file no longer matches what Git recorded
+6fdb52d77b92007b	1003	145	it.effect.each	1	not_reviewed	clones a cached checkout that matches what git worktree add writes (%s)
+2cdf7d3b16bfa136	1003	165	it.effect		not_reviewed	moves an older cached checkout to the requested commit
+81ed4fb331d0e303	1003	183	it.effect		not_reviewed	caches a far newer commit by moving the older cached checkout
+5e60ad931cd154b5	1003	205	it.effect		not_reviewed	runs the post-checkout hook as git worktree add would
+6716e0db51775cdd	1003	220	it.effect		not_reviewed	does not cache checkouts whose attributes name a filter
+43c29f9493545d9b	1003	239	it.effect.each	5	not_reviewed	checks out with Git when $name
+ce9e18ae13a9e9e8	1004	52	it.effect.each	2	not_reviewed	follows a directory replaced by a link to $name when its parent watch reports nothing
+931aed3be6c19736	1005	82	it.effect		not_reviewed	starts a thread there by the project's folder, with the step's key as the request
+3be00e7fb5d66c80	1005	135	it.effect		not_reviewed	registers a folder that is not a project there yet
+30413ea775a33aee	1005	165	it.effect		not_reviewed	does not start anything while linked environments is off
+9e3fbd0846b2360a	1005	179	it.effect		not_reviewed	waits in pieces, rides out a dropped route, and returns the output and reply
+e4193d19632b2904	1005	224	it.effect		not_reviewed	a restarted turn there gives the result of the turn that continued it
+21a42e42150be105	1005	260	it.effect		not_reviewed	a turn someone stopped there is stopped, and a refused link fails at once
+cc0605c55e3fa579	1005	299	it.effect		not_reviewed	a turn that ended without its result is waited past until a later turn gives it
+9a76c67b3efdd6f7	1005	330	it.effect		not_reviewed	a thread that stays quiet gives the turn back without a result
+d912321e145a0f64	1005	356	it.effect		not_reviewed	a cancellation stop asks once and distinguishes missing turns from link failures
+f17d9bc8eb7291dd	1006	38	it.effect		not_reviewed	what a step does through the forge is kept against it, one key per thing
+c7cedc6add9a68ff	1007	100	it.effect		not_reviewed	every file in the folder defines workflows, and a saved file is verified before it runs
+8c860aee9d56563a	1007	288	it.live		not_reviewed	a file without imports or exports loads again after it changes
+d5d79e69661bc675	1007	327	it.live		not_reviewed	a file loads again with the current version of the helpers it imports
+d66a14a9e082175a	1007	372	it.effect		not_reviewed	a change held back by a run goes in once that run ends, with no further edit
+fa34d648f7bd7021	1007	411	it.live		not_reviewed	a load that cannot find a helper counts it among the files it imports
+79469007a8809ec6	1007	468	it.effect		not_reviewed	with no engine up, a change still keeps a version a waiting run needs
+d3d45934dc5bf8cd	1007	515	it.effect		not_reviewed	a reload does not wait for an agent that is still at work, and its step ends with the turn
+859ffeac5d52b95b	1007	577	it.effect		not_reviewed	cancellation stops linked launches and corrections acknowledged late
+caef3de33fb70352	1007	648	it.effect		not_reviewed	workflows are off until turned on, and a run left waiting when they are turned off goes on once they are on again
+b4d5ef5cccc2b906	1008	62	it.effect		not_reviewed	a run still waits while one of the things it started side by side is out
+91ff794248387f2d	1008	131	it.effect		not_reviewed	keeps each thing a run touched once, with what the latest touch knew
+6177596284e4c635	1008	175	it.effect		not_reviewed	counts what waits on a person, and finds the run's latest agent thread
+eae109fa67c09799	1008	262	it.effect		not_reviewed	one buffered signal goes to one wait, and a claimed wait keeps what woke it
+fd1efe985e5c2034	1008	380	it.effect.each	2	not_reviewed	buffered mail with a 1s TTL claimed after %i ms
+b6f9d95ca813c0da	1008	441	it.effect		not_reviewed	tells the milestone hub of each run and question transition once
+f8c4088cc1fae667	1008	569	it.effect		not_reviewed	keeps each workflow's latest skipped runs and deletes older ones with their steps
+8b14c8f7ae5bd384	1008	622	it.effect		not_reviewed	reads that run on every change or sweep do not read every run
+810a3f6f13a0bd55	1008	706	it.effect		not_reviewed	a run waiting on you is listed however many runs started after it
+d56d1afbdfc4990f	1008	791	it.effect		not_reviewed	a resumed run takes back every place it had or none, ahead of whoever is queued
+548113a024984f42	1008	820	it.effect		not_reviewed	a resumed run holds nothing in one pool while it waits for a place in another
+1e0ed93a28cb9ff3	1008	840	it.effect		not_reviewed	a pool lets in no more than the smallest limit of those inside it
+5e9a807e3e4a60bc	1008	858	it.effect		not_reviewed	a run paused again before its places came back keeps nobody waiting
+c45533302850e2a7	1009	1149	it.effect		not_reviewed	a failing step pauses its run, and resuming runs that step again and nothing before it
+40eeb9ec6495caa3	1009	1238	it.effect		not_reviewed	a signal to a paused run is kept for the resume and does not run the failed step
+98eb4f839893c54c	1009	1267	it.effect		not_reviewed	a wait survives a restart, checks what it is signalled with, and steps run once
+405c22380ba23160	1009	1310	it.effect		not_reviewed	a signal sent before its wait opens is delivered when it does
+e2a23c5a1a3cb5a4	1009	1336	it.effect.each	3	not_reviewed	a signal buffered as its wait opens %s
+542e68af4bbfbedd	1009	1419	it.effect		not_reviewed	a wait past its timeout wakes with nothing, and a workflow may stop on its own
+aeccdab378450e22	1009	1439	it.effect		not_reviewed	a cancelled run ends, and two steps with one name pause their run
+90af84dd32000569	1009	1531	it.effect		not_reviewed	an agent returns checked data, a person answers, and a later step continues the thread
+2233c515c6fead9c	1009	1648	it.effect		not_reviewed	an agent whose turn dies is tried on a new thread, then its run pauses until resumed
+d23380994bb0381a	1009	1695	it.effect		not_reviewed	a step that dies, or whose result cannot be stored, pauses its run like any failure
+71b995cdbe10353d	1009	1739	it.effect		not_reviewed	signals: one per wait, a retried id is not a second one, and early mail a wait cannot read is kept
+ace2facd9467c966	1009	1800	it.effect		not_reviewed	signals that race for the waits on one channel each wake one of them
+2a12132b51142ba8	1009	1846	it.effect		not_reviewed	onEnd runs once however the run ends, and a cancelled run's is tried until it works
+18c9ac4f5c6e84c3	1009	1947	it.effect		not_reviewed	a stalled cancellation cleanup retry does not stop another run's timeout
+47a1d47cffb788d7	1009	1991	it.effect		not_reviewed	an invoked run reports how it ended, and cancelling the parent cancels it
+fc15a3f99ae51831	1009	2070	it.effect		not_reviewed	honors the step deadline while a restarted agent turn is still running
+c7f77f60d4eb97ae	1009	2104	it.effect		not_reviewed	two agents run side by side, and one past its time limit is stopped
+80d2babf774199c0	1009	2137	it.effect		not_reviewed	an agent step in a linked environment keeps its thread there
+5004b098890717b6	1009	2178	it.effect		not_reviewed	stops a cancelled workflow's agent when its linked environment returns
+71f3c8f34f3eaf55	1009	2227	it.effect		not_reviewed	cancelling a run stops its agent, and a turn a person stopped is not tried again
+96c25c13d692b445	1009	2259	it.effect		not_reviewed	a watcher is sent the runs again when one changes
+9f56ed90e2c8b5a8	1009	2293	it.effect.each	2	not_reviewed	the %s sends previews for new and older runs while their full results stay readable
+dc90f3743d3df6fd	1009	2359	it.effect		not_reviewed	a schedule starts one run when it is due, and one for all the times a restart missed
+2d73e69bd1ece2f9	1009	2413	it.effect		not_reviewed	an issue opened after the workflow loaded starts one run, which can comment on it
+9257791e77b3267c	1009	2477	it.effect		not_reviewed	an issue trigger's start cut off before the engine got it runs after a restart
+ed69c866c114bc29	1009	2526	it.effect		not_reviewed	a cut-off run cancelled while the sweep hands it over is cleaned up after its step
+909597c1cc6b1476	1009	2611	it.effect		not_reviewed	a pull request opened behind hundreds of recently updated ones still starts a run
+2b23e6e3f276339b	1009	2660	it.effect		not_reviewed	a wait on a pull request ends when its checks have, and says how
+27bdb174d270dfa9	1009	2695	it.effect		not_reviewed	a daily schedule written another way after a restart keeps its next time and runs
+b4a64b000e4f73d2	1009	2744	it.effect		not_reviewed	does not run an issue trigger again after its skipped run is pruned
+57964321075026dd	1009	2794	it.effect		not_reviewed	a request to a hook starts a run, its retry is the same run, and a bad token none
+d636fa0e61985fb7	1009	2852	it.effect		not_reviewed	a hook starts sixty runs a minute; a retry of one it started still answers
+91542cc07f56ca9e	1009	2881	it.effect		not_reviewed	a step finds runs by their key, wakes everyone at a key, and cancels another run
+d095442eae6e2523	1009	2929	it.effect		not_reviewed	a withdrawn question ends unanswered, and its run goes on and can ask again
+fd2ba180f21eb314	1009	2977	it.effect		not_reviewed	a list by tag keeps the runs that did something apart from skipped ones
+37e4dc1fa5d0f3d0	1009	3007	it.effect		not_reviewed	questions carry their kind and runs their tags, and both can be filtered by
+72e0ec21bceae12d	1009	3102	it.effect		not_reviewed	a question shows what its choices do and its links, wants a reason where asked, and keeps who answered
+b2c60f45b561be08	1009	3171	it.effect		not_reviewed	a signal kept for a question that has not opened answers as its sender when received, not as the session it claims
+de25f3aed31f79ca	1009	3222	it.effect		not_reviewed	a run says what it is about, and is found by it
+89c4edcdd4e5cbf6	1009	3308	it.effect		not_reviewed	an item finds its runs past the newest 500 runs of every subject
+f49f10271e2e8d72	1009	3384	it.effect		not_reviewed	a workflow can take an agent's failure as an answer and go on
+56a10c6b2d240bb9	1009	3533	it.effect		not_reviewed	a pool lets in as many as it holds, in the order they came, through cancels and restarts
+07e07a1cc0d5893b	1009	3604	it.effect		not_reviewed	a workflow with a concurrency runs that many at once and queues the rest
+f7a0cffe10f77c62	1009	3631	it.effect		not_reviewed	a workflow's concurrency place is held until its cleanup is done
+eac43a9a5ddf96b9	1009	3666	it.effect		not_reviewed	a body that fails in a way its run catches gives its place back
+6485f71a3a82a1d9	1009	3683	it.effect		not_reviewed	a run that pauses gives its place back, and once resumed queues for it again
+60c48137cd402229	1009	3714	it.effect		not_reviewed	a pool grant committed before a restart preserves a requested resume
+ec2f2b27d448d16a	1009	3758	it.effect		not_reviewed	a watcher refreshes progress only for runs that change
+65a9a619e01ccd08	1009	3836	it.effect		not_reviewed	one run moving sends a watcher an update about that run, not the whole list
+991c598cc569d0dd	1009	3896	it.effect		not_reviewed	a run cancelled while its start is in flight never executes a step
+a80d87d983e039ec	1010	9	it		not_reviewed	lets the last matching pattern decide, including negations
+90338aa5e91bddab	1010	15	it		not_reviewed	anchors patterns that contain a slash and matches bare names at any depth
+1ba06b7e10676ccc	1010	25	it		not_reviewed	supports globstars, classes, escapes, and folder-only patterns
+17245a686163a39f	1010	52	it		not_reviewed	matches adversarial patterns in linear time
+ad48eb985f137231	1011	106	it.live		not_reviewed	lays a plain wrapper out as links around its repositories' worktrees
+0120e399c8b0e9ed	1011	185	it.live		not_reviewed	keeps a Git project and its sibling repository side by side
+d8769299d3e2dbb2	1011	254	it.live.each	1	not_reviewed	answers an existing thread's worktree request with a task folder, project is a repository=$projectIsRepository
+450ea446a7071875	1011	301	it.live		not_reviewed	puts a clone the project ignores inside the project's worktree
+e5210dd8f17c746d	1011	329	it.live		not_reviewed	adopts the checkouts a project's own layout command makes, and runs its teardown
+4ec8015116218e2c	1011	394	it.live		not_reviewed	adopts and restores symlinked layout worktrees with relative Git paths
+25d0059f038442a9	1011	449	it.live		not_reviewed	keeps a checkout that gained work while its folder's remove command waited its turn
+a6e61e4f6a9ca7fe	1011	520	it.live		not_reviewed	leaves a project's layout commands out for a request that may not run them
+c087f4a7aa7b01d3	1011	578	it.live		not_reviewed	removes what a failed layout command checked out, and refuses a checkout it cannot own
+3837323c00d3ff89	1011	641	it.live.each	1	not_reviewed	runs the layout command of a project that tracks no other repository, linked worktree=$linked
+c3dbcc01f5180f0f	1011	697	it.live		not_reviewed	starts each repository from the base branch where it has one
+0a23f75295b0aba6	1011	746	it.live		not_reviewed	gives every repository one branch name when one of them already has it
+f56e0d0abd4490e1	1011	794	it.live		not_reviewed	removes what it created when one repository fails
+9cd9e87134f6efa8	1011	819	it.live		not_reviewed	selects every tracked repository up to eight and none beyond
+7799fb0edbaf2cde	1011	874	it.live		not_reviewed	adds a repository to an existing task folder on the thread's branch
+986f8cd648df611f	1011	964	it.live		not_reviewed	keeps a repository git will not remove and removes the rest
+670d595b3bc2f926	1011	1058	it.live		not_reviewed	runs a project's layout command only once its exact text is approved
+a588b6db46b6fef4	1011	1091	it.live		not_reviewed	removes and restores a thread folder without layout commands nobody approved
+bad350a7d3252913	1011	1151	it.live		not_reviewed	leaves an approved layout command unrun for an agent below Full access
+eb8bd9c0c638bea9	1011	1197	it.live		not_reviewed	leaves a layout command unrun when its approval is withdrawn while it waits its turn
+f655610205d9400f	1011	1224	it.live		not_reviewed	leaves an approved layout command unrun when policy turns layout commands off
+f2a4fe124ffa6325	1012	98	it.effect		not_reviewed	lists immediate children including ignored and empty directories
+7ab4b34d50a28900	1012	158	it.effect		not_reviewed	lists symlinks as what they point to, hiding ones that cannot be opened
+dadbb4d596c38d34	1012	195	it.effect		not_reviewed	rejects directory traversal and git internals
+4d45d8ff1827166b	1012	221	it.effect		not_reviewed	includes images and other binary files in non-git workspace indexes
+524f0a72bf635dc7	1012	259	it.effect		not_reviewed	lists ignored files with sizes and skips wholly ignored folders
+a8b438c3e3da21fa	1012	282	it.effect		not_reviewed	applies the file filter before limiting search results
+3d10a8b32a49d282	1012	303	it.effect		not_reviewed	matches glob metacharacters in the query literally
+d17f4657506cebb9	1012	331	it.effect		not_reviewed	excludes gitignored paths for git repositories
+3420c8d8999b8ed4	1012	358	it.effect		not_reviewed	indexes symlinked files and directories inside the workspace
+2232bcbd4e349d5c	1012	383	it.effect		not_reviewed	filters symlinked files by glob and exclusion words like fff
+24ca539d958e94c9	1012	424	it.effect		not_reviewed	keeps a short bang word as text for symlinked files like fff
+1c70db5fcf3d07bc	1012	445	it.effect		not_reviewed	returns content matches with file paths, line numbers, and ranges
+d8b77ee166591b35	1012	474	it.effect		not_reviewed	honors case sensitivity and gitignore rules
+5a40bfbb1b36e0c9	1012	498	it.effect		not_reviewed	searches an invalid regex literally without matching case
+c529ad14b69a1a04	1012	524	it.effect		not_reviewed	serves content search once a first scan that outlasted the wait finishes
+53fbe5407654d210	1012	588	it.effect		not_reviewed	shows dot directories in directory mode and hidden-prefix mode
+88fb7a182320d7b6	1012	612	it.effect		not_reviewed	lists symlinks to directories under their link path
+89f267decabe47d8	1013	84	it.effect		not_reviewed	reports actual kinds for extensionless files, dotfiles, and dotted directories
+a09ab54a6b25b612	1013	119	it.effect		not_reviewed	never stats a network path
+b4933dcef1ea7131	1013	148	it.effect		not_reviewed	reads UTF-8 files relative to the workspace root
+08bdc997c85d64c4	1013	188	it.effect		not_reviewed	reads host files outside the workspace root by absolute path
+b3c6cdf0e5626cfc	1013	219	it.effect.each	1	not_reviewed	reads %s from the server home outside the workspace
+cb9dbb13fd6efe2a	1013	242	it.effect		not_reviewed	does not read server state files
+88a95a14bdc878f9	1013	270	it.effect.runIf		conditional	reads a Git Bash drive path on Windows
+74eaa28c364dd699	1013	290	it.effect		not_reviewed	refuses a network path outside the workspace
+167a48e56031eed9	1013	304	it.effect		not_reviewed	reads the network path it checked
+de69f069e89b37ed	1013	328	it.effect.skipIf		conditional	reads through symlinks that resolve outside the workspace root as read-only
+45aa3f99ee22bf65	1013	363	it.effect		not_reviewed	drops a multibyte character split by the read limit
+ef54cb23f8c15f81	1013	383	it.effect.each	2	not_reviewed	rejects files with $name without leaking their contents
+c83c3c1d50980a82	1013	413	it.effect		not_reviewed	rejects writes outside a known workspace
+a0894e510742ba08	1013	430	it.effect		not_reviewed	rejects writes by absolute path
+bfe923f471cc5272	1013	446	it.effect		not_reviewed	saves over an existing file without rescanning the workspace
+6688153200da0a2a	1013	493	it.effect		not_reviewed	rejects writes outside the workspace root
+aabb07ef13485359	1013	516	it.effect.skipIf		conditional	rejects writes through symlinks that resolve outside the workspace root
+2401908045659074	1013	561	it.effect.skipIf		conditional	writes through symlinks that stay inside the workspace root
+028ae9014d86c15a	1013	609	it.effect		not_reviewed	refuses writes into git's own folders
+fbd2cbd6f4382458	1013	660	it.effect		not_reviewed	writes files that sit beside git's folders
+7d464fccc57521af	1014	91	it.effect		not_reviewed	scans child repositories and the folders a code-workspace file lists
+3f70e8badbc6de93	1014	265	it.effect		not_reviewed	finds the repositories inside a project folder from disk each time
+6079984e635c3033	1014	319	it.effect.skipIf		conditional	skips a FIFO t3.json or .gitmodules instead of blocking discovery
+35b8ee3e77145453	1014	342	it.effect		not_reviewed	reports each tracked folder's state and grants a thread the ones outside
+d4861aceb2f53c7b	1014	446	it.effect		not_reviewed	gives a task folder thread its worktrees, never the checkouts they came from
+0dfcb17a93857b10	1015	24	it.effect		not_reviewed	creates missing directories when createIfMissing is enabled
+4a604e832790ccd5	1016	21	it.live		not_reviewed	answers content searches with git grep while a slow content index builds
+96b61e91415884bf	1016	331	it.effect.skipIf		conditional	refuses to index a workspace rooted at the home directory
+7a888e5aa4ef2947	1016	362	it.live.each	2	not_reviewed	matches whole words in a real workspace for $query
+6f9669c9b520cfec	1016	406	it.live		not_reviewed	finds indexed whole-word hits past the line preview
+b105b3fc484dd9f0	1016	434	it.live		not_reviewed	finds plain whole-word phrase hits past the line preview
+7bc37141ae5c4799	1016	456	it.live		not_reviewed	finds non-ASCII capitals as typed with match case off
+3e05aa1a76613821	1016	499	it.live		not_reviewed	whole-word regex search finds a word past 100 lines that hold it inside longer words
+0ab9ea76fe7a22c8	1016	525	it.live		not_reviewed	maps fff content match ranges on non-UTF-8 lines
+94fe9a35d0273bfa	1016	565	it.live		not_reviewed	content search reports a file past the per-file match cap as truncated in both backends
+4b43e8d65707d4fb	1017	244	it		not_reviewed	sameProvidersIgnoringCheckedAt ignores volatile check stamps but catches real and legacy snapshot changes
+1a4e5df338229ae8	1017	447	it.effect		not_reviewed	thread resume skips unknown types, synchronizes, and receives the live tail
+00bb44c6e66a9405	1017	452	it.live		not_reviewed	shell resume skips unknown types, synchronizes, and receives the live tail
+db61899f525526b6	1017	456	it.effect		not_reviewed	coalesces streaming replay before synchronization and the live tail
+e644e81c651d8d3e	1017	524	it.effect		not_reviewed	shell groups read distinct threads once and keep each event's own sequence
+f8fc5e3fc584e1fd	1017	683	it.effect		not_reviewed	shell replay certifies highWater on synchronized so filtered gaps do not force a reload
+5e5ec43ec23dd506	1017	1051	it.live.each	4	not_reviewed	a nested child that wakes after filtered events reaches its root on the client (%s)
+bff193c803932f49	1017	1286	it.effect		not_reviewed	shares each live event item across subscribers and dedupes bodies per subscriber
+5d9367dd4de23fb5	1017	1384	it.effect		not_reviewed	shell enrichment loads only projects at refreshed workspace roots
+dce2678a40d439a8	1017	1470	it.effect		not_reviewed	shell snapshots omit idle children and older settled threads only on request
+b432cb52d19b6a10	1017	1725	it.live.each	2	not_reviewed	negotiates compression for $subject sessions (framed=$framed)
+d6d19c376376c45a	1017	1816	it.effect.each	11	not_reviewed	%s endpoint discovery preserves initial config and updates through discovery and ACK
+2c70ea652bc45040	1017	2136	it.effect		not_reviewed	subscribeServerConfig with discoveryDeltas emits compact discoveryUpdated events instead of full snapshots
+961bc9a710584bdc	1017	2285	it.effect		not_reviewed	access changes made while the snapshot loads reach the client after it
+f44dad06345296f3	1017	2409	it.effect		not_reviewed	on-demand clients get provider config without workspace snapshots
+0dd931a012dfd683	1017	2837	it.effect		not_reviewed	subscribeServerConfig with checkStampDeltas emits compact checkStampsUpdated deltas without resending catalogs
+6968538ebac5f219	1017	3160	it.effect		not_reviewed	worktree requests run a project's layout commands only for a session that may run commands
+0ef30e7cbb223716	1017	3253	it.effect		not_reviewed	a project's layout command is approved only from a session that may use the terminal
+e8aec24ffcaff105	1017	3338	it.effect		not_reviewed	a git action that fails partway still refreshes the repository status
+f721767e27078bd8	1017	3413	it.effect.each	3	not_reviewed	$scope resume from a cursor below the pruned boundary (HTTP fallback: $httpSnapshotFallback)
+7f4884b9997e71c4	1017	3483	it.effect		not_reviewed	thread resume replays a deleted thread's deletion and nothing recorded before it
+6da1edf756ab67ae	1017	3538	it.effect		not_reviewed	subscribeOrchestrationV2Thread emits text-deltas only when opted in
+af3e03142886ef8c	1017	3710	it.effect		not_reviewed	settled reasoning keeps its final chunk as a delta before compaction, live and on replay
+452cd9bd0949a6b3	1017	3803	it.effect		not_reviewed	mid-turn socket drop and afterSequence resume with text-deltas matches legacy projection
+d3e3ef7bcc03058e	1017	4167	it.effect.each	2	not_reviewed	%s resume loads a snapshot when pruning advances during the replay read
+6ad5d0db4fe83e1c	1017	4252	it.effect.each	4	not_reviewed	$scope resume at its own high-water below the pruned boundary skips the snapshot (knows identities: $knowsIdentities, repository: $isRepository)
+c3ba62937e724330	1017	4499	it.effect		not_reviewed	ACP session RPCs list a thread missing its history and repair it on import
+0dfac1b2412d3ff9	1017	4874	it.effect		not_reviewed	preparing an ACP Registry agent follows the policy's allowed providers
+026c37f6617b2a8d	1017	4911	it.effect		not_reviewed	a session that can only read sees a workflow run but cannot steer it
+58a2e6d26002c936	1017	5126	it.effect		not_reviewed	getThreadFamily with compactShell and compactIds encodes active family threads compactly and excludes archived ones
+f1d20d735a0a72bd	1017	5195	it.effect		not_reviewed	getWorktreeThreadIds returns both active and archived threads owning a worktree
+e0c2479da90f0a74	1017	5334	it.effect		not_reviewed	compact ServerConfig cuts bootstrap and settings-edit RX bytes while keeping exact parity with legacy clients
+afbde16e74bb0514	1017	5777	it.effect		not_reviewed	falls back to full settings and keybindings when defaults digests are missing or mismatched
+dc7d772d9585ae98	1017	6072	it.effect		not_reviewed	getThreadProjection serves targeted slices without materializing full snapshots and keeps full legacy reads working
+7cf413354c306843	1017	6542	it.effect		not_reviewed	searchThread and searchThreadStream resolve skills from ProviderRegistry when omitted and preserve explicit client skills
+f63bd8247fd0b1e3	1017	6805	it.effect		not_reviewed	vcs.refreshStatus omits the full status payload when omitResult is true
+870ae6e70f5d8765	1018	60	it		not_reviewed	reuses a cached URL with enough life left
+287dcb1b44fc63a2	1018	66	it		not_reviewed	mints a URL near expiry and hides it until the new one arrives
+b1626c08f1743f38	1018	75	it		not_reviewed	mints at most once when the clock disagrees with the server
+0817b0581bd46030	1019	138	it		not_reviewed	reuses an in-flight silent bootstrap attempt
+4ffbcdd129014955	1019	169	it		not_reviewed	retries the desktop bootstrap while the backend is still unreachable
+30bb628dcc88f895	1019	217	it		not_reviewed	takes a pairing token from the location hash and strips it immediately
+7849c6e3870b95fb	1019	226	it.each	2	not_reviewed	re-pairs an authenticated browser with $suffix when cached=$cached
+9ee44f00a2458ee2	1019	277	it.each	1	not_reviewed	keeps rejected replacement pairing open when cached=%s
+817819fc53ac2211	1019	355	it		not_reviewed	reports a rejected URL token without caching false success
+adf4c049e4c49464	1020	53	it		not_reviewed	reloads once instead of showing the boot error when the main chunk fails to load
+4b4da26901c6f953	1020	60	it		not_reviewed	shows the boot error when the main chunk fails again after the reload
+4a76465afdee2cbc	1021	34	it.each	1	not_reviewed	keeps each typed $axis digit until the locked size is committed
+f20e860616b09951	1022	20	it		not_reviewed	reports each environment once per session generation and input
+776c338b90463e1c	1022	45	it		not_reviewed	retries after failure without letting a late older failure erase a newer success
+e29a9a3c43b11437	1023	11	it		not_reviewed	presents a webview in the right panel sheet above the sheet, and its overlays above the webview
+a980d42d996beb8e	1024	118	it		not_reviewed	never moves a tab's webview when the server reorders tabs by last update
+6c15b2926b8d0a41	1025	83	it		not_reviewed	sends a keyboard Copy or Cut once and leaves menu Copy working after any shortcut
+15a3e054c5f2c458	1025	123	it		not_reviewed	reports a connected stream that never delivers a frame until one arrives
+5f5f9bdfd9d270be	1025	156	it		not_reviewed	pauses frame streaming while document.hidden is true without detaching the viewer
+be3946ba610b7cea	1025	206	it		not_reviewed	releases held mouse buttons and keys before pausing when document becomes hidden
+c67f4c644bd7a1b6	1025	375	it		not_reviewed	retains dialog drafts across reconnects only when the dialog instance ID matches
+2c52ae424976f17d	1026	174	it		not_reviewed	records separate tabs concurrently
+be2efdaaa8347f5a	1027	10	it		not_reviewed	ignores updates and releases from a stale surface lease
+b909664ae5ecff52	1028	13	it		not_reviewed	refuses public relay hosts until the authenticated gateway exists
+201f630dce05e884	1028	21	it		not_reviewed	refuses a system-browser localhost URL the client has no route to
+4c6ab8871e4f5ac8	1028	38	it		not_reviewed	maps discovered loopback servers onto a remote environment host
+a21a415415ab7ecd	1028	46	it		not_reviewed	keeps an explicit loopback host when the web client reaches the environment on loopback
+b116c6c89b33fed8	1028	61	it		not_reviewed	keeps localhost for servers on the desktop's own WSL or primary backend
+99f5200df4393a00	1029	25	it		not_reviewed	commits viewport changes in order for each tab
+2c858750b09cdbcc	1030	9	it		not_reviewed	keeps the grabbed rail under the pointer across centered layout boundaries
+efca61ec3806870d	1030	40	it.each	2	not_reviewed	fits a $hidden.width x $hidden.height hidden guest in a $window.width x $window.height window
+4190a4a7ba7f9308	1031	36	it		not_reviewed	waits for an in-flight close before recreating a reacquired tab
+c7a5e1b8d3a86a33	1032	8	it		not_reviewed	keeps a capture-active guest drawn but unseen behind translucent themes
+1a027205ecd61d9b	1033	23	it		not_reviewed	keeps the starting size and letterboxes a resized source
+653606880b80bc30	1034	8	it		not_reviewed	keys valid origins canonically while keeping distinct scopes separate
+c203dfee27157d73	1034	34	it		not_reviewed	accepts only bounded base64 PNG data
+fca25069296f1650	1035	47	it		not_reviewed	retains origins until the thread's project is known, then lands them with the next capture
+d144de7519305f5b	1036	41	it.each	1	not_reviewed	$name
+b073d3966e874d63	1036	110	it		not_reviewed	moves the legacy snapshot into the shared database
+427e4af4dbe2746b	1037	70	it		not_reviewed	normalizes bare loopback hosts to http and keeps path/query
+3874d609a865e59d	1037	76	it		not_reviewed	preserves hash routes and strips credentials
+002f58d6c96258c6	1037	120	it		not_reviewed	titles only pages already in history when they settle
+6f907b57c48d40e6	1037	129	it		not_reviewed	never titles history from an Incognito page, whichever settles first
+3ec03e23109c603a	1037	152	it		not_reviewed	files a browser tab's visits and titles under the thread's project with no view registering it
+22b11318bc7cff26	1037	169	it		not_reviewed	queues a visit recorded before registration and drains it in order on registration
+6fa581b953824e79	1038	15	it		not_reviewed	initializes React refresh before a shared UI chunk runs in bundled dev
+18b060444dc8f522	1039	40	it.each	1	not_reviewed	does not treat invalid saved settings as absent: %s
+0c56660b3985d1f3	1040	31	it		not_reviewed	keeps private tabs available in memory without saving their metadata
+93994fa76c821770	1040	47	it		not_reviewed	removes private metadata and malformed entries from history saved by earlier versions
+1120958c105eaea6	1041	12	it		not_reviewed	builds a PKCE authorize URL that redirects to the CLI's loopback listener
+da8bc6632b482c97	1042	204	it.effect		not_reviewed	reads link state from the chosen environment with its own credentials
+797efeda277e2dfe	1043	32	it		not_reviewed	clears all token access synchronously before account cleanup can fail
+681814382645667f	1044	11	it		not_reviewed	rejects an insecure relay URL
+7d7d46b20221d293	1044	26	it.each	2	not_reviewed	enables production auth on the configured root and subdomains: %s
+28c1818aa45a92cc	1044	35	it.each	2	not_reviewed	disables production auth on private browser origins: %s
+a2a394e0bf917419	1044	44	it		not_reviewed	keeps production keys available in the Electron auth shell
+3ac6eeee249a61bb	1045	23	it.each	5	not_reviewed	$name → $expected
+2af6d87574c22e8f	1046	171	it.each	2	not_reviewed	does not mutate without %s, even with a cached link snapshot
+62c6a97139ed3477	1046	184	it		not_reviewed	does not interpret unavailable link state as an unlinked environment
+30bf52820b174424	1046	194	it		not_reviewed	still lets an authorized user unlink when the cloud token is unavailable
+6ad2ce34d9629faa	1046	205	it		not_reviewed	reports a relay tunnel cap refusal as tunnelLimit instead of an error
+3482e2676988b6c4	1047	118	it		not_reviewed	keeps the move waiting in the clone dialog until project setup finishes
+5afa95055c2b1099	1048	18	it		not_reviewed	commits a focused field when Esc closes it
+dbf3ab6202cd48fc	1048	34	it		not_reviewed	commits a focused field when the route goes back
+7a8efd98446b49bd	1049	25	it		not_reviewed	leaves the key to a focused terminal when its rule excludes terminalFocus
+67f8e2a7b9ad8262	1049	47	it		not_reviewed	aligns the sidebar toggle icon with the sidebar icon column on Linux
+999e33e790dd3c56	1050	17	it		not_reviewed	switches to local mode when returning from an existing worktree to the main worktree
+511fb2258b60ad6e	1050	27	it		not_reviewed	uses worktree mode when selecting a ref already attached to a worktree
+35b5295d5f8fbc70	1050	39	it.each	3	not_reviewed	shows %s
+80e0b2fdd1be17f9	1050	56	it		not_reviewed	detects when a local thread is associated with a different branch than the checkout
+514275c44c3ad512	1050	72	it.each	2	not_reviewed	filters origin ref %s / %s (hidden: %s)
+d314e8e42eadf829	1050	111	it		not_reviewed	reuses an existing secondary worktree for the selected ref
+4ef5e2668a7a44fc	1050	142	it		not_reviewed	switches back to the main repo when the ref already lives there
+75bf645b58b42a27	1050	172	it		not_reviewed	keeps checkout in the current worktree for non-default refs
+6f1034c10e548a1a	1050	200	it.each	4	not_reviewed	a %s turn moving %s -> %s is blocked: %s
+e8430547d43855bf	1050	220	it		not_reviewed	matches a Greek branch when the lowercased query ends in final sigma
+4f5d4e992274ed27	1050	243	it		not_reviewed	keeps showing the checked-out branch while status still reports the old one
+6f59823124498f8a	1050	247	it		not_reviewed	lets go once status moves, even to a different branch than the checkout
+7f04c653711e6e24	1050	255	it		not_reviewed	collapses a run of whitespace into a single dash
+f3500e5e8b9ebdc4	1050	269	it.each	2	not_reviewed	%s
+649b02e6a35dbe53	1051	109	it		not_reviewed	pins from an open selector without selecting or jumping rows, then reorders on reopen
+550546cdcb4a641d	1052	201	it		not_reviewed	paints the block and the repeated word being read aloud, and clears them on stop
+3206ac81405dd93b	1052	232	it		not_reviewed	reads from a clicked block or a selected point only while that reply is read
+0c4a76ed08853fcf	1052	273	it		not_reviewed	highlights the words of a block whose last word renders as a chip or with a footnote mark
+c7be5594e7920df0	1052	298	it.each	2	not_reviewed	highlights the words a reply repeats after a path shown as %s
+28dd2b6feb2860ef	1052	335	it		not_reviewed	finds a paragraph whose last word is a rendered formula, not an earlier heading that starts alike
+4e49879b3853909f	1052	383	it		not_reviewed	tints a block formula while its words are spoken
+6e599d1a36690b28	1052	436	it		not_reviewed	loads a host image through the page's own route when there is no environment
+2143e9e0311323e9	1052	456	it		not_reviewed	reuses the parse of a remounted message that has stable extensions
+0ca9ee8e7858bcaf	1052	477	it.each	1	not_reviewed	switches a %s fence between source and rendered Markdown
+216cd462c97143c1	1052	515	it		not_reviewed	suppresses private link images while preserving public links across updates
+9a18f5eb4c59ee20	1052	536	it		not_reviewed	opens collapsed details by click, and by keyboard without losing focus
+68b553f376320422	1052	558	it		not_reviewed	runs only a complete single-line shell block after a click
+e4db5c7821321c05	1052	606	it		not_reviewed	edits the current task text and marker after reusing a renderer
+4b1ed455c23d5702	1052	643	it		not_reviewed	opens a path from markdown rendered in another checkout under that checkout
+c7a3c53bfe1f4db1	1052	666	it		not_reviewed	renders a model mention in a table cell as a chip, as in a paragraph
+e4b208d2466ebe1f	1052	682	it		not_reviewed	selects the whole line on triple-click beside a favicon link or a file chip
+db17663f6d6ef6c1	1052	718	it		not_reviewed	selects the whole line on triple-click beside a desktop-draggable inline-code file chip
+1a72a5f273ecabaf	1052	757	it		not_reviewed	copies part of inline code without prose escapes
+8ea5d380e04a7fad	1052	770	it.each	6	not_reviewed	copies $text with the markers its list shows
+5efb7f743e893ccf	1052	838	it.each	8	not_reviewed	copies $label from a rendered table
+e46a580ff1178d54	1052	941	it		not_reviewed	keeps local editor file links
+f8b83e82c5d60c48	1052	952	it		not_reviewed	still drops other editor links and unknown schemes
+89aa9a3bd2f2707a	1052	976	it		not_reviewed	still rejects unsafe schemes
+d6730e2ce4237394	1052	992	it.each	3	not_reviewed	copies the label as shown: %s
+68322ed908ade56e	1052	1017	it.each	1	not_reviewed	copies each line break once: $text
+6ef88f7385d63620	1053	216	it		not_reviewed	removes host actions after revocation while keeping file preview and copying
+c12eeb041c8ce415	1053	235	it.each	1	not_reviewed	rechecks %s after a native context menu returns
+32ed0a44e69293fe	1053	272	it		not_reviewed	opens a remote environment's localhost link in the system browser through a forward
+365167e8f7acff62	1054	114	it		not_reviewed	a new draft does not load its reserved thread before the server lists it
+b25ef45c38652b06	1054	144	it.each	2	not_reviewed	a failed first send (%s) keeps the new draft and lets the user copy any failed message text
+36029d30b40f00fc	1054	234	it.each	2	not_reviewed	Enter while an image compresses shows a cancellable banner, cancels on edit or Esc, and still sends after leaving a %s thread
+21700b5d859d66a5	1054	324	it		not_reviewed	a file picked after the phone composer collapses still attaches
+3844328d9edc5cf8	1054	361	it		not_reviewed	a stashed prompt ending in a file chip restores with the chip
+27af5a40683ef56a	1054	395	it		not_reviewed	a rejected send leaves the timeline when a new draft was typed meanwhile
+7a9ba92ae518935f	1054	431	it		not_reviewed	Enter on an empty prompt resumes an interrupted thread
+926c3ff3cf3b7e1b	1054	460	it		not_reviewed	a mounted thread view lets go of the thread structures it has replaced
+08ba3ae48410e18e	1054	516	it		not_reviewed	/side sends the draft's attachments and context, and keeps them when it does not start
+10ad77ce1122c746	1054	612	it		not_reviewed	shows and accepts a suggested prompt on touch-only iPad and collapsed phone composers
+c2cbcbfeda140b8c	1054	677	it		not_reviewed	pastes oversized local files as path chips in full access and keeps the limit error otherwise
+3e13488fbf2625d2	1054	824	it		not_reviewed	leaves a deleted thread's link when the environment has no other threads
+3a8223c90729d192	1054	850	it		not_reviewed	a delegated thread names its source by the environment's current name in both places
+f43e91bbf60bbd66	1055	80	it		not_reviewed	sends a Codex follow-up on a cold Claude thread without compacting first
+ae4f42ee3ffe447b	1056	5	it		not_reviewed	keeps keyboard focus on a sidebar row on window return, but not a clicked row
+bb5be943ea8b5c5f	1057	109	it		not_reviewed	acknowledges a settled newer background turn
+85669c9514e41938	1057	135	it.each	3	not_reviewed	acknowledges %s with latest message %s: %s
+bc6de8d1a6fdc5aa	1057	168	it		not_reviewed	waits for the matching running turn before acknowledging
+bf0c31dbdbe2899d	1057	213	it		not_reviewed	acknowledges a steering message projected onto the current running run
+bad838e60396e38c	1057	251	it		not_reviewed	paints a remembered destination instead of the last-viewed thread
+73b01cc674bafbd4	1057	296	it.each	1	not_reviewed	keeps imported %s history selectable through its custom instance
+570cc2252839ccba	1057	322	it		not_reviewed	keeps the session driver authoritative over instance and draft selections
+940c3a15704a3cb1	1057	344	it		not_reviewed	keeps a signed-out selection instead of silently switching providers
+55d6367633009dd5	1057	363	it		not_reviewed	does not continue an existing Antigravity thread in another profile after deletion
+a29c0dfb0f94c9a9	1057	446	it		not_reviewed	restores the rewound message's thread and machine mentions beside the existing draft
+2edcf35c9d77cd2e	1057	515	it		not_reviewed	rejects with the projected reason when the rollback fails for good
+327f6a42173d162b	1057	532	it.each	4	not_reviewed	waits for the retained rollback suffix when the edited message and run are paged out (%s provider, %s, ordinal %d)
+1d81e3b00a9be003	1057	640	it		not_reviewed	prepares a worktree from the selected branch on a new thread
+94f8177dab9f02ca	1057	648	it		not_reviewed	refuses a new worktree without a base branch
+96614e0797fa3dac	1057	665	it		not_reviewed	queues behind a compaction of a stale session, except for /compact itself
+6c303e457119d5dd	1057	683	it		not_reviewed	queues behind a running turn only when asked to
+3b80a31206900734	1057	764	it.each	3	not_reviewed	offers conversation-only edit after the failed source run (delivered=%s, handoff=%s)
+27b37065f266e9a9	1057	864	it		not_reviewed	offers the thread start and runs whose latest turn is on the active provider thread
+b599c0fd459c23b7	1057	891	it		not_reviewed	uses the server's full background roster when older subagent rows are outside loaded history
+d80107015769f15c	1057	911	it.each	3	not_reviewed	keeps an earlier run's background shell while a %s follow-up run has a foreground command
+5a4a926212cccc41	1057	949	it.each	2	not_reviewed	$name
+2b6b89b9b56b87aa	1057	987	it		not_reviewed	keeps the first line's indentation of a multi-line message
+b1dec1a713023c68	1058	39	it		not_reviewed	a model picked for an existing thread reaches the server before any message is sent
+7e261b06a70170f1	1059	201	it.each	2	not_reviewed	Attach to chat stages a saved %s in the open thread's composer
+1f4686dc19f27b28	1060	77	it		not_reviewed	opens a searched project's latest listed thread, not a newer subagent, delegated task, or parked thread
+dbc4636e6b444e04	1060	149	it		not_reviewed	numbers filtered New thread in... rows from 1 and jumps to them
+7759a80222b12513	1060	168	it		not_reviewed	shows the environment label on scratch threads without a project
+1613f9da7cd60976	1061	197	it.each	1	not_reviewed	opens only the newest folder when replies arrive %j
+09aeb4d82a30fe5d	1062	17	it		not_reviewed	starts a new session when a shortcut replaces the active mode
+6d8bc7eb565e7c4d	1062	41	it		not_reviewed	asks for an environment when there is a choice or no connected default
+d2a327a62b121300	1062	80	it		not_reviewed	orders groups by their best match, so a strong thread is not under a weak action
+d294823f2a966663	1062	140	it		not_reviewed	hides subagent threads and delegated tasks but keeps forks
+644e5386d1386647	1062	185	it		not_reviewed	ranks word-start title matches above newer mid-word matches
+c0fe9aa3075d2f6d	1062	225	it		not_reviewed	excludes orphan remote delegates and departed handoff copies even outside delegatedUnderParent
+b3a27c3aec90dd20	1062	258	it		not_reviewed	strips home-directory prefixes from project search terms while preserving description
+04ce48b87b909ce1	1062	284	it		not_reviewed	does not match scratch threads on the 'No project' placeholder title
+ba1a5ece5b1b2d7a	1062	313	it.each	2	not_reviewed	finds linked threads from PR query %s
+c2e978b702f8b3a9	1062	355	it		not_reviewed	restores each parent query when backing out of nested pickers
+42c4f9529f2a8588	1063	42	it		not_reviewed	focuses the search input, not the Back button, when it opens into a submenu
+a6f30c210b5642d0	1064	81	it		not_reviewed	clears the sent prompt when an empty citation comment sends it
+87957570145108d7	1064	105	it		not_reviewed	keeps the following word whole when typing after a citation saved mid-text
+9876bfc75998c1a1	1065	179	it.each	1	not_reviewed	keeps a typed underscore literal after $value
+36c50245a31f314f	1065	195	it.each	1	not_reviewed	toggles $mark with Mod+$key at a collapsed cursor
+6e21b20bef3430ad	1065	218	it.each	2	not_reviewed	gives ProseMirror's replayed Enter the key code of %s's real keydown
+e1b2801a37e9c156	1065	243	it.each	1	not_reviewed	leaves Mod+%s to an app command bound to it instead of formatting (composer command: %s, declined capture command: %s)
+75baaae7eb044dd3	1065	287	it.each	1	not_reviewed	composes an umlaut without wrapping the preedit text (rich text: %s)
+54216568a087492d	1065	307	it.each	1	not_reviewed	replaces or surrounds selected text: %j
+d3033827bc24f2b1	1065	321	it.each	1	not_reviewed	restores the typed underscores of the draft %j
+8e1b1942a01f54d0	1065	329	it		not_reviewed	keeps unknown dollar names editable when restoring and pasting a draft
+145d3260105fccec	1065	351	it.each	2	not_reviewed	sends pasted %s as pasted
+6aaf0993eb05e818	1065	366	it.each	1	not_reviewed	pastes two lines into $value at $caret
+8534789260398863	1065	389	it.each	1	not_reviewed	drops %s like a paste
+99fe80df37012778	1065	414	it		not_reviewed	keeps a pasted web link beside an imported thread chip
+9f7b046ebec7087a	1065	453	it.each	10	not_reviewed	edits the markers as text: $name
+f0f6b36d9fca4902	1065	560	it		not_reviewed	shows nested formatting as Markdown and restores it when the caret leaves
+f60eddce7934cee8	1065	669	it		not_reviewed	restores a deleted chip and its file bytes on same-draft undo, then releases them on unmount
+963b73fc111da36a	1065	687	it.each	1	not_reviewed	releases deleted payloads and prevents undo into the previous draft when switching to %j

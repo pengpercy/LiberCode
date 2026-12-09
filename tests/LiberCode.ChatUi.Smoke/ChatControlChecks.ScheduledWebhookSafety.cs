@@ -67,6 +67,23 @@ internal static partial class ChatControlChecks
             Require(invalidMethod.Status == 405 && tooLarge.Status == 413 && invalidJson.Status == 400 &&
                 handlerCalls == priorCalls, "method, oversized and malformed requests fail before routing");
 
+            var invalidAuthority = await SendScheduledWebhookFixtureAsync(uri, "POST", body, host: "sender.invalid");
+            var forwarded = await SendScheduledWebhookFixtureAsync(uri, "POST", body,
+                extraHeader: "Forwarded: for=192.0.2.1;proto=https");
+            var proxy = await SendScheduledWebhookFixtureAsync(uri, "POST", body,
+                extraHeader: "X-Forwarded-Host: sender.invalid");
+            var target = await SendScheduledWebhookFixtureAsync(uri, "POST", body,
+                requestTarget: "https://sender.invalid" + uri.AbsolutePath);
+            Require(invalidAuthority.Status == 400 && forwarded.Status == 400 && proxy.Status == 400 &&
+                target.Status == 404 && handlerCalls == priorCalls,
+                "public authority, forwarded headers and absolute targets never reach local task routing");
+
+            var otherEndpoint = endpoint with { EndpointId = Guid.NewGuid().ToString("N"), TaskId = "other-task" };
+            Require(store.Create(otherEndpoint), "second synthetic enrollment exists");
+            var otherUri = listener.GetEndpointUri(otherEndpoint.EndpointId);
+            Require((await Post("wrong-signed-route", body, endpointBound: true, targetUri: otherUri)).Status == 401 &&
+                store.ListDeliveries(otherEndpoint.EndpointId).Count == 0,
+                "endpoint-bound API refuses cross-route replay even with same synthetic secret");
             var badHmac = await Post("bad-hmac", body, signingPayload: [0x7b, 0x7d]);
             var stale = await Post("stale", body, at: now.AddSeconds(-301));
             var authenticatedArray = await Post("array", "[]"u8.ToArray());
@@ -75,7 +92,7 @@ internal static partial class ChatControlChecks
                 filtered.Status == 204 && syntheticRuns == 0 && store.ListDeliveries(endpointId).Count == 0,
                 "wrong HMAC, stale timestamp, non-object or filtered body never creates a receipt or runs work");
 
-            var simultaneous = await Task.WhenAll(Post(deliveryId, body), Post(deliveryId, body));
+            var simultaneous = await Task.WhenAll(Post(deliveryId, body), Post(deliveryId, body, endpointBound: true));
             Require(simultaneous.Select(result => result.Status).Order().SequenceEqual([202, 409]) &&
                 syntheticRuns == 1 && simultaneous.All(result =>
                     result.Remaining.Contains("Content-Length: 0", StringComparison.Ordinal) &&
@@ -93,13 +110,16 @@ internal static partial class ChatControlChecks
                 "the reopened history database never contains payload, HMAC secret, or raw receipt identity");
 
             Task<WebhookFixtureResponse> Post(string delivery, byte[] payload, DateTimeOffset? at = null,
-                byte[]? signingPayload = null)
+                byte[]? signingPayload = null, bool endpointBound = false, Uri? targetUri = null)
             {
                 var timestamp = (at ?? now).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-                var prefix = Encoding.ASCII.GetBytes(timestamp + "." + delivery + ".");
+                var message = timestamp + "." + delivery + ".";
+                if (endpointBound) message = "libercode.scheduled-webhook.v2." + endpointId + "." + message;
+                var prefix = Encoding.ASCII.GetBytes(message);
                 var signedBytes = prefix.Concat(signingPayload ?? payload).ToArray();
-                var signature = "sha256=" + Convert.ToHexString(HMACSHA256.HashData(Encoding.ASCII.GetBytes(secret), signedBytes));
-                return SendScheduledWebhookFixtureAsync(uri, "POST", payload, timestamp, delivery, signature);
+                var signature = (endpointBound ? "v2-sha256=" : "sha256=") +
+                    Convert.ToHexString(HMACSHA256.HashData(Encoding.ASCII.GetBytes(secret), signedBytes));
+                return SendScheduledWebhookFixtureAsync(targetUri ?? uri, "POST", payload, timestamp, delivery, signature);
             }
         }
         finally { directory.Delete(recursive: true); }
@@ -107,7 +127,7 @@ internal static partial class ChatControlChecks
 
     private static async Task<WebhookFixtureResponse> SendScheduledWebhookFixtureAsync(Uri endpoint, string method,
         byte[]? payload, string? timestamp = null, string? delivery = null, string? signature = null,
-        int? declaredLength = null)
+        int? declaredLength = null, string? host = null, string? extraHeader = null, string? requestTarget = null)
     {
         if (endpoint.Scheme != "http" || endpoint.Host != "127.0.0.1" || endpoint.Port is <= 0 or > 65535)
             throw new InvalidOperationException("Webhook fixture only permits an ephemeral IPv4 loopback listener.");
@@ -117,8 +137,9 @@ internal static partial class ChatControlChecks
         await client.ConnectAsync(IPAddress.Loopback, endpoint.Port, deadline.Token);
         await using var stream = client.GetStream();
         var header = new StringBuilder()
-            .Append(method).Append(' ').Append(endpoint.PathAndQuery).Append(" HTTP/1.1\r\nHost: ")
-            .Append(endpoint.Authority).Append("\r\nConnection: close\r\n");
+            .Append(method).Append(' ').Append(requestTarget ?? endpoint.PathAndQuery).Append(" HTTP/1.1\r\nHost: ")
+            .Append(host ?? endpoint.Authority).Append("\r\nConnection: close\r\n");
+        if (extraHeader is not null) header.Append(extraHeader).Append("\r\n");
         if (payload is not null || declaredLength is not null)
         {
             header.Append("Content-Type: application/json\r\nContent-Length: ")

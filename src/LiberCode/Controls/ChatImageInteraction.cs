@@ -85,10 +85,10 @@ internal static class ChatImageInteraction
         if (stream is null) return;
         try
         {
-            using var bitmap = new Bitmap(stream);
+            using var bitmap = NativeRasterPreview.Decode(stream, int.MaxValue);
             await ImagePreviewWindow.ShowAsync(owner, bitmap, title, openRaster, getFullPath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
         }
     }
@@ -167,7 +167,7 @@ internal static class ChatImageInteraction
         if (stream is null) return false;
         try
         {
-            using var bitmap = new Bitmap(stream);
+            using var bitmap = NativeRasterPreview.Decode(stream, int.MaxValue);
             var item = new DataTransferItem();
             item.SetBitmap(bitmap);
             var transfer = new DataTransfer();
@@ -176,7 +176,7 @@ internal static class ChatImageInteraction
             await clipboard.FlushAsync();
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
         {
             return false;
         }

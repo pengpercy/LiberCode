@@ -9,6 +9,26 @@ namespace LiberCode.Core.Tests;
 public sealed class UpdateServiceTests
 {
     [Theory]
+    [InlineData("18.0", "v18.0.0", null)]
+    [InlineData("18.0.0", "v18.0", null)]
+    [InlineData("9.0", "v20.0.0", "v20.0.0")]
+    [InlineData("18.0", "v18.0.1", "v18.0.1")]
+    [InlineData("18.0", "v19.0.0-RC.1", null)]
+    [InlineData("18.0.0.1", "v18.0.0", null)]
+    public async Task StableUpdateComparesNumericReleasePartsWithoutChangingOfferPolicy(
+        string installed, string tag, string? expected)
+    {
+        var releases = new List<GitHubReleaseDto>
+        {
+            new(tag, null, null, $"https://github.com/pengpercy/LiberCode/releases/tag/{tag}", false, false, [])
+        };
+        var json = JsonSerializer.SerializeToUtf8Bytes(releases, UpdateJsonContext.Default.ListGitHubReleaseDto);
+        using var updater = new UpdateService(new AssetHandler(json));
+        Assert.True(AppVersionProvider.TryParseVersion(installed, out var version));
+        Assert.Equal(expected, (await updater.CheckForUpdateAsync(version))?.TagName);
+    }
+
+    [Theory]
     [InlineData("v1.2.3+abc123", 1, 2, 3)]
     [InlineData("0.2.0-beta.1", 0, 2, 0)]
     [InlineData("2.0.1", 2, 0, 1)]
@@ -249,21 +269,22 @@ public sealed class UpdateServiceTests
     }
 
     [Theory]
-    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", true)]
-    [InlineData("https://github.com/another/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
-    [InlineData("https://github.com.evil.invalid/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
-    [InlineData("http://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg", false)]
-    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.2/LiberCode.dmg", false)]
-    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode.dmg?redirect=1", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", true)]
+    [InlineData("https://github.com/another/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("https://github.com.evil.invalid/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("http://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.2/LiberCode_1.2.3.osx-x64.dmg", false)]
+    [InlineData("https://github.com/pengpercy/LiberCode/releases/download/v1.2.3/LiberCode_1.2.3.osx-x64.dmg?redirect=1", false)]
     public void OnlyOfficialMatchingAssetUrlsCanBeOffered(string downloadUrl, bool allowed)
     {
-        var asset = new GitHubReleaseAssetDto("LiberCode.dmg", downloadUrl, 5);
+        var asset = new GitHubReleaseAssetDto("LiberCode_1.2.3.osx-x64.dmg", downloadUrl, 5, "sha256:" + new string('0', 64));
         var release = new AvailableUpdate(new Version(1, 2, 3), "v1.2.3", "",
             "https://github.com/pengpercy/LiberCode/releases/tag/v1.2.3", asset);
         Assert.True(UpdateService.AllowsOfficialReleasePage(release));
         Assert.False(UpdateService.AllowsOfficialReleasePage(release with { TagName = "v1.2.4" }));
         Assert.Equal(allowed, UpdateService.AllowsOfficialAsset(release));
         Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Size = long.MaxValue } }));
+        Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Digest = null } }));
         Assert.False(UpdateService.AllowsOfficialAsset(release with { MatchedAsset = asset with { Digest = "sha256:bad" } }));
     }
 

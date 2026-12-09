@@ -63,6 +63,7 @@
             </NativeMenuItem>
             <NativeMenuItem Header="显示">
                 <NativeMenu>
+                    <NativeMenuItem Header="命令面板" Gesture="Cmd+Shift+P" Command="{Binding OpenCommandPaletteCommand}" />
                     <NativeMenuItem Header="侧边栏" Command="{Binding ToggleSidebarCommand}" />
                     <NativeMenuItem Header="检查器" Command="{Binding ToggleRightPanelCommand}" />
                     <NativeMenuItem Header="终端" Command="{Binding ToggleTerminalCommand}" />
@@ -132,6 +133,12 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Classes="windowControls" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
                             chrome:WindowDecorationProperties.ElementRole="User">
+                    <Button x:Name="CommandPaletteButton" Classes="ghost tool" Command="{Binding OpenCommandPaletteCommand}"
+                            ToolTip.Tip="{Binding CommandPaletteShortcutHint}"
+                            AutomationProperties.Name="{local:UiString '命令面板'}"
+                            AutomationProperties.HelpText="{Binding CommandPaletteShortcutHint}">
+                        <local:SymbolIcon Classes="icon" IconKey="SettingsKeyboardIcon" />
+                    </Button>
                     <!-- 非打扰式顶栏常驻升级胶囊（仅 HasUpdateAvailable 时显现，下载中原地显示百分比） -->
                     <Button x:Name="AppUpdatePill" Classes="soft" FontSize="11" Padding="8,3"
                             IsVisible="{Binding HasUpdateAvailable}"
@@ -228,6 +235,13 @@
                                             <local:SymbolIcon Classes="icon" IconKey="LinkIcon" Width="14" Height="14" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1" Text="{local:UiString '已关联项'}" FontSize="12.5" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="2" Text="L" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="GitLab">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="GitLab" FontSize="12.5" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="G" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Devices">

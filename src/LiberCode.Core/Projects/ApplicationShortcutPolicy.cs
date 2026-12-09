@@ -29,7 +29,7 @@ public static class ApplicationShortcutPolicy
             return true;
         // Native text editing, composer prompt stash and picker permission UI.
         return chord.Modifiers == primary && chord.Key is "a" or "c" or "v" or "x" or "y" or "z" or "s" ||
-            chord.Modifiers == (primary | PickerShortcutModifiers.Shift) && chord.Key is "a" or "z";
+            chord.Modifiers == (primary | PickerShortcutModifiers.Shift) && chord.Key is "a" or "z" or "p";
     }
 
     public static ProjectAction? ResolveProjectAction(IEnumerable<ProjectAction> actions, PickerShortcut chord,

@@ -85,6 +85,21 @@ public sealed class NewThreadDraftPreferencesTests : IDisposable
     }
 
     [Fact]
+    public void ProjectModelPresetRevalidatesAsOneChoiceWithoutBorrowingCurrentThreadOptions()
+    {
+        var saved = new ModelSelection("claude", ProviderDriverKind.Claude, "model", "high",
+            "priority", Thinking: false, Ultracode: true, ContextWindow: "1m");
+        var current = saved with { ServiceTier = "other", Thinking = true, ContextWindow = "200k" };
+        var model = new ModelDescriptor("model", "Model", ProviderDriverKind.Claude, ["high"], "high",
+            ServiceTiers: [new("priority", "Priority")], SupportsThinkingToggle: true,
+            SupportsUltracode: true, ContextWindows: ["1m", "200k"]);
+        Assert.Equal(saved, NewThreadDraftPreferences.ChooseCatalogSelection("claude", model, saved, current));
+        var downgraded = model with { SupportsThinkingToggle = false, SupportsUltracode = false, ServiceTiers = null, ContextWindows = null };
+        Assert.Equal(saved with { ServiceTier = null, Thinking = null, Ultracode = null, ContextWindow = null },
+            NewThreadDraftPreferences.ChooseCatalogSelection("claude", downgraded, saved, current));
+    }
+
+    [Fact]
     public void AdvancedModelChoicesPersistWithDraftAndAreRevalidatedAgainstCurrentDescriptor()
     {
         var saved = new ModelSelection("claude", ProviderDriverKind.Claude, "claude-model", "HIGH",

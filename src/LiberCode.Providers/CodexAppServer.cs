@@ -256,7 +256,7 @@ public sealed partial class CodexCliDriver
                 steerRegistered = true;
                 request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync, retainCorrelatedReceiptOnTerminal: true)));
             }
-            yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
+            yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
@@ -298,6 +298,7 @@ public sealed partial class CodexCliDriver
                 catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested)
                 { return null; }
             }
+            var tokens = new CodexTokenAccounting(threadId, turnId);
             var limitEvidence = new CodexUsageLimit(CodexUsageLimit.ProcessZone(start, request.Launch?.Remote is not null));
             async Task ReadUsageLimitResetAsync()
             {
@@ -319,6 +320,7 @@ public sealed partial class CodexCliDriver
                                 limitEvidence.ObserveSnapshot(CodexUsageLimit.ReadSnapshot(received.Field("result")));
                             break;
                         }
+                        if (HasCurrentAuth()) tokens.Observe(received);
                         if (received.Text("method") == "account/rateLimits/updated" && received.RpcId() is null)
                             limitEvidence.ObserveSnapshot(received.Field("params").Field("rateLimits"));
                     }
@@ -406,6 +408,11 @@ public sealed partial class CodexCliDriver
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
+                if (method == "thread/tokenUsage/updated")
+                {
+                    if (HasCurrentAuth()) tokens.Observe(frame);
+                    continue;
+                }
                 if (method == "account/rateLimits/updated")
                 {
                     limitEvidence.ObserveSnapshot(body.Field("rateLimits"));
@@ -415,7 +422,13 @@ public sealed partial class CodexCliDriver
                 var matchesThread = body.Text("threadId") == threadId &&
                     (eventTurn == turnId || !reuseCandidate && eventTurn is null);
                 if (!reuseCandidate || matchesThread)
-                    foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line)) yield return orchestration;
+                    foreach (var orchestration in ProviderOrchestrationEvents.ParseCodex(line))
+                    {
+                        if (orchestration.Kind == ProviderStreamEventKind.Subagent &&
+                            body.Text("threadId") == threadId && eventTurn == turnId && HasCurrentAuth())
+                            tokens.ObserveSubagent();
+                        yield return orchestration;
+                    }
                 if (!matchesThread) continue;
                 if (method == "error" && eventTurn == turnId)
                 {
@@ -452,6 +465,7 @@ public sealed partial class CodexCliDriver
                                await ReadLateImageFrameAsync(imageDeadline.Token) is { } imageLine)
                         {
                             var imageFrame = Parse(imageLine);
+                            if (HasCurrentAuth()) tokens.Observe(imageFrame);
                             if (ObserveImage(imageFrame.Text("method"), imageFrame.Field("params")) is { } late)
                                 yield return late;
                         }
@@ -467,11 +481,12 @@ public sealed partial class CodexCliDriver
                     }
                     if (result.Text("status") == "failed" && retry.Fail(turnError) is { } failedRetry)
                         yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "", ProviderRetry: failedRetry);
+                    var reportedUsage = HasCurrentAuth() ? tokens.Report(completed) : null;
                     yield return completed
-                        ? new(ProviderStreamEventKind.Completed, "")
+                        ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
                         : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
-                            UsageLimit: usageLimit?.Limit);
+                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage);
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         if (useRetainedBridge)
@@ -857,7 +872,7 @@ public sealed partial class CodexCliDriver
             body.Field("turn").Text("id") == turnId) approvals.Close();
     }
 
-    private static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
+    internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {
         if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
             return new(ProviderStreamEventKind.TextDelta, delta, StartsMessage: streamed.Add(id));
@@ -874,16 +889,44 @@ public sealed partial class CodexCliDriver
                 return new(ProviderStreamEventKind.TextDelta, item.Text("text") ?? "", StartsMessage: true);
             case "commandExecution":
                 var exit = item.Field("exitCode");
-                return new(kind, item.Text("command") ?? "", "shell", item.Text("aggregatedOutput"), ActivityId: itemId, Activity: ActivityKind.Command,
-                    ToolFailed: complete && (item.Text("status") == "failed" ||
-                        exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) && code != 0));
+                var exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;
+                var output = item.Text("aggregatedOutput");
+                return new(kind, item.Text("command") ?? "", "shell", TimelineToolOutput.RetainTail(output), ActivityId: itemId,
+                    Activity: ActivityKind.Command, ToolFailed: complete && (item.Text("status") == "failed" ||
+                        TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
             case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:
                 var paths = changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>().ToArray();
                 return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit, ChangedFiles: paths);
-            case "mcpToolCall" or "webSearch":
-                var name = item.Text("tool") ?? item.Text("type")!;
-                return new(kind, name, name, ActivityId: itemId);
+            case "mcpToolCall":
+                var tool = item.Text("tool") ?? "mcpToolCall";
+                var isLiberCode = item.Text("server") == "libercode";
+                var result = complete && isLiberCode &&
+                    tool is "t3_thread_send" or "t3_thread_wait" or "t3_thread_read"
+                    ? TimelineToolOutput.CompactThreadResult(item.Field("result")) : default;
+                return new ProviderStreamEvent(kind, tool, tool, result.Preview, ActivityId: itemId, ToolFailed: complete &&
+                    (item.Text("status") == "failed" || item.Field("error").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ||
+                     result.Failed))
+                {
+                    ToolDisplayName = isLiberCode ? NativeMcpToolDisplayName(tool) : null,
+                };
+            case "webSearch":
+                var searchName = item.Text("tool") ?? "webSearch";
+                return new(kind, searchName, searchName, ActivityId: itemId);
             default: return null;
         }
     }
+
+    // Labels for the native orchestrator catalog, not aliases or permission checks.
+    private static string? NativeMcpToolDisplayName(string tool) => tool switch
+    {
+        "orchestrator_capabilities" => "Get orchestration capabilities",
+        "delegate_task" => "Delegate a child task",
+        "task_status" => "Get delegated task status",
+        "task_cancel" => "Cancel a delegated task",
+        "lc_thread_list" or "t3_thread_list" => "List conversations",
+        "lc_thread_read" or "t3_thread_read" => "Read a conversation",
+        "t3_thread_send" => "Send to a conversation",
+        "t3_thread_wait" => "Wait for a conversation",
+        _ => null,
+    };
 }

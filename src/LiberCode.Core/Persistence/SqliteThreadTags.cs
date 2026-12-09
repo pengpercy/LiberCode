@@ -20,6 +20,7 @@ public sealed partial class SqliteOrchestrationEngine
             UNIQUE (thread_id, tag)
         );
         CREATE INDEX IF NOT EXISTS idx_thread_tags_order ON thread_tags(thread_id, tag_order);
+        CREATE INDEX IF NOT EXISTS idx_thread_tags_lookup ON thread_tags(tag, thread_id);
         CREATE TRIGGER IF NOT EXISTS cleanup_deleted_thread_tags
         AFTER DELETE ON threads
         BEGIN
@@ -57,6 +58,49 @@ public sealed partial class SqliteOrchestrationEngine
         while (reader.Read())
             tags.Add(reader.GetString(0));
         return tags;
+    }
+
+    public IReadOnlySet<string> ReadThreadIdsWithTag(string? input)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (NormalizeThreadTag(input) is not { } tag) return ids;
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT thread_id FROM thread_tags WHERE tag = $tag;";
+        cmd.Parameters.AddWithValue("$tag", tag);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read()) ids.Add(reader.GetString(0));
+        return ids;
+    }
+
+    public IReadOnlySet<string> ReadThreadIdsWithAnyTag(IReadOnlyList<string> tags)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (tags.Count == 0) return ids;
+        var exactTags = tags.ToHashSet(StringComparer.Ordinal);
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT tag, thread_id FROM thread_tags;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            if (exactTags.Contains(reader.GetString(0))) ids.Add(reader.GetString(1));
+        return ids;
+    }
+
+    // One query, independent of the size of the project selection. Filter by
+    // stable thread IDs rather than by editable titles or device labels.
+    public IReadOnlyList<string> ReadThreadTagsInScope(IReadOnlySet<string> threadIds)
+    {
+        if (threadIds.Count == 0) return [];
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT tag, thread_id FROM thread_tags ORDER BY tag COLLATE BINARY;";
+        using var reader = cmd.ExecuteReader();
+        var tags = new SortedSet<string>(StringComparer.Ordinal);
+        while (reader.Read())
+            if (threadIds.Contains(reader.GetString(1)))
+                tags.Add(reader.GetString(0));
+        return tags.ToArray();
     }
 
     /// <summary>Adds or removes one exact tag without replacing any other tags or touching thread activity.</summary>

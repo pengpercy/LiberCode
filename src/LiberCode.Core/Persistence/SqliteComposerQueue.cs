@@ -14,6 +14,8 @@ public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text,
         text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
 }
 
+public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed }
+
 public sealed record ComposerQueuePosition(Guid? ComposerId, string? DeliveryId);
 
 [JsonSerializable(typeof(StoredComposerPrompt))]
@@ -171,12 +173,15 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     public bool TryClaimComposerPrompt(string threadId, Guid id) =>
-        TryClaimComposerPromptCore(threadId, id, applyStagedModel: false, out _);
+        TryClaimComposerPromptCore(threadId, id, applyStagedModel: false, out _) == ComposerQueueClaim.Claimed;
 
     public bool TryClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged) =>
+        ClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged) == ComposerQueueClaim.Claimed;
+
+    public ComposerQueueClaim ClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged) =>
         TryClaimComposerPromptCore(threadId, id, applyStagedModel: true, out modelChanged);
 
-    private bool TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel, out ThreadRecord? modelChanged)
+    private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel, out ThreadRecord? modelChanged)
     {
         modelChanged = null;
         lock (_sync)
@@ -184,13 +189,16 @@ public sealed partial class SqliteOrchestrationEngine
             using var conn = OpenConnection();
             conn.DefaultTimeout = 1;
             using var tx = conn.BeginTransaction(deferred: false);
-            if (LoadThreadInternal(conn, tx, threadId) is not { } thread) return false;
+            if (LoadThreadInternal(conn, tx, threadId) is not { } thread) return ComposerQueueClaim.Unavailable;
             using var read = conn.CreateCommand();
             read.Transaction = tx;
             read.CommandText = """
-                SELECT q.payload_json, d.base_json, d.pick_json
+                SELECT q.payload_json, d.base_json, d.pick_json, q.claimed,
+                    EXISTS (SELECT 1 FROM composer_queue active
+                            WHERE active.thread_id = q.thread_id AND active.claimed = 1
+                              AND active.prompt_id <> q.prompt_id)
                 FROM composer_queue q LEFT JOIN composer_model_drafts d ON d.thread_id = q.thread_id
-                WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0
+                WHERE q.thread_id = $thread AND q.prompt_id = $id
                     AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
                 """;
             read.Parameters.AddWithValue("$thread", threadId);
@@ -198,18 +206,20 @@ public sealed partial class SqliteOrchestrationEngine
             ModelSelection? staged = null;
             using (var rows = read.ExecuteReader())
             {
-                if (!rows.Read() || DecodeComposerPrompt(rows.GetString(0), threadId, id) is not { } prompt) return false;
+                if (!rows.Read() || DecodeComposerPrompt(rows.GetString(0), threadId, id) is not { } prompt) return ComposerQueueClaim.Unavailable;
+                if (rows.GetBoolean(3)) return ComposerQueueClaim.StartedElsewhere;
+                if (rows.GetBoolean(4)) return ComposerQueueClaim.BlockedByPriorClaim;
                 // Claiming an older queue entry must not overwrite a newer interactive pick.
                 if (applyStagedModel && !rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
                     !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick && prompt.Selection == pick)
                     staged = pick;
             }
             read.CommandText = "UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;";
-            if (read.ExecuteNonQuery() != 1) return false;
+            if (read.ExecuteNonQuery() != 1) return ComposerQueueClaim.Unavailable;
             var updated = staged is null ? null : SetComposerModelInTransaction(conn, tx, thread, staged);
             tx.Commit();
             modelChanged = updated;
-            return true;
+            return ComposerQueueClaim.Claimed;
         }
     }
 

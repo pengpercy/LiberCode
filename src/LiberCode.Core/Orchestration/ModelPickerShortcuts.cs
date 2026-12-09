@@ -101,6 +101,11 @@ public sealed class ModelPickerShortcuts(bool isMac)
         .. Enumerable.Range(0, 9).Select(i => (Jump(i), $"mod+{i + 1}"))
     ];
 
+    internal static IReadOnlyList<ShortcutProfileRule> ProfileDefaults { get; } =
+        Array.AsReadOnly(Defaults.Select(row => new ShortcutProfileRule(row.Command, row.Default)).ToArray());
+
+    public static string DefaultsSignature { get; } = OrderedShortcutProfile.Signature(ProfileDefaults, Defaults.Count);
+
     private readonly Dictionary<string, PickerShortcut?> _bindings = Defaults.ToDictionary(
         row => row.Command, row => PickerShortcut.TryParse(row.Default, isMac, out var chord) ? chord : null);
 
@@ -140,7 +145,7 @@ public sealed class ModelPickerShortcuts(bool isMac)
         var localMod = isMac ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
         if (chord is { } active && (active.Modifiers == localMod &&
             active.Key is "a" or "c" or "f" or "k" or "n" or "oemcomma" or "s" or "v" or "x" or "z" or "y" or "enter"
-            || active.Modifiers == (localMod | PickerShortcutModifiers.Shift) && active.Key is "a" or "z"))
+            || active.Modifiers == (localMod | PickerShortcutModifiers.Shift) && active.Key is "a" or "z" or "p"))
         {
             error = "reserved";
             return false;

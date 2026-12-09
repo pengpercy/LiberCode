@@ -1,0 +1,100 @@
+using CommunityToolkit.Mvvm.Input;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    internal sealed record ComposerImport(string? Context, CancellationTokenSource Stop)
+    {
+        public CancellationToken Token => Stop.Token;
+    }
+
+    private ComposerImport? _composerImport;
+    // History, stash, and prompt-share commands use the same reserved import slot.
+    private int _composerImports => _composerImport is null ? 0 : 1;
+    private int? _attachmentReadPercent;
+    private bool _attachmentPreparationStarted;
+
+    public bool ShowsAttachmentImportStatus => _attachmentPreparationStarted;
+    public bool IsAttachmentImporting => _composerImports != 0;
+    public bool CanCancelAttachmentImport => _composerImport is { Stop.IsCancellationRequested: false };
+    public double AttachmentImportPercent => _attachmentReadPercent ?? 0;
+    public bool IsAttachmentImportIndeterminate => !_attachmentReadPercent.HasValue;
+
+    internal ComposerImport? BeginComposerImport()
+    {
+        if (_composerImport is not null || _hostLifetime.IsCancellationRequested) return null;
+        var import = new ComposerImport(ComposerContextId, CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token));
+        _composerImport = import;
+        AttachmentFeedback = "";
+        OnPropertyChanged(nameof(IsAttachmentImporting));
+        OnPropertyChanged(nameof(CanCancelAttachmentImport));
+        return import;
+    }
+
+    internal void EndComposerImport(ComposerImport import)
+    {
+        if (!ReferenceEquals(_composerImport, import)) return;
+        if (import.Stop.IsCancellationRequested && !_hostLifetime.IsCancellationRequested && import.Context == ComposerContextId)
+            AttachmentFeedback = UiText.T("已取消");
+        _composerImport = null;
+        _attachmentPreparationStarted = false;
+        OnPropertyChanged(nameof(ShowsAttachmentImportStatus));
+        import.Stop.Dispose();
+        SetAttachmentReadProgress(null);
+        OnPropertyChanged(nameof(IsAttachmentImporting));
+        OnPropertyChanged(nameof(CanCancelAttachmentImport));
+    }
+
+    [RelayCommand]
+    private void CancelAttachmentImport()
+    {
+        if (!CanCancelAttachmentImport) return;
+        _composerImport!.Stop.Cancel();
+        OnPropertyChanged(nameof(CanCancelAttachmentImport));
+    }
+
+    internal void ShowAttachmentPreparation(ComposerImport import)
+    {
+        if (!ReferenceEquals(_composerImport, import) || _attachmentPreparationStarted) return;
+        import.Token.ThrowIfCancellationRequested();
+        _attachmentPreparationStarted = true;
+        OnPropertyChanged(nameof(ShowsAttachmentImportStatus));
+    }
+
+    private void SetAttachmentReadProgress(int? percent)
+    {
+        if (_attachmentReadPercent == percent) return;
+        _attachmentReadPercent = percent;
+        OnPropertyChanged(nameof(AttachmentImportPercent));
+        OnPropertyChanged(nameof(IsAttachmentImportIndeterminate));
+    }
+
+    internal async Task PrepareComposerAttachmentAsync(ComposerImport import, string name, Stream stream)
+    {
+        if (!ReferenceEquals(_composerImport, import)) return;
+        var token = import.Token;
+        token.ThrowIfCancellationRequested();
+        ShowAttachmentPreparation(import);
+        SetAttachmentReadProgress(null);
+        var reading = true;
+        var progress = new Progress<int>(percent =>
+        {
+            if (reading && ReferenceEquals(_composerImport, import) && !token.IsCancellationRequested)
+                SetAttachmentReadProgress(percent);
+        });
+        try
+        {
+            // Storage streams may be synchronously backed; hashing and image probing
+            // must not monopolize the desktop dispatcher while the user can cancel.
+            var attachment = await Task.Run(() => ComposerAttachment.ReadAsync(name, stream, token, progress), token);
+            reading = false;
+            SetAttachmentReadProgress(null); // durable verification/commit has no measured progress
+            await AddComposerAttachmentAsync(import.Context, attachment, token);
+        }
+        finally
+        {
+            reading = false;
+        }
+    }
+}

@@ -1,0 +1,953 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+6b7d76632bbbeef6	828	320	it.effect		not_reviewed	reads Claude project cwds from transcripts, newest first
+273702294bfb4117	828	369	it.effect		not_reviewed	merges the same cwd seen by both agents and flags imported projects
+42adb5c41f44d41c	828	415	it.effect		not_reviewed	scans each distinct home across multiple instances once
+ec9d18c51e61d64c	828	458	it.effect		not_reviewed	honors provider instance home directory environment variables
+8a6050c5c50c95a1	828	573	it.effect		not_reviewed	drops candidates whose directory no longer exists
+085e4eddebfc2522	828	591	it.effect		not_reviewed	excludes the home directory, temporary root, and T3 data directory
+0fd49066523280f7	828	618	it.effect		not_reviewed	excludes T3-managed worktree sandboxes
+bf32b06ee51f01e2	828	639	it.effect		not_reviewed	folds linked git worktrees into their checkout and reports real origins
+1a43f23944c847a8	828	765	it.effect		not_reviewed	imports a checkout's sessions from the linked worktrees the scan counts
+ce90d7db5b8fcdb6	828	833	it.effect		not_reviewed	finds the cwd on a later line when the first records carry none
+148804319b05cc27	828	853	it.effect		not_reviewed	skips malformed transcripts without failing the scan
+09e8850fa026ec0d	828	892	it.effect		not_reviewed	keeps Codex rollout cwds when the Codex state database is unreadable
+6e9d418a08375bdf	828	926	it.effect		not_reviewed	imports Codex conversations stored only as zstd-compressed rollouts
+4aa265f221561543	828	986	it.effect		not_reviewed	imports recent Claude, Codex, and Pi sessions for the selected project only
+ddac2531305578ae	828	1150	it.effect		not_reviewed	keeps the provider instance that owns a custom session home
+ef03e4325c406263	828	1191	it.effect		not_reviewed	imports Codex chats moved from a scratch folder into a Codex project
+705bd3fb363198ed	828	1325	it.effect		not_reviewed	imports Codex history whose base rollout was archived
+c75e2c960cba9427	828	1404	it.effect		not_reviewed	excludes Codex subagents from discovery and the recent-thread budget
+af7be16c22c57df3	828	1492	it.effect		not_reviewed	imports a Claude session whose first prompt carries an image over 1 MiB
+91f140abe086394b	828	1549	it.effect		not_reviewed	repeated imports reach older transcripts behind already-imported ones
+b705ad4844798ae7	828	1606	it.effect		not_reviewed	checks file identity and provider before skipping completed history
+322f1fdea342a2d0	828	1636	it.effect		not_reviewed	imports long Claude tool history with metadata from discarded records
+f28365c88160ad80	828	1717	it.effect		not_reviewed	completes every scan and leaves the libuv pool free when .git/config is a FIFO
+e73e48ef5c352702	828	1757	it.each	2	not_reviewed	counts only omitted conversation messages for a %s-message Claude transcript
+caff60f11ddf640b	828	1799	it		not_reviewed	omits the Claude Desktop scratch workspace reminder from imported user text
+aa64001b29475fbb	828	1839	it		not_reviewed	derives a Claude project import title from the prompt rather than its metadata
+500b109d7f6b7d73	828	1870	it		not_reviewed	keeps Claude text and titles while dropping malformed and tool records
+d35d60aa30ef65a0	828	1951	it		not_reviewed	uses the canonical Codex event when its turn has generated response context
+6bafe6a7763f1408	828	2026	it.each	2	not_reviewed	imports a Claude session only if it got a request: $name
+41161a439a7ba074	829	116	it.effect		not_reviewed	offers a Scratch folder when Git is not installed
+c7224d420bb03ec0	829	144	it.effect		not_reviewed	creates one Scratch project, even for concurrent first requests
+d0b6cd4650fa84d6	829	173	it.effect		not_reviewed	gives each Scratch thread its own folder, named from its message
+85cc1b24ddd9068d	829	234	it.effect		not_reviewed	leaves threads in other projects alone
+62ec278c6099f23a	829	302	it.effect		not_reviewed	starts a named project as a committed repository, and suffixes a taken name
+982a098fe7131ac9	829	353	it.effect		not_reviewed	keeps a named project and reports why when Git cannot commit
+d33a242b5f8862ad	829	382	it.effect		not_reviewed	removes an unowned named project folder on interrupt before commit so retry reuses the slug
+c4e42baf33dede53	829	428	it.effect		not_reviewed	preserves an owned named project folder when interrupted after commit
+e8be2dceaec6ad36	830	67	it.effect		not_reviewed	creates the project first and reports the clone through the stream
+623349096dfa9af7	830	108	it.effect		not_reviewed	keeps a failed clone with git's own explanation and retries it
+b83384c1b92f0bb8	830	144	it.effect		not_reviewed	cancel interrupts the clone and removes the partial checkout
+5337bd175c5302b9	830	159	it.effect		not_reviewed	hands git the credential-bearing URL while snapshots carry the redacted one
+4c6677945af6c711	830	196	it.effect		not_reviewed	discard forgets a project's clone when the project is deleted
+92443dbddf0c0d19	830	208	it.effect		not_reviewed	a fresh clone into a failed clone's destination supersedes it
+a56cf2c4784907a5	830	256	it.effect		not_reviewed	refuses a second clone into a destination that is still cloning
+079904fe889f5d67	830	270	it.effect		not_reviewed	does not create a project when the clone cannot be prepared
+20dc77edf69c4acd	831	53	it.effect		not_reviewed	publishes repository completion while favicon enrichment is still pending
+cc7ea63449763c6d	831	81	it.effect		not_reviewed	deduplicates requests, bounds pending work, and reloads invalidated roots
+67114f7d3b732b7e	831	152	it.effect		not_reviewed	keeps the last resolved repository identity after it expires and while it refreshes
+51e452cc7ac70bfa	832	63	it.effect		not_reviewed	records favicon candidate probes as routine spans that never end interrupted
+53f3930cc5953d1a	832	89	it.effect		not_reviewed	prefers a t3.json iconPath over well-known files
+65021694275de7d2	832	105	it.effect		not_reviewed	uses a saved project favicon outside the workspace
+0d92e6925bf38ace	832	120	it.effect		not_reviewed	does not resolve a t3.json iconPath outside the workspace root
+8e002c2936d5b24c	832	134	it.effect		not_reviewed	resolves icon hrefs from project source files
+7964ddd3edad7b82	832	282	it.effect		not_reviewed	skips icon metadata without an href and keeps scanning
+93ba63a92c13adbd	832	300	it.effect		not_reviewed	skips icon metadata paths outside the workspace
+f14ed285656653a3	833	134	it.effect		not_reviewed	retries a partial project deletion without repeating child events or cleanup
+e4dde66e3f0a2d6a	833	280	it.effect		not_reviewed	hydrates a migrated transcript before deleting its project and cleaning attachments
+07057856f93e4d2c	833	393	it.effect		not_reviewed	deletes a project without force once its imported threads were deleted in V2
+9f23f80cc6dbb084	833	468	it.effect.each	2	not_reviewed	clears a deleted project's settings overrides, keeping $policy worktree cleanup policy, so a machine-disabled instance cannot stay alive
+0e9849dd4da068c5	834	120	it.effect		not_reviewed	resolves only the requested active project page in creation order
+b06144e96e9feb5c	834	219	it.effect		not_reviewed	a retry finishes saving project actions after a settings write failure
+8897e517ffde2fbc	834	295	it.effect		not_reviewed	creates, updates, resolves, snapshots, and soft-deletes projects
+d6e54e9495ed2ba1	834	412	it.effect		not_reviewed	keeps a valid tracked folder list and refuses the others
+14c9001c8b084456	834	504	it.effect		not_reviewed	auto-bootstraps a workspace exactly once
+dc292a390eb4e1b9	834	526	it.effect		not_reviewed	commits the event, the row and the receipt together, once per command id
+76dbda9c7d3d0d84	834	574	it.effect		not_reviewed	replays a rejected receipt instead of re-planning the command
+0ae9e91ecc746ce6	834	618	it.effect		not_reviewed	saves a project's actions where Settings reads them
+23bb9b7ce8b6ad0f	834	671	it.effect		not_reviewed	saves a project's default model in its Settings overrides
+22ae31f5eff372a0	834	702	it.effect		not_reviewed	rejects a workspace another active project holds
+a5b77194675d6737	834	733	it.effect		not_reviewed	treats a deleted project as missing for updates and new deletes
+353fa42fa193ec75	834	763	it.effect		not_reviewed	rolls back the event and receipt when the row write fails
+6396ebf6cf87bea7	834	794	it.effect		not_reviewed	keeps project snapshots available when optional metadata enrichment fails
+209fd6098d27bd61	834	833	it.effect		not_reviewed	serializes two projects claiming the same workspace root
+7bd0034e1c485a53	834	872	it.effect		not_reviewed	bumps topologyRevision even when interrupted after a durable project commit
+8c2708ebe2688fd6	834	925	it.effect		not_reviewed	advances topologyRevision only after real commits, never during beforeCommit or on failed writes
+c902fec4afa809bd	835	163	it.effect		not_reviewed	writes immediately when the spawned fallback is PowerShell
+6101559d42bee151	835	174	it.effect		not_reviewed	replaces a surviving setup shell and types only once the line editor starts
+ec04de8c644bfb5c	835	205	it.effect		not_reviewed	skips the setup command if permission changes while the shell starts
+18f2b3440c3c864a	835	224	it.effect		not_reviewed	types into a quiet shell that has no line editor and completes at its prompt
+ba84487d1dea882b	835	247	it.effect.each	2	not_reviewed	stops pending setup when cancelled during %s
+e7300bfc72a3ee97	835	275	it.effect.each	1	not_reviewed	does not type into a shell that exits during startup (before shell lookup: %s)
+bece528e8711d133	835	337	it.live		not_reviewed	submits one line while preserving multiline shell syntax and literal text
+c71f98049650b3ef	835	360	it.live.each	1	not_reviewed	reports a nonzero completion for $name
+bf6c1e549f632b11	836	26	it.effect		not_reviewed	normalizes equivalent GitHub remotes into a stable repository identity
+f18125cb77117421	836	55	it.effect		not_reviewed	keys a remote behind an SSH host alias by the host ssh config resolves it to
+68ce28fc89792014	836	101	it.effect		not_reviewed	keeps a login embedded in a remote URL out of the identity
+844e1a5fdec68c80	836	130	it.effect.each	1	not_reviewed	returns the git top-level root path when resolving from a nested workspace in %j
+10d7c2bf18f51ae7	836	160	it.effect		not_reviewed	returns null for non-git, missing and no-remote folders, probing only what can exist
+c65da5b9d595b081	836	199	it.effect.each	2	not_reviewed	refreshes the primary upstream after %s before cache expiry
+96cb85285a33660d	836	237	it.effect		not_reviewed	reports a fork's own remote as origin next to the upstream identity
+7713714f6e960aa5	836	261	it.effect		not_reviewed	uses the fork as the identity when gh repo set-default points at it
+e7eda41ed8426e7d	836	281	it.effect		not_reviewed	uses the last remote path segment as the repository name for nested groups
+4db0d4a265bf9311	837	14	it.effect		not_reviewed	records stage transitions, checkout progress, and the final phase
+073a008fe0e8e757	837	48	it.effect		not_reviewed	stream emits the current snapshot first and then only newer ones
+8a41eb87e60382d2	837	76	it.effect		not_reviewed	cancel interrupts the bootstrap fiber and reports whether one was running
+4d3c102696e752fc	838	25	it.effect		not_reviewed	is true only for a folder of worktrees around metadata that is no checkout
+2ce0f229ab38eba2	839	35	it		not_reviewed	returns advertised auth methods and de-duplicated models
+0cd0206e27bb2878	839	138	it		not_reviewed	composes runnable terminal auth commands from the resolved spawn recipe
+ad249067dbe0de73	839	163	it		not_reviewed	preserves grouped model values and advertises reasoning choices
+3f7744a8d4bc6bcf	839	233	it		not_reviewed	routes dollar-prefixed ACP commands to the provider skill menu
+684cb7613d361c62	839	318	it.live.each	1	not_reviewed	deletes its health-probe session when deletion is advertised and %s
+881e215183e6a251	839	374	it.live.each	2	not_reviewed	generates text and deletes its session with $model and omitted options $omitModelOptions
+58e55058b643f3a7	839	457	it.live		not_reviewed	times only the agent's answer, not its startup, against a response timeout
+1a38213ec9999cbd	839	513	it		not_reviewed	distinguishes authentication failures from generic probe failures
+c9d8d15e0148f15d	840	151	it.effect		not_reviewed	only t3_background_wait, request_secret, and send_to_user ask Claude Code to load them up front
+738eb4738a360629	840	169	it.effect		not_reviewed	agent context matches the committed budget
+3f64063beee2f319	841	176	it.effect		not_reviewed	signs in through the CLI's code login, then authenticates a fresh process
+98727f4c6eab88b9	841	212	it.effect		not_reviewed	keeps a remote flow private and waits for native auth and catalog discovery
+8071348371cf6805	841	247	it.effect		not_reviewed	does not call callback HTTP success a successful Google sign-in
+1ea652b0722a79c0	841	266	it.effect		not_reviewed	tells the user when the agent cannot reach Google
+d79b1d1d9de859a6	841	290	it.effect		not_reviewed	keeps the expired message once the Google link was shown
+ea81cec5c1a43316	841	302	it.effect		not_reviewed	accepts direct local or cached completion without a callback RPC
+40a99311a81f710c	841	314	it.effect		not_reviewed	rejects mismatched callbacks without sending any HTTP request
+00d95ed71c631b2e	841	336	it.effect		not_reviewed	fails the flow when delivery fails after the requesting client disconnects
+9bf5d2148bdf03f0	841	366	it.effect		not_reviewed	cancel closes the owned process without forwarding a denial
+d1b19958be754e44	841	384	it.effect		not_reviewed	survives subscriber disconnect and does not replace a competing client's flow
+4962a661ecf8b2fa	841	400	it.effect		not_reviewed	sign-out closes admission and every process before fresh native logout
+3fc1a26bcf011753	842	269	it.effect.each	dynamic	not_reviewed	replaces a managed runtime from before the Antigravity CLI on %s
+1da29c5d4d2f3bd1	842	377	it.effect.skipIf		conditional	rejects unsafe native tar members before activation
+22903c0ac91dea24	842	400	it.effect.each	2	not_reviewed	respects background update checks (%s) while allowing explicit installation
+1d386de0dcce637f	842	432	it.effect		not_reviewed	keeps withdrawn native releases from activating or launching
+fbe58ae340e14578	842	512	it.effect		not_reviewed	discovers subsequent native releases from Google's CLI channel
+942cd0f186be579e	842	562	it.effect.each	2	not_reviewed	rejects a native $name and preserves the previous release
+9d83ac03aee4c051	842	595	it.effect		not_reviewed	verifies the executable before activating a streamed download
+6c4a163aac59bd37	842	641	it.effect.each	1	not_reviewed	rejects $name before runtime validation
+6794674d957dfd34	842	667	it.effect.each	3	not_reviewed	reports a verification timeout for a %s runtime without changing the active release
+a831f7828840174e	842	724	it.effect.each	dynamic	not_reviewed	cancels during %s and waits for open resources to close
+3a31af3314ace6f1	842	774	it.effect		not_reviewed	shares one install across callers and keeps it alive after the caller scope closes
+16461e3667522782	842	819	it.effect.skipIf		conditional	accepts only the agy CLI as a custom or PATH executable
+84c11aac1e58eefd	842	918	it.effect.skipIf		conditional	honors explicit paths, prefers compatible PATH agy over managed, and falls back when PATH agy is incompatible
+378ad23594ca6ae8	842	1184	it.effect.skipIf		conditional	does not copy the process environment once per PATH entry when resolving PATH agy
+adf0a568c64dd0ac	842	1227	it.effect		not_reviewed	keeps leased releases available while new sessions resolve the new release
+698ddce997a4cca5	842	1264	it.effect		not_reviewed	blocks removal of custom managed paths and leaves external executables and profiles intact
+cb378af911c0e797	842	1304	it.effect		not_reviewed	publishes a Windows release once a transient EPERM on the release rename clears
+bc86e8248e70f02d	842	1353	it.effect		not_reviewed	locks CLI releases on POSIX, detects on-disk changes, and recovers on same-releaseId reinstall
+02aa667b930a6836	843	205	it		not_reviewed	flattens native option groups without combining distinct model IDs
+693bee1d806f7aca	843	229	it		not_reviewed	offers each model only the thinking levels it reported when selected
+31da7e0aebc114e1	843	274	it.effect		not_reviewed	does not probe or run helper safety checks while disabled
+ffa45129fa7575b4	843	294	it.effect		not_reviewed	treats initialize as installation proof, not account or model discovery
+d14140b1c3baa183	843	328	it.effect		not_reviewed	offers Auto only while the signed-in session advertises agy's own Auto
+b564d84423c1c84c	843	384	it.effect		not_reviewed	publishes session metadata and native commands without another health probe
+d1c25f57c4e11c86	843	413	it.effect		not_reviewed	clears all account metadata on sign-out and authentication failure
+a3dfbdfd97aebdeb	843	451	it.effect		not_reviewed	replaces live model choices and accepts an empty catalog
+3e960a6cc7bf3784	843	482	it.effect		not_reviewed	does not let live session thinking-level or model changes overwrite catalog defaults
+a75308cb7e726621	843	651	it.effect		not_reviewed	retains known account metadata when a local health check fails
+ab4a80918cbd891d	843	673	it.effect		not_reviewed	distinguishes missing executables from a failed installed executable
+d05922f88cfd2a4a	843	722	it.effect		not_reviewed	keeps discovered workspace skills through session and command updates
+3f9943175f4b7ad9	843	758	it.effect		not_reviewed	publishes limits, retains a successful read on failure, and clears them on sign-out
+d2d5daeb877b0c19	843	828	it.effect		not_reviewed	only a user's limits refresh starts a quota read inside the interval
+605e72b4bae47d6e	843	888	it.effect		not_reviewed	reports ready and starts sessions while one shared quota read is pending
+321117979c08172d	843	917	it.effect		not_reviewed	revoked usage access blocks user refreshes and clears limits while a check hangs; a grant reads
+33ead52594fca14a	843	1000	it.effect		not_reviewed	rechecks a ready provider after one failed periodic check before publishing it
+a7c4d3ddf2843c37	844	89	it.live		not_reviewed	passes the pasted code to the CLI and checks auth status
+ddf7c3efc4ed8082	844	107	it.live		not_reviewed	finishes through the localhost callback when the browser runs on this machine
+080db75cf5265095	844	122	it.live		not_reviewed	fails without echoing a rejected code
+962f57e77432c2e2	844	140	it.live		not_reviewed	fails when the CLI exits 0 but auth status is signed out
+ee7d3e633eb3e820	844	152	it.live		not_reviewed	cancel stops the CLI
+a13c93ba2506b883	844	165	it.live		not_reviewed	logout runs the CLI's own logout
+8101e5618d651116	844	176	it		not_reviewed	accepts only Anthropic sign-in links
+8fea5ab99c46dc55	845	21	it		not_reviewed	drops strict MCP mode, and only that, next to an administrator's managed-mcp.json
+71fa24ea71618ab4	845	37	it.effect		not_reviewed	keeps the machine's slash commands while a workspace probe fails
+7f590b746298999d	845	65	it.effect		not_reviewed	keeps slash commands whose argument hint Claude Code sends as an array
+aa38bf43066a4e2b	846	15	it.effect		not_reviewed	a turn that starts before the first probe settles waits and then gets its routes
+5636f279173fbde6	847	78	it		not_reviewed	resolves capacity from selected options and fixed catalog windows without guessing custom models
+0ac7ab00b7aa80ca	847	126	it		not_reviewed	filters models at runtime-version boundaries and derives the upgrade message
+ca7ec950e6b500a1	847	174	it		not_reviewed	resolves aliases and declarative adapter mappings
+164136c1611158f8	847	210	it		not_reviewed	counts a configured gateway alias as reported even when it resolves to a catalog model
+e1872a6a351c24d6	847	231	it		not_reviewed	lists a modelPicker model that the family aliases resolve to
+4b3d4729c9ae11b9	847	253	it.each	3	not_reviewed	checks gateway inventory for %s resolving to %s with custom models %j
+2b0589aa711698c4	847	271	it		not_reviewed	appends custom models with their own descriptors and keeps bare slugs opaque
+c7d81bd2bcbd6537	847	332	it		not_reviewed	sends the model id Claude Code reports when it serves a catalog model under another id
+e2e043450c54dac7	848	429	it.effect		not_reviewed	changing account registers a new user-owned client and then reuses that registration
+92e9ffa9119cca2d	848	464	it.effect.each	2	not_reviewed	failed account change preserves the original credentials and registration: %s
+d5721e3596203c7a	848	493	it.effect		not_reviewed	separate Codex accounts register independently and disconnect only their own tokens
+e7b37eb4b83c5390	848	521	it.effect		not_reviewed	emits the guide's first-time authorization request and fresh reauthorization values
+65e7ffc5323ae200	848	632	it.effect		not_reviewed	returns to the initiating client only after sign-in has verified and saved credentials
+9b97dd77bd066987	848	661	it.effect		not_reviewed	does not redirect to an arbitrary return URL or claim success after verification fails
+6d986bb32735a980	848	679	it.effect		not_reviewed	verifies registration, PKCE, identity and persists rotating refresh before concurrent access
+f85bb338dfcabfcc	848	706	it.effect		not_reviewed	rejects invalid ID token nonce without saving credentials
+e32063c34776fc75	848	717	it.effect		not_reviewed	retains identity after declined sharing but never admits inference
+9c92c7802b53b8bf	848	732	it.effect		not_reviewed	preserves credentials through temporary renewal failure and retries the latest refresh
+27f02b1077cf3601	848	752	it.effect		not_reviewed	returns an unexpired bearer on transient renewal failure inside the margin, but rejects denials, expired fallback, and revoked grants
+e245f3e008aba550	848	788	it.effect		not_reviewed	disconnect retains the remembered account profile while a different account registers afresh
+3c9a9ba99bd73024	848	849	it.effect		not_reviewed	rejects mismatched callback state and keeps waiting for the real redirect
+a255bf980cb81885	848	870	it.effect.each	3	not_reviewed	rejects ID token %s verification before saving tokens or registration
+410757b22f8c9bad	848	885	it.effect.each	1	not_reviewed	rejects conflicting callback client ID on reauthorization $label
+0955ef5af884dc34	848	909	it.effect		not_reviewed	completes remote sign-in on the owning environment and reuses its exact callback for reauthorization
+8f0456bc4574c4cc	848	944	it.effect		not_reviewed	rejects foreign clients and malformed remote callbacks without consuming the owner's sign-in
+51afac517293f584	848	983	it.effect		not_reviewed	reconnects after Disconnect and restart with the same client and host on an available port
+1eea684516d19a31	848	1014	it.effect.each	1	not_reviewed	rejects a different verified identity during saved-profile reauth $label
+70b060815ab8673c	848	1033	it.effect		not_reviewed	retains both profiles and reuses the original account's client and callback when returning from another account
+bd3d4b940194f3a2	848	1070	it.effect		not_reviewed	migrates a legacy registration and retains its verified identity when credentials are cleared
+3474cb62575ad270	848	1116	it.effect.each	3	not_reviewed	refresh recovery follows the machine-readable code: %s
+ae834c19621eaece	848	1144	it.effect		not_reviewed	logout revokes the latest refresh token with the selected client and clears its ID hint
+800db438fe49dba2	848	1172	it.effect.each	1	not_reviewed	removes only the selected incomplete connection across restart (authenticated: %s)
+fb1abc7279cb0ab4	848	1236	it.effect		not_reviewed	identity-only sign-in requests consent on an explicit retry, then rechecks scopes
+1d2bbb700dd5ac19	848	1256	it.effect		not_reviewed	primary completes OAuth and destination imports and owns the refresh session
+86bb68f4f65f2702	848	1342	it.effect		not_reviewed	transferred profiles reject mismatched identities without overwriting credentials
+085050c7c7721e82	848	1369	it.effect		not_reviewed	a running session renews its bound profile but refuses a replacement sign-in
+44ef0687cce4b130	848	1519	it.effect		not_reviewed	server-owned renewal persists rotated credentials after the helper disconnects
+322fed34fa64cdf7	848	1539	it.live		not_reviewed	the private broker refuses another environment, instance, or sign-in profile
+51c6d820a1aea41d	848	1572	it.effect		not_reviewed	anchors expiresAt before token exchange latency and respects earliest_refresh_at
+77637597b5f97158	848	1627	it.effect		not_reviewed	keeps invalid_grant removal outside the 20 s exchange timeout and rejects malformed or already-expired renewals
+770c19d19da0f858	849	6	it.effect		not_reviewed	uses each selected profile's token and the server's visible catalog order and names
+1cb3ae23b158ae74	850	35	it.live		not_reviewed	excludes another process and releases after the credential update
+9635e865dc46877f	851	74	it.live		not_reviewed	completes ChatGPT browser sign-in on the matching login notification
+34bfe24e2bfaa957	851	87	it.live.each	3	not_reviewed	publishes the %s callback step and cancel stops the Codex login
+2420a766a0f0f7ec	851	143	it.live		not_reviewed	explains how to enable device code sign-in when ChatGPT refuses it
+8764fcf61e43d55a	851	152	it.live		not_reviewed	signs in with an API key without exposing it on failure
+38544f64825e77b2	851	183	it.live		not_reviewed	logs out through Codex after stopping sessions
+92580e41bc2f07b7	851	202	it.live		not_reviewed	reports a missing Codex binary as not installed
+cc207d34048e1524	852	13	it.each	1	not_reviewed	keeps every entry within Codex's per-entry cap with tools %j
+0302226ac8205321	853	149	it.effect.each	1	not_reviewed	reuses installed Codex %s without downloading or taking ownership of it
+ae3b3d71f7760c23	853	179	it.effect.each	3	not_reviewed	downloads the pinned release when the local CLI is unsupported or broken: %j
+8dd909154b221997	853	213	it.effect		not_reviewed	recognizes an installed Codex after a temporary local probe failure clears
+d9934bc63e066642	853	247	it.effect.each	1	not_reviewed	re-probes a $layout Codex after a restart only when its payload can change
+4b6a42aba51122b3	853	292	it.effect		not_reviewed	rechecks compatibility after the local executable is replaced
+6ab7a95db21c25b4	853	307	it.effect		not_reviewed	rechecks a cached local executable when the shared manifest policy changes
+9a0b890d95d245a7	853	339	it.effect.each	1	not_reviewed	preserves the invoked name of $kind $name launcher symlinks
+7b6bb2e2f8d5870b	853	376	it.effect		not_reviewed	installs the complete verified package in tools/codex/version and survives a restart
+4c79c9d4f4d2a108	853	396	it.effect		not_reviewed	requires an update before running an older activated managed installation
+2e2e09455c62c3ce	853	426	it.effect		not_reviewed	updates an older supported managed installation to the pinned release on startup
+40fb63559bdd77ab	853	453	it.effect		not_reviewed	rejects corrupted downloads without publishing a runtime
+adc3a897793a9dee	853	467	it.effect		not_reviewed	cancels an in-flight download and cleans the staging directory
+8f310a5ad8c3a4bc	853	486	it.effect		not_reviewed	protects active process leases and removes the runtime after release
+461d306e719a769c	853	519	it.effect		not_reviewed	updates a managed install to OpenAI's newest release and never downgrades it
+6519d2fd16864ff2	853	565	it.effect		not_reviewed	keeps the managed install when an update fails its published checksum
+bcc5ca002d9c0d44	853	581	it.effect		not_reviewed	does not install a cached update the manifest has since withdrawn
+c4dba4fc27a698f2	853	621	it.effect		not_reviewed	returns a managed install the manifest withdraws to the pinned release
+2380805fc55212f9	854	3	it		not_reviewed	maps streamed failures to safe actionable messages and reconnect decisions
+fa60fbaaee0f88e9	854	34	it		not_reviewed	treats only ChatGPT sharing allowance limits as usage limits
+5b35537f255c7f06	854	52	it		not_reviewed	reads sharing codes from structured errors and exact turn details
+219fd4f56dbcb477	855	33	it.live.each	dynamic	not_reviewed	$source Codex $account account shares home state without routing owned tokens through ambient CLI overrides
+3e17327efdc52ca8	856	35	it		not_reviewed	preserves the app name and advertised persistence choices
+9f300a692f30cfd1	856	48	it		not_reviewed	returns the accepted form option to Codex
+1b6f0cf5e8874dc4	856	55	it		not_reviewed	returns session-scoped approval in the MCP response
+d931d63aa4d958bd	856	64	it		not_reviewed	returns persistent approval in the MCP response
+f2ac42537464772f	856	72	it		not_reviewed	declines required form fields that an approval prompt cannot collect
+e3d1619c27cc8a48	856	89	it		not_reviewed	does not approve URL elicitations without opening their requested URL
+a688348c82d627da	857	105	it.effect		not_reviewed	reuses one Codex skills helper per launch until it idles out
+92bfdea7466d975b	857	149	it		not_reviewed	maps current Codex model capability fields
+8dc8f36dada2f9b6	857	222	it		not_reviewed	uses standard routing when the catalog has no default service tier
+fbd750cf3af4d398	857	271	it		not_reviewed	marks the most preferred available model as default
+b7270e6d119f0628	857	286	it		not_reviewed	reports native quota only for an OpenAI login on a native route
+a14e04ad847f092b	858	45	it.effect		not_reviewed	finds the revert boundary across pages of newest-first turns
+2fd840d6d8c8fab7	858	78	it.effect		not_reviewed	reverts from the turn just newer than the kept turn across pages
+cdb294560c9070d3	858	111	it.effect		not_reviewed	fails instead of reverting when the kept turn is not in the thread
+321c6f7b9b3d5f66	858	129	it.effect		not_reviewed	rewinds from the oldest known turn across pages and keeps older turns on retry
+3ddaaa8c78568d81	859	421	it.effect.skipIf		conditional	refreshes the selected executable and limits form capabilities to chat
+b4b99735532b8626	859	585	it.effect.skipIf		conditional	gives a thread session its own T3 thread and MCP fallback environment
+ef8154612736c065	859	660	it.effect.skipIf	dynamic_name	conditional	`refuses to open a session on a PATH executable at ${agentVersion}`
+1df6add144b3eb3f	859	701	it.effect.skipIf		conditional	closes refresh processes and clears account metadata when Google sign-in is required
+e5a964d57a1ca34e	859	721	it.effect.skipIf		conditional	reports an outdated managed runtime as a provider update (#43402)
+5b84aa755426739c	859	744	it.effect.skipIf		conditional	routes outdated standalone PATH agy updates through agy update even when an older managed runtime exists
+ebdd1ee10fbf6b10	859	819	it.effect.skipIf		conditional	keeps package-managed, wrapped, read-only, and non-standard PATH agy installs manual-only
+786041d5a0ef0dcb	859	914	it.effect.skipIf		conditional	disables managed install and automatic updates when a custom binaryPath is configured
+d9b5c938a5755928	859	936	it.effect.skipIf	dynamic_name	conditional	`updates the managed runtime through its installer and reports each phase: ${finished.phase}`
+bd483a331e506191	859	975	it.effect.skipIf		conditional	keeps the previous catalog when executable resolution fails
+30e20f129f37bb70	859	992	it.effect.skipIf		conditional	shows a missing Node.js runtime on the provider instead of asking for the API key
+f1fc9375ef5e5046	859	1011	it.effect.skipIf		conditional	never copies unrecognized agent error details into the refresh error
+0cb11c3e183d344f	859	1048	it.effect.skipIf		conditional	removes runtime temp directories left by a previous server on create
+a9a7bd2bf49cb4f1	859	1093	it.effect.skipIf		conditional	discovers thinking levels when the default model has no effort selector
+91da03557828c78b	859	1134	it.effect.skipIf		conditional	shows and requests the listed family of a runtime 1.3 manifest default for the default alias
+3d6c16e158e46b07	859	1185	it.effect.skipIf		conditional	keeps catalog default thinking levels when a chat session selects another level
+63a55b1e6bfdfd63	859	1366	it.effect.skipIf		conditional	does not run agy usage when usage access is denied
+4155d6da303c0863	859	1380	it.effect.skipIf		conditional	keeps API-key limits unsupported without asking for access
+6f87801a1af8f950	859	1396	it.effect.skipIf		conditional	stops reading usage as soon as usage access is denied
+e261a5892673db76	860	134	it.effect.skipIf	dynamic_name	conditional	`reports ${expectedStatus} for unversioned override after ${upgrade}`
+1a9852c73dea7d1d	860	173	it.effect.skipIf		conditional	reports error for an incompatible PATH agy and recovers after an in-place upgrade
+525e97d01ae1c0c1	861	33	it.effect		not_reviewed	reads skill names, descriptions and paths from the current native roots
+8073cf6e6886cb89	861	61	it.effect		not_reviewed	reads skills from enabled plugins in the instance's Antigravity profile
+97c64c0c6571b04f	861	126	it.effect.skipIf		conditional	follows directory symlinks used to install shared skills
+0f2fa6f05fa4f0ca	861	151	it.effect		not_reviewed	rejects frontmatter that does not close within the per-skill limit
+7e714c63adfbe926	861	177	it.effect		not_reviewed	reads skills declared in global and workspace skills.json with filters and inherits
+6160006b9efa67db	862	41	it.effect		not_reviewed	follows an npm launcher shim to the packaged native binary
+2b5fd01ad4e34ea9	862	54	it.effect		not_reviewed	follows the WinGet launcher to the package's native binary
+1f7c2a0bcb3c9031	862	64	it.effect		not_reviewed	follows a pnpm global launcher to the hashed package's native binary
+80a192b94a1cba46	862	121	it.effect		not_reviewed	follows a bare command name through PATH
+266583002d934609	863	19	it.effect		not_reviewed	resolves configured Claude HOME and stamps continuation/cache keys with it
+f0716974404e5b18	863	34	it.effect		not_reviewed	uses inherited CLAUDE_CONFIG_DIR when homePath is empty
+fa10415211a6871f	863	53	it.effect		not_reviewed	drops the launching Claude session and Electron's run-as-Node flag, and labels processes t3-code unless overridden, without reading settings while turned off
+b7cfd586bea40306	864	150	it.effect.each	5	not_reviewed	advertises the installable version for $name
+0b27d2ceab2b3535	864	244	it.effect		not_reviewed	bounds stalled feed bodies and skips disabled update checks
+9a621932d18ae138	865	14	it		not_reviewed	leaves a prompt without a known skill untouched
+84a3aba360388b08	865	19	it		not_reviewed	keeps the whole request ahead of a mid-prompt slash command
+876f995ab269cfef	865	26	it		not_reviewed	keeps a mention that opens the prompt as a single command block
+372fea062e55ba74	865	33	it		not_reviewed	dispatches the last mention and rewrites earlier ones inline
+05708a2acf58db82	865	40	it		not_reviewed	bounds notes for repeated user-only skills and leaves the native dispatch unannotated
+133426bd4032fb4c	866	31	it.effect		not_reviewed	discovers the signed-in account's synced org skills under anthropic-skills
+f1ea53ba21a6827b	866	89	it.effect		not_reviewed	discovers enabled plugin skills with manifest names and ignores skill overrides
+a9430206a5804c95	866	145	it.effect		not_reviewed	merges plugin enablement and selects installs in native registry order
+e6ab64200aa69769	866	278	it.effect		not_reviewed	discovers skills from the current account's claude.ai synced plugins
+5bbc687284de4465	866	388	it.effect		not_reviewed	discovers inline plugins from --plugin-dir launch args
+8ea8efb342b53b29	866	436	it.effect		not_reviewed	discovers user and project skills with frontmatter metadata
+05e5c9f065b06ae6	866	483	it.effect		not_reviewed	prefers managed then user skills on collisions, even with a stray .agents copy
+01cf631ff3b53e78	866	577	it.effect		not_reviewed	recovers colon-bearing descriptions with invocation metadata intact
+db201c3278cef32a	866	619	it.effect		not_reviewed	honors CLAUDE_CONFIG_DIR from the environment when homePath is unset
+aef000445657570e	866	657	it.effect		not_reviewed	disables skills switched off by skillOverrides
+b936634c55aebd32	866	698	it.effect		not_reviewed	switches a skill off by its directory name
+f6fa630862461091	867	362	it.effect.each	2	not_reviewed	managed catalog keeps its account label and token together: %s
+002dc703e5f720a5	867	367	it.effect.skipIf		conditional	runs the standalone updater against the shared home, not the shadow home
+ffcd36befaef02ea	867	405	it.effect		not_reviewed	points a shadow home's bundled marketplace at the shadow CODEX_HOME
+e7df41304388d100	867	471	it.effect		not_reviewed	uses each instance's environment CODEX_HOME for continuation
+b83e1d2cda036247	867	511	it.effect.skipIf	dynamic_name	conditional	fixture.name
+33a335f3cede963a	867	566	it.effect.each	1	not_reviewed	does not mistake Homebrew mise for Codex's installer: $name
+4e970123205357bc	867	697	it.effect		not_reviewed	probes again when auth.json in the Codex home changes
+e71fd15f5efd1b40	867	747	it.effect		not_reviewed	does not rewatch the Codex home when files inside it change
+53cf0adead70d1a1	867	806	it.effect		not_reviewed	probes again once a missing Codex home is created and watched
+49d8bb1e88de4e6b	868	43	it.effect		not_reviewed	uses the shared home for continuation and the shadow home for runtime
+298ba20825489fb9	868	68	it.effect.skipIf		conditional	materializes a shadow home with shared state links and private auth
+a8de63c31036ded8	868	129	it.effect.skipIf		conditional	replaces a Codex-created local sqlite maintenance lock with the shared lock
+883f89f12ffb542c	868	157	it.effect.skipIf		conditional	accepts Codex-created shadow-local runtime directories
+7374ae5dcd579e77	868	203	it.effect		not_reviewed	rejects shadow homes that point at the shared home
+04d2ec6d07a63527	868	226	it.effect.skipIf		conditional	rejects shared entries that already exist in the shadow home as real files
+6505bfa41bce6965	869	78	it.effect		not_reviewed	deduplicates Antigravity generation and step usage while preserving retry model and token buckets
+daeb55c47a8c11c1	869	142	it.effect		not_reviewed	uses the matching Antigravity generation model for each model-less step
+9d5c93a757398d7b	869	170	it.effect		not_reviewed	prices Antigravity effort and routing variants at their base model
+51c93a8c2b97151e	869	236	it.effect		not_reviewed	reads Antigravity step-only stores, skips index files and reports malformed databases
+f604b084d1bbb08c	869	270	it.effect		not_reviewed	persists and reloads the Antigravity usage cache and serves fromMemory reads without disk I/O
+e38893a688589c4e	870	35	it		not_reviewed	extracts token totals and a dedupe key
+9573dd254dca087f	870	52	it		not_reviewed	gives every content block of one message the same dedupe key
+c4ddcad8709080ff	870	107	it		not_reviewed	reports the advisor model's tokens as their own record beside the unchanged executor record
+d4ff439cb5d37109	870	147	it		not_reviewed	prices one-hour cache writes at the one-hour rate and the rest at the five-minute rate
+382a2bd03010f564	871	63	it		not_reviewed	attributes usage to the model from the preceding turn context
+e2780bf193129006	871	77	it		not_reviewed	skips a repeated token_count so deltas are not double counted
+f150e6ae5548e9a5	871	87	it.each	1	not_reviewed	bills only the latest request when a %s has no initial counter baseline
+afce85d179437ae1	871	147	it		not_reviewed	bills each interrupted turn's request with the model, tier and time it was read under
+85a448dcaf3673b7	871	238	it		not_reviewed	bills request-ledger usage through resumed context counters and compaction
+f33733fc37320433	871	293	it		not_reviewed	bills the first request after a resume restarts the cumulative counters
+131a1bcea88206b9	871	340	it		not_reviewed	drops the re-stamped copied burst and keeps the first real event
+77523b742bafd523	871	376	it		not_reviewed	recognizes subagent spawns without forked_from_id
+49ee931e15826a47	872	43	it.effect		not_reviewed	keeps shared store views non-owning when one adapter closes
+bf2deec7774fe362	872	80	it.effect		not_reviewed	summarizes large histories without reading their items
+3e74bf321517dcb8	872	118	it.effect		not_reviewed	bounds oversized records while retaining failure details
+69017b12c7a7843c	872	162	it.effect		not_reviewed	rotates per-thread files when max size is exceeded
+10543fe6e0626437	872	213	it.effect		not_reviewed	retires a thread log once a retention interval passes without writes
+f2bf387c543bce47	873	133	it.effect		not_reviewed	asks for kiro-cli login when Kiro is signed out
+11a2abd21360cdc0	873	146	it.effect		not_reviewed	is ready once Kiro reports a signed-in account
+7008907fdc8d3180	873	170	it.effect		not_reviewed	lists the signed-in account's models with auto as the Kiro default
+36a5e37f0f523118	873	188	it.effect		not_reviewed	gives every model, custom ones too, the agent picker Kiro's template lists
+6bf76ba34cb8aef5	873	233	it.effect		not_reviewed	never lists models while signed out, where listing would start a browser login
+0cb166839ffb0607	874	139	it.effect		not_reviewed	prefers a fetched manifest over the bundle and caches it to disk
+5c31969033269255	874	158	it.effect		not_reviewed	ignores older remote edits without replacing the current manifest or disk cache
+57083bfa19bfd674	874	185	it.effect		not_reviewed	preserves the last-good remote cache when later payloads are invalid
+8854b496d07fa632	874	212	it.effect		not_reviewed	drops a disk cache of a manifest older than the bundled one
+7d88c517c1d413cc	874	250	it.effect		not_reviewed	does not fetch when provider update checks are disabled
+2c119aa735d3a760	875	34	it.effect		not_reviewed	keeps an execution's end and start it cannot decode, and skips other unknown events
+a00c221dfb375b47	876	401	it.effect		not_reviewed	stops sessions sharing credentials and invalidates their processes before logout
+d2e5a260cae76059	876	419	it.effect		not_reviewed	rejects overlapping changes to a shared sign-in
+84032fdc056a1069	876	433	it.effect		not_reviewed	keeps sign-in state private and accepts the owner's redirect URL
+68e057d12235d4cb	876	458	it.effect.each	1	not_reviewed	keeps private auth subscriptions current after an instance $change change
+32a8dd0cbdc3318d	876	499	it.effect		not_reviewed	stops every live session on the instance before native logout
+bdd2deb05df264e9	876	545	it.effect		not_reviewed	releases a shared native session once after a thread's selected provider changes
+f904045f0dcf4e2b	876	567	it.effect		not_reviewed	refuses a chat sign-out that no person sent
+4eb4b70a28aa3c04	876	593	it.effect		not_reviewed	does not log out or consume the command when stopping a session fails
+d6979c7438589120	877	8	it.effect		not_reviewed	isolates provider bindings and preserves opaque credentials
+f1e20d616fbbe196	878	11	it.effect		not_reviewed	queues work that starts while an update waits for in-flight work
+3ae3d7f9792568a3	879	228	it.effect.each	3	not_reviewed	detaches retired provider scopes after repeated %s
+a8b13370befb84c7	879	303	it.effect.each	1	not_reviewed	keeps the live instance when only %o changes
+3520010e9ddcb19e	879	338	it.effect		not_reviewed	retires the adapter only when a runtime setting changes
+2bddaddc45c3c31a	879	364	it.effect		not_reviewed	lists a blocked driver's instances as unavailable without running them
+42d2f6bfd472fee6	879	382	it.live		not_reviewed	runs Codex and Claude readiness probes from configured tilde paths
+8d2195980d8fd1d7	879	436	it.live		not_reviewed	keeps usage and uncapped efforts when the CLI rejects get_settings
+5fbc95bd3ade1a40	879	474	it.effect		not_reviewed	scopes Claude's one-probe fallback to the logged-in organization
+69cc941991f70241	879	690	it.live.skipIf		conditional	reads Claude's sign-in for its organization and reset credits only once usage access is allowed
+b2b5460c02071b54	879	721	it.live.skipIf		conditional	refreshes Claude usage after redeeming a reset
+d776707f6cd091eb	879	780	it.effect.skipIf	dynamic_name	conditional	"state === ""signed-out""
+        ? ""shows Claude usage on the first refresh after signing back in""
+        : ""retries Claude usage on the first refresh after a failed usage read"""
+e2970087cba86f74	879	805	it.effect		not_reviewed	shadows instances whose driver is not registered in this build without failing boot
+f7fea30402c64dc1	879	917	it.effect		not_reviewed	starts an instance with the secret its environment points at
+34b3ae3d694a1d81	879	933	it.effect.each	2	not_reviewed	marks an instance unavailable when its secret is %s
+67e1fa52fbeab3d1	879	955	it.effect		not_reviewed	re-reads secrets on reload and rebuilds only when they changed
+eaac774ab298d4f7	879	978	it.effect		not_reviewed	reads a config field typed SettingsSecretValue and rebuilds when it rotates
+5e2f224d70d3b0ce	879	998	it.effect		not_reviewed	keeps a working instance live when a reload cannot read its secret
+d3aae30b661b6437	879	1012	it.effect		not_reviewed	starts without waiting for secrets to be read
+36018361be4712c7	880	31	it		not_reviewed	turns a machine-disabled instance on when a project enables it
+6ac06e3cefacaeb8	880	46	it		not_reviewed	ignores a project override that disables an instance, leaving the machine's config in charge
+a8463e8efa9f43d3	880	96	it.effect		not_reviewed	retries unreadable secrets when a secret provider changes, not when it is renamed
+bd1489105ff54cb1	881	17	it.effect		not_reviewed	subagent threads stored under a legacy id keep it when re-derived
+f9014fb0cbbf450a	881	50	it.live		not_reviewed	spawns the __cursor-sdk-worker CLI fast path and shuts down cleanly on close
+4a7f5839df041eac	882	593	it.effect		not_reviewed	uses the app-server account and model list for provider status
+c40b93efbee54930	882	650	it.effect		not_reviewed	returns unauthenticated when app-server requires OpenAI auth
+bf4c2976a86f52eb	882	677	it.effect		not_reviewed	returns ready with unknown auth when app-server does not require OpenAI auth
+27ca78bcbc580726	882	695	it.effect		not_reviewed	reads the version of a Codex CLI too old to run app-server (#20351)
+cb485487f79071b1	882	731	it.effect		not_reviewed	keeps Codex's built-in slash commands when the app-server probe fails
+766421dba549fa92	882	749	it.effect		not_reviewed	keeps Codex's built-in slash commands before the first probe finishes
+309d8345762bc6a9	882	762	it		not_reviewed	marks folder catalogs pending when a machine refresh changes the machine models
+4b2d17010dd111f6	882	830	it		not_reviewed	stores workspace skills, commands and options without changing machine metadata
+5963321518bcd89f	882	967	it		not_reviewed	preserves previously discovered provider models when a refresh returns none
+08142bd36a779748	882	1026	it		not_reviewed	retains ACP Registry models while discovery has not completed
+e3bc26796ba7f5e0	882	1080	it.each	1	not_reviewed	drops %s models a completed listing no longer returns
+23cba60df28553d8	882	1120	it		not_reviewed	marks a ready catalog retained for one failed check
+947b74b57f2594a6	882	1172	it.each	2	not_reviewed	keeps %s models a ready probe can omit
+203c981442b2e091	882	1205	it		not_reviewed	drops a Claude gateway model the same gateway no longer lists (#43603)
+c2241ed7d1979f96	882	1248	it		not_reviewed	retains stale OpenCode models when a refresh fails or lists none
+eb27380dcadccdf7	882	1373	it		not_reviewed	retains Pi inventories during incomplete probes without restoring removed custom models
+1c73928329714259	882	1390	it.effect.each	4	not_reviewed	recovers a copied driver environment after late PATH (%s)
+fbee419eeed44565	882	1605	it.effect		not_reviewed	persists removals across failed refreshes and registry restarts
+1fad7fcab2702fa8	882	1718	it.effect		not_reviewed	keeps a check that finished before boot over the cached status
+bd7ceb801134b3c0	882	1826	it		not_reviewed	clears models after sign-out, disable, uninstall, or an empty successful refresh
+78033b2b16abadb3	882	1887	it		not_reviewed	keeps the saved Google account through restart health checks
+901c7a88aafc5320	882	1904	it		not_reviewed	fills missing capabilities from the previous provider snapshot
+6d3beb94a99b6d47	882	1954	it.effect		not_reviewed	invalidates model caches only for an explicit model refresh
+39358c714865cca3	882	2184	it.effect		not_reviewed	a second request for a cwd being scanned gets its result, even if the first leaves
+19316b297c29d08c	882	2292	it.effect.each	2	not_reviewed	rebuilds only instances missing their CLI when a refresh finds a new $name
+36b7320031faab36	882	2392	it.effect		not_reviewed	rescans a requested cwd whose snapshot is still current
+52f13f39606ea2e4	882	2412	it.effect		not_reviewed	scans scanCwd and keys the workspace snapshot by cwd
+7d665ae5c78a2f74	882	2503	it.effect		not_reviewed	shares one in-flight pass between concurrent untargeted refreshes
+8f0c9270aa9b95d1	882	2635	it.effect		not_reviewed	keeps an enriched snapshot that streams in before a manual refresh returns
+813e058e8c215ef8	882	2762	it.effect		not_reviewed	persists authoritative OpenCode removals without resurrecting them on a failed live refresh
+7e9596818bf468fe	882	2897	it.effect		not_reviewed	returns the cached provider list when a manual refresh fails
+fef1dca4bb98da34	882	2987	it.effect.each	3	not_reviewed	a $status update result is retired: $retired when a refresh reports the provider $advisory
+28d7a2d0615b73db	882	3016	it.effect		not_reviewed	re-probes when settings change the codex binaryPath
+2eea01e880c2eebb	882	3157	it.effect		not_reviewed	adds models Claude Code reports that the catalog does not know
+ca4416a91f9f2875	882	3224	it.effect		not_reviewed	leaves skills unscanned until a project's composer asks for them
+4cfaf850c07d8546	882	3262	it.effect		not_reviewed	reports a logged-out CLI as unauthenticated
+1cbaedc6ab79bcf4	882	3286	it.effect.each	2	not_reviewed	keeps Claude ready with an empty first-party account: $source
+d859f0c26c1e4100	882	3325	it.effect.each	1	not_reviewed	uses the settings endpoint before the process endpoint: $type / $baseUrl
+3943aa786ee45d56	882	3375	it.effect.each	1	not_reviewed	keeps Claude logged out when the instance endpoint is %s
+81133c2b99c1241c	882	3406	it.effect		not_reviewed	keeps an API key install authenticated when it reports no token source
+a3c4ac9332d93d1a	882	3430	it.effect		not_reviewed	keeps a CLI that says nothing about its account authenticated
+c091776c20dbbd04	883	28	it		not_reviewed	adds each Codex response once and excludes the prior resumed history
+f42e084f3319ba96	883	50	it		not_reviewed	keeps previous responses when compaction resets Codex cumulative counters
+880f6bd3e9f09187	883	65	it		not_reviewed	counts Claude cached input inside total input and bounds thinking output
+4b08936e7a872597	883	93	it.each	3	not_reviewed	retains measured Claude steering usage as partial after %s without final usage
+f22b5cc20622cd68	883	117	it.each	1	not_reviewed	keeps unavailable Claude usage unavailable without measured segments (%s)
+4dcfd6c13bfcb114	883	127	it		not_reviewed	measures Claude ledger growth only from a known, nondecreasing baseline
+d10200e55d2efd3a	883	136	it		not_reviewed	adds Claude steering segments to the final measured result once
+34d1967d92ac5e61	884	58	it.live		not_reviewed	runs the vendor script and finds the CLI it put in ~/.local/bin
+17c8f44dfc4542ea	884	91	it.live		not_reviewed	never reruns the script while a usable CLI is on PATH
+409e963e3959987f	884	104	it.live		not_reviewed	fails with the exit code and none of the script's output
+f40b87fd49c1a066	884	117	it.live		not_reviewed	cancel stops the script and the processes it started
+a44f14e532b7543a	884	134	it.live		not_reviewed	hands a failed script to the fallback under the same operation
+ed03526260dc3b81	884	238	it.live		not_reviewed	joins a running install and refuses one with another environment
+da639e0503e6b619	885	47	it.effect.each	2	not_reviewed	buffers root metadata while %s startup is still pending
+a851511f727d4a0d	885	108	it.effect		not_reviewed	publishes model changes returned by a config request and live notifications
+ea864b9fc81c824b	885	122	it.effect		not_reviewed	waits for native cancellation and drains final updates before another prompt
+c329d393e1a91800	885	207	it.effect		not_reviewed	reports an idle child exit and rejects later prompts
+81b78399e897630f	885	265	it.effect		not_reviewed	retires a native runtime when its prompt caller is interrupted
+d25ddae4e5e36837	885	305	it.effect		not_reviewed	fails a pending request when the stderr handler rejects the runtime
+a6f76958094c93e1	885	327	it.effect.each	1	not_reviewed	retains the $name and sanitized stderr when ACP exits before initialize
+942fffc7e214e900	885	365	it.effect		not_reviewed	drains large stderr output and keeps auth-sized logging chunks
+33ffb50e7f627f44	885	393	it.effect.each	1	not_reviewed	does not restore ambient variables to a sanitized child environment $label
+3e12b7d0ce9b1778	885	418	it		not_reviewed	selects explicit or agent-managed authentication without choosing terminal auth
+a14f0911286f8f19	885	429	it.effect		not_reviewed	prefers MCP-over-ACP only when the agent advertises that transport
+791b73490e87789d	885	470	it.effect.each	2	not_reviewed	$verb a user's HTTP MCP server for an agent that advertises no MCP transports
+02df7d6676a20a9d	885	529	it.effect		not_reviewed	supports v2 session deletion and secret-safe provider management
+34c786b23c66e524	885	581	it.effect		not_reviewed	authenticates explicitly typed v2 agent methods and retries session creation
+d9d467ef8ce0110b	885	625	it.effect		not_reviewed	can surface auth-required without authenticating during discovery
+613ca76c9aff1f9c	885	667	it.effect		not_reviewed	starts a session, prompts, and emits normalized events against the mock agent
+6de1deda136bc913	885	724	it.effect		not_reviewed	keeps assistant item IDs unique when a provider session restarts
+dcd05aca6be3ca77	885	761	it.effect		not_reviewed	drops session updates emitted for a child ACP session
+adc0e62eff50a367	885	805	it.effect		not_reviewed	segments assistant text around ACP tool calls
+5d4dd669baf6efb7	885	866	it.effect		not_reviewed	emits status-only tool updates through completion
+85cd1db23b5c47aa	885	913	it.effect		not_reviewed	supports negotiated ACP session list, fork, resume, and close methods
+740de2d4922db16f	885	994	it.effect		not_reviewed	fails session startup when session/load returns an error
+e0727c02e2a1f1db	885	1021	it.effect		not_reviewed	ignores session/update replay notifications during session/load
+eaed292827307ebc	885	1059	it.live		not_reviewed	does not prompt before session/load replies after replay goes idle
+8eb04932873ae9f8	885	1092	it.effect		not_reviewed	sends configured custom models the agent does not advertise
+abd52e93d864527b	885	1129	it.effect		not_reviewed	fails startup when the agent never answers initialize
+1fce89bc6d6be944	886	60	it		not_reviewed	contains a packaged-runtime command without requiring cgroup delegation
+a1e839b4a9ed236e	886	148	it		not_reviewed	sends TERM only to the exact captured root while it remains in the child cgroup
+f23c861e9ff04267	886	190	it.live		not_reviewed	terminates nested owned groups bottom-up and catches a TERM fork race
+1c52be22d151f4a9	886	228	it.live		not_reviewed	re-admits a still-owned child after PID reuse and never signals the T3 session
+b5b13eb01de85c79	886	261	it.live		not_reviewed	does not treat zombie residual entries as teardown survivors
+98cf59fc1cfc2fc4	887	63	it.each	2	not_reviewed	%s → %s
+3a453bb2d3645d1c	887	72	it.each	2	not_reviewed	advertised append %s
+f29ad90ed955d725	887	90	it.each	2	not_reviewed	runs as $expected when the session offers $offered
+8d4fb8c893e9174a	887	101	it.each	1	not_reviewed	asks about the %s requests agy's Auto sends
+04d0ca79b5e29df0	887	112	it.each	2	not_reviewed	keeps the $type sandbox's denials in Auto
+f887e2fff5f41a73	887	134	it.each	2	not_reviewed	runs only server-qualified T3 MCP calls unasked in %s
+9d1bbbc917b48122	887	203	it.effect		not_reviewed	restores the saved model instead of the cold-resume default
+25119a728e73308b	887	217	it.effect.each	2	not_reviewed	uses the native default for %s without sending an internal model ID
+d23c5508bd22ef04	887	233	it.effect		not_reviewed	selects the manifest default for the alias when the account offers it
+01596d195925b3af	887	268	it.effect.each	1	not_reviewed	rejects unavailable or non-native model ID %s without selecting a fallback
+551129eeb0bf90f0	887	337	it.effect		not_reviewed	sends image bytes as native image content alongside the user prompt
+5b5d41b0e48588c2	887	359	it.effect.each	3	not_reviewed	embeds %s code from the selected environment and keeps the upload in place
+78c7a21032d90a21	887	391	it.effect		not_reviewed	keeps folded clipboard text out of native context
+06bc758c2cdaa689	887	413	it.effect.each	2	not_reviewed	keeps $name as a file path without reading or spending the native media budget
+373b15198cc9dfce	887	451	it.effect.each	1	not_reviewed	keeps attachments path-only when native prompt capabilities are absent: %s
+0938736be1f60a9f	887	498	it.effect.each	2	not_reviewed	keeps undecodable code as a file path: $name
+c6b9f5816a0191bd	887	516	it.effect		not_reviewed	reports a missing upload instead of sending only the remaining text
+ca0fa541c5718bd2	887	559	it.effect		not_reviewed	ignores tools left by an earlier process and gives up after the cap
+d2eda7044a2e8d5e	888	52	it.effect		not_reviewed	follows an auto-approved call id through its planner step to the record
+e8f256be90ff18c3	888	73	it.effect		not_reviewed	matches a permission-prompt call by its launch text, only when unique
+2629fc82d47e2cf1	888	140	it.effect		not_reviewed	reads no transcript outside the child's own profile path
+730f7e6b1720fc3c	888	162	it.effect		not_reviewed	reads only the tail of a large transcript
+3b9c404254a2a404	888	207	it.effect		not_reviewed	follows a detached 1.5 launch id through the child's inbox to its transcript
+8a9b3be68eb96696	888	361	it.effect		not_reviewed	counts a detached child killed before it reported as no longer at work
+8b32194937e98aa6	888	403	it.effect		not_reviewed	counts a detached child the runtime reported idle as no longer at work
+fb3e55ebe91cec23	888	453	it.effect		not_reviewed	detects unread high-priority inbox wakes and trailing waking SYSTEM_MESSAGE steps
+7ab9bf52f884f123	888	564	it		not_reviewed	maps Antigravity child transcript steps into standard thinking, tool, user, assistant, and error entries
+81355d11325879cf	888	811	it.effect		not_reviewed	reads detached agy 1.5 and direct childSessionId transcripts via readAntigravitySubagentTranscript
+5b939113f90ce848	889	17	it		not_reviewed	finds the target inside the announced search range, in either argument casing
+fcaa227b9fcbbaa9	889	70	it		not_reviewed	places each replacement chunk and shifts later chunks by earlier line changes
+34a442ff61024aa8	889	106	it		not_reviewed	omits the preview once an edit exceeds the shared diff budget
+85009da16b1bf57d	890	31	it		not_reviewed	recognizes only native invocation titles and excludes MCP tools
+de1450d039a2902d	890	63	it		not_reviewed	recognizes history starts and bounds the launch output
+4c57c6c6223db04c	890	145	it		not_reviewed	surfaces the agent's prompt injection warning on the remembered approval
+05880818f0d376bc	890	179	it		not_reviewed	routes the captured native question to single-choice input, not approval
+af32a7d6ce185b3c	890	195	it		not_reviewed	returns exact opaque IDs and accepts a unique label from an older client
+89cccc67bcef3440	890	210	it.each	1	not_reviewed	keeps the question open for an unsupported answer: %j
+9a7586571f87879d	890	248	it		not_reviewed	asks each ask_question question once, in numeric order, with typed text to qN_other
+b305e619489a43b7	890	293	it		not_reviewed	normalizes the captured command and completed output for the existing clients
+37093430e46d17ff	890	318	it		not_reviewed	keeps the captured edit location through approval and completion
+1cfa61b1b5611e17	890	447	it.each	1	not_reviewed	handles native command input aliases: %j
+057f7598e33795e5	890	462	it.each	1	not_reviewed	recovers command fields from history and marks nonzero $field as failed
+c3f42d400675b937	890	497	it		not_reviewed	keeps zero, missing, in-progress, and non-execute exit codes from failing
+23c4cb672ab095d8	890	529	it.each	1	not_reviewed	bounds both canonical and retained raw output at $name
+907d93c717f4974b	890	559	it.each	4	not_reviewed	knows whether $name outlives the prompt
+0f61efce349a93fc	890	602	it		not_reviewed	removes inline images while preserving valid tool content and the local image path
+e6c43b44e7529447	890	632	it		not_reviewed	keeps bounded screenshot bytes from T3 MCP tool results
+dfea2575074e5c39	890	694	it.each	dynamic	not_reviewed	keeps every path a file change names, or none: $part
+6fdb620f944c6467	890	719	it.each	3	not_reviewed	only promotes local image references: %s
+0be65ea4098c60a5	890	731	it		not_reviewed	bounds nested tool data and drops image blobs and data URLs
+610768ead73370d9	890	771	it		not_reviewed	credits a read T3 served before the agent announced it
+db28c8a663b99992	890	793	it		not_reviewed	drops agy's toolSummary from T3 MCP call arguments only
+605ce4f80a72e94b	891	95	it.effect		not_reviewed	removes Antigravity 1.5+ session files without a .meta sidecar when the DB matches cwd
+378b81908aacf4d2	891	122	it.effect		not_reviewed	keeps a 1.5+ session DB whose metadata belongs to a different workspace
+7528c730f495ff93	891	143	it.effect		not_reviewed	keeps a 1.5+ session DB that also includes an additional workspace
+3454d4df351245b5	891	166	it.effect		not_reviewed	moves leftovers aside at once and deletes them, plus older retirees, later
+b8101d07e52f05be	892	129	it.effect		not_reviewed	fails only turns whose own steps end in an upstream error
+573b2afb902c8051	893	47	it		not_reviewed	runs `agy acp` with an isolated profile without changing the base environment
+a8fd579fa3e62400	893	103	it		not_reviewed	passes only the configured method's credential and keeps the GCP pair out of the environment
+0922663324f0aa93	893	152	it.effect		not_reviewed	rejects other origins, ambiguous state, and non-loopback redirects without retaining them
+0a7b5087b4869361	893	190	it.effect		not_reviewed	accepts the agy CLI's link and only a code or page URL for that sign-in
+7df0efbfdd45d565	893	227	it		not_reviewed	recognizes native auth-required errors and the blocked-login transport error
+bd00b775872e48bb	893	249	it.effect		not_reviewed	handles fragmented login lines between JSON messages without changing protocol bytes
+00d52baf487cabcc	893	271	it.effect		not_reviewed	ends normal work with a safe sign-in error instead of waiting for OAuth
+c3be53fb5c72c9ad	893	290	it.effect		not_reviewed	rejects interactive sign-in during normal work
+d626f1976dba875b	893	300	it.effect		not_reviewed	forwards a fragmented browser-helper URL without exposing other stderr
+c1307930b21ced88	893	372	it.effect		not_reviewed	runs the browser helper with installed Node in standalone builds
+c1da099e997c3dc9	893	389	it.effect		not_reviewed	preflights the no-browser helper and creates private directories only
+f6b0b15fc20792c3	893	412	it.effect.skipIf		conditional	links only the user's existing global skill directories without touching real content
+52145599c87f3d42	893	464	it.effect.skipIf		conditional	links the user's global rule files and never replaces the profile's own
+913a73dd1aaf6b8e	893	506	it.effect		not_reviewed	copies the user's global rule files on Windows and keeps the profile's own
+53b24cb873d4501c	893	551	it.effect		not_reviewed	rewrites the GCP block on every launch and never stores the API key
+48a4ac56545fee0c	894	11	it.effect		not_reviewed	accepts the exact owned Google callback and an explicit Google denial
+298ffb723ce2105b	894	21	it.effect		not_reviewed	rejects different targets, credentials, fragments, and duplicate OAuth fields
+0e5cb3c132a562bc	895	11	it.each	4	not_reviewed	selects Google's %s-%s release (musl %s)
+4434517fbc721d1e	895	35	it.each	3	not_reviewed	rejects invalid or mismatched release metadata: %j
+7e2aa4e9b62e7e83	896	91	it.effect		not_reviewed	reads `agy usage --json` with the instance's sign-in
+fdf76e4dbf473f0e	896	130	it.effect		not_reviewed	groups Gemini 5-hour and weekly ahead of Claude and GPT windows
+5231266c8dc969ee	896	175	it.effect.each	5	not_reviewed	reports $name as unavailable
+4d71e51a5abf84d8	897	40	it		not_reviewed	offers each kind of reset by its own grant
+83518d495469fd49	897	76	it.effect		not_reviewed	reads the grants with the CLI's request
+20bee963385efa8b	897	124	it.effect		not_reviewed	claims the grant for the organization
+487b9da81f14e8c3	897	147	it.effect		not_reviewed	maps each answer to an outcome or a failure
+8a70ce00ba851967	898	9	it		not_reviewed	maps the session, weekly, and model-scoped weekly windows
+887a626fd6f54778	898	96	it		not_reviewed	maps the captured Enterprise budget precisely, preferring spend beside rolling windows
+6b2578cf15dac814	898	129	it		not_reviewed	scales the 0–1 utilization and epoch-second reset onto the probe's window id
+9e6137fc7da6c08f	899	16	it.each	6	not_reviewed	asks Codex to unload unsubscribed threads immediately and $name
+08cbb61edfeae690	899	65	it		not_reviewed	keeps shared codex flags and omits app-server-only flags
+fa1272267ac2c79d	900	53	it		not_reviewed	names current models that need a newer Codex and are missing from discovery
+e3d1872609ecf282	901	16	it		not_reviewed	keeps a seat-based workspace with a zero credit cap usable while its plan windows have room
+62889f902d2b191a	901	50	it		not_reviewed	maps primary and secondary onto the session and weekly windows
+2f1f45f364815518	901	83	it		not_reviewed	selects the main Codex allowance and leaves Spark out
+612446ef69d5a968	901	112	it		not_reviewed	carries only the windows the notification names
+389e31af2778fb0d	901	131	it		not_reviewed	ignores Spark notifications so they cannot overwrite the main allowance
+f0e51d8ac7bacc37	901	158	it		not_reviewed	updates monthly credit usage, retains it when omitted, and clears an explicit null
+4d28a670be2388e4	901	193	it		not_reviewed	ignores a model-specific snapshot so it cannot replace the main allowance
+d38602a010899a82	901	211	it		not_reviewed	waits for every exhausted window and never invents an unknown reset
+5a3423e8df7071e9	901	231	it		not_reviewed	reads Codex's same-day and dated reset text in Codex's zone
+a71a56dd152abd59	901	243	it		not_reviewed	takes the later instant of a repeated DST hour
+51d57f67c8df8f74	902	38	it		not_reviewed	keeps releases before V2 on the OpenCode 1 policy they shipped with
+ca9ffd2a1e625a10	902	81	it		not_reviewed	compares Cursor build dates without treating semver prereleases as stable
+338d9129d8ff61d6	902	110	it		not_reviewed	classifies boundaries and treats unlisted versions and release tags as unknown
+6480a06219eb85fe	902	125	it		not_reviewed	relaxes remote policy without losing probe errors, and falls back when a policy is omitted
+bcfd3304bca343a4	903	208	it.effect.each	3	not_reviewed	checks account access once after an installation is $phase, enabled=$enabled, checkFails=$checkFails
+6e62f5d7c695d6ee	903	250	it.effect		not_reviewed	protects another instance's binary found through its own PATH
+cbd38ae7ab0ef343	903	278	it.effect.each	9	not_reviewed	installs $kind with $config through $expected
+47648214f6253ffa	903	321	it.effect.each	2	not_reviewed	cancels Antigravity operation $operationId through $expected
+bff373c32037c130	903	332	it.effect.each	2	not_reviewed	refuses to install $kind over a custom executable
+8149ac170cbf5683	904	283	it.effect		not_reviewed	runs the allowlisted provider update command and records success
+3110e3f58ec0f494	904	322	it.effect.each	2	not_reviewed	runs a managed runtime update without a command: $name
+4f3356888312ab1c	904	382	it.effect.each	3	not_reviewed	only skips a successful fresh current probe: $name
+adf3a30ccf179aa3	904	460	it.effect		not_reviewed	records command failure output in provider update state
+2f3e899a13b145f7	904	489	it.effect		not_reviewed	marks successful commands as unchanged when the refreshed provider is still outdated
+b3689f9162ce309a	904	518	it.effect.each	1	not_reviewed	lets a slow installer run for $runFor
+9debe7a695eeef39	904	549	it.effect		not_reviewed	prevents concurrent updates for the same provider
+2607001736497394	904	596	it.effect		not_reviewed	holds every instance that shares the updated installation
+75a52a1739a5289b	904	655	it.effect		not_reviewed	keeps the update command running and records its result when the caller is interrupted
+32f0014adf1d2ab0	904	728	it.effect		not_reviewed	resolves npm to a .cmd shim from the provider's PATH on win32
+c991f3bfa04457ad	904	808	it.effect.each	6	not_reviewed	verifies the $mode OpenCode update using the refreshed installation
+92259f266e215020	904	945	it.effect		not_reviewed	refuses incompatible latest versions and unapproved or unpinnable targets
+e797178295bde900	904	1034	it.effect		not_reviewed	refuses unpinned updates when requireVerifiedLatestVersion lookup fails or is broken
+b3a70795268a5939	904	1100	it.effect		not_reviewed	rechecks requireVerifiedLatestVersion after waiting for active provider work to finish
+6af5633a98196fea	905	34	it		not_reviewed	hydrates cached provider status while preserving current settings-derived models
+fbb3e33f4b88bb4c	906	11	it.effect		not_reviewed	re-sends the same idempotency key after a failed attempt, then clears it
+002b9ddf99d38f9a	906	37	it.effect		not_reviewed	starts a fresh attempt after a settled failure
+242c55422b408ec7	906	56	it.effect		not_reviewed	serialises concurrent redemptions on the same account, not per caller
+c75594fe82d9ec27	906	82	it.effect		not_reviewed	re-probes after a reset until the limits are fresh, then gives up
+98a76f10333d8034	907	40	it.effect.each	1	not_reviewed	keeps unrelated files available during extraction (failure: %s)
+e9f6bcc71102be5f	907	91	it.effect.each	1	not_reviewed	extracts two documents at once and frees a slot when one is %s
+41ad3068d38579d7	907	149	it.effect.each	5	not_reviewed	extracts RTF text: %s
+d1552adc431ba6ab	907	178	it.effect.each	1	not_reviewed	limits the child heap for standalone=%s
+ef89d97e6bef5004	907	229	it.effect		not_reviewed	extracts notebook cells and outputs once and keeps both readable paths
+11cdf3c62fe8055d	907	396	it.effect		not_reviewed	preserves corrupt documents, PDFs and unknown binaries without an extracted path
+9eec8cb5cd8ca516	908	17	it.effect		not_reviewed	clears in-flight reads before a new service can reuse them
+5edf07d7e17ac8f8	908	49	it.effect		not_reviewed	invalidates only the changed scope across restarts and coalesces its next reads
+9ff4c503950d2f11	908	81	it.effect		not_reviewed	does not persist failed GitHub reads
+fd051ddf262c00e0	908	93	it.effect		not_reviewed	cancels abandoned reads without blocking invalidation
+728d30b9e782036c	909	367	it.effect.each	1	not_reviewed	refuses to write a guide for $name
+d4b677587a3acccf	909	405	it.effect.each	2	not_reviewed	measures only the PR change through the renamed remote matched by its %s URL
+b360da996a980b8a	909	454	it.effect		not_reviewed	keeps excerpts despite the checkout's diff driver and a failing hook
+34bb317336a3c88d	909	501	it.effect		not_reviewed	writes a guide for a pull request on a fork whose canonical key is its upstream
+a4a56e3f89cc8388	910	120	it.effect		not_reviewed	reads maintainer edits and changes them through the update command
+3e2c818fb372fcf4	910	280	it.effect		not_reviewed	lists and reads pull requests of every repository a multi-repository project tracks
+5b46cc175986c868	910	362	it.effect		not_reviewed	lists GitHub Enterprise PRs for a stored unknown repository after host discovery
+09196f47c8d07c25	910	424	it.effect		not_reviewed	reads nothing from a host with no implementation, but reports it
+591ce83dd7afdfd8	910	471	it.effect		not_reviewed	says where each repository carries on, and from nothing it has run out of
+b89bbe54c4fb16ba	910	498	it.effect		not_reviewed	continues a timestamp-paged host's listings through tied timestamps and terminates
+2d18cd512e24304a	910	557	it.effect		not_reviewed	keeps a row already sent at the boundary instant from arriving twice
+8afb476ff30fa2bc	910	594	it.effect		not_reviewed	keeps a repository's cursor when its older slice fails, so the next load retries it
+bd65a69bd1e15543	910	646	it.effect		not_reviewed	tells two hosts of one kind apart in the switcher and the filter
+94ad645d7cfe337c	910	688	it.effect		not_reviewed	retains an unavailable host's summary when it is the only queried host
+3e32dc6fd34f5d24	910	737	it.effect		not_reviewed	reads a repository once when several worktrees share it
+8fd1ee76b322cd05	910	772	it.effect		not_reviewed	keeps healthy repositories when one of them cannot be read
+6cadc22335c14f8a	910	803	it.effect		not_reviewed	routing verifies the current account on the requested host without caching it
+ccef12b8445036f7	910	848	it.effect		not_reviewed	asks to remove agent credits on merge only from a host that rewrites merge messages
+9976f3746bbb804d	910	883	it.effect		not_reviewed	reads logs of the failing checks, or of the one named, and names the checks it lacks
+1b3453ee70f17782	910	957	it.effect.each	1	not_reviewed	re-reads checks after a rerun instead of serving the failed ones (rerun fails: %s)
+913e06f9d876c3dd	910	1000	it.effect		not_reviewed	refuses a merge or review whose head moved past expectedHeadSha and pins the host
+4e7da3efce67b2a1	910	1038	it.effect		not_reviewed	publishes a merge for immediate settlement only after host confirmation
+cb3a2afbe8ef7c94	910	1093	it.effect		not_reviewed	runs branch deletion only when the host and viewer support it, never for a stack
+946ba6f909f591b2	910	1163	it.effect		not_reviewed	refuses an action this viewer may not take, and says what access it takes
+4ad6b2bea89ab80c	910	1197	it.effect		not_reviewed	keeps two hosts of one provider kind as two accounts
+234d1a4137c3418b	910	1238	it.effect		not_reviewed	stops new reads after a rate limit while leaving manual actions available
+a4d33821d8e2b869	910	1287	it.effect		not_reviewed	refuses a repository that does not belong to the requested project
+787727498d559ebb	910	1304	it.effect		not_reviewed	resolves a project's repository identity when its shell has none cached
+537d31c280c0f899	910	1331	it.effect		not_reviewed	routes a hosted reference to another repository through a project on that host
+ec15ab039f2f03e5	910	1377	it.effect		not_reviewed	routes Azure reads and writes through the requested organization's checkout
+da27da71c13123ac	910	1418	it.effect.each	1	not_reviewed	retries a replacement %s read that joins a canceled lookup
+ffc07f58ecc49fdd	910	1483	it.effect		not_reviewed	a listing narrowed to some projects is its own cache entry
+7aebfbbfb2b68c51	910	1520	it.effect		not_reviewed	a finished turn leaves another project's cached listing in place
+8c730300bdd50595	910	1554	it.effect		not_reviewed	close, reopen, and manual refresh invalidate the state returned to readers
+428147bec0acf928	910	1607	it.effect		not_reviewed	reads a host's repositories in one search, and files the rows back under each
+432dd343acabfdd2	910	1667	it.effect		not_reviewed	carries every repository of a slice on from the oldest row in it
+4603be9269a061ec	910	1700	it.effect		not_reviewed	carries a slice on without sending the rows it already sent
+e92640cce7480fc2	910	1742	it.effect		not_reviewed	asks on its own for a repository a search could not vouch for
+c1f5386920b834ca	910	1792	it.effect		not_reviewed	fills in the line counts for the rows it is given
+7ec07a7a04d88fb3	910	1847	it.effect		not_reviewed	reads the fresh diff when detail or summary discovers a changed revision
+c4b305db95c521e2	910	1902	it.effect		not_reviewed	keeps routed reads separate when the GitHub account changes
+0233bf6c91a5d8de	910	1961	it.effect		not_reviewed	isolates routed caches for two credentials belonging to the same account
+265b18540e58299b	910	2044	it.effect		not_reviewed	rejects mismatched routing credentials before use and preserves action errors
+64304103523f1a65	910	2096	it.effect		not_reviewed	deduplicates routed PR reports without dropping draft changes
+aeaabc9e03350ea0	910	2120	it.effect		not_reviewed	preserves check observation time on cache hits and advances it on refresh
+c3a70c867960c699	910	2148	it.effect		not_reviewed	keeps a row of a host that ignored the filters if any name of a label group holds
+7abda1343e501674	910	2193	it.effect.each	1	not_reviewed	authorizes stack rebases and refreshes sibling layers (cross-host: %s)
+85211ab6c821f0a0	910	2290	it.effect		not_reviewed	keeps reading a host's thinned-out slices until a filtered page is full
+100cedfa3d3e13ba	910	2341	it.effect		not_reviewed	hands a host's own resume position back on the next read
+bc1cb2aa6d3dc1bd	910	2431	it.effect		not_reviewed	tracks environment viewed files by revision and refuses a baseline it cannot read
+ebb79b1d065db14a	910	2518	it.effect		not_reviewed	keeps environment marks apart from another change request's
+5a0a182850b0f711	910	2532	it.effect		not_reviewed	authorizes cold source reads with paginated paths without fetching patch hunks
+137ae363ca84e742	910	2599	it.effect		not_reviewed	reads a commit's diff only for a commit the change request lists
+7b53234e5efe9a5a	910	2644	it.effect.each	4	not_reviewed	keeps cold metadata membership in its original scope through an in-flight %s
+70dd544eca667a6d	910	2719	it.effect		not_reviewed	reuses loaded oversized diff slices to expand only files the change request changes
+24b31ea66387413a	910	2811	it.effect.each	2	not_reviewed	does not reuse loaded diff membership after changing %s
+7241ef3af19b9c78	910	2873	it.effect		not_reviewed	does not revive old summaries on a cold sibling checkout when repository ref epochs are evicted
+3ae30fccb067fc6c	910	2931	it.effect		not_reviewed	emits scoped refresh events for turns, invalidations, and mutations while preserving legacy bare revisions
+bdb103e4394c8ed5	910	3041	it.effect		not_reviewed	invalidates sibling checkouts without workspace discovery on mutation completion and pushed turns
+526634fbacd170ad	910	3156	it.effect		not_reviewed	omits sibling projectIds when workspace project topology changes within the index TTL
+ca4d3ad8a5aa957c	910	3242	it.effect		not_reviewed	clears index completeness when a filtered read observes a changed remote while preserving scoped projectIds when associations match
+1d7f22f272c490fd	910	3378	it.effect		not_reviewed	resolves only the originating project on refreshAfterTurn when the cached mapping has expired after a remote change
+7ee546040ed71a45	910	3440	it.effect		not_reviewed	completes stack actions without waiting on unrelated workspace discovery and invalidates sibling checkouts
+5f86677c2a865034	910	3544	it.effect		not_reviewed	preserves Azure client-addressable repository identity across mutation, rerun, action, and invalidate notifications
+28edd540770ad272	910	3714	it.effect		not_reviewed	refreshes legacy visualstudio.com Azure selector panels when the workspace repo index is cold or stale
+a0a69576e67b73a3	910	3896	it.effect		not_reviewed	preserves newer project and repository epochs when overlapping refreshAfterTurn calls finish out of order
+af6bffaab85481a0	911	194	it.effect		not_reviewed	links an unlinked watch even while the host has a transient read failure
+7291570ec53be966	911	233	it.effect		not_reviewed	tells the caller when the checks already passed, since no wake will report it
+8efc75948c7a8cca	911	243	it.effect		not_reviewed	reports merged PRs without watching and keeps an active watch usable offline
+ee87dbd5259efc00	911	287	it.effect		not_reviewed	refuses a watch from a subagent thread, whose parent owns the pull request
+2ae52fa8266b9963	912	29	it.effect		not_reviewed	returns 200 JSON without 304 on POST pull request diffs and enforces read scope
+c615bbcdab3144b4	913	19	it.effect		not_reviewed	finds active, settled, and archived threads for exactly one pull request, excluding deleted, dismissed, and side chat links
+a0d7583fb5ae2a99	913	221	it		not_reviewed	signals linked-thread changes only when a linked answer could change
+0b048ed75879d870	914	58	it		not_reviewed	reads each side's hunks, keying a deleted file by its old path
+5620d592c4b6d43a	914	73	it		not_reviewed	clamps excerpts to changed lines, merges touching ones, and caps their length
+8e676cc1ab8ee1de	914	100	it		not_reviewed	puts changed files the tour left out into a closing stop
+8075e36964575c51	915	47	it.each	11	not_reviewed	places %s
+371e45c7a0e9e937	916	8	it		not_reviewed	normalizes complete hosted aliases without requiring a checkout
+a4dde2af5782ce31	917	122	it		not_reviewed	publishes active work and only terminal runs completed after startup
+da09f3b486dc69af	917	340	it.effect		not_reviewed	publishes the parent as needing approval while its subagent waits
+826923e3d5956490	917	384	it.effect		not_reviewed	alerts once while a finished subagent waits on the user to act
+02f1ad9924ebed2e	917	457	it.effect		not_reviewed	publishes the parent as needing input when its subagent raises a secret card
+149232fe6826b5b3	917	517	it.effect		not_reviewed	coalesces queued updates and reruns a thread dirtied during publishing
+b8f66fba0a2d6386	917	564	it.effect		not_reviewed	deduplicates state and republishes title changes
+40820d4320548c00	917	581	it.effect.each	1	not_reviewed	publishes a tombstone when a %s thread is settled through a domain event
+20cf212f5d88e064	917	627	it.effect		not_reviewed	holds a completion through a continuation gap, then publishes it once
+4df29dc22a498ac3	917	654	it.effect		not_reviewed	still publishes a completion when the thread settles during the hold
+877a2aa703b63c0a	917	684	it.effect		not_reviewed	retries a failed completion even after the thread settles
+5dc7e6c5eb75f19a	917	717	it.effect		not_reviewed	stops publishing after the relay rejects the link until it is relinked
+f44bce1359cb4514	917	750	it.effect		not_reviewed	pauses all publishing for the relay's retry-after, then publishes once
+5a33a7479a9584dd	917	783	it.effect		not_reviewed	catches up after startup without polling after success
+8428a811cdedc960	918	17	it.effect		not_reviewed	updates live TLS trust when shell certificates arrive after startup
+e2e9be65f98157de	918	96	it.effect.each	2	not_reviewed	applies platform=$platform discovered=$discovered with pending=$pending
+baea28f2b8a2e31a	919	166	it.effect		not_reviewed	reports the CPU quota and usage of the server's cgroup
+67d9d4b13a616ded	919	188	it.effect		not_reviewed	reports memory against the server cgroup's memory.max
+7b98397b02c66c28	919	206	it.effect		not_reviewed	keeps host memory when agents run in a slice outside the server's capped cgroup
+78e086832f207256	919	231	it.effect		not_reviewed	keeps host values when the cgroup has no limits
+5f1ff08ce403fa69	919	242	it.effect		not_reviewed	reports deduplicated local storage disks sorted with symlinked T3 storage first
+5a98fe0ed38ba630	919	281	it.effect		not_reviewed	bounds total in-flight native FS probes when realpath and statfs stall
+4e982752bac130e1	919	312	it.effect		not_reviewed	keeps T3 pressure readable while discovery mounts are pending or stalled
+9b9da377e7ac9f62	919	357	it.effect		not_reviewed	bounds total optional disk probing to one shared deadline across slow mounts
+a8594f900a215ab3	919	408	it.effect		not_reviewed	runs Windows PowerShell by absolute system path when discovering fixed drives
+64366e9038c23ea3	919	445	it		not_reviewed	parses Linux mountinfo, filtering pseudo/boot/loop mounts and deduplicating bind, btrfs, and WSL mounts
+d4e2d02ca0427c72	919	473	it		not_reviewed	parses macOS mount output, collapsing APFS containers and ignoring nobrowse/network mounts
+5429670019ed0b5c	919	528	it.each	10	not_reviewed	reads $name
+bc364d384c7526ed	919	588	it		not_reviewed	does not say memory is slowing agents while only a job outside T3 stalls at its own limit
+d5092d93fd389215	919	594	it		not_reviewed	does not call the CPU overloaded while only a job outside T3 waits on its own cpu.max
+d80c9533f28a97c7	919	632	it.effect		not_reviewed	names the agents using the most CPU while work waits for one
+062195ae4b980755	919	651	it.effect		not_reviewed	stamps when each severe episode began, so a new one is told apart
+919ada3ca6723e56	919	675	it.effect		not_reviewed	grades a container's own memory pressure, not the host's
+0d083444b060ffb0	919	697	it.effect		not_reviewed	reports a nearly full disk with its free space
+e9e35a2a7b45486e	919	740	it.effect		not_reviewed	reads the level from the running sidecar instead of spawning sysctl
+d715c4fbc294035b	920	114	it		not_reviewed	builds complete descendant depths and isolates monitor overhead
+ff3c507a946e670a	920	142	it		not_reviewed	deduplicates Electron metrics and classifies Electron descendants
+27d7ece8f0a71b2e	920	188	it		not_reviewed	keeps backend descendants out of desktop totals when Electron launches the server
+9395636928f01bb4	920	250	it		not_reviewed	derives rates from cumulative counters and preserves I/O semantics
+5f075ef091e96346	921	110	it.effect		not_reviewed	rejects buffered snapshots from an earlier sidecar generation
+b7cc03b96e5ce157	922	138	it		not_reviewed	replays native snapshots on demand without applying current Electron metrics
+38bd342feb0f3850	922	165	it		not_reviewed	slices incremental buckets with recomputed leading boundary and matches consecutive full windows
+8e036824655da199	922	237	it		not_reviewed	recomputes a prorated interior boundary bucket when a sample gap crosses windowStartMs
+c62bf48fab63ccc5	922	301	it		not_reviewed	includes interior buckets whose per-process baselines aged out before an absent preceding snapshot
+c97f20b41232105f	922	407	it		not_reviewed	clears stale interior buckets when native history is lost, restarted, evicted, or discontinuous
+9a6b8bd1d09b40af	922	615	it		not_reviewed	keeps steady-state incremental reads compact when native history starts inside the leading bucket
+4c9f64e3ab96ae26	922	684	it		not_reviewed	falls back to a full window when sinceTimestamp is outside [windowStart, readAt]
+95c6c1f6225ea1d4	922	711	it		not_reviewed	returns a full response when snapshots omit externalProcesses and desktop identity reclassifies an interior bucket
+17a8f97d32a284c7	923	109	it.effect		not_reviewed	rejects diff preview cwd outside the configured workspace roots
+4990ab7a3fe072ae	923	132	it.effect		not_reviewed	allows previous custom worktree locations but never a filesystem root
+6ceb9cf83f2917d1	923	167	it.effect		not_reviewed	allows registered project roots outside the server cwd
+13c554cd496651e1	923	201	it.effect		not_reviewed	allows a project's tracked folders outside the project folder
+1792cd2c99b028d4	923	247	it.effect		not_reviewed	allows the worktree a thread is bound to, and nothing else outside the project
+7d87ad5eba79630d	924	7	it		not_reviewed	skips to the next matching fixed-time weekday
+b341326f5b5ac2c1	924	29	it.each	3	not_reviewed	schedules a repeated fall-back time once from $from
+946eb4651a18164c	924	41	it		not_reviewed	compares schedules structurally
+f769e2cf42cdce22	925	51	it.effect.each	2	not_reviewed	persists elapsed interval $zone from $from
+6bdd55cc61e6a85b	925	95	it.effect.each	2	not_reviewed	keeps fixed-time schedules on the local calendar from $from
+70ed851d0546f4d9	925	130	it.effect		not_reviewed	runs a one-time schedule once and rejects past times
+f5e938aa4c19cdd4	926	30	it.effect		not_reviewed	keeps one queued occurrence of a recurring task while its bound thread is busy
+22c3671acce0d21a	926	230	it.effect		not_reviewed	idle polls still wake for tasks saved later, recorded due times, and beside far-future tasks
+143f5487265b9638	926	292	it.effect		not_reviewed	a fixed-time slot missed while the server was off shows on the task
+ea18bd1f07de14af	926	394	it.effect		not_reviewed	holds a fresh-session occurrence while the previous one awaits its background work
+bcf29a10cbec144f	927	79	it.effect		not_reviewed	loads only due tasks and skips corrupt due rows without decoding settled tasks
+74b102153c8f3169	927	170	it.effect		not_reviewed	releases interrupted runs on startup and still executes due tasks, skipping corrupt rows
+b9baa8b9eaf0753e	927	337	it.effect		not_reviewed	a one-time run a restart interrupted before dispatch still sends its prompt
+2be2d63b10ac0cda	927	345	it.effect		not_reviewed	a one-time run a restart interrupted after dispatch is not sent again
+20ac70cd633f903f	927	437	it.effect		not_reviewed	a fixed-time run a restart interrupted before dispatch still sends its prompt within the grace period
+e04aef144b37a0ce	927	451	it.effect		not_reviewed	a fixed-time run a restart interrupted after dispatch is not sent again
+dccaddb032d9f0d9	927	463	it.effect		not_reviewed	a fixed-time manual run interrupted before dispatch does not re-fire an already-completed slot
+2c88582a91c04aac	927	478	it.effect		not_reviewed	thread cleanup notifies subscribers and a finishing run cannot recreate the task
+00dbf6703b93c330	927	549	it.effect.each	3	not_reviewed	an accepted run that ends $status (held: $heldWarning) records it
+873187bdbcf98b8e	927	645	it.effect		not_reviewed	a one-time task is removed once its turn completes
+7715e9f104a068e9	927	716	it.effect		not_reviewed	a fresh-session task launches one thread, then starts each later run fresh in it
+de5cfdef0fe4d906	927	814	it.effect		not_reviewed	a launch that fails because the project is gone records that reason
+2e3e2ce24c72d8a7	927	866	it.effect		not_reviewed	refuses saving an enabled task above the policy ceiling
+bc9ffec33a784d7b	927	936	it.effect		not_reviewed	checks a task's destination thread only when the destination changes
+eeff367b5d13554a	928	206	it.effect		not_reviewed	dispatches exactly the rendered prompt and logs the delivery
+ccb0ea40969be191	928	248	it		not_reviewed	builds the relay hook URL from the managed tunnel's key, never the environment id
+c1fd0fac50ffa94e	928	262	it.effect		not_reviewed	answers not found for a wrong token or unknown hook without logging
+5cc308f525383b0f	928	279	it.effect		not_reviewed	rotating the token retires the old URL and saving keeps it
+1c6483cf28fc39c0	928	295	it.effect		not_reviewed	checks the configured signature and keeps the secret write-only
+241a0afae7910958	928	351	it.effect		not_reviewed	a policy without webhook tasks keeps existing ones but refuses saves and requests
+064988073038699c	928	407	it.effect		not_reviewed	logs but does not run deliveries to a disabled task, and refuses run now
+0ac08dd7c7306bdd	928	419	it.effect		not_reviewed	keeps credential headers and query values out of the delivery log
+7520c82419171e48	928	459	it.effect.each	dynamic	not_reviewed	a delivery queued behind a run does not start once the task is $change
+af47ebfd6dbf74c9	928	502	it.effect		not_reviewed	a held request already delivered directly runs only once
+33793b8588560fe2	928	525	it.effect		not_reviewed	a signature can take the user's secret by ref, which works only once
+55eb783826f29c4f	928	563	it.effect		not_reviewed	dedupes replay keys per task, persists them, and expires them after seven days
+a48c5c4e6d51b6eb	928	605	it.effect.each	1	not_reviewed	coalesces %i deliveries into one run with the latest body, headers and query
+7055033a72b7665c	928	683	it.effect		not_reviewed	recovers a persisted coalescing window after restarting the service
+62f42b30dc8edf40	928	718	it.effect		not_reviewed	queue-full deliveries release replay keys so a later retry runs
+954e63681d3381f6	928	746	it.effect		not_reviewed	guards bad-signature floods separately from valid run admission
+f69bb7a04d89ffd0	928	767	it.effect		not_reviewed	start failures release both replay keys and relay claims for redelivery
+97c3e4e23da6dcde	928	797	it.effect		not_reviewed	main retention keeps fifty runs and preserves filtered and dedupe buckets
+33d323867a81ef36	928	827	it.effect		not_reviewed	checks filters after the signature and max age, and runs only matching deliveries
+2a9712d3e8fe1b9c	929	19	it		not_reviewed	matches a wildcard path when any element matches
+59e1e310733f04a7	930	134	it.live		not_reviewed	a workflow's hook starts a run and never reaches the scheduled tasks
+11150b27e42c0ebc	930	161	it.live		not_reviewed	trusts the relay's delivery id and receive time only with its signed proof
+e0765c57b7c19fb8	930	212	it		not_reviewed	keeps a browser's session cookie out of the request a task reads
+052b7815b195d41d	930	236	it		not_reviewed	rejects oversized bodies and malformed paths before reaching the service
+875d9e65ae5a37b4	931	22	it		not_reviewed	sends only what the template names, framed as request data
+f08cd9469148cfad	931	35	it		not_reviewed	keeps a request's own tags and placeholders inside its frame
+a2fed02648343b00	931	49	it		not_reviewed	keeps skill mentions in a request from naming a skill
+c30a94fcf4b578a6	931	64	it		not_reviewed	keeps file, command, plugin and context mentions in a request inert
+13556c489b1ff5a4	931	79	it		not_reviewed	addresses form-encoded bodies and leaves other bodies to {{body}}
+b450f538c0d2964f	931	107	it		not_reviewed	resolves a repeated query or form parameter to its first value everywhere
+c0b96099a83131bc	931	135	it		not_reviewed	redacts credentials in whole-request placeholders but not named ones
+d54752d125e7f494	932	17	it.effect		not_reviewed	rejects a tampered body, a wrong secret, a missing header and a missing prefix
+fc1495321f7e796c	932	51	it.effect		not_reviewed	accepts a hex signature with its prefix and a base64 signature without one
+62c70a5ad204cc3d	933	11	it.effect		not_reviewed	keeps other sources running after a source defects
+b7ce02b47a49bc00	933	30	it.effect		not_reviewed	does not overlap slow work or hold up another source
+373fc00ee46af8cd	933	58	it.effect		not_reviewed	holds due work and the clock until startup recovery activates the server
+a14d997d7eb34f1d	934	200	it.effect		not_reviewed	a readable secret rebuilds and refreshes only the instances that read it, from that one read
+ffc7a2694459bead	934	231	it.effect		not_reviewed	an unreadable secret fails naming its provider and leaves instances alone
+91e6052303de8b62	935	191	it.effect		not_reviewed	a saved answer becomes a one-use ref, and the thread only learns it was saved
+d708094bcabfd2b2	935	216	it.effect		not_reviewed	a secret provider reference is read once and saved like a typed value
+ba5fa48f5dc207e8	935	235	it.effect		not_reviewed	an unreadable reference leaves the request pending, and a retry after unlocking works
+0c665b0dfdf195f0	935	262	it.effect		not_reviewed	a ref only works in the project it was entered for
+f76238cd277cb449	935	280	it.effect		not_reviewed	declining stores nothing, and a request is answered once
+f809bb798b9d1a5b	935	296	it.effect		not_reviewed	traces and counts a saved answer without ever recording the value
+90c61d111397ffdf	935	339	it.effect		not_reviewed	works in threads with long ids, such as a delegated subagent's
+a87fa9ef6a9dde11	935	361	it.effect		not_reviewed	refuses an answer once the agent that asked has stopped
+62f3b2a627ae8f7f	935	378	it.effect		not_reviewed	a file request moves its value to an owner-only file, once
+75a51f1c2d856d82	935	419	it.effect		not_reviewed	a fields request keeps each value apart and delivers one file per field
+4900d37f662e844a	935	470	it.effect		not_reviewed	a secret the card promised to keep from the agent is never written to a file
+04acc3a51cc3853e	935	485	it.effect		not_reviewed	a pasted secret goes straight to an owner-only file, with no card
+d6f50cd4cb1bf173	936	135	it.effect		not_reviewed	exports logged request failures without their connection tickets
+d6cf9e3816ff570e	936	160	it.effect		not_reviewed	prints the full URL but keeps its token out of exported log records
+23a287b22c8488c8	936	177	it.effect		not_reviewed	prints the pairing URL and opens the browser on the server's own URL
+dda41a5d63480ef5	936	204	it.effect		not_reviewed	keeps the token out of traces when the browser fails to open
+d874b2f0b29a992b	937	40	it.effect		not_reviewed	parks automatic pull until activation without delaying command readiness
+463f8bf4100ac70b	938	50	it.effect.each	5	not_reviewed	keeps bootstrap launch failures separate from project failures: %s
+ac7fe9cb6e4b9513	938	253	it.effect		not_reviewed	queues commands until startup signals readiness
+7f35381be0139288	938	268	it.effect		not_reviewed	automatic pull only updates enabled, behind, clean default-branch checkouts
+c100a7c148b2328d	939	147	it.effect		not_reviewed	lets only one of two racing starts own a state directory
+f06844485ef778ce	939	166	it.effect		not_reviewed	refuses a second owner without touching its record, then allows a restart
+e9790390870c81ff	939	191	it.effect		not_reviewed	refuses beside a live pre-lock server and ignores a stale record
+fcca072c32b058dd	939	216	it.effect		not_reviewed	refuses an old active or scheduled service even without its runtime record
+63656fdd9e00c03a	939	267	it.effect		not_reviewed	allows lock-aware stable services that are loaded or stopped and enabled
+9f42cff9c2f7fb2a	939	290	it.effect		not_reviewed	allows services that cannot compete for this home
+fffdd7a6e4affb34	940	115	it.effect		not_reviewed	persists and broadcasts model preferences to other connected clients
+ddfdcabacf4e7bbb	940	165	it.effect		not_reviewed	migrates saved token delivery to paragraph buffering without resetting settings
+6b9ff6db00151ea5	940	201	it.effect		not_reviewed	stores no secret provider of an unloaded kind or with a config its kind rejects
+b49a9c93107f61ec	940	220	it.effect		not_reviewed	saves through a symlinked settings file without replacing the link
+04dc7935133ddc01	940	242	it.effect		not_reviewed	deep merges nested settings updates without dropping siblings
+aacfc6eb48b56111	940	285	it.effect		not_reviewed	shows clients saved OTLP URLs redacted and keeps them when the redacted form is saved back
+4964e438be6fd523	940	318	it.effect		not_reviewed	keeps an external settings edit that the watcher has not reloaded yet
+201466731d8a2995	940	360	it.effect		not_reviewed	refuses to save over a settings file it cannot parse
+2c61c9db63709a99	940	382	it.effect.each	1	not_reviewed	falls back to enabled instance %s after disabling the selection
+c8a9897a7ab1a7b1	940	447	it.effect		not_reviewed	skips explicitly disabled default instances when choosing a fallback
+1626179b5e74ea95	940	465	it.effect		not_reviewed	moves customized legacy provider settings into default instances on load
+cb1fe684514ca7bb	940	508	it.effect		not_reviewed	reads settings secrets once per settings change
+97d79ea40ae1c377	940	557	it.effect.each	dynamic	not_reviewed	%s
+d8d1c907852d0617	940	628	it.effect		not_reviewed	uses the same secret lifecycle for provider config, environment, host tokens, and quota keys
+627a204eb7f5982a	940	788	it.effect		not_reviewed	moves saved provider credentials to the secret store when settings load
+e1dc593f63a4aa4b	940	840	it.effect		not_reviewed	keeps source control host secrets in the secret store and tells clients only that one is set
+e6aba7b93e77105b	940	1103	it.effect		not_reviewed	a kept secret is dropped when the address it is sent to changes
+5d873b3da90e6129	940	1235	it.effect		not_reviewed	removing a secret provider unsets every field that read from it
+e01b7a209858864d	940	1322	it.effect		not_reviewed	knows every strictly decoded field that can hold a secret reference
+aee9e154a0553330	940	1338	it.effect		not_reviewed	keeps MCP server secrets in the secret store for the environment and each project
+32c9d0cbaa9eb477	940	1408	it.effect		not_reviewed	keeps an MCP server's OAuth client secret in the secret store
+5eb536669c0102b0	940	1448	it.effect		not_reviewed	moves an MCP secret when its server or variable is renamed
+8005d5135f71fa7f	940	1505	it.effect		not_reviewed	sets one MCP server in a project's overrides and keeps the rest of the entry
+835bbaa30ee545b1	940	1544	it.effect		not_reviewed	reads MCP servers pasted into settings.json as written, showing their secrets redacted
+675e31f8f36ffa3c	940	1649	it.effect		not_reviewed	moves the retired bitbucket and github keys and their secrets on load
+3126b83bcc325c2f	940	1683	it.effect		not_reviewed	rolls back provider secret changes when the settings file commit fails
+314c31fe052e2fc8	940	1763	it.effect		not_reviewed	folds legacy project overrides into projectSettingsOverrides once
+04636b326fea5358	940	1844	it.effect.each	2	not_reviewed	leaves settings.json with $label untouched and disables destructive defaults
+1d0f3081513bacc1	940	1891	it.effect		not_reviewed	uses policy defaults until the user picks something else
+9453a3c3a124db81	940	1910	it.effect		not_reviewed	lays locks over the user's own and per-project values without persisting them
+0cdc938722cb7bb1	940	1960	it.effect		not_reviewed	compares a project's partial override with a locked entry by the keys it holds
+77d6b2a3e7487065	940	1991	it.effect		not_reviewed	lowers default runtime modes above the ceiling without rewriting them
+f6a5048b8344dc06	940	2062	it.effect		not_reviewed	refuses enabling a driver the policy leaves out, and keeps existing ones
+50233f6b2ac477d1	940	2128	it.effect		not_reviewed	keeps a locked Codex pin from being bypassed by managed setup
+dc2b022b6c3b540f	940	2173	it.effect		not_reviewed	pins instance fields at read time and refuses edits to locked ones
+5b05f241c91a3dfd	940	2284	it.effect		not_reviewed	keeps the secret of a variable it hides when the instance is saved
+3b53077b8ef5a6c1	940	2363	it.effect		not_reviewed	ignores stored launch configuration and refuses new values
+3e30ddea10a4d454	940	2466	it.effect		not_reviewed	publishes edits made before the restored settings watch is registered
+7d0db283d63e553b	941	90	it		not_reviewed	orders exact semantic versions without treating build metadata as precedence
+7c36b37f44e12ffc	941	161	it.effect.each	9	not_reviewed	waits for disk recovery during %s without losing the update lifecycle
+9bfc97e1f243d804	941	369	it.effect		not_reviewed	loads optional service.env literally without changing inherited or managed variables
+94de6ecc49bd4a54	941	415	it.effect		not_reviewed	registers its task again without enabling one the CLI disabled
+719debbf655c947c	941	444	it.effect		not_reviewed	repoints the systemd unit the manager loads when environment.d moves XDG_CONFIG_HOME
+b27832ed2626fd22	941	508	it.effect		not_reviewed	adopts a legacy install record without rewriting it
+cd64df18d3ae48ac	941	541	it.effect		not_reviewed	starts the installed runtime when the service state file is missing
+13dc24b6c6db0c46	941	566	it.effect		not_reviewed	refuses non-install legacy documents without rewriting or spawning
+ea723433b3df2dcc	941	608	it.effect.each	1	not_reviewed	recovers a rolled-back update with unit $unitVersion and preserves $replacement
+9119923d873fc3ee	941	704	it.effect		not_reviewed	waits without exiting and restarts once the other owner releases the T3 home
+1dfa4e2d1890f1d4	941	775	it.effect		not_reviewed	keeps a pending update while owned and rolls a failed resumed trial back to the other owner's writes
+13a22c293331e6e3	941	968	it.effect.each	3	not_reviewed	commits and repoints $name only after the trial reports prepared
+46819e4e8053c155	941	1004	it.effect		not_reviewed	keeps a durable commit through unit failure and retries a failed reload on restart
+fc9dc3085e542242	941	1028	it.effect		not_reviewed	rolls back invalid trials with the startup environment
+cb2048523f95b33b	941	1118	it.effect.each	3	not_reviewed	restores the database when a migrating trial exits, with the database a %s
+c2b475423938bfeb	941	1197	it.effect.each	3	not_reviewed	backs up a %s database and restores its final state
+1fa97466b15e228c	941	1401	it.effect		not_reviewed	refuses a backup that cannot fit and leaves the server running
+6481223945f1db82	941	1416	it.effect		not_reviewed	holds its lock while it serves and stops the server over IPC, marker set
+84387b45d8fb2bfd	941	1485	it.effect		not_reviewed	starts no trial when stopped during the pre-update backup
+382695c6cbb1152e	941	1535	it.effect		not_reviewed	checks database backup space against clone or full-copy needs
+834366c26555977d	942	17	it.effect		not_reviewed	writes a heartbeat each interval until the writer's scope closes
+459d9d4f8fc028c6	942	42	it.effect		not_reviewed	defers heartbeats while outbound frames are written and resumes cleanly after idle or slow wakeups
+a6de73f4f6963e0e	943	130	it.effect		not_reviewed	reports every hosting integration in registry order with its sign-in
+09d98f86280daea7	944	164	it.effect		not_reviewed	routes an unknown remote to the integration that claims its server
+606e794b20d39085	944	187	it.effect		not_reviewed	asks only the host that claims a remote to place it
+25bfbfa2fb6ff064	944	222	it.effect		not_reviewed	leaves a remote no integration claims unknown, with its server's address
+4880af1bf07e8004	944	233	it.effect.each	1	not_reviewed	reads the host of an SSH remote that leaves its user to ssh config: %s
+6a84de4dc0d003a3	944	246	it.effect		not_reviewed	falls back to a non-origin remote when origin is not configured
+899137c029557911	944	258	it.effect		not_reviewed	routes linked subjects to the host that serves them, independently of the checkout
+c33f8d6a7fcc1e18	944	315	it.effect		not_reviewed	asks once for every checkout of a server no integration claims
+6f49d0c9b424e9cc	944	367	it.effect		not_reviewed	asks again once Settings change
+b93d6c3bd2a8567a	944	408	it.effect		not_reviewed	asks again once discovery finds a new sign-in, not on every discovery
+b9a982889bfb14ec	944	447	it.effect		not_reviewed	answers discovery without waiting on a hosting API that stalls
+82d7f3d739ad9360	945	131	it.effect		not_reviewed	keeps a host's raw response text out of a failed repository lookup
+0e7215ae62d0a1b2	945	141	it.effect		not_reviewed	clones a looked-up repository after creating missing parent directories
+612c4a392827fa24	945	189	it.effect		not_reviewed	reports clone progress from git's stderr and keeps its error text on failure
+e2c20a46e5208882	945	297	it.effect		not_reviewed	retries a clone over HTTPS when the SSH login is refused
+4fe79e4bac0609b2	945	309	it.effect.each	1	not_reviewed	retries Azure SSH URL %s using its HTTPS host and repository path
+9c012f9a4c38505e	945	326	it.effect.each	1	not_reviewed	does not retry over HTTPS when %s
+ea57ada330c7b0e8	945	371	it.effect		not_reviewed	retries a GitHub HTTPS clone over SSH when HTTPS authentication is refused
+8d7707d08cd133f3	945	388	it.effect.each	2	not_reviewed	does not retry over SSH when %s
+d9fdd41b0cd7e138	945	421	it.effect.each	7	not_reviewed	keeps %s in the query out of a failed clone's error text
+17e563b71d521d63	945	477	it.effect		not_reviewed	strips embedded credentials from the remote URL it reports
+5087e85d2c09c4ad	945	508	it.effect		not_reviewed	discards only a directory git wrote to
+ac08fe18f0b6fabe	945	539	it.effect		not_reviewed	redacts query tokens and userinfo containing '@' from reported URLs
+989126a9ccf7c374	945	560	it.effect		not_reviewed	preserves destination probe failures instead of treating them as missing paths
+ef046d4e2f7566ee	945	592	it.effect		not_reviewed	publishes to the remote name returned by ensureRemote
+b3079971bfb30ac5	945	645	it.effect		not_reviewed	switches an auto-selected remote to HTTPS when the SSH push is refused
+922ed3ef4a1e0b0b	945	690	it.effect		not_reviewed	publish succeeds with status remote_added when the local repo has no commits
+6e636362af39723e	946	70	it.effect		not_reviewed	loads selected drivers once, retries failed loads, and exposes loaded instances in order
+f2c9fd6ac09250f9	947	5	it.each	4	not_reviewed	reads %s as an issue on its host
+c10d2e29f8200500	947	28	it.each	1	not_reviewed	does not read %s as an issue
+e4890e2c5badc66f	947	32	it.each	10	not_reviewed	%s closes %j
+b889ca725e52f9e5	948	47	it.effect		not_reviewed	replaces only the requested kind's credential references with the secrets they name
+8fb249fac46dbd93	948	61	it.effect		not_reviewed	keeps a reference the provider cannot read, so it never passes for an unset one
+5ae41c71ef83b736	948	70	it.effect		not_reviewed	replaces a per-host token reference and keeps the literal beside it
+5f6b3c4d44fd80cb	948	81	it.effect		not_reviewed	reads a collected reference again once it is invalidated
+5726b0fed61a5239	949	20	it.effect.each	3	not_reviewed	sends only to %s using its own saved key
+4106e0ead4389adf	949	129	it.effect.each	2	not_reviewed	stops a reply when its vault-backed key locks $window
+e435a6b74242da61	949	187	it.effect		not_reviewed	splits CJK replies into pieces of at most 1,000 characters
+73f6aed388a5eee1	949	221	it.effect		not_reviewed	uploads to OpenRouter only for a listed exact model, as zero-retention JSON WAV
+bdbb071cb3d0d8e0	950	61	it.effect		not_reviewed	counts only the files an install still needs in its download size
+be672d028f98de8f	950	85	it.effect		not_reviewed	links a model file already on this machine instead of downloading it
+7499f4c603cbc0f7	950	116	it.effect		not_reviewed	completes the model a linked file belongs to, not another installed model
+65ca2df7553c4461	950	139	it.effect		not_reviewed	joins a second download of the same model instead of starting another install
+5fe343ab8998f6d2	950	163	it.effect		not_reviewed	refuses a download or link while a removal deletes the shared runtime
+62ed35a976e16b1c	950	196	it.effect		not_reviewed	keeps eSpeak data and voice clips while another installed model reads them
+33442d7268796964	950	224	it.effect		not_reviewed	installs and removes the word timing model like a model, with the runtime it needs
+eb6a68dcd7f6c1f6	951	7	it.effect		not_reviewed	reads formulas as words in the app's language, and leaves unparsable ones as TeX
+8ce67447267a5910	952	39	it.effect		not_reviewed	saves the key OpenRouter returns for a started sign-in, once
+0564887d4b72d606	952	82	it.effect		not_reviewed	asks for a code to paste without a callback, and reports a refused code
+3bb1028325ed72aa	953	46	it		not_reviewed	spells words in the aligner's ASCII alphabet
+9d56becef3c40ee2	953	57	it.effect		not_reviewed	aligns each stretch once its audio is complete and spreads what it cannot spell
+ffa002376677b859	953	112	it.effect		not_reviewed	estimates a stretch's words when alignment fails
+2b8f5bb1dae55061	953	141	it.effect		not_reviewed	has no session until the word timing model is installed
+0c4b6bf634b883a5	954	95	it.effect		not_reviewed	resumes an interrupted transfer, replaces a corrupt same-size file, and marks it
+cd7a6bb5896f3a03	954	135	it.effect		not_reviewed	fetches a file from its own URL and keeps a repository subfolder out of the store
+8e9fe75d102032c9	954	151	it.effect		not_reviewed	rejects a same-size download whose SHA-256 differs from the catalog
+4a1d3cb2a4b2f3f9	954	162	it.effect		not_reviewed	keeps a cancelled download's bytes across a restart and cleans only stale partials
+0e245483b32595b8	954	195	it.effect		not_reviewed	links a verified model file from another folder and never deletes it
+31472b45307bb541	955	130	it		not_reviewed	decodes a pooled Node Buffer without reading adjacent bytes
+de371777260ca4f5	955	137	it.effect.each	1	not_reviewed	prepares a batch model on %s before audio arrives and reuses it for transcription
+d4a67cc1269d8c7b	955	173	it.effect		not_reviewed	sends the chosen language in the spelling the loaded model advertises
+8939e022bb01f6e6	955	227	it.effect.each	2	not_reviewed	releases a stalled model preparation on %s
+66ca796812c9b334	955	268	it.effect		not_reviewed	keeps a detached download exclusive until the transfer finishes
+d676fadfc436abe0	955	328	it.effect		not_reviewed	transcribes with an installed model while another model downloads
+99eb2bc4f1e03908	955	397	it.effect		not_reviewed	keeps the installed speech model usable when optional Silero acquisition fails
+bf3d88cbe836d1b0	955	430	it.effect		not_reviewed	honors exact aliases and phrase boundaries in batch and streamed text
+40cb20532ca6d05c	955	469	it.effect		not_reviewed	unloads after the chosen idle period and reloads on the next recording
+b651dd50e10e17c0	955	484	it.effect.each	3	not_reviewed	preserves only an explicit correction cue during batch and stream filler removal: $cue / $remove
+2bacbabc0f7b83a4	955	518	it.effect		not_reviewed	holds model ownership until the stream scope closes and preserves silence
+96285864d5cb933e	955	538	it.effect		not_reviewed	retries Auto-placed inference with the dictionary and the CPU's vocabulary capability
+a3868306799a734c	955	584	it.effect		not_reviewed	replays streamed audio on CPU after an Auto-placed feed crashes, once

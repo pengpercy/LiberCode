@@ -10,6 +10,7 @@ public partial class Composer
     private MainWindowViewModel? _undoWorkspace;
     private string? _undoOwnerId;
     private bool _undoScopeResetPending;
+    private long _draftUndoScopeRevision;
 
     private void ObserveDraftUndoScope()
     {
@@ -43,6 +44,8 @@ public partial class Composer
 
     private void ResetDraftUndoScopeAfterBinding()
     {
+        _draftUndoScopeRevision++;
+        _capturedContext = null;
         if (_undoScopeResetPending || !MessageInput.IsUndoEnabled) return;
 
         // One TextBox serves several drafts. Discard native undo/redo even if

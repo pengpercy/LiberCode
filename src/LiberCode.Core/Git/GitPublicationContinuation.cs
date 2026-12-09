@@ -1,0 +1,76 @@
+using System.Text.Json;
+
+namespace LiberCode.Core.Git;
+
+public sealed partial class GitQuickPublication
+{
+    public async Task<GitQuickPublicationReceipt?> GetCurrentReceiptAsync(string checkout, CancellationToken token = default)
+    {
+        if (journal is null) return null;
+        try
+        {
+            if (await ReadIdentityAsync(checkout, token) is not { } identity) return null;
+            using var locked = journal.TryLock(identity, create: false);
+            if (locked?.Read() is not { } receipt || !await MatchesReceiptAsync(identity, receipt, token)) return null;
+            return receipt;
+        }
+        catch (Exception error) when (Expected(error) || error is JsonException) { return null; }
+    }
+
+    public async Task<GitQuickPublicationStatus> ResumePushConfirmedAsync(GitQuickPublicationReceipt reviewed,
+        Func<bool> isCurrent, CancellationToken token = default)
+    {
+        var pushing = false;
+        try
+        {
+            if (journal is null || !isCurrent() || await ReadIdentityAsync(reviewed.Checkout, token) is not { } identity ||
+                !await MatchesReceiptAsync(identity, reviewed, token)) return GitQuickPublicationStatus.Stale;
+            using var locked = journal.TryLock(identity, create: false);
+            if (locked?.Read() != reviewed) return GitQuickPublicationStatus.Stale;
+            if (reviewed.Pushed) return GitQuickPublicationStatus.AlreadyPushed;
+
+            // Reconcile at the confirmed endpoint before writing. A dead
+            // connection is not proof the earlier push failed.
+            var observed = await ReadPublishedHeadAsync(reviewed, token);
+            if (!observed.Available) return GitQuickPublicationStatus.RemoteUnverified;
+            if (string.Equals(observed.Commit, reviewed.Commit, StringComparison.OrdinalIgnoreCase))
+            {
+                locked.Write(reviewed with { Pushed = true });
+                return GitQuickPublicationStatus.AlreadyPushed;
+            }
+            if (!isCurrent() || await ReadIdentityAsync(reviewed.Checkout, token) != identity ||
+                !await MatchesReceiptAsync(identity, reviewed, token) || !isCurrent())
+                return GitQuickPublicationStatus.Stale;
+
+            pushing = true;
+            await PushAsync(reviewed.Checkout, reviewed.Commit, reviewed.Endpoint, reviewed.Destination, token);
+            var confirmed = await ReadPublishedHeadAsync(reviewed, token);
+            if (!confirmed.Available || !string.Equals(confirmed.Commit, reviewed.Commit, StringComparison.OrdinalIgnoreCase))
+                return GitQuickPublicationStatus.PushUnconfirmed;
+            locked.Write(reviewed with { Pushed = true });
+            return GitQuickPublicationStatus.Pushed;
+        }
+        catch (Exception error) when (Expected(error) || error is OperationCanceledException or JsonException)
+        {
+            return pushing ? GitQuickPublicationStatus.PushUnconfirmed : GitQuickPublicationStatus.ReceiptUnavailable;
+        }
+    }
+
+    private static async Task<(bool Available, string? Commit)> ReadPublishedHeadAsync(GitQuickPublicationReceipt receipt,
+        CancellationToken token)
+    {
+        var observed = await GitAsync(receipt.Checkout, ["ls-remote", "--refs", "--", receipt.Endpoint, receipt.Destination],
+            token, publication: true);
+        if (observed.ExitCode != 0) return (false, null);
+        var line = observed.StdOut.TrimEnd('\r', '\n');
+        if (line.Length == 0) return (true, null);
+        var parts = line.Split('\t');
+        return parts.Length == 2 && IsCommit(parts[0]) && parts[1] == receipt.Destination
+            ? (true, parts[0]) : (false, null);
+    }
+
+    private async Task<bool> MatchesReceiptAsync(GitRollbackExpectation identity, GitQuickPublicationReceipt receipt,
+        CancellationToken token) => identity.CheckoutRoot == receipt.Checkout && identity.BranchReference == receipt.Branch &&
+        identity.Tip == receipt.Commit && await ReadTargetAsync(identity, token) is { } target &&
+        target == (receipt.Remote, receipt.Endpoint, receipt.Destination);
+}

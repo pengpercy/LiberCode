@@ -1,17 +1,32 @@
+using LiberCode.Core.Preview;
 using System.Diagnostics;
 using System.Text;
 
 namespace LiberCode.Core.Terminal;
 
+public enum InteractiveTerminalKind { Redirected, LocalScriptPty, MacPty, WindowsConPty, SshPty }
+
 /// <summary>
-/// Interactive PTY-backed terminal session feeding a <see cref="VtScreenBuffer"/>.
-/// Uses native macOS/Linux <c>script</c> PTY allocation (100% thread-safe &amp; NativeAOT-safe)
-/// so the user's real login shell (zsh/bash, oh-my-zsh, Tab completion, autosuggestions, colors)
-/// works out of the box without unsafe fork() inside the .NET runtime.
+/// Interactive terminal feeding a <see cref="VtScreenBuffer"/>. A native
+/// controlled transport has actual resize support; redirected and legacy
+/// script sessions never advertise that capability.
 /// </summary>
 public sealed class InteractivePtySession : IDisposable
 {
-    private readonly Process _process;
+    private readonly Process? _process;
+    private readonly ITerminalPtyTransport? _native;
+
+    public PreviewTerminalOwner? PinLocalPreviewOwner()
+    {
+        if (!LocalPreviewPorts.IsSupported || Volatile.Read(ref _disposed) != 0 || _process is not { } process) return null;
+        try
+        {
+            if (process.HasExited) return null;
+            var owner = LocalPreviewPorts.Pin(process.Id);
+            return process.HasExited ? null : owner;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+    }
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _writeGate = new(1);
     private int _disposed;
@@ -19,7 +34,11 @@ public sealed class InteractivePtySession : IDisposable
     public string Id { get; }
     public string WorkingDirectory { get; }
     public VtScreenBuffer Buffer { get; }
-    public bool IsPty { get; }
+    public InteractiveTerminalKind Kind { get; }
+    public bool IsPty => Kind != InteractiveTerminalKind.Redirected;
+    public bool SupportsViewportResize => _native is not null;
+    public static bool CanStartControlledSsh => OperatingSystem.IsWindows()
+        ? WindowsConPtyTransport.IsAvailable : MacPtyTransport.IsAvailable;
     public Task<int?> Completion { get; }
 
     public InteractivePtySession(string id, string workingDirectory, ProcessStartInfo? customLaunch = null, int cols = 110, int rows = 32, VtScreenBuffer? buffer = null)
@@ -30,27 +49,78 @@ public sealed class InteractivePtySession : IDisposable
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Buffer = buffer ?? new VtScreenBuffer(cols, rows);
         Buffer.ResponseRequested += OnBufferResponseRequested;
-
-        var (psi, isPty) = customLaunch is not null
-            ? (ConfigureCustom(customLaunch), false)
-            : CreateInteractiveShellStartInfo(WorkingDirectory, cols, rows);
-        IsPty = isPty;
-
         try
         {
+            if (customLaunch is null && OperatingSystem.IsWindows())
+            {
+                var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory);
+                ApplyTerminalEnvironment(nativeStart, cols, rows);
+                _native = WindowsConPtyTransport.Start(nativeStart, cols, rows);
+                Kind = InteractiveTerminalKind.WindowsConPty;
+                Completion = ObserveNativeExitAsync(_native, _cts.Token);
+                return;
+            }
+            if (customLaunch is null && OperatingSystem.IsMacOS())
+            {
+                var nativeStart = MacPtyTransport.CreateLoginStartInfo(WorkingDirectory);
+                ApplyTerminalEnvironment(nativeStart, cols, rows);
+                _native = MacPtyTransport.Start(nativeStart, cols, rows);
+                Kind = InteractiveTerminalKind.MacPty;
+                Completion = ObserveNativeExitAsync(_native, _cts.Token);
+                return;
+            }
+            var (psi, isPty) = customLaunch is not null
+                ? (ConfigureCustom(customLaunch), false) : CreateInteractiveShellStartInfo(WorkingDirectory, cols, rows);
+            Kind = isPty ? InteractiveTerminalKind.LocalScriptPty : InteractiveTerminalKind.Redirected;
             _process = Process.Start(psi) ?? throw new TerminalLaunchException();
+            var stdoutPump = PumpRawStreamAsync(_process.StandardOutput.BaseStream, _cts.Token);
+            var stderrPump = PumpRawStreamAsync(_process.StandardError.BaseStream, _cts.Token);
+            Completion = ObserveExitAsync(_process, stdoutPump, stderrPump, _cts.Token);
         }
         catch (Exception error)
         {
             Buffer.ResponseRequested -= OnBufferResponseRequested;
+            _native?.Dispose();
+            _process?.Dispose();
             _cts.Dispose();
             _writeGate.Dispose();
             throw new TerminalLaunchException(error);
         }
+    }
 
-        var stdoutPump = PumpRawStreamAsync(_process.StandardOutput.BaseStream, _cts.Token);
-        var stderrPump = PumpRawStreamAsync(_process.StandardError.BaseStream, _cts.Token);
-        Completion = ObserveExitAsync(stdoutPump, stderrPump, _cts.Token);
+    private InteractivePtySession(string id, ControlledSshPtyPlan plan, ITerminalPtyTransport native,
+        byte[] remaining, VtScreenBuffer buffer)
+    {
+        Id = id;
+        WorkingDirectory = plan.Directory;
+        Buffer = buffer;
+        _native = native;
+        Kind = InteractiveTerminalKind.SshPty;
+        Buffer.ResponseRequested += OnBufferResponseRequested;
+        if (remaining.Length > 0) Buffer.Feed(remaining);
+        Completion = ObserveNativeExitAsync(_native, _cts.Token);
+    }
+
+    public static async Task<InteractivePtySession> StartControlledSshAsync(string id, ControlledSshPtyPlan plan,
+        int cols, int rows, VtScreenBuffer buffer, CancellationToken token = default)
+    {
+        if (!CanStartControlledSsh) throw new TerminalLaunchException(new PlatformNotSupportedException());
+        return await StartControlledSshAsync(id, plan, buffer, start => OperatingSystem.IsWindows()
+            ? WindowsConPtyTransport.Start(start, cols, rows)
+            : MacPtyTransport.Start(start, cols, rows), token).ConfigureAwait(false);
+    }
+
+    internal static async Task<InteractivePtySession> StartControlledSshAsync(string id, ControlledSshPtyPlan plan,
+        VtScreenBuffer buffer, Func<ProcessStartInfo, ITerminalPtyTransport> start, CancellationToken token,
+        TimeSpan? timeout = null)
+    {
+        var connection = await plan.ConnectAsync(start, token, timeout).ConfigureAwait(false);
+        try { return new(id, plan, connection.Transport, connection.Remaining, buffer); }
+        catch
+        {
+            connection.Transport.Dispose();
+            throw;
+        }
     }
 
     private static ProcessStartInfo ConfigureCustom(ProcessStartInfo psi)
@@ -65,34 +135,6 @@ public sealed class InteractivePtySession : IDisposable
 
     private static (ProcessStartInfo Psi, bool IsPty) CreateInteractiveShellStartInfo(string cwd, int cols, int rows)
     {
-        if (OperatingSystem.IsMacOS() && File.Exists("/usr/bin/script"))
-        {
-            var shell = Environment.GetEnvironmentVariable("SHELL");
-            if (string.IsNullOrWhiteSpace(shell) || !File.Exists(shell))
-                shell = File.Exists("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
-
-            var psi = new ProcessStartInfo("/usr/bin/script")
-            {
-                WorkingDirectory = cwd,
-                UseShellExecute = false,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            psi.ArgumentList.Add("-q");
-            psi.ArgumentList.Add("/dev/null");
-            psi.ArgumentList.Add(shell);
-            psi.ArgumentList.Add("-l");
-            if (string.Equals(Path.GetFileName(shell), "zsh", StringComparison.OrdinalIgnoreCase))
-            {
-                psi.ArgumentList.Add("+o");
-                psi.ArgumentList.Add("prompt_sp");
-            }
-            ApplyTerminalEnvironment(psi, cols, rows);
-            return (psi, true);
-        }
-
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/script"))
         {
             var shell = Environment.GetEnvironmentVariable("SHELL");
@@ -117,8 +159,7 @@ public sealed class InteractivePtySession : IDisposable
             return (psi, true);
         }
 
-        var winShell = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
-        var fallback = new ProcessStartInfo(winShell)
+        var fallback = new ProcessStartInfo("/bin/sh")
         {
             WorkingDirectory = cwd,
             UseShellExecute = false,
@@ -143,7 +184,12 @@ public sealed class InteractivePtySession : IDisposable
             psi.Environment["LANG"] = "en_US.UTF-8";
     }
 
-    public void Resize(int cols, int rows) => Buffer.Resize(cols, rows);
+    public void Resize(int cols, int rows)
+    {
+        if (!TerminalGeometry.TryCreate(rows, cols, out _)) return;
+        Buffer.Resize(cols, rows);
+        _native?.Resize(cols, rows);
+    }
 
     public async Task WriteBytesAsync(byte[] data, CancellationToken ct = default)
     {
@@ -151,7 +197,13 @@ public sealed class InteractivePtySession : IDisposable
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (Volatile.Read(ref _disposed) != 0 || _process.HasExited) return;
+            if (Volatile.Read(ref _disposed) != 0) return;
+            if (_native is not null)
+            {
+                await _native.WriteAsync(data, ct).ConfigureAwait(false);
+                return;
+            }
+            if (_process is null || _process.HasExited) return;
             var stream = _process.StandardInput.BaseStream;
             await stream.WriteAsync(data, ct).ConfigureAwait(false);
             await stream.FlushAsync(ct).ConfigureAwait(false);
@@ -191,12 +243,26 @@ public sealed class InteractivePtySession : IDisposable
         catch (ObjectDisposedException) { }
     }
 
-    private async Task<int?> ObserveExitAsync(Task stdoutPump, Task stderrPump, CancellationToken ct)
+    private async Task<int?> ObserveNativeExitAsync(ITerminalPtyTransport native, CancellationToken ct)
+    {
+        var pump = PumpRawStreamAsync(native.Output, ct);
+        try
+        {
+            var exit = await native.Completion.WaitAsync(ct).ConfigureAwait(false);
+            try { await pump.WaitAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false); }
+            catch (TimeoutException) { _cts.Cancel(); }
+            return Volatile.Read(ref _disposed) == 0 ? exit : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
+        finally { native.Dispose(); }
+    }
+
+    private async Task<int?> ObserveExitAsync(Process process, Task stdoutPump, Task stderrPump, CancellationToken ct)
     {
         try
         {
-            await _process.WaitForExitAsync(ct).ConfigureAwait(false);
-            var exitCode = _process.ExitCode;
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            var exitCode = process.ExitCode;
             try
             {
                 await Task.WhenAll(stdoutPump, stderrPump).WaitAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
@@ -216,14 +282,14 @@ public sealed class InteractivePtySession : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         Buffer.ResponseRequested -= OnBufferResponseRequested;
         _cts.Cancel();
+        _native?.Dispose();
         try
         {
-            if (!_process.HasExited)
+            if (_process is { HasExited: false })
                 _process.Kill(entireProcessTree: true);
         }
         catch { }
-        _process.Dispose();
+        _process?.Dispose();
         _cts.Dispose();
-        _writeGate.Dispose();
     }
 }

@@ -2,10 +2,14 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Terminal;
 
 namespace LiberCode.Providers;
 
-public sealed record RemoteProviderExecution(string Host, string Directory);
+public sealed record RemoteProviderExecution(string Host, string Directory)
+{
+    internal RegisteredRemoteAcp? AcpBinding { get; init; }
+}
 
 public sealed partial class ProviderSetup
 {
@@ -23,6 +27,10 @@ public sealed partial class ProviderSetup
 
     public static ProviderLaunch? CreateSshTerminal(string host) => IsValidSshHost(host) && FindCommand("ssh") is { } ssh
         ? new(ssh, SshArguments(host, interactive: true), new Dictionary<string, string>()) : null;
+
+    public static ControlledSshPtyPlan? PrepareControlledSshProjectTerminal(string host, string directory, bool registered) =>
+        registered && IsValidSshHost(host) && FindCommand("ssh") is { } ssh
+            ? ControlledSshPtyPlan.Prepare(ssh, UserHome, host, directory, registered: true) : null;
 
     public static ProjectMachine ProjectMachineFor(string? host) => string.IsNullOrEmpty(host) ? ProjectMachine.Local :
         new ProjectMachine(host, (directory, executable, arguments, input, environment, token) =>
@@ -78,7 +86,8 @@ public sealed partial class ProviderSetup
         return (launch with { Executable = executable, Remote = remote with { Directory = directory } }, ProviderHealth.Ready);
     }
 
-    public async Task<ProviderLaunch?> PrepareTurnLaunchAsync(ProviderInstanceInfo instance, string secret, CancellationToken ct)
+    public async Task<ProviderLaunch?> PrepareTurnLaunchAsync(ProviderInstanceInfo instance, string secret, CancellationToken ct,
+        ProviderDevice? registeredAcpDevice = null, string? registeredAcpProjectDirectory = null)
     {
         if (instance.Configuration is { } config && Validate(instance.Driver, config, secret) is { } error)
             throw new InvalidOperationException(error);
@@ -93,7 +102,12 @@ public sealed partial class ProviderSetup
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
-        var (resolved, status) = await ResolveRemoteProviderAsync(launch, timeout.Token);
+        var remotePreview = instance.Driver == ProviderDriverKind.AcpRegistry && instance.Configuration?.AcpV2Preview == true;
+        if (remotePreview && (registeredAcpProjectDirectory is null || registeredAcpDevice is null))
+            throw new InvalidOperationException("SSH ACP v2 预览需要使用已登记设备上的项目目录。");
+        var (resolved, status) = remotePreview
+            ? await ResolveRegisteredRemoteAcpAsync(launch, registeredAcpDevice, registeredAcpProjectDirectory, timeout.Token)
+            : await ResolveRemoteProviderAsync(launch, timeout.Token);
         return resolved ?? throw new InvalidOperationException(status switch
         {
             ProviderHealth.RemoteUnavailable => "无法连接 SSH 设备。请检查设备状态或 SSH 信任设置。",
@@ -105,6 +119,7 @@ public sealed partial class ProviderSetup
     internal static ProcessStartInfo WrapRemote(ProcessStartInfo start, ProviderLaunch? launch)
     {
         if (launch?.Remote is not { } remote) return start;
+        if (remote.AcpBinding is { } registered) return WrapRegisteredRemoteAcp(start, launch, registered);
         var ssh = FindCommand("ssh") ?? throw new InvalidOperationException("OpenSSH is not installed.");
         var command = BuildRemoteCommand(remote, launch.Executable, start.ArgumentList, launch.Environment);
         start.ArgumentList.Clear();

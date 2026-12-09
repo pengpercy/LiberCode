@@ -4,6 +4,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
+using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -27,7 +28,7 @@ public partial class MessagesTimeline
         // Like T3, expose only the settled body. Never read a streaming draft,
         // commentary/tool rows, a timestamp, or a recycled button's old owner.
         if (icon.IconKey == "CheckIcon" || !StillCurrent() || !_copyingResponses.Add(button)) return;
-        var text = turn.AssistantMessage;
+        var text = TranscriptMarkdown.RenderCodexDirectivesForCopy(turn.AssistantMessage);
         try
         {
             if (top?.Clipboard is not { } clipboard)

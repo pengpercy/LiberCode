@@ -99,6 +99,15 @@ public sealed class ComposerModelDraftTests : IDisposable
 
         var second = Receipt(newer);
         Assert.True(reopened.TryQueueComposerPrompt(second, promote: false));
+        Assert.Equal(ComposerQueueClaim.BlockedByPriorClaim,
+            reopened.ClaimComposerPromptAndApplyStagedModel(id, second.Id, out changed));
+        Assert.Null(changed);
+        Assert.Equal(newer, reopened.ReadPendingComposerModel(id, committed));
+
+        // The first reservation never dispatched in this fixture. Explicitly
+        // retire it before allowing the next queued prompt to own the thread.
+        Assert.True(reopened.RemoveComposerPrompt(id, first.Id));
+        Assert.False(reopened.TryQueueComposerPrompt(first, promote: false));
         Assert.True(reopened.TryClaimComposerPromptAndApplyStagedModel(id, second.Id, out changed));
         Assert.Equal(newer, changed!.Selection);
         Assert.Null(reopened.ReadPendingComposerModel(id, committed));

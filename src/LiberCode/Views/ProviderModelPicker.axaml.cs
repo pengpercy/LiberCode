@@ -254,7 +254,8 @@ public partial class ProviderModelPicker : UserControl
 
     private void HandlePickerKey(object? sender, KeyEventArgs args)
     {
-        if (args.Handled || DataContext is not MainWindowViewModel workspace || IsSearchComposing) return;
+        if (args.Handled || DataContext is not MainWindowViewModel workspace || IsSearchComposing ||
+            args.Key is Key.ImeProcessed or Key.DeadCharProcessed) return;
         if (workspace.IsPermissionsPopoverOpen && args.KeyModifiers == KeyModifiers.None &&
             args.Key is Key.Escape or Key.Tab)
         {
@@ -348,7 +349,15 @@ public partial class ProviderModelPicker : UserControl
         }
         else if (args.Key == Key.Enter && modifiers is KeyModifiers.None or KeyModifiers.Shift && selected is not null)
         {
-            if (selected.Model is { } model) workspace.PickModel(model, additive: modifiers == KeyModifiers.Shift);
+            if (selected.Model is { } model)
+            {
+                workspace.PickModel(model, additive: modifiers == KeyModifiers.Shift);
+                // Plain Enter commits the selection and leaves the chooser;
+                // Shift+Enter still toggles the multi-selection in place.
+                if (modifiers == KeyModifiers.None && workspace.SelectedProvider?.InstanceId == model.Provider.InstanceId &&
+                    workspace.SelectedModel?.Id == model.Model.Id)
+                    workspace.IsModelPickerOpen = false;
+            }
             else
             {
                 workspace.TogglePickerSection(selected);

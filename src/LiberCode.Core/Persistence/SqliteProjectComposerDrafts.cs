@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
@@ -13,7 +11,7 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$project", projectId);
         using var rows = cmd.ExecuteReader();
         return rows.Read() ? (rows.GetString(0), rows.GetString(1),
-            rows.IsDBNull(2) ? [] : JsonSerializer.Deserialize(rows.GetString(2), ComposerQueueJson.Default.ComposerQueueAttachmentArray) ?? []) : null;
+            ReadSavedComposerDraftAttachments(rows, 2)) : null;
     }
 
     public string? WriteProjectComposerDraft(string projectId, string body, string? previousRevision,

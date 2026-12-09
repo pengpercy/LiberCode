@@ -31,8 +31,9 @@ internal static partial class ChatControlChecks
             var known = engine.CreateThread(projectId, "Fixture", "Known reset", Selection);
             engine.AppendTurn(known.ThreadId, "Request", "", Selection,
                 execution: new(Selection, null, null, Status: ThreadStatus.Failed,
+                    SessionId: "fixture-native-thread", SessionScope: "fixture-scope", NativeSessionConfirmed: true,
                     UsageLimit: new(reset), UsageLimitAnchor: new("fixture-native-thread", "fixture-scope", now,
-                        RuntimeMode.ApprovalRequired, InteractionMode.Default)));
+                        RuntimeMode.ApprovalRequired, InteractionMode.Default, new string('A', 64))));
             var unknown = engine.CreateThread(projectId, "Fixture", "Unknown reset", Selection);
             engine.AppendTurn(unknown.ThreadId, "Request", "", Selection,
                 execution: new(Selection, null, null, Status: ThreadStatus.Failed, UsageLimit: new(null)));
@@ -40,6 +41,18 @@ internal static partial class ChatControlChecks
             var initial = engine.GetThread(known.ThreadId)!;
             var candidate = UsageLimitRecoveryPolicy.GetCandidate(initial, now);
             Require(candidate is not null, "compiled policy identifies a real latest SQLite candidate");
+
+            var claimed = engine.CreateThread(projectId, "Fixture", "Unconfirmed continuation", Selection);
+            var claimedFailure = now.AddMinutes(-2);
+            engine.AppendTurn(claimed.ThreadId, "Request", "", Selection,
+                execution: new(Selection, null, null, Status: ThreadStatus.Failed,
+                    SessionId: "fixture-native-claimed", SessionScope: "fixture-scope", NativeSessionConfirmed: true,
+                    UsageLimit: new(now.AddMinutes(-1)), UsageLimitAnchor: new("fixture-native-claimed", "fixture-scope", claimedFailure,
+                        RuntimeMode.ApprovalRequired, InteractionMode.Default, new string('B', 64))));
+            claimed = engine.GetThread(claimed.ThreadId)!;
+            var claim = UsageLimitRecoveryPolicy.GetCandidate(claimed, now)!;
+            Require(engine.TryClaimUsageLimitRecovery(claim, now, globalAutoResume: true),
+                "a synthetic claim has no provider delivery receipt");
 
             vm = new MainWindowViewModel(engine) { ActiveThread = initial };
             var composer = new Composer { DataContext = vm };
@@ -87,6 +100,15 @@ internal static partial class ChatControlChecks
             Pump(145);
             Require(banner.IsEffectivelyVisible && !resume.IsEffectivelyVisible && !snooze.IsEffectivelyVisible,
                 "unknown reset shows explanation but makes no continuation or snooze promise");
+            vm.ActiveThread = claimed;
+            Pump(135);
+            Require(banner.IsEffectivelyVisible && notice.Text is "未确认续跑消息已发送。为避免重复，请手动继续。" or
+                "Could not confirm the continuation was sent. Continue manually to avoid sending it twice.",
+                "a consumed claim without accepted delivery shows a manual-continue warning, not a sent prompt");
+            Require(!resume.IsEffectivelyVisible && !snooze.IsEffectivelyVisible &&
+                engine.GetThread(claimed.ThreadId)!.Turns.Count == 1 &&
+                !engine.TryClaimUsageLimitRecovery(claim, now, globalAutoResume: true),
+                "ambiguous delivery leaves only the original request and never rearms or repeats");
             vm.ActiveThread = running;
             Pump(120);
             Require(!banner.IsEffectivelyVisible, "ordinary chat does not retain the previous conversation's banner");

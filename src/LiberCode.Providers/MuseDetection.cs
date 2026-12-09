@@ -150,6 +150,16 @@ public sealed partial class ProviderSetup
         };
     }
 
+    internal static string? ResolveMuseReasoningEffort(ModelDescriptor? model, string? requested)
+    {
+        if (model is null) return requested is not null && MuseEffortLabels.ContainsKey(requested) ? requested : null;
+        if (requested is not null && model.EffortLevels.Contains(requested, StringComparer.Ordinal) &&
+            MuseEffortLabels.ContainsKey(requested)) return requested;
+        if (model.EffortLevels.Contains(model.DefaultEffort, StringComparer.Ordinal) &&
+            MuseEffortLabels.ContainsKey(model.DefaultEffort)) return model.DefaultEffort;
+        return model.EffortLevels.FirstOrDefault(MuseEffortLabels.ContainsKey);
+    }
+
     internal static string? ParseMuseCliVersion(string value)
     {
         var release = MuseReleaseVersion().Match(value);

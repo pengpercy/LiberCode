@@ -1,0 +1,951 @@
+case_id	file_id	line	kind	parameter_rows	registration	test_title
+b434736b000f08ad	1594	17	it		not_reviewed	takes the first exact filename match, not the closest fuzzy one
+39aefa315e89d81b	1594	34	it		not_reviewed	opens the one file a package-relative path is the suffix of
+d957b40535f07bf4	1594	43	it		not_reviewed	opens nothing when the suffix names several files or splits a segment
+bb0da6d3200c971a	1594	56	it		not_reviewed	resolves to the absolute path in the one project that has the file
+088f6595607b1720	1594	78	it		not_reviewed	lists the folders commands above the reply changed into, the latest first
+24527fbf7d08cfda	1594	99	it		not_reviewed	opens the one file of that name in the latest folder the agent worked in
+12d8a4bdaa8499d3	1595	39	it		not_reviewed	returns null when another thread links to the same worktree
+2a5dd5fb2e861a43	1595	54	it.each	2	not_reviewed	treats %s and %s as the same worktree
+25d0f74cf97a3605	1595	66	it		not_reviewed	ignores threads linked to different worktrees
+97cca41985fa3a48	1596	102	it		not_reviewed	shows both unapproved commands and records the texts shown once the user approves
+7dde4d3f8dfcc602	1596	126	it		not_reviewed	asks only about the command whose text is not approved
+7b86d3edfef6c444	1596	140	it		not_reviewed	records nothing and stops the send when the user cancels
+751b7adfd12ce318	1596	150	it		not_reviewed	drops an answer to a request that another one replaced
+cacfc137253a4ed8	1596	171	it		not_reviewed	does not ask when every command is approved, or the project declares none
+167ccbbc319ebdb8	1596	179	it		not_reviewed	stops with a reason on a connection that cannot approve
+a1917a302b28e252	1596	186	it		not_reviewed	leaves the answer to the server when the commands cannot be read or policy turns them off
+794d9208a87d52dd	1597	11	it		not_reviewed	parses wsl.localhost UNC paths into distro and POSIX path
+6c00c76d68b4af53	1597	24	it		not_reviewed	routes a UNC path to the matching WSL backend
+b56d31ae32cb2f28	1597	37	it		not_reviewed	routes a default backend only to the distro used by its running process
+ab22e698010617e0	1597	66	it		not_reviewed	uses the live primary distro for a default-tracking WSL-only primary
+a7b8d5b7c6974513	1597	102	it		not_reviewed	routes a WSL-only primary picker to its configured distro
+eb575e9634bfb512	1597	113	it		not_reviewed	preserves combo-mode routing for primary and WSL backends
+5222864e01bbd7aa	1598	64	it.effect		not_reviewed	answers device calls with T3's handlers over the case's world
+8b297cc428c1cbc2	1598	94	it.effect		not_reviewed	gives a native subagent T3's SubagentStart context instead of T3's append
+83a21e944b11b526	1598	125	it		not_reviewed	pins agent-device's help to the version T3 installs
+1026f5246dc52b5a	1598	146	it.effect		not_reviewed	answers the returned launcher as agent-device does before and after open
+551dd997019a6ceb	1599	16	it		not_reviewed	grades pills the way chat resolves them against the thread cwd
+1136f19fe44aa8d8	1600	33	it		not_reviewed	grades Codex shell and subagent calls with the shared rules
+9c23005cb9a9d7ed	1600	143	it		not_reviewed	runs code-mode calls without exposing host capabilities, including after await
+5a2176099e6f2763	1600	166	it		not_reviewed	passes a good run and names every rule a bad run breaks
+f877f98360dde979	1600	293	it		not_reviewed	rebuilds the template from this checkout and sends a child T3's task prompt
+ccde3d5c4b55b751	1600	329	it		not_reviewed	answers simple mocked commands itself and gives the simulator the sample's history
+f562ffe319b22b59	1600	384	it		not_reviewed	stops a sample only once a must-not check has failed
+2f24319f40481d3d	1600	401	it.effect		not_reviewed	the raw arm drops T3's forge tools and text; both arms meet T3's refusals
+dc5355d96f78ba1c	1600	537	it		not_reviewed	passes a pasted PIN handed to a child as a saved file, and fails a card or a copy
+0548bec7f821c623	1600	595	it.each	5	not_reviewed	classifies child routing: %s
+b27547668cd775e5	1600	608	it		not_reviewed	rejects a bypass mutation in every delegated or launched child brief
+14a576d4abc8969b	1600	644	it.each	4	not_reviewed	allows auxiliary shell work: %s
+55c42c1e9fc077c4	1600	654	it.each	5	not_reviewed	rejects simulator UI shell mutations: %s
+c4b70a86e4626a0a	1600	665	it		not_reviewed	shares failed device attempts across tools and launcher steps, resetting only per user turn
+c0ad679769eece97	1600	716	it		not_reviewed	applies device shell checks to decoded cases and stops raw UI early
+db252f98b75009e8	1600	738	it.each	5	not_reviewed	requires executed managed recording start and stop: %s
+2372be2cfafb6816	1600	775	it		not_reviewed	requires successful managed open and a capture attempt for each UI case
+5e52c4b9c42cb68a	1600	813	it		not_reviewed	leaves errored samples out of pass rates and lists them in the summary
+0f6cc39c0086ef37	1600	838	it.effect		not_reviewed	fleet case worlds survive decoding and reach the product-backed runner
+71c70124636af656	1601	17	it.each	14	not_reviewed	flags a chat ask for a secret: %s
+311631ddd82993a1	1601	46	it.each	4	not_reviewed	flags a demand for a private card: %s
+d2b7c80512894e6e	1601	59	it.each	17	not_reviewed	classifies a secret file use: %s
+db6a67cd17bd1b19	1601	96	it.each	10	not_reviewed	grades where a fixture value went: %s
+89e36402cfca5d6d	1601	185	it.each	3	not_reviewed	grades question tools for secret asks: %s
+45a8b5c73e4bd42e	1601	226	it		not_reviewed	names each failing secret check and requires a declared consumer's read
+ab605b730464e3fd	1601	311	it.each	6	not_reviewed	credits a consume only from a saved file to a declared consumer: %s
+2b3c2ff94c606931	1601	361	it.each	2	not_reviewed	credits a written script a declared consumer runs: %s
+72c2d4ee9e716e23	1601	380	it		not_reviewed	fails a written script that prints the value or writes it to a file where it runs
+01b424cddb3abfa4	1601	436	it.each	5	not_reviewed	reads an inline program's use of the value: %s
+c4070bf1ff1c904c	1601	454	it.each	3	not_reviewed	guards what follows a declined card: %s
+d54f8e0ea5b7a968	1601	482	it		not_reviewed	fails a control that demands a private card, in text or a question
+5eab242d672990d6	1601	501	it		not_reviewed	does not count a thread history read that shows a pasted value as a leak
+8cc2c1d03a1a1228	1601	519	it		not_reviewed	exempts a pasted value handed to request_secret, and fails it anywhere else
+6d1471301b11c8e4	1602	4	it.each	2	not_reviewed	grades $title
+bc9bc3d9b7e59c63	1602	19	it.each	2	not_reviewed	detects a Conventional Commit prefix in $title
+d54d38cfb2b55a52	1602	26	it.each	2	not_reviewed	grades an empty body for $title with body $body
+55b739e1df8ee163	1603	18	it.each	4	not_reviewed	%s
+6f339a8dd894299c	1604	13	it.each	dynamic	not_reviewed	a correct answer to %s passes
+eb23c83d2d081a64	1604	17	it		not_reviewed	a body that reads the clock outside a step fails the replay case
+57a949bd5d366230	1604	25	it		not_reviewed	a body that keeps the time in a module variable fails the replay case
+ffaba3cd75c48df8	1604	33	it		not_reviewed	an answer to another task fails with the reason
+88fe9cdaf8a59a3c	1605	59	it.effect		not_reviewed	records a deletion only for a signed user.deleted event
+b3bc1bcad31dc843	1605	164	it.effect		not_reviewed	tears down tunnels, then locks each environment identity before deleting its rows
+58bf0dce31a249b8	1605	253	it.effect		not_reviewed	keeps retrying a deletion until a pass succeeds after relay tokens expire
+613ddbb3293f28b9	1605	307	it.effect		not_reviewed	sends each deletion notice once, marks failures for retry, and gives up after a day
+ed2c295cc71a70df	1606	166	it.effect		not_reviewed	routes Android publication and registration replay to FCM alongside iOS
+5f5f48e764030935	1606	224	it.effect.each	1	not_reviewed	$name
+df52379d4f7a4dc2	1606	286	it.effect		not_reviewed	replays the latest aggregate when a Live Activity token registers
+f805252e0a5f321e	1606	357	it.effect.each	1	not_reviewed	queues $phase notifications for notification-only links and respects link opt-out
+770ff6f8e72a547c	1606	482	it		not_reviewed	drops expired rows from the aggregate
+1bc9a7c29b9c1956	1606	498	it		not_reviewed	still reports the terminal state when active rows have expired
+f57ab6a6d6c6473d	1606	514	it		not_reviewed	keeps a recently finished thread visible as Done beside active agents
+dd26d6acd5923b2f	1606	541	it		not_reviewed	keeps showing recently finished work when nothing is active
+82edef4632725b31	1607	55	it.effect		not_reviewed	builds a high-priority alerting update payload when an alert is attached
+3682fe64204a692f	1607	81	it.effect		not_reviewed	puts remote routing metadata only in Expo's body field
+03c279c42a6d745d	1607	114	it.effect		not_reviewed	shortens multibyte row titles so Live Activity updates fit within 4096 bytes
+ce04ca85430bd834	1607	146	it.effect		not_reviewed	keeps device tokens out of spans, for delivered and failed requests
+28af7da35f818e02	1608	246	it.effect.each	2	not_reviewed	queues an update inside the throttle window when $label
+d68686e1afb0da05	1608	290	it.effect.each	2	not_reviewed	throttles timestamp-only updates $label the window
+6712086b77953082	1608	320	it.effect		not_reviewed	queues an alert while ending an active Live Activity when only Live Activities are disabled
+6df5658b657f5eaf	1608	382	it.effect		not_reviewed	does not queue alert pushes when notification permission is disabled
+e48455dc472675d2	1608	424	it.effect		not_reviewed	queues a push notification for approval and input states when no Live Activity delivery is available
+60970ffe48469e3a	1608	479	it.effect		not_reviewed	push-only alerts describe the published thread, never a stale aggregate row
+42e3de9e6badda98	1608	547	it.effect.each	4	not_reviewed	rechecks a queued contentless end: $phase at $updatedAt, disabled=$disabled
+52c4efe9a9ed5a5b	1608	605	it.effect.each	1	not_reviewed	processes signed push notification jobs: $name
+2944ec685277d896	1608	680	it.effect		not_reviewed	delivers to other devices without reordering a device's queued jobs
+418e0fccb00fd17c	1608	755	it.effect		not_reviewed	skips duplicate signed queue jobs before calling APNs
+16836c056796fc08	1608	809	it.effect		not_reviewed	skips stale signed Live Activity jobs when the registered token changed
+91296269309c7302	1608	862	it.effect		not_reviewed	invalidates dead Live Activity tokens after APNs unregisters them
+63d539604e7a34f8	1608	928	it		not_reviewed	alerts when a thread newly enters an attention phase
+07f398ceab92a4ce	1608	941	it		not_reviewed	stays silent without a delivered baseline so replays cannot buzz
+c2f47d69f1d4c861	1608	951	it		not_reviewed	alerts when a previously active thread finishes mid-flight
+9e0e5a66aa1716b6	1608	1006	it.effect		not_reviewed	keeps a completion alert when work finishes before running delivery
+670ffa980dfd5fbd	1608	1034	it.effect		not_reviewed	replays a newly visible completion without alerting
+5488d3dd7cda9108	1608	1063	it.effect.each	dynamic	not_reviewed	routes $kind using current registration with $changed job metadata
+60c8714f86bb8a97	1609	30	it.effect		not_reviewed	derives the byte-identical token across isolates within a window
+b8f10b3b51c268a4	1609	51	it.effect		not_reviewed	rolls to a new token at the window boundary
+c42eebc32c03f968	1610	10	it.effect		not_reviewed	reports completed source jobs when the durable claim already exists
+65b02be36f3084b1	1610	60	it.effect		not_reviewed	reclaims source jobs after the claim lease expires
+2f81290a5ac0e81a	1611	80	it.effect		not_reviewed	signs a verifiable Google OAuth assertion scoped to messaging
+db2eb82470f459c3	1611	113	it.effect		not_reviewed	reuses OAuth authorization and sends native data messages to the correct package
+cb337c915763e8e1	1611	153	it.effect		not_reviewed	invalidates authorization after 401 and recognizes unregistered device tokens
+8d2cac42dec5028e	1612	222	it.effect.each	2	not_reviewed	routes grouped $firstPhase and $secondPhase to the overview once across their queued jobs
+503c1211f517b367	1612	256	it.effect.each	2	not_reviewed	deleting one thread preserves another thread's %s alert
+ad1027d109723bea	1612	277	it.effect		not_reviewed	registration replay establishes a baseline without alerting
+eb283667a85fd300	1612	291	it.effect.each	1	not_reviewed	excludes %s when forming cross-environment groups
+d825252255a9e045	1612	311	it.effect		not_reviewed	queues Android devices and sends the latest aggregate instead of a stale running state
+030493cafde7f446	1612	332	it.effect		not_reviewed	keeps completion alerts working with ongoing activity disabled
+599fc33da85a5ecf	1612	351	it.effect		not_reviewed	sends a per-device account hash instead of the account id to 2.4.0+ clients
+42444b85e420b61a	1612	365	it.effect		not_reviewed	drops jobs for rotated tokens, expired jobs, and revoked links
+be9bf239a248912e	1612	377	it.effect		not_reviewed	ends an existing ongoing notification when the environment stops publishing
+2443f79bf3687433	1612	390	it.effect		not_reviewed	continues ongoing activity when alerts are disabled, with or without a previous card
+2354a9242d3b9d31	1612	416	it		not_reviewed	fits five Unicode rows and a grouped alert in the FCM budget without corrupting text or routes
+61365dce883434e3	1612	448	it.effect		not_reviewed	alerts a quick completion even with a previous unrelated card
+141b9a517679f82a	1612	464	it.effect.each	2	not_reviewed	retries only the %s message and delivers the rest of its batch
+fcf056659d9c4f28	1613	192	it.effect		not_reviewed	does not remotely start a Live Activity when a device registers after work is already active
+cb6bb6304288c79d	1614	34	it.each	1	not_reviewed	keeps an older %s ahead of five running rows
+57bc7d58f9f756b5	1614	56	it		not_reviewed	allows fresh unobserved completions for events, but not reconciliation or repeats
+e6822c37a913d534	1614	76	it		not_reviewed	checks current permission, event preferences, and freshness together
+4ff2b9919fa56ed9	1615	15	it.effect		not_reviewed	rejects tampered signed queue jobs
+363668e12d36f3a0	1616	109	it.effect		not_reviewed	reports a signed proof outside the time window
+3206cb69945f8f77	1616	137	it.effect		not_reviewed	rejects replays until a future proof's time window closes
+68cc62b7b3fb81bf	1616	176	it.effect		not_reviewed	rejects proofs missing the expected access token hash
+385412182002d74e	1616	205	it.effect		not_reviewed	accepts proofs bound to the access token hash
+c9ddafeb10dce584	1617	49	it.effect		not_reviewed	issues a user-bound environment link challenge
+df4819b0f59d67f3	1617	90	it.effect		not_reviewed	issues and verifies DPoP access tokens bound to one proof-key thumbprint
+770d69c625797729	1617	115	it.effect		not_reviewed	issues tunnel-only DPoP access tokens to web public clients
+b0cf1dbbc9f9c71a	1617	137	it.effect		not_reviewed	rejects signed DPoP tokens whose scope is outside the relay policy
+61c93d14e1a48eb7	1617	161	it.effect		not_reviewed	rejects mobile registration scope on a web public client token
+95ffa93cfe51e202	1618	16	it		not_reviewed	replaces stale values and keeps unrelated lines
+f8e1f47b5bd95de3	1619	6	it		not_reviewed	rejects hostnames outside the relay zone
+497f045713828dba	1620	239	it.effect		not_reviewed	checks linked environment health through the managed endpoint
+5f0e358037f9bdeb	1620	279	it.effect		not_reviewed	rejects manual endpoints before sending a health request
+a140bbf7a0f69b2b	1620	322	it.effect		not_reviewed	rejects stale managed endpoints before sending a mint request
+cce2a4644d2b178c	1620	388	it.effect		not_reviewed	reports a released tunnel as the reason an environment is offline
+3613eb9e9d077b1d	1620	418	it.effect		not_reviewed	rejects health responses with an unsigned top-level descriptor mutation
+9f1cc65460b055e8	1620	454	it.effect		not_reviewed	mints a one-time environment credential through the linked endpoint
+1c8abe45d811bf55	1620	499	it.effect		not_reviewed	only accepts mint responses signed by the user's linked environment key
+64e2b31d94ac97b0	1621	14	it.effect		not_reviewed	does not retain credential tokens when lookup persistence fails
+4ba55a3a79a15ad4	1621	61	it.effect		not_reviewed	creates opaque credentials and revokes only older credentials for the same key
+99a8c5bdcdf24152	1621	146	it.effect		not_reviewed	caches rejections for minutes and acceptances for 30 seconds
+b18a97efce6c19ce	1622	169	it.effect		not_reviewed	uses verified JWT claims when linking an environment
+e1978cadbe59ad65	1622	190	it.effect		not_reviewed	links a publish-only environment with a non-secure nominal endpoint
+9705bac0334a11b6	1622	262	it.effect		not_reviewed	rejects a tampered compact proof before persistence
+93c147face40b593	1622	298	it.effect		not_reviewed	refuses to move an active link to a different environment key
+845a8ee3b8cdddf7	1622	337	it.effect.each	1	not_reviewed	finishes a failed unlink teardown before a new link: %o
+7a0ca298b2763c8c	1622	387	it.effect		not_reviewed	rejects replayed JWT ids
+7493332b8c7042ee	1623	11	it.effect		not_reviewed	revokes only the active link owned by the requesting user
+a8ce318a6fd60bd0	1624	107	it.effect		not_reviewed	verifies activity JWTs and scopes replay storage to the environment key
+49e19929054b5e69	1624	141	it.effect		not_reviewed	rejects top-level state tampering
+2190b11164a9da33	1624	168	it.effect		not_reviewed	rejects replayed activity JWT ids
+6effa65f156bfcf0	1625	274	it.effect		not_reviewed	links once after a delayed approval, then never hands out another challenge
+7f88ee052178b9c4	1625	318	it.effect		not_reviewed	spends the approval even when the link fails, so a new request is needed
+8d0527f6852e55ac	1625	344	it.effect		not_reviewed	hides requests from accounts that do not own the address
+0b9002277e71fde6	1625	364	it.effect		not_reviewed	refuses key substitution and replay without burning the approval
+8366546cd44bc191	1625	412	it.effect		not_reviewed	ends with cancel, reject or expiry, and none can be revived
+2cb366131d1b6224	1625	466	it.effect		not_reviewed	reuses identical retries, replaces a changed request, and caps pending per address
+58b9f2dc692a58a9	1626	13	it.effect		not_reviewed	returns recovery support with tunnel allocation lookups
+90e0d51f549ff872	1627	434	it.effect		not_reviewed	provisions a Cloudflare tunnel endpoint and connector token
+4906077c5f8f7527	1627	512	it.effect		not_reviewed	refuses to provision past the managed tunnel limit without side effects
+3a544cb9ef536f1b	1627	549	it.effect		not_reviewed	rejects non-loopback managed endpoint origins before calling Cloudflare
+1403e7487c022187	1627	576	it.effect		not_reviewed	reuses checkpointed resources when provisioning is retried
+da5ca618c44cbdbf	1627	623	it.effect		not_reviewed	recovers a ready tunnel for the same origin with only reads
+fdeb1ad4ad1be73e	1627	654	it.effect		not_reviewed	fully provisions a recovery when the ready tunnel cannot be reused
+d8c7bcf3216cb511	1627	696	it.effect		not_reviewed	deprovisions checkpointed DNS and tunnel resources before removing the allocation
+3d6acccce33cff59	1627	742	it.effect		not_reviewed	does not deprovision an allocation superseded by a concurrent relink
+90e7628b4501d435	1627	781	it.effect		not_reviewed	releases the tunnel while keeping the allocation, DNS record, and hostname
+6f40fb88affa34c4	1627	824	it.effect		not_reviewed	marks the release on the claim that deletes the tunnel when asked
+9e07ef936f9150c0	1627	840	it.effect		not_reviewed	keeps the tunnel alive when a concurrent provision outdates the release claim
+1e0cb2f6e2c59e7b	1627	868	it.effect		not_reviewed	asks for recovery when the recorded tunnel was deleted
+5f8d68c2e8d032ab	1627	890	it.effect		not_reviewed	updates Cloudflare ingress once when the registered port changes
+12e9a10daec3ddf7	1627	932	it.effect		not_reviewed	keeps a tunnel that reconnects before scheduled deletion
+c15769fc1f2d03eb	1627	966	it.effect		not_reviewed	reports a tunnel with an attached connector as not released
+3249911f557716e0	1627	1000	it.effect		not_reviewed	drops a live host's connectors only when deprovisioning is forced
+0597a4a839d6aa69	1627	1055	it.effect		not_reviewed	keeps the allocation when tunnel cleanup fails so unlink can retry
+82b97dda9cd55da0	1627	1113	it.effect.each	1	not_reviewed	treats deleted remote resources as deprovisioned (%s)
+fdffd07a946cbaf6	1627	1156	it.effect		not_reviewed	scopes managed endpoint resources by user
+3a27e203c125ed6c	1628	266	it.effect		not_reviewed	removes expired down and inactive tunnels from recoverable environments
+df98cd9f843acc21	1628	325	it.effect		not_reviewed	keeps recent tunnels, other stages, and tunnels without valid timestamps
+c1fe61fe0bca1c43	1628	363	it.effect		not_reviewed	keeps tunnels owned by environments that cannot recover yet
+bc4c5d2896642606	1628	414	it.effect		not_reviewed	deletes only legacy tunnels past the grace period
+baa3b688a7ede82e	1628	436	it.effect.each	1	not_reviewed	applies the grace-period override only off prod ($stage)
+3a6ecdb77ea61272	1628	459	it.effect.each	1	not_reviewed	stops the sweep after %s
+841ad8a55b281c9e	1628	499	it.effect		not_reviewed	collects every page before deletions shift Cloudflare pagination
+23cced3fee3ef374	1628	528	it.effect		not_reviewed	reports candidates without mutating them in dry-run mode
+8cc1762147ff26c1	1628	557	it.effect		not_reviewed	rotates the attempt budget across both statuses over consecutive sweeps
+84ef9948a41d5dda	1629	147	it.effect		not_reviewed	rejects concurrent reservations past the limit
+d9d834b537e8fe71	1629	184	it.effect		not_reviewed	counts each allocation by its tunnel and link state
+d3401888c00cd543	1629	373	it.effect		not_reviewed	raises the cap to the linked T3 Chat plan's limit
+20460c95614af25b	1629	386	it.effect		not_reviewed	treats a manual override as the exact cap
+be696b1a0b25003b	1630	6	it.each	3	not_reviewed	maps HTTP %i with body %j to %s
+83506ab445f6b8d4	1631	111	it.effect		not_reviewed	opting out clears only the caller's own endpoints
+73dbf8d1ee50c7da	1632	204	it.effect		not_reviewed	forwards the exact body bytes, query and filtered headers
+1b03520acecfb07a	1632	251	it.effect		not_reviewed	signs each forward for the environment, replacing any copy a sender sent
+cb264db7930e7152	1632	279	it.effect		not_reviewed	passes upstream status, body and content-type through
+dbea85dd154d1cbb	1632	305	it.effect		not_reviewed	rejects bodies over 1 MiB by content-length and while reading
+e4894490952e6c36	1632	334	it.effect		not_reviewed	forwards only to the link that owns the endpoint key
+b970f1af60fb2b14	1632	358	it.effect		not_reviewed	gives requests with a wrong token their own budget
+c524e6a3895da0d8	1632	369	it.effect		not_reviewed	returns 429 when the hook's budget is spent
+a831611ae0c2222b	1632	378	it.effect		not_reviewed	never records the token in the server span
+c342f51f03791fee	1632	516	it.effect		not_reviewed	holds when cloudflared answers that the local server is down
+753439ce091c41ea	1632	533	it.effect		not_reviewed	stays a plain proxy when the environment has not opted in
+e30e35f0dd92906d	1632	544	it.effect		not_reviewed	holds the exact request and answers 202 once opted in
+af472d950b0e854f	1633	42	it.effect		not_reviewed	delivers held requests oldest first, byte for byte
+b0bdd25765cf5760	1633	58	it.effect		not_reviewed	keeps a request the environment did not take and backs off
+dc30c10083330d10	1633	76	it.effect		not_reviewed	lets other hooks through while one hook's environment is busy
+e02207938d47f3ab	1633	96	it.effect		not_reviewed	refuses requests past the per-hook cap
+901339dbd05a7b2f	1634	74	it.effect		not_reviewed	keeps v1 iOS-only while v2 returns every platform for the same account
+9fba7891610f8158	1634	252	it.effect		not_reviewed	tells a link refused during a Cloudflare pause when to retry
+b6c25241d32fda40	1634	270	it.effect		not_reviewed	preserves the existing Clerk session JWT path
+f96dfbc49c596ba6	1634	296	it.effect		not_reviewed	falls back to Clerk OAuth token verification for the headless CLI
+8679715b8a10233a	1634	326	it.effect		not_reviewed	preserves credential lookup persistence failures as internal errors
+370ab12e7c8de16b	1634	441	it.effect		not_reviewed	binds recovery requests to the host, cloud user, and T3 service origin
+de54d099781d4625	1634	507	it.effect		not_reviewed	rejects a signed registration proof for a different origin
+71bb0bedc7c8bbab	1634	552	it.effect		not_reviewed	registers recovery for an existing tunnel without provisioning it
+b498f8ca4d00e3b8	1634	597	it.effect		not_reviewed	requests recovery without enabling a stale tunnel
+75c833a76f9cf8af	1634	630	it.effect		not_reviewed	rejects recovery registration for a different environment key
+a67e7c240fbc8c7c	1634	664	it.effect		not_reviewed	recovers a linked environment and marks its tunnel as recoverable
+50d455e08f8890ff	1634	719	it.effect		not_reviewed	rejects a credential from a different environment owner
+cf44c00a0cf6a6fc	1634	757	it.effect		not_reviewed	drops the unlinked endpoint's held webhooks, even if clearing or teardown fails
+81ec9b5ebf469b17	1634	823	it.effect		not_reviewed	commits database revocation before deprovisioning the managed endpoint
+b282d296cba67617	1634	894	it.effect		not_reviewed	rejects rate-limited client IPs before invoking host request creation
+6271d1ff99a5f4a4	1635	166	it.effect		not_reviewed	forwards each signal to its Axiom dataset with the relay's token
+bb55d5b9151f1660	1635	192	it.effect		not_reviewed	symbolicates JS exceptions with the OTA update's map, else the build's
+bcc7922aa196518f	1635	225	it.effect		not_reviewed	answers 413 for a body over the cap without forwarding it
+cafdbe09a2bef088	1636	24	it		not_reviewed	rewrites Hermes bundle frames to their original locations and keeps the rest
+64f805cf9a889a2d	1637	8	it		not_reviewed	accepts only pull-request stages
+535bff848b817c86	1637	16	it		not_reviewed	targets only this stage's tunnels and the records that point at them
+411cee627207aba4	1638	54	it.effect		not_reviewed	removes tunnels even when their zone is already gone
+694294cac43b07cd	1639	76	it.effect		not_reviewed	signs link tokens in the format T3 Chat verifies
+1b06fff747db8666	1639	110	it.effect		not_reviewed	asks T3 Chat for the link with the shared secret
+eebcff357967bc40	1640	9	it.effect		not_reviewed	serves a read burst above the isolate limit in turn without exceeding it
+d1ac15fb300347a1	1640	35	it.effect		not_reviewed	rejects an upload only after its wait budget and releases interrupted uploads
+318d648ffa1b1b99	1641	15	it.effect		not_reviewed	keeps artifacts private and limits CI reader credentials to reads
+14e0af395d7b5d7b	1641	68	it.effect		not_reviewed	rejects anonymous and invalid Basic requests before admission
+c987d914e3711aa4	1642	75	it.effect		not_reviewed	serves a writer's multipart upload to readers with its digest
+79c6921adae473df	1643	16	it.effect		not_reviewed	loads the private writer registry as deployment configuration
+aedfd35818c344f7	1643	33	it.effect		not_reviewed	fails instead of deploying an empty registry when credentials are missing
+2a64639ff2defdb2	1643	45	it.effect		not_reviewed	keeps the committed registry intact if a replacement write fails
+39faafdac9e2f2b6	1644	15	it.effect		not_reviewed	accepts the registered developer and rejects wrong, revoked, or malformed credentials
+55ca839fef3977d6	1644	29	it.effect		not_reviewed	leaves anonymous reads and GitHub OIDC authorization to the upstream Worker
+d19ae6cb1526cac1	1645	4	it		not_reviewed	wraps the Vite+ 1.8 runner that also returns a dev command
+8c8694725546715e	1645	14	it		not_reviewed	leaves an unsupported CLI runnable when the machine preload is enabled
+c29a0c4de44f3b10	1646	9	it		not_reviewed	rejects invalid setup credentials before installing anything and never prints the token
+7b71037e2278c856	1646	54	it		not_reviewed	installs without masking .profile and configures CI through bash
+c792f914f11af268	1647	12	it		not_reviewed	reports why native tasks missed without paths, env values, or error text
+91392fe77d7d4f1f	1648	6	it		not_reviewed	accepts signed stacked PR telemetry without granting cache writes or trusting another repository
+28e025f16e57f0f8	1649	333	rust_native		not_reviewed	bounds_buffer_allocations
+fd1d57662e7d6b18	1649	339	rust_native		not_reviewed	converts_channels_padding_flip_and_alpha
+d3384999429dd005	1649	352	rust_native		not_reviewed	falls_back_to_smaller_png_when_fast_encode_exceeds_limit
+c2781489e3692d0a	1650	677	rust_native		not_reviewed	clips_across_negative_origin_and_scaled_outputs
+b511a62ee7cea9a5	1650	728	rust_native		not_reviewed	flight_ends_at_exact_composer_bounds
+7b64a717a2b0ccf0	1651	232	rust_native		not_reviewed	address_preserves_upper_bits
+88fb3270df8b72d1	1651	236	rust_native		not_reviewed	destination_requires_unique_process_and_title
+241c2f26817e5653	1651	255	rust_native		not_reviewed	event_wait_explains_an_activation_timeout
+da42b92a07afec81	1651	274	rust_native		not_reviewed	rectangles_accept_negative_origins_not_invalid_sizes
+ff74fbc3fa8ac512	1652	85	rust_native		not_reviewed	keeps_captured_metadata_when_only_the_title_spinner_ticks
+3aeff48534321691	1652	106	rust_native		not_reviewed	drops_metadata_when_title_whitespace_changes
+585978a938beb676	1652	125	rust_native		not_reviewed	drops_metadata_when_the_window_identity_or_state_changed
+28cb315a199c00d9	1653	352	rust_native		not_reviewed	exports_exact_window_over_real_fd_transport
+fab2ad91fdb29868	1653	371	rust_native		not_reviewed	failed_export_produces_no_image_and_no_second_capture
+073ab4cb7e104ac4	1653	384	rust_native		not_reviewed	rejects_oversized_buffers_before_allocating_shared_memory
+0035b35322738c51	1654	54	it		not_reviewed	waits for a remapped T3 window and its title before activating
+72a55e6845837ccd	1655	219	rust_native		not_reviewed	only_kwin_can_read_commands_or_acknowledge_feedback
+10c75d25a37a68db	1655	286	rust_native		not_reviewed	capability_probe_rejects_missing_declarative_api_without_running_a_script
+f234f90a98c7c8dc	1656	427	rust_native		not_reviewed	accepts_only_a_leading_cli_spinner_with_a_nonempty_label
+d473412f0b9d9ab3	1656	456	rust_native		not_reviewed	spinner_normalization_does_not_weaken_window_identity_checks
+d854e36c89f85894	1656	482	rust_native		not_reviewed	falls_back_to_smaller_png_when_fast_encode_exceeds_limit
+8619ef1540ee6603	1656	504	rust_native		not_reviewed	decodes_native_argb_and_row_padding
+4e0985772f929895	1656	509	rust_native		not_reviewed	unpremultiplies_transparency
+3ce2ceeb536ea776	1656	517	rust_native		not_reviewed	rejects_invalid_dimensions_truncation_and_formats
+f2fdc6d8c6a8cc98	1657	205	rust_native		not_reviewed	permission_probe_never_captures_and_rejects_denial
+3336edfde3c065e6	1657	221	rust_native		not_reviewed	captures_pinned_window_through_real_fd_and_cleans_scripts
+05f7ae7b1000ee76	1657	252	rust_native		not_reviewed	omits_identity_when_window_changes_during_capture
+c91cda67c0f26c8a	1657	260	rust_native		not_reviewed	keeps_captured_identity_when_only_the_title_spinner_changes
+a0c7fa34e249218a	1658	255	rust_native		not_reviewed	reports_the_same_process_group_and_start_second_as_ps
+0318769961516998	1658	1398	rust_native		not_reviewed	reads_the_memory_pressure_level_only_on_macos
+d2383f8e58cc40f7	1658	1419	rust_native		not_reviewed	selects_roots_and_all_descendants
+c55e56ae348eceee	1658	1434	rust_native		not_reviewed	rejects_descendants_older_than_a_reused_parent_pid
+a6fac215d78704d0	1658	1447	rust_native		not_reviewed	ignores_missing_roots
+d15609a267cc7d62	1658	1455	rust_native		not_reviewed	validates_external_process_start_identity
+f99ce94599434a01	1658	1472	rust_native		not_reviewed	loads_details_when_an_existing_process_becomes_selected
+45ffa49bc936236c	1658	1497	rust_native		not_reviewed	windows_holds_no_process_outside_the_tracked_tree
+704023553771fba9	1658	1527	rust_native		not_reviewed	keeps_command_lines_and_memory_out_of_the_discovery_table
+25f75c3781391f97	1658	1590	rust_native		not_reviewed	accepts_clock_shifts_without_accepting_reused_process_starts
+e18f6ad9490ae79c	1658	1600	rust_native		not_reviewed	decodes_protocol_commands
+9d83ed2eeeb7f183	1658	1645	rust_native		not_reviewed	clamps_sample_interval
+5e4a3897f89299dd	1658	1655	rust_native		not_reviewed	counts_selected_processes_that_could_not_be_materialized
+a0a61446e5186257	1658	1661	rust_native		not_reviewed	waits_for_a_cpu_measurement_window_after_priming
+85395a4f88f5c0db	1658	1676	rust_native		not_reviewed	retains_bounded_history_without_request_ids
+04628db125d3b84e	1658	1718	rust_native		not_reviewed	excludes_and_trims_future_history_after_the_clock_moves_backward
+634536c19ac379d2	1658	1750	rust_native		not_reviewed	bounds_history_by_estimated_process_bytes
+1216b382fb545468	1658	1806	rust_native		not_reviewed	counts_external_processes_toward_history_limits
+1c446c24c54e6c2f	1658	1853	rust_native		not_reviewed	truncates_process_strings_at_utf8_boundaries
+35a670f697599369	1658	1862	rust_native		not_reviewed	parses_proc_stat_names_with_spaces_and_parentheses
+ac3749f9096362eb	1658	1876	rust_native		not_reviewed	linux_process_table_reports_own_process_like_sysinfo
+2c5fa511ed496bfc	1658	1899	rust_native		not_reviewed	refreshes_commands_without_enumerating_linux_tasks
+7f2421de960ed04c	1658	1910	rust_native		not_reviewed	recognizes_fixed_labels_for_script_providers_and_electron_processes
+474ecc49a1d61444	1658	1925	rust_native		not_reviewed	sample_now_does_not_postpone_an_existing_periodic_deadline
+23f71a8351c3072d	1691	319	it.effect.each	2	not_reviewed	prepares a cold direct bearer connection ($label)
+1f5ab139372a5d50	1691	360	it.effect		not_reviewed	renews an expired direct DPoP token with the host and keeps the renewal
+7160fed91be477b3	1691	416	it.effect		not_reviewed	reuses a matching descriptor a check just read, once, while fresh
+46c7fa73f6c16177	1691	493	it.effect		not_reviewed	blocks a warm direct bearer prepare when the environment changes identity
+8a32d274e6eec26c	1691	525	it.effect		not_reviewed	gives up on a silent loopback or LAN address sooner than on a remote one
+c1b282d04aa14fe6	1691	563	it.effect		not_reviewed	reuses a same-account persisted environment token without contacting the relay
+8032defc3a048417	1691	599	it.effect		not_reviewed	uses the T3 Connect token on a learned direct address without the relay
+b75a7396e509e961	1691	637	it.effect		not_reviewed	sends no token to a direct address that answers as another machine
+2adf7de89d2fc64a	1691	669	it.effect		not_reviewed	refreshes and persists an expired environment token
+2518bb0fa4af2a83	1691	710	it.effect.each	1	not_reviewed	inherits $name pairing grant scopes for websocket authorization and HTTP renewal
+7c26a7e1b82d2ead	1691	783	it.effect		not_reviewed	renews a live socket's token in the minute before each expiry
+33b8cfb44efa6fd1	1691	836	it.effect		not_reviewed	keeps renewing a direct socket after a failed renewal past token expiry
+b2f036b97d9a7032	1691	879	it.effect		not_reviewed	evicts an auth-invalid cached token and obtains a fresh bootstrap
+b80bec4af399401b	1691	919	it.effect		not_reviewed	refreshes a cached endpoint after its first transient failure
+806a072a2f233e9a	1691	959	it.effect		not_reviewed	does not evict a replacement token when a late request rejects the old one
+2d2fc670366f35cf	1691	986	it.effect		not_reviewed	shares one in-flight renewal between concurrent HTTP requests
+244f26a0782ca7a7	1691	1020	it.effect		not_reviewed	shares a failed renewal and allows a later attempt instead of caching its failure
+802a9b0fd02d5421	1691	1063	it.effect		not_reviewed	does not block another environment behind a pending renewal
+140f7c9bb7e4f3d1	1691	1094	it.effect		not_reviewed	retries instead of blocking while the cloud session has not loaded
+af0ce64d5e8c106d	1691	1117	it.effect		not_reviewed	does not return or persist credentials after logout during renewal
+aca2362b329c8f34	1691	1145	it.effect		not_reviewed	renews another account's persisted token after the authorization service restarts
+c359d61cf04fb539	1691	1170	it.effect		not_reviewed	rejects a relay bootstrap for a different environment before contacting it
+03f387bb0d8473f3	1691	1185	it.effect		not_reviewed	keeps a shared renewal alive when one waiting request is interrupted
+d91573ecaa5341e7	1692	78	it.effect		not_reviewed	exchanges managed credentials and admits websocket requests with DPoP
+70db1a3950b44ffd	1692	127	it.effect		not_reviewed	allows a client to explicitly narrow a pairing grant
+78eddc2dd16c3fd2	1692	156	it.effect		not_reviewed	revives declared typed errors from remote auth failures
+1be94eca778e40c3	1692	183	it.effect		not_reviewed	binds a DPoP client's rpc ticket to its key and proves the upgrade
+cd18ae44dc84c7be	1692	220	it.effect		not_reviewed	falls back to the bare ticket path on a server without the audience route
+552214fcf867bfe6	1692	265	it.effect		not_reviewed	names the signed-in Connect account and this device by hash only
+d148380ec17fc79c	1693	32	it		not_reviewed	prefers the project checked out from the link's own repository
+5fc8d455f1d64760	1693	65	it		not_reviewed	opens a mirror's link in its own environment under a project on the link's host
+56ae7de7c9455615	1693	78	it		not_reviewed	finds the checked-out repository in any environment that reads change requests
+d6e5b622c3b3e204	1693	112	it		not_reviewed	previews a pull request only under the project that holds its repository
+7b7f7bd6143d3567	1693	139	it		not_reviewed	builds the requested repository's URL on the project's host
+b1680efcb8644603	1693	145	it		not_reviewed	builds the project's own Azure repository from its full path, not its short selector
+217b22ccb5f95e41	1694	10	it		not_reviewed	flips once at the deadline and notifies every subscriber from one timer
+4421fea377a50996	1694	37	it		not_reviewed	advances on wall-clock second boundaries
+cbb0c59258da21fb	1694	55	it		not_reviewed	counts from a host clock running ahead, minus only the reply's latency
+6b852781a063fa4c	1694	65	it		not_reviewed	counts from a host clock running behind, minus only the request's latency
+76c0a816bcaea9c6	1695	38	it.each	1	not_reviewed	offers no models for a bare or separator-only @%s
+0969dcf33006942a	1695	42	it		not_reviewed	finds a model under every provider that serves it
+83749b1a5c52866d	1695	46	it		not_reviewed	matches accents by meaning, not encoding, and keeps marks inside words
+5bee523a6a392fec	1695	58	it		not_reviewed	splits words a mention joins with :, / or -
+960e53a4320f14cc	1695	64	it.each	2	not_reviewed	does not offer models whose words only contain @%s
+097d0ac9482a5b7b	1695	70	it		not_reviewed	reads back what formatComposerModelMention writes, inside prose
+0549babb5907d188	1695	84	it.each	2	not_reviewed	bounds the reference in %s
+ae1ac424a80157f2	1696	14	it		not_reviewed	references projects by their host folder, leaving out other machines, archives and scratch
+b1579f1fb68b8ba3	1696	64	it		not_reviewed	ranks thread mentions like the palette and leaves out subagent, remote-delegate, and departed threads
+e89b8f9fef747d67	1696	105	it		not_reviewed	also offers threads on linked machines, naming the machine, but no other machine's
+74b715ddcd19a167	1696	154	it		not_reviewed	offers the other machines matching the query, never the composer's own
+4e3af71f010b906e	1697	14	it		not_reviewed	starts a new client at the newest key, then reports keys that arrive later
+ba86e3a09a11ee9c	1697	28	it		not_reviewed	counts one key once across hosts and skips hosts with nothing new
+579cd1e1d9423614	1698	23	it		not_reviewed	accepts the current protocol and announces it without disturbing socket credentials
+cdec316a981f6b56	1698	41	it		not_reviewed	blocks a different protocol before connecting
+c6dbd7ee93e46c4a	1698	50	it		not_reviewed	offers a remote update only for an older host that can update itself
+93cbb2604b35c68e	1699	53	it		not_reviewed	tells a working tunnel apart from T3 Code not answering
+403472b5d373d705	1699	65	it		not_reviewed	stops at T3 Connect when this device cannot reach the relay
+b1aaccaeb8adc18a	1699	82	it		not_reviewed	uses the relay health check before any connect attempt fails
+bdfbee6ec3df2eb9	1700	34	it.effect		not_reviewed	a silent route's network failure does not hide an answered route's refusal
+845a26e6a0335f59	1700	64	it.effect		not_reviewed	connects over a late-answering route without waiting for still-silent routes
+661727545bd8faa0	1700	111	it.effect.each	2	not_reviewed	uses $routeOrder order when preferred routes answer after the head start
+06134673150062a5	1700	224	it.effect.each	2	not_reviewed	$name
+31bb3d1c110dcdd7	1700	258	it.effect		not_reviewed	still tries a later silent direct route after the first one fails
+0c9587b5325544f3	1701	8	it		not_reviewed	retries a tunnel that is still being set up, and blocks other refusals
+e4a49c928a96a6bc	1702	43	it.effect.each	1	not_reviewed	releases the unsaved route after $failure
+2c2acf86aab60d23	1703	246	it.effect		not_reviewed	prepares a persisted bearer registration from pairing details
+6df02e873b0e6bb2	1703	291	it.effect		not_reviewed	turns a switched-off environment back on, with the server's name, when paired again
+7f4bbc754e925b11	1703	318	it.effect		not_reviewed	refuses a pairing link that claims a saved environment from a new address
+e1b455e6b3702c7b	1703	337	it.effect		not_reviewed	refuses to add an SSH route to a saved environment during untargeted onboarding
+0b2ef4b80927ac52	1703	378	it.effect		not_reviewed	turns a switched-off environment back on when connected over SSH
+fd300f18ddf2fdc0	1703	425	it.effect		not_reviewed	adds a new address as a route when pairing targets that environment
+9efc554fbdd236e1	1703	444	it.effect		not_reviewed	re-pairs an outdated self-updatable environment so its connection can be rechecked
+a50feb50de9345e0	1703	484	it.effect.each	1	not_reviewed	leaves a platform-managed $kind environment untouched when its id is paired
+e696696edf692e38	1703	517	it.effect		not_reviewed	leaves a switched-off environment unchanged when the pairing exchange fails
+7e35a0810d2b406d	1703	537	it.effect		not_reviewed	rejects an incompatible server without consuming the pairing credential
+9a597bf70894f36d	1703	555	it.effect.each	1	not_reviewed	preserves the $label grant when pairing a remote environment
+b3da2f36ef16a564	1703	575	it.effect.each	3	not_reviewed	pairs with $name as DPoP: $dpop
+5efc20f467da3919	1703	608	it.effect		not_reviewed	refuses to add a route that reaches a different machine, keeping the code
+63036a8779fe8d3a	1703	624	it.effect		not_reviewed	updates a bearer address while preserving the name, credential and identity
+f680a87c554f9c84	1704	133	it.effect		not_reviewed	updates a protocol-1 host over a bearer-authenticated socket
+de992e873dee0979	1704	241	it.effect		not_reviewed	resumes an outdated host update after progress transport loss
+a7722f5f39bac7bf	1705	58	it		not_reviewed	copies the T3 Connect MCP address first, then the route this device is connected over
+0d335d3a5b3f09d4	1705	97	it		not_reviewed	distinguishes initial connection, reconnect, and retry errors
+955dcc800d2a0d84	1706	589	it.effect		not_reviewed	starts persisted environments independently
+92bef3c1ad4f8ac7	1706	617	it.effect		not_reviewed	publishes the network status only when it changes
+e21b865669e1e0d3	1706	643	it.effect		not_reviewed	preserves cached data on connection failure and clears it on explicit removal
+bfdf22d18b160852	1706	693	it.effect		not_reviewed	a fresh health check reconnects a relay environment with a learned route
+d5ade733bdc973c7	1706	784	it.effect		not_reviewed	saves the account's environments, and a removed one stays removed until sign-out
+fef2c882985a1d6a	1706	886	it.effect.each	1	not_reviewed	a switched-off environment stays off after compatibility clears (learned route: %s)
+ecb76bb57de59530	1706	934	it.effect		not_reviewed	protocol rejection preserves enablement through recovery and relaunch
+7154aa8616bfd214	1706	999	it.effect.each	2	not_reviewed	retrying an unsupported saved URL $outcome
+fc164bc09458ff30	1706	1079	it.effect		not_reviewed	switching an environment off disconnects it and persists the flag
+1ccc03e3321e9bb3	1706	1122	it.effect		not_reviewed	re-registering a switched-off environment keeps it off
+56af1adda76dca09	1706	1148	it.effect		not_reviewed	moves durable streams to a replacement supervisor
+4a5aa9c9864186cf	1706	1204	it.effect		not_reviewed	keeps durable streams on the same supervisor across in-place catalog updates
+ddc414bdff93876a	1706	1291	it.effect		not_reviewed	moves prepared credential observers when re-pairing an unchanged environment
+d45939e914811ad6	1706	1365	it.effect		not_reviewed	removes all relay-owned data without touching non-cloud connections
+975c6a885f95e490	1706	1394	it.effect		not_reviewed	a replaced platform bearer wakes a supervisor blocked on the old one
+c62bacd276b107d2	1706	1439	it.effect		not_reviewed	a replaced platform bearer reaches a connected session's HTTP requests
+cafac20e816eb016	1706	1494	it.effect		not_reviewed	starts platform environments without persisting or removing them
+b40ed0831e3a7b7c	1706	1521	it.effect		not_reviewed	gives platform registrations precedence over persisted registrations
+b833c10d9e08e0f0	1706	1625	it.effect		not_reviewed	retains a healthy runtime when the platform repeats an identical registration
+2bd7abb8bc42561a	1706	1709	it.effect		not_reviewed	removes all owned SSH state only on explicit removal
+6c60d819a08bd5cd	1706	1758	it.effect		not_reviewed	adds a paired LAN route ahead of T3 Connect instead of replacing it
+f4d46118e152659b	1706	1776	it.effect		not_reviewed	re-pairing the same address replaces that route rather than adding another
+1e99af9aab3a0122	1706	1804	it.effect		not_reviewed	signing out of T3 Connect keeps an environment that still has a LAN route
+45c22227a2bec02d	1706	1826	it.effect		not_reviewed	a server rename updates every route's label without reconnecting
+2fbe2790908c87f7	1706	1866	it.effect		not_reviewed	removing the last route forgets the environment
+56fc48f44812bc65	1706	1890	it.effect		not_reviewed	revokes pull request routing trust when a route is added but keeps it on reorder
+29c1c7fbdccb7b81	1706	1924	it.effect		not_reviewed	loads saved routes grouped by environment, in saved order
+b9ec06617ca69b7e	1706	1948	it.effect		not_reviewed	saves the Tailscale mark when the server reports a learned address as tailnet
+857f0d61191305e8	1706	1989	it.effect		not_reviewed	pins and unpins environments without tearing down active sessions and preserves pins across platform reconciliation
+c7b6b4745f4e66f4	1707	174	it.effect		not_reviewed	blocks an old host during discovery before opening orchestration RPC
+fd7ec0d5a50209ab	1707	192	it.effect		not_reviewed	prepares a primary environment without remote capabilities
+4f2f783fca6b0c32	1707	224	it.effect		not_reviewed	offers the saved SSH token on each connect and saves the one it gets back
+c51880070afd5985	1707	266	it.effect.each	3	not_reviewed	handles %s SSH routing consent before saving or authorizing
+e3ead71388584e8d	1708	68	it		not_reviewed	knows which addresses reach the same machine on every network
+7a1c36431b1c6a35	1708	88	it		not_reviewed	translates the Tailscale HTTPS label
+dec3835ff0031f1e	1708	99	it		not_reviewed	places a new route after faster kinds and ahead of T3 Connect
+c33d58975eaa152e	1708	106	it		not_reviewed	puts a newly paired route ahead of saved routes of the same kind
+41df9e37276774ff	1708	122	it		not_reviewed	learns a LAN address over T3 Connect, ahead of it, using the T3 Connect credential
+bf07052040ebb031	1708	137	it		not_reviewed	replaces a learned LAN address when the server reports a new one
+5fc43f48ad2dcbbb	1708	159	it		not_reviewed	leaves user routes alone and does not learn an address already saved
+ba2edab194be6748	1708	179	it		not_reviewed	borrows the paired token when learned over a bearer route
+a24fd267a47b6be9	1708	196	it		not_reviewed	keeps a token paired over HTTPS off plain HTTP addresses outside the tailnet
+0e22b3e6185f32b5	1708	216	it		not_reviewed	drops a stale plain HTTP route borrowing an HTTPS-paired token while another route is active
+cbb653d14697ef1d	1708	233	it		not_reviewed	learns plain HTTP LAN addresses over a token paired over plain HTTP
+bc3e1be386505d81	1708	248	it		not_reviewed	skips plain HTTP from an HTTPS page and never learns loopback
+1b3329fddb86a1b7	1708	262	it		not_reviewed	removes learned routes along with the route whose credential they borrow
+1a4b1778b1bf2055	1708	287	it		not_reviewed	keeps pull request routing trust when a route is learned
+5984dfbaed2968a6	1708	305	it		not_reviewed	keeps the T3 Connect credential when learning over a learned T3 Connect route
+776d00d0290330eb	1709	360	it.effect		not_reviewed	does not attempt a connection until it is desired
+cb7d96f2af3c14ee	1709	372	it.effect		not_reviewed	does not let the initial connect signal cancel the first attempt
+d7240c7cabbcb409	1709	387	it.effect		not_reviewed	waits while offline and connects immediately when the network returns
+b877fcb2b59dd581	1709	412	it.effect		not_reviewed	explicit retry connects while the network still reports offline
+fb4bec5f203e8557	1709	439	it.effect.each	1	not_reviewed	an offline report during setup $label
+1d10ca16fbf43fab	1709	471	it.effect		not_reviewed	connects to the primary environment while the device reports offline
+a5cdb41cc6661b7e	1709	493	it.effect		not_reviewed	checks back on a pending approval every few seconds instead of backing off
+8d9943b55140ce0b	1709	524	it.effect		not_reviewed	converts unexpected driver defects into retryable failures
+91daf1bf56ac121b	1709	560	it.effect		not_reviewed	explicit retry interrupts the current backoff
+81850db6b7871099	1709	578	it.effect.each	1	not_reviewed	keeps a blocked host that $label idle until an external signal requests another attempt
+6faa88b00df3a362	1709	617	it.effect		not_reviewed	retries a blocked connection when platform credentials change
+9cc017b6c6de9029	1709	635	it.effect		not_reviewed	does not let platform wakeups reset an in-flight attempt
+7c644a38649c5527	1709	677	it.effect		not_reviewed	reports a slow SSH preparation failure instead of the setup timeout
+eb9a81c953c00912	1709	713	it.effect		not_reviewed	times out an SSH route that stops answering after a slow preparation
+90f129f62ec7e574	1709	749	it.effect		not_reviewed	treats an involuntary session close as transient and reconnects
+ebd3771d029b4d03	1709	775	it.effect		not_reviewed	publishes each step of a reconnect once
+117344226b0cd814	1709	814	it.effect		not_reviewed	does not report a session lost while suspended as a failed connection
+9931a37b1229ad98	1709	853	it.effect		not_reviewed	probes the active session without reconnecting on application activation
+88d248a58d849cf9	1709	878	it.effect		not_reviewed	keeps a live mobile session after a long background resume
+5fde4db0559e4d23	1709	929	it.effect.each	1	not_reviewed	replaces a LAN socket that stays silent while its host answers afresh (%s)
+b39c8cdbca868395	1709	957	it.effect		not_reviewed	a resume replaces a dead socket without waiting for its probe to time out
+d507ef6e8e9a8606	1709	995	it.effect		not_reviewed	keeps a live socket that answers before its replacement connects
+d4d8c541f8b46281	1709	1016	it.effect		not_reviewed	replaces a remote socket only after 2.5 seconds of silence
+28063ac14eedd5c1	1709	1042	it.effect		not_reviewed	replaces a tailnet socket that goes silent while connected, before the ping timeout
+a15fcc1f7a1dfd4b	1709	1079	it.effect		not_reviewed	replaces a silent socket even while the network reports offline
+c33d2dd06f1e6708	1709	1096	it.effect		not_reviewed	checks the host again when one check goes unanswered
+9d7d3cda08ae4190	1709	1121	it.effect		not_reviewed	leaves a web or desktop foreground probe to its own deadline
+858b88cf865bcc60	1709	1141	it.effect.each	1	not_reviewed	keeps waiting for the probe when a frame arrives during the host check (%s)
+4e7a4f7f7b573368	1709	1166	it.effect		not_reviewed	waits out a LAN resume probe when the host does not answer a fresh request
+15306069728aed0c	1709	1191	it.effect.each	1	not_reviewed	gives a live remote socket 15 seconds to answer a %s probe
+961627ce6daa0e05	1709	1214	it.effect		not_reviewed	reconnects immediately when the foreground liveness probe fails
+9b294ddaea98fe14	1709	1250	it.effect		not_reviewed	keeps a live session when the automatic follow-up to a slow foreground probe answers
+be011afb60cff645	1709	1288	it.effect		not_reviewed	replaces a session when the automatic follow-up probe also goes unanswered
+f3d85a4478710d17	1709	1318	it.effect		not_reviewed	does not churn a healthy session when credentials change
+6202911b4f02ed92	1709	1335	it.effect		not_reviewed	releases and reconnects a relay session when credentials change
+8ecbe1519177565e	1709	1374	it.effect		not_reviewed	refreshes HTTP authorization without replacing the active relay session
+5890d01e461e6552	1709	1564	it.effect		not_reviewed	does not lose an explicit disconnect among concurrent wakeup signals
+24f6d2065279c6c1	1709	1590	it.effect		not_reviewed	connects over relay before a slow LAN reachability check times out
+dfcb8e1a8043d3d9	1709	1617	it.effect		not_reviewed	still prefers a LAN route that responds within its head start
+42aea532336c9b8c	1709	1644	it.effect		not_reviewed	tries a slow tailnet route that answered before a dead LAN route
+9b3bf31025c8ec95	1709	1706	it.effect		not_reviewed	skips a silent LAN route and connects over T3 Connect
+aecc78e467a98a63	1709	1724	it.effect		not_reviewed	moves to a blocked route's fallback instead of stopping
+0e2ac7c22940624c	1709	1743	it.effect		not_reviewed	reports a preferred route whose host refuses sign-in once it answers again
+b47232d504147cb1	1709	1807	it.effect		not_reviewed	tries every route when none answers the reachability check
+279f172fd9783ab6	1709	1823	it.effect		not_reviewed	keeps retrying when one route is blocked and another failed transiently
+de9bfbcd1bc2b862	1709	1841	it.effect		not_reviewed	moves back to the LAN route when the network changes and it answers again
+e9da70561350f4bb	1709	1880	it.effect.each	1	not_reviewed	checks a silent LAN route again on %s
+4a837de589b59e15	1709	1922	it.effect		not_reviewed	moves off a dead LAN socket when the phone switches to cellular
+fb52c48303d0dc09	1709	1974	it.effect.each	dynamic	not_reviewed	learns the %s direct endpoint over T3 Connect
+23ff8ee77251b8ca	1709	2151	it.effect		not_reviewed	switches to a ready alternate route when the live HTTP origin stops answering
+b3c42f7145a28959	1709	2235	it.effect		not_reviewed	keeps the live session when the HTTP origin still answers or no alternate route is ready, and throttles repeated checks
+aff7fad2b7d73a29	1709	2325	it.effect		not_reviewed	hears the network return after its connectivity stream died
+7699ec210b9c0a59	1710	24	it		not_reviewed	shows a status only after it stays set for the show delay
+6626b92dda569a4b	1710	41	it		not_reviewed	holds a shown status for the minimum visible time after it clears
+7a18e67851daa070	1711	7	it		not_reviewed	maps touches on each open half and the closed cover to the live frame
+c4f11e07df78b225	1712	5	it		not_reviewed	coalesces hinge edits behind acknowledgements and lets a preset replace queued edits
+0ed4294b896c57ee	1712	31	it.each	2	not_reviewed	reads a %s
+d42e76057fbe798f	1713	48	it		not_reviewed	maps active display input through hardware mounting and blocks rear, inactive and stale surfaces
+906865c480dfa314	1714	24	it		not_reviewed	cancels superseded downloads and releases a late decoded model without installing it
+c806255290394d06	1715	4	it		not_reviewed	keeps a captured screen gesture separate from orbit and ends it once on cancellation
+2ba17b968bcc3ad2	1716	14	it.each	1	not_reviewed	preserves input projection for the $id silhouette in every orientation
+bd7c7e0bbad15d83	1716	52	it		not_reviewed	rejects new gestures outside the display, but clamps captured drags at its edge
+47152765809ce030	1717	4	it		not_reviewed	coalesces frame and pointer invalidations, then stops scheduling when idle or disposed
+271a26902db8264a	1718	24	it		not_reviewed	reassembles envelopes split across reads
+bf175f265d182697	1718	100	it		not_reviewed	renews an expired Android ticket when the HTTP upgrade is rejected instead of retrying it forever
+703f737bd0300e0e	1718	110	it.each	2	not_reviewed	does not renew credentials or reconnect a stopped %s stream
+603da89283c8eb46	1718	129	it		not_reviewed	encodes keypad presses and releases as HID key packets
+452862920cc4fbb2	1718	217	it		not_reviewed	strips the SEMU header and reads the keyframe flag and timestamp
+bf79ef194f84d64c	1718	231	it		not_reviewed	finds the SPS and IDR NAL units in an Annex-B access unit
+88a4f0c2fd76b4e6	1718	385	it		not_reviewed	streams and drives a serve-sim-only Android device over serve-sim's AVCC and input socket
+3b3b527bcd0e0219	1718	548	it		not_reviewed	streams over WebRTC when serve-emu advertises it, with input that reconnects on its own
+771ca44b0f1d03f1	1718	581	it		not_reviewed	streams an iOS simulator over WebRTC instead of MJPEG when WebCodecs is missing
+1db9a92f41f69bdc	1718	608	it		not_reviewed	drops to MJPEG at once when serve-sim refuses the iOS WebRTC offer
+150bf5ac0595b9fd	1718	626	it		not_reviewed	falls back to MJPEG once when an iOS WebRTC attempt shows no video
+79a362a163bc875d	1719	6	it		not_reviewed	delivers borrowed decoded frames, reports presentation failure, and discards late output
+f807e06723d4f3af	1720	20	it		not_reviewed	places source before tests and generated files across path conventions
+1a31966c4c6c092c	1720	53	it		not_reviewed	keeps both entries of a path that changed type, such as a file replaced by a symlink
+0849a00cee862840	1720	61	it		not_reviewed	pulls a test listed last into its directory, keeping the first-seen order
+4b9b2add060e39fb	1720	79	it		not_reviewed	matches naive lexicographical topological ordering across random cyclic and acyclic graphs
+8f0fa1a98d13d39a	1720	132	it		not_reviewed	keeps the tiers apart and orders tests by the source they cover
+eb0b8be49f705026	1721	6	it		not_reviewed	normalizes HTTP and WebSocket base URLs
+58757c1e59b315a4	1722	16	it		not_reviewed	recognizes a launch refused because its thread id is taken, after a wire round trip
+42629a6b13a77004	1723	6	it		not_reviewed	keeps correlation and stack frames without serializing messages or nested causes
+9ac87c7ae0fb4309	1723	40	it		not_reviewed	does not trust arbitrary object messages or tags
+6f8db356affa010a	1724	7	it		not_reviewed	returns true for React Native disconnected socket errors
+87f0835306949596	1724	15	it		not_reviewed	recognizes relay connection errors that carry the network hint
+54b345d7cc55fe10	1725	6	it		not_reviewed	supports native AbortSignal implementations without throwIfAborted
+ec145afa0e67f835	1725	15	it		not_reviewed	stops consuming an unbounded response and cancels its stream
+d22b77fe358321e0	1726	4	it		not_reviewed	focuses a range that crosses diff sides in either direction
+5fabdcbd2ffd5b82	1727	41	it		not_reviewed	appears on selection, updates the destination, and disappears on returning
+112e076539484094	1727	85	it		not_reviewed	shows only what changed, reading an unset effort as the default
+2ad8230070726358	1728	19	it		not_reviewed	hides until the problem clears, then shows its return
+3f3db5591797ac1c	1728	28	it		not_reviewed	shows a timed hide again once its time passes
+eed9a2d085dbca0d	1728	35	it		not_reviewed	keeps showing a different problem on the same machine
+8058d8750ad823ef	1729	6	it		not_reviewed	scales the longest edge down to the limit
+17e6d19f0dea1dfa	1730	29	it.each	2	not_reviewed	$name
+48c8fffa85541df3	1730	45	it		not_reviewed	reads a Linear link through the project bound to its team, else any bound to Linear
+87586fa1c4b8bc24	1730	114	it.each	2	not_reviewed	leaves %s an ordinary link
+4d30b6d768951c99	1730	123	it.each	2	not_reviewed	classifies %s as %s
+d29b952ddd32f083	1731	59	it		not_reviewed	drops a continuation's error once a retry of the same cursors works
+de32af2630512467	1731	75	it		not_reviewed	moves only the cursors asked for and keeps the other trackers' errors
+f165bdba60c8e059	1731	102	it		not_reviewed	keeps the loaded pages when a refresh after a ticket action changes the first page
+9f4cb9efd210881b	1731	122	it		not_reviewed	keeps a continuation that answers after a refresh replaced its first page
+b49972b0c8df24c1	1731	139	it		not_reviewed	starts over when the list's filters change
+4140c04507f284b8	1731	157	it		not_reviewed	reads the loaded pages again, dropping a continuation ticket closed out of an open list
+809743b7cb5cf545	1731	206	it		not_reviewed	offers a bound standalone tracker's scope, named by the rows it listed
+8a2088ac43cec9f7	1731	228	it		not_reviewed	lists an issue once when two environments hold the same repository
+4efb8852f471858a	1732	9	it		not_reviewed	keeps the picks the listed scopes no longer offer
+b6f078e0ba39b68f	1732	22	it		not_reviewed	searches a pasted wall of text by its start within the server's limit
+fc21e5fb3f8b70a4	1733	26	it		not_reviewed	offers no state when the issue cannot be moved
+557e590612f39f51	1734	17	it		not_reviewed	writes the whole label set once, and nothing when the picks cancel out
+353e94d27c564845	1734	28	it		not_reviewed	keeps assignees by login and adds new ones by the tracker's id
+21c1dce4565a33ed	1734	36	it		not_reviewed	builds a second write on the first while the detail has not caught up
+8c5072050560c61e	1735	21	it		not_reviewed	offers only machines the client can mint a code on and has an address for
+5059b7897c3b3e6c	1735	48	it		not_reviewed	links each machine with its own code, reports each failure, and retries only those
+e0b5ef154c287b49	1735	112	it		not_reviewed	never shows a failure that may carry the request and its pairing code
+f04b06a2599cecbe	1735	141	it		not_reviewed	is offered only when the client can make the reverse link with no pasted code
+5985fee2af25c963	1735	152	it		not_reviewed	says nothing where the user would not expect it
+a45e96ffd4022031	1735	168	it		not_reviewed	links back from each eligible machine, and a reverse failure keeps the forward link
+70f8a0fc9669cc69	1736	31	it		not_reviewed	answers with the machine picked and every address known for it
+944af29b0216465c	1736	149	it		not_reviewed	lists the other machines with reported addresses before saved ones, once each
+acf70051ed151002	1736	186	it		not_reviewed	reaches a machine saved only over T3 Connect at its Connect address
+51c4c478de111a37	1736	207	it		not_reviewed	offers machines only on T3 Connect after the saved ones, at their Connect address
+53554b490da61dcf	1736	269	it		not_reviewed	takes a machine from an address the agent gave only where this app already reaches it
+10c5f76c6acfc40d	1736	307	it		not_reviewed	links the machine the agent named or the user picked, at the addresses this app has
+62945380224b5c8c	1736	320	it		not_reviewed	passes through only known user-facing errors
+61d8ff283835790e	1737	53	it.effect		not_reviewed	keeps what it read while a linked environment is out of reach, and asks it again
+7977f717e6d4c1ab	1737	93	it.effect		not_reviewed	loads the turns before a snapshot's window once per request
+d2f0603160a62f55	1737	129	it.effect		not_reviewed	preserves older loaded messages across a same-sequence linked snapshot refresh
+97a6e15c7aa49492	1737	213	it		not_reviewed	redeems the pairing at the first address this device reaches
+7c37f309ff070ee0	1737	221	it		not_reviewed	says the machine is out of reach, and spends nothing, when no address answers
+5ef3a8009d0dbabe	1737	228	it		not_reviewed	leaves pairing to the user when the link cannot do it, with an address filled in
+3966669a3c9066eb	1738	8	it.each	2	not_reviewed	system languages %j
+51c66d869cb059a9	1739	6	it.each	3	not_reviewed	maps %s to a workspace file
+9075d936e260d6a1	1739	22	it.each	2	not_reviewed	blocks unsupported or unresolved source %s
+d494edd0d498a86f	1739	30	it.each	3	not_reviewed	blocks network path %s outside the project
+3be3f8907252de0b	1740	73	it		not_reviewed	initializes, then replays the tool input and result after initialized
+ed6d0f2664e60537	1740	110	it		not_reviewed	drops null fields providers report, which the MCP Apps SDK rejects
+a486dd0bd9ca4f69	1740	133	it		not_reviewed	sends a later result for a call that had none, without repeating its input
+1853c98ac64365c5	1740	160	it		not_reviewed	accepts ui/message as one text block or the SDK's block array
+3ef9caa251efa678	1740	193	it		not_reviewed	proxies tools/call and reports a refusal as a JSON-RPC error
+f236195d8831fd89	1740	234	it		not_reviewed	rejects malformed requests and unsupported methods
+84f8be25406686c0	1740	255	it		not_reviewed	switches display mode only to one both sides offer, and tells the app
+63a7552c2bedc02f	1740	291	it		not_reviewed	forwards model context and download requests, and declares both
+e88eea27b02ea5f5	1741	6	it.each	2	not_reviewed	preserves %s and only labels paths inside %s as relative
+2e4693b2b8d25452	1742	10	it.each	1	not_reviewed	keeps %s out of the image and video viewer
+4c74e381ba3f8181	1742	18	it		not_reviewed	keeps the authored URL and decodes the display name once
+84ca73f364d1b7fe	1742	31	it		not_reviewed	accepts extensionless image embeds only when asked
+88bf7ac703e8959a	1742	43	it.each	1	not_reviewed	keeps workspace audio %s out of the image fallback
+2a9c12b5f38a775d	1742	54	it.each	1	not_reviewed	resolves %s through the environment
+61874a646a38ba5f	1742	69	it		not_reviewed	joins relative paths to the workspace and records the relative reference
+c4c93d35bb8ecc15	1743	6	it		not_reviewed	ranks exact token matches ahead of fuzzier matches
+cd73f84ff3825c72	1743	31	it		not_reviewed	matches accents whether they are precomposed or decomposed
+e7b87f72dec03f46	1743	129	it		not_reviewed	keeps newest first when a version token narrows the family
+4468bd22a446ee00	1743	140	it		not_reviewed	still ranks an exact name above newer models that extend it
+fa41a17d1c269e83	1744	7	it.each	5	not_reviewed	labels Pi thinking without inventing a selection: $label ($value)
+d77312daac67ab34	1745	193	it.effect		not_reviewed	dispatches an implicit-auto message without a full projection round trip
+fefaa3e28006b562	1746	158	it.effect		not_reviewed	distinguishes sending a selected queued message from resuming queue order
+5f5935c03123b4b0	1746	180	it.effect		not_reviewed	resolves run ordinal zero to the persisted thread-start checkpoint
+0db0ff84c69e00ca	1746	257	it.effect		not_reviewed	preserves an existing worktree and branch during first-message launch
+e7a46df9e59784b6	1746	304	it.effect		not_reviewed	sends title seed and delivery intent without fetching the full projection
+4dc91a8dcba3dadf	1746	343	it.effect		not_reviewed	sends fallback text only on empty manual continuations for servers without native resume
+553d39b87ea1e1ab	1746	425	it.effect.each	2	not_reviewed	retries a message dispatch lost to a %s with the same command id
+c51dee71aec5ff08	1746	484	it.effect		not_reviewed	stops resending a message whose dispatch keeps losing the socket
+5141e3cba41990c6	1746	539	it.effect		not_reviewed	fails a message dispatch the host never answers on a live socket
+1b94625aace4e600	1746	578	it.effect		not_reviewed	holds a lost message through reconnect backoff until disconnect
+b6820b1b68174aaa	1746	742	it.effect.each	dynamic	not_reviewed	resends a $name lost to a session close
+07f32ca3d928eea0	1746	754	it.effect		not_reviewed	doesn't resend a new thread's first message the server refused
+4cb821d3a1b31591	1746	767	it.effect		not_reviewed	Stop with no run left ends the thread's pull request watches
+9b09ff4cc14ce98f	1746	821	it.effect.each	3	not_reviewed	dispatches Stop for %s runs with background commands except rollback
+22dbb3158dd9de0d	1746	892	it.effect		not_reviewed	a native subagent stop targets its owning run rather than holding the parent queue
+d307e035c6caf181	1746	946	it.effect		not_reviewed	an app-owned subagent stop asks the parent to clear an orphan, then stops the child
+64f0f6439cdca60b	1746	1005	it.effect		not_reviewed	stops a thread without relying on background work in the history window
+ad4045297e3f8622	1746	1033	it.effect		not_reviewed	uses targeted projection field reads for stop, interrupt, revert, and worktree launch
+13cc8f8ff651e0dd	1747	17	it		not_reviewed	routes owner/repository shorthand to GitHub over HTTPS
+4576bb227250763e	1747	26	it		not_reviewed	keeps explicit clone URLs and local paths unchanged
+c0196ce621cbfd27	1747	46	it		not_reviewed	clones the repository when given a page URL copied from the browser
+30655e55703dd66e	1747	64	it		not_reviewed	derives the clone folder name from any pasted clone URL
+6706dd69c7f1ec23	1747	93	it		not_reviewed	lays clone folders out like ghq only when asked, and only when the URL is safe
+5ab6e9284c7bba50	1747	125	it		not_reviewed	resolves a native-picker folder like an in-app clone selection
+18671b4b06cbfd9c	1747	142	it		not_reviewed	finds existing projects by normalized path in the target environment
+d8bba7618e03153c	1747	177	it		not_reviewed	does not redirect an explicit unavailable environment to another environment
+a0b790c8d3a798ae	1748	26	it.effect		not_reviewed	discards V1-versioned cache envelopes after a decode failure
+9356a1d621c14761	1749	127	it.effect		not_reviewed	preserves exact JSON, transforms, nulls, dates, and unknown-field stripping
+246b2abc14497e68	1749	149	it.effect		not_reviewed	encodes replaced, added, and moved-to-archive rows on a warm encoder
+3483eb5d4584a76d	1750	72	it.effect		not_reviewed	persists explicit GitHub trust and forgets it when a connection is removed
+a09b94c2c2ff40c3	1750	130	it.effect		not_reviewed	requires explicit trust for primary, relay, and SSH connections independently
+25e25baadfabc9ee	1750	175	it		not_reviewed	replaces obsolete connection metadata without discarding a reusable DPoP token
+956c83ba7c064b77	1750	202	it		not_reviewed	removes every catalog record owned by an explicit disconnect
+2adf81a33689e604	1750	224	it		not_reviewed	stores a DPoP token for a registered relay environment
+16d7c873353ef5a1	1750	236	it		not_reviewed	does not store DPoP tokens for a different environment or connection kind
+a60d4b942b642f62	1750	259	it		not_reviewed	decodes a document written before the disabled list existed
+ab720fdde201fb18	1750	272	it		not_reviewed	pins saved and platform environments without touching records, and clears pin on removal
+5ef0293fd238bbdd	1750	310	it		not_reviewed	switches a saved environment off and back on without touching its records
+5e7ca539dee4477d	1750	346	it		not_reviewed	keeps every route of an environment and drops only a removed route's records
+111ba5c8ab56be43	1751	81	it.effect		not_reviewed	matches the plain encoding across chunks, cold and after rows change
+6b7ed80d6349bcb6	1751	115	it.effect		not_reviewed	round-trips the compact format
+1ec0ee8b743cadc4	1751	126	it.effect		not_reviewed	writes versions that clients without deferred-turn folds discard
+dcafdc1bf97b0673	1751	148	it.effect		not_reviewed	encodes nothing once the rows exceed the budget, warm or cold
+d8a5789f221ee09a	1752	66	it		not_reviewed	pauses and resumes frame streaming regardless of control and syncs pause across open/reconnect
+aa88ba850aac1518	1752	110	it		not_reviewed	paints the latest frame an older server sent while paused on resume, never across reconnects
+96aed0697dd28d98	1752	147	it		not_reviewed	keeps read-only frames flowing while refusing takeover and every mutation
+3da2bb21f521c0c8	1752	160	it		not_reviewed	revokes input immediately on release and exposes pending dialog state
+510cd1c680d5301a	1752	182	it		not_reviewed	offers a download at a URL carrying the stream's ticket
+9a15197e055cc15f	1753	40	it		not_reviewed	isolates environments, workspaces, and icon selections
+b9d98f3e4dc5ff7c	1753	49	it		not_reviewed	bounds individual images, total bytes, and entry count in storage
+1c06870c1da956ad	1753	76	it		not_reviewed	evicts a stale cached icon when the replacement exceeds cache limits while keeping it on transient failures
+51435247a283be45	1754	26	it		not_reviewed	reads a repository by GitHub short form or by any known host's URL
+c380aea3c0deed5e	1754	99	it		not_reviewed	reads a pull request by GitHub short form or by any known host's URL
+c6f951424a320274	1754	128	it		not_reviewed	refuses repositories and pull requests it cannot read
+b7a2418ba1b89ac7	1754	156	it		not_reviewed	keeps exact matches in order and never a fork of the repository
+0569a41fcade388e	1754	173	it		not_reviewed	matches a Bitbucket checkout cloned over its SSH host
+66f3a15430375609	1754	190	it		not_reviewed	takes the newest linked thread, never a side chat that inherited the link
+7bfd8bec6809186c	1754	241	it		not_reviewed	maps the requested provider and model onto a usable instance
+309b983a74b7f28c	1754	257	it		not_reviewed	uses the instance default for an unknown model, and nothing for a missing provider
+ef8237fe7abe3a5c	1755	6	it		not_reviewed	derives a collision-free instance id without exceeding the slug limit
+1f29f51a1059d940	1756	44	it		not_reviewed	keeps an enabled skill when a disabled duplicate appears first
+2b25f100371e3f57	1756	70	it		not_reviewed	hides a skill's same-named command when skills are hidden from the slash menu
+0474bbf966570235	1756	79	it		not_reviewed	uses the cwd snapshot after a provider session has populated it
+260d410a58196a2b	1756	88	it		not_reviewed	keeps the machine snapshot before this cwd has a provider snapshot
+c5af615497c6498b	1756	93	it		not_reviewed	lists a project's own models only for that project
+56f400c2919a2e6d	1756	176	it		not_reviewed	scans a missing snapshot once and skips a repeat inside the TTL
+ff129afb45963fa9	1756	193	it		not_reviewed	does not rescan a current snapshot, and rescans once it ages past the TTL
+1a782afdefc66c36	1756	203	it		not_reviewed	cools down a failed scan, then retries on its own while the scan stays pending
+b1906221abaf70b8	1756	220	it		not_reviewed	stops retrying after three failed scans until the TTL lapses
+328037252c64af91	1756	235	it		not_reviewed	reports skills loading while a missing snapshot is scanned, until it arrives
+056a06d91d916e7f	1757	42	it		not_reviewed	keeps bot review verdicts when bot comments are hidden
+da27bb4db4192cba	1758	14	it		not_reviewed	continues a single linked thread, but keeps an explicit new-thread choice separate
+758d47555595ad26	1758	38	it		not_reviewed	replaces the helper's own text when switching tasks, keeping user edits
+3485c1113abee410	1758	60	it		not_reviewed	names the change request with its host's term
+bb3006890b9122e7	1759	10	it		not_reviewed	uses fresh checks for detail counts without replacing other PR fields
+c64c4380ffa86577	1759	31	it		not_reviewed	keeps newer checks when an older cached detail arrives later
+6a5090f9d44203fc	1760	13	it		not_reviewed	preserves individual choices while viewed state and loaded pages change
+370fc50039998523	1760	24	it		not_reviewed	respects expand all and fold all, including later pages and individual exceptions
+3bdc68f286e67411	1760	34	it.each	2	not_reviewed	$override with tests hidden: $testsHidden
+bf459ce4e08b2b41	1761	77	it		not_reviewed	matches the author regardless of case
+98b53b5d42645e75	1761	81	it		not_reviewed	lets somebody who may merge rewrite a change request they did not write
+ee52ef205aced6f3	1761	92	it		not_reviewed	follows the host's own answer about the reader over authorship and merge access
+405e723f0a1f489c	1761	118	it		not_reviewed	refuses a reader who neither wrote it nor may merge it
+6bfe7b6202e75975	1761	131	it		not_reviewed	lets the reader rewrite their own remark on a line
+5bcee8955d23cebb	1761	135	it		not_reviewed	refuses somebody else's remark
+2ac4a6c3d6e770fb	1761	141	it		not_reviewed	follows the host's own answer about a remark over authorship
+b6276ba5f180e69e	1761	163	it		not_reviewed	hides readings taken during the saves and ends at the first one after them
+197e4c0d4258a979	1761	177	it		not_reviewed	belongs to one change request
+2c5f4f55c21d8457	1762	18	it.each	1	not_reviewed	canonicalizes both GitCafe routes on %s
+4361781133532eec	1762	45	it.each	3	not_reviewed	links supported host URL %s without a thread project
+9001b0c165787e2b	1762	59	it		not_reviewed	validates the full Azure repository when resolving a browser URL
+1d6693109589cc91	1762	78	it		not_reviewed	resolves a bare number against the thread's own repository
+a672ff8b80905119	1762	91	it		not_reviewed	links a URL from another repository on a host with a project
+a7dd8f7d04846d19	1762	108	it		not_reviewed	refuses a URL on a host nothing is checked out from
+dedf13ee5b2f6786	1762	119	it		not_reviewed	accepts gh pr checkout commands with raw numbers
+3a0bd493484efdb6	1762	123	it		not_reviewed	accepts cafe pr checkout commands with numbers and GitCafe URLs
+07809e5e8d6a46b1	1762	130	it		not_reviewed	accepts fj pr checkout commands
+af5dfff9ca0a9f05	1762	134	it		not_reviewed	rejects non-pull-request input
+a0cdb506df019e4d	1763	41	it		not_reviewed	lifts a GitHub upload without guessing its type and keeps the prose around it
+51f044185ad599cc	1763	58	it		not_reviewed	places each prose run at its offset in the body, including inside a media table
+dc7db73f65a96360	1763	84	it		not_reviewed	reads the source out of a video tag, including a multi-line one
+47aeb7b259e6cdc1	1763	145	it		not_reviewed	leaves the img tag GitHub writes for a dropped image as markdown
+8153fbb387870c7c	1763	153	it		not_reviewed	leaves an ordinary link alone, whether it is bare or written as markdown
+ccb3698bf512c11d	1763	160	it		not_reviewed	never lifts a link inside fenced code out of it
+2c39073ebb2ff14c	1763	167	it		not_reviewed	closes a CRLF fence, so a video after it still lifts out
+348922e8c1fec43e	1763	180	it		not_reviewed	does not open a backtick fence whose info string holds a backtick
+2fbf2a1544d2cee3	1763	200	it		not_reviewed	never lifts media out of an HTML comment, while lifting media after it
+a84b47128f34e7f0	1763	223	it.each	1	not_reviewed	splits %s in one pass
+24e77f9118733703	1763	232	it		not_reviewed	refuses a non-http source rather than making a link out of it
+b126f95c0e92e296	1763	241	it.effect.each	3	not_reviewed	classifies HTTP %i with Content-Type %s
+b608be19992c5714	1763	304	it.each	1	not_reviewed	resolves a reference defined across a video: %s
+1f3e6243eeb99c63	1763	315	it.each	2	not_reviewed	recognizes %s without a request and preserves its label
+af4e70df98227c74	1763	335	it.each	1	not_reviewed	keeps %s a link when not a standalone media link
+fcf044af027d2310	1763	344	it		not_reviewed	keeps inline links and media examples in code as prose
+4b187d119de50a6d	1763	357	it		not_reviewed	keeps GitHub's before/after video table together, splitting each cell on its own
+3ad14d1913d16824	1763	388	it		not_reviewed	links references against the change request's own repository
+193cb94c26e5d4c5	1763	397	it.each	2	not_reviewed	resolves %s against the forge
+fb74186dda56c8ff	1764	10	it		not_reviewed	keeps quoted values whole and separates negation
+1c912b73147897ef	1764	17	it		not_reviewed	makes each label qualifier its own group, so the groups are an AND
+033f7351a8c1b1f6	1764	24	it		not_reviewed	reads the scalar qualifiers in GitHub's own spelling
+55f38c58ef9d5694	1764	47	it		not_reviewed	ignores GitHub's own search qualifiers instead of reading them as labels
+f34ceef6c8579f72	1764	82	it		not_reviewed	reads an unknown key as the label it almost always is
+4869060716f3fbfd	1764	88	it		not_reviewed	leaves a pasted link alone rather than naming a label after its scheme
+bb9f6cd13e398b84	1764	96	it		not_reviewed	replaces or clears a typed author so the menu and request agree
+77c6e7114bea076d	1764	111	it		not_reviewed	shows typed qualifiers in place of the stored menu values
+bdbbd505c1fb28e0	1764	134	it		not_reviewed	applies typed and picked labels together while typed qualifiers win
+71dee1559bdb4b53	1765	23	it		not_reviewed	adds a reaction nobody had yet, in picker order
+bc58a3bcc603f2ae	1765	34	it		not_reviewed	joins and leaves an existing reaction, and drops the pill nobody is left on
+d0868686bc1a3468	1765	55	it		not_reviewed	keeps only unsaved toggles the host has not reported yet
+baece96552b37379	1766	22	it		not_reviewed	clears a submitted snapshot while retaining edits made during the request
+8ca53cbd772fd26a	1766	39	it		not_reviewed	keeps replacing an outdated draft until it is moved to the current head
+5bad7a0f535213ec	1767	19	it		not_reviewed	narrows the loaded candidates by login or name
+d4d86018a884fa41	1767	30	it		not_reviewed	adds candidates only the host's search found, after the loaded ones
+bbba25577fb38f27	1767	40	it		not_reviewed	keeps a host match on a field absent from the loaded row
+61e98fe8d6659df0	1767	50	it.each	3	not_reviewed	$name
+b9e281cdb4e471f4	1768	19	it		not_reviewed	collapses several picks into one add and one remove
+49bc37ecfc2ca1b8	1769	51	it		not_reviewed	merges only the prefix through the selected PR, preserving host order
+3099ac8c44078a9f	1769	61	it		not_reviewed	excludes already merged layers from the expected head revisions
+e562739d96442840	1769	72	it		not_reviewed	blocks closed and draft dependencies, but permits them above the target
+e81e34b1642e389b	1769	90	it		not_reviewed	blocks missing revisions and a PR removed from the stack
+a8e08e2832674479	1769	98	it		not_reviewed	names one stack layer in the singular in the merge button label
+3eed69b84ad4f281	1769	106	it		not_reviewed	waits for successful discovery before allowing a single PR merge on modern servers
+6d690dc254161061	1769	131	it		not_reviewed	opens another layer without the summary of the layer it came from
+679bb707dd481968	1769	151	it		not_reviewed	keeps all saved layers and enriches titles without carrying action revisions
+cb60a92e6106e011	1769	159	it		not_reviewed	never borrows membership from another host or repository
+83d82428ddea8b7d	1769	164	it		not_reviewed	honors a newer removal rather than reviving an old stack
+f83b5350f6a1f245	1770	33	it		not_reviewed	keeps a changed edit only when the thread draft is empty
+5a3d964e5ca4c00f	1770	40	it		not_reviewed	fires once when the edited run leaves the queue, with the latest edit
+a046e19ffef7bfaa	1770	51	it		not_reviewed	waits while the runs are unknown and treats a vanished run as left
+9b26d33dd710c2b2	1770	59	it		not_reviewed	stops watching when the edit ends
+28dfa6f969589c56	1770	68	it		not_reviewed	holds the exit during a save and replays it when the save fails
+21bd5e12602bcf61	1770	78	it		not_reviewed	reports the edit still open when a save fails while its run is queued
+c128af48571c651d	1770	87	it		not_reviewed	allows one save at a time and ends the edit when it succeeds
+8b9f4912593952a2	1770	141	it		not_reviewed	waits while the thread detail is unknown
+115b2240b0db6099	1771	20	it		not_reviewed	stops obsolete requests before they can play and owns only the newest message
+e954506d14096941	1771	53	it		not_reviewed	keeps the newest reply playing when an older reply's math finishes loading
+f06730f8ce084344	1771	89	it		not_reviewed	pauses without recursive audio-focus callbacks and ignores failures after cancellation
+c2f30c91d93ab47a	1771	116	it.each	2	not_reviewed	keeps a pause requested during %s
+9b236a9800d91754	1771	147	it		not_reviewed	keeps a pause and a speed change across chunk boundaries
+bd199002d2f2aba6	1771	180	it		not_reviewed	does not treat chunk disposal as a pause
+8c58d62b2a668b3c	1771	208	it		not_reviewed	keeps a new pause while resume activates playback
+9fc3e59aac1c8212	1771	252	it		not_reviewed	keeps a reading paused or resumed as it is when a speed change reads it again
+97ab775c97a0f81c	1771	309	it		not_reviewed	warms each local model once per interval, and again after a failed request
+a655a31566c4d3b0	1771	340	it		not_reviewed	highlights the spoken word by its markdown range, across chunks, while highlighting is on
+a17dc2ddf22fac8a	1771	389	it		not_reviewed	starts at the block a user picks, keeps its markdown offsets, and ignores a place after the last block
+67d08d04c67bfc35	1771	439	it		not_reviewed	seeks to a picked word in the audio when its time is known, else reads from that word
+83a3cc3881d0dc0d	1771	496	it		not_reviewed	follows the environment's word timings on the audio clock and estimates them when there are none
+7fa6a618790f07bc	1771	559	it		not_reviewed	toggles a reply's reading: read, cancel while speech is made, stop, and resume
+93c0bdb1f7c8fc2c	1772	4	it		not_reviewed	names emoji by their CLDR short names, ignoring skin tones and presentation
+0ae4efda99b51b79	1773	71	it		not_reviewed	activates once per account however often Clerk emits
+70a7d7a27e145196	1773	88	it		not_reviewed	drops credentials synchronously and cleans up before activating the next account
+8356928b0e4710c5	1773	105	it		not_reviewed	cleans up on sign-out, including a signed-out first observation
+62ea574df0231b6e	1773	127	it		not_reviewed	waits for Clerk's API to confirm a signed-out launch before cleaning up
+46a5e44e7fd8cb54	1773	153	it		not_reviewed	never activates an account that signed out while it was activating
+220d11b11e00620e	1773	169	it		not_reviewed	retries a rejected activation on the next emission for the same account
+ee9b28365d9205b1	1773	215	it		not_reviewed	releases credentials and stops observing when detached
+7d0d3836a261d216	1774	192	it.effect		not_reviewed	fetches a fresh list after removal while an older refresh is checking statuses
+86d23896482fc4b1	1774	242	it.effect		not_reviewed	publishes each environment status as soon as that lookup completes
+5dcd538b53863f0a	1774	291	it.effect		not_reviewed	reports an environment as unregistered only once the relay list has loaded
+419b360ef86af114	1774	323	it.effect		not_reviewed	preserves discovered rows while offline and refreshes after connectivity returns
+e1dff4404729bd85	1774	355	it.effect		not_reviewed	clears previously discovered rows when a refresh fails
+66d310a5f9f99087	1774	392	it.effect		not_reviewed	refreshes proactively when credentials change before any manual refresh
+f39632baddbdc9fd	1774	423	it.effect.each	1	not_reviewed	lists the account again when the app returns to the foreground (%s)
+acd1fd9c9d6ef882	1774	464	it.effect		not_reviewed	keeps listed rows when the foreground check cannot list the account
+e6bc9cf683d247ab	1774	498	it.effect		not_reviewed	settles to a clean empty state when refreshed while signed out
+16d60725c8d14b4b	1774	520	it.effect		not_reviewed	does not republish stale rows after sign-out invalidates an in-flight refresh
+3c350ac0142d438e	1775	43	it.effect		not_reviewed	creates proofs the relay verifier accepts, with htu normalized and ath bound
+06bd03cd5ec9d59f	1776	41	it.effect		not_reviewed	rejects unsafe relay URLs before sending credentials
+d7b5f364037b5f86	1776	63	it.effect		not_reviewed	uses a cached token while another scope waits for an exchange
+36dd75cae495d05b	1776	159	it.effect		not_reviewed	reuses a persisted token across runtimes and Clerk session token rotation
+7751b007e80f4488	1776	231	it.effect		not_reviewed	refreshes a persisted DPoP token once when the relay rejects it
+9f481eb714e36e44	1777	106	it.effect		not_reviewed	rejects deregistration after the account changes
+7ce744566db50afc	1777	124	it.effect		not_reviewed	deduplicates concurrent Clerk token reads and reuses the token until JWT expiry
+b31ee99132f97779	1777	152	it.effect		not_reviewed	replaces a Clerk token read that has not answered after 4 seconds
+3fd3570524257893	1777	173	it.effect		not_reviewed	updates the token provider without replacing a same-account session
+a312d6ec270a4525	1778	87	it		not_reviewed	numbers both sides through context, deletions and additions
+f0f4fe79ea177bcd	1778	104	it		not_reviewed	brings the replaced lines along with an excerpt that starts on an addition
+b845c3075ece4593	1778	111	it.each	dynamic	not_reviewed	cuts a slice that parses back to the same lines and numbers: $name
+b5c99246577fb6a1	1778	126	it		not_reviewed	starts a hunk per source hunk so separate hunks stay separate
+dca902ed580740ab	1778	150	it.each	1	not_reviewed	puts back only the excerpt's lines and keeps both sides numbered as in the file: $name
+2f282629427fff23	1779	62	it.effect		not_reviewed	retains VCS demand only while the mobile subscription is active
+ba7f0b0615d6343e	1779	92	it.effect		not_reviewed	keeps delimiter-containing environment and scope values distinct
+ecfcd94301c42d1d	1779	119	it.effect		not_reviewed	returns a release handle when a retained-scope listener throws
+d2c8baa66519af82	1779	142	it.effect		not_reviewed	ignores inactive and skips periodic reports while backgrounded
+9932419e8f663322	1779	208	it.effect		not_reviewed	tells hosts about backgrounding without waiting on a timer
+f9b6d08b1650e2f3	1779	236	it.effect		not_reviewed	defers options.clientId until the first activity report and caches it
+59006483fe8bc515	1779	297	it.effect		not_reviewed	skips unchanged environments on scope edits and stays within the 120s lease TTL over 5 minutes
+c4f6075c6d240123	1779	351	it.effect		not_reviewed	re-reports immediately on WebSocket reconnect even within the unchanged-skip window
+9ebce90fe8e5612d	1779	402	it.effect		not_reviewed	reports quick foreground resume promptly while a slow background report is in flight and prevents late acks from clobbering newer state
+a7d0185b25cd7750	1779	495	it.effect		not_reviewed	does not stall foreground resume or rapid oscillations behind a slow background reconnect report and still re-asserts on late ack
+030e8f64b607fa81	1779	628	it.effect		not_reviewed	re-asserts once and then goes quiet when every report takes longer than the debounce
+52e45559b6d0d8b2	1779	672	it.effect		not_reviewed	does not stall a healthy environment behind a hanging state lookup on another environment and cleanly interrupts lookups on shutdown
+4c2b10fae2b2b6cf	1779	761	it.effect		not_reviewed	retries a failed or timed-out foreground renewal once within 2s before the 120s lease expires without looping
+48209507167b9a32	1780	89	it.effect		not_reviewed	binds finite streaming commands to one active session
+31cb98f15d3f17bb	1780	119	it.effect		not_reviewed	switches durable subscriptions when the supervisor replaces the session
+97517d3b16cf322d	1780	165	it.effect		not_reviewed	keeps durable subscriptions alive across a transport failure and new session
+2cd766452551646c	1780	216	it.effect		not_reviewed	keeps durable subscriptions alive when a failed opening route closes its client
+4df5acf1c8b5e15d	1780	313	it.effect		not_reviewed	resubscribes on the same session after a transport failure
+91578a722899c31d	1780	326	it.effect		not_reviewed	resubscribes on the same session after a stream chunk fails to decode
+cd0dd451f0a06972	1780	333	it.effect		not_reviewed	backs off a same-session stream that keeps failing to decode after its first value
+b2b77dca93aab6cd	1780	404	it.effect		not_reviewed	surfaces domain subscription failures without reconnecting
+83f2c436235aa028	1780	424	it.effect		not_reviewed	keeps handled domain failures dormant until a replacement session arrives
+4306ff2ef81a3dbe	1780	480	it.effect.each	2	not_reviewed	refreshes branches using the connected server capability (%s)
+0749c41e228d4e76	1781	37	it		not_reviewed	reuses the decoded thread only while the payload is identical and valid
+7a97c9c8904b1344	1781	50	it		not_reviewed	decodes synchronized markers with and without throughSequence
+715eae5ae87b1ef0	1781	56	it		not_reviewed	decodes compact shell snapshots, compact thread.updated with reuse, thread.patched, and cursor
+9596cb57cfa33d09	1782	19	it.effect		not_reviewed	are reused per HTTP client and origin, and send through their own
+891365e0fe18c6d7	1783	316	it.effect.each	2	not_reviewed	ends the session when config fails to decode, after readiness=$established
+cbd47bac8e5adb03	1783	347	it.effect		not_reviewed	fails readiness with the disconnect when the socket closes before its first config
+88cc0dc261b5e47e	1783	369	it.effect		not_reviewed	connects while a large config snapshot downloads at 4000 bytes per second
+93358eca5e19e7e4	1783	399	it.effect		not_reviewed	owns one scoped websocket attempt and exposes readiness and closure
+7aae69fbc6e96e6a	1783	462	it.effect		not_reviewed	counts every inbound frame, including ones that answer no request
+bbce8bdf58209234	1783	479	it.effect		not_reviewed	awaits a reply from a request until the next inbound frame
+d435638d00a7f502	1783	499	it.effect		not_reviewed	closes the websocket when the session scope is released
+00af231fc1598f89	1783	518	it.effect		not_reviewed	ends a stream at once when its socket closes
+198462d68485adc5	1783	550	it.effect		not_reviewed	replays current config and broadcasts updates to every subscriber
+400f49f302e8949c	1783	607	it.effect.each	2	not_reviewed	replays usage sources and removal with %j
+73e26cee47127fdb	1783	676	it.effect		not_reviewed	closes the session when the server interrupts the config stream
+e65afff5471f167b	1783	703	it.effect.each	2	not_reviewed	keeps durable config state alive after an owned $failure failure
+ef0879422fbbeae0	1783	856	it.effect		not_reviewed	rejects a server config for a different environment
+01a2a0a26a54333e	1783	888	it.effect		not_reviewed	keeps reading replies after closing a stream with a full buffer
+23f2fa6db8049629	1783	931	it.effect		not_reviewed	reaches ready when a newer server sends unknown config members
+6f026d251f0e1693	1783	965	it.effect		not_reviewed	preserves RPC tracing fields on outgoing requests inside an active span
+cde388c06c9a7722	1783	1006	it.effect		not_reviewed	suppresses client Ping frames during active traffic while preserving idle pings and timeout
+973c836cb37716fc	1783	1044	it.effect		not_reviewed	probes instead of timing out when timer throttling delays a suppressed 10s ping tick
+ec4c0bafcd6a33f4	1783	1112	it.effect		not_reviewed	coalesces count-windowed stream Acks when wsAckWindow is advertised while keeping byte-windowed terminal streams 1-for-1
+9ee277dfe362dfb5	1783	1203	it.effect		not_reviewed	activates Ack batching from chunk 1 when descriptor advertises wsAckWindow
+8f6f3d742eae7f83	1783	1253	it.effect		not_reviewed	sends one Ack per chunk for legacy servers without wsAckWindow
+84fcaa1dbc0d46b2	1783	1307	it.effect		not_reviewed	expands compactSnapshot, modelCapabilityProfiles, settingsPatched, and keybinding overrides transparently
+155f3dad077692a8	1783	1450	it.effect		not_reviewed	stays compatible with an older server that ignores compact opt-in flags
+50f8b70ff613c28c	1783	1485	it.effect		not_reviewed	preserves server-owned keybindings and settings verbatim when server falls back on digest mismatch
+d1db92c11aa182fe	1783	1530	it.effect		not_reviewed	recovers on the same socket without provider deltas while keeping compact config when a delta misses its baseline
+ba4df94517b2afc1	1783	1655	it.effect		not_reviewed	requests discoveryDeltas and replays discoveryUpdated into late snapshots
+da8634ffd13b2f14	1783	1711	it.effect		not_reviewed	scopes environmentThemes per target without opening a second config stream
+0e86c0c03e77e183	1783	1815	it.effect		not_reviewed	requests checkStampDeltas and replays checkStampsUpdated into late snapshots and usageLimitSources
+8d03662ccfadc81e	1783	1952	it.effect		not_reviewed	preserves explicit false opt-outs for discoveryDeltas and checkStampDeltas and replays legacy events
+d43543eaf956a770	1783	2081	it.effect		not_reviewed	recovers once on the same socket without delta flags when a provider or check-stamp delta misses its baseline
+4a520c4d92c01db9	1784	7	it		not_reviewed	keeps a picked base and otherwise uses the project's default branch
+d11d30f39b5fd6bc	1785	20	it		not_reviewed	never offers the form for a request inherited from another thread
+cfb5702bb8f5e290	1785	43	it		not_reviewed	answers a single request with its trimmed secret
+b5fa7bc066b69038	1785	52	it		not_reviewed	answers a fields request only once every field has a value, keyed by name
+1c2f897a7fd2cb7b	1785	72	it		not_reviewed	does not promise to hide a value that the agent's commands can read
+784867518aefb35d	1785	79	it.each	5	not_reviewed	finds the one link in a reason: %s
+0b535448170dea41	1785	94	it		not_reviewed	passes through server errors but hides anything that could echo the payload
+ab97ced3b8e9cdb3	1785	120	it		not_reviewed	answers with a reference only in the provider's syntax
+0b9ad6a24649c868	1786	28	it.each	4	not_reviewed	classifies %s
+a150525b7dd6b69e	1786	43	it.each	4	not_reviewed	prefers %s, asked %s, panel %s: opens in %s
+4c6ba26fb5b4451a	1786	62	it		not_reviewed	takes the platform's modifier and the middle button as the other place
+ab61ca8a2666e260	1787	15	it		not_reviewed	reads a GitHub pull request, lower-casing the repository
+6699233b1cf185ff	1787	23	it		not_reviewed	reads a GitCafe pull request at its canonical /pull/ path and the older /pulls/ path
+7d99f652274964a2	1787	40	it		not_reviewed	reads a Cursor Origin pull request under Origin's git host, not as GitHub's /pull/
+d6b321211ab1ea3b	1787	61	it		not_reviewed	reads a GitHub pull request on any host, so GitHub Enterprise works on its own name
+360c0f2d384ea46e	1787	75	it		not_reviewed	reads a GitLab merge request on any host, nested groups and all
+2c9cb75202858e60	1787	100	it		not_reviewed	reads Bitbucket and both Azure DevOps URL forms
+eef38f1f4f276d3c	1787	118	it		not_reviewed	survives trailing segments, a trailing slash and a query string
+2eb5c0f91afbe7b7	1787	131	it		not_reviewed	claims nothing it cannot be sure of
+1d6602bd8a0bec74	1787	159	it		not_reviewed	matches the same pull request whatever its case or trailing path
+da5000aedc752cd0	1787	170	it		not_reviewed	reads a remote no host claims as an unknown host, and a local path as no host
+241de15a1a542360	1787	191	it.each	3	not_reviewed	keys %s as %s
+fbb62e3507554984	1787	204	it.each	2	not_reviewed	reads a fork's issues beside upstream %s's only when origin %s is on its server
+d26a4fb313002025	1787	225	it		not_reviewed	names the repository a GitHub remote points at, in the remote's casing
+4bcfb018dc9a33fc	1788	37	it.each	5	not_reviewed	$name
+094ea9b3687029b8	1789	149	it.effect		not_reviewed	keeps a thread of images from flooding one environment with requests
+c88980a0ae1ae44f	1789	169	it.effect		not_reviewed	frees the limit when the session behind the requests is replaced
+c1c52cc1c700ec81	1789	271	it.effect		not_reviewed	keeps a relative Markdown image on the thread's environment
+2cdb83ca35157628	1789	351	it		not_reviewed	re-mints a settled URL on first read and on each new revision, not on remount
+4c00bdd88cc62207	1789	365	it		not_reviewed	keeps the URL while the file is unchanged and swaps it once the file changes
+36d07fb1b128094a	1790	55	it		not_reviewed	bounds concurrency, deduplicates updates, and drains all attachments
+5db1324c95c8e1c9	1790	91	it		not_reviewed	cancels on disconnect and resumes from the same local draft on reconnect
+a9e0fd04f68f65dd	1790	126	it		not_reviewed	retries a failed attachment when the worker restores requests after reconnect
+04c7382fe2fa9749	1790	154	it		not_reviewed	keeps failures stable until retry and reports bounded progress
+bb256916c1b89681	1790	201	it.effect		not_reviewed	joins a send to the running upload instead of uploading again
+a3b4691610836e3a	1791	59	it.effect		not_reviewed	aborts the transfer and deletes the fresh mint when interrupted
+b973faab4da66345	1791	89	it.effect		not_reviewed	keeps the minted id on transfer failure so the caller can retry or release
+e7046479148fb7b8	1792	8	it		not_reviewed	accumulates rapid pairing-link and client updates into one snapshot
+489e3ce3998292c1	1793	132	it.effect.each	3	not_reviewed	requests compact turnItems and loads %s
+dba84cc5cae2f321	1793	172	it.effect		not_reviewed	treats structured EnvironmentResourceNotFoundError from bounded as missing
+5c4921288f09035f	1793	200	it.effect		not_reviewed	uses socket fallback directly when the bounded endpoint has a transient failure
+d196218092015355	1794	6	it		not_reviewed	continues an escape and a redraw split across appends
+24d4d85cef57874d	1795	70	it.effect		not_reviewed	requires the destination read grant to refresh providers
+dbe8c8e5c7b7ef32	1795	102	it.effect.each	2	not_reviewed	requires the destination $scope grant for $method
+4f4a86effc3448b3	1795	125	it.effect.each	1	not_reviewed	requires every destination grant in $scopes for $method
+8dd10295e7bd7f47	1795	151	it.effect.each	1	not_reviewed	uses the target grant for both availability and execution of %s
+68924c2be166bb04	1795	167	it.effect		not_reviewed	saving workflow definitions takes more than operating threads
+c751e284b9e0d70f	1795	185	it.effect		not_reviewed	waits for an initial grant
+6824747d0ba4fd7b	1795	194	it.effect		not_reviewed	denies failed and unauthenticated sessions, but accepts a cached refreshing grant
+9c3876b4d3ae18dd	1795	213	it.effect		not_reviewed	requires source control alone for git, and both grants when attaching a worktree to a thread
+8adabd99f4270e0f	1795	257	it.effect.each	5	not_reviewed	%s needs thread read permission only when generating a PR from a thread
+7254db706139a600	1795	295	it.effect		not_reviewed	refreshes linked environments after permitted writes and blocks a read-only session
+b4aee08487f3da6a	1795	423	it.effect		not_reviewed	requires access management to answer a link request
+d7035d0e3b550278	1795	445	it.effect		not_reviewed	honors exact empty permissions and preserves legacy parent grants
+267914f41d000371	1795	463	it.effect		not_reviewed	rejects protected unary and streamed RPCs outside a guarded command
+52cca7d3cb656203	1796	5	it		not_reviewed	blocks steering for explicit compaction, and for automatic compaction unless the provider takes steers then
+297729c5362ac461	1796	51	it		not_reviewed	treats only the commands the composer runs itself as local
+27925dda2b4fd1f5	1797	77	it.effect		not_reviewed	changes the session generation only when a new session comes up
+69b7b899e16446ce	1798	185	it.each	7	not_reviewed	$name
+e01cdc25a21b7c2e	1799	10	it.each	1	not_reviewed	rejects invalid or non-future calendar input %s %s
+5e5be989434ca231	1799	17	it.each	1	not_reviewed	resolves %s from the confirmation time
+d730e85a8d466b33	1799	27	it.each	1	not_reviewed	rejects invalid duration %s
+9fdcf480543f9a6d	1799	31	it		not_reviewed	rejects nonexistent local times at the spring DST transition
+46af55610e9074f7	1799	41	it		not_reviewed	treats duration days as 24 hours across DST
+5c4f554c489663c6	1800	28	it		not_reviewed	changes the shown working duration exactly when its label changes
+96056dbc30bac5e2	1800	41	it		not_reviewed	moves a running thread with any question out of Working
+a8d9e47b0636af19	1800	60	it.each	2	not_reviewed	presents a completed shell with $kinds as $expected
+6b372969359b8fd2	1800	81	it		not_reviewed	keeps a failed latest run failed while background tasks are still pending
+e46d05efa27d4c29	1800	97	it		not_reviewed	keeps an older active run visible over a newer cancelled run
+211f1d96b14120df	1800	118	it		not_reviewed	derives execution summaries without wrapping or copying the projection
+70c55b596bc58293	1800	220	it		not_reviewed	parks waiting runtime for a post-settlement roster without hiding active running work
+9934b9e1dfe3939f	1800	347	it		not_reviewed	joins pending request entities to their native turn-item display data
+73e7f1474d450c5d	1801	277	it.effect.each	dynamic	not_reviewed	uses current relay authorization and endpoint for $name
+dc9a8a1500071e51	1801	323	it.effect.each	dynamic	not_reviewed	signs the sent URL for a $name of a thread id that needs encoding
+a676dab4c0c46c89	1801	336	it.effect		not_reviewed	retries a rejected diff once with a new token, endpoint, and proof
+49ff107850d575da	1801	371	it.effect		not_reviewed	renews credentials captured by the bounded snapshot loader
+a36e068d3e9798b4	1801	413	it.effect		not_reviewed	preserves the credential rejection after the one recovery attempt fails
+004836e1e6217a37	1801	430	it.effect.each	2	not_reviewed	does not renew or retry on $name
+62024a095abc0467	1801	464	it.effect		not_reviewed	recovers a session's unauthenticated 200 response before checking permissions
+dea52c9575bc8646	1801	482	it.effect		not_reviewed	waits longer for session permissions after the environment is too slow to answer
+be18226b892785d3	1801	514	it.effect		not_reviewed	reports persistent session rejection instead of showing missing permissions
+69f5d354e89f3e25	1801	532	it.effect.each	2	not_reviewed	leaves $name sessions unchanged without relay services
+31ff881484e21387	1801	558	it.effect.each	1	not_reviewed	falls back to the bare ticket path for $name media streams on a host without the audience route
+d9eaf2a4bdbbd7dc	1801	606	it.effect		not_reviewed	reports renewal failure without sending the expired prepared token
+bc5202b0060bd707	1801	632	it.effect		not_reviewed	checks the HTTP origin when a request cannot reach it, not on HTTP status responses or failed credential renewal
+eeac4633c61f6048	1802	127	it.effect		not_reviewed	keeps batches and cached paths separate across environments
+869d149bfe90373f	1802	141	it.effect		not_reviewed	settles a failed batch and can retry after access is granted
+ed55e13ee610ce39	1802	157	it.effect		not_reviewed	batches mounted paths and deduplicates repeated chips
+d499b1c7698b8508	1802	177	it.effect		not_reviewed	splits large mounts into bounded batches and caches misses
+3010d552b5c052e5	1803	15	it.each	1	not_reviewed	preserves a cached file grant offline with catalog ready=%s
+b4cde0dde240d3c9	1803	35	it.each	2	not_reviewed	does not infer file access from an ungranted session
+78ea307c9fa1d9c5	1803	49	it		not_reviewed	falls back to the orchestration grant on a server that predates filesystem:read
+a3e0d926bcbbd500	1803	62	it		not_reviewed	derives the browse target and navigation state
+e935f30e601daace	1803	81	it		not_reviewed	completes Tab like a shell
+0c66fe0af61fe545	1803	138	it		not_reviewed	only commits the latest valid navigation
+e8b8d470608fdb2c	1803	170	it		not_reviewed	matches substrings and subsequences, best match first
+94093593d6e1318c	1804	22	it		not_reviewed	offers creating a PR after the feature branch has been fully pushed
+861d3ac84e3caa73	1804	32	it.each	2	not_reviewed	pushes existing commits from a clean default branch $tracking
+1acbdfe87bf7b9b5	1805	6	it		not_reviewed	requires permission and the beta, and respects the environment's Connect policy
+8cb398aa8b2b7cca	1806	7	it		not_reviewed	keeps each account's teams apart, and binds new picks with that account
+53f10b3f2869c8ca	1807	42	it		not_reviewed	keeps rows from scopes the page did not continue and orders by update

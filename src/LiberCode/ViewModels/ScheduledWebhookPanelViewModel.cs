@@ -22,8 +22,12 @@ public sealed partial class ScheduledWebhookPanelViewModel(
 {
     private ScheduledWebhookEndpoint? _current;
     private int _revision;
-    [ObservableProperty] private IReadOnlyList<ScheduledWebhookTaskOption> _choices = [];
     [ObservableProperty] private ScheduledWebhookTaskOption? _selectedTask;
+    [ObservableProperty] private string _listenerFeedback = "";
+    [ObservableProperty] private bool _listenerBusy;
+    [ObservableProperty] private bool _loadingEndpoint;
+    [ObservableProperty] private bool _editorTaskUnchanged;
+    [ObservableProperty] private bool _endpointReadAvailable;
     [ObservableProperty] private IReadOnlyList<ScheduledWebhookDeliveryRow> _history = [];
     [ObservableProperty] private string _filterPath = "";
     [ObservableProperty] private string _filterValue = "";
@@ -33,33 +37,34 @@ public sealed partial class ScheduledWebhookPanelViewModel(
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private bool _confirmRevoke;
     public bool IsListening => isListening();
+    public bool HasListenerFeedback => ListenerFeedback.Length > 0;
     public bool HasSelection => SelectedTask is not null;
     public bool HasEndpoint => _current is not null;
     public bool HasSecret => OneTimeSecret.Length > 0;
     public bool HasFeedback => Feedback.Length > 0;
     public bool NoHistory => History.Count == 0;
-    public bool CanEnroll => !Busy && SelectedTask is { } option && MainWindowViewModel.IsScheduledWebhookEligible(option.Task);
+    public bool CanEnroll => EndpointReadAvailable && EditorTaskUnchanged && !Busy && !LoadingEndpoint && SelectedTask is { } option && MainWindowViewModel.IsScheduledWebhookEligible(option.Task);
     public string ToggleLabel => UiText.T(IsListening ? "停止本机监听" : "启动本机监听");
+    public string RefreshLabel => UiText.T(HasEndpoint ? "刷新投递记录" : "刷新");
     public string ListenerLabel => UiText.T(IsListening ? "监听已开启" : "监听已关闭");
     public string EnrollmentLabel => UiText.T(HasEndpoint ? "轮换地址和签名密钥" : "生成地址和签名密钥");
 
-    internal void UpdateChoices(IEnumerable<ScheduledTaskRecord> tasks)
+    // This scope is supplied by the editor, never by the settings task list.
+    internal void SelectEditorTask(ScheduledTaskRecord? task)
     {
-        var next = tasks.Select(t => new ScheduledWebhookTaskOption(t)).ToArray();
-        // The settings list refreshes after each run. Do not clear a setup
-        // form or one-time secret on a status-only refresh.
-        if (Choices.Count == next.Length && Choices.Zip(next).All(pair =>
-                ScheduledTaskService.MatchesDefinition(pair.First.Task, pair.Second.Task))) return;
-        var previous = SelectedTask?.Task.TaskId;
-        Choices = next;
-        SelectedTask = Choices.FirstOrDefault(t => t.Task.TaskId == previous) ?? Choices.FirstOrDefault();
+        if (task is null) SelectedTask = null;
+        else if (SelectedTask is not { } previous || !ScheduledTaskService.MatchesDefinition(previous.Task, task))
+            SelectedTask = new(task);
     }
 
     partial void OnSelectedTaskChanged(ScheduledWebhookTaskOption? value)
     {
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(CanEnroll));
+        EndpointReadAvailable = false;
         SetEndpoint(null, "");
+        FilterPath = "";
+        FilterValue = "";
         History = [];
         ForgetSecret();
         ConfirmRevoke = false;
@@ -68,6 +73,10 @@ public sealed partial class ScheduledWebhookPanelViewModel(
     }
 
     partial void OnBusyChanged(bool value) => OnPropertyChanged(nameof(CanEnroll));
+    partial void OnEndpointReadAvailableChanged(bool value) => OnPropertyChanged(nameof(CanEnroll));
+    partial void OnEditorTaskUnchangedChanged(bool value) => OnPropertyChanged(nameof(CanEnroll));
+    partial void OnLoadingEndpointChanged(bool value) => OnPropertyChanged(nameof(CanEnroll));
+    partial void OnListenerFeedbackChanged(string value) => OnPropertyChanged(nameof(HasListenerFeedback));
     partial void OnOneTimeSecretChanged(string value) => OnPropertyChanged(nameof(HasSecret));
     partial void OnFeedbackChanged(string value) => OnPropertyChanged(nameof(HasFeedback));
     partial void OnHistoryChanged(IReadOnlyList<ScheduledWebhookDeliveryRow> value) => OnPropertyChanged(nameof(NoHistory));
@@ -75,19 +84,19 @@ public sealed partial class ScheduledWebhookPanelViewModel(
     [RelayCommand]
     private async Task ToggleListening()
     {
-        if (Busy) return;
-        Busy = true;
-        Feedback = "";
+        if (ListenerBusy) return;
+        ListenerBusy = true;
+        ListenerFeedback = "";
         try
         {
             if (IsListening) await stop();
-            else if (!await start()) Feedback = UiText.T("无法启动本机 Webhook 监听。");
+            else if (!await start()) ListenerFeedback = UiText.T("无法启动本机 Webhook 监听。");
         }
         catch (Exception error) when (IsExpected(error))
-        { Feedback = UiText.T("无法更改本机 Webhook 监听状态。"); }
+        { ListenerFeedback = UiText.T("无法更改本机 Webhook 监听状态。"); }
         finally
         {
-            Busy = false;
+            ListenerBusy = false;
             OnPropertyChanged(nameof(IsListening));
             OnPropertyChanged(nameof(ListenerLabel));
             OnPropertyChanged(nameof(ToggleLabel));
@@ -118,7 +127,7 @@ public sealed partial class ScheduledWebhookPanelViewModel(
             History = [];
         }
         catch (Exception error) when (IsExpected(error))
-        { Feedback = UiText.T("无法设置 Webhook。请确认任务和过滤条件。"); }
+        { if (ReferenceEquals(SelectedTask, selected)) Feedback = UiText.T("无法设置 Webhook。请确认任务和过滤条件。"); }
         finally { Busy = false; }
     }
 
@@ -131,11 +140,13 @@ public sealed partial class ScheduledWebhookPanelViewModel(
     [RelayCommand]
     private async Task ConfirmRevokeEndpoint()
     {
-        if (!ConfirmRevoke || Busy || _current is not { } endpoint) return;
+        if (!ConfirmRevoke || Busy || _current is not { } endpoint || SelectedTask is not { } selected) return;
         Busy = true;
         try
         {
-            if (await revoke(endpoint.EndpointId))
+            var revoked = await revoke(endpoint.EndpointId);
+            if (!ReferenceEquals(SelectedTask, selected)) return;
+            if (revoked)
             {
                 ForgetSecret();
                 ConfirmRevoke = false;
@@ -144,12 +155,13 @@ public sealed partial class ScheduledWebhookPanelViewModel(
             else Feedback = UiText.T("无法撤销 Webhook，请刷新后重试。");
         }
         catch (Exception error) when (IsExpected(error))
-        { Feedback = UiText.T("无法撤销 Webhook，请刷新后重试。"); }
+        { if (ReferenceEquals(SelectedTask, selected)) Feedback = UiText.T("无法撤销 Webhook，请刷新后重试。"); }
         finally { Busy = false; }
     }
 
     [RelayCommand]
-    private async Task Refresh() => await RefreshAsync(readFilter: false);
+    private Task Refresh() => Busy || LoadingEndpoint || !HasSelection
+        ? Task.CompletedTask : RefreshAsync(readFilter: false);
 
     [RelayCommand]
     internal void ForgetSecret() => OneTimeSecret = "";
@@ -157,11 +169,13 @@ public sealed partial class ScheduledWebhookPanelViewModel(
     private async Task RefreshAsync(bool readFilter)
     {
         var revision = ++_revision;
+        LoadingEndpoint = HasSelection;
         try
         {
             var current = SelectedTask is { } selected ? (await endpoints(selected.Task.TaskId)).SingleOrDefault() : null;
             var history = current is null ? [] : await deliveries(current.EndpointId);
             if (revision != _revision) return;
+            EndpointReadAvailable = SelectedTask is not null;
             SetEndpoint(current, current is null ? "" : $"http://127.0.0.1:{MainWindowViewModel.DefaultScheduledWebhookPort}/libercode/webhooks/{current.EndpointId}");
             if (readFilter)
             {
@@ -183,10 +197,15 @@ public sealed partial class ScheduledWebhookPanelViewModel(
         {
             if (revision == _revision)
             {
+                EndpointReadAvailable = false;
                 SetEndpoint(null, "");
                 History = [];
                 Feedback = UiText.T("无法读取本机 Webhook 配置。");
             }
+        }
+        finally
+        {
+            if (revision == _revision) LoadingEndpoint = false;
         }
     }
 
@@ -196,6 +215,7 @@ public sealed partial class ScheduledWebhookPanelViewModel(
         EndpointUrl = url;
         OnPropertyChanged(nameof(HasEndpoint));
         OnPropertyChanged(nameof(EnrollmentLabel));
+        OnPropertyChanged(nameof(RefreshLabel));
     }
 
     private static string? NullIfBlank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

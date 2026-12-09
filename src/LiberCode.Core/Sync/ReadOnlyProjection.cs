@@ -84,6 +84,7 @@ public sealed class ReadOnlyProjection
     {
         if (stream is { Length: > MaximumIdentifierCharacters }) throw new SnapshotLimitException(nameof(stream));
         ArgumentException.ThrowIfNullOrWhiteSpace(stream);
+        if (!IsWellFormedUtf16(stream)) throw new ArgumentException("The stream must be valid Unicode.", nameof(stream));
         ArgumentOutOfRangeException.ThrowIfNegative(sequence);
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.TryGetNonEnumeratedCount(out var count) && count > MaximumRows)
@@ -96,8 +97,9 @@ public sealed class ReadOnlyProjection
             if (snapshot.Count == MaximumRows || row?.Key is { Length: > MaximumIdentifierCharacters } ||
                 row?.Text is { Length: > MaximumRowTextCharacters })
                 throw new SnapshotLimitException(nameof(rows));
-            if (row is null || string.IsNullOrWhiteSpace(row.Key) || row.Text is null || snapshot.ContainsKey(row.Key))
-                throw new ArgumentException("Each snapshot row must have a unique non-empty key and display text.", nameof(rows));
+            if (row is null || string.IsNullOrWhiteSpace(row.Key) || row.Text is null || snapshot.ContainsKey(row.Key) ||
+                !IsWellFormedUtf16(row.Key) || !IsWellFormedUtf16(row.Text))
+                throw new ArgumentException("Each snapshot row must have a unique non-empty key and valid Unicode display text.", nameof(rows));
             characters += row.Key.Length + row.Text.Length;
             if (characters > MaximumSnapshotCharacters) throw new SnapshotLimitException(nameof(rows));
             snapshot.Add(row.Key, row.Text);
@@ -117,7 +119,14 @@ public sealed class ReadOnlyProjection
             return new(ProjectionSnapshotDisposition.InvalidSnapshot, this);
         try
         {
-            return new(ProjectionSnapshotDisposition.Replaced, FromSnapshotCore(Stream, sequence, rows, ProtocolVersion));
+            var candidate = FromSnapshotCore(Stream, sequence, rows, ProtocolVersion);
+            if (sequence != Sequence) return new(ProjectionSnapshotDisposition.Replaced, candidate);
+            // A snapshot at the same watermark must prove exactly the same
+            // rows. Keep the receipt, which the replacement wire does not carry.
+            var sameRows = candidate.Rows.Count == Rows.Count && candidate._snapshotCharacters == _snapshotCharacters &&
+                candidate.Rows.All(row => Rows.TryGetValue(row.Key, out var existing) &&
+                    string.Equals(existing, row.Value, StringComparison.Ordinal));
+            return new(sameRows ? ProjectionSnapshotDisposition.Replaced : ProjectionSnapshotDisposition.InvalidSnapshot, this);
         }
         catch (SnapshotLimitException) { return new(ProjectionSnapshotDisposition.LimitExceeded, this); }
         catch (ArgumentException) { return new(ProjectionSnapshotDisposition.InvalidSnapshot, this); }
@@ -160,7 +169,7 @@ public sealed class ReadOnlyProjection
         if (!string.Equals(replay.Stream, snapshot.Stream, StringComparison.Ordinal) ||
             replay.ProtocolVersion != expectedVersion || replay.Sequence <= 0 || replay.Sequence != snapshot.Sequence ||
             replay.Key is { Length: > MaximumIdentifierCharacters } || string.IsNullOrWhiteSpace(replay.Key) ||
-            !string.Equals(snapshot.Rows.GetValueOrDefault(replay.Key), replay.Text, StringComparison.Ordinal))
+            !IsWellFormedUtf16(replay.Key) || !string.Equals(snapshot.Rows.GetValueOrDefault(replay.Key), replay.Text, StringComparison.Ordinal))
             throw new ArgumentException("The checkpoint's replay receipt does not match its display state.", nameof(checkpoint));
 
         return new(snapshot.Stream, snapshot.Sequence, snapshot.Rows, replay, expectedVersion, snapshot._snapshotCharacters);
@@ -180,7 +189,8 @@ public sealed class ReadOnlyProjection
             return Reject(ProjectionIncrementDisposition.WrongProtocolVersion);
         if (increment.Key is { Length: > MaximumIdentifierCharacters } || increment.Text is { Length: > MaximumRowTextCharacters })
             return Reject(ProjectionIncrementDisposition.LimitExceeded);
-        if (increment.Sequence <= 0 || string.IsNullOrWhiteSpace(increment.Key))
+        if (increment.Sequence <= 0 || string.IsNullOrWhiteSpace(increment.Key) || !IsWellFormedUtf16(increment.Key) ||
+            increment.Text is { } candidateText && !IsWellFormedUtf16(candidateText))
             return Reject(ProjectionIncrementDisposition.InvalidIncrement);
         // Only the latest applied increment is kept, so older deliveries and
         // those already covered by the snapshot cannot be verified as duplicates.
@@ -235,6 +245,19 @@ public sealed class ReadOnlyProjection
             }
         }
         return new(ProjectionReplayDisposition.Complete, candidate);
+    }
+
+    private static bool IsWellFormedUtf16(string value)
+    {
+        // JSON serializers can replace lone surrogate units with U+FFFD. Fail
+        // closed before accepting any state that cannot round-trip losslessly.
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (!char.IsSurrogate(value[index])) continue;
+            if (!char.IsSurrogatePair(value, index)) return false;
+            index++;
+        }
+        return true;
     }
 
     private static int RequireSelectedVersion(ReadOnlySyncVersionResult protocol) =>

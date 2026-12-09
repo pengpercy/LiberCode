@@ -19,10 +19,12 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public IBrush IconBackground => SettingsNavigationIcons.Backgrounds[Name];
     public IReadOnlyList<SettingsCard> Cards { get; } = cards;
     public string Heading => UiText.T(Label);
-    public bool SupportsScope => Name is "Providers" or "Threads" or "Voice" or "Browser" or "Devices" or "Source Control" or "Worktrees" or "Maintenance" or "Labs" or "Secrets" or "Archived" or "Diagnostics";
+    public bool SupportsScope => Name == "Threads";
+    public bool IsKeybindingsSection => Name == "Keybindings";
     public bool IsProviderSection => Name == "Providers";
     public bool IsProjectSection => Name == "Projects";
     public bool IsScheduledTasksSection => Name == "Scheduled Tasks";
+    public bool IsAccountUsageSection => Name == "Usage";
     // The worktree page scopes to checkouts instead of projects and environments.
     public bool UsesCheckoutScope => Name is "Worktrees";
     public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection && !IsScheduledTasksSection;
@@ -62,7 +64,10 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
     private static readonly IBrush ConnectedDotBrush = new SolidColorBrush(Color.Parse("#78D7A5"));
     private static readonly IBrush IdleDotBrush = new SolidColorBrush(Color.Parse("#80808A"));
 
-    public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated;
+    // The passive status indicator must not show a connection contradicted by
+    // a newer detection result, even if cached instance metadata remains.
+    public bool IsConnected => Instance.IsAvailable && Instance.IsAuthenticated &&
+        Health is null or ProviderHealth.Ready;
     public string StatusText => Instance.Driver == ProviderDriverKind.Antigravity &&
         Health is ProviderHealth.Ready or ProviderHealth.SignedOut
             ? UiText.T(AntigravityStatus) + " · " + UiText.T(AntigravityLoginLabel)
@@ -225,8 +230,6 @@ public sealed partial class SettingRowViewModel : ViewModelBase
         return "SettingsLanguageIcon";
     }
 
-    partial void OnValueChanged(string value) => OnPropertyChanged(nameof(MenuOptions));
-
     public string DisplayValue
     {
         get => UiText.T(Value);
@@ -237,9 +240,27 @@ public sealed partial class SettingRowViewModel : ViewModelBase
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsModified), nameof(DisplayValue))]
     private string _value;
+
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            // The device appearance preference only selects a built-in palette.
+            // The menu command and the persisted settings both enter here.
+            if (Name == "主题" && !Options.Contains(value, StringComparer.Ordinal)) return;
+            if (string.Equals(_value, value, StringComparison.Ordinal)) return;
+            OnPropertyChanging(nameof(Value));
+            OnPropertyChanging(nameof(IsModified));
+            OnPropertyChanging(nameof(DisplayValue));
+            _value = value;
+            OnPropertyChanged(nameof(MenuOptions));
+            OnPropertyChanged(nameof(Value));
+            OnPropertyChanged(nameof(IsModified));
+            OnPropertyChanged(nameof(DisplayValue));
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsModified))]
@@ -278,6 +299,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 {
     public ScheduledTasksPageViewModel? ScheduledTasks { get; internal set; }
     private const string ChatPage = "Chat";
+    private const string PermissionPage = "Access";
+    private const string PermissionRow = "默认权限模式";
+    private const string DefaultPermissionKey = "client.threads.defaultPermission";
     private const string SendSetting = "发送消息";
     private const string FollowUpSetting = "跟进消息";
     private const string EffortSetting = "显示推理强度";
@@ -311,6 +335,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnSelectedProjectChanged(ProjectOption? value)
     {
+        IsProjectActionEditorOpen = false;
+        ResetLifecycleApproval();
         ProjectIconFeedback = "";
         LoadProjectSettings();
     }
@@ -453,6 +479,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             UiText.SetLanguage(language.Value);
             RefreshScopeMenu();
             SelectedPage?.RefreshLanguage();
+            RefreshPickerShortcutFileProperties();
             RefreshPages(SelectedPage?.Name, refreshDetail: true);
             LanguageChanged?.Invoke();
         };
@@ -467,10 +494,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (args.PropertyName == nameof(SettingRowViewModel.IsEnabled))
                 OnPropertyChanged(nameof(ShowEffort));
         };
-        FindDeviceRow("Access", "默认权限模式").PropertyChanged += (_, args) =>
+        DevicePermissionRow.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingRowViewModel.Value))
-                DefaultPermission = FindDeviceRow("Access", "默认权限模式").Value switch
+                DefaultPermission = DevicePermissionRow.Value switch
                 {
                     "需审批" => RuntimeMode.ApprovalRequired,
                     "自动接受编辑" => RuntimeMode.AutoAcceptEdits,
@@ -479,6 +506,24 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 };
         };
         OpenPage("General");
+    }
+
+    private SettingRowViewModel DevicePermissionRow => FindDeviceRow(PermissionPage, PermissionRow);
+
+    internal void BindDefaultPermission(Func<string, string?> read, Action<string, string> write)
+    {
+        var row = DevicePermissionRow;
+        row.Value = read(DefaultPermissionKey) switch
+        {
+            nameof(RuntimeMode.ApprovalRequired) => "需审批",
+            nameof(RuntimeMode.AutoAcceptEdits) => "自动接受编辑",
+            nameof(RuntimeMode.FullAccess) => "完全访问",
+            _ => "智能自动"
+        };
+        row.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingRowViewModel.Value)) write(DefaultPermissionKey, DefaultPermission.ToString());
+        };
     }
 
     private SettingRowViewModel FindDeviceRow(string page, string row) => _deviceGroups.SelectMany(group => group.Pages)
@@ -494,10 +539,19 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (newValue is not null)
             newValue.IsSelected = true;
         RefreshScopeMenu();
+        if (oldValue?.IsKeybindingsSection == true && newValue?.IsKeybindingsSection != true)
+            CancelPickerShortcutFilePreview();
+        if (oldValue?.IsProviderSection == true && newValue?.IsProviderSection != true)
+            DevicePairing.Leave();
         if (newValue?.IsScheduledTasksSection == true && ScheduledTasks is { } scheduled)
             _ = scheduled.RefreshAsync();
         if (newValue?.Name == UsagePage)
+        {
+            RefreshAccountUsageProviders();
+            if (oldValue?.Name != UsagePage) ResetAccountUsage();
             _ = RefreshLocalUsageAsync();
+        }
+        else if (oldValue?.Name == UsagePage) ResetAccountUsage();
         if (newValue?.Name == "Maintenance")
             RefreshProviderManifestHelp();
     }
@@ -697,246 +751,84 @@ public sealed partial class SettingsViewModel : ViewModelBase
         provider.Instance.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase)
         || provider.Instance.Subtitle.Contains(term, StringComparison.OrdinalIgnoreCase);
 
-    private static IReadOnlyList<SettingsGroup> BuildGroups()
-    {
-
-        SettingsGroup[] source =
+    // Only rows backed by a runtime consumer (or explicitly read-only facts)
+    // belong here. Placeholder editors never wrote device/project preferences.
+    private static IReadOnlyList<SettingsGroup> BuildGroups() =>
+    [
+        new("通用与外观",
         [
-            new("通用与外观",
+            new("General", "通用",
             [
-                new("General", "通用",
+                new("", [new("语言", "选择此设备的界面语言。", "简体中文", "简体中文", "English", "跟随系统")]),
+                new(UsageLimitSettingsGroup,
                 [
-                    new("",
-                    [
-                        new("语言", "选择此设备的界面语言。", "简体中文", "简体中文", "English", "跟随系统"),
-                        new("默认编辑器", "用此编辑器打开文件和项目。", "Rider", "VS Code", "Rider", "Finder"),
-                        new("通知", "在任务完成或受阻时显示桌面通知。", false),
-                        new("更新通道", "选择接收哪些桌面版本。", "稳定版", "稳定版", "预览版")
-                    ]),
-                    new(UsageLimitSettingsGroup,
-                    [
-                        new(AutoResumeLimitedThreadsRow, "用量重置后自动继续原会话，可在各会话中取消。", false),
-                        new(SnoozeLimitedThreadsRow, "将会话休眠至用量重置。若要在重置后继续，还需开启自动继续。", false)
-                    ])
-                ]),
-                new("Appearance", "外观",
-                [
-                    new("",
-                    [
-                        new("主题", "选择配色主题，也可以跟随系统。", "跟随系统", "跟随系统", "浅色", "深色"),
-                        new("对话宽度", "设置消息区域的最大宽度。", "舒适", "紧凑", "标准", "舒适"),
-                        new("界面字号", "调整标签和控件的字号。", "默认", "紧凑", "默认", "舒适"),
-                        new("代码字体", "选择代码块和差异视图的字体。", "系统等宽字体", "系统等宽字体", "Menlo", "Cascadia Mono")
-                    ])
-                ]),
-                new("Keybindings", "快捷键",
-                [
-                    new("全局与局部映射",
-                    [
-                        new("搜索会话", "全局查找会话。", "⌘K"),
-                        new("新建会话", "打开新建会话面板。", "⌘N"),
-                        new("冲突检测", "编辑快捷键时检查重复绑定。", true)
-                    ]),
-                    BuildPickerShortcutCard()
+                    new(AutoResumeLimitedThreadsRow, "用量重置后自动继续原会话，可在各会话中取消。", false),
+                    new(SnoozeLimitedThreadsRow, "将会话休眠至用量重置。若要在重置后继续，还需开启自动继续。", false)
                 ])
             ]),
-            new("智能体与对话",
+            new("Appearance", "外观", [new("", [new("主题", "选择配色主题，也可以跟随系统。", "跟随系统", "跟随系统", "浅色", "深色")])]),
+            new(ChatPage, "对话",
             [
-                new("Providers", "智能体提供方",
-                [
-                    new("提供方设置",
-                    [
-                        new("自动探测", "启动时检测本机 CLI 与认证状态。", true),
-                        new("用量限额监控", "显示已连接提供方的使用情况。", true),
-                        new("ACP Registry", "配置兼容 ACP 的智能体。", "默认", "默认", "自定义")
-                    ])
-                ]),
-                new(ChatPage, "对话",
-                [
-                    new("",
-                    [
-                        new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
-                        new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
-                        new(EffortSetting, "在模型按钮上显示推理强度。", true),
-                        new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开")
-                    ])
-                ]),
-                new("Threads", "线程",
-                [
-                    new("会话生命周期",
-                    [
-                        new(WorkspaceDefaultRow, "用于新会话；会话手动选择和项目配置优先。", UseWorkspaceDefault, UseWorkspaceDefault, UseLocalWorkspace, UseWorktreeWorkspace),
-                        new("自动命名", "用首条用户消息生成会话名称。", true),
-                        new("自动收尾", "归档长时间未活动的会话。", false),
-                        new("空闲压缩", "空闲时压缩对话上下文。", false),
-                        new("后台活动档位", "控制后台会话活动。", "标准", "受限", "标准", "持续")
-                    ])
-                ]),
-                new("Voice", "语音",
-                [
-                    new("语音输入",
-                    [
-                        new("语音听写", "在 Composer 中启用语音入口。", true),
-                        new("语音引擎", "选择系统语音识别或本地模型。", "系统语音", "系统语音", "Whisper"),
-                        new("触发快捷键", "启动和暂停语音输入。", "")
-                    ])
+                new("", [
+                    new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
+                    new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
+                    new(EffortSetting, "在模型按钮上显示推理强度。", true),
+                    new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开")
                 ])
             ]),
-            new("代码与工作区",
+            new("Keybindings", "快捷键",
             [
-                new("Projects", "项目", []),
-                new("Diffs", "差异与拉取请求",
-                [
-                    new("差异显示",
-                    [
-                        new("差异布局", "选择统一或并排视图。", "Unified", "Unified", "Split"),
-                        new("忽略空白", "比较内容时忽略仅有空白变化的行。", false),
-                        new("行内评论", "在改动旁展示审查评论。", true)
-                    ])
+                new("全局与局部映射", [
+                    SettingRowViewModel.Informational("命令面板", OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P"),
+                    SettingRowViewModel.Informational("搜索会话", OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl+K"),
+                    SettingRowViewModel.Informational("新建会话", OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N")
                 ]),
-                new("Worktrees", "工作树",
-                [
-                    new("创建和清理",
-                    [
-                        new("工作树根目录", "新建工作树的父目录。", ""),
-                        new("从远程分支创建", "默认使用远程分支的最新提交。", true),
-                        new("创建后脚本", "工作树创建完成后执行。", ""),
-                        new("清理策略", "控制何时删除闲置工作树。", "手动", "手动", "会话归档时")
-                    ])
-                ]),
-                new("Source Control", "源码托管与议题",
-                [
-                    new("仓库与审查",
-                    [
-                        new("源码托管服务", "选择默认的账号接入服务。", "GitHub", "GitHub", "GitLab", "Bitbucket", "Azure DevOps", "Forgejo"),
-                        new("提交风格", "应用于生成的提交描述。", "Conventional Commits", "Conventional Commits", "自由格式"),
-                        new("Pull Request 模板", "填写模板或审查指南的路径。", "")
-                    ])
-                ])
-            ]),
-            new("工具与自动化",
-            [
-                new("Browser", "浏览器",
-                [
-                    new("预览设置",
-                    [
-                        new("默认预览端口", "用于本地网页预览。", "5173"),
-                        new("浏览器 Profile", "选用浏览器数据配置。", "默认"),
-                        new("设备预设", "用于预览的视口尺寸。", "桌面", "桌面", "手机", "平板")
-                    ])
-                ]),
-                new("Devices", "设备",
-                [
-                    new("模拟器",
-                    [
-                        new("探测 iOS Simulator", "发现当前宿主机上的 iOS Simulator。", true),
-                        new("探测 Android Emulator", "发现当前宿主机上的 Android Emulator。", true),
-                        new("agent-device 路径", "设备工具可执行文件的位置。", "")
-                    ])
-                ]),
-                new("Scheduled Tasks", "定时任务", []),
-                new("SnapShot", "截图",
-                [
-                    new("捕获",
-                    [
-                        new("捕获范围", "选择窗口或屏幕区域。", "窗口", "窗口", "区域"),
-                        new("附加到 Composer", "将捕获结果添加到正在编辑的消息。", true)
-                    ])
-                ])
-            ]),
-            new("连接与安全",
-            [
-                new("Connections", "环境",
-                [
-                    new("远程宿主机",
-                    [
-                        new("连接方式", "用于配对远程环境。", "SSH", "SSH", "Tailscale", "Linked Environments"),
-                        new("主机地址", "填写主机名或网络地址。", "")
-                    ])
-                ]),
-                new("Access", "共享与访问权限",
-                [
-                    new("运行权限",
-                    [
-                        new("默认权限模式", "应用于新会话。", "智能自动", "需审批", "自动接受编辑", "智能自动", "完全访问"),
-                        new("命令策略", "指定允许或拒绝执行的命令。", ""),
-                        new("Guest Share", "允许访客访问共享会话。", false)
-                    ])
-                ]),
-                new("Secrets", "密钥",
-                [
-                    new("凭据存储",
-                    [
-                        new("密钥提供方", "选择系统凭据存储或 1Password。", "系统凭据存储", "系统凭据存储", "1Password")
-                    ])
-                ])
-            ]),
-            new("维护",
-            [
-                new("Archived", "归档",
-                [
-                    new("归档会话",
-                    [
-                        new("归档搜索", "按项目或会话名称匹配。", ""),
-                        new("显示已归档项目", "在检索结果中包含已归档项目。", true)
-                    ])
-                ]),
-                new("Maintenance", "维护",
-                [
-                    new("更新",
-                    [
-                        new("检查提供方更新", "联网刷新模型目录，并检查已验证的 CLI 安装渠道。关闭后仍可使用本地目录和缓存。", true)
-                    ]),
-                    new("存储与日志",
-                    [
-                        new("日志级别", "控制诊断日志详细程度。", "Info", "Info", "Debug", "Error"),
-                        new("日志导出目录", "保存诊断日志的位置。", ""),
-                        new("启动时清理缓存", "移除过期的临时文件。", true)
-                    ])
-                ]),
-                new("Labs", "实验室",
-                [
-                    new("实验性功能",
-                    [
-                        new("Linked Environments", "启用远程配对预览。", false),
-                        new("HTML Render", "启用内联 HTML 预览。", false),
-                        new("高级编排", "显示额外的智能体编排控件。", false)
-                    ])
-                ]),
-                new("About", "关于",
-                [
-                    new("LiberCode",
-                    [
-                        new("更新通道", "选择接收哪些桌面版本。", "稳定版", "稳定版", "预览版"),
-                        new("开源许可证", "查看随构建发布的第三方许可信息。", "Open Source Licenses")
-                    ])
+                BuildPickerShortcutCard()
+            ])
+        ]),
+        new("智能体",
+        [
+            new("Providers", "智能体提供方", []),
+            new("Threads", "线程", [new("会话生命周期", [
+                new(WorkspaceDefaultRow, "用于新会话；会话手动选择和项目配置优先。", UseWorkspaceDefault, UseWorkspaceDefault, UseLocalWorkspace, UseWorktreeWorkspace)
+            ])]),
+            new("Scheduled Tasks", "定时任务", [])
+        ]),
+        new("代码", [new("Projects", "项目", [])]),
+        new("连接", [
+            new(PermissionPage, "共享与访问权限", [new("运行权限", [
+                new(PermissionRow, "应用于新会话。", "智能自动", "需审批", "自动接受编辑", "智能自动", "完全访问")
+            ])])
+        ]),
+        new("维护",
+        [
+            new("Maintenance", "维护", [new("更新", [
+                new("检查提供方更新", "联网刷新模型目录，并检查已验证的 CLI 安装渠道。关闭后仍可使用本地目录和缓存。", true)
+            ])]),
+            new("About", "关于", [
+                new("LiberCode", [
+                    SettingRowViewModel.DiagnosticDesktopVersion(),
+                    SettingRowViewModel.Informational("设置可用性", "仅显示已接入的设置。尚未接入的选项不会改变应用行为，因此不显示编辑控件。")
                 ])
             ])
-        ];
-        var pages = source.SelectMany(group => group.Pages).ToDictionary(page => page.Name);
-        pages.Add("Diagnostics", new SettingsPage("Diagnostics", "诊断",
+        ]),
+        new("信息",
+        [
+            new("Diagnostics", "诊断",
             [
-                new("", [SettingRowViewModel.DiagnosticDesktopVersion(), new("环境", "连接状态和提供方可用性。", "station")]),
+                new("", [SettingRowViewModel.DiagnosticDesktopVersion()]),
                 new("", [SettingRowViewModel.DiagnosticLogLocation(),
                     SettingRowViewModel.Informational("如何解读退出记录",
                         "没有关闭记录不等于崩溃。请按时间和进程 ID 对照系统报告。")])
-            ]));
-        pages.Add("Open source licenses", new SettingsPage("Open source licenses", "开源许可证",
-            [new("", [new("T3 Code", "上游参考源码和供应商图标。", "MIT"), new("Lucide", "界面控件图标。", "ISC / MIT")])]));
-        pages.Add("Pull requests", new SettingsPage("Pull requests", "拉取请求",
-            [new("", [new("Improve model picker navigation", "LiberCode · #24 · Open", "#24"), new("Validate desktop packaging", "KeeDesk · #118 · Checks passed", "#118")])]));
-        pages.Add("Issues", new SettingsPage("Issues", "议题",
-            [new("", [new("Restore keyboard focus after selection", "LiberCode · #18 · Open", "#18"), new("Review worktree defaults", "LiberCode · #21 · Open", "#21")])]));
-        pages.Add(UsagePage, BuildUsagePage());
-
-        return
-        [
-            new("通用与外观", [pages["General"], pages["Appearance"], pages["Chat"], pages["Diffs"], pages["Keybindings"], pages["Voice"], pages["SnapShot"]]),
-            new("智能体", [pages["Providers"], pages["Threads"], pages["Browser"], pages["Devices"], pages["Scheduled Tasks"]]),
-            new("代码", [pages["Projects"], pages["Source Control"], pages["Worktrees"]]),
-            new("连接", [pages["Connections"], pages["Access"], pages["Secrets"]]),
-            new("维护", [pages["Maintenance"], pages["Labs"], pages["About"], pages["Archived"]]),
-            new("信息", [pages["Diagnostics"], pages["Open source licenses"], pages["Pull requests"], pages["Issues"], pages["Usage"]])
-        ];
-    }
+            ]),
+            new("Open source licenses", "开源许可证", [new("", [
+                SettingRowViewModel.Informational("T3 Code", "MIT"),
+                SettingRowViewModel.Informational("Lucide", "ISC / MIT")
+            ])]),
+            new("Issues", "议题", [new("", [
+                SettingRowViewModel.Informational("议题", "设置中不显示示例议题。请在项目的源码托管页面查看真实议题。")
+            ])]),
+            BuildUsagePage()
+        ])
+    ];
 }

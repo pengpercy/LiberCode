@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels"
+             xmlns:providers="using:LiberCode.Providers" xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels"
              x:Class="LiberCode.Views.ComposerProviderQuestionPanel"
              x:DataType="vm:ComposerProviderQuestion">
     <Border Padding="12,9" Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8">
@@ -32,8 +32,10 @@
                                         <StackPanel Spacing="2">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
                                                 <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                                <Border Grid.Column="1" Width="13" Height="13" CornerRadius="3" VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsMultiple}" BorderThickness="1" BorderBrush="{DynamicResource SecondaryTextBrush}" />
                                                 <TextBlock Grid.Column="1" Text="✓" IsVisible="{Binding IsSelected}"
-                                                           Foreground="{DynamicResource AccentBrush}" />
+                                                           Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
                                             </Grid>
                                             <TextBlock Text="{Binding Description}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                         </StackPanel>
@@ -43,6 +45,24 @@
                         </ItemsControl>
                         <TextBox IsVisible="{Binding AllowsOther}" Text="{Binding CustomAnswer}" MaxLength="4000"
                                  PlaceholderText="{local:UiString '其他回答'}" AutomationProperties.Name="{local:UiString '其他回答'}" />
+                        <StackPanel IsVisible="{Binding SupportsAttachments}" Spacing="3">
+                            <Button x:Name="QuestionAttachmentPicker" Classes="ghost" HorizontalAlignment="Left"
+                                    Content="{local:UiString '添加附件'}" Click="AddQuestionAttachment" />
+                            <ItemsControl ItemsSource="{Binding Attachments}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="providers:ProviderQuestionAttachment">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="11"
+                                                       VerticalAlignment="Center" />
+                                            <Button x:Name="RemoveQuestionAttachmentButton" Grid.Column="1" Classes="ghost" Padding="4,2"
+                                                    Content="{local:UiString '移除'}"
+                                                    Command="{Binding $parent[UserControl].((vm:ComposerProviderQuestion)DataContext).RemoveQuestionAttachmentCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

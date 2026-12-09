@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
         ("Preview", "浏览器", "GlobeIcon"), ("Terminal", "终端", "TerminalIcon"),
         ("Files", "文件", "SettingsFilesIcon"), ("Diff", "差异", "FileDiffIcon"),
         ("PR", "PR", "GitPullRequestIcon"), ("Linked", "已关联项", "LinkIcon"),
+        ("GitLab", "GitLab", "GitPullRequestIcon"),
         ("Devices", "设备", "SettingsDevicesIcon"), ("Side Thread", "侧聊", "ChatIcon")
     ];
 
@@ -60,13 +61,18 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLiveInspector()
     {
+        RefreshGitLabScope();
         if (IsStaticPreview) return;
+        ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        if (IsGitLabTab) return;
         if (CurrentProject?.IsRemote == true)
         {
             ActiveInspectorFile = null;
             _liveFiles = [];
             _liveDiffLines = [];
+            InspectorDiffFiles.Clear();
+            UpdateDiffTestFileVisibility();
             InspectorPullRequests = [];
             InspectorLinkedIssues = [];
             OnPropertyChanged(nameof(InspectorFiles));
@@ -163,6 +169,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "Preview") ClearLiveLocalWeb(clearChoices: true);
+        if (value != "GitLab") ResetGitLabPanel();
         if (value.Length > 0 && !_panelOrder.Contains(value))
             _panelOrder.Add(value);
         RefreshInspectorTabs();
@@ -171,8 +179,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshInspectorTabs()
     {
-        InspectorTabs.Clear();
-        foreach (var id in _panelOrder)
+        var rows = _panelOrder.Select(id =>
         {
             var surface = Surfaces.First(item => item.Id == id);
             var label = id == "Terminal" && Terminals.Count > 0
@@ -180,16 +187,25 @@ public sealed partial class MainWindowViewModel
                 : id == "PR" && SelectedPullRequest is { } pr
                     ? pr.NumberLabel
                     : UiText.T(surface.Label);
-            InspectorTabs.Add(new InspectorTab(id, label, surface.Icon, id == ActiveRightPanelTab));
-        }
+            return new InspectorTab(id, label, surface.Icon, id == ActiveRightPanelTab);
+        }).ToArray();
+
+        // Metadata refreshes must not reset navigation or invalidate a drag when
+        // the visible identities, labels and current selection did not change.
+        if (InspectorTabs.SequenceEqual(rows)) return;
+        InspectorTabs.Clear();
+        foreach (var row in rows) InspectorTabs.Add(row);
     }
 
     public void MoveInspectorTab(InspectorTab source, InspectorTab target, bool after)
     {
-        if (source.Id == target.Id || !_panelOrder.Remove(source.Id))
-            return;
-        var index = _panelOrder.IndexOf(target.Id);
-        _panelOrder.Insert(index < 0 ? _panelOrder.Count : index + (after ? 1 : 0), source.Id);
+        var sourceIndex = _panelOrder.IndexOf(source.Id);
+        var targetIndex = _panelOrder.IndexOf(target.Id);
+        if (sourceIndex < 0 || targetIndex < 0 || sourceIndex == targetIndex) return;
+        var insertion = targetIndex + (after ? 1 : 0) - (sourceIndex < targetIndex ? 1 : 0);
+        if (insertion == sourceIndex) return;
+        _panelOrder.RemoveAt(sourceIndex);
+        _panelOrder.Insert(insertion, source.Id);
         RefreshInspectorTabs();
     }
 
@@ -200,10 +216,17 @@ public sealed partial class MainWindowViewModel
         if (index < 0)
             return;
         _panelOrder.RemoveAt(index);
-        if (tab.Id == ActiveRightPanelTab)
-            ActiveRightPanelTab = _panelOrder.Count == 0 ? "" : _panelOrder[Math.Max(0, index - 1)];
-        else
+        if (tab.Id != ActiveRightPanelTab)
+        {
             RefreshInspectorTabs();
+            return;
+        }
+
+        // Keep the same visual slot when there's a tab to its right. The
+        // predecessor is only used when the removed tab was the final slot.
+        ActiveRightPanelTab = _panelOrder.Count == 0 ? "" : _panelOrder[Math.Min(index, _panelOrder.Count - 1)];
+        if (_panelOrder.Count == 0 && IsRightPanelOpen)
+            ToggleRightPanel();
     }
 
     [RelayCommand]
@@ -248,8 +271,8 @@ public sealed partial class MainWindowViewModel
     private void EnsureTerminal()
     {
         var host = CurrentProject?.Configuration.RemoteHost;
-        if (ActiveTerminal is { } active && active.RemoteHost == host) return;
-        if (Terminals.LastOrDefault(item => item.RemoteHost == host) is { } matching)
+        if (ActiveTerminal is { } active && active.RemoteHost == host && CanShowActionTerminal(active)) return;
+        if (Terminals.LastOrDefault(item => item.RemoteHost == host && CanShowActionTerminal(item)) is { } matching)
             ActiveTerminal = matching;
         else
             CreateTerminal();

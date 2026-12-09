@@ -89,7 +89,11 @@ public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSub
     public bool NeedsReview { get; init; }
     public bool NeedsContentReview { get; init; }
     public long SavedQueueOrder { get; init; }
-    private string PreviewText => Text.Length > 0 ? Text : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
+    private string PreviewText => Text.Length > 0
+        ? ComposerInlineTokens.FileLinksToPlainText(ComposerInlineSkills.ProjectPreview(Text,
+            Submission.ProviderId == Selection.InstanceId ? Submission.Actions.Where(action => action.IsSkill).ToArray() : [],
+            skill => skill.Name, skill => skill.DisplayName))
+        : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
     public string QueuePreviewText => PreviewText;
     public string QueueStatusLabel => UiText.T(NeedsReview ? "上次发送结果未知，点此检查" :
         NeedsContentReview ? "发送前需检查内容" : RequiresManualStart ? "等待手动继续" : "已排队");
@@ -102,12 +106,13 @@ public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<string, ObservableCollection<QueuedPrompt>> _queues = [];
     private readonly List<PickerModel> _parallelModels = [];
+    private static readonly ModelFavorite[] InitialFavorites =
+        [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];
     private readonly HashSet<ModelFavorite> _favorites;
     private readonly Dictionary<(ProviderInstanceInfo Provider, string Model, string Directory), ModelDescriptor> _pickerModelOptions = [];
     private CancellationTokenSource? _modelOptionsRequest;
     private readonly Dictionary<string, string> _drafts = [];
     private readonly Dictionary<string, ComposerAttachment[]> _draftAttachments = [];
-    private int _composerImports;
     // Null follows the active model or first configured provider. Empty selects Favorites explicitly.
     private string? _pickerProviderId;
 
@@ -134,15 +139,7 @@ public sealed partial class MainWindowViewModel
 
     public bool HasAttachmentFeedback => AttachmentFeedback.Length > 0;
 
-    internal void BeginComposerImport() => _composerImports++;
-    internal void EndComposerImport() => _composerImports--;
-
-    private bool ComposerImportInProgress()
-    {
-        if (_composerImports == 0) return false;
-        AttachmentFeedback = UiText.T("正在准备附件，请稍候。");
-        return true;
-    }
+    private bool ComposerImportInProgress() => IsAttachmentImporting;
     public ObservableCollection<QueuedPrompt> QueuedPrompts => ActiveThread is null || !_queues.TryGetValue(ActiveThread.ThreadId, out var queue)
         ? _emptyQueue : queue;
 
@@ -360,14 +357,15 @@ public sealed partial class MainWindowViewModel
         SelectedProvider = provider;
         SelectedModel = model;
         var candidateTier = restoreTier ? serviceTier : serviceTier ?? _speedBySelection.GetValueOrDefault(SpeedKey);
-        _selectedServiceTier = model.ServiceTiers?.Any(tier => tier.Id == candidateTier) == true ||
-            (model.Driver == ProviderDriverKind.Codex && candidateTier == "default") ? candidateTier : null;
+        var validated = ComposerModelOptionPolicy.ValidateCatalogSelection(
+            new(provider.InstanceId, provider.Driver, model.Id, effort, candidateTier, thinking, ultracode, contextWindow), model)
+            ?? new ModelSelection(provider.InstanceId, provider.Driver, model.Id, "", null);
+        _selectedServiceTier = validated.ServiceTier;
         ResponseSpeed = model.ServiceTiers?.FirstOrDefault(tier => tier.Id == (_selectedServiceTier ?? model.DefaultServiceTier))?.Label ?? "Standard";
-        _selectedThinking = model.SupportsThinkingToggle ? thinking : null;
-        SelectedUltracode = model.SupportsUltracode ? ultracode : null;
-        _selectedContextWindow = model.Driver == ProviderDriverKind.Claude &&
-            contextWindow is not null && model.ContextWindows?.Contains(contextWindow) == true ? contextWindow : null;
-        SelectedEffort = model.EffortLevels.FirstOrDefault(level => level.Equals(effort, StringComparison.OrdinalIgnoreCase)) ?? model.DefaultEffort;
+        _selectedThinking = validated.Thinking;
+        SelectedUltracode = validated.Ultracode;
+        _selectedContextWindow = validated.ContextWindow;
+        SelectedEffort = validated.Effort;
         RefreshPicker();
     }
 
@@ -669,11 +667,23 @@ public sealed partial class MainWindowViewModel
         var current = ProvidersForProject(CurrentProject).FirstOrDefault(provider =>
             provider.InstanceId == item.Provider.InstanceId && provider.Driver == item.Provider.Driver);
         if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) ||
-            !ModelFavoriteCatalog.TryToggle(_favorites, current, item.Model.Id)) return;
-        try { PersistentEngine?.WriteModelFavorites(_favorites); }
-        catch (DbException exception)
+            !current.Models.Any(model => model.Id == item.Model.Id)) return;
+        var favorite = new ModelFavorite(current.InstanceId, item.Model.Id);
+        var enabled = !item.IsFavorite;
+        try
         {
-            Trace.TraceWarning("Could not save local model favorites: {0}", exception.ErrorCode);
+            if (PersistentEngine is { } store)
+            {
+                var committed = store.SetModelFavorite(favorite, enabled, InitialFavorites);
+                _favorites.Clear();
+                _favorites.UnionWith(committed);
+            }
+            else if (enabled) _favorites.Add(favorite);
+            else _favorites.Remove(favorite);
+        }
+        catch (Exception error) when (error is DbException or IOException)
+        {
+            Trace.TraceWarning("Could not save local model favorites: {0}", error.GetType().Name);
         }
         RefreshPicker();
     }
@@ -732,10 +742,22 @@ public sealed partial class MainWindowViewModel
         IsLoadingPickerModelOptions = true;
         try
         {
-            var updated = await Task.Run(() => _providerSetup.ReadAcpModelOptionsAsync(provider, model, directory,
-                _providerSecrets.Read(provider.InstanceId), request.Token), request.Token);
+            ProviderDevice? device = null;
+            var optionsProvider = provider;
+            if (provider is { Driver: ProviderDriverKind.AcpRegistry, Configuration: { AcpV2Preview: true, RemoteHost.Length: > 0 } config })
+            {
+                // A local project with a remote provider must not be mistaken for its remote checkout.
+                if (CurrentProject?.Configuration.RemoteHost != config.RemoteHost) return;
+                device = Settings.ProviderDevices.SingleOrDefault(item => item.Host == config.RemoteHost);
+                if (device is null) return;
+                optionsProvider = provider with { Configuration = config with { RemoteWorkingDirectory = directory } };
+            }
+            var updated = await Task.Run(() => _providerSetup.ReadAcpModelOptionsAsync(optionsProvider, model, directory,
+                _providerSecrets.Read(optionsProvider.InstanceId), request.Token, device), request.Token);
             if (request.IsCancellationRequested || updated is null || CurrentSelection() is not { } selection ||
-                SelectedProvider != provider || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory) return;
+                SelectedProvider != provider || selection.ModelId != model.Id || ComposerDirectory(ActiveThread) != directory ||
+                device is not null && (CurrentProject?.Configuration.RemoteHost != device.Host ||
+                    !Settings.ProviderDevices.Any(item => ReferenceEquals(item, device)))) return;
             _pickerModelOptions[(provider, model.Id, directory)] = updated;
             if (ActiveThread is { } thread && ResolveComposerPickerSelection(thread) is { } saved &&
                 saved.Driver == selection.Driver && saved.InstanceId == selection.InstanceId && saved.ModelId == selection.ModelId)
@@ -782,11 +804,15 @@ public sealed partial class MainWindowViewModel
     private bool AreSelectedModelOptionsUnknown => SelectedProvider is { } provider && SelectedModel is { } model &&
         AreModelOptionsUnknown(provider, model);
 
-    private ModelSelection? CurrentSelection() => SelectedProvider is null || SelectedModel is null || !IsPickerProviderAllowed(SelectedProvider) || !HasUsablePickerModels(SelectedProvider)
-        ? null : ComposerModelOptionPolicy.ForDispatch(
-            new ModelSelection(SelectedProvider.InstanceId, SelectedProvider.Driver, SelectedModel.Id, SelectedEffort,
-                _selectedServiceTier, _selectedThinking, SelectedUltracode, ContextWindow: _selectedContextWindow),
-            AreSelectedModelOptionsUnknown);
+    private ModelSelection? CurrentSelection()
+    {
+        if (SelectedProvider is not { } provider || SelectedModel is not { } model ||
+            !IsPickerProviderAllowed(provider) || !HasUsablePickerModels(provider)) return null;
+        var selection = ComposerModelOptionPolicy.ValidateCatalogSelection(
+            new(provider.InstanceId, provider.Driver, model.Id, SelectedEffort, _selectedServiceTier, _selectedThinking,
+                SelectedUltracode, _selectedContextWindow), model, restore: false);
+        return selection is null ? null : ComposerModelOptionPolicy.ForDispatch(selection, AreSelectedModelOptionsUnknown);
+    }
 
     [RelayCommand]
     private void SelectRuntimeMode(string modeName)
@@ -803,15 +829,14 @@ public sealed partial class MainWindowViewModel
     public void PreviewRuntimeMode(string? modeName) =>
         HoveredRuntimeMode = IsPermissionsPopoverOpen && Enum.TryParse<RuntimeMode>(modeName, out var mode) ? mode : null;
 
-    [RelayCommand]
-    private void ToggleVoice() => IsRecordingVoice = !IsRecordingVoice;
-
-    internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment)
+    internal async Task AddComposerAttachmentAsync(string? context, ComposerAttachment attachment,
+        CancellationToken cancellationToken = default)
     {
         var temporaryImport = attachment;
         var temporaryRetained = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var project = Projects.FirstOrDefault(project => !project.IsArchived && ProjectDraftKey(project.Id) == context);
             var snapshotFailed = false;
             if (context is not null && PersistentEngine is { } store &&
@@ -819,7 +844,8 @@ public sealed partial class MainWindowViewModel
             {
                 try
                 {
-                    attachment = await attachment.SnapshotForQueueAsync(store.QueuedFiles, _hostLifetime.Token);
+                    var token = cancellationToken.CanBeCanceled ? cancellationToken : _hostLifetime.Token;
+                    attachment = await Task.Run(() => attachment.SnapshotForQueueAsync(store.QueuedFiles, token), token);
                 }
                 catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -828,6 +854,7 @@ public sealed partial class MainWindowViewModel
                     snapshotFailed = true;
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             if (_hostLifetime.IsCancellationRequested) return;
 
             if (context != ComposerContextId)
@@ -884,7 +911,8 @@ public sealed partial class MainWindowViewModel
         var provider = Providers.FirstOrDefault(item => item.InstanceId == selection.InstanceId && item.Driver == selection.Driver);
         var remote = provider?.Configuration?.RemoteHost is { Length: > 0 };
         var streamsImages = selection.Driver is ProviderDriverKind.Claude or ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry or ProviderDriverKind.OpenCode;
-        if (remote && (!streamsImages || files.Any(file => !file.IsImage)))
+        if (remote && (!streamsImages || files.Any(file => !file.IsImage) ||
+            selection.Driver == ProviderDriverKind.AcpRegistry && provider?.Configuration?.AcpV2Preview == true))
             return UiText.T("此 SSH 提供方无法接收这些本地附件。");
         if (!files.Any(file => file.IsImage)) return null;
         if (FindPickerModel(provider, selection.ModelId)?.SupportsImageInput == false)
@@ -906,6 +934,8 @@ public sealed partial class MainWindowViewModel
                 AreModelOptionsUnknown(item.Provider, item.Model))).ToArray()
         : [selection];
 
+    internal event Action? ComposerDispatchAccepted;
+
     [RelayCommand]
     private async Task SendPrompt(string? action)
     {
@@ -917,6 +947,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var originalText = ComposerText;
+        if (TryPrepareSideChatComposer(originalText)) return;
         var prompt = ComposerSlashCommands.TextForSubmission(originalText);
         if (PendingAction is { IsQuestion: true } question)
         {
@@ -932,6 +963,7 @@ public sealed partial class MainWindowViewModel
             var usedDraftText = question.Answer is null;
             question.Answer = answer;
             question.SubmitAnswerCommand.Execute(null);
+            ComposerDispatchAccepted?.Invoke();
             if (usedDraftText && ComposerText == originalText) ComposerText = "";
             DismissComposerSuggestions();
             return;
@@ -939,6 +971,7 @@ public sealed partial class MainWindowViewModel
         if (TryHandleFreshComposerCommand(prompt)) return;
         if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
         {
+            ComposerDispatchAccepted?.Invoke();
             ComposerText = "";
             DismissComposerSuggestions();
             return;
@@ -968,8 +1001,12 @@ public sealed partial class MainWindowViewModel
         var validation = ComposerSubmissionValidator.ValidateProviderTurn(prompt, ReplyDraft);
         if (!validation.CanDispatch)
         {
-            AttachmentFeedback = TimelineWorkText.Format("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。",
-                validation.ExcessCharacters, ComposerSubmissionValidator.ProviderTurnLimit);
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(UiText.IsEnglish ? "en-US" : "zh-CN");
+            var limit = ComposerSubmissionValidator.ProviderTurnLimit.ToString("N0", culture);
+            AttachmentFeedback = validation.ExcessCharacters == 1
+                ? TimelineWorkText.Format("提示词超出 1 个字符（上限 {0}）。请缩短或分开发送。", limit)
+                : TimelineWorkText.Format("提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。",
+                    validation.ExcessCharacters.ToString("N0", culture), limit);
             return;
         }
         var submission = SnapshotComposer(prompt, selection);
@@ -1019,7 +1056,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        if (StoppedFollowUp() || !ValidateActivityReplyForSend(ActiveThread?.ThreadId, submission.ReplyTo)) return;
+        if (StoppedFollowUp() || !ValidateComposerReplyForSend(ActiveThread?.ThreadId, submission.ReplyTo)) return;
         if (HasFreshComposerContext && !CanArmFreshComposerContext)
         {
             AttachmentFeedback = UiText.T("新上下文等待当前轮次结束，请稍后发送或取消。");
@@ -1038,11 +1075,14 @@ public sealed partial class MainWindowViewModel
                 ? "正在确认原生引导…" : "上次引导结果未知，未重复发送。");
             return;
         }
-        if ((originatedDuringRun || originatingRun is not null) && mode == ComposerFollowUp.Steer)
+        var piLiveCompact = selection.Driver == ProviderDriverKind.Pi &&
+            ProviderSetup.TryParsePiCompact(submission.Text, out _);
+        if ((originatedDuringRun || originatingRun is not null) && (mode == ComposerFollowUp.Steer || piLiveCompact))
         {
             if (CanSteer && await TryDispatchSteerAsync(submission, selection, DraftStillOwned)) return;
             if (DraftStillOwned())
-                AttachmentFeedback = UiText.T("当前不能引导，草稿已保留。可选择排队。");
+                AttachmentFeedback = UiText.T(piLiveCompact ? "当前无法在原 Pi 轮次压缩上下文，草稿已保留。"
+                    : "当前不能引导，草稿已保留。可选择排队。");
             return;
         }
         if (!DraftStillOwned() && originatingThread is not null) return;
@@ -1074,6 +1114,7 @@ public sealed partial class MainWindowViewModel
             }
             SendPreviewTurn(submission, selections);
         }
+        ComposerDispatchAccepted?.Invoke();
         ClearComposer();
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);
@@ -1230,6 +1271,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearComposer()
     {
+        CancelComposerMedia();
         ClearComposerDraftFields();
         AttachmentFeedback = "";
         DismissComposerSuggestions();

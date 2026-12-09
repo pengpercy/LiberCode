@@ -80,8 +80,32 @@ public sealed partial class ProviderSetup
         var defaultModel = available.FirstOrDefault(model => model.Id == defaultId);
         bootstrap = bootstrap with { Label = defaultModel?.Label ?? bootstrap.Label, Aliases = [defaultId] };
         var mapped = available.Where(model => model.Id != "default" || model.Id == defaultId)
-            .Select(model => model.Id == defaultId ? bootstrap : model).DistinctBy(model => model.Id).ToArray();
+            .Select(model => model.Id == defaultId ? bootstrap : WithKiroEffort(model, model.Id)).DistinctBy(model => model.Id).ToArray();
         return defaultModel is null ? [bootstrap, ..mapped] : mapped;
+    }
+
+    private static ModelDescriptor WithKiroEffort(ModelDescriptor model, string nativeId)
+    {
+        // T3's Kiro 2.32.0 catalog: list-models contains names but no effort capability.
+        // The turn must still use only an option advertised by this native session.
+        (string[] Levels, string Preferred) preset = nativeId switch
+        {
+            "claude-fable-5.1" or "claude-opus-5" or "claude-opus-4.8" or "claude-sonnet-5.5" or "claude-sonnet-5"
+                => (["low", "medium", "high", "xhigh", "max"], "high"),
+            "claude-opus-5.5" => (["low", "medium", "high", "xhigh", "max"], "medium"),
+            "claude-opus-4.7" => (["low", "medium", "high", "xhigh", "max"], "xhigh"),
+            "claude-opus-4.6" or "claude-sonnet-4.6" => (["low", "medium", "high", "max"], "high"),
+            "gpt-5.6-sol" or "gpt-5.6-terra" or "gpt-5.6-luna" => (["none", "low", "medium", "high", "xhigh", "max"], "high"),
+            "kimi-k3" => (["low", "high", "max"], "max"),
+            _ => ([], "")
+        };
+        return model with
+        {
+            EffortLevels = preset.Levels,
+            DefaultEffort = preset.Preferred,
+            EffortOptions = preset.Levels.Select(id => new ModelEffortOption(id,
+                id == "xhigh" ? "Extra High" : char.ToUpperInvariant(id[0]) + id[1..])).ToArray()
+        };
     }
 
     [GeneratedRegex(@"\bv?([0-9]+\.[0-9]+\.[0-9]+)\b", RegexOptions.CultureInvariant)]

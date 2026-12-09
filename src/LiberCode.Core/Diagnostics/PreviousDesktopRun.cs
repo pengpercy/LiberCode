@@ -34,15 +34,20 @@ public sealed partial class LocalDiagnosticLog
                 .Take(16);
             foreach (var candidate in candidates)
             {
-                // Rotation moves the current file before appending the new
-                // segment. An orphaned older file may miss the last outcome;
-                // even a recorded normal return or secondary marker is partial.
-                if (!candidate.Any(segment => !segment.File.EndsWith(".older.log", StringComparison.Ordinal)))
-                    return PreviousDesktopRun.Unclassified;
+                var segments = candidate.ToArray();
+                var staged = segments.SingleOrDefault(segment => segment.File.EndsWith(RotationStageSuffix, StringComparison.Ordinal)).File;
+                var hasCurrent = segments.Any(segment => !segment.File.EndsWith(".older.log", StringComparison.Ordinal) &&
+                    !segment.File.EndsWith(RotationStageSuffix, StringComparison.Ordinal));
+
+                // If staging and active coexist, the prepared record has not
+                // replaced the active history. Do not trust a partial outcome.
+                // If active has already moved, a complete staged record is the
+                // logical successor, without rewriting any other process's logs.
+                if (hasCurrent == (staged is not null)) return PreviousDesktopRun.Unclassified;
 
                 var evidence = new LifecycleEvidence();
-                foreach (var segment in candidate)
-                    ReadLifecycleEvidence(segment.File, evidence);
+                foreach (var segment in segments)
+                    ReadLifecycleEvidence(segment.File, evidence, singleRecord: segment.File == staged);
                 // An unread or malformed segment could contain a contradictory
                 // lifecycle marker. Do not use even positive partial evidence.
                 if (evidence.Incomplete) return PreviousDesktopRun.Unclassified;
@@ -78,7 +83,8 @@ public sealed partial class LocalDiagnosticLog
     private static string? TryGetRunName(string file)
     {
         var name = Path.GetFileName(file);
-        var end = name.EndsWith(".older.log", StringComparison.Ordinal) ? ".older.log" : ".log";
+        var end = name.EndsWith(RotationStageSuffix, StringComparison.Ordinal) ? RotationStageSuffix
+            : name.EndsWith(".older.log", StringComparison.Ordinal) ? ".older.log" : ".log";
         if (!name.EndsWith(end, StringComparison.Ordinal)) return null;
         var run = name[..^end.Length];
         var parts = run.Split('-');
@@ -92,7 +98,7 @@ public sealed partial class LocalDiagnosticLog
         return run;
     }
 
-    private static void ReadLifecycleEvidence(string path, LifecycleEvidence evidence)
+    private static void ReadLifecycleEvidence(string path, LifecycleEvidence evidence, bool singleRecord)
     {
         // Do not open empty/special files or unbounded user-provided content.
         var size = new FileInfo(path).Length;
@@ -125,6 +131,7 @@ public sealed partial class LocalDiagnosticLog
             {
                 var endOfLine = remaining.IndexOf((byte)'\n');
                 if (endOfLine < 0 || endOfLine >= MaxPreviousRecordBytes ||
+                    (singleRecord && endOfLine != remaining.Length - 1) ||
                     !TryReadLifecycleLine(StrictUtf8.GetString(remaining[..endOfLine]), evidence))
                 {
                     evidence.Incomplete = true;

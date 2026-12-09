@@ -89,6 +89,31 @@ public sealed class LocalMediaPreviewSourceTests : IDisposable
         finally { File.SetUnixFileMode(path, prior); }
     }
 
+    [Fact]
+    public async Task RejectsSpecialFilesAndLinksAboveTheConfiguredRasterRoot()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var target = _temp.CreateSubdirectory("real").CreateSubdirectory("nested");
+        await WriteAsync(target, "sample.png", RasterPngHeader);
+        var alias = Path.Combine(_temp.FullName, "alias");
+        Directory.CreateSymbolicLink(alias, Path.GetDirectoryName(target.FullName)!);
+        var aliasedRoot = Path.Combine(alias, "nested");
+        var linked = await LocalMediaPreviewSource.ReadAsync(Path.Combine(aliasedRoot, "sample.png"), [aliasedRoot]);
+        Assert.Equal(LocalMediaPreviewError.Disallowed, linked.Error);
+        Assert.Null(linked.Bytes);
+
+        var fifo = Path.Combine(target.FullName, "blocked.png");
+        var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/mkfifo");
+        start.ArgumentList.Add(fifo);
+        using var child = System.Diagnostics.Process.Start(start)!;
+        await child.WaitForExitAsync();
+        Assert.Equal(0, child.ExitCode);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var blocked = await LocalMediaPreviewSource.ReadAsync(fifo, [target.FullName], timeout.Token);
+        Assert.Equal(LocalMediaPreviewError.Disallowed, blocked.Error);
+        Assert.Null(blocked.Bytes);
+    }
+
     private static async Task<string> WriteAsync(DirectoryInfo folder, string name, byte[] contents)
     {
         var path = Path.Combine(folder.FullName, name);

@@ -26,6 +26,12 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         Assert.Equal(quota, error.UsageLimit is not null);
         Assert.Null(error.UsageLimit?.ResetAt);
         Assert.DoesNotContain("private fixture marker", error.Text);
+        if (scenario == "quota-throw")
+        {
+            var identity = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity);
+            Assert.False(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, identity.Text, identity));
+            Assert.DoesNotContain(frames, frame => frame.Kind == ProviderStreamEventKind.PromptAccepted);
+        }
         Assert.Single(await File.ReadAllLinesAsync(fixture.Trace), entry => entry == "send");
     }
 
@@ -78,12 +84,79 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
         if (FindNode() is not { } node) return;
         var fixture = await PrepareFixtureAsync(node, "wrong-resume", warm: true);
         using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        Assert.Contains(await ReadTurn(fixture.Request, pool), item => item.Kind == ProviderStreamEventKind.Completed);
+        await File.WriteAllTextAsync(fixture.Trace, "");
         var frames = await ReadTurn(fixture.Request with { ResumeSessionId = "fixture-agent" }, pool);
         Assert.Contains(frames, item => item.Kind == ProviderStreamEventKind.Error && item.Text.Contains("未发送消息"));
         Assert.DoesNotContain(frames, item => item.Kind == ProviderStreamEventKind.SessionIdentity);
         var trace = await File.ReadAllLinesAsync(fixture.Trace);
         Assert.Contains(trace, item => item.StartsWith("resume:", StringComparison.Ordinal));
         Assert.DoesNotContain(trace, item => item == "send" || item.StartsWith("create", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("rotated-credential")]
+    [InlineData("different-owner")]
+    [InlineData("different-instance")]
+    [InlineData("missing-binding")]
+    [InlineData("corrupt-binding")]
+    public async Task UnprovenResumeNeverReachesCursorSdkOrSends(string change)
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "reuse", warm: true);
+        var first = fixture.Request with { ConversationOwnerId = "thread-a" };
+        using (var originalPool = new ProviderSetup.CursorSdkWorkerPool())
+            Assert.Contains(await ReadTurn(first, originalPool), frame => frame.Kind == ProviderStreamEventKind.Completed);
+        var record = Assert.Single(Directory.GetFiles(Path.Combine(first.SessionDirectory!, "cursor-ownership-v1")));
+        Assert.DoesNotContain("fake-fixture-only", await File.ReadAllTextAsync(record));
+        await File.WriteAllTextAsync(fixture.Trace, "");
+
+        var resume = first with { ResumeSessionId = "fixture-agent" };
+        if (change == "rotated-credential")
+            resume = resume with { Launch = resume.Launch! with { Environment = new Dictionary<string, string>(
+                resume.Launch.Environment) { ["LIBERCODE_CURSOR_KEY"] = "different-fixture-only" } } };
+        if (change == "different-owner") resume = resume with { ConversationOwnerId = "different-thread" };
+        if (change == "different-instance") resume = resume with { Selection = resume.Selection with { InstanceId = "other" } };
+        if (change == "missing-binding") File.Delete(record);
+        if (change == "corrupt-binding") await File.WriteAllTextAsync(record, "partial");
+        using var newPool = new ProviderSetup.CursorSdkWorkerPool();
+        var frames = await ReadTurn(resume, newPool);
+        Assert.Contains("未发送消息", Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.Error).Text);
+        Assert.DoesNotContain(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity);
+        Assert.Empty(await File.ReadAllLinesAsync(fixture.Trace));
+    }
+
+    [Fact]
+    public async Task ExactCredentialCanResumeAfterWorkerLifetimeEnds()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "reuse", warm: true);
+        using (var originalPool = new ProviderSetup.CursorSdkWorkerPool())
+            Assert.Contains(await ReadTurn(fixture.Request, originalPool), frame => frame.Kind == ProviderStreamEventKind.Completed);
+        using var newPool = new ProviderSetup.CursorSdkWorkerPool();
+        var frames = await ReadTurn(fixture.Request with { ResumeSessionId = "fixture-agent" }, newPool);
+        Assert.Contains(frames, frame => frame.Kind == ProviderStreamEventKind.Completed);
+        Assert.Equal("fixture-agent", Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.SessionIdentity).Text);
+        var receipt = Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.PromptAccepted);
+        Assert.True(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, "fixture-agent", receipt));
+        Assert.False(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, "other-agent", receipt));
+        Assert.False(ProviderPromptDelivery.IsConfirmed(ProviderDriverKind.Cursor, "fixture-agent", receipt with { PromptReceiptId = "" }));
+        var trace = await File.ReadAllLinesAsync(fixture.Trace);
+        Assert.StartsWith("resume:", trace[4]);
+        Assert.NotEqual(trace[0].Split(':')[1], trace[4].Split(':')[1]);
+    }
+
+    [Fact]
+    public async Task AuthenticationErrorClosesWorkerWithoutAReplacementOrAutomaticSend()
+    {
+        if (FindNode() is not { } node) return;
+        var fixture = await PrepareFixtureAsync(node, "auth-resume", warm: true);
+        using var pool = new ProviderSetup.CursorSdkWorkerPool();
+        Assert.Contains(await ReadTurn(fixture.Request, pool), frame => frame.Kind == ProviderStreamEventKind.Completed);
+        await File.WriteAllTextAsync(fixture.Trace, "");
+        var frames = await ReadTurn(fixture.Request with { ResumeSessionId = "fixture-agent" }, pool);
+        Assert.Contains("重新登录", Assert.Single(frames, frame => frame.Kind == ProviderStreamEventKind.Error).Text);
+        Assert.Equal(new[] { "auth-resume" }, await File.ReadAllLinesAsync(fixture.Trace));
     }
 
     [Fact]
@@ -161,13 +234,15 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
             "credential" => first with { Launch = first.Launch! with { Environment =
                 new Dictionary<string, string>(first.Launch!.Environment) { ["LIBERCODE_CURSOR_KEY"] = "different-fake-key" } } },
             "owner" => first with { ConversationOwnerId = "thread-b" },
-            "sandbox" => first with { RuntimeMode = RuntimeMode.FullAccess },
+            "sandbox" => first with { RuntimeMode = RuntimeMode.FullAccess, ResumeSessionId = "fixture-agent" },
             _ => first with { SessionDirectory = first.SessionDirectory + "-other" }
         };
         await ReadTurn(first, pool);
-        await ReadTurn(second, pool);
+        var afterChange = await ReadTurn(second, pool);
         var trace = await File.ReadAllLinesAsync(fixture.Trace);
         Assert.NotEqual(trace[0].Split(':')[1], trace[4].Split(':')[1]);
+        if (difference == "sandbox")
+            Assert.Contains(afterChange, frame => frame.Kind == ProviderStreamEventKind.Completed);
     }
 
     [Fact]
@@ -285,6 +360,10 @@ public sealed class CursorSdkWorkerLifecycleTests : IDisposable
                 }
                 static async resume(id, options) {
                     if (id !== 'fixture-agent') throw new Error('unexpected continuation');
+                    if (scenario === 'auth-resume') {
+                        mark('auth-resume');
+                        throw Object.assign(new Error('private fixture marker'), { name: 'AuthenticationError' });
+                    }
                     const resumed = Agent.open('resume', options);
                     if (scenario === 'wrong-resume') resumed.agentId = 'different-agent';
                     return resumed;

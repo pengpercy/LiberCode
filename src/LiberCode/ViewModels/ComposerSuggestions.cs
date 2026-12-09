@@ -13,6 +13,8 @@ public sealed record ComposerSuggestion(string Label, string Detail, string Inse
 {
     public string DisplayDetail => UiText.T(Detail);
     public bool IsSelected { get; internal set; }
+    internal string? SelectedFilePath { get; init; }
+    internal ProviderComposerAction? SelectedSkill { get; init; }
 }
 
 public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttachment> Attachments,
@@ -38,7 +40,6 @@ internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotS
 
 public sealed partial class MainWindowViewModel
 {
-    private readonly record struct ComposerTrigger(char Prefix, string Query, int Start, int End);
     private ComposerTrigger? _composerTrigger;
     private string? _suggestionText;
     private CancellationTokenSource? _suggestionRequest;
@@ -47,6 +48,7 @@ public sealed partial class MainWindowViewModel
     private (ProviderInstanceInfo Provider, string Directory, DateTimeOffset Expires, Task<ProviderComposerCapabilities> Result)? _composerInventory;
     private (string Directory, string Host, DateTimeOffset Expires, Task<IReadOnlyList<string>> Result)? _composerFiles;
     private ProviderComposerCapabilities _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+    private (string Context, string Directory, string Provider, long Visit)? _composerSkillPreviewScope;
 
     [ObservableProperty]
     private IReadOnlyList<ComposerSuggestion> _composerSuggestions = [];
@@ -82,37 +84,25 @@ public sealed partial class MainWindowViewModel
     internal void RefreshComposerSuggestions(string text, int caret, bool force = false)
     {
         _composerCaret = Math.Clamp(caret, 0, text.Length);
-        if (!force && text == _suggestionText && DetectTrigger(text, _composerCaret) == _composerTrigger)
+        var detected = ComposerTriggerDetection.Detect(text, _composerCaret);
+        if (!force && text == _suggestionText && detected == _composerTrigger)
             return;
         CancelSuggestionLookup();
         _suggestionText = text;
-        _composerTrigger = DetectTrigger(text, _composerCaret);
+        _composerTrigger = detected;
         if (_composerTrigger is not { } trigger)
         {
             ChangeSuggestions([]);
             IsComposerMenuOpen = false;
             return;
         }
+        if (trigger.Prefix == '#')
+        {
+            ShowComposerPullRequestSuggestions(trigger);
+            return;
+        }
         _suggestionRequest = new CancellationTokenSource();
         _ = FindSuggestionsAsync(trigger, _suggestionRequest);
-    }
-
-    private static ComposerTrigger? DetectTrigger(string text, int caret)
-    {
-        var start = caret;
-        while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
-        if (start == caret) return null;
-        var prefix = text[start];
-        var query = text[(start + 1)..caret];
-        if (char.GetUnicodeCategory(prefix) == UnicodeCategory.CurrencySymbol)
-        {
-            if (query.Length > 0 && (char.IsDigit(query[0]) || query[0] is '.' or ',')) return null;
-            prefix = '$';
-        }
-        if (prefix is not ('@' or '$' or '/') || prefix == '/' && ComposerSlashCommands.IsPathWord(text, start, caret) ||
-            prefix == '@' && (query.Contains('@') || query.StartsWith('"')))
-            return null;
-        return new(prefix, query, start, caret);
     }
 
     private async Task FindSuggestionsAsync(ComposerTrigger trigger, CancellationTokenSource lookup)
@@ -132,21 +122,32 @@ public sealed partial class MainWindowViewModel
                 if (CurrentProject?.IsRemote == true && remote is null) throw new InvalidOperationException();
                 var paths = await ComposerFilesAsync(directory, remote).WaitAsync(ct);
                 candidates = paths.Select(path => new ComposerSuggestion("@" + path.Split('/')[^1], path,
-                    "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon"));
+                    "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon")
+                    { SelectedFilePath = path });
             }
             else
             {
                 var capabilities = await ComposerInventoryAsync(provider, directory).WaitAsync(ct);
                 ct.ThrowIfCancellationRequested();
                 _activeComposerCapabilities = capabilities;
+                _composerSkillPreviewScope = provider is not null && CurrentProject?.IsRemote != true &&
+                    provider.Configuration?.RemoteHost is not { Length: > 0 } && ComposerContextId is { } context
+                    ? (context, directory, provider.InstanceId, _composerDraftVisit) : null;
+                var knownSkills = capabilities.Actions.Where(action => action.IsSkill &&
+                    ComposerInlineSkills.IsSuggestibleName(action.Name)).DistinctBy(action => action.Name, StringComparer.Ordinal);
                 var skillNames = capabilities.Actions.Where(action => action.IsSkill).Select(action => action.Name)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var actions = capabilities.Actions.Where(action => action.IsSkill || trigger.Prefix == '/' &&
-                    !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name));
+                var actions = trigger.Prefix == '/'
+                    ? knownSkills.Concat(capabilities.Actions.Where(action => !action.IsSkill &&
+                        (provider?.Driver == ProviderDriverKind.Pi && action.Name == "compact" ||
+                            !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name))))
+                    : knownSkills;
                 var providerItems = actions.Select(action => new ComposerSuggestion(
-                    action.IsSkill ? (trigger.Prefix == '/' ? "/skill:" : "$") + action.Name : "/" + action.Name,
-                    action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
-                    (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon"));
+                    action.IsSkill ? ComposerInlineSkills.DisplayName(action.Name, action.DisplayName) : "/" + action.Name,
+                    action.IsSkill && action.ShortDescription is { Length: > 0 } shortDescription ? shortDescription :
+                        action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
+                    (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon")
+                    { SelectedSkill = action.IsSkill ? action : null });
                 candidates = trigger.Prefix == '/' ? LocalComposerCommands().Concat(providerItems) : providerItems;
             }
             ct.ThrowIfCancellationRequested();
@@ -179,6 +180,11 @@ public sealed partial class MainWindowViewModel
         yield return new("/plan", "计划模式", "/plan", "ListIcon");
         if (CanArmFreshComposerContext)
             yield return new("/clear", "下条消息使用新会话上下文", "/clear", "RefreshIcon");
+        if (IsSideReplyAvailable)
+        {
+            yield return new("/side", "侧聊", "/side", "ChatIcon");
+            yield return new("/btw", "侧聊", "/btw", "ChatIcon");
+        }
     }
 
     private static IReadOnlyList<ComposerSuggestion> FilterSlashSuggestions(IEnumerable<ComposerSuggestion> candidates, ComposerTrigger trigger) =>
@@ -186,11 +192,12 @@ public sealed partial class MainWindowViewModel
             item.InsertText[0] == '$' ? ComposerSlashCandidateKind.Skill
                 : ComposerSlashCommands.IsReservedProviderCommand(item.InsertText[1..])
                     ? ComposerSlashCandidateKind.Local : ComposerSlashCandidateKind.Provider,
-            LeadingOnly: item.InsertText == "/clear"), trigger.Query, atPromptStart: trigger.Start == 0);
+            LeadingOnly: item.InsertText is "/clear" or "/side" or "/btw"), trigger.Query, atPromptStart: trigger.Start == 0);
 
     private static IReadOnlyList<ComposerSuggestion> FilterSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) => candidates
-        .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
-        .OrderBy(item => item.Label.AsSpan(1).StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+        .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.SelectedSkill?.Name.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
+        .OrderBy(item => (item.SelectedSkill?.Name ?? item.Label[1..]).StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
         .ThenBy(item => item.Label.Length).Take(25).ToArray();
 
     private static string QuoteComposerPath(string path) => '"' + System.Text.Json.JsonEncodedText.Encode(path,
@@ -307,6 +314,9 @@ public sealed partial class MainWindowViewModel
     {
         if (!IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
             return _composerCaret;
+        if (trigger.Prefix == '#') return ApplyComposerPullRequestSuggestion(item, trigger);
+        if (item.SelectedSkill is not null && !ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)))
+            return _composerCaret;
         var before = ComposerText[..trigger.Start];
         var after = ComposerText[trigger.End..];
         DismissComposerSuggestions();
@@ -316,6 +326,16 @@ public sealed partial class MainWindowViewModel
             RunComposerCommand(item.InsertText);
             return before.Length;
         }
+        if (trigger.Prefix == '@' && item.SelectedFilePath is { } path &&
+            ComposerFileLink.SerializeReadableSelection(path) is { } fileLink)
+        {
+            // Like T3, replace only the trigger and at most one following
+            // ASCII space. Leave all other whitespace and author text intact.
+            var trailing = after.StartsWith(' ') ? after[1..] : after;
+            ComposerText = before + fileLink + " " + trailing;
+            return before.Length + fileLink.Length + 1;
+        }
+
         var insertion = item.InsertText + (after.Length == 0 || !char.IsWhiteSpace(after[0]) ? " " : "");
         ComposerText = before + insertion + after;
         return before.Length + insertion.Length;
@@ -330,7 +350,10 @@ public sealed partial class MainWindowViewModel
     }
 
     private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>
-        new(prompt, Attachments.ToArray(), selection.InstanceId, _activeComposerCapabilities.Actions, ReplyTo: ReplyDraft,
+        new(prompt, Attachments.ToArray(), selection.InstanceId,
+            _composerSkillPreviewScope is { } scope && scope.Context == ComposerContextId && scope.Visit == _composerDraftVisit &&
+                scope.Provider == selection.InstanceId && scope.Directory == ComposerDirectory(ActiveThread)
+                ? _activeComposerCapabilities.Actions : [], ReplyTo: ReplyDraft,
             RuntimeCeiling: ActiveRuntimeMode, InteractionCeiling: IsPlanMode ? InteractionMode.Plan : InteractionMode.Default);
 
     private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)
@@ -383,6 +406,10 @@ public sealed partial class MainWindowViewModel
         ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct)
     {
         var prompt = submission.Text;
+        if (!submission.IsAgentWake && submission.ProviderId == provider.InstanceId &&
+            provider.Driver == ProviderDriverKind.Pi && provider.Configuration?.RemoteHost is not { Length: > 0 } &&
+            ProviderSetup.TryParsePiCompact(prompt, out var instructions))
+            return (prompt, "compact", instructions, null);
         var hasCommand = ComposerSlashCommands.TryParseLeading(prompt, out var slash) &&
             !ComposerSlashCommands.IsReservedProviderCommand(slash.Name);
         if (submission.ProviderId != provider.InstanceId || !hasCommand && !prompt.Any(IsCurrencyPrefix))

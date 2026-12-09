@@ -57,6 +57,7 @@ public sealed class ComposerQueueFiles(string directory)
 
     public async Task SaveAsync(ComposerQueueAttachment item, Stream source, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var destination = PathFor(item);
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
         else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -64,6 +65,7 @@ public sealed class ComposerQueueFiles(string directory)
         try
         {
             await CopyVerifiedAsync(item, source, staging, ct);
+            ct.ThrowIfCancellationRequested();
             File.Move(staging, destination, overwrite: true);
         }
         finally { TryDelete(staging); }

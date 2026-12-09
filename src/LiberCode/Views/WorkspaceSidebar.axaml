@@ -170,10 +170,10 @@
                             <local:SymbolIcon Classes="icon runningStatusIcon" IconKey="CircleDashedIcon" Width="13" Height="13"
                                               StrokeThickness="1.05" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
                             <TextBlock Classes="runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
-                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" IsVisible="{Binding IsRunning}" />
+                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" IsVisible="{Binding HasStatusCaption}" />
                             <local:ThreadAgeTextBlock Classes="muted" Timestamp="{Binding Thread.LastActivityAt}"
                                        Fallback="{Binding Status}" FontSize="12" LineHeight="18"
-                                       VerticalAlignment="Center" IsVisible="{Binding !IsRunning}" />
+                                       VerticalAlignment="Center" IsVisible="{Binding !HasStatusCaption}" />
                             <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
                                      VerticalAlignment="Center" IsVisible="{Binding IsUnread}" />
                         </StackPanel>
@@ -229,7 +229,10 @@
                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
                         <local:ThreadAgeTextBlock Timestamp="{Binding Thread.LastActivityAt}" Fallback="{Binding Status}"
                                    Classes="settledAge" FontSize="12" LineHeight="18" HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                                   VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="{Binding !HasStatusCaption}" />
+                        <TextBlock Classes="settledAge runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding HasStatusCaption}" />
                     </Grid>
                 </Button>
                 <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"
@@ -253,7 +256,7 @@
             <Canvas x:Name="SelectionLayer" Grid.RowSpan="5" IsHitTestVisible="False" IsVisible="False">
                 <Border x:Name="SelectionHighlight" Background="{DynamicResource ActiveSessionRowBrush}" CornerRadius="6" />
             </Canvas>
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="11,10,11,8">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="11,10,11,8">
                 <Border Classes="searchField" Height="30" CornerRadius="7" Padding="8,0"
                         ToolTip.Tip="{Binding SearchShortcut}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
@@ -270,10 +273,15 @@
                         </Button>
                     </Grid>
                 </Border>
-                <Button Grid.Column="1" Classes="soft tool" ToolTip.Tip="{local:UiString '添加项目'}" AutomationProperties.Name="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}">
+                <Button Grid.Column="1" x:Name="SidebarTagFilterButton" Classes="soft tool" Classes.selected="{Binding HasSidebarTagScope}"
+                        IsVisible="{Binding CanFilterSidebarTags}" Click="OpenSidebarTagFilter"
+                        ToolTip.Tip="{Binding SidebarTagFilterLabel}" AutomationProperties.Name="{Binding SidebarTagFilterLabel}">
+                    <PathIcon Width="13" Height="13" Data="M2,2 H7 L14,9 L9,14 L2,7 Z M5,4 A1,1 0 1 0 5,6 A1,1 0 1 0 5,4 Z" />
+                </Button>
+                <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="{local:UiString '添加项目'}" AutomationProperties.Name="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="FolderIcon" />
                 </Button>
-                <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" Command="{Binding OpenNewThreadCommand}">
+                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" Command="{Binding OpenNewThreadCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="ComposeIcon" />
                 </Button>
             </Grid>
@@ -322,6 +330,8 @@
                                    Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                         <Border Grid.Column="1" Height="1" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                     </Grid>
+                    <TextBlock Text="{local:UiString '无匹配会话'}" Classes="muted" FontSize="12" Margin="8,12"
+                               HorizontalAlignment="Center" IsVisible="{Binding ShowEmptySidebarTagFilter}"/>
                     <ItemsControl ItemsSource="{Binding RecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
                 </StackPanel>
             </ScrollViewer>

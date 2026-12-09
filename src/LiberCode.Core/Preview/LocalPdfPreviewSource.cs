@@ -115,7 +115,7 @@ public static class LocalPdfPreviewSource
         return root is not null && !path[root.Length..].Contains(':');
     }
 
-    private static bool IsLocalMount(string path)
+    internal static bool IsLocalMount(string path)
     {
         var containing = DriveInfo.GetDrives()
             .Where(drive => ProjectWorkspace.ContainsFolder(drive.Name, path))
@@ -123,7 +123,7 @@ public static class LocalPdfPreviewSource
         return containing?.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.CDRom or DriveType.Ram;
     }
 
-    private static bool HasOrdinaryComponents(string path)
+    internal static bool HasOrdinaryComponents(string path)
     {
         var root = Path.GetPathRoot(path)!;
         var entry = root;
@@ -140,7 +140,7 @@ public static class LocalPdfPreviewSource
         return pieces.Length > 0;
     }
 
-    private static async Task<string?> ReadRegularIdentityAsync(string path, CancellationToken token)
+    internal static async Task<string?> ReadRegularIdentityAsync(string path, CancellationToken token)
     {
         if (OperatingSystem.IsWindows())
             return File.GetCreationTimeUtc(path).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);

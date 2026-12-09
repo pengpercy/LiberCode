@@ -1,0 +1,308 @@
+using System.Diagnostics;
+using LiberCode.Core.Projects;
+
+namespace LiberCode.Core.Git;
+
+public enum GitQuickPublicationStatus
+{
+    Ready, NoStagedChanges, TargetUnavailable, Stale, WorkspaceChanged, IndexBusy, CommitFailed,
+    CommittedWithoutPush, CommittedPushUnconfirmed, PushUnconfirmed, Pushed, ReceiptUnavailable, RemoteUnverified, AlreadyPushed
+}
+
+public sealed record GitQuickPublicationResult(GitQuickPublicationStatus Status, GitQuickPublicationPlan? Plan = null);
+
+public sealed class GitQuickPublicationPlan
+{
+    private int _used;
+
+    internal GitQuickPublicationPlan(GitRollbackExpectation checkout, GitPreparedCommit? staged, string remote,
+        string endpoint, string remoteBranch)
+    {
+        Identity = checkout;
+        Staged = staged;
+        Remote = remote;
+        Endpoint = endpoint;
+        RemoteBranch = remoteBranch;
+    }
+
+    internal GitRollbackExpectation Identity { get; }
+    public GitPreparedCommit? Staged { get; }
+    public string Checkout => Identity.CheckoutRoot;
+    public string Branch => Identity.BranchReference;
+    public string CurrentCommit => Identity.Tip;
+    public string Remote { get; }
+    public string Endpoint { get; }
+    public string RemoteBranch { get; }
+    internal bool Consume() => Interlocked.Exchange(ref _used, 1) == 0;
+}
+
+/// <summary>Produces a read-only confirmation plan for the checked-out branch and its unique upstream.</summary>
+public sealed partial class GitQuickPublication
+{
+    private readonly GitPublicationJournal? journal;
+    private readonly GitHubPublication _github;
+
+    public GitQuickPublication(GitPublicationJournal? journal = null) : this(journal, new()) { }
+
+    internal GitQuickPublication(GitPublicationJournal? journal, GitHubPublication github)
+    {
+        this.journal = journal;
+        _github = github;
+    }
+
+    private const string CommitMessage = "chore: workspace update";
+    private readonly GitCommitPreparation _preparation = new();
+    private readonly GitRollbackPreflight _identity = new();
+
+    public async Task<GitQuickPublicationResult> PrepareAsync(string checkout, bool includeCommit, CancellationToken token = default)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(checkout) || !Directory.Exists(checkout))
+                return new(GitQuickPublicationStatus.TargetUnavailable);
+            GitPreparedCommit? staged = null;
+            if (includeCommit)
+            {
+                var prepared = await _preparation.PrepareAsync(checkout, CommitMessage, token);
+                if (prepared.Plan is not { } snapshot)
+                    return new(prepared.Status switch
+                    {
+                        GitCommitPreparationStatus.NoStagedChanges => GitQuickPublicationStatus.NoStagedChanges,
+                        GitCommitPreparationStatus.IndexBusy => GitQuickPublicationStatus.IndexBusy,
+                        GitCommitPreparationStatus.Stale => GitQuickPublicationStatus.Stale,
+                        _ => GitQuickPublicationStatus.TargetUnavailable
+                    });
+                staged = snapshot;
+            }
+            var identity = staged?.Identity ?? await ReadIdentityAsync(checkout, token);
+            if (identity is null || await ReadTargetAsync(identity, token) is not { } target)
+                return new(GitQuickPublicationStatus.TargetUnavailable);
+            return new(GitQuickPublicationStatus.Ready, new(identity, staged, target.Remote, target.Endpoint, target.Ref));
+        }
+        catch (Exception error) when (Expected(error)) { return new(GitQuickPublicationStatus.TargetUnavailable); }
+    }
+
+    public async Task<GitQuickPublicationStatus> ExecuteConfirmedAsync(GitQuickPublicationPlan plan, Func<bool> isCurrent,
+        CancellationToken token = default)
+    {
+        if (!plan.Consume()) return GitQuickPublicationStatus.Stale;
+        var commitInvoked = false;
+        var pushInvoked = false;
+        GitPublicationJournal.JournalLock? tracking = null;
+        try
+        {
+            if (!isCurrent()) return GitQuickPublicationStatus.WorkspaceChanged;
+            if (await ReadIdentityAsync(plan.Checkout, token) != plan.Identity || !await MatchesTargetAsync(plan, token))
+                return GitQuickPublicationStatus.Stale;
+
+            GitQuickPublicationReceipt? prior = null;
+            if (journal is not null)
+            {
+                tracking = journal.TryLock(plan.Identity);
+                if (tracking is null) return GitQuickPublicationStatus.ReceiptUnavailable;
+                prior = tracking.Read();
+            }
+
+            var commit = plan.CurrentCommit;
+            if (plan.Staged is { } staged)
+            {
+                if (await _preparation.RevalidateAsync(staged, token) != GitCommitPreparationStatus.Ready)
+                    return GitQuickPublicationStatus.Stale;
+                if (!isCurrent()) return GitQuickPublicationStatus.WorkspaceChanged;
+
+                // Pin the approved bytes through a private index, while holding
+                // Git's ordinary live index lock to prevent normal index writers
+                // from changing staging or checking out another branch mid-commit.
+                var index = Path.Combine(staged.Identity.DirectoryIdentity!.Value.WorktreeDirectoryPath, "index");
+                var lockPath = index + ".lock";
+                FileStream indexLock;
+                try { indexLock = new FileStream(lockPath, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+                catch (IOException) when (File.Exists(lockPath)) { return GitQuickPublicationStatus.IndexBusy; }
+                try
+                {
+                    var temporary = Directory.CreateTempSubdirectory("libercode-publication-");
+                    try
+                    {
+                        var privateIndex = Path.Combine(temporary.FullName, "index");
+                        if ((File.GetAttributes(index) & FileAttributes.ReparsePoint) != 0)
+                            return GitQuickPublicationStatus.Stale;
+                        File.Copy(index, privateIndex);
+                        using (var stream = File.OpenRead(privateIndex))
+                            if (Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, token)) != staged.IndexHash)
+                                return GitQuickPublicationStatus.Stale;
+                        if (await ReadIdentityAsync(plan.Checkout, token) != plan.Identity || !await MatchesTargetAsync(plan, token))
+                            return GitQuickPublicationStatus.Stale;
+                        if (!isCurrent()) return GitQuickPublicationStatus.WorkspaceChanged;
+
+                        var tree = await GetLineAsync(plan.Checkout, ["write-tree"], token, privateIndex);
+                        if (!IsCommit(tree)) return GitQuickPublicationStatus.CommitFailed;
+                        if (!isCurrent()) return GitQuickPublicationStatus.WorkspaceChanged;
+
+                        // Use normal git commit: do not bypass hooks or ignore
+                        // the user's author, signing, or repository settings.
+                        commitInvoked = true;
+                        var result = await GitAsync(plan.Checkout, ["commit", "-m", staged.Message], token, privateIndex);
+                        if (result.ExitCode != 0) return GitQuickPublicationStatus.CommitFailed;
+
+                        var actual = await ReadIdentityAsync(plan.Checkout, token);
+                        if (actual is null || actual.DirectoryIdentity != plan.Identity.DirectoryIdentity ||
+                            actual.BranchReference != plan.Branch || actual.Tip == plan.CurrentCommit ||
+                            await GetLineAsync(plan.Checkout, ["rev-list", "--parents", "-n", "1", actual.Tip, "--"], token) !=
+                            $"{actual.Tip} {plan.CurrentCommit}" ||
+                            await GetLineAsync(plan.Checkout, ["rev-parse", $"{actual.Tip}^{{tree}}"], token) != tree ||
+                            await GetLineAsync(plan.Checkout, ["show", "--no-patch", "--format=%B", actual.Tip, "--"], token, allowTrailingBlank: true) != staged.Message)
+                            return GitQuickPublicationStatus.CommittedWithoutPush;
+                        commit = actual.Tip;
+                    }
+                    finally { DeleteBestEffort(() => temporary.Delete(recursive: true)); }
+                }
+                finally
+                {
+                    indexLock.Dispose();
+                    DeleteBestEffort(() => File.Delete(lockPath));
+                }
+            }
+
+            var current = await ReadIdentityAsync(plan.Checkout, token);
+            if (current is null || current.DirectoryIdentity != plan.Identity.DirectoryIdentity ||
+                current.BranchReference != plan.Branch || current.Tip != commit || !await MatchesTargetAsync(plan, token) ||
+                !isCurrent())
+                return commitInvoked ? GitQuickPublicationStatus.CommittedWithoutPush : GitQuickPublicationStatus.Stale;
+
+            GitQuickPublicationReceipt? receipt = null;
+            if (journal is not null)
+            {
+                receipt = new(plan.Checkout, plan.Branch, commit, plan.Remote, plan.Endpoint, plan.RemoteBranch, false,
+                    prior?.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch ? prior.PullRequest : null);
+                if (prior is not null && prior.Commit == commit && prior.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch)
+                {
+                    // A second click on either old entry is not authority to
+                    // blindly retransmit a potentially completed first push.
+                    return prior.Pushed ? GitQuickPublicationStatus.AlreadyPushed : GitQuickPublicationStatus.PushUnconfirmed;
+                }
+                tracking!.Write(receipt);
+            }
+            pushInvoked = true;
+            if (!await PushAsync(plan.Checkout, commit, plan.Endpoint, plan.RemoteBranch, token))
+                return commitInvoked ? GitQuickPublicationStatus.CommittedPushUnconfirmed : GitQuickPublicationStatus.PushUnconfirmed;
+            if (receipt is not null) tracking!.Write(receipt with { Pushed = true });
+            return GitQuickPublicationStatus.Pushed;
+        }
+        catch (Exception error) when (Expected(error) || error is OperationCanceledException or System.Text.Json.JsonException)
+        {
+            return pushInvoked
+                ? commitInvoked ? GitQuickPublicationStatus.CommittedPushUnconfirmed : GitQuickPublicationStatus.PushUnconfirmed
+                : commitInvoked ? GitQuickPublicationStatus.CommittedWithoutPush : GitQuickPublicationStatus.Stale;
+        }
+        finally { tracking?.Dispose(); }
+    }
+
+    private static async Task<bool> PushAsync(string checkout, string commit, string endpoint, string destination, CancellationToken ct) =>
+        (await GitAsync(checkout, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--",
+            endpoint, $"{commit}:{destination}"], ct, publication: true)).ExitCode == 0;
+
+    private async Task<bool> MatchesTargetAsync(GitQuickPublicationPlan plan, CancellationToken token) =>
+        await ReadTargetAsync(plan.Identity, token) is { } target &&
+        target == (plan.Remote, plan.Endpoint, plan.RemoteBranch);
+
+    private async Task<GitRollbackExpectation?> ReadIdentityAsync(string checkout, CancellationToken token)
+    {
+        var tip = await GetLineAsync(checkout, ["rev-parse", "--verify", "HEAD^{commit}"], token);
+        if (!IsCommit(tip)) return null;
+        var identity = await _identity.CaptureExpectationAsync(checkout, tip!, token);
+        return identity?.Tip == tip ? identity : null;
+    }
+
+    private async Task<(string Remote, string Endpoint, string Ref)?> ReadTargetAsync(GitRollbackExpectation checkout,
+        CancellationToken token)
+    {
+        var target = await GetLineAsync(checkout.CheckoutRoot, ["for-each-ref",
+            "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", checkout.BranchReference], token,
+            allowTab: true);
+        var fields = target?.Split('\t');
+        if (fields is not { Length: 3 } || fields[0] != checkout.BranchReference ||
+            fields[1] is "" or "." || fields[1].StartsWith('-') ||
+            !fields[2].StartsWith("refs/heads/", StringComparison.Ordinal) ||
+            (await GitAsync(checkout.CheckoutRoot, ["check-ref-format", fields[2]], token)).ExitCode != 0)
+            return null;
+        // Do not silently fall through to an upstream when a triangular
+        // workflow explicitly configured a different publication remote.
+        foreach (var key in new[] { $"branch.{checkout.BranchReference["refs/heads/".Length..]}.pushRemote", "remote.pushDefault" })
+        {
+            var remote = await GitAsync(checkout.CheckoutRoot, ["config", "--get", key], token);
+            if (remote.ExitCode != 1 && (remote.ExitCode != 0 || remote.StdOut.TrimEnd('\r', '\n') != fields[1]))
+                return null;
+        }
+        var endpoint = await GetLineAsync(checkout.CheckoutRoot, ["remote", "get-url", "--push", "--all", fields[1]], token);
+        if (endpoint is null || !IsSupportedEndpoint(endpoint)) return null;
+
+        // Passing a literal endpoint avoids an altered remote name or
+        // remote.*.push, but Git can still rewrite a literal URL before open.
+        var rewrites = await GitAsync(checkout.CheckoutRoot, ["config", "-z", "--get-regexp", @"^url\..*\.pushinsteadof$"], token);
+        if (rewrites.ExitCode is not (0 or 1) || rewrites.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries).Any(entry =>
+            entry.IndexOf('\n') is var separator && (separator < 0 || endpoint.StartsWith(entry[(separator + 1)..], StringComparison.Ordinal))) ||
+            await GetLineAsync(checkout.CheckoutRoot, ["ls-remote", "--get-url", "--", endpoint], token) != endpoint)
+            return null;
+        return (fields[1], endpoint, fields[2]);
+    }
+
+    private static bool IsSupportedEndpoint(string endpoint)
+    {
+        if (OperatingSystem.IsWindows() && endpoint.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+        if (Path.IsPathFullyQualified(endpoint) && Directory.Exists(endpoint)) return true;
+        if (endpoint.IndexOfAny(['?', '#']) >= 0 || endpoint.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch))) return false;
+        if (Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && endpoint.Contains("://", StringComparison.Ordinal))
+        {
+            // Never surface a secret from embedded HTTP credentials.
+            return uri.Host.Length > 0 && (uri.Scheme == "https" && uri.UserInfo.Length == 0 ||
+                uri.Scheme == "ssh" && !uri.UserInfo.Contains(':', StringComparison.Ordinal));
+        }
+        var colon = endpoint.IndexOf(':');
+        // Git's usual [user@]host:path SSH syntax. Reject arbitrary remote helpers (e.g. foo::...).
+        return colon > 0 && colon + 1 < endpoint.Length && endpoint[colon + 1] != ':' &&
+            endpoint.AsSpan(0, colon).IndexOfAny('/', '\\') < 0 &&
+            endpoint[..colon].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '@' or '.' or '-' or '_');
+    }
+
+    private static async Task<string?> GetLineAsync(string checkout, string[] args, CancellationToken token,
+        string? index = null, bool allowTab = false, bool allowTrailingBlank = false)
+    {
+        var result = await GitAsync(checkout, args, token, index);
+        var value = result.StdOut;
+        if (allowTrailingBlank) value = value.TrimEnd('\r', '\n');
+        else if (value.EndsWith("\r\n", StringComparison.Ordinal)) value = value[..^2];
+        else if (value.EndsWith('\n')) value = value[..^1];
+        return result.ExitCode == 0 && value.Length is > 0 and <= 4096 &&
+            !value.Any(ch => (char.IsControl(ch) && !(allowTab && ch == '\t')) ||
+                char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)
+            ? value : null;
+    }
+
+    private static bool IsCommit(string? value) => value is { Length: 40 or 64 } && value.All(char.IsAsciiHexDigit);
+
+    private static Task<(int ExitCode, string StdOut, string StdErr)> GitAsync(string checkout,
+        string[] args, CancellationToken token, string? index = null, bool publication = false)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = checkout };
+        foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
+        start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+        start.Environment["GIT_NO_REPLACE_OBJECTS"] = "1";
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        start.Environment["GIT_ALLOW_PROTOCOL"] = publication ? "file:https:ssh" : "";
+        if (!publication) start.Environment["GIT_NO_LAZY_FETCH"] = "1";
+        if (index is not null) start.Environment["GIT_INDEX_FILE"] = index;
+        foreach (var argument in new[] { "-c", "core.fsmonitor=false", "-c", "maintenance.auto=false",
+            "-c", "push.autoSetupRemote=false", "-c", "http.followRedirects=false" }.Concat(args))
+            start.ArgumentList.Add(argument);
+        return ProjectMachine.RunProcessAsync(start, null, token);
+    }
+
+    private static bool Expected(Exception error) => error is IOException or UnauthorizedAccessException or
+        ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception;
+
+    private static void DeleteBestEffort(Action delete)
+    {
+        try { delete(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+}

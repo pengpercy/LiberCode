@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
@@ -22,7 +26,8 @@ public enum GitRollbackPreflightStatus
     DirtyCheckout,
     IndexMasksTrackedChanges,
     ExternalFilterConfigured,
-    InspectionFailed
+    InspectionFailed,
+    UnsupportedSubmodules
 }
 
 /// <summary>
@@ -55,6 +60,31 @@ public sealed class GitRollbackPreflight
             return null;
         }
     }
+
+    // Captures the current branch commit without writing Git refs, index or objects.
+    internal async Task<GitRollbackExpectation?> CaptureCurrentAsync(string directory, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (NormalizePath(directory) is not { } root || !Directory.Exists(root)) return null;
+        try
+        {
+            var bound = await ReadIdentityAsync(root, token);
+            return bound is not null && bound == await ReadIdentityAsync(root, token)
+                ? bound with { Checkpoint = bound.Tip, CapturedCommitPair = (bound.Tip, bound.Tip) }
+                : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    internal static string? Fingerprint(GitRollbackExpectation? expected) =>
+        expected?.DirectoryIdentity is { } identity
+            ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\0', "libercode.git-checkpoint.v1",
+                expected.CheckoutRoot, expected.CommonGitDirectory, expected.BranchReference, identity.Checkout,
+                identity.CommonDirectory, identity.WorktreeDirectoryPath, identity.WorktreeDirectory))))
+            : null;
 
     public async Task<GitRollbackPreflightStatus> InspectAsync(
         string directory, GitRollbackExpectation expected, CancellationToken cancellationToken = default)
@@ -104,8 +134,17 @@ public sealed class GitRollbackPreflight
                 .Any(entry => entry[0] == 'S' || char.IsAsciiLetterLower(entry[0])))
                 return GitRollbackPreflightStatus.IndexMasksTrackedChanges;
 
-            // Explicit switches override repository defaults that can hide
-            // untracked files or dirty submodules. Optional index writes are off.
+            // Never start status in unreviewed nested repositories: their
+            // own configuration can run a clean/process filter. A read-only
+            // single-checkout checkpoint cannot account for gitlinks anyway.
+            var staged = await ReadAsync(checkout, ["ls-files", "--stage", "-z"], cancellationToken);
+            if (staged.ExitCode != 0) return GitRollbackPreflightStatus.InspectionFailed;
+            if (staged.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Any(entry => entry.StartsWith("160000 ", StringComparison.Ordinal)))
+                return GitRollbackPreflightStatus.UnsupportedSubmodules;
+
+            // Explicit switches override defaults that can hide untracked files.
+            // Optional index writes are off.
             var status = await ReadAsync(checkout,
                 ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none"], cancellationToken);
             if (status.ExitCode != 0) return GitRollbackPreflightStatus.InspectionFailed;
@@ -177,6 +216,15 @@ public sealed class GitRollbackPreflight
         string[] options;
         if (OperatingSystem.IsMacOS()) options = ["-L", "-f", "%d:%i", path];
         else if (OperatingSystem.IsLinux()) options = ["-L", "-c", "%d:%i", "--", path];
+        else if (OperatingSystem.IsWindows())
+        {
+            // Open a directory by handle and identify the actual target, not
+            // its editable path or the Git data it currently contains.
+            using var handle = OpenDirectoryWindows(path, 0x80, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+            return !handle.IsInvalid && ReadDirectoryIdWindows(handle, 18, out var id, 24) != 0
+                ? $"{id.VolumeSerialNumber:X16}:{id.Low:X16}{id.High:X16}"
+                : null;
+        }
         else return null;
 
         var start = new ProcessStartInfo("/usr/bin/stat") { WorkingDirectory = path };
@@ -187,6 +235,22 @@ public sealed class GitRollbackPreflight
         return result.ExitCode == 0 && colon > 0 && colon < identity.Length - 1 &&
             identity.All(ch => char.IsAsciiDigit(ch) || ch == ':') && identity.LastIndexOf(':') == colon ? identity : null;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowsFileId
+    {
+        public ulong VolumeSerialNumber;
+        public ulong Low;
+        public ulong High;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle OpenDirectoryWindows(string name, uint access, uint share, IntPtr security,
+        uint creation, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true)]
+    private static extern int ReadDirectoryIdWindows(SafeFileHandle file, int informationClass,
+        out WindowsFileId id, uint size);
 
     private static StringComparer PathComparer => OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

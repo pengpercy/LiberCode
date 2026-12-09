@@ -20,7 +20,7 @@ internal static partial class ChatControlChecks
     {
         var engine = new InMemoryOrchestrationEngine();
         var thread = engine.CreateThread("fixture", "Fixture", "Native steer composer", Selection);
-        var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
+        var vm = new MainWindowViewModel(engine) { ActiveThread = thread with { Status = ThreadStatus.Running } };
         var model = new ChatTurnViewModel(new("steer-feedback", "Original", "", "Codex", "Fixture",
             "", DateTimeOffset.UtcNow.ToString("O"), [], [], Execution: new(Selection, null, null))) { IsLive = true };
         using var run = new CancellationTokenSource();
@@ -39,6 +39,7 @@ internal static partial class ChatControlChecks
         var lease = new NativeSteerLease(identity, new(Selection, thread.RuntimeMode, thread.InteractionMode), true,
             (_, _) => ValueTask.FromResult(rejected ? new NativeSteerReceipt(null, true) : new(identity.NativeTurnId)));
         ownerType.GetMethod("Register", flags)!.Invoke(owner, [new ProviderNativeSteerRegistration(identity, lease)]);
+        Require(vm.CanSteer, "a running Codex turn with a ready native lease advertises steer");
         const string draft = "Please also check this fixture";
         vm.ComposerText = draft;
         var submission = new ComposerSubmission(draft, [], Selection.InstanceId, [],
@@ -53,9 +54,115 @@ internal static partial class ChatControlChecks
             "a confirmed steer clears composer feedback but records one steer in the active timeline");
     }
 
+    private static void SessionFollowUpBadgeAndReceipt()
+    {
+        var at = DateTimeOffset.Now.ToString("O");
+        var model = new ChatTurnViewModel(new("follow-up-timeline", "Original", "", "Antigravity", "Fixture",
+            "", at, [], [], Execution: new(Selection, null, null))) { IsLive = true };
+        object? Live(string method, params object[] args) =>
+            typeof(ChatTurnViewModel).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(model, args);
+        Live("ApplyKeyedReply", "original", "Original reply ends here", false);
+        Live("ShowPendingNativeFollowUp", "Check the other file");
+        var pending = model.CollapsedSteers.Single();
+        Require(pending.Pending && model.NativeSteerInputs.Count == 0 && model.Record.Execution?.NativeSteerMessages is null,
+            "the pending follow-up is shown but not persisted or treated as accepted");
+        Live("ClearPendingNativeFollowUp");
+        Require(model.CollapsedSteers.Count == 0, "an unsuccessful follow-up leaves no timeline marker");
+        Live("ShowPendingNativeFollowUp", "Check the other file");
+        var boundary = (TurnSteerMessage)Live("CaptureNativeFollowUpBoundary")!;
+        Live("ApplyKeyedReply", "following", "Reply after follow-up", false);
+        Live("RecordNativeFollowUp", "Check the other file", true, boundary);
+        var marker = model.Record.Execution!.NativeSteerMessages!.Single();
+        var rows = model.PresentedWorkRows.ToArray();
+        Require(marker is { SessionOnly: true, AfterProgressCount: 1 } &&
+            rows[0] is TurnProgressViewModel previous && previous.Markdown == "Original reply ends here" &&
+            rows[1] is TurnSteerMessage confirmed && confirmed == marker,
+            "session follow-up retains the prior reply's observed boundary even after later assistant output arrives");
+        var row = new SteeredMessageRow { DataContext = pending };
+        var window = new Window { Width = 500, Height = 200, Content = row };
+        window.Show();
+        try
+        {
+            Pump(60);
+            Require(row.FindControl<StackPanel>("PendingSteerBadge")!.IsEffectivelyVisible &&
+                !row.FindControl<StackPanel>("SessionFollowUpBadge")!.IsEffectivelyVisible,
+                "pending guide shows waiting to be read and no confirmed label");
+            row.DataContext = marker;
+            Pump(60);
+            Require(!row.FindControl<StackPanel>("PendingSteerBadge")!.IsEffectivelyVisible &&
+                !row.FindControl<StackPanel>("SteerBadge")!.IsEffectivelyVisible &&
+                row.FindControl<StackPanel>("SessionFollowUpBadge")!.IsEffectivelyVisible,
+                "correlated session delivery has its own badge, never the native turn steer badge");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void UnconfirmedSteerKeepsDraft(ProviderDriverKind driver)
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var selection = new ModelSelection("native-fixture", driver, "offline", "");
+        var thread = engine.CreateThread("fixture", "Fixture", "Unavailable native steer", selection);
+        var vm = new MainWindowViewModel(engine) { ActiveThread = null };
+        var type = typeof(MainWindowViewModel);
+        typeof(SettingsViewModel).GetMethod("BindComposerPreferences", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(vm.Settings, [new ComposerPreferences(FollowUp: ComposerFollowUp.Steer), (Action<ComposerPreferences>)(_ => { })]);
+        var model = new ModelDescriptor(selection.ModelId, "Offline fixture", driver, [], "");
+        var provider = new ProviderInstanceInfo(selection.InstanceId, driver, "Offline provider", "", true, true, [model]);
+        type.GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(vm, new[] { provider });
+        using var run = new CancellationTokenSource();
+        ((IDictionary)type.GetField("_liveRuns", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!)
+            .Add(thread.ThreadId, run);
+        vm.ActiveThread = thread with { Status = ThreadStatus.Running };
+        Require(vm.SelectedProvider?.Driver == driver, "selected the offline fixture's provider without credentials");
+        const string draft = "Please guide the running session";
+        vm.ComposerText = draft;
+
+        var composer = new Composer { DataContext = vm };
+        var window = new Window { Width = 910, Height = 480, Content = composer };
+        window.Show();
+        try
+        {
+            Pump(120);
+            var send = composer.FindControl<Button>("FollowUpSendButton")!;
+            Require(send.IsEffectivelyVisible && send.IsEffectivelyEnabled && vm.CanSendActiveFollowUp && !vm.CanSteer,
+                "this in-flight provider supports a follow-up action but cannot confirm native steering");
+            var menu = send.ContextMenu!;
+            menu.Open(send);
+            Pump(100);
+            var menuItems = menu.Items.OfType<MenuItem>().ToArray();
+            Require(menuItems.Length == 2 && !menuItems[0].IsEffectivelyEnabled && menuItems[1].IsEffectivelyEnabled,
+                "actual send menu disables unconfirmed steering and leaves explicit Queue available");
+            menu.Close();
+            Pump(80);
+            Click(window, send);
+            Require(vm.ComposerText == draft && vm.HasAttachmentFeedback && vm.QueuedPrompts.Count == 0,
+                "the real default send button does not downgrade an unavailable steer to Queue");
+            Send("steer");
+            Require(vm.ComposerText == draft && vm.HasAttachmentFeedback && vm.QueuedPrompts.Count == 0 &&
+                engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                "unavailable steer follows the actual command path, retains draft and never creates a queue entry or a turn");
+            Send("queue");
+            Require(vm.ComposerText.Length == 0 && vm.QueuedPrompts.Count == 1 &&
+                vm.QueuedPrompts[0].Submission.Text == draft && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                "only the user-selected Queue action enqueues the draft");
+        }
+        finally { window.Close(); }
+
+        void Send(string action)
+        {
+            var task = vm.SendPromptCommand.ExecuteAsync(action);
+            for (var i = 0; i < 30 && !task.IsCompleted; i++) Pump(20);
+            Require(task.IsCompleted, "offline composer action settled");
+            task.GetAwaiter().GetResult();
+        }
+    }
+
     internal static void NativeSteerTimeline()
     {
         NativeSteerComposerFeedback();
+        SessionFollowUpBadgeAndReceipt();
+        UnconfirmedSteerKeepsDraft(ProviderDriverKind.Claude);
+        UnconfirmedSteerKeepsDraft(ProviderDriverKind.Antigravity);
         var now = DateTimeOffset.Now;
         var at = now.ToString("O");
         var model = new ChatTurnViewModel(new("native-steer-live", "Original question", "", "Codex", "Fixture",

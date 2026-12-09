@@ -95,6 +95,28 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private Task? _scheduledStartupRecovery;
+
+    private async Task<bool> EnsureScheduledRunRecoveryAsync(ScheduledTaskService store, string engineDatabase, bool background)
+    {
+        // A live peer owns its in-flight records. Never classify them as interrupted
+        // merely because a desktop opened or a timer started another process.
+        if (background ? !WorkerMayAdmit(engineDatabase) :
+            _scheduleForegroundLease is null || ScheduledWorkerLease.IsHeld(engineDatabase, ScheduledWorkerRole.Worker)) return false;
+        var recovery = _scheduledStartupRecovery ??= Task.Run(() =>
+        {
+            _hostLifetime.Token.ThrowIfCancellationRequested();
+            var interrupted = store.RecoverInterruptedLocalRuns();
+            if (interrupted > 0) AppDiagnostics.Event("scheduled.recovered_interrupted", value: interrupted);
+        }, _hostLifetime.Token);
+        try { await recovery; return true; }
+        catch
+        {
+            if (ReferenceEquals(_scheduledStartupRecovery, recovery)) _scheduledStartupRecovery = null;
+            throw;
+        }
+    }
+
     internal void StartLocalScheduledTasks(bool backgroundWorker = false, Action? workerCompleted = null,
         bool workerLeaseAlreadyHeld = false)
     {
@@ -158,7 +180,11 @@ public sealed partial class MainWindowViewModel
         !ScheduledWorkerLease.IsHeld(databasePath, ScheduledWorkerRole.Foreground);
 
     internal static bool IsBackgroundScheduleEligible(ScheduledTaskRecord task) =>
-        task.Enabled && task.AllowBackground && string.IsNullOrEmpty(task.EnvironmentHost) &&
+        IsBackgroundScheduleEligibleOn(task, OperatingSystem.IsMacOS(), OperatingSystem.IsLinux());
+
+    internal static bool IsBackgroundScheduleEligibleOn(ScheduledTaskRecord task, bool macOS, bool linux) =>
+        task.Enabled && (macOS && task.AllowBackground || linux && task.AllowLinuxBackground) &&
+        string.IsNullOrEmpty(task.EnvironmentHost) &&
         (task.WorkspaceMode is null or "project") && task.WorkspaceBaseBranch is null && task.WorkspaceCheckout is null &&
         task.DestinationThreadId is null && task.ProviderDriver == nameof(ProviderDriverKind.Codex) &&
         !string.IsNullOrWhiteSpace(task.ProjectId) && !string.IsNullOrWhiteSpace(task.ProviderId) &&
@@ -172,7 +198,12 @@ public sealed partial class MainWindowViewModel
         {
             if (!File.Exists(databasePath + ".schedules.db") || !WorkerMayAdmit(databasePath)) return;
             var store = await GetScheduleStoreAsync();
-            var due = await Task.Run(store.PreviewDueForClaim, token);
+            if (!await EnsureScheduledRunRecoveryAsync(store, databasePath, background: true)) return;
+            var due = await Task.Run(() =>
+            {
+                store.AdvanceMissedFixedTimeSlots(task => WorkerMayAdmit(databasePath) && IsBackgroundScheduleEligible(task));
+                return store.PreviewDueForClaim();
+            }, token);
             foreach (var occurrence in due)
             {
                 if (token.IsCancellationRequested || !WorkerMayAdmit(databasePath)) break;
@@ -209,7 +240,14 @@ public sealed partial class MainWindowViewModel
         try
         {
             var store = await GetScheduleStoreAsync();
-            var due = await Task.Run(store.PreviewDueForClaim, _hostLifetime.Token);
+            if (!await EnsureScheduledRunRecoveryAsync(store, engine.DatabasePath, background: false)) return;
+            var (due, missed) = await Task.Run(() =>
+            {
+                var advanced = store.AdvanceMissedFixedTimeSlots();
+                return (store.PreviewDueForClaim(), advanced);
+            }, _hostLifetime.Token);
+            if (missed > 0 && Settings.SelectedPage?.IsScheduledTasksSection == true)
+                _ = Settings.ScheduledTasks?.RefreshAsync(quiet: true);
             foreach (var occurrence in due)
             {
                 if (_hostLifetime.IsCancellationRequested || _activeScheduledTasks.Count >= 2) break;
@@ -239,6 +277,7 @@ public sealed partial class MainWindowViewModel
         ScheduledWebhookRun? webhook = null)
     {
         var background = backgroundToken.HasValue;
+        DateTimeOffset? manuallyRequestedAt = occurrence is null && webhook is null ? DateTimeOffset.UtcNow : null;
         var lifetime = backgroundToken ?? webhook?.Token ?? _hostLifetime.Token;
         if (lifetime.IsCancellationRequested || _hostLifetime.IsCancellationRequested ||
             Volatile.Read(ref _closingOrchestration) != 0) return "应用正在退出。";
@@ -257,6 +296,8 @@ public sealed partial class MainWindowViewModel
         try
         {
             store = await GetScheduleStoreAsync();
+            if (!await EnsureScheduledRunRecoveryAsync(store, engine.DatabasePath, background) || lifetime.IsCancellationRequested)
+                return "任务执行器当前不可用。";
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId), lifetime);
             if (baseline is null || lifetime.IsCancellationRequested) return "任务已删除或不可用。";
             var task = baseline.Definition;
@@ -360,7 +401,7 @@ public sealed partial class MainWindowViewModel
                 PersistThreadOrder();
             }
             started = DateTimeOffset.UtcNow;
-            if (!store.TryStartLocalRun(baseline, target.ThreadId, started)) return "任务已更改，请刷新后重试。";
+            if (!store.TryStartLocalRun(baseline, target.ThreadId, started, manualRequestedAt: manuallyRequestedAt)) return "任务已更改，请刷新后重试。";
             recorded = true;
             admitted?.TrySetResult(true);
             _ = Settings.ScheduledTasks?.RefreshAsync(quiet: true);

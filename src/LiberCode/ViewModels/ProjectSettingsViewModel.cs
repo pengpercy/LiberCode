@@ -46,6 +46,7 @@ public sealed partial class SettingsViewModel
     private int _projectLoad;
     private ProjectFile? _projectFile;
     private string? _actionId;
+    private ProjectActionRoute? _actionEditorRoute;
     private ProjectOption[] _projectsPendingRemoval = [];
     private ProjectConfiguration _globalProjectActions = new();
 
@@ -180,6 +181,25 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _actionIcon = "play";
     [ObservableProperty] private string _actionPreviewUrl = "";
     [ObservableProperty] private bool _actionAutoOpenPreview;
+    [ObservableProperty] private bool _actionApproveAutomatic;
+    public bool CanApproveProjectLifecycle => SelectedProject is { IsRemote: false } &&
+        ProjectLifecycleProcess.IsSupported && (ActionOnWorktreeCreate || ActionOnSettle);
+    public bool ShowUnavailableProjectLifecycle => (ActionOnWorktreeCreate || ActionOnSettle) && !CanApproveProjectLifecycle;
+
+    partial void OnActionCommandChanged(string value) => ActionApproveAutomatic = false;
+    partial void OnActionOnWorktreeCreateChanged(bool value) => ResetLifecycleApproval();
+    partial void OnActionOnSettleChanged(bool value) => ResetLifecycleApproval();
+    partial void OnActionStopOnSettleChanged(bool value) => ActionApproveAutomatic = false;
+    partial void OnActionRunInBackgroundChanged(bool value) => ActionApproveAutomatic = false;
+    partial void OnActionPreviewUrlChanged(string value) => ActionApproveAutomatic = false;
+    partial void OnActionAutoOpenPreviewChanged(bool value) => ActionApproveAutomatic = false;
+    private void ResetLifecycleApproval()
+    {
+        ActionApproveAutomatic = false;
+        OnPropertyChanged(nameof(CanApproveProjectLifecycle));
+        OnPropertyChanged(nameof(ShowUnavailableProjectLifecycle));
+    }
+
     [ObservableProperty] private bool _actionOnWorktreeCreate;
     [ObservableProperty] private bool _actionOnSettle;
     [ObservableProperty] private bool _actionStopOnSettle;
@@ -336,6 +356,8 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(ProjectActionsDescription));
         OnPropertyChanged(nameof(HasProjectActionOverride));
         OnPropertyChanged(nameof(CanRunProjectActions));
+        OnPropertyChanged(nameof(CanApproveProjectLifecycle));
+        OnPropertyChanged(nameof(ShowUnavailableProjectLifecycle));
         OnPropertyChanged(nameof(HasLocalSelectedProject));
         OnPropertyChanged(nameof(HasRemoteSelectedProject));
         RefreshProjectCheckouts();
@@ -367,10 +389,22 @@ public sealed partial class SettingsViewModel
         }
     }
 
-    private bool SaveProjectActions(ProjectAction[] actions)
+    private bool SaveProjectActions(ProjectAction[] actions, ProjectAction? edited = null)
     {
-        if (SelectedProject is not null)
-            return SaveProject(settings => settings with { Actions = actions, OverridesActions = true });
+        if (SelectedProject is { } selected)
+            return SaveProject(settings =>
+            {
+                var approvals = new Dictionary<string, string>(settings.ActionApprovals ?? [], StringComparer.Ordinal);
+                foreach (var id in approvals.Keys.Where(id => actions.All(action => action.Id != id)).ToArray())
+                    approvals.Remove(id);
+                if (edited is not null)
+                {
+                    approvals.Remove(edited.Id);
+                    if (CanApproveProjectLifecycle && ActionApproveAutomatic)
+                        approvals[edited.Id] = ProjectLifecycleConsent.Fingerprint(edited, selected.Id, selected.Location);
+                }
+                return settings with { Actions = actions, OverridesActions = true, ActionApprovals = approvals };
+            });
 
         try
         {
@@ -592,6 +626,7 @@ public sealed partial class SettingsViewModel
     private void EditProjectAction(ProjectAction? action)
     {
         _actionId = action?.Id;
+        _actionEditorRoute = SettingsActionRoute(SelectedProject);
         ActionName = action?.Name ?? "";
         ActionCommand = action?.Command ?? "";
         ActionShortcut = action?.Shortcut ?? "";
@@ -602,6 +637,7 @@ public sealed partial class SettingsViewModel
         ActionOnSettle = action?.RunOnSettle ?? false;
         ActionStopOnSettle = action?.StopOnSettle ?? false;
         ActionRunInBackground = action?.Async ?? true;
+        ResetLifecycleApproval();
         IsProjectActionEditorOpen = true;
     }
 
@@ -611,6 +647,8 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void SaveProjectAction()
     {
+        if (SettingsActionRoute(SelectedProject) is { } current
+            ? _actionEditorRoute?.Matches(current) != true : _actionEditorRoute is not null) return;
         if (string.IsNullOrWhiteSpace(ActionName) || string.IsNullOrWhiteSpace(ActionCommand))
         {
             ProjectSettingsFeedback = UiText.T("请输入操作名称和命令。");
@@ -650,7 +688,7 @@ public sealed partial class SettingsViewModel
             ActionRunInBackground, url.Length == 0 ? null : url, ActionAutoOpenPreview);
         var actions = _actionId is null ? ProjectActions.Append(item) :
             ProjectActions.Select(action => action.Id == item.Id ? item : action);
-        if (SaveProjectActions(actions.ToArray()))
+        if (SaveProjectActions(actions.ToArray(), item))
             IsProjectActionEditorOpen = false;
     }
 

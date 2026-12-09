@@ -1,0 +1,184 @@
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using LiberCode.Core.Integrations;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class GitLabReviewServiceTests
+{
+    private const string Project = "team/sub/project";
+    private const string Remote = "https://gitlab.com/" + Project + ".git";
+    private const string Website = "https://gitlab.com/" + Project;
+    private const string ProjectBody = """{"id":312,"path_with_namespace":"team/sub/project","web_url":"https://gitlab.com/team/sub/project"}""";
+    private const string Issue = """
+        {"project_id":312,"iid":3,"state":"opened","title":"Needs routing","web_url":"https://gitlab.com/team/sub/project/-/issues/3",
+         "assignees":[],"labels":["bug"],"description":"Never include me","author":{"avatar_url":"https://external.invalid/track"}}
+        """;
+    private const string Merge = """
+        {"project_id":312,"target_project_id":312,"source_project_id":44,"iid":6,"state":"opened","title":"Draft from fork",
+         "web_url":"https://gitlab.com/team/sub/project/-/merge_requests/6","draft":true,"labels":[],"assignees":[],"reviewers":[]}
+        """;
+
+    [Theory]
+    [InlineData("https://gitlab.com/team/sub/project.git", "team/sub/project")]
+    [InlineData("git@gitlab.com:team/sub/project.git", "team/sub/project")]
+    [InlineData("ssh://git@gitlab.com/team/sub/project.git", "team/sub/project")]
+    [InlineData("https://gitlab.example.invalid/team/project", null)]
+    [InlineData("https://gitlab.com:443/team/project", null)]
+    [InlineData("https://gitlab.com.evil.invalid/team/project", null)]
+    [InlineData("https://gitlab.com@evil.invalid/team/project", null)]
+    [InlineData("https://token@gitlab.com/team/project", null)]
+    [InlineData("https://gitlab.com/team/%2fproject", null)]
+    [InlineData("https://gitlab.com/team/../project", null)]
+    [InlineData("https://gitlab.com/team/project?token=fake", null)]
+    [InlineData("https://gitlab.com/team/project\r\nhttps://gitlab.com/team/other", null)]
+    public void RestrictsRepoRouteToCanonicalDotComPaths(string remote, string? project) =>
+        Assert.Equal(project, GitLabReviewService.ParseProject(remote));
+
+    [Fact]
+    public async Task ProjectIdentityIsVerifiedBeforeExactGetOnlyIssuesAndIncomingMergeRequests()
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, _) => index switch
+        {
+            0 => Json(ProjectBody),
+            1 => Json("[" + Issue + "]"),
+            _ => Json("[" + Merge + "]")
+        });
+        using var http = new HttpClient(transport);
+        var snapshot = await new GitLabReviewService(http).ReadAsync(checkout, "glpat-synthetic-token", default);
+        Assert.Equal(Website, checkout.DisplayEndpoint);
+        Assert.Collection(snapshot.Items,
+            item => { Assert.True(item.NeedsTriage); Assert.Equal("bug", Assert.Single(item.Labels)); Assert.Equal("Needs routing", item.Title); },
+            item => { Assert.False(item.NeedsTriage); Assert.True(item.Draft); Assert.Equal("Draft from fork", item.Title); });
+        Assert.False(snapshot.MayHaveMore);
+        Assert.Equal(3, transport.Sent.Count);
+        Assert.All(transport.Sent, call =>
+        {
+            Assert.Equal(HttpMethod.Get, call.Method);
+            Assert.Equal("gitlab.com", call.Uri.Host);
+            Assert.Equal("https", call.Uri.Scheme);
+            Assert.Equal("glpat-synthetic-token", call.Token);
+            Assert.Null(call.Cookie);
+            Assert.Null(call.Authorization);
+            Assert.DoesNotContain("glpat-", call.Uri.AbsoluteUri);
+        });
+        Assert.Equal("https://gitlab.com/api/v4/projects/team%2Fsub%2Fproject", transport.Sent[0].Uri.AbsoluteUri);
+        Assert.StartsWith("/api/v4/projects/312/issues?state=opened", transport.Sent[1].Uri.PathAndQuery);
+        Assert.StartsWith("/api/v4/projects/312/merge_requests?state=opened", transport.Sent[2].Uri.PathAndQuery);
+    }
+
+    [Theory]
+    [InlineData("other-project")]
+    [InlineData("foreign-issue")]
+    [InlineData("external-link")]
+    [InlineData("foreign-merge-target")]
+    [InlineData("redirect")]
+    [InlineData("oversized")]
+    public async Task NeverPublishesRowsFromRedirectsOrWrongProject(string scenario)
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, _) => scenario switch
+        {
+            "redirect" => new(HttpStatusCode.Found)
+            {
+                Headers = { Location = new Uri("https://external.invalid/private") }
+            },
+            "oversized" => Json(new string('x', 2 * 1024 * 1024 + 1)),
+            "other-project" => Json(ProjectBody.Replace("project", "other", StringComparison.Ordinal)),
+            _ when index == 0 => Json(ProjectBody),
+            "foreign-issue" when index == 1 => Json("[" + Issue.Replace("\"project_id\":312", "\"project_id\":700", StringComparison.Ordinal) + "]"),
+            "external-link" when index == 1 => Json("[" + Issue.Replace("gitlab.com", "external.invalid", StringComparison.Ordinal) + "]"),
+            _ when index == 1 => Json("[" + Issue + "]"),
+            "foreign-merge-target" => Json("[" + Merge.Replace("\"target_project_id\":312", "\"target_project_id\":700", StringComparison.Ordinal) + "]"),
+            _ => Json("[]")
+        });
+        using var http = new HttpClient(transport);
+        var error = await Assert.ThrowsAsync<GitLabReadException>(() => new GitLabReviewService(http).ReadAsync(checkout, "fake-token", default));
+        Assert.Equal(GitLabReadFailure.UnexpectedResponse, error.Failure);
+        Assert.All(transport.Sent, call => Assert.Equal("gitlab.com", call.Uri.Host));
+        if (scenario is "redirect" or "other-project" or "oversized") Assert.Single(transport.Sent);
+    }
+
+    [Fact]
+    public async Task ChangedOriginInvalidatesExistingConsentAndNoCredentialFollowsIt()
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((_, _) =>
+        {
+            git.Run("remote", "set-url", "origin", "https://gitlab.com/team/different.git");
+            return Json(ProjectBody);
+        });
+        using var http = new HttpClient(transport);
+        var service = new GitLabReviewService(http);
+        Assert.Equal(GitLabReadFailure.ScopeChanged,
+            (await Assert.ThrowsAsync<GitLabReadException>(() => service.ReadAsync(checkout, "old-only", default))).Failure);
+        Assert.Single(transport.Sent);
+        Assert.Equal(GitLabReadFailure.ScopeChanged,
+            (await Assert.ThrowsAsync<GitLabReadException>(() => service.ReadAsync(checkout, "old-only", default))).Failure);
+        Assert.Single(transport.Sent);
+    }
+
+    [Fact]
+    public async Task RejectsAmbiguousAndRewrittenOriginAndUnboundNestedPath()
+    {
+        using var git = new TestGit(Remote);
+        var nested = Directory.CreateDirectory(Path.Combine(git.Root, "not-the-checkout")).FullName;
+        Assert.Null(await GitLabReviewService.IdentifyAsync(nested, default));
+        git.Run("config", "--local", "--add", "remote.origin.url", "https://gitlab.com/team/other.git");
+        Assert.Null(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        git.Run("config", "--local", "--unset-all", "remote.origin.url");
+        git.Run("config", "--local", "--add", "remote.origin.url", Remote);
+        git.Run("config", "--local", "url.https://external.invalid/.insteadOf", "https://gitlab.com/");
+        Assert.Null(await GitLabReviewService.IdentifyAsync(git.Root, default));
+    }
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, Encoding.UTF8, "application/json")
+    };
+
+    private sealed record Capture(Uri Uri, HttpMethod Method, string? Token, string? Cookie, string? Authorization);
+
+    private sealed class MockTransport(Func<int, HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<Capture> Sent { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Sent.Add(new(request.RequestUri!, request.Method,
+                request.Headers.TryGetValues("PRIVATE-TOKEN", out var secret) ? secret.Single() : null,
+                request.Headers.TryGetValues("Cookie", out var cookie) ? cookie.Single() : null, request.Headers.Authorization?.ToString()));
+            var result = respond(Sent.Count - 1, request);
+            result.RequestMessage = request;
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class TestGit : IDisposable
+    {
+        public string Root { get; } = Directory.CreateTempSubdirectory("libercode-gitlab-review-").FullName;
+        public TestGit(string remote)
+        {
+            Run("init", "-q");
+            Run("remote", "add", "origin", remote);
+        }
+
+        public void Run(params string[] cmd)
+        {
+            var info = new ProcessStartInfo("git") { WorkingDirectory = Root, UseShellExecute = false, RedirectStandardError = true };
+            foreach (var variable in info.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+                info.Environment.Remove(variable);
+            foreach (var arg in cmd) info.ArgumentList.Add(arg);
+            using var process = Process.Start(info)!;
+            Assert.True(process.WaitForExit(5_000) && process.ExitCode == 0, process.StandardError.ReadToEnd());
+        }
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+}

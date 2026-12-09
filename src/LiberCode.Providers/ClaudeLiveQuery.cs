@@ -8,6 +8,8 @@ namespace LiberCode.Providers;
 internal sealed class ClaudeLiveQuery : IAsyncDisposable
 {
     private readonly object _gate = new();
+    private readonly object _disposeGate = new();
+    private Task? _disposeTask;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Task _stderr;
     private readonly bool _trackLiveState;
@@ -18,6 +20,10 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
     private bool _backgroundObserved;
     private int _disposed;
     private string? _expectedMcp;
+    private string? _parkedSession;
+    private long _turnSequence;
+    private readonly Dictionary<string, long> _observedApprovals = new(StringComparer.Ordinal);
+    private const int MaxRememberedApprovalIds = 4096;
 
     public Process Process { get; }
     public ProviderLineReader Output { get; }
@@ -34,11 +40,14 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
             : new ProviderLineReader(process.StandardOutput, _lifetime.Token, (line, _) => Observe(line));
     }
 
-    internal sealed class Turn(ClaudeTurnInput input, CancellationTokenSource lifetime) : IDisposable
+    internal sealed class Turn(ClaudeTurnInput input, CancellationTokenSource lifetime, long sequence, string? expectedSession) : IDisposable
     {
         public ClaudeTurnInput Input { get; } = input;
+        public long Sequence { get; } = sequence;
+        public string? NativeSessionId { get; set; } = expectedSession;
         public ProviderApprovals Approvals { get; } = new(lifetime.Token);
         public CancellationToken Disconnected => lifetime.Token;
+        public ClaudeNativeSteer? Steer { get; set; }
         public bool PromptStarted { get; set; }
         public bool RunningSeen { get; set; }
         public bool IdleSeen { get; set; }
@@ -48,19 +57,22 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         public TaskCompletionSource IdleAfterTerminal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void Dispose()
         {
+            Steer?.Retire();
             Approvals.Close();
             lifetime.Dispose();
         }
     }
 
-    public Turn? BeginTurn(ClaudeTurnInput input, CancellationToken caller, bool restored)
+    public Turn? BeginTurn(ClaudeTurnInput input, CancellationToken caller, bool restored, string? expectedSession)
     {
         lock (_gate)
         {
             // Cold, one-shot runs can still consume buffered stderr/stdout after native EOF.
             if (_invalid || _turn is not null || restored && (!_parked || Output.Disconnected.IsCancellationRequested)) return null;
             _parked = false;
-            return _turn = new(input, CancellationTokenSource.CreateLinkedTokenSource(caller, Output.Disconnected))
+            _parkedSession = null;
+            return _turn = new(input, CancellationTokenSource.CreateLinkedTokenSource(caller, Output.Disconnected), ++_turnSequence,
+                _trackLiveState ? expectedSession : null)
             {
                 Warm = restored
             };
@@ -72,6 +84,30 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         lock (_gate)
             return !_invalid && _parked && Volatile.Read(ref _disposed) == 0 &&
                 !Output.Disconnected.IsCancellationRequested && !Process.HasExited;
+    }
+
+    public bool ConfirmSession(Turn turn, string? session)
+    {
+        lock (_gate)
+        {
+            if (_invalid || _turn != turn) return false;
+            if ((!_trackLiveState && turn.Steer is null) || session is null) return true;
+            if (turn.NativeSessionId is { } expected && expected != session) return false;
+            turn.NativeSessionId = session;
+            return true;
+        }
+    }
+
+    public bool CanDispatch(Turn turn)
+    {
+        // Buffered output is ordered. If a valid root terminal was already
+        // observed, a later bad frame may close the transport but not undo it.
+        lock (_gate) return _turn == turn && (!_invalid || turn.TerminalSeen);
+    }
+
+    public bool CanGrant(Turn turn)
+    {
+        lock (_gate) return !_invalid && _turn == turn && !turn.TerminalSeen;
     }
 
     public bool BeginPrompt(Turn turn)
@@ -96,6 +132,8 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
             if (_invalid || _backgroundObserved || turn.BeforeRunningAmbiguous || _turn != turn ||
                 !turn.TerminalSeen || !turn.RunningSeen || !turn.IdleSeen ||
                 Output.Disconnected.IsCancellationRequested || Process.HasExited) return false;
+            if (turn.NativeSessionId is null) return false;
+            _parkedSession = turn.NativeSessionId;
             _turn = null;
             _parked = true;
             return true;
@@ -111,6 +149,7 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         var parentState = !child && type == "system" && frame.Text("subtype") == "session_state_changed"
             ? frame.Text("state") : null;
         var expectedMcp = type == "control_response" ? frame.Field("response").Text("request_id") : null;
+        var nativeSession = child ? null : frame.Text("session_id");
         var kill = false;
         var dispose = false;
         lock (_gate)
@@ -118,13 +157,33 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
             if (_invalid) return;
             if (_parked)
             {
-                if (parentState == "idle") return;
+                if (parentState == "idle" && (nativeSession is null || nativeSession == _parkedSession)) return;
                 _invalid = kill = dispose = true;
             }
             else if (_turn is { } turn)
             {
                 if (_trackLiveState)
                 {
+                    // A frame already tagged for another native session must never
+                    // consume the active turn or its approvals. Check before publishing.
+                    if (nativeSession is not null && turn.NativeSessionId is { } expectedSession && nativeSession != expectedSession)
+                        _invalid = kill = true;
+                    else if (type == "system" && frame.Text("subtype") == "init" &&
+                        ProviderOrchestrationEvents.IsSessionId(nativeSession))
+                        turn.NativeSessionId = nativeSession;
+
+                    // The CLI can omit a native session on can_use_tool. A request ID
+                    // seen on an earlier turn must never acquire a new approval lease.
+                    if (type == "control_request" &&
+                        frame.Field("request").Text("subtype") == "can_use_tool" &&
+                        frame.Text("request_id") is { Length: > 0 } approvalId)
+                    {
+                        if (approvalId.Length > 512 || (_observedApprovals.TryGetValue(approvalId, out var prior)
+                            ? prior != turn.Sequence : _observedApprovals.Count >= MaxRememberedApprovalIds))
+                            _invalid = kill = true;
+                        else
+                            _observedApprovals.TryAdd(approvalId, turn.Sequence);
+                    }
                     if (child || type == "system" && frame.Text("subtype") is
                         "task_started" or "task_updated" or "task_progress" or "task_notification" or "background_tasks_changed")
                         _backgroundObserved = true;
@@ -152,9 +211,23 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
                         _invalid = kill = true;
                     }
                 }
-                if (type == "control_cancel_request" && frame.Text("request_id") is { Length: > 0 } id)
+                if (!_trackLiveState && turn.Steer is not null && nativeSession is not null)
+                {
+                    if (turn.NativeSessionId is { } bound && nativeSession != bound)
+                        _invalid = kill = true;
+                    else if (type == "system" && frame.Text("subtype") == "init" &&
+                        ProviderOrchestrationEvents.IsSessionId(nativeSession))
+                        turn.NativeSessionId = nativeSession;
+                }
+                if (kill)
+                {
+                    turn.Steer?.Retire();
+                    turn.Approvals.Close();
+                }
+                if (!kill && type == "control_cancel_request" && frame.Text("request_id") is { Length: > 0 } id)
                     turn.Approvals.Cancel(id);
-                if (type == "result" && !child)
+                var held = !kill && turn.PromptStarted && turn.Steer?.Observe(line, frame, child, turn.NativeSessionId) == true;
+                if (!kill && !held && type == "result" && !child)
                 {
                     turn.TerminalSeen = true;
                     turn.Input.MarkCompleted();
@@ -178,17 +251,28 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _onDispose?.Invoke(this);
-        ProviderProcess.Stop(Process);
-        await _lifetime.CancelAsync().ConfigureAwait(false);
-        await Output.DisposeAsync().ConfigureAwait(false);
-        try { await _stderr.WaitAsync(TimeSpan.FromMilliseconds(300)).ConfigureAwait(false); }
-        catch (Exception error) when (error is OperationCanceledException or IOException or TimeoutException) { }
-        _lifetime.Dispose();
-        Process.Dispose();
+        lock (_disposeGate) return new(_disposeTask ??= DisposeCoreAsync());
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        Volatile.Write(ref _disposed, 1);
+        try
+        {
+            ProviderProcess.Stop(Process);
+            await _lifetime.CancelAsync().ConfigureAwait(false);
+            await Output.DisposeAsync().ConfigureAwait(false);
+            try { await _stderr.WaitAsync(TimeSpan.FromMilliseconds(300)).ConfigureAwait(false); }
+            catch (Exception error) when (error is OperationCanceledException or IOException or TimeoutException) { }
+        }
+        finally
+        {
+            _lifetime.Dispose();
+            Process.Dispose();
+            _onDispose?.Invoke(this);
+        }
     }
 
     private sealed class BoundedReader(StreamReader reader)
@@ -279,16 +363,76 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
     }
 }
 
-/// <summary>At most one warm child per driver, never owned by multiple owners or turns.</summary>
+/// <summary>Keep one parked process per conversation, within a bounded driver-wide cache.</summary>
 internal sealed class ClaudeLiveQuerySlot(TimeSpan timeout) : IDisposable
 {
-    private sealed record Lease(long Generation, string Scope, string Session, ClaudeLiveQuery Query);
-    private Lease? _current;
+    private const int MaximumParked = 4;
+    private sealed record Lease(long Order, string Scope, string Session, ClaudeLiveQuery Query);
+    internal sealed record Ticket(string? Owner, long Generation, bool Blocked = false);
+    private sealed class Slot
+    {
+        public long Generation;
+        public int Active;
+        public string? ActiveSession;
+        public Lease? Parked;
+    }
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ClaudeLiveQuery, byte> _owned = new();
     private int _disposed;
+    private long _order;
     private long _generation;
 
-    public long NewTurn() => Interlocked.Increment(ref _generation);
+    public Ticket NewTurn(string? owner)
+    {
+        lock (_gate)
+        {
+            if (Volatile.Read(ref _disposed) != 0 || string.IsNullOrWhiteSpace(owner)) return new(null, 0);
+            if (!_slots.TryGetValue(owner, out var slot)) _slots.Add(owner, slot = new());
+            if (slot.Active != 0) return new(null, 0, Blocked: true);
+            slot.Active++;
+            slot.Generation = ++_generation;
+            return new(owner, slot.Generation);
+        }
+    }
+
+    public void EndTurn(Ticket ticket)
+    {
+        lock (_gate)
+        {
+            if (ticket.Owner is not { } owner || !_slots.TryGetValue(owner, out var slot)) return;
+            slot.Active--;
+            slot.ActiveSession = null;
+            RemoveUnused(owner, slot);
+        }
+    }
+
+    public async ValueTask<bool> TryClaimSessionAsync(Ticket ticket, string? session)
+    {
+        if (session is null || ticket.Owner is not { } owner) return true;
+        Lease? foreignParked = null;
+        lock (_gate)
+        {
+            if (Volatile.Read(ref _disposed) != 0 || !_slots.TryGetValue(owner, out var slot) ||
+                slot.Generation != ticket.Generation || slot.ActiveSession is { } existing && existing != session)
+                return false;
+            if (_slots.Any(pair => pair.Key != owner && pair.Value.ActiveSession == session))
+                return false;
+            var foreign = _slots.FirstOrDefault(pair => pair.Key != owner && pair.Value.Parked?.Session == session);
+            if (foreign.Key is not null)
+            {
+                foreignParked = foreign.Value.Parked;
+                foreign.Value.Parked = null;
+                RemoveUnused(foreign.Key, foreign.Value);
+            }
+            slot.ActiveSession = session;
+        }
+        // Never pass another conversation's process to this one, even for an
+        // explicit resume of the identical native session file.
+        if (foreignParked is not null) await foreignParked.Query.DisposeAsync().ConfigureAwait(false);
+        return true;
+    }
 
     public void Track(ClaudeLiveQuery query)
     {
@@ -300,47 +444,95 @@ internal sealed class ClaudeLiveQuerySlot(TimeSpan timeout) : IDisposable
         query.Stop();
     }
 
-    public void Forget(ClaudeLiveQuery query) => _owned.TryRemove(query, out _);
-
-    public async ValueTask<ClaudeLiveQuery?> TakeAsync(long generation, string? scope, string? session)
+    public void Forget(ClaudeLiveQuery query)
     {
-        var previous = Interlocked.Exchange(ref _current, null);
+        _owned.TryRemove(query, out _);
+        lock (_gate)
+        {
+            // A parked query may close itself if it sees an unowned wake.
+            var parked = _slots.FirstOrDefault(pair => pair.Value.Parked?.Query == query);
+            if (parked.Key is null) return;
+            parked.Value.Parked = null;
+            RemoveUnused(parked.Key, parked.Value);
+        }
+    }
+
+    public async ValueTask<ClaudeLiveQuery?> TakeAsync(Ticket ticket, string? scope, string? session)
+    {
+        Lease? previous = null;
+        lock (_gate)
+        {
+            if (Volatile.Read(ref _disposed) == 0 && ticket.Owner is { } owner &&
+                _slots.TryGetValue(owner, out var slot) && slot.Generation == ticket.Generation)
+            {
+                previous = slot.Parked;
+                slot.Parked = null;
+            }
+        }
         if (previous is null) return null;
-        if (scope is not null && generation == Volatile.Read(ref _generation) &&
-            previous.Generation == generation - 1 && Volatile.Read(ref _disposed) == 0 &&
-            previous.Scope == scope && previous.Session == session && previous.Query.CanCheckout())
+        if (scope is not null && previous.Scope == scope && previous.Session == session &&
+            Volatile.Read(ref _disposed) == 0 && previous.Query.CanCheckout())
             return previous.Query;
-        await previous.Query.DisposeAsync();
+        await previous.Query.DisposeAsync().ConfigureAwait(false);
         return null;
     }
 
-    public async ValueTask StoreAsync(long generation, string scope, string session, ClaudeLiveQuery query)
+    public async ValueTask StoreAsync(Ticket ticket, string scope, string session, ClaudeLiveQuery query)
     {
-        if (Volatile.Read(ref _disposed) != 0 || generation != Volatile.Read(ref _generation))
+        Lease? added = null, previous = null, evicted = null;
+        lock (_gate)
         {
-            await query.DisposeAsync();
-            return;
+            if (Volatile.Read(ref _disposed) == 0 && ticket.Owner is { } owner &&
+                _slots.TryGetValue(owner, out var slot) && slot.Generation == ticket.Generation && slot.ActiveSession == session && query.CanCheckout())
+            {
+                previous = slot.Parked;
+                slot.Parked = added = new(++_order, scope, session, query);
+                var parked = _slots.Where(pair => pair.Value.Parked is not null).ToArray();
+                if (parked.Length > MaximumParked)
+                {
+                    var oldest = parked.MinBy(pair => pair.Value.Parked!.Order);
+                    evicted = oldest.Value.Parked;
+                    oldest.Value.Parked = null;
+                    RemoveUnused(oldest.Key, oldest.Value);
+                }
+            }
         }
-        var lease = new Lease(generation, scope, session, query);
-        var previous = Interlocked.Exchange(ref _current, lease);
-        if (Volatile.Read(ref _disposed) == 0 && generation == Volatile.Read(ref _generation))
-            _ = ExpireAsync(lease);
-        else if (Interlocked.CompareExchange(ref _current, null, lease) == lease)
-            await query.DisposeAsync();
-        if (previous is not null) await previous.Query.DisposeAsync();
+        if (added is null)
+            await query.DisposeAsync().ConfigureAwait(false);
+        else
+            _ = ExpireAsync(ticket.Owner!, added);
+        if (previous is not null) await previous.Query.DisposeAsync().ConfigureAwait(false);
+        if (evicted is not null) await evicted.Query.DisposeAsync().ConfigureAwait(false);
     }
 
     public void Dispose()
     {
-        Interlocked.Exchange(ref _disposed, 1);
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        ClaudeLiveQuery[] parked;
+        lock (_gate)
+        {
+            parked = _slots.Values.Select(slot => slot.Parked?.Query).OfType<ClaudeLiveQuery>().ToArray();
+            _slots.Clear();
+        }
         foreach (var query in _owned.Keys) query.Stop();
-        Interlocked.Exchange(ref _current, null)?.Query.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        foreach (var query in parked) query.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
-    private async Task ExpireAsync(Lease lease)
+    private void RemoveUnused(string owner, Slot slot)
+    {
+        if (slot.Active == 0 && slot.Parked is null)
+            _slots.Remove(owner);
+    }
+
+    private async Task ExpireAsync(string owner, Lease lease)
     {
         await Task.Delay(timeout).ConfigureAwait(false);
-        if (Interlocked.CompareExchange(ref _current, null, lease) == lease)
-            await lease.Query.DisposeAsync().ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (!_slots.TryGetValue(owner, out var slot) || !ReferenceEquals(slot.Parked, lease)) return;
+            slot.Parked = null;
+            RemoveUnused(owner, slot);
+        }
+        await lease.Query.DisposeAsync().ConfigureAwait(false);
     }
 }

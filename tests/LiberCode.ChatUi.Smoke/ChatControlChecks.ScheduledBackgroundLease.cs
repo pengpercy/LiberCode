@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Helpers;
 using LiberCode.Providers;
 using LiberCode.ViewModels;
@@ -42,7 +44,20 @@ internal static partial class ChatControlChecks
         finally { CloseScheduledProbe(owner); }
 
         ScheduledBackgroundPolicyAndNoReplay();
-        ScheduledBackgroundSettings();
+        ScheduledBackgroundSettings(linux: false);
+        if (OperatingSystem.IsLinux()) ScheduledBackgroundSettings(linux: true);
+        ScheduledBootstrapAdmission();
+        if (OperatingSystem.IsLinux())
+        {
+            using var desktop = SpawnScheduledProbe(fixture.Database, ScheduledWorkerRole.Worker, withoutDisplay: true);
+            try
+            {
+                Require(ReadScheduledProbe(desktop) == "windowless" &&
+                        desktop.WaitForExit((int)ScheduledProbeDeadline.TotalMilliseconds) && desktop.ExitCode == 0,
+                    "real Linux worker host initializes without DISPLAY, a graphical window or a configured provider");
+            }
+            finally { CloseScheduledProbe(desktop); }
+        }
         ScheduledBackgroundRejectsInteraction();
     }
 
@@ -79,17 +94,22 @@ internal static partial class ChatControlChecks
             "synthetic provider observes cancellation without any answer payload");
     }
 
-    private static void ScheduledBackgroundSettings()
+    private static void ScheduledBackgroundSettings(bool linux)
     {
         using var fixture = new ScheduledBackgroundFixture();
         var database = fixture.Database;
         var home = Path.GetDirectoryName(database)!;
         var launchOperations = new List<string>();
         var bootstrapSucceeds = false;
+        var loadedUnitMismatch = false;
         Func<IReadOnlyList<string>, CancellationToken, Task<int>> fakeLaunch = (arguments, _) =>
         {
             launchOperations.Add(arguments[0]);
-            return Task.FromResult(arguments[0] == "bootstrap" && !bootstrapSucceeds ? 1 : 0);
+            var isActivation = arguments[0] is "bootstrap" or "is-active";
+            if (arguments[0] is "disable" or "bootout")
+                Require(!File.Exists(database + (linux ? ".scheduled-worker-linux-opt-in" : ".scheduled-worker-opt-in")),
+                    "worker admission has already been revoked before reaching native deactivation");
+            return Task.FromResult(isActivation && !bootstrapSucceeds ? 1 : 0);
         };
         var injectedConstructor = typeof(ScheduledWorkerRegistration).GetConstructor(
             BindingFlags.Instance | BindingFlags.NonPublic, binder: null,
@@ -97,6 +117,23 @@ internal static partial class ChatControlChecks
             ?? throw new InvalidOperationException("Missing isolated scheduled registration constructor.");
         var registration = (ScheduledWorkerRegistration)injectedConstructor.Invoke(
             [database, Path.Combine(home, "synthetic-app"), home, 123u, fakeLaunch]);
+        var legacyMac = registration;
+        if (linux)
+        {
+            var platform = typeof(ScheduledWorkerRegistration).Assembly.GetType("LiberCode.Helpers.LinuxScheduledWorkerRegistration", throwOnError: true)!;
+            Func<string, string, CancellationToken, Task<bool>> fakeLoadedUnit = (name, absolutePath, _) =>
+            {
+                launchOperations.Add("verify-" + Path.GetExtension(name)[1..]);
+                return Task.FromResult(!loadedUnitMismatch && File.Exists(absolutePath));
+            };
+            var manager = Activator.CreateInstance(platform, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null, [home, fakeLaunch, fakeLoadedUnit], null)!;
+            var constructor = typeof(ScheduledWorkerRegistration).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
+                [typeof(string), typeof(string), typeof(string), typeof(uint), fakeLaunch.GetType(), platform], null)!;
+            registration = (ScheduledWorkerRegistration)constructor.Invoke([database, "/opt/LiberCode/LiberCode", home, 123u, fakeLaunch, manager]);
+        }
+        var unitPath = Path.Combine(home, ".config", "systemd", "user", "dev.libercode.app.scheduled-worker.service");
+        var timerPath = Path.ChangeExtension(unitPath, ".timer");
         var store = ScheduledTaskService.OpenLocal(database, TimeZoneInfo.Utc);
         var runRequests = 0;
         var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine(), staticPreview: true);
@@ -123,17 +160,47 @@ internal static partial class ChatControlChecks
             Require(enable.IsEffectivelyVisible && enable.IsEnabled &&
                     launchOperations.Count == 0 && !registration.IsEnabled,
                 "opening settings never authorizes launch registration");
+            Require(page.BackgroundWorkerTitle.Contains(linux ? "Linux" : "macOS", StringComparison.Ordinal),
+                "actual settings identify the native backend");
+            if (linux)
+            {
+                File.WriteAllText(database + ".scheduled-worker-opt-in", "libercode-scheduled-worker-v1\n");
+                Require(legacyMac.IsEnabled && !registration.IsEnabled,
+                    "Linux never migrates the existing macOS opt-in marker");
+                Directory.CreateDirectory(Path.GetDirectoryName(unitPath)!);
+                File.WriteAllText(unitPath, "# not owned by LiberCode");
+                Execute(enable.Command);
+                Require(File.ReadAllText(unitPath) == "# not owned by LiberCode" && !registration.IsEnabled && launchOperations.Count == 0,
+                    "existing unrelated unit is never replaced or activated");
+                File.Delete(unitPath);
+                loadedUnitMismatch = true;
+                Execute(enable.Command);
+                Require(launchOperations.SequenceEqual(["show", "daemon-reload", "verify-service"]) && !registration.IsEnabled,
+                    "a mismatched loaded unit never starts or obtains worker permission");
+                loadedUnitMismatch = false;
+                launchOperations.Clear();
+            }
 
             Execute(enable.Command);
-            Require(launchOperations.SequenceEqual(["bootstrap"]) && !registration.IsEnabled &&
+            Require(launchOperations.SequenceEqual(linux
+                    ? ["show", "daemon-reload", "verify-service", "verify-timer", "enable", "is-active"] : ["bootstrap"]) && !registration.IsEnabled &&
                     !string.IsNullOrEmpty(page.BackgroundWorkerFeedback),
                 "a failed explicit registration shows feedback and grants no global opt-in");
             launchOperations.Clear();
             bootstrapSucceeds = true;
             Execute(enable.Command);
-            Require(launchOperations.LastOrDefault() == "bootstrap" && registration.IsEnabled &&
+            Require(launchOperations.LastOrDefault() == (linux ? "is-active" : "bootstrap") && registration.IsEnabled &&
                     !enable.IsEnabled && disable.IsEnabled && string.IsNullOrEmpty(page.BackgroundWorkerFeedback),
                 "a successful injected registration alone marks the application opted in");
+            if (linux)
+            {
+                var unit = File.ReadAllText(unitPath);
+                var timer = File.ReadAllText(timerPath);
+                Require(unit.Contains("ExecStart=/opt/LiberCode/LiberCode --scheduled-worker\n", StringComparison.Ordinal) &&
+                    timer.Contains("OnActiveSec=60s", StringComparison.Ordinal) && timer.Contains("Persistent=false", StringComparison.Ordinal) &&
+                    !unit.Contains(home, StringComparison.Ordinal) && !timer.Contains(home, StringComparison.Ordinal),
+                    "worker starts its fixed executable only, without paths, commands or prompts from the database");
+            }
 
             view.FindControl<Button>("NewScheduledTask")!.Command!.Execute(null);
             Pump(80);
@@ -148,21 +215,63 @@ internal static partial class ChatControlChecks
             window.FindControl<TextBox>("ScheduledTaskName")!.Text = "Synthetic per-task opt-in";
             window.FindControl<TextBox>("ScheduledTaskPrompt")!.Text = "Test only";
             Execute(window.FindControl<Button>("SaveScheduledTask")!.Command);
-            Require(ScheduledTaskService.OpenLocal(database, TimeZoneInfo.Utc).List().Single() is
-                    { AllowBackground: true, Enabled: false } && runRequests == 0,
+            var saved = ScheduledTaskService.OpenLocal(database, TimeZoneInfo.Utc).List().Single();
+            Require(saved is { Enabled: false } && saved.AllowBackground == !linux && saved.AllowLinuxBackground == linux && runRequests == 0,
                 "the bound per-task opt-in saves independently and never enables or dispatches the schedule");
 
             launchOperations.Clear();
             Execute(disable.Command);
-            Require(launchOperations.SequenceEqual(["bootout"]) && !registration.IsEnabled &&
+            Require(launchOperations.SequenceEqual(linux ? ["verify-service", "verify-timer", "disable", "stop", "daemon-reload"] : ["bootout"]) && !registration.IsEnabled &&
                     enable.IsEnabled && !disable.IsEnabled && runRequests == 0,
                 "explicit disable revokes global admission without replaying any task");
+            if (linux)
+                Require(!File.Exists(unitPath) && !File.Exists(timerPath) && legacyMac.IsEnabled,
+                    "Linux disable removes only its own native files and marker");
         }
         finally
         {
             window.Close();
             Pump(100);
         }
+    }
+
+    private static void ScheduledBootstrapAdmission()
+    {
+        using var fixture = new ScheduledBackgroundFixture();
+        var type = typeof(ScheduledWorkerRegistration).Assembly.GetType("LiberCode.Helpers.ScheduledWorkerBootstrap", throwOnError: true)!;
+        var admit = type.GetMethod("TryAdmit", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<string, Func<string, bool>, IDisposable?>>();
+        Require(admit(fixture.Database, _ => true) is null, "the real worker gate does not create a new database");
+        File.WriteAllBytes(fixture.Database, [1]);
+        File.WriteAllBytes(fixture.Database + ".schedules.db", [1]);
+        Require(admit(fixture.Database, _ => false) is null, "isolated worker startup without native opt-in is inert");
+        using (var foreground = SpawnScheduledProbe(fixture.Database, ScheduledWorkerRole.Foreground, hold: true))
+        {
+            try
+            {
+                Require(ReadScheduledProbe(foreground) == "held" && admit(fixture.Database, _ => true) is null,
+                    "reopened foreground suppresses new background admission");
+            }
+            finally { CloseScheduledProbe(foreground); }
+        }
+        var rechecks = 0;
+        Require(admit(fixture.Database, _ => ++rechecks == 1) is null && rechecks == 2,
+            "admission re-checks authorization after taking its worker lease and releases it on revocation");
+        using (var lease = admit(fixture.Database, _ => true))
+            Require(lease is not null && admit(fixture.Database, _ => true) is null,
+                "a newly admitted worker owns the exclusive lease without migrating earlier runs");
+
+        using var workspace = new ScheduledBackgroundFixture();
+        using (var desktop = new SqliteOrchestrationEngine(workspace.Database))
+            desktop.WriteSetting("fixture", "admitted");
+        _ = ScheduledTaskService.OpenLocal(workspace.Database + ".schedules.db", TimeZoneInfo.Utc);
+        var open = type.GetMethod("OpenAdmittedDatabase", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<string, Func<string, bool>, SqliteOrchestrationEngine?>>();
+        using var workerLease = admit(workspace.Database, _ => true);
+        Require(workerLease is not null, "a real versioned workspace is dispatch-eligible after taking its worker lease");
+        Require(open(workspace.Database, _ => false) is null, "opt-in revoked after leasing never opens the workspace");
+        using var opened = open(workspace.Database, _ => true);
+        Require(opened?.ReadSetting("fixture") == "admitted", "actual worker startup opener reads a current registered workspace");
     }
 
     private static void ScheduledBackgroundPolicyAndNoReplay()
@@ -178,6 +287,7 @@ internal static partial class ChatControlChecks
         var optedIn = legacy with { TaskId = "opted-in", AllowBackground = true };
         store.Upsert(legacy);
         store.Upsert(optedIn);
+        store.Upsert(legacy with { TaskId = "linux-opted-in", AllowLinuxBackground = true });
         store.Upsert(optedIn with { TaskId = "paused", Enabled = false });
         store.Upsert(optedIn with { TaskId = "remote", EnvironmentHost = "synthetic-remote-host" });
         store.Upsert(optedIn with { TaskId = "existing", DestinationThreadId = "existing-fixture-thread" });
@@ -185,13 +295,16 @@ internal static partial class ChatControlChecks
         store.Upsert(optedIn with { TaskId = "unsupported-driver", ProviderDriver = "UnsupportedFixture" });
         clock.Now = due;
 
-        var policy = typeof(MainWindowViewModel).GetMethod("IsBackgroundScheduleEligible",
+        var policy = typeof(MainWindowViewModel).GetMethod("IsBackgroundScheduleEligibleOn",
             BindingFlags.Static | BindingFlags.NonPublic) ??
             throw new InvalidOperationException("Missing production background eligibility policy.");
-        var canRun = policy.CreateDelegate<Func<ScheduledTaskRecord, bool>>();
+        var canRun = policy.CreateDelegate<Func<ScheduledTaskRecord, bool, bool, bool>>();
         var records = Open().List();
-        Require(records.Count == 7 && records.Where(canRun).Select(task => task.TaskId).SequenceEqual(["opted-in"]),
-            "reopened records require explicit opt-in, enabled local project, new conversation and supported driver");
+        Require(records.Count == 8 &&
+                records.Where(row => canRun(row, true, false)).Select(task => task.TaskId).SequenceEqual(["opted-in"]) &&
+                records.Where(row => canRun(row, false, true)).Select(task => task.TaskId).SequenceEqual(["linux-opted-in"]) &&
+                records.All(row => !canRun(row, false, false)),
+            "platform-specific reopened records require explicit opt-in, enabled local project, new conversation and supported driver");
 
         var eligibleOccurrence = Open().PreviewDueForClaim().Single(item => item.TaskId == "opted-in");
         Require(store.TryClaimPreviewedDue(eligibleOccurrence) == new ScheduledOccurrence("opted-in", due),
@@ -228,8 +341,21 @@ internal static partial class ChatControlChecks
             Path.GetFileName(args[1]) != "fixture.db" ||
             Path.GetFileName(Path.GetDirectoryName(args[1]))?.StartsWith("libercode-scheduled-background-",
                 StringComparison.Ordinal) != true ||
-            args[2] is not ("Foreground" or "Worker") || args[3] is not ("hold" or "exit"))
+            args[2] is not ("Foreground" or "Worker") || args[3] is not ("hold" or "exit" or "headless"))
             return 2;
+        if (args[3] == "headless" && OperatingSystem.IsLinux())
+        {
+            var assembly = typeof(App).Assembly;
+            var bootstrap = assembly.GetType("LiberCode.Helpers.ScheduledWorkerBootstrap", throwOnError: true)!;
+            using var worker = (IDisposable)Activator.CreateInstance(bootstrap, BindingFlags.Instance | BindingFlags.NonPublic,
+                null, [args[1]], null)!;
+            var builder = (AppBuilder)assembly.GetType("LiberCode.Program", throwOnError: true)!
+                .GetMethod("BuildAvaloniaApp", BindingFlags.Static | BindingFlags.NonPublic,
+                    null, [typeof(bool), bootstrap], null)!.Invoke(null, [false, worker])!;
+            var status = builder.StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
+            Console.WriteLine("windowless");
+            return status;
+        }
         using var lease = ScheduledWorkerLease.TryAcquire(args[1], Enum.Parse<ScheduledWorkerRole>(args[2]));
         Console.WriteLine(lease is null ? "blocked" : "held");
         Console.Out.Flush();
@@ -238,7 +364,7 @@ internal static partial class ChatControlChecks
         return 0;
     }
 
-    private static Process SpawnScheduledProbe(string database, ScheduledWorkerRole role, bool hold = false)
+    private static Process SpawnScheduledProbe(string database, ScheduledWorkerRole role, bool hold = false, bool withoutDisplay = false)
     {
         var host = Environment.ProcessPath ?? throw new InvalidOperationException("Missing smoke process path.");
         var start = new ProcessStartInfo(host)
@@ -253,7 +379,12 @@ internal static partial class ChatControlChecks
         start.ArgumentList.Add(ScheduledProbeSwitch);
         start.ArgumentList.Add(database);
         start.ArgumentList.Add(role.ToString());
-        start.ArgumentList.Add(hold ? "hold" : "exit");
+        start.ArgumentList.Add(withoutDisplay ? "headless" : hold ? "hold" : "exit");
+        if (withoutDisplay)
+        {
+            start.Environment.Remove("DISPLAY");
+            start.Environment.Remove("WAYLAND_DISPLAY");
+        }
         return Process.Start(start) ?? throw new InvalidOperationException("Could not start scheduled lease test child.");
     }
 

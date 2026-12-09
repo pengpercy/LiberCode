@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             x:Class="LiberCode.Views.OfflineThreadExportView" x:DataType="vm:DevicePairingSettings">
+    <StackPanel Spacing="6">
+        <Separator />
+        <TextBlock FontWeight="SemiBold" Text="{local:UiString '离线只读副本'}" />
+        <TextBlock TextWrapping="Wrap" Classes="muted"
+                   Text="{local:UiString '只保存上方正文为 HTML，无需网络即可打开。撤销共享无法删除已经保存或转发的副本。'}" />
+        <CheckBox Name="ApproveOfflineThreadCopy" IsChecked="{Binding OfflineExportApproved, Mode=TwoWay}"
+                  IsEnabled="{Binding !OfflineExportBusy}"
+                  Content="{local:UiString '允许将以上正文保存为独立副本'}" />
+        <Button Name="SaveOfflineThreadCopy" Click="SaveOfflineCopy" Classes="soft" HorizontalAlignment="Left"
+                IsEnabled="{Binding OfflineExportApproved}"
+                Content="{local:UiString '保存离线 HTML…'}" />
+        <TextBlock Text="{Binding OfflineExportStatus}" TextWrapping="Wrap" Classes="muted"
+                   AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+</UserControl>

@@ -14,8 +14,24 @@ internal static class OpenCodeServerTurn
 {
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false });
 
+    internal static ProviderStreamEvent ProjectToolActivity(JsonElement part)
+    {
+        var state = part.Field("state");
+        var status = state.Text("status");
+        var tool = part.Text("tool");
+        var kind = status is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
+        // T3's glob output is a listing: a filename containing :line:
+        // must not accidentally become a match. Only native grep opts in.
+        var searchOutput = status == "completed" && string.Equals(tool, "grep", StringComparison.OrdinalIgnoreCase)
+            ? GrepOutput.FormatForTimeline(state.Text("output"), state.Field("input").Text("path") ?? state.Field("input").Text("filePath"))
+            : null;
+        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput,
+            ActivityId: part.Text("id"), ToolFailed: status == "error");
+    }
+
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null)
+        [EnumeratorCancellation] CancellationToken ct, HttpClient? client = null,
+        int maximumNativeSessionLength = 160, bool requireSessionDirectory = false, string? ownedQuestionAttachmentRoot = null)
     {
         if (request.IsDelegated || request.InteractionMode == InteractionMode.Plan || request.Launch?.Remote is not null ||
             request.RuntimeMode is RuntimeMode.ApprovalRequired or RuntimeMode.AutoAcceptEdits ||
@@ -56,22 +72,32 @@ internal static class OpenCodeServerTurn
         {
             var session = await PostAsync("/session", "{}", setup.Token);
             sessionId = session.Text("id") ?? throw new InvalidOperationException("OpenCode 未返回会话 ID。");
-            if (!ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
+            if (!ProviderSessionCheckpoint.IsNativeSessionId(sessionId) || sessionId.Length > maximumNativeSessionLength)
                 throw new InvalidOperationException("OpenCode 返回了无效会话 ID，未发送消息。");
+            if (requireSessionDirectory && (session.Text("directory") is not { } directory ||
+                !string.Equals(Path.TrimEndingDirectorySeparator(directory),
+                    Path.TrimEndingDirectorySeparator(request.WorkingDirectory), StringComparison.Ordinal)))
+                throw new InvalidOperationException("OpenCode 新会话的工作目录不匹配，未发送消息。");
         }
         var route = "/session/" + Uri.EscapeDataString(sessionId);
         using var subscribe = Request(HttpMethod.Get, "/event");
         subscribe.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var events = await client.SendAsync(subscribe, HttpCompletionOption.ResponseHeadersRead, setup.Token);
-        if (!events.IsSuccessStatusCode || events.Content.Headers.ContentType?.MediaType != "text/event-stream")
+        if (!events.IsSuccessStatusCode || !OpenCodeResponsePayloads.IsEventStream(events.Content))
             throw new InvalidOperationException("OpenCode 服务器未提供工具审批事件流。");
-        using var reader = new StreamReader(await events.Content.ReadAsStreamAsync(setup.Token));
+        await using var reader = await OpenCodeResponsePayloads.OpenEventStreamAsync(events.Content, setup.Token);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = lifetime.Token;
-        await using var output = new ProviderLineReader(reader, token, (line, approvals) => ObserveReply(line, sessionId, approvals));
-        var input = await BuildInputAsync(request, ct);
+        var questions = new OpenCodeQuestions(sessionId);
+        await using var output = new ProviderLineReader(reader.ReadAsync, token, (line, approvals) =>
+        {
+            ObserveReply(line, sessionId, approvals);
+            questions.Observe(line);
+        });
+        var input = await BuildInputAsync(request, requireSessionDirectory && url.IsLoopback, ct);
         yield return new(ProviderStreamEventKind.PermissionNotice, "OpenCode 会显示服务器提交的工具审批。工具和自动许可范围由服务器策略决定。");
 
+        questions.StartTurn();
         var turn = PostAsync(route + (request.Command is null ? "/message" : "/command"), input, token);
         var completed = false;
         try
@@ -113,12 +139,59 @@ internal static class OpenCodeServerTurn
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         break;
                     }
+                    case "question.asked" when ProviderSessionCheckpoint.IsNativeSessionId(data.Text("id")):
+                    {
+                        var questionId = data.Text("id")!;
+                        if (!questions.TryClaim(questionId)) break;
+                        var questionRoute = "/question/" + Uri.EscapeDataString(questionId);
+                        if (!ProviderUserQuestion.TryParseOpenCode(questionId, data, out var question, ownedQuestionAttachmentRoot))
+                        {
+                            if (questions.CanReply(questionId) && !turn.IsCompleted)
+                            {
+                                using var reject = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
+                                reject.CancelAfter(TimeSpan.FromSeconds(5));
+                                await ReplyToQuestionAsync(questionRoute + "/reject", "{}", reject.Token);
+                            }
+                            yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "unsupported");
+                            break;
+                        }
+                        if (!questions.TryActivate(questionId, question!)) break;
+                        using var wait = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
+                        wait.CancelAfter(TimeSpan.FromMinutes(5));
+                        using var retire = wait.Token.Register(question!.Retire);
+                        try
+                        {
+                            if (question.IsPending)
+                                yield return new(ProviderStreamEventKind.UserQuestionRequired, "", UserQuestion: question);
+                            var waiting = question.TakeAnswerAsync(CancellationToken.None);
+                            if (await Task.WhenAny(turn, waiting) == turn) question.Retire();
+                            var answer = await waiting;
+                            var replied = false;
+                            if (questions.CanReply(questionId) && !turn.IsCompleted && !output.Disconnected.IsCancellationRequested)
+                            {
+                                using var send = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected);
+                                send.CancelAfter(TimeSpan.FromSeconds(5));
+                                if (answer is null)
+                                    replied = await ReplyToQuestionAsync(questionRoute + "/reject", "{}", send.Token);
+                                else if (question.TryBeginOpenCodeDelivery())
+                                {
+                                    try
+                                    {
+                                        replied = await ReplyToQuestionAsync(questionRoute + "/reply", answer, send.Token);
+                                        if (!replied) question.DiscardUnacceptedOpenCodeAttachments();
+                                    }
+                                    finally { question.ClearOpenCodeAttachmentMetadata(); }
+                                }
+                            }
+                            yield return new(ProviderStreamEventKind.UserQuestionResolved, replied ? "" : "retired", UserQuestion: question);
+                        }
+                        finally { questions.Retire(question); }
+                        if (output.Disconnected.IsCancellationRequested && !turn.IsCompleted)
+                            throw new IOException("OpenCode 审批事件流已断开，会话已停止。");
+                        break;
+                    }
                     case "message.part.updated" when data.Field("part").Text("type") == "tool":
-                        var part = data.Field("part");
-                        var state = part.Field("state");
-                        var kind = state.Text("status") is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
-                        yield return new(kind, state.Text("title") ?? part.Text("tool") ?? "OpenCode tool", part.Text("tool"),
-                            ActivityId: part.Text("id"), ToolFailed: state.Text("status") == "error");
+                        yield return ProjectToolActivity(data.Field("part"));
                         break;
                 }
             }
@@ -155,6 +228,19 @@ internal static class OpenCodeServerTurn
             return message;
         }
 
+        async Task<bool> ReplyToQuestionAsync(string path, string body, CancellationToken cancellation)
+        {
+            using var message = Request(HttpMethod.Post, path);
+            message.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(message, cancellation);
+            // The server is authoritative if another UI retires the question just as we send.
+            // Treat its not-found response as settled; never retry an answer.
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"OpenCode 服务器拒绝问答请求（HTTP {(int)response.StatusCode}）。");
+            return true;
+        }
+
         async Task<JsonElement> PostAsync(string path, string body, CancellationToken cancellation)
         {
             using var message = Request(HttpMethod.Post, path);
@@ -162,7 +248,7 @@ internal static class OpenCodeServerTurn
             using var response = await client.SendAsync(message, cancellation);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException($"OpenCode 服务器拒绝协议请求（HTTP {(int)response.StatusCode}）。");
-            return Parse(await response.Content.ReadAsStringAsync(cancellation));
+            return await OpenCodeResponsePayloads.ReadJsonAsync(response.Content, cancellation);
         }
     }
 
@@ -201,7 +287,7 @@ internal static class OpenCodeServerTurn
         return new(ProviderStreamEventKind.Error, message, UsageLimit: limited ? new ProviderUsageLimit(reset) : null);
     }
 
-    private static JsonElement ReadEvent(string line) => line.StartsWith("data:", StringComparison.Ordinal) ? Parse(line[5..]) : default;
+    private static JsonElement ReadEvent(string payload) => Parse(payload);
 
     private static void ObserveReply(string line, string sessionId, ProviderApprovals approvals)
     {
@@ -212,22 +298,139 @@ internal static class OpenCodeServerTurn
             approvals.Cancel(id);
     }
 
-    private static async Task<string> BuildInputAsync(ProviderTurnRequest request, CancellationToken ct)
+    private sealed class OpenCodeQuestions(string sessionId)
+    {
+        private readonly Lock _sync = new();
+        private readonly HashSet<string> _claimed = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
+        private ProviderUserQuestion? _active;
+        private bool _started;
+
+        internal void StartTurn()
+        {
+            lock (_sync) _started = true;
+        }
+
+        internal bool TryClaim(string id)
+        {
+            lock (_sync)
+            {
+                if (_claimed.Count >= 4096) throw new IOException("Too many OpenCode question requests.");
+                return !_settled.Contains(id) && _claimed.Add(id);
+            }
+        }
+
+        internal bool TryActivate(string id, ProviderUserQuestion question)
+        {
+            lock (_sync)
+            {
+                if (_settled.Contains(id)) return false;
+                _active = question;
+                return true;
+            }
+        }
+
+        internal bool CanReply(string id)
+        {
+            lock (_sync) return !_settled.Contains(id);
+        }
+
+        internal void Retire(ProviderUserQuestion question)
+        {
+            lock (_sync)
+            {
+                question.Retire();
+                if (ReferenceEquals(_active, question)) _active = null;
+            }
+        }
+
+        internal void Observe(string line)
+        {
+            if (!line.Contains("question.", StringComparison.Ordinal)) return;
+            var frame = ReadEvent(line);
+            var type = frame.Text("type");
+            var data = frame.Field("properties");
+            if (data.Text("sessionID") != sessionId) return;
+            var id = type == "question.asked" ? data.Text("id") : data.Text("requestID");
+            if (!ProviderSessionCheckpoint.IsNativeSessionId(id)) return;
+            lock (_sync)
+            {
+                // The SSE subscription exists before dispatch. Never display a
+                // question already observed while setting up a continued session.
+                if (type == "question.asked" ? _started : type is not ("question.replied" or "question.rejected"))
+                    return;
+                if (_settled.Count >= 4096) throw new IOException("Too many OpenCode question resolutions.");
+                _settled.Add(id!);
+                if (_active is { } active && active.WireId == id) active.Retire();
+            }
+        }
+    }
+
+    private const int MaximumNativeAttachmentBytes = 20 * 1024 * 1024;
+
+    private static async Task<string> BuildInputAsync(ProviderTurnRequest request, bool ownedLocalServer, CancellationToken ct)
     {
         var files = new List<string>();
+        var pathOnly = new List<MessageAttachment>();
         foreach (var file in request.Attachments ?? [])
         {
-            var data = Convert.ToBase64String(await File.ReadAllBytesAsync(file.FilePath, ct));
-            files.Add("{\"type\":\"file\",\"mime\":" + Quote(file.MimeType) + ",\"filename\":" + Quote(Path.GetFileName(file.FilePath)) +
-                ",\"url\":" + Quote("data:" + file.MimeType + ";base64," + data) + "}");
+            ct.ThrowIfCancellationRequested();
+            var mime = file.MimeType.Trim().ToLowerInvariant();
+            var raster = mime is "image/png" or "image/jpeg" or "image/gif" or "image/webp";
+            if (!raster && mime is not ("text/plain" or "application/pdf"))
+            {
+                pathOnly.Add(file);
+                continue;
+            }
+            var bytes = await ReadNativeAttachmentAsync(file.FilePath, ct);
+            if (bytes is null)
+            {
+                pathOnly.Add(file);
+                continue;
+            }
+            if (raster) mime = DetectNativeRasterMime(bytes) ?? mime;
+            var data = Convert.ToBase64String(bytes);
+            files.Add("{\"type\":\"file\",\"mime\":" + Quote(mime) + ",\"filename\":" + Quote(Path.GetFileName(file.Name)) +
+                ",\"url\":" + Quote("data:" + mime + ";base64," + data) + "}");
         }
         var model = request.Selection.ModelId.Split('/', 2);
         var modelField = model.Length != 2 ? "" : request.Command is not null ? ",\"model\":" + Quote(request.Selection.ModelId)
             : ",\"model\":{\"providerID\":" + Quote(model[0]) + ",\"modelID\":" + Quote(model[1]) + "}";
         if (request.Command is { } command)
-            return "{\"command\":" + Quote(command) + ",\"arguments\":" + Quote(request.CommandArguments ?? "") +
+        {
+            var arguments = request.CommandArguments ?? "";
+            if (ownedLocalServer) arguments = ProviderAttachmentInput.WithFilePaths(arguments, pathOnly);
+            return "{\"command\":" + Quote(command) + ",\"arguments\":" + Quote(arguments) +
                 ",\"parts\":[" + string.Join(',', files) + "]" + modelField + "}";
-        if (request.Prompt.Length > 0) files.Insert(0, "{\"type\":\"text\",\"text\":" + Quote(request.Prompt) + "}");
+        }
+        var prompt = ownedLocalServer ? ProviderAttachmentInput.WithFilePaths(request.Prompt, pathOnly) : request.Prompt;
+        if (prompt.Length > 0) files.Insert(0, "{\"type\":\"text\",\"text\":" + Quote(prompt) + "}");
         return "{\"parts\":[" + string.Join(',', files) + "]" + modelField + "}";
+    }
+
+    private static async Task<byte[]?> ReadNativeAttachmentAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (!stream.CanSeek) return null;
+            var length = stream.Length;
+            if (length > MaximumNativeAttachmentBytes) return null;
+            var bytes = new byte[(int)length];
+            await stream.ReadExactlyAsync(bytes, ct);
+            var sentinel = new byte[1];
+            if (await stream.ReadAsync(sentinel, ct) != 0) return null; // grew while being read
+            return bytes;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static string? DetectNativeRasterMime(ReadOnlySpan<byte> data)
+    {
+        if (data.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "image/png";
+        if (data.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
+        if (data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8)) return "image/gif";
+        return data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..].StartsWith("WEBP"u8) ? "image/webp" : null;
     }
 }

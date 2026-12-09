@@ -85,6 +85,29 @@ public static partial class TranscriptMarkdown
         return false;
     }
 
+    public static bool TryReadStrike(string text, int start, out string content, out int end)
+    {
+        content = "";
+        end = start;
+        if (!text.AsSpan(start).StartsWith("~~", StringComparison.Ordinal) ||
+            start > 0 && text[start - 1] == '~' || start + 2 >= text.Length ||
+            text[start + 2] == '~' || char.IsWhiteSpace(text[start + 2]) || IsEscaped(text, start))
+            return false;
+        var boundary = start + Math.Min(8192, text.Length - start);
+        for (var cursor = start + 2; cursor + 1 < boundary; cursor++)
+        {
+            if (text[cursor] is '\n' or '\r') break;
+            if (text[cursor] != '~' || text[cursor + 1] != '~' || IsEscaped(text, cursor) ||
+                cursor == start + 2 || text[cursor - 1] == '~' || char.IsWhiteSpace(text[cursor - 1]) ||
+                cursor + 2 < text.Length && text[cursor + 2] == '~')
+                continue;
+            content = text[(start + 2)..cursor];
+            end = cursor + 2;
+            return true;
+        }
+        return false;
+    }
+
     public static int HeadingLevel(string line)
     {
         var count = line.TakeWhile(character => character == '#').Count();
@@ -107,6 +130,11 @@ public static partial class TranscriptMarkdown
             var character = line[index];
             if (character == '\\' && index + 1 < line.Length && line[index + 1] == '|')
                 cell.Append(line[++index]);
+            else if (!code && character == '\\' && TryReadNativeMath(line, index, out var math))
+            {
+                cell.Append(line, index, math.End - index);
+                index = math.End - 1;
+            }
             else if (character == '|' && !code)
             {
                 if (index != 0)
@@ -141,11 +169,32 @@ public static partial class TranscriptMarkdown
 
     public static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference>? files)
     {
-        var colon = href.LastIndexOf(':');
-        var hasLine = colon > 0 && int.TryParse(href.AsSpan(colon + 1), out _);
-        var path = hasLine ? href[..colon] : href;
-        var file = files?.FirstOrDefault(item => item.FullPath == path || item.FileName == path);
-        return file is not null && hasLine ? file with { LineRange = "L" + href[(colon + 1)..] } : file;
+        if (files is not { Count: > 0 }) return null;
+        var position = MarkdownFileLinks.Parse(href);
+        if (position is null)
+        {
+            // An already-listed local file can use an extensionless name; never infer one or
+            // accept an unknown scheme, share or authority in this compatibility path.
+            return href.Length is > 0 and <= 4096 &&
+                href.IndexOfAny(['/', '\\', ':', '#', '?']) < 0 && !href.Any(char.IsControl)
+                ? files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && item.FileName == href)
+                : null;
+        }
+        if (MarkdownFileLinks.IsNetwork(position.Path)) return null;
+        static string Normalize(string path)
+        {
+            // A POSIX absolute name may contain a literal backslash.
+            if (path.StartsWith('/')) return path;
+            var normalized = path.Replace('\\', '/');
+            return normalized.StartsWith("./", StringComparison.Ordinal) ? normalized[2..] : normalized;
+        }
+        var path = Normalize(position.Path);
+        var file = files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && Normalize(item.FullPath) == path) ??
+            files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && Normalize(item.FileName) == path);
+        if (file is null || position.Line is not { } line) return file;
+        var range = position.EndLine is { } end
+            ? FormattableString.Invariant($"L{line}-L{end}") : FormattableString.Invariant($"L{line}");
+        return file with { LineRange = range, Column = position.Column };
     }
 
     public static string FileReferenceLabel(InlineFileReference file)

@@ -12,7 +12,7 @@ public sealed class PromptShareLinkTests
         Assert.StartsWith("https://app.t3.codes/new?prompt=", link, StringComparison.Ordinal);
         Assert.DoesNotContain('&', link);
         Assert.DoesNotContain('#', link);
-        Assert.Equal("用 C#? a+b & #标题\n\n第二段", PromptSharePreviewParser.Parse(link).Preview?.Body);
+        Assert.Equal("  用 C#? a+b & #标题\n\n第二段", PromptSharePreviewParser.Parse(link).Preview?.Body);
     }
 
     [Fact]

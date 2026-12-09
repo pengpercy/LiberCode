@@ -84,7 +84,10 @@ public sealed partial class SettingsViewModel
     public IReadOnlyList<SettingsMenuOption> ScopeMenuItems =>
         new[] { new SettingsMenuOption(UiText.T("此设备"), DeviceScope, "MonitorIcon", _scopedThreadPage is null || !IsThreadScopePage) }
             .Concat(IsThreadScopePage
-                ? ProviderDevices.Where(device => device.Host.Length > 0).Select(device =>
+                ? ProviderDevices.Where(device => device.Host.Length > 0)
+                    .OrderBy(device => device.Label, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(device => device.Host, StringComparer.Ordinal)
+                    .Select(device =>
                     new SettingsMenuOption($"{device.Label} · SSH · {device.Host}", EnvironmentScopePrefix + device.Host,
                         "MonitorIcon", _scopedSshHost == device.Host))
                 : [])
@@ -126,6 +129,11 @@ public sealed partial class SettingsViewModel
         {
             if (args.PropertyName != nameof(SettingRowViewModel.Value) || _loadingWorkspaceRows ||
                 !ReferenceEquals(SelectedPage, DeviceThreadsPage) || _scopedThreadPage is not null) return;
+            if (!IsWorkspaceOption(DeviceWorkspaceRow.Value))
+            {
+                LoadWorkspaceRows();
+                return;
+            }
             var mode = ParseWorkspaceOption(DeviceWorkspaceRow.Value);
             try
             {
@@ -218,6 +226,11 @@ public sealed partial class SettingsViewModel
             {
                 if (args.PropertyName != nameof(SettingRowViewModel.Value) || _loadingWorkspaceRows ||
                     !ReferenceEquals(SelectedPage, _scopedThreadPage) || !ReferenceEquals(row, ScopedWorkspaceRow)) return;
+                if (!IsWorkspaceOption(row.Value))
+                {
+                    LoadWorkspaceRows();
+                    return;
+                }
                 if (project is not null && !project.IsArchived && ProjectOptions.Contains(project))
                     SaveWorkspaceProject(project, row);
                 else if (host is not null && host == _scopedSshHost && FindSshEnvironment(host) is not null)
@@ -374,6 +387,9 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(ScopeMenuItems));
         OnPropertyChanged(nameof(HasThreadWorkspaceFeedback));
     }
+
+    private static bool IsWorkspaceOption(string label) =>
+        label is UseWorkspaceDefault or UseLocalWorkspace or UseWorktreeWorkspace;
 
     private static string? ParseWorkspaceOption(string label) => label switch
     {

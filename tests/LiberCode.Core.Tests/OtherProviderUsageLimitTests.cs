@@ -99,14 +99,16 @@ public sealed class OtherProviderUsageLimitTests
                 printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'
                 IFS= read -r line || exit 3
                 IFS= read -r line || exit 4
-                printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"session":{"sessionId":"fixture-session"}}}'
+                session=${line#*'"sessionId":"'}
+                session=${session%%'"'*}
+                printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"session":{"sessionId":"'"$session"'"}}}'
                 IFS= read -r line || exit 5
                 turn=${line#*'"commandId":"'}
                 turn=${turn%%'"'*}
-                printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{}}'
+                printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"turnId":"'"$turn"'"}}'
                 printf '%s\n' '{"jsonrpc":"2.0","method":"usage/changed","params":{"observedAtMs":{{{{now.ToUnixTimeMilliseconds()}}}},"window":{"usedPercent":100,"resetsAtMs":{{{{windowReset}}}} },"weekly":{"usedPercent":100,"resetsAtMs":{{{{weeklyReset}}}} } } }'
-                printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"fixture-session","turnId":"other-turn","terminal":"completed"}}'
-                printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"fixture-session","turnId":"'"$turn"'","terminal":"failed","error":{"message":"429 quota","quota":{"resetsAtMs":{{{{windowReset}}}} } } } }'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"'"$session"'","turnId":"other-turn","terminal":"completed"}}'
+                printf '%s\n' '{"jsonrpc":"2.0","method":"turn/completed","params":{"sessionId":"'"$session"'","turnId":"'"$turn"'","terminal":"failed","error":{"message":"429 quota","quota":{"resetsAtMs":{{{{windowReset}}}} } } } }'
                 """);
             var request = new ProviderTurnRequest(root.FullName, "fixture", new("local", ProviderDriverKind.Muse, "default", ""),
                 RuntimeMode.Auto, InteractionMode.Default, new(cli, [], new Dictionary<string, string>()));

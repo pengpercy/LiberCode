@@ -38,6 +38,11 @@ internal static partial class ChatControlChecks
             Require(status.IsEffectivelyVisible && turn.LiveActivityShowsProvider &&
                 turn.LiveActivityLabel is "正在恢复 Fixture provider 会话…" or "Resuming Fixture provider session…",
                 "known continuation shows resume, not startup");
+            Apply("ApplyLiveStartupPhase", "recover-context");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && turn.LiveActivityShowsProvider &&
+                turn.LiveActivityLabel is "正在将上下文交接到新的 Fixture provider 会话…" or "Handing context over to a new Fixture provider session…",
+                "confirmed context recovery is visibly different from resuming the original native session");
             Apply("ApplyLiveStartupPhase", "ready");
             Apply("ApplyLiveStartupPhase", "starting");
             Pump(80);
@@ -84,12 +89,26 @@ internal static partial class ChatControlChecks
             Pump(80);
             Require(status.IsEffectivelyVisible && !group.HasLiveHeader && !group.IsExpanded,
                 "reply phase preserves the collapsed selection without pretending the tool is active");
+            Apply("AppendReply", "The beginning of the actual reply.", false);
+            Apply("ObserveLiveProviderOutput", "正在思考…");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && !group.HasLiveHeader &&
+                turn.LiveActivityLabel is "正在回复…" or "Responding…",
+                "late reasoning does not turn the status back to Thinking while authored text is visible");
+            Apply("SetExecution", turn.Record.Execution! with { ProviderCompletedAt = DateTimeOffset.Parse(Time) });
+            Apply("SetLivePauseLabel", "等待审批");
+            Apply("ObserveLiveProviderOutput", "正在执行工具…");
+            Pump(80);
+            Require(status.IsEffectivelyVisible && !group.HasLiveHeader &&
+                turn.LiveActivityLabel is "提供方已完成，正在收尾。" or "Provider finished; finalizing.",
+                "confirmed completion retires thinking and tool headlines while preserving local settlement status");
             turn.IsLive = false;
             Pump(80);
             Require(!group.HasLiveHeader && !group.IsLiveTail && !group.IsExpanded,
                 "settlement stops live group following and preserves manual selection");
         }
         finally { window.Close(); }
+        T3UiLongActiveTools();
         Console.WriteLine("Live work: real phase / actual tool group / mouse+keyboard / manual fold preserved / pause and settlement");
 
         Button? HeaderOrNull() => log.GetVisualDescendants().OfType<Button>()

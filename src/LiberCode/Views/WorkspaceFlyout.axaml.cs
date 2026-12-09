@@ -2,10 +2,12 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -27,6 +29,7 @@ public partial class WorkspaceFlyout : UserControl
             if (args.Property == IsVisibleProperty)
                 UpdateProjectPalette();
         };
+        ProjectPathField.PastingFromClipboard += PasteProjectPath;
         ProjectPalette.AddHandler(KeyDownEvent, HandleProjectKeys, RoutingStrategies.Tunnel);
         ProjectFolderList.AddHandler(PointerReleasedEvent, OpenFolderRow, RoutingStrategies.Bubble, handledEventsToo: true);
     }
@@ -120,6 +123,41 @@ public partial class WorkspaceFlyout : UserControl
         ProjectPathField.Text = text;
         ProjectPathField.CaretIndex = text.Length;
         FocusProjectInput(ProjectPathField);
+    }
+
+    private async void PasteProjectPath(object? sender, RoutedEventArgs args)
+    {
+        if (args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard } ||
+            Workspace is not { IsAddProjectOpen: true } workspace || !ProjectFolders.IsEffectivelyVisible)
+            return;
+        args.Handled = true;
+        var field = ProjectPathField;
+        var session = _projectSession;
+        var query = _folderQuery;
+        var original = field.Text ?? "";
+        var start = Math.Min(field.SelectionStart, field.SelectionEnd);
+        var end = Math.Max(field.SelectionStart, field.SelectionEnd);
+        string? clipboardText;
+        try { clipboardText = await clipboard.TryGetTextAsync(); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        { return; }
+        if (string.IsNullOrEmpty(clipboardText) || clipboardText.Length > 32768 ||
+            clipboardText.Any(char.IsControl) || session != _projectSession || query != _folderQuery ||
+            Workspace != workspace || !ProjectFolders.IsEffectivelyVisible || !field.IsKeyboardFocusWithin ||
+            original != (field.Text ?? "") || start != Math.Min(field.SelectionStart, field.SelectionEnd) ||
+            end != Math.Max(field.SelectionStart, field.SelectionEnd) || start < 0 || end > original.Length)
+            return;
+
+        var path = WorkspaceFolderPaste.FullPath(clipboardText);
+        if (path is not null && ((start == 0 && end == original.Length) ||
+            (start == original.Length && Path.EndsInDirectorySeparator(original))))
+        {
+            field.SelectionStart = 0;
+            field.SelectionEnd = original.Length;
+            field.SelectedText = path;
+        }
+        else if (!WorkspaceFolderPaste.IsNetwork(clipboardText.Trim().Trim('"', '\'').TrimStart()))
+            field.SelectedText = clipboardText;
     }
 
     private void ClearProjectFolders()
@@ -243,15 +281,25 @@ public partial class WorkspaceFlyout : UserControl
     private void SubmitProjectPath(object? sender, RoutedEventArgs args)
     {
         if (!_pickingFolder)
-            AddProject(ProjectPathField.Text?.Trim() ?? "");
+            AddProject(ProjectPathField.Text?.Trim() ?? "", fromText: true);
     }
 
-    private void AddProject(string path)
+    private bool _addingLocalProject;
+
+    private async void AddProject(string path, bool fromText = false)
     {
-        if (Workspace is not { IsAddProjectOpen: true } workspace)
+        if (_addingLocalProject || Workspace is not { IsAddProjectOpen: true } workspace)
             return;
 
-        var feedback = workspace.AddLocalProject(path);
+        var session = _projectSession;
+        bool IsCurrent() => Workspace == workspace && workspace.IsAddProjectOpen && ProjectFolders.IsEffectivelyVisible && session == _projectSession &&
+            (!fromText || string.Equals(ProjectPathField.Text?.Trim(), path, StringComparison.Ordinal));
+        string? feedback;
+        _addingLocalProject = true;
+        try { feedback = await workspace.AddLocalProjectAsync(path, IsCurrent); }
+        catch (OperationCanceledException) { return; }
+        finally { _addingLocalProject = false; }
+        if (feedback is not null && !IsCurrent()) return;
         if (feedback is null)
         {
             Dispatcher.UIThread.Post(() =>

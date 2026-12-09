@@ -68,9 +68,9 @@ public static class UnifiedDiffParser
                 else if (ReadMode(line, "new mode ") is { } newMode)
                     currentMode = newMode;
                 else if (line.StartsWith("rename from ", StringComparison.Ordinal))
-                    renameFrom = DisplayRenamePath(line["rename from ".Length..]);
+                    renameFrom = GitPatchPath.ForDisplay(line["rename from ".Length..]);
                 else if (renameFrom is not null && line.StartsWith("rename to ", StringComparison.Ordinal))
-                    renameTo = DisplayRenamePath(line["rename to ".Length..]);
+                    renameTo = GitPatchPath.ForDisplay(line["rename to ".Length..]);
                 else if (line.StartsWith("Binary files ", StringComparison.Ordinal) && line.EndsWith(" differ", StringComparison.Ordinal))
                 {
                     AppendBinaryChange(line["Binary files ".Length..^" differ".Length]);
@@ -160,27 +160,6 @@ public static class UnifiedDiffParser
         line.Length == prefix.Length + 6 && line.StartsWith(prefix, StringComparison.Ordinal) &&
         line[prefix.Length..].All(ch => ch is >= '0' and <= '7') ? line[prefix.Length..] : null;
 
-    private static string DisplayRenamePath(string path)
-    {
-        // The diff command disables octal escaping for Unicode, but Git still
-        // C-quotes paths with a quote or backslash. Unwrap those printable paths
-        // only; leave control-character escapes and unfamiliar input intact.
-        if (path.Length < 2 || path[0] != '"' || path[^1] != '"') return path;
-        var decoded = new System.Text.StringBuilder(path.Length - 2);
-        for (int i = 1; i < path.Length - 1; i++)
-        {
-            var ch = path[i];
-            if (ch == '\\')
-            {
-                if (++i == path.Length - 1 || path[i] is not ('"' or '\\')) return path;
-                ch = path[i];
-            }
-            else if (ch == '"' || char.IsControl(ch)) return path;
-            decoded.Append(ch);
-        }
-        return decoded.ToString();
-    }
-
     private static string SingleFilePath(string pair)
     {
         // These are non-rename records: Git repeats the same path with only
@@ -195,7 +174,7 @@ public static class UnifiedDiffParser
             return right[2..];
         if (left.StartsWith("\"a/", StringComparison.Ordinal) && right.StartsWith("\"b/", StringComparison.Ordinal) &&
             left.AsSpan(3).SequenceEqual(right.AsSpan(3)))
-            return "\"" + right[3..];
+            return GitPatchPath.ForDisplay("\"" + right[3..]);
         return pair;
     }
 

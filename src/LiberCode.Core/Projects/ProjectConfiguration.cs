@@ -47,6 +47,7 @@ public sealed record ProjectConfiguration
     public bool OverridesActions { get; init; }
     public ProjectAction[] Actions { get; init; } = [];
     public TrackedProjectFolder[] Folders { get; init; } = [];
+    public Dictionary<string, string> ActionApprovals { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> LayoutApprovals { get; init; } = new(StringComparer.Ordinal);
 
     public const string GlobalActionsKey = "project.actions";
@@ -69,6 +70,12 @@ public sealed record ProjectConfiguration
         string? environmentDefault = null, string? checkoutOverride = null) =>
         ValidWorkspaceMode(checkoutOverride) ?? ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(projectFile) ?? ValidWorkspaceMode(environmentDefault)
         ?? ValidWorkspaceMode(deviceDefault) ?? "local";
+
+    // Local user choices outrank recommendations from a checked-in file.
+    public static string ResolveLocalThreadWorkspace(string? projectOverride, string? projectFile,
+        string? deviceDefault, string? checkoutOverride = null) =>
+        ValidWorkspaceMode(checkoutOverride) ?? ValidWorkspaceMode(projectOverride) ?? ValidWorkspaceMode(deviceDefault)
+        ?? ValidWorkspaceMode(projectFile) ?? "local";
 
     public static string SettingKey(string projectId) => $"project.settings:{projectId}";
 

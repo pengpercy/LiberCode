@@ -6,8 +6,8 @@ using Avalonia.Markup.Xaml;
 using LiberCode.Core.Orchestration;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using LiberCode.Core.Automation;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Updates;
 using LiberCode.Helpers;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -18,6 +18,8 @@ public partial class App : Application
 {
     public Win32PlatformOptions? WindowsOptions { get; set; }
 
+    private DesktopWebLinkActivation? _desktopWebLinks;
+
     internal bool IsPreview { get; init; }
     internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
 
@@ -27,6 +29,11 @@ public partial class App : Application
         AppDiagnostics.AttachDispatcher();
         AppDiagnostics.Phase("avalonia-resources");
         AvaloniaXamlLoader.Load(this);
+        if (!IsPreview)
+        {
+            _desktopWebLinks = new DesktopWebLinkActivation();
+            _desktopWebLinks.Subscribe(this);
+        }
         UiText.SetLanguage("简体中文");
         if (OperatingSystem.IsLinux())
         {
@@ -71,12 +78,14 @@ public partial class App : Application
             desktop.Exit += (_, args) =>
             {
                 AppDiagnostics.Event("desktop.exit.requested", value: args.ApplicationExitCode);
+                _desktopWebLinks?.Dispose();
                 ComposerAttachment.CleanupDrafts();
             };
             MacAppearance.Attach(this);
             AppDiagnostics.Phase(IsPreview ? "preview-engine" : "database-open");
             var sqlite = IsPreview ? null : new SqliteOrchestrationEngine(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "libercode.db"));
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "libercode.db"),
+                migration => AppDiagnostics.Event(migration.DiagnosticCode, value: migration.Current));
 
             AppDiagnostics.Phase("workspace-restore");
             var snapshot = IsPreview ? PreviewConversationSnapshot.LoadLocal() : null;
@@ -102,6 +111,8 @@ public partial class App : Application
             var window = new MainWindow { DataContext = vm };
             DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.Main);
             desktop.MainWindow = window;
+            _desktopWebLinks?.Subscribe(this);
+            _desktopWebLinks?.Attach(window);
             MacMenuLocalization.Attach(this, window, vm.Settings);
             desktop.MainWindow.Opened += (_, _) =>
             {
@@ -109,6 +120,13 @@ public partial class App : Application
                 vm.StartBackgroundUpdater();
                 vm.StartLocalScheduledTasks();
             };
+            if (!IsPreview && OperatingSystem.IsMacOS() && desktop.Args is [MacAppUpdateInstaller.StartupArgument, _, _] startupArgs)
+                window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+                {
+                    if (window.IsVisible && MacAppUpdateInstaller.TryAcknowledgeStartup(startupArgs,
+                            AppVersionProvider.GetCurrentVersion(typeof(App).Assembly)))
+                        AppDiagnostics.Event("app.update.startup-ready");
+                }, DispatcherPriority.Background);
             desktop.MainWindow.Closed += (_, _) => AppDiagnostics.Event("window.closed");
         }
 
@@ -122,9 +140,7 @@ public partial class App : Application
             desktop.Shutdown(worker.ExitCode);
             return;
         }
-        if (!ScheduledWorkerRegistration.IsOptedIn(worker.DatabasePath) ||
-            !File.Exists(worker.DatabasePath) || !File.Exists(worker.DatabasePath + ".schedules.db") ||
-            ScheduledWorkerLease.IsHeld(worker.DatabasePath, ScheduledWorkerRole.Foreground))
+        if (!ScheduledWorkerBootstrap.CanAdmit(worker.DatabasePath, ScheduledWorkerRegistration.IsOptedIn))
         {
             desktop.Shutdown();
             return;
@@ -136,7 +152,12 @@ public partial class App : Application
         var ownsExit = false;
         try
         {
-            sqlite = new SqliteOrchestrationEngine(worker.DatabasePath);
+            sqlite = ScheduledWorkerBootstrap.OpenAdmittedDatabase(worker.DatabasePath, ScheduledWorkerRegistration.IsOptedIn);
+            if (sqlite is null)
+            {
+                desktop.Shutdown();
+                return;
+            }
             workspace = new MainWindowViewModel(sqlite, false, null, null, null, null, scheduledWorker: true);
             var owner = workspace;
             stop = worker.Stopping.Register(() =>

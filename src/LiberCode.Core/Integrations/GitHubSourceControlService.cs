@@ -62,8 +62,15 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error)> GetRecentPullRequestsAsync(
         string workingDirectory, CancellationToken ct = default)
     {
+        var (items, error, _) = await GetRecentPullRequestSnapshotAsync(workingDirectory, ct);
+        return (items, error);
+    }
+
+    public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error, string? VerifiedRepository)> GetRecentPullRequestSnapshotAsync(
+        string workingDirectory, CancellationToken ct = default)
+    {
         var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
-        if (targetError is not null) return ([], targetError);
+        if (targetError is not null) return ([], targetError, null);
         string[] args =
         [
             "pr", "list", "--state", "all",
@@ -71,12 +78,12 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--limit", "20"
         ];
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
-        if (error is not null) return ([], error);
+        if (error is not null) return ([], error, null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
-        return (ParsePullRequestDetailsJson(stdout, repoDisplay), null);
+        return (ParsePullRequestDetailsJson(stdout, repoDisplay), null, repo);
     }
 
-    private static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
+    internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try
@@ -140,8 +147,14 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var comments = new List<PullRequestCommentItem>();
                 if (Property(pr, "comments") is { ValueKind: JsonValueKind.Array } cmtArr)
                 {
+                    var seenCommentIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var cmt in cmtArr.EnumerateArray())
                     {
+                        if (cmt.ValueKind != JsonValueKind.Object) continue;
+                        // Only a provider's exact comment identity can suppress a copy.
+                        // Do not collapse distinct replies with matching author, text or time.
+                        var commentId = Value(cmt, "id");
+                        if (!string.IsNullOrWhiteSpace(commentId) && !seenCommentIds.Add(commentId)) continue;
                         var cAuthor = Value(Property(cmt, "author"), "login") ?? "GitHub";
                         var cBody = Value(cmt, "body") ?? "";
                         DateTimeOffset? cTime = Value(cmt, "createdAt") is { } cts && DateTimeOffset.TryParse(cts, out var cp) ? cp : null;
@@ -191,7 +204,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var match = FetchRemoteLine.Match(line.Trim());
                 if (!match.Success) continue;
                 fetchCount++;
-                if (ParseFetchUri(match.Groups[2].Value) is not { } uri) continue;
+                if (ParseRemoteMetadata(match.Groups[2].Value) is not { } uri) continue;
                 var host = uri.Host.ToLowerInvariant().TrimEnd('.');
                 if (KnownNonGitHubProvider(host) is { } other)
                 {
@@ -274,8 +287,10 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         remotes.Count > 0 && remotes.All(remote => remote.Host == remotes[0].Host &&
             remote.Name.Equals(remotes[0].Name, StringComparison.OrdinalIgnoreCase));
 
-    private static Uri? ParseFetchUri(string remote)
+    // This URI is only a host/repository metadata shape, never a Git/SSH invocation.
+    internal static Uri? ParseRemoteMetadata(string remote)
     {
+        if (remote.StartsWith('-')) return null;
         if (remote.Any(char.IsWhiteSpace) || remote.Contains('\\')) return null;
         var colon = remote.IndexOf(':');
         // Git SCP syntax: git@host:owner/repo. A colon following an initial
@@ -391,13 +406,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         var args = push ? new[] { "remote", "get-url", "--push", "--", remote } : ["remote", "get-url", "--", remote];
         var result = await _machine.RunAsync(directory, "git", args, token);
         if (result.ExitCode != 0) return null;
-        var url = result.StdOut.Trim();
-        // Normalize Git's SCP syntax before passing the repository to gh.
-        var colon = url.IndexOf(':');
-        if (colon > 0 && !url.Contains("://", StringComparison.Ordinal))
-            url = $"ssh://{url[..colon]}/{url[(colon + 1)..]}";
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "ssh" or "git"))
-            return null;
+        if (ParseRemoteMetadata(result.StdOut.Trim()) is not { } uri) return null;
         var name = uri.AbsolutePath.Trim('/');
         if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
         return uri.Host.Length > 0 && IsRepositoryName(name) ? (uri.Host, name) : null;

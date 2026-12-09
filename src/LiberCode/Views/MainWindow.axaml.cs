@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     }
 
     private SettingsWindow? _settingsWindow;
+    private WorkspaceCommandPalette? _commandPalette;
     private MainWindowViewModel? _workspace;
     private TaskCompletionSource<bool>? _conversationDeletion;
     private Control? _conversationDeletionInvoker;
@@ -107,6 +108,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _paneAnimating = false;
+            _commandPalette?.Close();
             CompleteConversationDeletion(false);
         };
     }
@@ -141,6 +143,7 @@ public partial class MainWindow : Window
         {
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
+            _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
         }
         _workspace = workspace;
         if (workspace is null)
@@ -148,7 +151,30 @@ public partial class MainWindow : Window
 
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
+        workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
         UpdatePaneLayout(workspace);
+    }
+
+    private async void OpenWorkspaceCommandPalette()
+    {
+        if (_workspace is not { } workspace || !IsVisible || workspace.IsOverlayOpen || workspace.IsModelPickerOpen ||
+            DeleteConversationOverlay.IsVisible) return;
+        var previous = FocusManager?.GetFocusedElement() as Control;
+        if (previous == Terminal || previous?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true) return;
+        if (_commandPalette is { } open)
+        {
+            open.Activate();
+            return;
+        }
+
+        var palette = new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+        _commandPalette = palette;
+        WorkspacePaletteItem? selected;
+        try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
+        finally { _commandPalette = null; }
+        if (!IsVisible || !ReferenceEquals(_workspace, workspace)) return;
+        if (selected?.CanRun == true) selected.Execute();
+        else if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
@@ -231,12 +257,19 @@ public partial class MainWindow : Window
             return;
         }
 
+        var previousFocus = FocusManager?.GetFocusedElement() as Control;
         _settingsWindow = new SettingsWindow { DataContext = workspace.Settings };
         DesktopWindowPlacement.Prepare(_settingsWindow, DesktopWindowPlacement.Kind.Settings, this);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
             workspace.IsSettingsOpen = false;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsVisible && ReferenceEquals(workspace, _workspace) &&
+                    previousFocus is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
+                    previousFocus.Focus();
+            }, DispatcherPriority.Input);
         };
         _settingsWindow.Show(this);
     }
@@ -663,6 +696,13 @@ public partial class MainWindow : Window
             return;
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
+            (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
+        {
+            workspace.OpenCommandPaletteCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
         if (!workspace.IsOverlayOpen && (args.Source is not Visual source || source != Terminal && !Terminal.IsVisualAncestorOf(source)) &&
             ChatComposer.TryHandleModelPickerShortcut(args))
         {
@@ -671,15 +711,27 @@ public partial class MainWindow : Window
         }
         if (workspace.IsModelPickerOpen) return;
 
+        if (!workspace.IsOverlayOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "f"))
+        {
+            workspace.OpenThreadFindCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
+        if (WorkspaceShortcutKeys.MatchesPrimary(args, ",") ||
+            args.Key == Key.OemComma &&
+            args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
+        {
+            workspace.IsSettingsOpen = true;
+            args.Handled = true;
+            return;
+        }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier)
         {
             switch (args.Key)
             {
-                case Key.F when !workspace.IsOverlayOpen: workspace.OpenThreadFindCommand.Execute(null); break;
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N: workspace.OpenNewThreadCommand.Execute(null); break;
-                case Key.OemComma: workspace.IsSettingsOpen = true; break;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
                     TryProjectActionShortcut();
@@ -703,6 +755,7 @@ public partial class MainWindow : Window
 
         void TryProjectActionShortcut()
         {
+            if (WorkspaceShortcutKeys.IsAltGraphText(args)) return;
             var origin = args.Source as Visual;
             var terminalFocused = origin is TerminalDrawer or LiberCode.Controls.TerminalCanvas ||
                                   origin?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true ||

@@ -33,6 +33,8 @@ public partial class SettingsWindow : Window
         {
             CloseProjectIconOverlay();
             _resetInvoker = null;
+            _settings?.CancelPickerShortcutFilePreview();
+            _settings?.DevicePairing.Leave();
             UnsubscribeSettings();
             SettingsSelectionSlide.ResetSelectionLayout();
             _settings = DataContext as SettingsViewModel;
@@ -49,12 +51,16 @@ public partial class SettingsWindow : Window
         {
             if (_settings?.SelectedPage is { } page)
                 ShowSelectedPage(page);
+            Dispatcher.UIThread.Post(() => { if (IsVisible) SettingsSearch.Focus(); }, DispatcherPriority.Input);
         };
         Closed += (_, _) =>
         {
             CloseProjectIconOverlay();
             if (_settings is not null)
             {
+                _settings.CancelPickerShortcutFilePreview();
+                _settings.ResetAccountUsage();
+                _settings.DevicePairing.Leave();
                 _scheduledEditor?.CancelCommand.Execute(null);
                 UnsubscribeSettings();
                 _settings.CloseOverlaysCommand.Execute(null);
@@ -74,6 +80,53 @@ public partial class SettingsWindow : Window
         });
         if (settings.IsProviderInstanceOpen && files.FirstOrDefault()?.TryGetLocalPath() is { } path)
             settings.ProviderPath = path;
+    }
+
+    // Tests replace only the OS picker. File validation, confirmation and SQLite
+    // persistence go through the same path as a native selection.
+    internal Func<Task<string?>>? SelectPickerShortcutPathOverride { get; set; }
+
+    private async void BrowsePickerShortcutFile(object? sender, RoutedEventArgs args)
+    {
+        if (_settings is not { } settings) return;
+        var select = SelectPickerShortcutPathOverride;
+        if (select is null && !StorageProvider.CanOpen) return;
+        await settings.PreviewPickerShortcutFileAsync(async token =>
+        {
+            var path = await (select ?? SelectPickerShortcutPathAsync)();
+            if (path is null || token.IsCancellationRequested || !IsVisible || _settings != settings) return null;
+            var attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Device | FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new IOException("Expected a regular file.");
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                var stat = new System.Diagnostics.ProcessStartInfo("/usr/bin/stat");
+                stat.Environment["LC_ALL"] = "C";
+                foreach (var part in OperatingSystem.IsMacOS() ? new[] { "-f", "%HT", path } : ["-c", "%F", "--", path])
+                    stat.ArgumentList.Add(part);
+                var result = await LiberCode.Core.Projects.ProjectMachine.RunProcessAsync(stat, null, timeout.Token);
+                if (result.ExitCode != 0 || result.StdOut.TrimEnd('\r', '\n') is not ("regular file" or "Regular File"))
+                    throw new IOException("Expected a regular file.");
+            }
+            token.ThrowIfCancellationRequested();
+            if (!IsVisible || _settings != settings) return null;
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+        });
+    }
+
+    private async Task<string?> SelectPickerShortcutPathAsync()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = UiText.T("选择快捷键 JSON 文件"),
+            AllowMultiple = false,
+            FileTypeFilter = [new("JSON") { Patterns = ["*.json"] }]
+        });
+        using var selected = files.FirstOrDefault();
+        return selected is null ? null : selected.TryGetLocalPath() ?? throw new IOException("Expected a local file.");
     }
 
     private void SelectAnchor(object? sender, RoutedEventArgs args)
@@ -264,6 +317,7 @@ public partial class SettingsWindow : Window
 
     private void ShowSelectedPage(SettingsPage page)
     {
+        if (page.IsProviderSection) _settings?.DevicePairing.EnterGuestPolicy();
         SettingsScroll.Offset = default;
         SettingsSelectionSlide.InvalidateArrange();
         Dispatcher.UIThread.Post(() =>

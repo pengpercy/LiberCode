@@ -11,10 +11,12 @@ public sealed record ProjectComposerStashChoice(string DestinationThreadId, Proj
 public sealed partial class MainWindowViewModel
 {
     [RelayCommand]
-    private void ToggleComposerStash() => RunComposerStash(anotherConversationInLocalProject: false);
+    private void ToggleComposerStash() => RunComposerStash();
 
     [RelayCommand]
-    private void RestoreProjectComposerStash() => RunComposerStash(anotherConversationInLocalProject: true);
+    private Task RestoreProjectComposerStashAsync() => RestoreVerifiedProjectStashAsync();
+
+    private bool _restoringProjectComposerStash;
 
     private bool ComposerStashBlocked => _creatingThread || _savingComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
         IsBrowsingComposerHistory || IsOverlayOpen || IsModelPickerOpen || IsImportedPreview;
@@ -24,7 +26,7 @@ public sealed partial class MainWindowViewModel
         if (ComposerStashBlocked || PersistentEngine is not { } store || ActiveThread is not { } thread ||
             CurrentProject is not { IsRemote: false, IsArchived: false } || _archivedThreads.Contains(thread.ThreadId))
             return [];
-        return store.ListProjectComposerStash(thread.ThreadId)
+        return store.ListProjectComposerStash(thread.ThreadId, includeAttachments: true)
             .Select(entry => new ProjectComposerStashChoice(thread.ThreadId, entry)).ToArray();
     }
 
@@ -40,20 +42,82 @@ public sealed partial class MainWindowViewModel
     private void RestoreThreadComposerStashChoice(ThreadComposerStashChoice? choice)
     {
         if (choice is not null)
-            RunComposerStash(anotherConversationInLocalProject: false, choice.DestinationThreadId, choice.Entry.Id, choice.Entry.Token);
+            RunComposerStash(choice.DestinationThreadId, choice.Entry.Id, choice.Entry.Token);
     }
 
     [RelayCommand]
-    private void RestoreProjectComposerStashChoice(ProjectComposerStashChoice? choice)
+    private Task RestoreProjectComposerStashChoice(ProjectComposerStashChoice? choice) => choice is null
+        ? Task.CompletedTask : RestoreVerifiedProjectStashAsync(choice.DestinationThreadId, choice.Entry.Id, choice.Entry.Token);
+
+    private async Task RestoreVerifiedProjectStashAsync(string? destinationId = null, long? entryId = null, string? entryToken = null)
     {
-        if (choice is not null)
-            RunComposerStash(anotherConversationInLocalProject: true, choice.DestinationThreadId, choice.Entry.Id, choice.Entry.Token);
+        if (ComposerStashBlocked || _restoringProjectComposerStash) return;
+        if (PersistentEngine is not { } store || ActiveThread is not { } thread ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project || _archivedThreads.Contains(thread.ThreadId))
+        {
+            AttachmentFeedback = UiText.T("只能在当前本机项目的未归档会话中取回暂存。");
+            return;
+        }
+        if (destinationId is not null && destinationId != thread.ThreadId)
+        {
+            AttachmentFeedback = UiText.T("会话已切换，请重新打开暂存列表。");
+            return;
+        }
+        bool DraftEmpty() => ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null;
+        if (!DraftEmpty())
+        {
+            AttachmentFeedback = UiText.T("请先清空当前输入框，再取回其他会话的暂存。");
+            return;
+        }
+
+        var visit = _composerDraftVisit;
+        var config = project.Configuration;
+        var location = project.Location;
+        bool StillTarget() => visit == _composerDraftVisit && ActiveThread?.ThreadId == thread.ThreadId &&
+            ReferenceEquals(CurrentProject, project) && project.Location == location && project.Configuration == config &&
+            !_archivedThreads.Contains(thread.ThreadId);
+        _restoringProjectComposerStash = true;
+        try
+        {
+            var transfer = await store.VerifyProjectComposerStashAsync(thread.ThreadId, entryId, entryToken, _hostLifetime.Token);
+            if (!StillTarget() || _hostLifetime.IsCancellationRequested) return;
+            if (!DraftEmpty() || ComposerStashBlocked || transfer is null ||
+                store.TryCommitProjectComposerStash(transfer) is not { } restored)
+            {
+                AttachmentFeedback = UiText.IsEnglish
+                    ? "Could not restore the stash. The draft, saved stash, and any attachments were left unchanged."
+                    : "未能取回暂存。当前草稿、源暂存及附件没有改动。";
+                return;
+            }
+            RestoreCommittedStash(store, thread, restored);
+            if (transfer.DropsSourceReply)
+                AttachmentFeedback = UiText.IsEnglish
+                    ? "Restored the stash without its original conversation reply reference."
+                    : "暂存已取回，未带入原会话的回复引用。";
+            DismissComposerSuggestions();
+        }
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
+        catch (DbException)
+        {
+            if (StillTarget()) AttachmentFeedback = UiText.T("暂存暂不可用；当前草稿没有改动。");
+        }
+        finally { _restoringProjectComposerStash = false; }
     }
 
-    private void RunComposerStash(bool anotherConversationInLocalProject, string? destinationThreadId = null,
-        long? stashId = null, string? stashToken = null)
+    private void RestoreCommittedStash(SqliteOrchestrationEngine store, LiberCode.Contracts.ThreadRecord thread, StashedComposerDraft restored)
     {
-        if (ComposerStashBlocked) return;
+        _composerTextDraftRetries.Remove(thread.ThreadId);
+        ClearPendingStashEdit(thread.ThreadId);
+        var restoredReply = RestoreComposerReplyReference(thread, restored.ReplyTurnId);
+        var restoredFiles = restored.Attachments.Select(item => ComposerAttachment.FromQueue(store.QueuedFiles, item)).ToArray();
+        AttachmentFeedback = "";
+        SetComposerDraftFields(restored.Body, restoredReply, persist: false, files: restoredFiles);
+        ShowMissingComposerAttachments();
+    }
+
+    private void RunComposerStash(string? destinationThreadId = null, long? stashId = null, string? stashToken = null)
+    {
+        if (ComposerStashBlocked || _restoringProjectComposerStash) return;
 
         if (PersistentEngine is not { } store || ActiveThread is not { } thread)
         {
@@ -69,19 +133,6 @@ public sealed partial class MainWindowViewModel
         var hasRichDraft = Attachments.Count > 0 || ReplyDraft is not null;
         var body = ComposerText;
         var hasDraft = body.Length > 0 || hasRichDraft;
-        if (anotherConversationInLocalProject)
-        {
-            if (CurrentProject is not { IsRemote: false, IsArchived: false } || _archivedThreads.Contains(thread.ThreadId))
-            {
-                AttachmentFeedback = UiText.T("只能在当前本机项目的未归档会话中取回暂存。");
-                return;
-            }
-            if (hasDraft)
-            {
-                AttachmentFeedback = UiText.T("请先清空当前输入框，再取回其他会话的暂存。");
-                return;
-            }
-        }
         if (stashId.HasValue && hasDraft)
         {
             AttachmentFeedback = UiText.T("请先清空当前输入框，再取回选中的暂存。");
@@ -102,35 +153,17 @@ public sealed partial class MainWindowViewModel
         {
             if (!hasDraft)
             {
-                StashedComposerDraft? restored;
-                if (anotherConversationInLocalProject)
-                {
-                    var projectBody = stashId is { } projectId && stashToken is { } projectToken
-                        ? store.TryRestoreProjectComposerStashEntry(thread.ThreadId, projectId, projectToken)
-                        : store.TryRestoreLatestProjectComposerStash(thread.ThreadId);
-                    restored = projectBody is null ? null : new(projectBody, null, []);
-                }
-                else
-                {
-                    restored = stashId is { } id && stashToken is { } token
-                        ? store.TryRestoreFullThreadComposerStashEntry(thread.ThreadId, id, token)
-                        : store.TryRestoreFullStashedComposerDraft(thread.ThreadId);
-                }
+                var restored = stashId is { } id && stashToken is { } token
+                    ? store.TryRestoreFullThreadComposerStashEntry(thread.ThreadId, id, token)
+                    : store.TryRestoreFullStashedComposerDraft(thread.ThreadId);
                 if (restored is null)
                 {
                     AttachmentFeedback = UiText.T(stashId.HasValue
                         ? "选中的暂存已不可用，或当前会话已有已保存草稿。"
-                        : anotherConversationInLocalProject ? "当前本机项目的其他会话没有可取回的暂存，或此会话已有已保存草稿。"
                         : "没有可取回的暂存，或此会话已有已保存草稿。");
                     return;
                 }
-                _composerTextDraftRetries.Remove(thread.ThreadId);
-                ClearPendingStashEdit(thread.ThreadId);
-                var restoredReply = RestoreComposerReplyReference(thread, restored.ReplyTurnId);
-                var restoredFiles = restored.Attachments.Select(item => ComposerAttachment.FromQueue(store.QueuedFiles, item)).ToArray();
-                AttachmentFeedback = "";
-                SetComposerDraftFields(restored.Body, restoredReply, persist: false, files: restoredFiles);
-                ShowMissingComposerAttachments();
+                RestoreCommittedStash(store, thread, restored);
             }
             else
             {

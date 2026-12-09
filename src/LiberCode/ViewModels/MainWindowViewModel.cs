@@ -25,6 +25,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
     public string SearchShortcut => ShortcutModifier + "K";
+    public string CommandPaletteShortcutHint => UiText.T("命令面板") + " · " +
+        (OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P");
+    internal event Action? CommandPaletteRequested;
+
+    [RelayCommand]
+    private void OpenCommandPalette() => CommandPaletteRequested?.Invoke();
 
     public IReadOnlyList<ProviderInstanceInfo> Providers { get; private set; }
     private readonly TimelineTurns _activeTurns = new();
@@ -65,7 +71,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string ConversationTitle => UiText.T(ActiveThread?.Title ?? "新会话");
 
-    public bool CanSteer => !IsActiveThreadSettling && ActiveThread?.Status == ThreadStatus.Running;
+    public bool CanSteer => ActiveThread is { Status: ThreadStatus.Running } thread && !IsActiveThreadSettling &&
+        (IsStaticPreview || IsConfirmedNativeSteerAvailable(thread.ThreadId));
     public bool IsActiveThreadRunning => ActiveThread is not null && IsRunning(ActiveThread);
     public static bool IsRunning(ThreadRecord thread) => thread.Status is
         ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting;
@@ -89,7 +96,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");
         IsStaticPreview = staticPreview;
         _favorites = PersistentEngine?.ReadModelFavorites()?.ToHashSet()
-            ?? [new("codex", "gpt-6.2-sol"), new("claude", "claude-sonnet-4-6")];
+            ?? InitialFavorites.ToHashSet();
         IsImportedPreview = staticPreview && snapshot is not null;
         if (IsImportedPreview) _previewThreadId = snapshot!.MainThreadId;
         // Constructing either durable helper recovers unrelated execution
@@ -111,6 +118,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Providers = LoadConfiguredProviders(PersistentEngine, catalog);
         Settings = new SettingsViewModel(Providers, catalog, _providerSetup, _providerSecrets, Projects);
         InitializeScheduledTasks();
+        InitializeLocalDevicePairing();
         if (scheduledWorker)
         {
             Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
@@ -171,16 +179,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindUsageLimitRecoveryPreferences(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.UsageLimitRecoveryPreferencesChanged += () =>
             {
                 RefreshUsageLimitBanner();
-                ScheduleUsageLimitRecovery();
+                InvalidateUsageLimitRecovery();
             };
             Settings.BindProviderUpdateChecks(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadWorkspaceDefaults(sqlite.ReadSetting,
                 (key, mode) => sqlite.WriteSetting(key, mode ?? ""));
-            Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting, sqlite);
             Settings.PickerShortcutsChanged += RefreshPicker;
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
@@ -205,7 +214,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         InitializePicker();
         LoadWorkspace();
         RestoreThreadMailbox();
-        ScheduleUsageLimitRecovery();
+        Threads.CollectionChanged += OnUsageLimitThreadProjectionChanged;
+        InvalidateUsageLimitRecovery();
         if (PersistentEngine is not null)
         {
             _ = AppDiagnostics.ObserveStartupAsync("startup.adopt-worktrees", AdoptExistingProjectWorktreesAsync);
@@ -254,6 +264,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            Settings.DevicePairing.ScopeChanged();
             CloseThreadFind();
             DismissComposerSuggestions();
             _suggestionText = null;
@@ -287,6 +298,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void RestoreComposerDraft(string? previous, string? next)
     {
+        if (previous != next) CancelComposerMedia();
         LeaveComposerHistory();
         FlushComposerTextDraft();
         AttachmentFeedback = "";

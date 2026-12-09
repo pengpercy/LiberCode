@@ -14,6 +14,7 @@ public sealed class ScheduledWorkerRegistration
     private const string MarkerSuffix = ".scheduled-worker-opt-in";
 
     private readonly string _database;
+    private readonly LinuxScheduledWorkerRegistration? _linux;
     private readonly string? _executable;
     private readonly string _agentPath;
     private readonly string _guiDomain;
@@ -21,11 +22,17 @@ public sealed class ScheduledWorkerRegistration
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public ScheduledWorkerRegistration(string databasePath) : this(databasePath,
-        InstalledExecutable(databasePath), UserHome, OperatingSystem.IsMacOS() ? GetEffectiveUserId() : 0, RunLaunchctlAsync) { }
+        InstalledExecutable(databasePath), UserHome, OperatingSystem.IsMacOS() ? GetEffectiveUserId() : 0, RunLaunchctlAsync,
+        OperatingSystem.IsLinux() ? LinuxScheduledWorkerRegistration.ForCurrentUser(UserHome) : null) { }
 
     internal ScheduledWorkerRegistration(string databasePath, string? executable, string home, uint userId,
         Func<IReadOnlyList<string>, CancellationToken, Task<int>> launchctl)
+        : this(databasePath, executable, home, userId, launchctl, null) { }
+
+    internal ScheduledWorkerRegistration(string databasePath, string? executable, string home, uint userId,
+        Func<IReadOnlyList<string>, CancellationToken, Task<int>> launchctl, LinuxScheduledWorkerRegistration? linux)
     {
+        _linux = linux;
         _database = Path.GetFullPath(databasePath);
         _executable = executable;
         _agentPath = Path.Combine(home, "Library", "LaunchAgents", Label + ".plist");
@@ -35,16 +42,24 @@ public sealed class ScheduledWorkerRegistration
 
     private static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public bool IsSupported => _executable is not null;
-    public bool IsEnabled => IsSupported && IsOptedIn(_database);
-    public bool CanDisable => IsSupported && (IsEnabled || File.Exists(_agentPath));
+    public bool IsEnabled => IsSupported && ReadOptIn(_database, _linux is not null) && (_linux?.IsRegistered ?? true);
+    public bool CanDisable => IsSupported && (ReadOptIn(_database, _linux is not null) || (_linux?.HasUnits ?? File.Exists(_agentPath)));
+    public bool UsesLinuxSystemd => IsSupported && _linux is not null;
 
-    public static bool IsOptedIn(string databasePath)
+    internal bool AllowsScheduledTask(LiberCode.Core.Automation.ScheduledTaskRecord? task) =>
+        IsSupported && task is not null && (_linux is not null ? task.AllowLinuxBackground : task.AllowBackground);
+
+    public static bool IsOptedIn(string databasePath) => OperatingSystem.IsMacOS() ? ReadOptIn(databasePath, false) :
+        OperatingSystem.IsLinux() && ReadOptIn(databasePath, true) &&
+        LinuxScheduledWorkerRegistration.ForCurrentUser(UserHome).IsRegistered;
+
+    private static bool ReadOptIn(string databasePath, bool linux)
     {
         try
         {
-            var path = Path.GetFullPath(databasePath) + MarkerSuffix;
+            var path = Path.GetFullPath(databasePath) + (linux ? LinuxScheduledWorkerRegistration.MarkerSuffix : MarkerSuffix);
             var marker = new FileInfo(path);
-            if (!marker.Exists || marker.LinkTarget is not null) return false;
+            if (!marker.Exists || marker.LinkTarget is not null || marker.Length != MarkerValue.Length) return false;
             using var reader = File.OpenRead(path);
             Span<byte> contents = stackalloc byte[MarkerValue.Length];
             return reader.Length == contents.Length && reader.ReadAtLeast(contents, contents.Length, throwOnEndOfStream: false) == contents.Length &&
@@ -63,9 +78,16 @@ public sealed class ScheduledWorkerRegistration
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             var token = timeout.Token;
-            var marker = _database + MarkerSuffix;
+            var marker = _database + (_linux is null ? MarkerSuffix : LinuxScheduledWorkerRegistration.MarkerSuffix);
             // Always revoke worker admission before asking launchd to change registration.
             File.Delete(marker);
+            if (_linux is { } linux)
+            {
+                await linux.ChangeAsync(enabled, token);
+                if (enabled && linux.IsRegistered) WritePrivateFile(marker, MarkerValue);
+                else if (enabled) throw new IOException("Cannot verify systemd worker units.");
+                return;
+            }
             if (!enabled)
             {
                 if (await _launchctl(["bootout", _guiDomain + "/" + Label], token) != 0 &&
@@ -108,7 +130,7 @@ public sealed class ScheduledWorkerRegistration
         return document.Declaration + "\n" + document + "\n";
     }
 
-    private static void WritePrivateFile(string path, string content)
+    internal static void WritePrivateFile(string path, string content, bool overwrite = true)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -117,7 +139,7 @@ public sealed class ScheduledWorkerRegistration
             if (!OperatingSystem.IsWindows()) create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             using (var writer = new StreamWriter(new FileStream(temporary, create), new UTF8Encoding(false)))
                 writer.Write(content);
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite);
         }
         finally { File.Delete(temporary); }
     }
@@ -126,11 +148,19 @@ public sealed class ScheduledWorkerRegistration
 
     private static string? InstalledExecutable(string databasePath)
     {
-        if (!OperatingSystem.IsMacOS() || GetEffectiveUserId() == 0 || string.IsNullOrEmpty(UserHome) ||
+        if (string.IsNullOrEmpty(UserHome) ||
             !string.Equals(Path.GetFullPath(databasePath), Path.Combine(UserHome, ".libercode", "libercode.db"), StringComparison.Ordinal) ||
             Environment.ProcessPath is not { } executable)
             return null;
-        return IsInstalledAppExecutable(executable, UserHome) ? executable : null;
+        if (OperatingSystem.IsMacOS())
+            return GetEffectiveUserId() != 0 && IsInstalledAppExecutable(executable, UserHome) ? executable : null;
+        if (!OperatingSystem.IsLinux() || GetLinuxEffectiveUserId() == 0 ||
+            executable != LinuxScheduledWorkerRegistration.InstalledExecutable || !File.Exists(executable) ||
+            new FileInfo(executable).LinkTarget is not null || new DirectoryInfo("/opt").LinkTarget is not null ||
+            new DirectoryInfo(Path.GetDirectoryName(executable)!).LinkTarget is not null ||
+            !File.Exists("/usr/bin/systemctl")) return null;
+        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        return string.IsNullOrEmpty(config) || config == Path.Combine(UserHome, ".config") ? executable : null;
     }
 
     internal static bool IsInstalledAppExecutable(string executable, string home)
@@ -166,15 +196,50 @@ public sealed class ScheduledWorkerRegistration
         return false;
     }
 
-    private static async Task<int> RunLaunchctlAsync(IReadOnlyList<string> arguments, CancellationToken token)
+    private static Task<int> RunLaunchctlAsync(IReadOnlyList<string> arguments, CancellationToken token) =>
+        RunRegistrationProcessAsync("/bin/launchctl", arguments, token);
+
+    internal static Task<int> RunSystemctlAsync(IReadOnlyList<string> arguments, CancellationToken token) =>
+        RunRegistrationProcessAsync("/usr/bin/systemctl", ["--user", "--no-pager", .. arguments], token);
+
+    internal static async Task<bool> SystemdUnitMatchesAsync(string name, string expected, CancellationToken token)
+    {
+        var start = new ProcessStartInfo("/usr/bin/systemctl")
+        { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "--user", "--no-pager", "show", "--all", "--property=FragmentPath", "--property=DropInPaths", name })
+            start.ArgumentList.Add(arg);
+        using var process = Process.Start(start) ?? throw new IOException("Unable to inspect systemd worker.");
+        var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
+        try
+        {
+            var response = new char[8193];
+            var length = await process.StandardOutput.ReadBlockAsync(response.AsMemory(), token);
+            if (length >= response.Length) { Stop(process); return false; }
+            await process.WaitForExitAsync(token);
+            await stderr;
+            if (process.ExitCode != 0) return false;
+            var lines = new string(response, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return lines.Length == 2 && lines.Contains("FragmentPath=" + expected, StringComparer.Ordinal) &&
+                lines.Contains("DropInPaths=", StringComparer.Ordinal);
+        }
+        catch (OperationCanceledException) { Stop(process); throw; }
+    }
+
+    private static void Stop(Process process)
+    {
+        try { process.Kill(); }
+        catch (InvalidOperationException) { }
+    }
+
+    private static async Task<int> RunRegistrationProcessAsync(string executable, IReadOnlyList<string> arguments, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var start = new ProcessStartInfo("/bin/launchctl")
+        var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
         };
         foreach (var arg in arguments) start.ArgumentList.Add(arg);
-        using var process = Process.Start(start) ?? throw new IOException("Unable to start launchctl.");
+        using var process = Process.Start(start) ?? throw new IOException("Unable to start worker registration tool.");
         var drainOutput = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, token);
         var drainError = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
         try
@@ -184,14 +249,16 @@ public sealed class ScheduledWorkerRegistration
         }
         catch (OperationCanceledException)
         {
-            try { process.Kill(); }
-            catch (InvalidOperationException) { }
+            Stop(process);
             try { await Task.WhenAll(drainOutput, drainError); }
             catch (OperationCanceledException) { }
             throw;
         }
         return process.ExitCode;
     }
+
+    [DllImport("libc", EntryPoint = "geteuid")]
+    private static extern uint GetLinuxEffectiveUserId();
 
     [DllImport("libSystem.B.dylib", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();

@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -134,42 +133,36 @@ public sealed partial class MainWindowViewModel
         const int maxExcerpt = 800;
         if (opening.Length > maxExcerpt)
         {
-            var end = 0;
-            while (end < maxExcerpt)
-            {
-                var length = StringInfo.GetNextTextElementLength(opening.AsSpan(end));
-                if (end + length > maxExcerpt) break;
-                end += length;
-            }
-            opening = opening[..end].TrimEnd() + "…";
+            opening = ComposerContextPresentation.GraphemePrefix(opening, maxExcerpt - 1).TrimEnd() + "…";
         }
         return new(threadId, turn.Record.TurnId, opening);
     }
 
     private static TurnReplyReference? RestoreComposerReplyReference(ThreadRecord thread, string? sourceKey)
     {
-        if (!ToolStepCitation.TryGetStorageSource(sourceKey, out var turnId, out var activityId) ||
-            thread.Turns.FirstOrDefault(turn => turn.TurnId == turnId) is not { } origin) return null;
-        return activityId is null ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(origin))
-            : ToolStepCitation.Create(thread.ThreadId, origin, activityId);
+        if (ComposerContextPresentation.FindStoredLocalReplySource(thread, sourceKey) is not { } source) return null;
+        return source.ActivityId is null ? CreateComposerReplyReference(thread.ThreadId, new ChatTurnViewModel(source.Turn))
+            : ToolStepCitation.Create(thread.ThreadId, source.Turn, source.ActivityId);
     }
 
-    private bool ValidateActivityReplyForSend(string? threadId, TurnReplyReference? reply)
+    private bool ValidateComposerReplyForSend(string? threadId, TurnReplyReference? reply)
     {
-        if (reply?.ActivityId is not { } activityId) return true;
-        if (threadId == reply.ThreadId)
+        if (reply is null) return true;
+        try
         {
-            try
+            var owner = threadId != reply.ThreadId ? null : PersistentEngine is { } store ? store.GetThread(reply.ThreadId)
+                : _engine.GetThread(reply.ThreadId);
+            if (ComposerContextPresentation.FindLocalReplySource(owner, threadId, reply) is { } origin)
             {
-                var owner = PersistentEngine is { } store ? store.GetThread(reply.ThreadId)
-                    : Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId);
-                if (owner?.Turns.FirstOrDefault(turn => turn.TurnId == reply.TurnId) is { } origin &&
-                    ToolStepCitation.Create(reply.ThreadId, origin, activityId) == reply)
-                    return true;
+                var expected = reply.ActivityId is { } activityId
+                    ? ToolStepCitation.Create(reply.ThreadId, origin, activityId)
+                    : CreateComposerReplyReference(reply.ThreadId, new ChatTurnViewModel(origin));
+                if (expected == reply) return true;
             }
-            catch (DbException) { }
         }
-        if (ActiveThread?.ThreadId == threadId) AttachmentFeedback = UiText.T(MissingActivityReplySourceFeedback);
+        catch (DbException) { }
+        if (ActiveThread?.ThreadId == threadId)
+            AttachmentFeedback = UiText.T(reply.ActivityId is null ? MissingReplySourceFeedback : MissingActivityReplySourceFeedback);
         return false;
     }
 
@@ -220,20 +213,17 @@ public sealed partial class MainWindowViewModel
             OpenActivityReplySource(reply, activityId);
             return;
         }
-        if (Threads.FirstOrDefault(thread => thread.ThreadId == reply.ThreadId) is not { } source ||
-            !source.Turns.Any(turn => turn.TurnId == reply.TurnId &&
-                !string.IsNullOrWhiteSpace(turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown)))
+        // An assistant reply is a stored reference owned by this conversation,
+        // not a navigation link authored in markdown or a way to select another thread.
+        if (ActiveThread?.ThreadId != reply.ThreadId || !ValidateComposerReplyForSend(reply.ThreadId, reply))
         {
-            // Do not select a different conversation and swap the current
-            // composer draft merely to discover that its source was removed.
             AttachmentFeedback = UiText.T(MissingReplySourceFeedback);
             return;
         }
 
-        if (ActiveThread?.ThreadId != source.ThreadId) SelectThread(source);
         bool SourceIsVisible() => ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId && turn.HasFinalReply);
         if (!SourceIsVisible()) LoadEarlierHistory(reply.TurnId);
-        if (ActiveThread?.ThreadId != source.ThreadId || !SourceIsVisible())
+        if (ActiveThread?.ThreadId != reply.ThreadId || !SourceIsVisible())
         {
             AttachmentFeedback = UiText.T(MissingReplySourceFeedback);
             return;

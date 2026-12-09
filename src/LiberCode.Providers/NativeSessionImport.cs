@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
 
@@ -251,6 +252,7 @@ public sealed partial class ProviderSetup
         DateTimeOffset? activityAt = null;
         var driver = provider.Driver;
         string id = "", folder = "", title = "", model = "";
+        string? firstClaudeRequestTitle = null;
         foreach (var line in data.AsSpan().EnumerateLines())
         {
             if (line.IsEmpty) continue;
@@ -289,7 +291,10 @@ public sealed partial class ProviderSetup
                 var message = driver == ProviderDriverKind.Codex ? payload : Field(record, "message");
                 var kind = Text(payload, "type");
                 var role = Text(message, "role");
+                if (role.Length == 0 && driver == ProviderDriverKind.Claude && type is "user" or "assistant")
+                    role = type;
                 var content = "";
+                var preserveLeadingWhitespace = false;
                 var canonicalCodex = driver == ProviderDriverKind.Codex && type == "event_msg" && kind == "user_message";
                 if (canonicalCodex)
                 {
@@ -301,7 +306,15 @@ public sealed partial class ProviderSetup
                     driver == ProviderDriverKind.Pi && type == "message")
                 {
                     content = ReadTranscriptText(Field(message, "content"));
-                    if (role == "assistant" && Text(message, "model") is { Length: > 0 } messageModel) model = messageModel;
+                    if (role == "assistant" && Text(message, "model") is { Length: > 0 } messageModel &&
+                        (driver != ProviderDriverKind.Claude || messageModel.Trim() != "<synthetic>"))
+                        model = messageModel;
+                    if (driver == ProviderDriverKind.Claude && role == "user" &&
+                        ClaudeDesktopScratchReminder().Match(content) is { Success: true } reminder)
+                    {
+                        content = content[reminder.Length..];
+                        preserveLeadingWhitespace = true;
+                    }
                 }
 
                 NativeSessionMessage? visible = null;
@@ -309,7 +322,12 @@ public sealed partial class ProviderSetup
                     !content.StartsWith("<environment_context>", StringComparison.Ordinal) &&
                     !content.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal) &&
                     !content.StartsWith("<local-command-caveat>", StringComparison.Ordinal))
-                    visible = new(role, content.Trim(), timestamp);
+                    visible = new(role, preserveLeadingWhitespace ? content.TrimEnd() : content.Trim(), timestamp);
+                if (driver == ProviderDriverKind.Claude && role == "user" && visible is not null && firstClaudeRequestTitle is null)
+                {
+                    var prompt = ClaudeProjectTitlePreamble().Replace(visible.Content, "", 1);
+                    if (!string.IsNullOrWhiteSpace(prompt)) firstClaudeRequestTitle = prompt;
+                }
                 if ((visible is not null || type is "session" or "session_meta") &&
                     timestamp is { } known && (activityAt is null || known > activityAt.Value))
                     activityAt = known;
@@ -348,12 +366,19 @@ public sealed partial class ProviderSetup
         var messages = entries.Select(item => item.Message).OfType<NativeSessionMessage>().ToArray();
         var firstUser = messages.FirstOrDefault(message => message.Role == "user");
         if (useFileIdentity && firstUser is null) return null;
-        if (title.Length == 0) title = firstUser?.Content ?? Path.GetFileNameWithoutExtension(file);
+        if (title.Length == 0) title = (driver == ProviderDriverKind.Claude ? firstClaudeRequestTitle : firstUser?.Content) ??
+            Path.GetFileNameWithoutExtension(file);
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];
 
         return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, messages.TakeLast(200).ToArray());
     }
+
+    [GeneratedRegex(@"\A<system-reminder>\s*The user started this session without choosing a project folder, so your working directory is a scratch workspace the app created for it:[\s\S]*?</system-reminder>(?:\r?\n)?", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeDesktopScratchReminder();
+
+    [GeneratedRegex("""\A<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?</project>\s*|\z)""", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeProjectTitlePreamble();
 
     private static DateTimeOffset? SourceTimestamp(string text)
     {

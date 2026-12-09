@@ -21,7 +21,7 @@ public readonly record struct PreviewAddressResult(string? Address, PreviewAddre
 }
 
 /// <summary>Canonicalizes addresses for display only; never resolves DNS, opens files, or navigates.</summary>
-public static class PreviewAddressPolicy
+public static partial class PreviewAddressPolicy
 {
     private const int MaxAddressLength = 4096;
 

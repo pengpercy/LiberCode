@@ -33,12 +33,32 @@ public sealed partial class SqliteOrchestrationEngine
             using var connection = OpenConnection();
             var before = ReadPickerShortcutRows(connection);
             var after = new Dictionary<string, string?>(before, StringComparer.Ordinal);
-            foreach (var (command, binding) in entries) after[command] = binding;
+            foreach (var (command, binding) in entries)
+            {
+                var fallback = ModelPickerShortcuts.Defaults.First(row => row.Command == command).Default;
+                var existing = string.IsNullOrEmpty(before[command]) ? fallback : before[command]!;
+                // Whitespace/aliases must not turn unchanged effective defaults
+                // or an explicit disable into a write. Invalid legacy rows still
+                // require a valid explicit replacement.
+                if (PickerShortcut.TryParse(binding, isMac, out var next))
+                {
+                    if (PickerShortcut.TryParse(existing, isMac, out var current) && next == current) continue;
+                    if (PickerShortcut.TryParse(fallback, isMac, out var defaultKey) && next == defaultKey)
+                    {
+                        after[command] = null;
+                        continue;
+                    }
+                }
+                after[command] = binding;
+            }
 
             // Validate final chords together so intentional swaps can apply
             // while conflicts with defaults or omitted rows are still rejected.
-            var effective = after.Where(row => !string.IsNullOrEmpty(row.Value))
-                .ToDictionary(row => row.Key, row => row.Value!, StringComparer.Ordinal);
+            var overrides = after.Where(row => !string.IsNullOrEmpty(row.Value))
+                .Select(row => new ShortcutProfileRule(row.Key, row.Value!)).ToArray();
+            var effective = OrderedShortcutProfile.Merge(ModelPickerShortcuts.ProfileDefaults, overrides,
+                    ModelPickerShortcuts.Defaults.Count)
+                .ToDictionary(row => row.Command, row => row.Key, StringComparer.Ordinal);
             var issues = new ModelPickerShortcuts(isMac).Restore(effective);
             foreach (var (command, _) in ModelPickerShortcuts.Defaults)
                 if (issues.TryGetValue(command, out var issue))
@@ -51,7 +71,7 @@ public sealed partial class SqliteOrchestrationEngine
 
             var changes = ModelPickerShortcuts.Defaults
                 .Where(row => !string.Equals(before[row.Command], after[row.Command], StringComparison.Ordinal))
-                .Select(row => new PickerShortcutImportChange(row.Command, before[row.Command], after[row.Command]!))
+                .Select(row => new PickerShortcutImportChange(row.Command, before[row.Command], after[row.Command] ?? row.Default))
                 .ToArray();
             return changes.Length == 0 ? new(PickerShortcutImportStatus.NoChanges) :
                 new(PickerShortcutImportStatus.Ready, new(_connectionString, before, after, changes));
@@ -62,7 +82,7 @@ public sealed partial class SqliteOrchestrationEngine
     public PickerShortcutImportStatus ApplyPickerShortcutImport(PickerShortcutImportPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (!string.Equals(_connectionString, plan.Store, StringComparison.Ordinal) || !plan.StartApply())
+        if (!MatchesPickerProfile(plan) || !plan.StartApply())
             return PickerShortcutImportStatus.InvalidReceipt;
         var status = ReplacePickerShortcutRows(plan, undo: false);
         if (status == PickerShortcutImportStatus.Applied) plan.MarkApplied();
@@ -72,10 +92,14 @@ public sealed partial class SqliteOrchestrationEngine
     public PickerShortcutImportStatus UndoPickerShortcutImport(PickerShortcutImportPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (!string.Equals(_connectionString, plan.Store, StringComparison.Ordinal) || !plan.StartUndo())
+        if (!MatchesPickerProfile(plan) || !plan.StartUndo())
             return PickerShortcutImportStatus.InvalidReceipt;
         return ReplacePickerShortcutRows(plan, undo: true);
     }
+
+    private bool MatchesPickerProfile(PickerShortcutImportPlan plan) =>
+        string.Equals(_connectionString, plan.Store, StringComparison.Ordinal) &&
+        string.Equals(ModelPickerShortcuts.DefaultsSignature, plan.DefaultsSignature, StringComparison.Ordinal);
 
     private PickerShortcutImportStatus ReplacePickerShortcutRows(PickerShortcutImportPlan plan, bool undo)
     {
@@ -97,7 +121,7 @@ public sealed partial class SqliteOrchestrationEngine
             foreach (var item in plan.Changes)
             {
                 key.Value = PickerBindingPrefix + item.Command;
-                var target = undo ? item.Before : item.After;
+                var target = undo ? plan.Before[item.Command] : plan.After[item.Command];
                 value.Value = (object?)target ?? DBNull.Value;
                 command.CommandText = target is null
                     ? "DELETE FROM app_settings WHERE key = $key;"

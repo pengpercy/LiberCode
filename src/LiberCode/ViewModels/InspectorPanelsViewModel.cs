@@ -18,7 +18,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public int AddedLines { get; }
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
+    public ChangedFileKind ChangeKind { get; }
+    [ObservableProperty]
+    private bool _isShown = true;
 
+    public bool OffersUnstagedHunks => Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
     public string RemovedLabel => $"-{RemovedLines}";
     public string StatusIconKey => Status switch
@@ -41,6 +45,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     {
         Status = entry.Status;
         RelativePath = entry.RelativePath;
+        ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
@@ -212,6 +217,54 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
 
+    private const string HideDiffTestFilesPreference = "inspector.diff.hideTestFiles";
+    private bool? _hideDiffTestFiles;
+
+    public bool HideDiffTestFiles
+    {
+        get
+        {
+            if (_hideDiffTestFiles is { } cached) return cached;
+            try { _hideDiffTestFiles = PersistentEngine?.ReadSetting(HideDiffTestFilesPreference) == "true"; }
+            catch (System.Data.Common.DbException) { _hideDiffTestFiles = false; }
+            return _hideDiffTestFiles.GetValueOrDefault();
+        }
+        set
+        {
+            if (HideDiffTestFiles == value) return;
+            _hideDiffTestFiles = value;
+            try { PersistentEngine?.WriteSetting(HideDiffTestFilesPreference, value ? "true" : "false"); }
+            catch (System.Data.Common.DbException) { }
+            OnPropertyChanged(nameof(HideDiffTestFiles));
+            UpdateDiffTestFileVisibility();
+        }
+    }
+
+    public bool HasDiffTestFiles => InspectorDiffFiles.Any(IsDiffTestFile);
+
+    public string DiffTestFilesTooltip
+    {
+        get
+        {
+            if (!HideDiffTestFiles) return UiText.T("隐藏测试文件");
+            var count = InspectorDiffFiles.Count(row => IsDiffTestFile(row) && !row.IsShown);
+            var format = UiText.IsEnglish && count == 1 ? "Show {0} hidden test file" : UiText.T("显示 {0} 个已隐藏的测试文件");
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture, format, count);
+        }
+    }
+
+    private static bool IsDiffTestFile(DiffFileGroupViewModel row) => row.ChangeKind is ChangedFileKind.Tests or ChangedFileKind.Mocks;
+
+    private void UpdateDiffTestFileVisibility()
+    {
+        var hide = HideDiffTestFiles;
+        foreach (var row in InspectorDiffFiles)
+            row.IsShown = !hide || !IsDiffTestFile(row) ||
+                string.Equals(row.RelativePath, InspectorHunks?.Path, StringComparison.Ordinal);
+        OnPropertyChanged(nameof(HasDiffTestFiles));
+        OnPropertyChanged(nameof(DiffTestFilesTooltip));
+    }
+
     [ObservableProperty]
     private string _diffCompareRef = "HEAD";
 
@@ -299,7 +352,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshDiffFiles()
     {
-        if (IsStaticPreview) return;
+        if (IsStaticPreview || CurrentProject?.IsRemote == true) return;
+        ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
         _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
@@ -405,8 +459,10 @@ public sealed partial class MainWindowViewModel
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 InspectorDiffFiles.Clear();
+                _diffRowsRequest = request;
                 for (var i = 0; i < entries.Count; i++)
                     InspectorDiffFiles.Add(new DiffFileGroupViewModel(entries[i], expanded: i == 0));
+                UpdateDiffTestFileVisibility();
                 InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
             });
         }
@@ -428,18 +484,24 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var (prs, error) = await _inspectorGitHub.GetRecentPullRequestsAsync(root);
+            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root);
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest) return;
+                RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
                 InspectorRecentPullRequests.Clear();
-                foreach (var pr in prs)
+                foreach (var pr in PullRequestListProjection.Rank(prs))
                     InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
                 InspectorGitHubStatus = error is not null
                     ? UiText.T(error)
                     : prs.Count == 0 ? UiText.T("此仓库暂无拉取请求。") : "";
-                if (surface == "PR" && SelectedPullRequest is null && InspectorRecentPullRequests.Count > 0)
-                    SelectedPullRequest = InspectorRecentPullRequests[0];
+                // Sorting the list is only presentation; preserve the existing
+                // initial-detail target from the source snapshot when present.
+                if (surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
+                    SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
+                        ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
+                        item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
+                        InspectorRecentPullRequests.FirstOrDefault();
             });
         }
         catch (Exception error)

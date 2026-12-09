@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Persistence;
 
@@ -20,22 +21,20 @@ public sealed record NewThreadDraftPreferences(string Location, string? ProjectH
 
     public bool HasChoice => Selection is not null || WorkspaceOverride.HasValue || !string.IsNullOrWhiteSpace(BaseBranch) || SelectedRepositories is not null;
 
-    public static ModelSelection? ValidateSelectionOptions(ModelSelection selection, ModelDescriptor model)
+    public static ModelSelection? ChooseCatalogSelection(string instanceId, ModelDescriptor model,
+        ModelSelection? projectDefault, ModelSelection? current)
     {
-        if (selection.Driver != model.Driver || selection.ModelId != model.Id) return null;
-        return selection with
-        {
-            Effort = model.EffortLevels.FirstOrDefault(level => string.Equals(level, selection.Effort, StringComparison.OrdinalIgnoreCase))
-                ?? model.DefaultEffort,
-            ServiceTier = selection.ServiceTier is { } tier &&
-                (model.ServiceTiers?.Any(option => option.Id == tier) == true ||
-                 model.Driver == ProviderDriverKind.Codex && tier == "default") ? tier : null,
-            Thinking = model.SupportsThinkingToggle ? selection.Thinking : null,
-            Ultracode = model.SupportsUltracode ? selection.Ultracode : null,
-            ContextWindow = model.Driver == ProviderDriverKind.Claude && selection.ContextWindow is { } window &&
-                model.ContextWindows?.Contains(window) == true ? window : null
-        };
+        bool Matches(ModelSelection? candidate) => candidate is not null && candidate.InstanceId == instanceId &&
+            candidate.Driver == model.Driver && candidate.ModelId == model.Id;
+        // A project default is one coherent choice rather than an effort setting
+        // whose remaining options can be borrowed from a different conversation.
+        var selected = Matches(projectDefault) ? projectDefault! : Matches(current) ? current! :
+            new(instanceId, model.Driver, model.Id, model.DefaultEffort);
+        return ValidateSelectionOptions(selected, model);
     }
+
+    public static ModelSelection? ValidateSelectionOptions(ModelSelection selection, ModelDescriptor model) =>
+        ComposerModelOptionPolicy.ValidateCatalogSelection(selection, model);
 
     public static bool IsSafeBaseBranch(string branch) =>
         branch.Length is > 0 and <= 255 && branch != "@" && branch[0] != '-' &&

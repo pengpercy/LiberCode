@@ -21,7 +21,53 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$id", threadId);
         using var rows = cmd.ExecuteReader();
         return rows.Read() ? (rows.GetString(0), rows.IsDBNull(1) ? null : rows.GetString(1),
-            rows.IsDBNull(2) ? [] : JsonSerializer.Deserialize(rows.GetString(2), ComposerQueueJson.Default.ComposerQueueAttachmentArray) ?? []) : null;
+            ReadSavedComposerDraftAttachments(rows, 2)) : null;
+    }
+
+    // Preserve the authored draft on a corrupt metadata read. The descriptor
+    // has no usable content address; existing integrity validation reports it
+    // damaged and rejects its use. Never repair or overwrite the stored bytes here.
+    private static readonly ComposerQueueAttachment UnreadableComposerDraftAttachment =
+        new("", "attachment", "application/octet-stream", 0);
+
+    private static IReadOnlyList<ComposerQueueAttachment> ReadSavedComposerDraftAttachments(SqliteDataReader row, int column)
+    {
+        if (row.IsDBNull(column)) return [];
+        try
+        {
+            using var document = JsonDocument.Parse(row.GetString(column));
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return [UnreadableComposerDraftAttachment];
+            var attachments = new List<ComposerQueueAttachment>();
+            var hasUnreadable = false;
+            foreach (var entry in document.RootElement.EnumerateArray())
+            {
+                bool AddReadable()
+                {
+                    if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("SizeBytes", out var size) ||
+                        size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var length) ||
+                        length is < 0 or > 50L * 1024 * 1024)
+                        return false;
+                    try
+                    {
+                        var file = entry.Deserialize(ComposerQueueJson.Default.ComposerQueueAttachment);
+                        if (file is null || string.IsNullOrWhiteSpace(file.Name) || string.IsNullOrWhiteSpace(file.MimeType) ||
+                            file.Hash is not { Length: 64 } || !file.Hash.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F'))
+                            return false;
+                        attachments.Add(file);
+                        return true;
+                    }
+                    catch (JsonException) { return false; }
+                }
+                if (!AddReadable() && !hasUnreadable)
+                {
+                    attachments.Add(UnreadableComposerDraftAttachment);
+                    hasUnreadable = true;
+                }
+            }
+            return attachments;
+        }
+        catch (JsonException) { return [UnreadableComposerDraftAttachment]; }
     }
 
     public ComposerDraftWriteGuard ReadComposerDraftWriteGuard(string threadId)
@@ -86,6 +132,25 @@ public sealed partial class SqliteOrchestrationEngine
             cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(attachments));
         }
         return cmd.ExecuteNonQuery();
+    }
+
+    public bool TryImportEmptyComposerDraft(string projectId, string threadId, string body,
+        IReadOnlyList<ComposerQueueAttachment> files)
+    {
+        if (body.Length == 0 && files.Count == 0) return false;
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body, attachments_json)
+            SELECT thread_id, $body, $files FROM threads WHERE thread_id = $thread AND project_id = $project
+            ON CONFLICT(thread_id) DO NOTHING;
+            """;
+        cmd.Parameters.AddWithValue("$thread", threadId);
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$body", body);
+        cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(files));
+        return cmd.ExecuteNonQuery() == 1;
     }
 
     public bool TryAppendComposerDraftAttachment(string threadId, ComposerQueueAttachment attachment)

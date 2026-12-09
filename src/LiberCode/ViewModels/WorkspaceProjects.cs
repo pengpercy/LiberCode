@@ -11,6 +11,7 @@ public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<(string Project, string? Thread, string Action, string? ProjectRun), (TerminalTab Terminal, bool StopOnSettle)>
         _projectActionTerminals = [];
+    private readonly Dictionary<TerminalTab, (ProjectActionRoute Route, ProjectAction Action)> _activeLifecycleActions = [];
     public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived)
         .OrderByDescending(project => project.Configuration.Pinned).ToArray();
 
@@ -68,6 +69,9 @@ public sealed partial class MainWindowViewModel
         {
             member.ApplyConfiguration(settings);
             if (settings.Archived) CancelOwnedProjectActionTerminals(member.Id);
+            else
+                foreach (var (terminal, run) in _activeLifecycleActions.Where(entry => entry.Value.Route.ProjectId == member.Id).ToArray())
+                    if (!LifecycleActionIsCurrent(run.Route, run.Action)) RemoveActionTerminal(terminal);
         }
         if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
             Settings.RefreshOrderedProjectOptions();
@@ -296,8 +300,11 @@ public sealed partial class MainWindowViewModel
     private void RemoveActionTerminal(TerminalTab terminal)
     {
         Terminals.Remove(terminal);
+        _activeLifecycleActions.Remove(terminal);
+        foreach (var owner in _projectActionTerminals.Where(entry => entry.Value.Terminal == terminal).Select(entry => entry.Key).ToArray())
+            _projectActionTerminals.Remove(owner);
         terminal.Dispose();
-        if (ActiveTerminal == terminal) ActiveTerminal = Terminals.LastOrDefault();
+        if (ActiveTerminal == terminal) ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);
     }
 
     private void RunProjectSettleActions(ThreadRecord thread)
@@ -309,27 +316,90 @@ public sealed partial class MainWindowViewModel
             _projectActionTerminals.Remove(key);
             RemoveActionTerminal(running.Terminal);
         }
-        if (_threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is { } path)
-            foreach (var action in Settings.ActionsFor(project).Where(action => action.RunOnSettle))
-                OpenActionTerminal(project, action, path, thread.ThreadId);
+        if (_threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is not { } path) return;
+        var route = new ProjectActionRoute(project.Id, thread.ThreadId, path, project.Configuration.RemoteHost);
+        foreach (var action in project.Configuration.Actions.Where(action => action.RunOnSettle && LifecycleActionIsCurrent(route, action)))
+            _ = RunProjectLifecycleActionAsync(project, route, action, propagateFailure: false);
     }
+
+    private bool CanShowActionTerminal(TerminalTab terminal) => terminal.LifecycleRoute is not { } route ||
+        (CurrentProject is { } project && route.Matches(CurrentProjectActionRoute(project)));
+
+    private bool LifecycleActionIsCurrent(ProjectActionRoute route, ProjectAction action) =>
+        route is { Host: null, ThreadId: { Length: > 0 } thread } &&
+        !IsStaticPreview && !IsScheduledWorker && !_hostLifetime.IsCancellationRequested && ProjectLifecycleProcess.IsSupported &&
+        _delegations.FindByChild(thread) is null &&
+        Projects.FirstOrDefault(project => project.Id == route.ProjectId) is { IsArchived: false } current &&
+        current.Location.Length > 0 &&
+        _threadUiStates.GetValueOrDefault(thread)?.WorktreePath is { Length: > 0 } checkout &&
+        ProjectWorkspace.PathComparer.Equals(checkout, route.Checkout) &&
+        Directory.Exists(route.Checkout) &&
+        ProjectLifecycleConsent.IsApproved(current.Configuration, action, current.Id, current.Location);
 
     private async Task RunProjectSetupActionsAsync(ProjectOption project, string threadId, string path)
     {
-        foreach (var action in Settings.ActionsFor(project).Where(action => action.RunOnWorktreeCreate))
+        var route = new ProjectActionRoute(project.Id, threadId, path, project.Configuration.RemoteHost);
+        foreach (var action in project.Configuration.Actions.Where(action => action.RunOnWorktreeCreate && LifecycleActionIsCurrent(route, action)))
         {
-            if (action.Async || IsStaticPreview)
-            {
-                OpenActionTerminal(project, action, path, threadId);
-                continue;
-            }
+            var run = RunProjectLifecycleActionAsync(project, route, action, propagateFailure: !action.Async);
+            if (!action.Async) await run;
+        }
+    }
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
-            timeout.CancelAfter(TimeSpan.FromMinutes(10));
-            await ProjectSetupAction.RunAsync(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost),
-                path, action, timeout.Token);
-            timeout.Token.ThrowIfCancellationRequested();
-            OpenActionPreview(project, action, path);
+    private async Task RunProjectLifecycleActionAsync(ProjectOption snapshot, ProjectActionRoute route, ProjectAction action,
+        bool propagateFailure)
+    {
+        if (!LifecycleActionIsCurrent(route, action)) return;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        stop.CancelAfter(TimeSpan.FromMinutes(10));
+        var owner = (route.ProjectId, route.ThreadId, action.Id, (string?)null);
+        // Worktree create and settle may refer to the same action. Never replace
+        // a running action owned by a different checkout or duplicate the same run.
+        if (_projectActionTerminals.TryGetValue(owner, out var previous))
+        {
+            if (_activeLifecycleActions.ContainsKey(previous.Terminal)) return;
+            RemoveActionTerminal(previous.Terminal);
+        }
+        var terminal = TerminalTab.ForProjectLifecycle($"terminal-{_nextTerminal++}", action.Name, route, stop.Cancel);
+        _projectActionTerminals[owner] = (terminal, action.StopOnSettle);
+        _activeLifecycleActions[terminal] = (route, action);
+        Terminals.Add(terminal);
+        terminal.AppendLifecycleText(UiText.T("正在运行…"));
+        if (CanShowActionTerminal(terminal))
+        {
+            ActiveTerminal = terminal;
+            if (!IsInspectorTerminal) IsTerminalOpen = true;
+        }
+        try
+        {
+            var result = await ProjectLifecycleProcess.RunAsync(route.Checkout, action.Command, stop.Token);
+            if (!LifecycleActionIsCurrent(route, action) || stop.IsCancellationRequested) return;
+            if (result.Output.Length > 0) terminal.AppendLifecycleText(result.Output);
+            terminal.AppendLifecycleText(string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                UiText.T("终端已退出（退出码 {0}）。"), result.ExitCode));
+            if (result.ExitCode != 0)
+            {
+                if (propagateFailure) throw new ProjectSetupActionException(result.ExitCode);
+                return;
+            }
+            if (ActiveThread?.ThreadId == route.ThreadId) OpenActionPreview(snapshot, action, route.Checkout);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            if (Terminals.Contains(terminal)) terminal.AppendLifecycleText(UiText.T("操作已取消。"));
+            if (propagateFailure) throw;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or TimeoutException or PlatformNotSupportedException)
+        {
+            if (error is not ProjectSetupActionException && Terminals.Contains(terminal))
+                terminal.AppendLifecycleText(UiText.T("无法运行项目初始化操作。"));
+            if (propagateFailure) throw error as ProjectSetupActionException ?? new ProjectSetupActionException(null);
+        }
+        finally
+        {
+            _activeLifecycleActions.Remove(terminal);
+            terminal.ReleaseLifecycleCancellation();
         }
     }
 
@@ -370,9 +440,12 @@ public sealed partial class MainWindowViewModel
                 try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token); }
                 catch (System.ComponentModel.Win32Exception) { /* A non-Git folder can still open in the current checkout. */ }
             }
-            var mode = ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
-                Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
-                Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host));
+            var checkout = Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host);
+            var mode = machine.IsRemote
+                ? ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                    Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost), checkout)
+                : ProjectConfiguration.ResolveLocalThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                    Settings.DeviceThreadWorkspace, checkout);
             if (mode != "worktree")
             {
                 if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);

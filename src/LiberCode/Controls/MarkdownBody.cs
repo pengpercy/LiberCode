@@ -18,7 +18,7 @@ using static LiberCode.Core.Orchestration.TranscriptMarkdown;
 
 namespace LiberCode.Controls;
 
-public sealed class MarkdownBody : ContentControl
+public sealed partial class MarkdownBody : ContentControl
 {
     public static readonly StyledProperty<ChatTurnViewModel?> TurnProperty =
         AvaloniaProperty.Register<MarkdownBody, ChatTurnViewModel?>(nameof(Turn));
@@ -45,6 +45,8 @@ public sealed class MarkdownBody : ContentControl
     private (int First, int Last)? _selectedBlocks;
     private StackPanel? _renderedBody;
     private string _renderedSource = "";
+    private int _renderedFrontmatterEnd;
+    private int _renderedLineCount;
     private IReadOnlyList<InlineFileReference>? _renderedFiles;
 
     internal bool HasBlockSelection => _selectedBlocks is not null;
@@ -69,8 +71,7 @@ public sealed class MarkdownBody : ContentControl
         if (nearest is null || (!HasBlockSelection && ReferenceEquals(nearest, anchor))) return false;
         var end = this.TranslatePoint(position, nearest);
         if (end is null) return false;
-        SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
-        return true;
+        return SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -108,9 +109,12 @@ public sealed class MarkdownBody : ContentControl
             SelectBlocks(0, 0, _findBlocks.Count - 1, _findBlocks[^1].TextLength);
     }
 
-    private void SelectBlocks(int anchor, int start, int extent, int end)
+    private bool SelectBlocks(int anchor, int start, int extent, int end)
     {
-        if (anchor > extent) (anchor, start, extent, end) = (extent, end, anchor, start);
+        if (TranscriptSelectionRange.Normalize(_findBlocks.Count, anchor, start, extent, end) is not { } range ||
+            range.Start > _findBlocks[range.First].TextLength || range.End > _findBlocks[range.Last].TextLength)
+            return false;
+        (anchor, start, extent, end) = range;
         var previous = _selectedBlocks ?? (anchor, extent);
         _selectedBlocks = (anchor, extent);
 
@@ -126,6 +130,7 @@ public sealed class MarkdownBody : ContentControl
                 block.SetCurrentValue(SelectableTextBlock.SelectionEndProperty, index == extent ? end : block.TextLength);
             }
         }
+        return true;
     }
 
     internal void ClearBlockSelection()
@@ -203,11 +208,27 @@ public sealed class MarkdownBody : ContentControl
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix)
     {
-        // On a stream append only the trailing block can change meaning. Keep
-        // the earlier native controls and their find/selection positions alive.
+        // Preserve settled native controls, but reconsider boundaries affected
+        // by the mutable final line or a parser's one-line lookahead.
+        var maskedSource = MaskMarkdownFrontmatter(source, out var frontmatterEnd);
         var append = reusePrefix && _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
+            _renderedFrontmatterEnd == frontmatterEnd &&
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
+        var lines = SplitLines(maskedSource);
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
+        while (keep > 0 && _renderedBlocks[keep - 1].NextLine >= _renderedLineCount - 1)
+            keep--;
+        if (keep > 0)
+        {
+            // A just-completed display may start before the usual one-line lookback.
+            var horizon = Math.Max(0, _renderedLineCount - NativeDisplayMathLineLimit - 1);
+            for (var row = horizon; row < _renderedBlocks[keep - 1].NextLine; row++)
+                if (TryReadNativeDisplayMath(lines, row, out _, out var after) && after >= _renderedLineCount)
+                {
+                    while (keep > 0 && _renderedBlocks[keep - 1].NextLine > row) keep--;
+                    break;
+                }
+        }
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
@@ -218,9 +239,12 @@ public sealed class MarkdownBody : ContentControl
         _renderedBlocks.RemoveRange(keep, _renderedBlocks.Count - keep);
         _renderedBody = body;
         _renderedSource = source;
+        _renderedFrontmatterEnd = frontmatterEnd;
         _renderedFiles = files;
 
-        var lines = SplitLines(source);
+        _renderedLineCount = lines.Length;
+        var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
+            ? NativeThreadLinks.LiteralLines(lines) : null;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
@@ -236,9 +260,33 @@ public sealed class MarkdownBody : ContentControl
                 var code = ReadFenceBody(lines, fence, ref lineIndex);
                 body.Children.Add(BuildCode(fence.Language, code, openingLine));
             }
+            else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
+            {
+                body.Children.Add(BuildNativeDisplayMath(tex));
+                lineIndex = next;
+            }
+            else if (TryReadCodexArtifactCard(lines[lineIndex], 0, out var template))
+            {
+                var preview = new FindTextBlock
+                {
+                    Text = template.CopyLabel, SelectionOwner = this, FindQuery = FindQuery,
+                    FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
+                    Classes = { "codexArtifactTemplateLabel" },
+                };
+                _findBlocks.Add(preview);
+                var card = new Border { Child = preview, CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(9, 5), BorderThickness = new Thickness(1) };
+                card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
+                body.Children.Add(card);
+                lineIndex++;
+            }
             else if (ReadInsight(lines, ref lineIndex) is { } insight)
             {
                 body.Children.Add(BuildInsight(insight));
+            }
+            else if (ReadGithubAlert(lines, ref lineIndex) is { } alert)
+            {
+                body.Children.Add(BuildGithubAlert(alert, files));
             }
             else if (IsTableStart(lines, lineIndex))
             {
@@ -264,18 +312,60 @@ public sealed class MarkdownBody : ContentControl
             }
             else
             {
+                var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
                        ReadFence(lines[lineIndex]) is null &&
+                       !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
+                       !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
-                body.Children.Add(InlineText(string.Join('\n', paragraph), files));
+                body.Children.Add(InlineText(string.Join('\n', paragraph), files,
+                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine));
             }
             _renderedBlocks.Add((lineIndex, _findBlocks.Count));
         }
 
         return body;
+    }
+
+    private Control BuildGithubAlert(GithubAlert alert, IReadOnlyList<InlineFileReference> files)
+    {
+        var (zh, en, brush) = alert.Kind switch
+        {
+            GithubAlertKind.Tip => ("提示", "Tip", "SuccessBrush"),
+            GithubAlertKind.Important => ("重要", "Important", "PurpleBrush"),
+            GithubAlertKind.Warning => ("警告", "Warning", "WarningBrush"),
+            GithubAlertKind.Caution => ("当心", "Caution", "DangerBrush"),
+            _ => ("注意", "Note", "AccentBrush")
+        };
+        var header = new TextBlock { Classes = { "markdownGithubAlertLabel" }, Text = UiText.IsEnglish ? en : zh,
+            FontWeight = FontWeight.SemiBold };
+        header[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(brush);
+        var content = new StackPanel { Spacing = 5, Children = { header } };
+        foreach (var block in alert.Blocks)
+        {
+            FindTextBlock text;
+            if (block.Literal)
+            {
+                text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = block.Text,
+                    Classes = { "mono" }, TextWrapping = TextWrapping.Wrap };
+                _findBlocks.Add(text);
+            }
+            else text = InlineText(block.Text, files, isProse: block.HeadingLevel == 0, inert: true);
+            if (block.HeadingLevel > 0)
+            {
+                text.Classes.Add("markdownGithubAlertHeading");
+                text.FontSize = block.HeadingLevel == 1 ? 18 : 15;
+                text.FontWeight = FontWeight.SemiBold;
+            }
+            content.Children.Add(text);
+        }
+        var card = new Border { Child = content, BorderThickness = new Thickness(2, 0, 0, 0),
+            Padding = new Thickness(10, 3, 0, 3), Classes = { "markdownGithubAlert", $"markdownGithubAlert-{alert.Kind.ToString().ToLowerInvariant()}" } };
+        card[!Border.BorderBrushProperty] = new DynamicResourceExtension(brush);
+        return card;
     }
 
     private Control BuildInsight(IReadOnlyList<InsightParagraph> insight)
@@ -407,6 +497,8 @@ public sealed class MarkdownBody : ContentControl
     {
         var columns = SplitCells(lines[index]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
+        var tableRows = new List<FindTextBlock[]>();
+        var copying = false;
         AddRow(columns, isHeader: true);
         index += 2;
         while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
@@ -420,9 +512,13 @@ public sealed class MarkdownBody : ContentControl
         {
             var row = table.RowDefinitions.Count;
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var visibleCells = new FindTextBlock[columns.Length];
+            tableRows.Add(visibleCells);
             for (var column = 0; column < columns.Length; column++)
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
+                visibleCells[column] = text;
+                text.CopyTableCsv = CopyCsv;
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
                 else if (row > 0) text.SelectionSeparator = "\n";
@@ -441,6 +537,23 @@ public sealed class MarkdownBody : ContentControl
                 table.Children.Add(cell);
             }
         }
+
+        async Task CopyCsv()
+        {
+            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard) return;
+            copying = true;
+            try
+            {
+                var csv = MarkdownTableCsv.Serialize(tableRows.Select(row =>
+                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : "")));
+                await clipboard.SetTextAsync(csv);
+            }
+            catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
+            {
+                // Clipboard access is best effort; do not log table content.
+            }
+            finally { copying = false; }
+        }
     }
 
     private static ScrollViewer HorizontalScroller(Control content) => new()
@@ -454,7 +567,8 @@ public sealed class MarkdownBody : ContentControl
     {
         var levels = new List<(int Indent, int? Number)>();
         var items = new StackPanel { Spacing = 4 };
-        while (index < lines.Length && ListMarker(lines[index]) is { } item)
+        var hasPriorBlock = false;
+        while (ReadNativeListItem(lines, ref index) is { } item)
         {
             while (levels.Count > 0 && levels[^1].Indent > item.Indent)
                 levels.RemoveAt(levels.Count - 1);
@@ -463,28 +577,53 @@ public sealed class MarkdownBody : ContentControl
             var previous = levels[^1].Number;
             int? number = item.Number is null ? null : previous ?? item.Number;
             levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number);
-            var marker = number is null ? "•" : $"{number}.";
+            var marker = item.TaskChecked is { } done ? done ? "☑" : "☐" : number is null ? "•" : $"{number}.";
+            var copyMarker = item.TaskChecked is { } isCheckedForCopy ? isCheckedForCopy ? "- [x] " : "- [ ] "
+                : number is { } displayedNumber ? FormattableString.Invariant($"{displayedNumber}. ") : "- ";
             var markersWidth = Math.Max(20, marker.Length * 9);
             var row = new Grid
             {
+                Classes = { "markdownListRow" },
                 ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
                 Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
             };
-            row.Children.Add(new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } });
-            var content = item.Text;
-            while (++index < lines.Length && ListMarker(lines[index]) is null && !string.IsNullOrWhiteSpace(lines[index]) &&
-                   lines[index].TakeWhile(char.IsWhiteSpace).Count() > item.Indent)
-                content += "\n" + lines[index].Trim();
-            var text = InlineText(content, files);
-            if (items.Children.Count > 0) text.SelectionSeparator = "\n";
-            Grid.SetColumn(text, 1);
-            row.Children.Add(text);
+            var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
+            if (item.TaskChecked is { } isChecked)
+            {
+                gutter.Classes.Add("markdownTaskState");
+                gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
+                gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
+                AutomationProperties.SetName(gutter, UiText.IsEnglish
+                    ? isChecked ? "Completed task" : "Incomplete task"
+                    : isChecked ? "已完成任务" : "未完成任务");
+            }
+            row.Children.Add(gutter);
+            var content = new StackPanel { Spacing = 5 };
+            var firstItemBlock = true;
+            foreach (var block in item.Blocks)
+            {
+                var before = _findBlocks.Count;
+                var control = block.FenceLanguage is { } language
+                    ? BuildCode(language, block.Text, block.OpeningLine)
+                    : InlineText(block.Text, files);
+                if (_findBlocks.Count > before)
+                {
+                    if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
+                    if (firstItemBlock && block.FenceLanguage is null) _findBlocks[before].SelectionListMarker = copyMarker;
+                }
+                firstItemBlock = false;
+                hasPriorBlock = true;
+                content.Children.Add(control);
+            }
+            Grid.SetColumn(content, 1);
+            row.Children.Add(content);
             items.Children.Add(row);
         }
         return items;
     }
 
-    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true)
+    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
+        bool[]? threadLiteralLines = null, int threadFirstLine = -1)
     {
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
@@ -496,13 +635,19 @@ public sealed class MarkdownBody : ContentControl
             var end = index;
             Inline? inline = null;
             string? inlineLabel = null;
-            if (OpenChatLinksExternally && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
+            int? textLength = null;
+            if (!inert && threadLiteralLines is not null &&
+                TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
+            {
+                // A transcript reference is never delegated to URL/file navigation.
+            }
+            else if ((inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
             {
                 plain.Append(text, index, tagEnd - index);
                 index = tagEnd;
                 continue;
             }
-            if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
+            else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
                 inline = new InlineUIContainer(BuildInlineCodePill(block, codeText))
                 {
@@ -517,17 +662,21 @@ public sealed class MarkdownBody : ContentControl
                 inline = new Run(text[(index + 2)..boldEnd]) { FontWeight = FontWeight.SemiBold };
                 end = boldEnd + 2;
             }
-            else if (TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
+            else if (TryReadStrike(text, index, out var strike, out var strikeEnd))
+            {
+                inline = new Run(strike) { TextDecorations = TextDecorations.Strikethrough };
+                end = strikeEnd;
+            }
+            else if (!inert && TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
             {
                 inline = new InlineUIContainer(BuildImageCard(imageAlt, imageTarget, maxWidth: 320, maxHeight: 240));
                 inlineLabel = imageAlt;
                 end = imageEnd;
             }
-            else if (text[index] == '[' && text.IndexOf("](", index + 1, StringComparison.Ordinal) is var labelEnd && labelEnd > index &&
-                     text.IndexOf(')', labelEnd + 2) is var linkEnd && linkEnd > labelEnd)
+            else if (!inert && TryReadInlineLink(text, index, out var link))
             {
-                var label = text[(index + 1)..labelEnd];
-                var href = text[(labelEnd + 2)..linkEnd];
+                var label = link.Label;
+                var href = link.Destination;
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
@@ -536,14 +685,63 @@ public sealed class MarkdownBody : ContentControl
                             ? new InlineUIContainer(imageLink)
                             : new Run(label);
                 if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
-                end = linkEnd + 1;
+                end = link.End;
             }
 
-            else if (OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
+            else if (!inert && TryReadCodexFollowUp(text, index, out var followUpLabel, out var followUpEnd))
+            {
+                var span = new Avalonia.Controls.Documents.Span();
+                var length = 0;
+                foreach (var (runText, isBold) in CodexFollowUpLabelRuns(followUpLabel))
+                {
+                    span.Inlines.Add(isBold ? new Run(runText) { FontWeight = FontWeight.SemiBold } : new Run(runText));
+                    length += runText.Length;
+                }
+                inline = span;
+                textLength = length;
+                end = followUpEnd;
+            }
+            else if (!inert && TryReadCodexFileCitation(text, index, out var citation))
+            {
+                var citedFile = ResolveCodexFileCitation(citation, files);
+                inline = citedFile is null ? new Run(citation.Label)
+                    : new InlineUIContainer(new InlineFileChip { CitationOnly = true, File = citedFile });
+                if (citedFile is not null) inlineLabel = FileReferenceLabel(citedFile);
+                end = citation.End;
+            }
+            else if (!inert && OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
             {
                 inlineLabel = text[index..urlEnd];
                 inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare));
                 end = urlEnd;
+            }
+            else if (TryReadWindowsProsePath(text, index, out var windowsPath, out var windowsEnd))
+            {
+                inline = new Run(windowsPath);
+                end = windowsEnd;
+            }
+            else if (!inert && !OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var plainUrlEnd, out _))
+            {
+                plain.Append(text, index, plainUrlEnd - index);
+                index = plainUrlEnd;
+                continue;
+            }
+            else if (!inert && TryReadNativeMath(text, index, out var math))
+            {
+                inline = new Run(math.Tex) { FontStyle = FontStyle.Italic };
+                end = math.End;
+            }
+            else if (!inert && TryReadMathProseEscape(text, index, out var mathText, out var mathEnd))
+            {
+                plain.Append(mathText);
+                index = mathEnd;
+                continue;
+            }
+            else if (TryReadProseEmphasisEscape(text, index, out var escaped))
+            {
+                plain.Append(escaped);
+                index += 2;
+                continue;
             }
 
             if (inline is null)
@@ -560,7 +758,7 @@ public sealed class MarkdownBody : ContentControl
             }
             if (inlineLabel is not null) block.AddInlineLabel(offset, inlineLabel);
             block.Inlines!.Add(inline);
-            offset += inline is Run run ? run.Text?.Length ?? 0 : 1;
+            offset += textLength ?? (inline is Run run ? run.Text?.Length ?? 0 : 1);
             index = end;
         }
         if (plain.Length > 0)
@@ -589,16 +787,18 @@ public sealed class MarkdownBody : ContentControl
     private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
     {
         var workspaceDir = ResolveWorkspaceDirectory();
-        Bitmap? preview = null;
-        string? resolvedPath = null;
-        if (LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
+        var generated = Turn?.ResolveGeneratedImageRenderTarget(target);
+        Bitmap? preview = generated?.Preview;
+        string? resolvedPath = generated?.ValidatedLocalPath;
+        if (generated is null && Turn?.IsDirectManagedImagePath(target, workspaceDir) != true &&
+            LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
         {
             try
             {
                 using (stream) preview = ComposerAttachment.DecodePreview(stream, 550);
                 if (preview is not null) _ownedBitmaps.Add(preview);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             {
                 preview = null;
             }
@@ -654,10 +854,19 @@ public sealed class MarkdownBody : ContentControl
         button.Classes.Add("assistantImage");
         ToolTip.SetTip(button, fallbackName);
         AutomationProperties.SetName(button, fallbackName);
-        FileStream? OpenRaster() =>
-            LocalMarkdownImage.TryOpenRaster(target, ResolveWorkspaceDirectory(), out var raster, out _) ? raster : null;
-        string? ResolveFullPath() =>
-            LocalMarkdownImage.ResolveLocalPath(target, ResolveWorkspaceDirectory());
+        FileStream? OpenRaster() => generated is not null
+            ? (generated.TryOpenPreview(out var generatedRaster) ? generatedRaster : null)
+            : OpenUnmanaged();
+        FileStream? OpenUnmanaged()
+        {
+            var currentWorkspace = ResolveWorkspaceDirectory();
+            return Turn?.IsDirectManagedImagePath(target, currentWorkspace) != true &&
+                LocalMarkdownImage.TryOpenRaster(target, currentWorkspace, out var raster, out _) ? raster : null;
+        }
+        string? ResolveFullPath() => generated is not null
+            ? generated.ValidatedLocalPath
+            : Turn?.IsDirectManagedImagePath(target, ResolveWorkspaceDirectory()) != true
+                ? LocalMarkdownImage.ResolveLocalPath(target, ResolveWorkspaceDirectory()) : null;
         ChatImageInteraction.Attach(button, OpenRaster, ResolveFullPath, () => fallbackName);
         button.Click += async (_, args) =>
         {
@@ -670,7 +879,8 @@ public sealed class MarkdownBody : ContentControl
     private Control? TryBuildLocalImageLink(FindTextBlock paragraph, string label, string href)
     {
         var workspaceDir = ResolveWorkspaceDirectory();
-        if (!LocalMarkdownImage.TryOpenRaster(href, workspaceDir, out var probe, out _))
+        if (Turn?.IsDirectManagedImagePath(href, workspaceDir) == true ||
+            !LocalMarkdownImage.TryOpenRaster(href, workspaceDir, out var probe, out _))
             return null;
         probe.Dispose();
 

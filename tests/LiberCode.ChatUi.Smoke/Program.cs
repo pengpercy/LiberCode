@@ -19,17 +19,108 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
-if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit" or "provider-retry" or "native-steer" or "sidebar-title" or "runtime-indicators" or "main-window-text-palette" or "window-placement" or "markdown-code-fence"))
+if (only == "native-context-menu-keyboard")
+{
+    ChatControlChecks.T3NativeContextMenuKeyboard();
+    return 0;
+}
+if (only == "native-sidebar-row-layout")
+{
+    ChatControlChecks.T3NativeSidebarRowLayout();
+    return 0;
+}
+if (only == "markdown-table-csv")
+{
+    ChatControlChecks.T3MarkdownTableCsv();
+    return 0;
+}
+if (only == "native-settled-shelf-ordering")
+{
+    ChatControlChecks.T3NativeSettledShelfOrdering();
+    return 0;
+}
+if (only == "diff-hunks")
+{
+    ChatControlChecks.DiffHunks();
+    return 0;
+}
+if (only == "thread-git-publication")
+{
+    ChatControlChecks.ThreadGitPublication();
+    return 0;
+}
+if (only == "sidebar-tag-goal")
+{
+    ChatControlChecks.SidebarTagGoal();
+    return 0;
+}
+if (only == "project-workspace-defaults")
+{
+    ChatControlChecks.ProjectWorkspaceDefaults();
+    return 0;
+}
+if (only == "orchestration-timing")
+{
+    ChatControlChecks.OrchestrationTiming();
+    return 0;
+}
+if (only == "terminal-labels")
+{
+    ChatControlChecks.TerminalLabels();
+    return 0;
+}
+if (only == "pending-background-work")
+{
+    ChatControlChecks.PendingBackgroundWork();
+    return 0;
+}
+if (only == "desktop-instance-guard")
+{
+    ChatControlChecks.DesktopInstanceGuard();
+    return 0;
+}
+if (only == "native-inspector-tabs")
+{
+    ChatControlChecks.T3NativeInspectorTabLifecycle();
+    ChatControlChecks.T3NativePreviewTabState();
+    Console.WriteLine("Native inspector tabs: selection, reorder and independent window state verified.");
+    return 0;
+}
+if (only == "server-settings-favorites")
+{
+    ChatControlChecks.ServerSettingsFavorites();
+    return 0;
+}
+if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit" or "provider-retry" or "native-steer" or "sidebar-title" or "runtime-indicators" or "main-window-text-palette" or "window-placement" or "markdown-code-fence" or "picker-shortcut-file" or "project-stash"))
     throw new ArgumentException("Unknown --only test area.");
 
-if (only is null or "messages") await ChatControlChecks.SentMessageActions();
-if (only is null or "work") ChatControlChecks.WorkDisclosure();
+if (only is null or "messages")
+{
+    ChatControlChecks.UserMessagePresentationBoundary();
+    await ChatControlChecks.SentMessageActions();
+}
+if (only is null)
+{
+    ChatControlChecks.T3NativeSidebarRowLayout();
+    ChatControlChecks.T3NativeSettledShelfOrdering();
+    ChatControlChecks.T3MarkdownTableCsv();
+}
+if (only is null or "work")
+{
+    ChatControlChecks.T3NativeWorkLogFileCount();
+    ChatControlChecks.WorkDisclosure();
+}
 if (only is null or "live-work") ChatControlChecks.LiveWorkDisclosure();
 if (only is null or "streaming-copy") await ChatControlChecks.StreamingCopyBoundary();
 if (only is null or "touch-actions") await ChatControlChecks.MessageActionsTouch();
 if (only is null or "attachments") ChatControlChecks.SentAttachmentCards();
 if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
-if (only is null or "composer") ChatControlChecks.ComposerSend();
+if (only is null or "composer")
+{
+    ChatControlChecks.T3NativeComposerTextDirection();
+    ChatControlChecks.ComposerSend();
+}
+if (only is null or "composer") ChatControlChecks.ComposerAttachmentImport();
 if (only is null or "provider") ChatControlChecks.ProviderPanels();
 if (only is null or "find") ChatControlChecks.FindFeedback();
 if (only is null or "plan-find")
@@ -40,11 +131,16 @@ if (only is null or "plan-find")
 if (only is null or "markdown") ChatControlChecks.StreamedInsights();
 if (only is null or "nested-insight") ChatControlChecks.NestedInsights();
 if (only is null or "plan-export") await ChatControlChecks.PlanExport();
-if (only is null or "question-collapse") ChatControlChecks.QuestionCollapse();
+if (only is null or "question-collapse")
+{
+    ChatControlChecks.QuestionAttachmentDraftBoundary();
+    ChatControlChecks.QuestionCollapse();
+}
 if (only is null or "reasoning-details") ChatControlChecks.ReasoningDetails();
 if (only is null or "chat-browser-links") ChatControlChecks.ChatBrowserLinks();
 if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColors();
 if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface();
+if (only is null) ChatControlChecks.T3NativeContextMenuKeyboard();
 if (only is null or "update-dialog-first-open") ChatControlChecks.UpdateDialogFirstOpen();
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
 if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
@@ -55,6 +151,7 @@ if (only is null or "usage-limit")
 {
     ChatControlChecks.UsageLimitHistory();
     ChatControlChecks.UsageLimitSettings();
+    ChatControlChecks.LocalUsageWithUnreadableRecords();
     ChatControlChecks.UsageLimitComposer();
 }
 if (only is null or "provider-retry") ChatControlChecks.ProviderRetryTimeline();
@@ -68,5 +165,7 @@ if (only is null or "runtime-indicators")
 if (only is null or "main-window-text-palette") ChatControlChecks.MainWindowTextPalette();
 if (only is null or "window-placement") ChatControlChecks.WindowPlacement();
 if (only is null or "markdown-code-fence") await ChatControlChecks.MarkdownCodeFence();
+if (only is null or "picker-shortcut-file") ChatControlChecks.PickerShortcutFileImport();
+if (only is null or "project-stash") ChatControlChecks.ProjectStash();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
 return 0;

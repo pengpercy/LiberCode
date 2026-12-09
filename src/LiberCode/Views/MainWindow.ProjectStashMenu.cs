@@ -19,7 +19,7 @@ public partial class MainWindow
                 foreach (var choice in workspace.GetProjectComposerStashChoices())
                     menu.Items.Add(new NativeMenuItem
                     {
-                        Header = $"{MenuSnippet(choice.Entry.SourceTitle, 34)}: {MenuSnippet(choice.Entry.Preview, 62, choice.Entry.IsTruncated)}",
+                        Header = ProjectStashMenuLabel(choice.Entry),
                         Command = workspace.RestoreProjectComposerStashChoiceCommand,
                         CommandParameter = choice
                     });
@@ -32,6 +32,15 @@ public partial class MainWindow
 
         if (menu.Items.Count == 0)
             menu.Items.Add(new NativeMenuItem { Header = UiText.T("没有可用的项目暂存"), IsEnabled = false });
+    }
+
+    internal static string ProjectStashMenuLabel(LiberCode.Core.Persistence.ProjectComposerStashEntry entry)
+    {
+        var preview = string.IsNullOrWhiteSpace(entry.Preview) && entry.HasAttachments
+            ? UiText.T("含附件的暂存") : MenuSnippet(entry.Preview, 62, entry.IsTruncated);
+        if (entry.HasReply)
+            preview += UiText.IsEnglish ? " (without reply reference)" : "（不带入回复引用）";
+        return $"{MenuSnippet(entry.SourceTitle, 34)}: {preview}";
     }
 
     private void UpdateThreadStashMenu(object? sender, EventArgs args)

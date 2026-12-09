@@ -191,7 +191,8 @@ public sealed partial class MainWindowViewModel
     {
         if (request.Body.Length is 0 or > ScheduledWebhookListener.MaximumBodyBytes) return 400;
         if (secret is null || request.EndpointId != endpoint.EndpointId ||
-            !ScheduledWebhookAuthentication.Verify(secret, request.Timestamp, request.DeliveryId, request.Signature, request.Body, now))
+            !ScheduledWebhookAuthentication.VerifyForEndpoint(secret, endpoint.EndpointId, request.Timestamp, request.DeliveryId,
+                request.Signature, request.Body, now))
             return 401;
         try
         {

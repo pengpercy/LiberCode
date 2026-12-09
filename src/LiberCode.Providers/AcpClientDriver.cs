@@ -41,10 +41,27 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
     public static bool CanAttemptManagedAntigravityResume(ProviderLaunch? launch) =>
         AntigravityUsageLimit.ManagedProfile(launch) is not null;
 
-    public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
-        ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
+        CancellationToken cancellationToken = default) => ExecuteAcpTurnAsync(request, null, cancellationToken);
+
+    // Called only after OpenCodeDriver authenticated its own local v2 server process.
+    internal IAsyncEnumerable<ProviderStreamEvent> ExecuteOpenCodeFormsTurnAsync(ProviderTurnRequest request,
+        string ownedQuestionAttachmentRoot, CancellationToken ct) =>
+        ExecuteAcpTurnAsync(request, ownedQuestionAttachmentRoot, ct);
+
+    private async IAsyncEnumerable<ProviderStreamEvent> ExecuteAcpTurnAsync(ProviderTurnRequest request,
+        string? ownedQuestionAttachmentRoot,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var openCodeForms = Kind == ProviderDriverKind.OpenCode && ownedQuestionAttachmentRoot is not null &&
+            OpenCodeDriver.UsesOwnedServer(request.Launch, request.Configuration, request.RuntimeMode,
+                request.InteractionMode, request.IsDelegated) ? new OpenCodeAcpForms() : null;
+        if ((Kind is ProviderDriverKind.Fx or ProviderDriverKind.Kiro) &&
+            (request.RequireExactResume || !string.IsNullOrEmpty(request.ResumeSessionId)))
+        {
+            yield return new(ProviderStreamEventKind.Error, "无法确认原会话可续接，未发送消息，也未新建会话。");
+            yield break;
+        }
         if (Kind == ProviderDriverKind.Antigravity && request.RequireExactResume &&
             (!CanAttemptManagedAntigravityResume(request.Launch) || !ProviderSessionCheckpoint.IsNativeSessionId(request.ResumeSessionId)))
         {
@@ -141,13 +158,34 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             using var stop = cancellationToken.Register(() => ProviderProcess.Stop(proc));
             var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
             var promptTerminalObserved = 0;
+            AntigravityPromptFollowUp? followUp = null;
             await using var output = new ProviderLineReader(proc.StandardOutput, cancellationToken, (line, approvals) =>
             {
-                if (!Parse(line).IsResponse(3)) return;
+                var frame = Parse(line);
+                openCodeForms?.Observe(frame);
+                if (!frame.IsResponse(3)) return;
+                var live = Volatile.Read(ref followUp);
+                live?.ObserveInitialTerminal();
+                if (live?.HasCommittedFollowUp == true) return;
                 approvals.Close();
                 Volatile.Write(ref promptTerminalObserved, 1);
             });
             var writer = proc.StandardInput;
+            // Serialize running writes including server-request replies and session/prompt.
+            // This semaphore does not allocate an OS handle or outlive its run's references.
+            var runningWrites = new SemaphoreSlim(1);
+            async Task<bool> WriteRunningAsync(string wire, Func<bool> canWrite, CancellationToken ct)
+            {
+                await runningWrites.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!canWrite()) return false;
+                    await SendAsync(writer, wire, ct).ConfigureAwait(false);
+                    return true;
+                }
+                finally { runningWrites.Release(); }
+            }
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -155,7 +193,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
                 using var setup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 setup.CancelAfter(TimeSpan.FromSeconds(60));
-                await SendAsync(writer, BuildInitializeRequest(1), setup.Token);
+                var initialize = openCodeForms is null ? BuildInitializeRequest(1)
+                    : WrapRequest(1, "\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"elicitation\":{\"form\":{}}}}");
+                await SendAsync(writer, initialize, setup.Token);
                 var initialized = await ReadResponseAsync(output, writer, 1, setup.Token);
                 if (!SupportsInitializeResponse(initialized))
                 {
@@ -205,12 +245,12 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 var modelId = request.Selection.ModelId;
                 if (Kind == ProviderDriverKind.Fx && ResolveFxModelChoice(session, modelId) is { Backend: { } backend } choice)
                 {
-                    var current = FindFxOption(session, "provider").Text("currentValue");
+                    var current = FindOptionById(session, "provider").Text("currentValue");
                     if (backend != current)
                     {
                         await SendAsync(writer, ConfigRequest(sessionId, "provider", backend, 8), setup.Token);
                         var changed = await ReadResponseAsync(output, writer, 8, setup.Token);
-                        if (FindFxOption(changed, "provider").Text("currentValue") != backend)
+                        if (FindOptionById(changed, "provider").Text("currentValue") != backend)
                         {
                             yield return new(ProviderStreamEventKind.Error, "fx 未确认切换到所选后端，未发送消息。");
                             yield break;
@@ -219,9 +259,20 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     }
                     modelId = choice.Model;
                 }
-                if (!(Kind == ProviderDriverKind.Fx
-                    ? TryBuildFxModelRequestBody(session, sessionId, modelId, out var model)
-                    : TryBuildModelRequestBody(session, sessionId, modelId, out model)))
+                JsonElement kiroAdvert = default;
+                void ReadKiroAdvert(JsonElement candidate)
+                {
+                    if (Kind == ProviderDriverKind.Kiro &&
+                        FindKiroModelOption(candidate).Text("currentValue") is { } current)
+                        kiroAdvert = current == modelId ? candidate : default;
+                }
+                string? model;
+                if (!(Kind switch
+                {
+                    ProviderDriverKind.Fx => TryBuildFxModelRequestBody(session, sessionId, modelId, out model),
+                    ProviderDriverKind.Kiro => TryBuildKiroModelRequest(session, sessionId, modelId, out model),
+                    _ => TryBuildModelRequestBody(session, sessionId, modelId, out model)
+                }))
                 {
                     yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供所选模型，未发送消息。");
                     yield break;
@@ -229,29 +280,46 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 if (model is not null)
                 {
                     await SendAsync(writer, WrapModelRequest(4, model), setup.Token);
-                    var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token);
+                    var selectedModel = await ReadResponseAsync(output, writer, 4, setup.Token,
+                        configSession: Kind == ProviderDriverKind.Kiro ? sessionId : null,
+                        onConfig: Kind == ProviderDriverKind.Kiro ? ReadKiroAdvert : null);
                     if (!HasNoReportedModelConflict(selectedModel, modelId) ||
-                        Kind == ProviderDriverKind.Fx && FindFxOption(selectedModel, "model").Text("currentValue") is { } confirmedModel &&
-                        confirmedModel != modelId)
+                        Kind == ProviderDriverKind.Fx && FindOptionById(selectedModel, "model").Text("currentValue") is { } confirmedModel &&
+                        confirmedModel != modelId ||
+                        Kind == ProviderDriverKind.Kiro &&
+                        (selectedModel.ValueKind != JsonValueKind.Object ||
+                            FindKiroModelOption(selectedModel).Text("currentValue") is { } kiroModel && kiroModel != modelId))
                     {
                         yield return new(ProviderStreamEventKind.Error, "ACP 智能体没有切换到所选模型，未发送消息。");
                         yield break;
                     }
+                    ReadKiroAdvert(selectedModel);
                     if (selectedModel.Field("configOptions").ValueKind == JsonValueKind.Array) session = selectedModel;
+                    else if (Kind == ProviderDriverKind.Kiro) session = default; // The old model's effort choices are stale.
                 }
                 if (Kind == ProviderDriverKind.Kiro)
                 {
                     // Keep Kiro supervised, including provider policy prompts in Full Access.
                     var autopilot = ConfigRequest(sessionId, "autopilot", "off", 5);
                     await SendAsync(writer, autopilot, setup.Token);
-                    await ReadResponseAsync(output, writer, 5, setup.Token);
+                    var supervised = await ReadResponseAsync(output, writer, 5, setup.Token,
+                        onConfig: ReadKiroAdvert, configSession: sessionId);
+                    ReadKiroAdvert(supervised);
+                    if (model is null && kiroAdvert.ValueKind == JsonValueKind.Object) session = kiroAdvert;
+                    if (model is not null && modelId is not ("" or "default") &&
+                        !string.IsNullOrEmpty(request.Selection.Effort))
+                    {
+                        if (kiroAdvert.ValueKind == JsonValueKind.Undefined)
+                            kiroAdvert = await WaitForKiroModelAdvertAsync(output, writer, sessionId, modelId, setup.Token);
+                        session = kiroAdvert;
+                    }
                 }
                 string[] requestedModes = (Kind, request.RuntimeMode, request.InteractionMode) switch
                 {
                     (ProviderDriverKind.OpenCode, _, InteractionMode.Plan) => ["plan"],
                     (ProviderDriverKind.Antigravity, RuntimeMode.Auto, _) => ["auto", "default"],
                     (ProviderDriverKind.Antigravity, _, _) => ["default"],
-                    (ProviderDriverKind.Fx, RuntimeMode.Auto, _) => ["auto", "code", "ask"],
+                    (ProviderDriverKind.Fx, RuntimeMode.Auto, _) => ["auto", "code"],
                     (ProviderDriverKind.Fx, _, _) => ["ask"],
                     _ => []
                 };
@@ -276,17 +344,26 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 })
                 {
                     if (string.IsNullOrEmpty(value)) continue;
-                    var config = Kind == ProviderDriverKind.Fx && category == "thought_level"
-                        ? FindFxOption(session, "effort") : FindSessionConfig(session, category);
+                    var config = (Kind, category) switch
+                    {
+                        (ProviderDriverKind.Fx, "thought_level") => FindOptionById(session, "effort"),
+                        (ProviderDriverKind.Kiro, "thought_level") => FindOptionById(session, "effortLevel"),
+                        _ => FindSessionConfig(session, category)
+                    };
+                    if (Kind == ProviderDriverKind.Kiro && category == "thought_level" && config.Text("type") != "select")
+                        continue;
                     if (config.Text("id") is not { Length: > 0 } configId ||
                         !EnumerateConfigChoices(config).Any(choice => choice.Text("value") == value))
                     {
+                        // Kiro's catalog is versioned guidance, not proof of a live setting.
+                        if (Kind == ProviderDriverKind.Kiro && category == "thought_level") continue;
                         yield return new(ProviderStreamEventKind.Error, "ACP 智能体未提供选定的模型选项，未发送消息。");
                         yield break;
                     }
                     if (config.Text("currentValue") == value) continue;
                     await SendAsync(writer, ConfigRequest(sessionId, configId, value, requestId), setup.Token);
-                    var updated = await ReadResponseAsync(output, writer, requestId, setup.Token);
+                    var updated = await ReadResponseAsync(output, writer, requestId, setup.Token,
+                        allowRejectedOption: Kind == ProviderDriverKind.Kiro && category == "thought_level");
                     if (updated.Field("configOptions").ValueKind == JsonValueKind.Array) session = updated;
                 }
                 yield return new(ProviderStreamEventKind.PermissionNotice, "ACP 会显示智能体提交的工具审批。工具和自动许可范围由智能体的原生策略决定。");
@@ -295,6 +372,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     // ACP slash commands are sent as prompt content.
                     request = request with { Prompt = "/" + command + " " + (request.CommandArguments ?? "") };
                 }
+                if (Kind == ProviderDriverKind.Antigravity && CanAttemptManagedAntigravityResume(request.Launch) &&
+                    request is { IsDelegated: false, ConversationOwnerId.Length: > 0, RegisterNativeSteer: not null,
+                        NativeSteerRunId: { } run } && run != Guid.Empty &&
+                    ProviderSessionCheckpoint.IsNativeSessionId(sessionId) && AntigravityPromptFollowUp.IsSupported(initialized))
+                    Volatile.Write(ref followUp, new(request, sessionId, WriteRunningAsync, output.Disconnected));
                 using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId);
                 await SendAsync(writer, await ProviderAttachmentInput.AcpMessageAsync(request, sessionId, 3, cancellationToken), cancellationToken);
                 if (canResumeAntigravity && ProviderSessionCheckpoint.IsNativeSessionId(sessionId))
@@ -302,6 +384,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 setup.CancelAfter(Timeout.InfiniteTimeSpan);
 
                 var approvalWriteUncertain = false;
+                JsonElement initialResult = default;
+                var searchInput = new AcpToolSearchInput();
                 while (await output.ReadAsync(cancellationToken) is { } line)
                 {
                     if (approvalWriteUncertain) cancellationToken.ThrowIfCancellationRequested();
@@ -311,9 +395,51 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         // Once delivery is uncertain, read only; there is no
                         // authority to replay the reply or start another approval.
                         if (approvalWriteUncertain) continue;
+                        if (method == "elicitation/create" && openCodeForms is not null)
+                        {
+                            if (!openCodeForms.Claim(rpcId)) continue;
+                            var input = root.Field("params");
+                            var question = root.Text("jsonrpc") == "2.0" && input.Text("sessionId") == sessionId
+                                ? ProviderUserQuestion.ParseOpenCodeElicitation(rpcId, input, ownedQuestionAttachmentRoot!)
+                                : null;
+                            if (question is null)
+                            {
+                                if (openCodeForms.CanReply(rpcId))
+                                    await SendAsync(writer, RpcResult(rpcId, "{\"action\":\"cancel\"}"), cancellationToken);
+                                yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "unsupported");
+                                continue;
+                            }
+                            if (!openCodeForms.Activate(question)) continue;
+                            using var wait = CancellationTokenSource.CreateLinkedTokenSource(output.Disconnected, cancellationToken);
+                            wait.CancelAfter(TimeSpan.FromMinutes(5));
+                            using var revoke = wait.Token.Register(question.Retire);
+                            try
+                            {
+                                if (question.IsPending)
+                                    yield return new(ProviderStreamEventKind.UserQuestionRequired, "", UserQuestion: question);
+                                var answer = await question.TakeAnswerAsync(CancellationToken.None);
+                                var replied = false;
+                                if (!output.Disconnected.IsCancellationRequested && openCodeForms.CanReply(rpcId) &&
+                                    (answer is null || question.TryBeginOpenCodeDelivery()))
+                                {
+                                    var wire = RpcResult(rpcId, answer ?? "{\"action\":\"cancel\"}");
+                                    try
+                                    {
+                                        replied = await SendApprovalReplyOnceAsync(token => SendAsync(writer, wire, token),
+                                            output.Disconnected, cancellationToken,
+                                            () => !openCodeForms.CanReply(rpcId) || Volatile.Read(ref promptTerminalObserved) != 0);
+                                        approvalWriteUncertain = !replied;
+                                    }
+                                    finally { if (answer is not null) question.ClearOpenCodeAttachmentMetadata(); }
+                                }
+                                yield return new(ProviderStreamEventKind.UserQuestionResolved, replied ? "" : "retired", UserQuestion: question);
+                            }
+                            finally { openCodeForms.Retire(question); }
+                            continue;
+                        }
                         if (method != "session/request_permission")
                         {
-                            await SendAsync(writer, RpcUnsupported(rpcId), cancellationToken);
+                            await WriteRunningAsync(RpcUnsupported(rpcId), static () => true, cancellationToken);
                             continue;
                         }
                         var body = root.Field("params");
@@ -333,13 +459,23 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         var decision = await approval.WaitAsync();
                         if (output.Approvals.CanReply(rpcId))
                             approvalWriteUncertain = !await SendApprovalReplyOnceAsync(
-                                token => SendAsync(writer, BuildApprovalReply(rpcId, body, decision), token),
+                                token => WriteRunningAsync(BuildApprovalReply(rpcId, body, decision), static () => true, token),
                                 output.Disconnected, cancellationToken, () => Volatile.Read(ref promptTerminalObserved) != 0);
+                        if (approvalWriteUncertain) followUp?.ObserveInitialTerminal();
                         yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                         continue;
                     }
                     if (root.IsResponse(3))
+                        initialResult = root;
+                    else if (followUp?.ObserveFollowUpResponse(root) == true)
                     {
+                        if (initialResult.ValueKind == JsonValueKind.Undefined) continue;
+                        output.Approvals.Close();
+                        Volatile.Write(ref promptTerminalObserved, 1);
+                    }
+                    if (initialResult.ValueKind != JsonValueKind.Undefined && followUp?.HasCommittedFollowUp != true)
+                    {
+                        root = initialResult;
                         var responseError = root.Field("error");
                         var registryLimit = AcpRegistryUsageLimit.ReadPromptError(Kind, request.Configuration?.RegistryAgentId, root);
                         var usageLimit = root.Text("jsonrpc") == "2.0" && responseError.ValueKind == JsonValueKind.Undefined
@@ -359,8 +495,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     }
                     // Only notifications in this prompt's session belong to the
                     // visible turn. Do not surface unrelated JSON-RPC errors.
+                    if (followUp?.ObserveReplyBoundary(root) == true)
+                        yield return new(ProviderStreamEventKind.NativeFollowUpReplyBoundary, "");
+                    followUp?.ObserveProgress(root);
                     if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
-                        ParseAcpNotificationLine(line) is { } evt)
+                        ParseAcpNotificationLine(line, searchInput) is { } evt)
                         yield return evt;
                 }
 
@@ -371,6 +510,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             }
             finally
             {
+                followUp?.Dispose();
                 ProviderProcess.Stop(proc);
             }
         }
@@ -389,20 +529,63 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         var split = slug.IndexOf(':');
         if (split <= 0 || split >= slug.Length - 1) return (null, slug);
         var backend = slug[..split];
-        var option = FindFxOption(session, "provider");
+        var option = FindOptionById(session, "provider");
         return option.Text("currentValue") == backend ||
             EnumerateConfigChoices(option).Any(entry => entry.Text("value") == backend)
             ? (backend, slug[(split + 1)..]) : (null, slug);
     }
+
+    private static JsonElement FindKiroModelOption(JsonElement session) =>
+        FindOptionById(session, "model") is { ValueKind: JsonValueKind.Object } option
+            ? option : FindSessionConfig(session, "model");
+
+    private static bool TryBuildKiroModelRequest(JsonElement session, string sessionId, string modelId, out string? request)
+    {
+        request = null;
+        if (modelId is "" or "default") return true;
+        var option = FindKiroModelOption(session);
+        if (option.Text("currentValue") == modelId) return true;
+        // Kiro V3 accepts a documented "model" write before it publishes a model option and
+        // validates unlisted model IDs natively. Effort, by contrast, requires live choices.
+        var configId = option.Text("id") is { Length: > 0 } advertised ? advertised : "model";
+        request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" +
+            Quote(sessionId) + ",\"configId\":" + Quote(configId) + ",\"value\":" + Quote(modelId) + "}";
+        return true;
+    }
+
+    private static async Task<JsonElement> WaitForKiroModelAdvertAsync(ProviderLineReader output, StreamWriter writer,
+        string sessionId, string modelId, CancellationToken ct)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await output.ReadAsync(budget.Token) is { } line)
+            {
+                var frame = Parse(line);
+                var choice = ReadAcpConfigUpdate(frame, sessionId);
+                if (FindKiroModelOption(choice).Text("currentValue") == modelId) return choice;
+                await RejectSetupRequestAsync(output, writer, frame, budget.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return default;
+    }
+
+    private static JsonElement ReadAcpConfigUpdate(JsonElement frame, string? sessionId) =>
+        sessionId is not null && frame.Text("method") == "session/update" &&
+        frame.Field("params") is var body && body.Text("sessionId") == sessionId &&
+        body.Field("update") is var update && update.Text("sessionUpdate") == "config_option_update"
+            ? update : default;
 
     private static bool TryBuildFxModelRequestBody(JsonElement session, string sessionId, string model,
         out string? request)
     {
         request = null;
         if (model is "" or "default") return true;
-        if (FindFxOption(session, "model").ValueKind == JsonValueKind.Object)
+        if (FindOptionById(session, "model").ValueKind == JsonValueKind.Object)
         {
-            if (FindFxOption(session, "model").Text("currentValue") != model)
+            if (FindOptionById(session, "model").Text("currentValue") != model)
                 request = "\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":" +
                     Quote(sessionId) + ",\"configId\":\"model\",\"value\":" + Quote(model) + "}";
             return true;
@@ -410,7 +593,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         return TryBuildModelRequestBody(session, sessionId, model, out request, requireEvidence: true);
     }
 
-    private static JsonElement FindFxOption(JsonElement session, string id) =>
+    private static JsonElement FindOptionById(JsonElement session, string id) =>
         session.Field("configOptions") is { ValueKind: JsonValueKind.Array } values
             ? values.EnumerateArray().FirstOrDefault(entry => entry.Text("id") == id && entry.Text("type") is "select" or null)
             : default;
@@ -492,7 +675,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             Quote(sessionId) + ",\"cwd\":" + Quote(cwd) + ",\"mcpServers\":" + servers + "}");
     }
 
-    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct, string? synchronizedSession = null, Action<string?>? state = null)
+    private static async Task<JsonElement> ReadResponseAsync(ProviderLineReader output, StreamWriter writer, int expectedId, CancellationToken ct, string? synchronizedSession = null, Action<string?>? state = null,
+        bool allowRejectedOption = false, Action<JsonElement>? onConfig = null, string? configSession = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
@@ -501,6 +685,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
             {
                 if (synchronizedSession is not null && (frame.Text("jsonrpc") != "2.0" ||
                     frame.Field("error").ValueKind != JsonValueKind.Undefined)) return default;
+                if (allowRejectedOption && frame.Text("jsonrpc") == "2.0" &&
+                    frame.Field("error") is { ValueKind: JsonValueKind.Object } rejected &&
+                    rejected.Field("code").ValueKind == JsonValueKind.Number)
+                    return default;
                 if (frame.Field("result") is { ValueKind: not JsonValueKind.Undefined } result) return result;
                 throw new InvalidOperationException(frame.Field("error").Text("message") ?? "ACP 请求失败。");
             }
@@ -508,14 +696,20 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 frame.Field("params") is var body && body.Text("sessionId") == synchronizedSession &&
                 body.Field("update") is var update && update.Text("sessionUpdate") == "state_update")
                 state(update.Text("state"));
-            if (frame.RpcId() is { } id && frame.Text("method") is { } method && output.Approvals.Begin(id, "", "") is { } pending)
-            {
-                pending.Cancel();
-                await SendAsync(writer, method == "session/request_permission"
-                    ? BuildApprovalReply(id, frame.Field("params"), ProviderApprovalDecision.Cancelled) : RpcUnsupported(id), ct);
-            }
+            if (onConfig is not null && ReadAcpConfigUpdate(frame, configSession) is { ValueKind: JsonValueKind.Object } change)
+                onConfig(change);
+            await RejectSetupRequestAsync(output, writer, frame, ct);
         }
         throw new InvalidOperationException("ACP 进程在握手完成前退出。");
+    }
+
+    private static async ValueTask RejectSetupRequestAsync(ProviderLineReader output, StreamWriter writer, JsonElement frame, CancellationToken ct)
+    {
+        if (frame.RpcId() is not { } id || frame.Text("method") is not { } method ||
+            output.Approvals.Begin(id, "", "") is not { } pending) return;
+        pending.Cancel();
+        await SendAsync(writer, method == "session/request_permission"
+            ? BuildApprovalReply(id, frame.Field("params"), ProviderApprovalDecision.Cancelled) : RpcUnsupported(id), ct);
     }
 
     internal static string BuildApprovalReply(string id, JsonElement body, ProviderApprovalDecision decision)
@@ -675,7 +869,73 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"session/prompt\",\"params\":{\"prompt\":[{\"type\":\"text\",\"text\":\"" + escaped + "\"}]}}";
     }
 
-    public static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine)
+    internal sealed class AcpToolSearchInput
+    {
+        private const int MaximumRememberedCalls = 128;
+        private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
+
+        internal string? Observe(JsonElement input, string? id, bool completed)
+        {
+            var path = ReadLocalSearchPath(input);
+            if (id is not { Length: > 0 and <= 256 } || id.Any(char.IsControl)) return path;
+            var empty = input.ValueKind == JsonValueKind.Undefined ||
+                input.ValueKind == JsonValueKind.Object && !input.EnumerateObject().MoveNext();
+            if (empty) path = _paths.GetValueOrDefault(id);
+            if (completed || path is null)
+                _paths.Remove(id);
+            else if (_paths.Count < MaximumRememberedCalls || _paths.ContainsKey(id))
+                _paths[id] = path;
+            return path;
+        }
+    }
+
+    private static string? ReadLocalSearchPath(JsonElement input)
+    {
+        var path = input.Text("path") ?? input.Text("filePath") ?? input.Text("file_path");
+        return string.IsNullOrWhiteSpace(path) || path.Length > TimelineToolOutput.MaximumPathCharacters ||
+            path.Any(char.IsControl) || path.Contains("://", StringComparison.Ordinal) ||
+            path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            input.Field("url").ValueKind != JsonValueKind.Undefined ? null : path;
+    }
+
+    private static string? AcpLocalGrepOutput(JsonElement update, string? path)
+    {
+        var hint = update.Text("name") ?? update.Text("title") ?? "";
+        if (path is null || hint.Contains("glob", StringComparison.OrdinalIgnoreCase) ||
+            hint.Contains("web", StringComparison.OrdinalIgnoreCase)) return null;
+
+        var raw = update.Field("rawOutput");
+        var text = raw.ValueKind == JsonValueKind.String ? raw.GetString() : raw.Text("text") ?? raw.Text("output");
+        if (text is null && update.Field("content") is { ValueKind: JsonValueKind.Array } content)
+        {
+            // Accept only explicit ACP text content blocks, not structured or
+            // linked tool output. Do not resolve anything in these labels.
+            var buffer = new StringBuilder();
+            foreach (var entry in content.EnumerateArray())
+            {
+                var block = entry.Field("content");
+                if (entry.Text("type") != "content" || block.Text("type") != "text" ||
+                    block.Text("text") is not { } value || buffer.Length + (long)value.Length + 1 > TimelineToolOutput.MaximumCharacters)
+                    return null;
+                if (buffer.Length > 0) buffer.Append('\n');
+                buffer.Append(value);
+            }
+            text = buffer.ToString();
+        }
+        var knownGrep = hint.Equals("grep", StringComparison.OrdinalIgnoreCase) ||
+            hint.StartsWith("grep ", StringComparison.OrdinalIgnoreCase) ||
+            hint.Equals("search_file_content", StringComparison.OrdinalIgnoreCase);
+        // Some local ACP tools called "search" return only a path list; a
+        // filename like notes:12:draft is not a grep match by itself.
+        return knownGrep || GrepOutput.HasMatchSummary(text)
+            ? GrepOutput.FormatForTimeline(text, path)
+            : TimelineToolOutput.RetainTail(text);
+    }
+
+    public static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine) =>
+        ParseAcpNotificationLine(jsonLine, searchInput: null);
+
+    internal static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine, AcpToolSearchInput? searchInput)
     {
         try
         {
@@ -704,26 +964,36 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
 
                 if (kind == "tool_call" && update.TryGetProperty("title", out var title))
                 {
+                    if (WorkField("kind") == "search")
+                        searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, title.GetString() ?? "tool", title.GetString(),
                         ActivityId: WorkField("toolCallId"), Activity: WorkKind());
                 }
 
+                if (kind == "tool_call_update" && WorkField("kind") == "search" &&
+                    WorkField("status") is ("pending" or "in_progress"))
+                    searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
+
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
                     status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed")
                 {
+                    var input = update.Field("rawInput");
+                    var typedSearch = WorkField("kind") == "search";
+                    var path = searchInput is null ? ReadLocalSearchPath(input) :
+                        searchInput.Observe(typedSearch ? input : default, WorkField("toolCallId"), completed: true);
+                    var searchOutput = status.GetString() == "completed" && typedSearch
+                        ? AcpLocalGrepOutput(update, path) : null;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        ActivityId: WorkField("toolCallId"), Activity: WorkKind(), ToolFailed: status.GetString() == "failed");
+                        Detail: searchOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
+                        ToolFailed: status.GetString() == "failed");
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String
                     ? field.GetString() : null;
 
-                ActivityKind? WorkKind() => WorkField("kind") switch
-                {
-                    "read" => ActivityKind.ReadOrSearch, "search" => ActivityKind.Search,
-                    "edit" or "delete" or "move" => ActivityKind.FileEdit, "execute" => ActivityKind.Command,
-                    null => null, _ => ActivityKind.Tool
-                };
+                // ACP's title is freeform display text, not a tool name.
+                ActivityKind WorkKind() => ToolActivityProjection.Classify(
+                    WorkField("toolName") ?? update.Field("item").Text("tool"), WorkField("kind"));
             }
 
             if (root.TryGetProperty("error", out var err) &&
@@ -751,7 +1021,7 @@ public sealed class ProviderRouter : IDisposable
             [ProviderDriverKind.Antigravity] = new AcpClientDriver(ProviderDriverKind.Antigravity, "Antigravity", "agy", ["acp"]),
             [ProviderDriverKind.AcpRegistry] = new AcpClientDriver(ProviderDriverKind.AcpRegistry, "ACP Registry", "acp-agent", []),
             [ProviderDriverKind.Cursor] = new GenericCliStreamingDriver(ProviderDriverKind.Cursor, "Cursor", "cursor-agent", r => ["--print", r.Prompt]),
-            [ProviderDriverKind.OpenCode] = new AcpClientDriver(ProviderDriverKind.OpenCode, "OpenCode", "opencode", ["acp"]),
+            [ProviderDriverKind.OpenCode] = new OpenCodeDriver(),
             [ProviderDriverKind.Grok] = new AcpClientDriver(ProviderDriverKind.Grok, "Grok", "grok", ["agent", "stdio"]),
             [ProviderDriverKind.Kiro] = new AcpClientDriver(ProviderDriverKind.Kiro, "Kiro", "kiro-cli", ["acp", "--agent-engine=v3", "--auth-method=cli"]),
             [ProviderDriverKind.Fx] = new AcpClientDriver(ProviderDriverKind.Fx, "Fx", "fx", ["acp"]),

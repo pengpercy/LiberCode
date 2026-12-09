@@ -10,6 +10,25 @@ public sealed class ThreadGoalTests
     private static readonly ModelSelection Selection = new("fixture", ProviderDriverKind.Codex, "model", "");
 
     [Fact]
+    public void RecommendedGoalDraftRejectsStaleGoalAndOccupiedDraftAtomically()
+    {
+        using var fixture = new GoalDatabase();
+        using var store = new SqliteOrchestrationEngine(fixture.Path);
+        using var external = new SqliteOrchestrationEngine(fixture.Path);
+        var id = store.CreateThread("a", "A", "Objective", Selection).ThreadId;
+        store.SetThreadGoal(id, null, "First goal");
+        var stale = store.ReadThreadGoal(id)!;
+        external.SetThreadGoal(id, stale.Revision, "Second goal");
+        Assert.False(store.TryInsertGoalRecommendationDraft(id, stale.Revision!, "Draft for the first goal"));
+        var fresh = store.ReadThreadGoal(id)!;
+        external.WriteComposerDraft(id, "Existing draft");
+        Assert.False(store.TryInsertGoalRecommendationDraft(id, fresh.Revision!, "Draft for the second goal"));
+        Assert.Equal("Existing draft", store.ReadComposerDraft(id));
+        Assert.Empty(store.GetThread(id)!.Turns);
+        Assert.Empty(store.ReadComposerQueue());
+    }
+
+    [Fact]
     public void SavesAndReopensOnlyTheOriginalThreadWithoutSendingOrUpdatingActivity()
     {
         using var fixture = new GoalDatabase();

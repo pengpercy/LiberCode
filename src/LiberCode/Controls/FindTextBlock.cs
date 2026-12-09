@@ -40,6 +40,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
+    internal string? SelectionListMarker { get; set; }
     internal int TextLength => Text?.Length ?? Inlines?.Text?.Length ?? 0;
 
     public string? FindQuery
@@ -61,9 +62,17 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         if (_findSpans is not null) return _findSpans;
         var query = FindQuery?.Trim();
         if (string.IsNullOrEmpty(query)) return [];
-        // An inline file/link control takes one replacement-character slot in the text layout.
-        var text = Text ?? string.Concat(Inlines?.Select(inline => inline is Run run ? run.Text : "\uFFFC") ?? []);
+        // A native follow-up's formatting spans are text, not an embedded
+        // control. Only controls take a replacement-character layout slot.
+        var text = Text ?? string.Concat(Inlines?.Select(LayoutText) ?? []);
         return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels).ToArray();
+
+        static string LayoutText(Inline inline) => inline switch
+        {
+            Run run => run.Text ?? "",
+            Avalonia.Controls.Documents.Span span => string.Concat(span.Inlines.Select(LayoutText)),
+            _ => "\uFFFC",
+        };
     }
 
     internal Rect BoundsForOffset(int offset) => TextLayout.HitTestTextPosition(offset);
@@ -83,11 +92,15 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal string CopyText()
     {
         var selected = SelectedText;
-        if (_inlineLabels is null || selected.Length == 0) return selected;
+        if (selected.Length == 0) return selected;
+        var start = Math.Min(SelectionStart, SelectionEnd);
+        // The gutter isn't a selected character. Include the displayed item
+        // marker only when the user selected from the start of this item.
+        var marker = start == 0 ? SelectionListMarker : null;
+        if (_inlineLabels is null) return marker is null ? selected : marker + selected;
 
         // TextLayout reserves one character for each embedded file chip or link.
-        var start = Math.Min(SelectionStart, SelectionEnd);
-        var copied = new System.Text.StringBuilder();
+        var copied = new System.Text.StringBuilder().Append(marker);
         var consumed = 0;
         foreach (var (offset, label) in _inlineLabels)
         {
@@ -176,7 +189,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     private void ShowTextMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (e.Source != this || TextLength == 0) return;
+        if (e.Source != this || TextLength == 0 && CopyTableCsv is null) return;
         if (ContextMenu is null)
         {
             var selectAllGesture = Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll.FirstOrDefault();
@@ -194,6 +207,17 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                     selectAll
                 }
             };
+            if (CopyTableCsv is { } copyTableCsv)
+            {
+                var copyCsv = new MenuItem
+                {
+                    Name = "MarkdownCopyTableCsv",
+                    Header = LiberCode.ViewModels.UiText.IsEnglish ? "Copy table as CSV" : "复制表格为 CSV"
+                };
+                copyCsv.Click += async (_, _) => await copyTableCsv();
+                ContextMenu.Items.Add(new Separator());
+                ContextMenu.Items.Add(copyCsv);
+            }
             if (RefillPromptRequested is not null)
             {
                 _refillPromptSeparator = new Separator();
@@ -233,7 +257,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     private async void CopySelection()
     {
-        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null)
+        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
         {
             Copy();
             return;

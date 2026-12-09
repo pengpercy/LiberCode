@@ -29,7 +29,11 @@
             </StackPanel>
             <StackPanel IsVisible="{Binding HasProposal}" Spacing="6">
                 <WrapPanel>
-                    <TextBlock Classes="section" VerticalAlignment="Center" Margin="0,0,8,0" Text="{local:UiString '实施计划'}"/>
+                    <local:FindTextBlock x:Name="ProposalTitle" Classes="section" VerticalAlignment="Center" Margin="0,0,8,0"
+                               TextWrapping="Wrap" MaxWidth="300" IsVisible="False"
+                               FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
+                    <TextBlock x:Name="DefaultProposalTitle" Classes="section" VerticalAlignment="Center" Margin="0,0,8,0"
+                               Text="{local:UiString '实施计划'}"/>
                     <Button x:Name="CopyPlanButton" Classes="ghost" Padding="5,2" Click="CopyPlan"
                             Content="{local:UiString '复制计划'}" />
                     <Button x:Name="SavePlanButton" Classes="ghost" Padding="5,2" Click="SavePlan"

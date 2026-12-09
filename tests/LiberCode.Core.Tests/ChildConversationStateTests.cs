@@ -9,6 +9,41 @@ public sealed class ChildConversationStateTests
     private static readonly ModelSelection Selection = new("codex", ProviderDriverKind.Codex, "fixture", "");
 
     [Fact]
+    public void NativeActivePresentationRequiresTheExactParentTurnAndProviderOwner()
+    {
+        var active = TaskRecord(DelegatedTaskState.Running) with
+        {
+            IsNative = true, ChildThreadId = null, ParentRunId = "turn-new", NativeScope = "turn-new"
+        };
+        Assert.True(ChildConversationState.CanProjectNativeActivity(active, "parent", "turn-new", Selection));
+        Assert.True(ChildConversationState.CanProjectNativeActivity(active with
+            { State = DelegatedTaskState.Starting, Selection = Selection with { ModelId = "child-model" } },
+            "parent", "turn-new", Selection));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active, "different-parent", "turn-new", Selection));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active, "parent", "turn-old", Selection));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active with { NativeScope = "turn-old" }, "parent", "turn-new", Selection));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active, "parent", null, Selection));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active, "parent", "turn-new", Selection with { InstanceId = "foreign" }));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active, "parent", "turn-new", Selection with { Driver = ProviderDriverKind.Claude }));
+        Assert.False(ChildConversationState.CanProjectNativeActivity(active with { State = DelegatedTaskState.Completed },
+            "parent", "turn-new", Selection));
+    }
+
+    [Fact]
+    public void NativeElapsedUsesCurrentActivationForLiveRowsAndNeverAgesUnknownTerminalRows()
+    {
+        var start = new DateTimeOffset(2026, 9, 21, 12, 0, 0, TimeSpan.Zero);
+        var previousCompletion = start.AddSeconds(10);
+        var now = start.AddHours(1);
+        var row = TaskRecord(DelegatedTaskState.Completed) with { StartedAt = start };
+        Assert.Null(ChildConversationState.Elapsed(row, now));
+        Assert.Equal(TimeSpan.FromSeconds(10), ChildConversationState.Elapsed(row with { CompletedAt = previousCompletion }, now));
+        Assert.Equal(TimeSpan.FromHours(1), ChildConversationState.Elapsed(
+            row with { State = DelegatedTaskState.Running, CompletedAt = previousCompletion }, now));
+        Assert.Null(ChildConversationState.Elapsed(row with { State = DelegatedTaskState.Running, StartedAt = null }, now));
+    }
+
+    [Fact]
     public void NativeWireIdentityCanRepeatInAPersistentSessionWithoutOverwritingAnotherTurnOrParent()
     {
         using var coordinator = NewCoordinator();
