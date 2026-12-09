@@ -1055,10 +1055,19 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
 18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
 e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	gap_confirmed	-	原生显示完整评论 Markdown，没有主机专属的精简评论摘录投影。
+68a82ebb3bf9f006	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	168	gap_confirmed	-	没有 ACP 会话历史导入失败后的重试面板。
+88e4d070eae16b83	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	186	gap_confirmed	-	无项目列表到达后才启用相同动作。
+7f5979b7280275ae	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	218	gap_confirmed	-	无同一项目会话面板的保留及移除后清理。
 ead5cd1acf3a8a9c	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	138	partial_verified	ProviderSettingsViewModel.cs	原生会派生未占用 ID，命名与网页选择步骤不同。
 659134848f91b0d3	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	159	gap_confirmed	-	原生无网页远程原子创建成功后打开保留元数据的登录步骤。
 083e8de5dce60433	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	193	partial_verified	ProviderDevicesViewModel.cs	原生按设备关联命令，非网页参数与环境密钥格式的环境创建。
 3e6561dadf5b4781	apps/web/src/components/settings/AddProviderInstanceDialog.test.ts	9	gap_confirmed	-	原生自动分配实例 ID，无网页身份步骤的输入校验并阻止下一步。
+ce2ec6f541f79a06	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	10	gap_confirmed	-	原生固定为经批准的有限本地摘录，不支持上游权限联动参数。
+27d8c2a093c58285	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	38	partial_verified	-	原生不生成浏览器端点邀请，相关 app scheme/环回分支不等价。
+3998409d097b0965	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	71	gap_confirmed	-	缺少二维码端点候选和回退。
+995d3047bf076417	apps/web/src/components/settings/ConnectionsSettings.logic.test.ts	80	partial_verified	-	原生严格环回绑定，无上游远端可达规则矩阵。
+50cd01bce063eb33	apps/web/src/components/settings/IntegrationsSettings.logic.test.ts	10	gap_confirmed	-	无纯服务端浏览器配置清理。
+1c632a67b4334fce	apps/web/src/components/settings/IntegrationsSettings.logic.test.ts	19	gap_confirmed	-	无本地与服务端镜像分阶段结果。
 93fc2db2037b1e0a	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	48	partial_verified	PickerShortcutProfileImport.cs	原生可停用或回退到默认键，没有网页条件的取消分配再恢复。
 c55d2f6820f3ce32	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	92	gap_confirmed	-	原生无条件表达式编辑器和关闭解析失败编辑器后的保存重启用。
 3ab6cc9a76050aaa	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	22	partial_verified	native-settings-keybinding-search	原生快捷键文字与平台等价形式可被设置搜索命中，未复刻网页所有命令行表格。
@@ -1117,6 +1126,10 @@ e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.tes
 9f0648fa9a594ce4	apps/web/src/components/settings/SettingsPanels.logic.test.ts	26	gap_confirmed	-	同编辑器不存在，不能验证无效输入回退。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
+5c3698b51ff33b35	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	20	gap_confirmed	-	无扩展登录后的设置恢复。
+33044c53363415a4	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	31	gap_confirmed	-	无对应安装向导的捕获权限步骤。
+6c9e2bf8293b6442	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	43	gap_confirmed	-	无修改捕获快捷键后显式保存的界面门槛。
+6814c0a9cd8282b7	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	49	gap_confirmed	-	无按需截图/辅助权限提示组合。
 c0d03b70bec5aa42	apps/web/src/components/settings/StorageSettings.browser.test.tsx	145	gap_confirmed	-	原生无该浏览器产物的首次保留天数及 Enter 提交。
 f883354e46d28552	apps/web/src/components/settings/StorageSettings.browser.test.tsx	160	gap_confirmed	-	原生设置 Esc 行为不包含保留数值撤销及留在对话框。
 ba1e09f5f88f9437	apps/web/src/components/settings/StorageSettings.browser.test.tsx	218	gap_confirmed	-	原生工作树保留期固定选项不是箭头增加的待提交浏览器天数。
@@ -1702,7 +1715,7 @@ c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	gap_confirmed		无编�
 d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	partial_verified	T3TerminalLinkSelectionBoundaryTests	原生手动可取得跨行原文，保留换行；无 T3 wrapped link 重组和从任一行定位。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	gap_confirmed		无 TypeScript 位置转换或自动解析工作区目标。
-c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	gap_confirmed	-	原生 Ctrl+箭头不会保留 Ghostty 同样修饰符。
+c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	verified	T3NativeTerminalCursorKeyEncodingTests	合成验证 Ctrl+方向键保留修饰符，普通与应用光标模式一致。
 3fac0b1ed707b66a	apps/web/src/terminal/ghostty/core.test.ts	103	gap_confirmed	-	无 macOS Option/Cmd 在命令提示行和全屏应用间不同编码。
 009b8205e8224dd7	apps/web/src/terminal/ghostty/core.test.ts	132	partial_verified	-	原生支持逻辑键常用序列，不是上游全部物理码和 Kitty 模式。
 41ff50362ea9b369	apps/web/src/terminal/ghostty/core.test.ts	169	partial_verified	-	原生保留 OS 交付文本，未验证指定 macOS Option 键模式。
@@ -1715,6 +1728,15 @@ fe9d3f0cd3be38ee	apps/web/src/terminal/ghostty/core.test.ts	307	partial_verified
 4784ecb707b5c024	apps/web/src/terminal/ghostty/core.test.ts	407	partial_verified	T3NativeTerminalHistoryAttachment	明确清除和同 ID 新对象不会继承旧数据，远端重复快照协议仍缺。
 a8f79b825aa9acd0	apps/web/src/terminal/ghostty/core.test.ts	454	verified	T3NativeTerminalRenderBoundariesTests	纯内存验证保留并可读取千行以上滚动回看。
 1304b053436ee90a	apps/web/src/terminal/ghostty/core.test.ts	479	partial_verified	-	原生坐标有网格边界钳位，没有同样的分数网格编码快照。
+c17e6214d7a1ddc4	apps/web/src/terminal/ghostty/keyCodes.test.ts	7	gap_confirmed	-	原生不使用固定 Ghostty 物理键枚举。
+70802aaedb3d7c12	apps/web/src/terminal/ghostty/keyCodes.test.ts	31	gap_confirmed	-	系统文字输入与上游 Shift 已消耗位判定不同。
+9a496554d35707e1	apps/web/src/terminal/ghostty/keyCodes.test.ts	41	gap_confirmed	-	无 Kitty 基础字符映射和协商。
+c30c9e774b931f61	apps/web/src/terminal/ghostty/surface.test.ts	272	partial_verified	-	源码映射 Ctrl+A 和普通导航，未离线模拟完整表面事件。
+66a80dc176557f05	apps/web/src/terminal/ghostty/surface.test.ts	291	gap_confirmed	-	没有非拉丁键盘通过物理 C 键触发复制。
+c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verified	-	无选区复制保护和原始 Ctrl+C 实现；无 Ctrl+Insert 相同路由。
+7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
+370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
+41b2d6534538ae9f	apps/web/src/terminal/ghostty/surface.test.ts	347	gap_confirmed	-	无 DEC1004 模式的焦点协议报告。
 ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT 重绘保持旧快照；未覆盖 Ghostty 原生锚点和选区恢复。
 48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	partial_verified	T3TerminalSurfaceGridBoundaryTests	纯 VT alternate grid 滚动不写历史；原生行数、坐标和选区实现不同。
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
