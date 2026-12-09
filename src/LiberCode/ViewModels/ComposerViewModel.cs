@@ -89,6 +89,7 @@ public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSub
     public bool NeedsReview { get; init; }
     public bool NeedsContentReview { get; init; }
     public long SavedQueueOrder { get; init; }
+    internal string? SavedQueueReplyKey { get; init; }
     private string PreviewText => Text.Length > 0
         ? ComposerInlineTokens.FileLinksToPlainText(ComposerInlineSkills.ProjectPreview(Text,
             Submission.ProviderId == Selection.InstanceId ? Submission.Actions.Where(action => action.IsSkill).ToArray() : [],
@@ -1230,10 +1231,15 @@ public sealed partial class MainWindowViewModel
     private void CancelQueuedPrompt(QueuedPrompt prompt)
     {
         if (!QueuedPrompts.Contains(prompt)) return;
+        if (prompt.Submission.ComposerQueueId is { } id && PersistentEngine is { } store && ActiveThread is { } thread)
+        {
+            var expected = ToStoredPrompt(thread.ThreadId, prompt) with { Id = id };
+            if (expected.ReplyTurnId is null && prompt.SavedQueueReplyKey is { } savedReply)
+                expected = expected with { ReplyTurnId = savedReply };
+            if (!SaveComposerQueueChange(() => store.TryRemoveComposerPrompt(expected))) return;
+        }
         if (prompt.Submission.ThreadDelivery is { } delivery)
             _threadMailbox.CancelIfQueued(delivery.RunId);
-        if (prompt.Submission.ComposerQueueId is { } id && PersistentEngine is { } store && ActiveThread is { } thread &&
-            !SaveComposerQueueChange(() => store.RemoveComposerPrompt(thread.ThreadId, id))) return;
         QueuedPrompts.Remove(prompt);
         NotifyQueue();
     }

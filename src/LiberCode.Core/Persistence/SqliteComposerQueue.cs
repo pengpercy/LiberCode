@@ -244,10 +244,7 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
         if (cmd.ExecuteScalar() is not string payload ||
             DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is not { } stored ||
-            stored.Text != expected.Text || stored.Selection != expected.Selection ||
-            stored.RuntimeCeiling != expected.RuntimeCeiling || stored.InteractionCeiling != expected.InteractionCeiling ||
-            stored.ReplyTurnId != expected.ReplyTurnId ||
-            !(stored.Attachments ?? []).SequenceEqual(expected.Attachments ?? []))
+            !SameComposerPromptContent(stored, expected))
             return false;
 
         if (stored.Text == text) return true;
@@ -268,6 +265,44 @@ public sealed partial class SqliteOrchestrationEngine
 
     public bool RemoveComposerPrompt(string threadId, Guid id) =>
         UpdateComposerQueue("DELETE FROM composer_queue WHERE thread_id = $thread AND prompt_id = $id;", threadId, id);
+
+    /// <summary>Cancel the displayed queue item only if its persisted content and claim still match.</summary>
+    public bool TryRemoveComposerPrompt(StoredComposerPrompt expected)
+    {
+        if (expected.Id == Guid.Empty) return false;
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT q.payload_json
+            FROM composer_queue q JOIN threads t ON t.thread_id = q.thread_id
+            WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = $claimed
+                AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
+            """;
+        cmd.Parameters.AddWithValue("$thread", expected.ThreadId);
+        cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
+        cmd.Parameters.AddWithValue("$claimed", expected.Claimed);
+        if (cmd.ExecuteScalar() is not string payload ||
+            DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is not { } stored ||
+            !SameComposerPromptContent(stored, expected))
+            return false;
+
+        cmd.CommandText = """
+            DELETE FROM composer_queue
+            WHERE thread_id = $thread AND prompt_id = $id AND claimed = $claimed;
+            """;
+        if (cmd.ExecuteNonQuery() != 1) return false;
+        tx.Commit();
+        return true;
+    }
+
+    private static bool SameComposerPromptContent(StoredComposerPrompt stored, StoredComposerPrompt expected) =>
+        stored.Text == expected.Text && stored.Selection == expected.Selection &&
+        stored.RuntimeCeiling == expected.RuntimeCeiling && stored.InteractionCeiling == expected.InteractionCeiling &&
+        stored.ReplyTurnId == expected.ReplyTurnId &&
+        (stored.Attachments ?? []).SequenceEqual(expected.Attachments ?? []);
 
     public bool ReorderComposerQueue(string threadId, IReadOnlyList<ComposerQueuePosition> order)
     {

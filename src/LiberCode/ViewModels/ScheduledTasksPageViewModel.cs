@@ -374,7 +374,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         Trigger = record?.TriggerKind ?? ScheduleTriggerKind.FixedTime;
         ScheduleValue = record is null ? GetDefaultScheduleValue(Trigger) : Trigger switch
         {
-            ScheduleTriggerKind.Interval => ((record.IntervalMs ?? 60_000) / 60_000).ToString(CultureInfo.InvariantCulture),
+            ScheduleTriggerKind.Interval => ScheduledIntervalEditorText.Format(record.IntervalMs),
             ScheduleTriggerKind.Once => record.RunAt is { } at ? store!.FormatOnceEditorTime(at) : "",
             _ => record.TimeOfDay ?? "09:00"
         };

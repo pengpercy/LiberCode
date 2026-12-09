@@ -86,6 +86,11 @@ if (only == "native-picker-reasoning-bars")
     ChatControlChecks.T3PickerReasoningBars();
     return 0;
 }
+if (only == "native-running-archive-guard")
+{
+    ChatControlChecks.T3NativeRunningArchiveGuard();
+    return 0;
+}
 if (only == "native-context-menu-request")
 {
     ChatControlChecks.T3NativeContextMenuRequest();
