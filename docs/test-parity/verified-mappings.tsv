@@ -1724,6 +1724,9 @@ c81233fbaec23528	packages/provider-core/src/modelShortName.test.ts	6	partial_ver
 13a50b127563340b	packages/provider-core/src/server/ModelCatalog.test.ts	31	partial_verified	T3ProviderModelCatalogProjectionTests	原生已知模型更新过时标记、保留未匹配行；非网页未列出当前模型和自定义标记逻辑。
 35a7d83ec975b7a9	packages/provider-core/src/server/ModelCatalog.test.ts	58	gap_confirmed	-	原生按配置或目录顺序选初值，无网页聊天默认模型迁移。
 31bf5788c4251187	packages/provider-core/src/server/ModelCatalog.test.ts	77	partial_verified	T3ProviderModelCatalogProjectionTests	原生清单按限定前缀匹配并保留已发现 ID；非网页产品家族聊天默认迁移。
+0c8a0b2af8578fc3	packages/provider-core/src/server/ProviderLatestVersions.test.ts	10	gap_confirmed	-	同分发渠道并发 miss 没有共用探测。
+e98d7f427c5716bc	packages/provider-core/src/server/ProviderLatestVersions.test.ts	31	gap_confirmed	-	取消没有独立的等待者与共用任务生命周期。
+52ab6aa9148abcc7	packages/provider-core/src/server/ProviderLatestVersions.test.ts	55	partial_verified	-	有成功/负结果 TTL，没有同源上次版本回退。
 004dc80deb3ac48e	packages/provider-core/src/server/attachmentPrompt.test.ts	31	gap_confirmed	-	原生格式化现有路径，不解析宿主提取正文及空值门控。
 503c2cf31bc1a3de	packages/provider-core/src/server/attachmentPrompt.test.ts	62	gap_confirmed	-	原生路径转义不等价捕获窗口的结构化元数据。
 823ce3f780c30b69	packages/provider-core/src/server/attachmentPrompt.test.ts	93	partial_verified	T3AttachmentPromptBoundaryTests	原生纯拼装保留合成120,000字和两条已给路径；未执行网页解析、按驱动过滤。
@@ -1747,9 +1750,30 @@ f70ccc15ccbfe49f	packages/provider-core/src/server/instanceEnvironment.test.ts	1
 37540361cd86c992	packages/provider-core/src/server/instanceEnvironment.test.ts	178	gap_confirmed	-	无 Windows 实例自身 USERPROFILE/LOCALAPPDATA 双路径补全。
 45e32cdaf664e630	packages/provider-core/src/server/managedProvider.test.ts	146	partial_verified	-	先显示缓存、后台刷新，但没有相同首次检查状态流。
 aeda393b8e35c85e	packages/provider-core/src/server/managedProvider.test.ts	190	gap_confirmed	-	首次探测没有与 T3 同样的服务就绪屏障。
+223d3cceade2ae6f	packages/provider-core/src/server/managedProvider.test.ts	233	gap_confirmed	-	没有前台读取需求门槛控制定期自动刷新。
+e11e2f21957b5f1d	packages/provider-core/src/server/managedProvider.test.ts	269	gap_confirmed	-	无定期恢复就绪停止机制。
+04077ab672c01b8c	packages/provider-core/src/server/managedProvider.test.ts	307	gap_confirmed	-	无每轮自动刷新独立追踪契约。
+5d261d594f7061f2	packages/provider-core/src/server/managedProvider.test.ts	342	gap_confirmed	-	未实现失败后先复查再对外发布状态。
 ac9db3c6aa434693	packages/provider-core/src/server/mcpToolPresentation.test.ts	5	partial_verified	T3McpForeignLogoBoundaryTests	无效外部图标不进入原生事件，但缺少 T3 的工具来源及标题加工。
 cab839ba1b873631	packages/provider-core/src/server/notification.test.ts	18	gap_confirmed	-	原生无子代理、命令、监控分类的通知摘要投影。
 1a6489b57019e579	packages/provider-core/src/server/notification.test.ts	109	gap_confirmed	-	原生收到通用子代理结果，无单个任务通知与准确会话链接的投影。
+083ed6af282b094d	packages/provider-core/src/server/orchestrationInstructions.test.ts	12	gap_confirmed	-	原生设备访问不投影 T3 OpenCode/Cursor 运行说明。
+021f77d940eaacb5	packages/provider-core/src/server/orchestrationInstructions.test.ts	56	gap_confirmed	-	没有 ACP 等智能体的设备授权变化重投影。
+0115df3b10c4e3ab	packages/provider-core/src/server/providerAuthFlow.test.ts	65	partial_verified	-	Codex 关联登录流程再读账户；Cursor 验证 Ready；无通用所有者同意订阅契约。
+2a3fee6a052677a5	packages/provider-core/src/server/providerAuthFlow.test.ts	96	partial_verified	-	取消阻止迟到状态更新但没有所有者迟到回应重建控制器。
+4d2b934a9ea9141b	packages/provider-core/src/server/providerAuthFlow.test.ts	116	partial_verified	-	部分 Codex 池路径有忙碌门槛，没有同等通用会话清理屏障。
+7f4d3b9113c18db7	packages/provider-core/src/server/providerAuthFlow.test.ts	136	partial_verified	-	失效轮次阻止复用，没有通用拥有进程的 finalizer 契约。
+796e823bf3fb7450	packages/provider-core/src/server/providerAuthFlow.test.ts	153	gap_confirmed	-	没有相同订阅方可见性和验证阶段契约。
+e670f42f06ec2d5a	packages/provider-core/src/server/providerAuthFlow.test.ts	214	partial_verified	-	CLI 设备码与登录结果分开，原生没有 T3 的所有者专用投影。
+75f315a8bb1e2762	packages/provider-core/src/server/providerAuthFlow.test.ts	248	partial_verified	-	原生支持部分通用诊断，此类安全认证错误复制不等价。
+f23fae33880d6d8a	packages/provider-core/src/server/providerAuthFlow.test.ts	346	gap_confirmed	-	没有取消和登出共享中断清理的控制器。
+09e9ad3f4ddab1a1	packages/provider-core/src/server/providerAuthFlow.test.ts	373	gap_confirmed	-	没有控制器重建保留既有会话所有权契约。
+49b585d432aaa329	packages/provider-core/src/server/providerAuthFlow.test.ts	390	gap_confirmed	-	没有相同凭据采纳配置门槛。
+033030f2c1e7296f	packages/provider-core/src/server/runtimeInstructions.test.ts	9	gap_confirmed	-	原生附加目录只传结构化参数，没有 T3 多目录说明文字和 UTF-8 预算。
+6f7751fbe1ab1367	packages/provider-core/src/server/snapshotProbe.test.ts	39	gap_confirmed	-	简化自定义模型列表没有 T3 配置逐项标签和能力覆盖。
+22d1e0c8cdb5c415	packages/provider-core/src/server/snapshotProbe.test.ts	62	partial_verified	T3ReadinessProbeVersionTextTests	合成验证 Codex v 前缀的版本解析，不等同 OpenCode 通用路径。
+97cf3654ecae0fb7	packages/provider-core/src/server/snapshotProbe.test.ts	69	partial_verified	-	探测用静态诊断，不等同安全的命令路径、退出码与长度记录。
+4030271c0b79e62a	packages/provider-core/src/server/snapshotProbe.test.ts	119	gap_confirmed	-	驱动固定探测时间，没有对应设置覆盖和默认裁剪。
 1f774ccb0127d413	packages/provider-core/src/server/textGenerationPrompts.test.ts	7	gap_confirmed	-	原生无网页文本生成 CLI 错误详细说明边界。
 61e6feacc208611b	packages/provider-core/src/server/textGenerationPrompts.test.ts	31	gap_confirmed	-	原生无模型生成 PR 正文提示和自定义模板覆盖。
 f89cb4487fe86773	packages/provider-core/src/server/textGenerationUtils.test.ts	6	gap_confirmed	T3NativeTitleQuoteBoundaryTests	原生从作者首行呈现标题，保留外引号；没有与 T3 生成标题对应的外引号清理。
