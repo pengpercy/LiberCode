@@ -1721,6 +1721,8 @@ a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	pa
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
 c81233fbaec23528	packages/provider-core/src/modelShortName.test.ts	6	partial_verified	T3HandoffModelLabelTests; runtime-indicators	冻结四例在交接标签匹配，仅本机交接展示使用；显式别名和实例标签优先规则保留。
+8f8e15c0ce9c4f72	packages/provider-core/src/server/McpProviderSessions.test.ts	10	gap_confirmed	-	JSON-RPC 请求 ID 直接返回，缺少相同入参、出参和重复条目的结果台账。
+10ce766d96f4e7b7	packages/provider-core/src/server/McpProviderSessions.test.ts	107	gap_confirmed	-	当前按轮次持有桥接器，没有对应的过旧会话、轮次缓存隔离契约。
 4a1fbd280a621b99	packages/provider-core/src/server/McpProviderSessions.test.ts	176	partial_verified	ChildConversationStateTests	原生按线程/请求标识判断而非按消息索引。
 7a61e1c8135972f2	packages/provider-core/src/server/McpProviderSessions.test.ts	200	partial_verified	ProviderApprovalTests	首次决定生效但没有按消息传播回复契约。
 779d88866f255b47	packages/provider-core/src/server/McpProviderSessions.test.ts	235	partial_verified	ProviderApprovalTests	已取消轮次无法授权新轮次；不是 T3 通用 MCP 会话替换。
@@ -1756,6 +1758,29 @@ cb7577b8864ecfd6	packages/provider-core/src/server/maintenanceResolver.test.ts	3
 124819e505feeb3e	packages/provider-core/src/server/maintenanceResolver.test.ts	331	gap_confirmed	-	没有 T3 npm view 安装来源探测的成功/错误矩阵。
 f0e9026cf7bdc65a	packages/provider-core/src/server/maintenanceResolver.test.ts	406	partial_verified	ProviderModelManifestTests	本机 Homebrew 归属识别，缺少 T3 未归属可执行路径提示。
 bf485980e7bb1262	packages/provider-core/src/server/maintenanceResolver.test.ts	427	gap_confirmed	-	本机更新提示仅导航设置，不等同已归属更新动作契约。
+91ee12328af2a918	packages/provider-core/src/server/maintenanceResolver.test.ts	448	gap_confirmed	-	无按 npm 安装归属固定全局前缀及更新执行作用域。
+57b93f3357b75c70	packages/provider-core/src/server/maintenanceResolver.test.ts	494	gap_confirmed	-	PATH 备选目录不是从 lib/node_modules 推导全局安装归属。
+ae6c4fe9825c94b9	packages/provider-core/src/server/maintenanceResolver.test.ts	551	gap_confirmed	-	无 WinGet 用户路径归属的手动更新分类。
+09397306d609df7e	packages/provider-core/src/server/maintenanceResolver.test.ts	563	gap_confirmed	-	无 Chocolatey shim 归属和手动更新命令。
+407492d30991061d	packages/provider-core/src/server/maintenanceResolver.test.ts	577	gap_confirmed	-	无 Claude 原生更新程序归属分支。
+dd8ffadbfcbb666f	packages/provider-core/src/server/maintenanceResolver.test.ts	596	gap_confirmed	-	无 Windows shim 旁 npm 包清单的归属证明。
+9a6def617b1776a9	packages/provider-core/src/server/maintenanceResolver.test.ts	636	gap_confirmed	-	无 pnpm 全局 store 归属及更新分支。
+d3aa0ff8b892e650	packages/provider-core/src/server/maintenanceResolver.test.ts	680	gap_confirmed	-	无 pnpm 过期、冷却和包缺失的建议矩阵。
+742444c5e7373813	packages/provider-core/src/server/maintenanceResolver.test.ts	770	gap_confirmed	-	无 npm 全局更新、期望版本和冷却建议矩阵。
+bff2ecd2776acc88	packages/provider-core/src/server/maintenanceResolver.test.ts	863	gap_confirmed	-	无 Bun 过期和 minimumReleaseAge 版本建议。
+9b79b58185b72088	packages/provider-core/src/server/maintenanceResolver.test.ts	921	gap_confirmed	-	无 Bun 全局 bin 归属和更新策略。
+443f08d67ad059a8	packages/provider-core/src/server/maintenanceResolver.test.ts	947	gap_confirmed	-	仅识别 Homebrew 只读渠道，无运行已解析更新工具的对应流程。
+7bd13d19df6724a9	packages/provider-core/src/server/maintenanceResolver.test.ts	982	partial_verified	T3NativeHomebrewMaintenanceBoundaryTests	合成验证 Codex Caskroom/Cellar 归属；原生仅允许标准 Homebrew 前缀和特定 Claude 范围。
+d07c454ac5217c3d	packages/provider-core/src/server/maintenanceResolver.test.ts	997	partial_verified	T3NativeHomebrewMaintenanceBoundaryTests	验证保留目标包的稳定版本，不接受没有包名的记录。
+bdc4c6de69011e93	packages/provider-core/src/server/maintenanceResolver.test.ts	1004	partial_verified	ProviderModelManifestTests	自定义未归属路径不进入 Homebrew 只读渠道；无同样的手动建议数据。
+0be75dc2608408ac	packages/provider-core/src/server/maintenanceResolver.test.ts	1027	gap_confirmed	-	没有未知安装器时回退到提供方原生更新的归属和互斥。
+e81e948c6cb7f780	packages/provider-core/src/server/maintenanceResolver.test.ts	1080	gap_confirmed	-	无 mise 最新版本映射和更新执行。
+4dd9be759d6680bc	packages/provider-core/src/server/maintenanceResolver.test.ts	1124	gap_confirmed	-	无 mise 未归属安装的逐类型手动结果。
+653ca6deb89103d3	packages/provider-core/src/server/maintenanceResolver.test.ts	1186	gap_confirmed	-	无 mise Node 管理的固定 npm 全局归属。
+dc8af070e52c2261	packages/provider-core/src/server/maintenanceResolver.test.ts	1229	partial_verified	-	能关闭原生读渠道；不存在 mise 版本检查和建议。
+4e546218d7876fb3	packages/provider-core/src/server/maintenanceResolver.test.ts	1277	partial_verified	-	原生找对应前缀的 brew 并确认归属，只有只读元数据，无更新和锁。
+42c39be5996b471c	packages/provider-core/src/server/maintenanceResolver.test.ts	1304	partial_verified	T3InterruptedProviderChannelProbeTests	合成验证首次版本查找被取消后可以重试；不是 T3 安装策略发现缓存。
+79472de58c026bca	packages/provider-core/src/server/maintenanceResolver.test.ts	1331	gap_confirmed	-	无仅按 npm 归属和版本固定更新命令。
 45e32cdaf664e630	packages/provider-core/src/server/managedProvider.test.ts	146	partial_verified	-	先显示缓存、后台刷新，但没有相同首次检查状态流。
 aeda393b8e35c85e	packages/provider-core/src/server/managedProvider.test.ts	190	gap_confirmed	-	首次探测没有与 T3 同样的服务就绪屏障。
 223d3cceade2ae6f	packages/provider-core/src/server/managedProvider.test.ts	233	gap_confirmed	-	没有前台读取需求门槛控制定期自动刷新。
