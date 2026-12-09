@@ -4442,3 +4442,58 @@ fbd750cf3af4d398	apps/server/src/provider/CodexProvider.test.ts	271	gap_confirme
 6505bfa41bce6965	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	78	gap_confirmed	-	No provider-bucket dedup retry cost, model inference or rate pricing.
 daeb55c47a8c11c1	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	142	gap_confirmed	-	No provider-bucket dedup retry cost, model inference or rate pricing.
 9d5c93a757398d7b	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	170	gap_confirmed	-	No provider-bucket dedup retry cost, model inference or rate pricing.
+af61e10a8636bfde	apps/mobile-nitro/src/features/devices/threadDevicePreviews.test.ts	6	gap_confirmed	-	No native per-thread simulator preview session and fallback.
+37ff10a495ddd465	apps/mobile/src/state/preview.test.ts	101	gap_confirmed	-	No remote preview-list lifetime or revalidation.
+5fb20558ff27f274	apps/mobile/src/state/preview.test.ts	168	gap_confirmed	-	No remote preview-list lifetime or revalidation.
+61cd95b17efb3c65	apps/web/src/components/preview/closePreviewSession.test.ts	66	gap_confirmed	-	No remote close tombstones or browser tab reinsertion.
+933e70f5179b9cef	apps/web/src/components/preview/closePreviewSession.test.ts	96	gap_confirmed	-	No remote close tombstones or browser tab reinsertion.
+c2a7936fb7ff2aea	apps/web/src/components/preview/openPreviewSession.test.ts	61	gap_confirmed	-	Native validates local resource address only, no remote saved-settings reuse or tab session ordering.
+e8c23191f7516a7a	apps/web/src/components/preview/openPreviewSession.test.ts	116	partial_verified	-	Native validates local resource address only, no remote saved-settings reuse or tab session ordering.
+d54cd1ddef173d50	apps/web/src/components/preview/openPreviewSession.test.ts	158	gap_confirmed	-	Native validates local resource address only, no remote saved-settings reuse or tab session ordering.
+cde762e8855859c8	apps/web/src/components/preview/openPreviewSession.test.ts	200	gap_confirmed	-	Native validates local resource address only, no remote saved-settings reuse or tab session ordering.
+31e17225e1d8dc19	apps/web/src/components/preview/previewMiniPlayerGesture.test.ts	22	partial_verified	-	Native discards resize on capture loss, not miniplayer pointer/hover state.
+0d841d10661fc828	apps/web/src/components/preview/usePreviewBridge.test.ts	33	gap_confirmed	-	No same-URL title report and dedup.
+1f766e20b9463c0d	apps/web/src/components/pullRequest/PullRequestLinkPreview.browser.test.tsx	71	gap_confirmed	-	No refreshed per-link state overlay.
+bf1accbca19b10db	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	75	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
+1c077886499d31fe	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	102	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
+e10339bc789b2dc6	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	129	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
+0e4b782ef045ce33	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	158	gap_confirmed	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
+b7d22b6713376db3	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	240	gap_confirmed	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
+6dfaa65f46e236af	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	407	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
+5fabdcbd2ffd5b82	packages/client-runtime/src/handoff.test.ts	41	partial_verified	-	Native pending selection and started previous label boundary, not provider-thread resume/normalized differencing.
+112e076539484094	packages/client-runtime/src/handoff.test.ts	85	partial_verified	-	Native pending selection and started previous label boundary, not provider-thread resume/normalized differencing.
+0b299ec75d6683ef	packages/provider-cursor/src/server/sdkModel.test.ts	34	gap_confirmed	-	Native typed Cursor model identity, no Fast/Effort/Max negotiation or auto fallback.
+755bb70733d2fe32	packages/provider-cursor/src/server/sdkModel.test.ts	68	gap_confirmed	-	Native typed Cursor model identity, no Fast/Effort/Max negotiation or auto fallback.
+685d5236be5b592a	packages/provider-cursor/src/server/sdkModel.test.ts	100	partial_verified	-	Native typed Cursor model identity, no Fast/Effort/Max negotiation or auto fallback.
+487b9da81f14e8c3	apps/server/src/provider/claudeResetCredits.test.ts	147	gap_confirmed	-	Native only terminal reset time, no credit outcome state.
+fdf76e4dbf473f0e	apps/server/src/provider/antigravityUsageLimits.test.ts	130	gap_confirmed	-	Native one terminal timestamp, no account windows/probe unavailable DTO.
+5231266c8dc969ee	apps/server/src/provider/antigravityUsageLimits.test.ts	175	gap_confirmed	-	Native one terminal timestamp, no account windows/probe unavailable DTO.
+422bcd940dc8a038	packages/provider-cursor/src/server/usageLimits.test.ts	10	gap_confirmed	-	Native terminal marker, no account percentage window.
+5daca1a2e5c4abfa	packages/provider-muse/src/server/usageLimits.test.ts	17	partial_verified	-	Native typed quota and latest exhausted window, different Meta/terminal merge contract.
+4a64395ad93df5e1	packages/provider-muse/src/server/usageLimits.test.ts	31	partial_verified	-	Native typed quota and latest exhausted window, different Meta/terminal merge contract.
+d5e9af7d188ee9e0	apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.test.tsx	237	partial_verified	-	Native timezone and DST support, not phone-zone editor projection.
+a2818f354442c7ae	apps/mobile/src/features/settings/SettingsServerControlsRouteScreen.test.tsx	188	gap_confirmed	-	No multi-environment settings draft/newer write or disable unavailable scope.
+cca9013b0486d0de	apps/mobile/src/features/settings/SettingsServerControlsRouteScreen.test.tsx	208	gap_confirmed	-	No multi-environment settings draft/newer write or disable unavailable scope.
+eb48cb1e927a1594	apps/mobile/src/features/settings/components/BranchNamingSettings.test.tsx	82	gap_confirmed	-	No consolidated mobile drafts commit on page close.
+cb6f261f3f93f441	apps/mobile/src/features/settings/lib/legal-document-url.test.ts	6	platform_specific	-	Mobile bundling URL adaptation.
+86e2e8f738a0902e	apps/mobile/src/features/settings/environment-maintenance.test.ts	9	gap_confirmed	-	No T3 maintenance capability/release-channel presentation.
+a690a0dee9e56ad7	apps/mobile/src/features/settings/environment-maintenance.test.ts	29	gap_confirmed	-	No T3 maintenance capability/release-channel presentation.
+a9fe7a7de98c1e00	apps/mobile/src/features/settings/environment-maintenance.test.ts	65	gap_confirmed	-	No T3 maintenance capability/release-channel presentation.
+a98cbe30151914a4	apps/mobile/src/features/settings/ReadAloudSection.test.tsx	168	gap_confirmed	-	No hosted read-aloud settings and stale operation display.
+6174b7321bb09bd5	apps/mobile/src/features/settings/ReadAloudSection.test.tsx	192	gap_confirmed	-	No hosted read-aloud settings and stale operation display.
+e623a8d20fd21c84	apps/mobile/src/features/settings/ReadAloudSection.test.tsx	227	gap_confirmed	-	No hosted read-aloud settings and stale operation display.
+b8de454a422d02fe	apps/mobile/src/state/preferences.test.ts	56	partial_verified	-	Native updates separate favorites, not mobile stale async fanout.
+255e6a12422b1916	apps/web/src/components/settings/settingsScopeAxis.test.ts	5	gap_confirmed	-	No URL compatibility across settings scope axis changes.
+d928b45cb9041f99	apps/web/src/components/settings/EnvironmentRoutesList.browser.test.tsx	71	gap_confirmed	-	No dependent-route passive menu model.
+b7270e6d119f0628	apps/server/src/provider/CodexProvider.test.ts	286	partial_verified	-	Native isolated local account exact route, not T3 origin/config graph.
+382a2bd03010f564	apps/server/src/provider/Drivers/codexUsage.test.ts	63	gap_confirmed	-	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+e2780bf193129006	apps/server/src/provider/Drivers/codexUsage.test.ts	77	partial_verified	T3CodexTokenEvidenceProjectionTests	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+f150e6ae5548e9a5	apps/server/src/provider/Drivers/codexUsage.test.ts	87	partial_verified	T3CodexTokenEvidenceProjectionTests	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+afce85d179437ae1	apps/server/src/provider/Drivers/codexUsage.test.ts	147	gap_confirmed	-	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+85a448dcaf3673b7	apps/server/src/provider/Drivers/codexUsage.test.ts	238	partial_verified	-	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+f33733fc37320433	apps/server/src/provider/Drivers/codexUsage.test.ts	293	partial_verified	T3CodexTokenEvidenceProjectionTests	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+131a1bcea88206b9	apps/server/src/provider/Drivers/codexUsage.test.ts	340	gap_confirmed	-	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+77523b742bafd523	apps/server/src/provider/Drivers/codexUsage.test.ts	376	partial_verified	-	Native live counters use exact admitted frames; no transcript/repricing/compaction attribution.
+f6fa630862461091	apps/server/src/provider/Drivers/CodexDriver.test.ts	362	partial_verified	-	Native local route scope and separate account identity, not combined model-catalog coupling.
+a6f60f3856e2bb82	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1225	gap_confirmed	-	Native picker/turn effort defaults ordinary; different startup manifest/status and thread+turn DTOs.
+8ea8a736d3c97809	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4611	partial_verified	-	Native picker/turn effort defaults ordinary; different startup manifest/status and thread+turn DTOs.
