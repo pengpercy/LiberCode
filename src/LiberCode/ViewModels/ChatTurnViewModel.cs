@@ -271,10 +271,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         {
             var text = UserMessage;
             if (string.IsNullOrWhiteSpace(text)) return UiText.T("用户消息");
-            var end = Math.Min(text.Length, 180);
-            if (end < text.Length && char.IsHighSurrogate(text[end - 1])) end--;
-            return string.Join(' ', text[..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) +
-                (end < text.Length ? "…" : "");
+            return UserMessagePresentation.MinimapText(text);
         }
     }
     public IReadOnlyList<SentAttachmentViewModel> MessageAttachments { get; private set; } = [];

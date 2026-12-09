@@ -257,6 +257,11 @@ if (only == "native-markdown-stream-blocks")
     ChatControlChecks.T3NativeMarkdownStreamBlocks();
     return 0;
 }
+if (only == "native-turn-detail-caption")
+{
+    ChatControlChecks.T3NativeTurnDetailCaption();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
