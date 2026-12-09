@@ -108,7 +108,7 @@ public sealed partial class MainWindowViewModel
             if (!OwnsMediaDraft(active)) return;
             if (result is { Status: ComposerMediaStatus.Ready, Text: { Length: > 0 } transcript })
             {
-                ComposerText += (ComposerText.Length > 0 && !char.IsWhiteSpace(ComposerText[^1]) ? " " : "") + transcript;
+                ComposerText = ComposerTranscriptSpacing.Append(ComposerText, transcript);
                 return;
             }
             ReportMediaStatus(result.Status, voice: true);
