@@ -27,27 +27,63 @@ public static partial class TranscriptMarkdown
         return new(marker, end - indent, indent, info[..languageLength].ToString());
     }
 
-    /// <summary>Reads an open or completed fence without treating streamed decoration as its closing line.</summary>
-    public static string ReadFenceBody(string[] lines, CodeFence fence, ref int index)
+    public readonly record struct FencedCodeBlock(string Language, string Text, int QuoteDepth, bool IsClosed);
+
+    public static bool IsFenceBlockStart(ReadOnlySpan<char> line) => ReadFenceBlockStart(line, out _) is not null;
+
+    private static CodeFence? ReadFenceBlockStart(ReadOnlySpan<char> line, out int quoteDepth)
     {
+        // The same quote prefixes are already used by native alert and insight blocks.
+        quoteDepth = ReadQuotePrefixes(ref line, maximumDepth: 8);
+        return ReadFence(line);
+    }
+
+    public static FencedCodeBlock? ReadFenceBlock(string[] lines, ref int index, CancellationToken cancellation = default)
+    {
+        if ((uint)index >= (uint)lines.Length || ReadFenceBlockStart(lines[index], out var quoteDepth) is not { } fence)
+            return null;
+        var body = ReadFenceBody(lines, fence, quoteDepth, ref index, out var isClosed, cancellation);
+        return new(fence.Language, body, quoteDepth, isClosed);
+    }
+
+    /// <summary>Reads an open or completed fence without treating streamed decoration as its closing line.</summary>
+    public static string ReadFenceBody(string[] lines, CodeFence fence, ref int index) =>
+        ReadFenceBody(lines, fence, 0, ref index, out _, default);
+
+    private static string ReadFenceBody(string[] lines, CodeFence fence, int quoteDepth, ref int index,
+        out bool isClosed, CancellationToken cancellation)
+    {
+        isClosed = false;
         var text = new System.Text.StringBuilder();
         var hasLine = false;
         while (++index < lines.Length)
         {
-            var line = lines[index];
+            cancellation.ThrowIfCancellationRequested();
+            ReadOnlySpan<char> line = lines[index];
             // SplitLines exposes a final empty slot for a source ending in LF.
             // That is a delimiter, not another blank code line.
-            if (index == lines.Length - 1 && line.Length == 0) break;
+            if (index == lines.Length - 1 && line.IsEmpty)
+            {
+                index++;
+                break;
+            }
 
-            if (IsClosingFence(line, fence)) break;
+            // The first shallower line belongs to the outer document, whether
+            // it starts prose or a new fence. Never consume it as a closer.
+            if (ReadQuotePrefixes(ref line, quoteDepth) != quoteDepth) break;
+            if (IsClosingFence(line, fence))
+            {
+                isClosed = true;
+                index++;
+                break;
+            }
 
             var remove = 0;
             while (remove < fence.Indent && remove < line.Length && line[remove] == ' ') remove++;
             if (hasLine) text.Append('\n');
-            text.Append(line.AsSpan(remove));
+            text.Append(line[remove..]);
             hasLine = true;
         }
-        if (index < lines.Length) index++;
         return text.ToString();
     }
 

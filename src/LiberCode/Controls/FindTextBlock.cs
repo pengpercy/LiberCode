@@ -217,6 +217,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 copyCsv.Click += async (_, _) => await copyTableCsv();
                 ContextMenu.Items.Add(new Separator());
                 ContextMenu.Items.Add(copyCsv);
+                if (CopyTableForChat is { } copyTableForChat)
+                {
+                    var copyChat = new MenuItem
+                    {
+                        Name = "MarkdownCopyTableForChat",
+                        Header = LiberCode.ViewModels.UiText.IsEnglish ? "Copy table for chat" : "复制聊天用表格"
+                    };
+                    copyChat.Click += async (_, _) => await copyTableForChat();
+                    ContextMenu.Items.Add(copyChat);
+                }
             }
             if (RefillPromptRequested is not null)
             {

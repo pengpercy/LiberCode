@@ -119,9 +119,9 @@ public static class ThreadFind
                 continue;
             }
 
-            if (ReadFence(lines[row]) is { } fence)
+            if (ReadFenceBlock(lines, ref row, cancellation) is { } fence)
             {
-                yield return ReadFenceBody(lines, fence, ref row);
+                yield return fence.Text;
             }
             else if (TryReadNativeDisplayMath(lines, row, out var tex, out var next))
             {
@@ -176,7 +176,7 @@ public static class ThreadFind
             else
             {
                 var block = new StringBuilder(line);
-                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
+                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && !IsFenceBlockStart(lines[row]) &&
                        !TryReadNativeDisplayMath(lines, row, out _, out _) &&
                        !TryReadCodexArtifactCard(lines[row], 0, out _) &&
                        !IsGithubAlertStart(lines, row) &&

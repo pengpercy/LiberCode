@@ -32,6 +32,7 @@ if (only == "native-sidebar-row-layout")
 if (only == "markdown-table-csv")
 {
     ChatControlChecks.T3MarkdownTableCsv();
+    ChatControlChecks.T3MarkdownTableForChat();
     return 0;
 }
 if (only == "native-settled-shelf-ordering")
@@ -42,6 +43,16 @@ if (only == "native-settled-shelf-ordering")
 if (only == "native-timeline-wheel-routing")
 {
     ChatControlChecks.T3TimelineWheelRouting();
+    return 0;
+}
+if (only == "native-diff-reading-position")
+{
+    ChatControlChecks.T3NativeDiffReadingPosition();
+    return 0;
+}
+if (only == "native-timeline-new-turn-anchor")
+{
+    ChatControlChecks.T3TimelineNewTurnAnchor();
     return 0;
 }
 if (only == "diff-hunks")
@@ -109,6 +120,7 @@ if (only is null)
     ChatControlChecks.T3NativeSidebarRowLayout();
     ChatControlChecks.T3NativeSettledShelfOrdering();
     ChatControlChecks.T3MarkdownTableCsv();
+    ChatControlChecks.T3MarkdownTableForChat();
 }
 if (only is null or "work")
 {
@@ -133,7 +145,16 @@ if (only is null or "plan-find")
     ChatControlChecks.PlanDisclosure();
     ChatControlChecks.PlanFind();
 }
-if (only is null or "markdown") ChatControlChecks.StreamedInsights();
+if (only is null or "markdown")
+{
+    ChatControlChecks.T3NativeFenceClosure();
+    ChatControlChecks.StreamedInsights();
+}
+if (only is null)
+{
+    ChatControlChecks.T3NativeDiffReadingPosition();
+    ChatControlChecks.T3TimelineNewTurnAnchor();
+}
 if (only is null or "nested-insight") ChatControlChecks.NestedInsights();
 if (only is null or "plan-export") await ChatControlChecks.PlanExport();
 if (only is null or "question-collapse")
