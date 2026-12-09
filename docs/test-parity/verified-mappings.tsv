@@ -608,6 +608,7 @@ f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	325
 d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3561	gap_confirmed		本机子任务逐条显示，无启动批次挂起归组。
 999c8a41ab0cd091	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3570	gap_confirmed		本机略过空思考，没有上游 textOmitted 行。
 4c4953361499f546	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3700	gap_confirmed		无网页 deferredTurn 锚点工具可见性规则。
+1efedc0117446282	apps/web/src/components/chat/OpenInPicker.browser.test.tsx	171	gap_confirmed	-	原生验证选择器静态标签，未实现按环境授权撤销时的 Mod+O 路由。
 5800b8e39f5115b5	apps/web/src/components/chat/ProposedPlanCard.browser.test.tsx	20	verified	plan-find	相同仅 CR 换行 21 步计划在本机折叠为首段，展开显示最后一步和原文。
 45d456563dfa72d8	apps/web/src/components/chat/ProviderModelPicker.composition.browser.test.tsx	60	verified	ChatControlChecks.T3UiModelPickerComposition	实际 Avalonia 预输入、Enter、Escape 及模型提交。
 6a5486c9c3d4de06	apps/web/src/components/chat/ProviderStatusBanner.test.ts	40	gap_confirmed	-	原生没有健康但版本不兼容的聊天级提醒和该关闭重置逻辑。
@@ -735,6 +736,7 @@ e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	
 8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
 e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
 6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	gap_confirmed	-	原生侧栏没有按主会话或面板作用域分流的快捷键白名单。
+db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	gap_confirmed	-	原生独立恢复每会话草稿模型，但无切换会话后仍按原始模型手动续跑的入口。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
 d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	139	gap_confirmed	-	原生队列编辑是文字编辑，保留原模型，未提供独立排队模型选择。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
@@ -751,6 +753,7 @@ e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	
 c79c57e15aac3f8d	apps/web/src/components/chat/useTimelinePositionRestore.test.ts	5	partial_verified	timeline-streaming-restore	本机打开定位交还控制后继续贴底，不实现移动端动画帧的持续纠偏。
 48a7b1f0233ffef9	apps/web/src/components/chat/useTimelineRewind.browser.test.tsx	71	partial_verified	MessageActions.cs; WorkspaceViewModel.cs	原生从当前来源打开同步分叉，未等价等待远端就绪期间用户离开来源后不跳转。
 b669bce14e8f7972	apps/web/src/components/chat/workspaceFileDrop.test.ts	5	partial_verified	Composer.AttachmentImport.cs	原生按真实存储项类型区分文件和目录；直接忽略目录，无网页的两类批次和未就绪图片计数。
+c9741b6a9c319468	apps/web/src/components/composerContextPresentation.test.ts	15	partial_verified	ComposerTextDraft.cs; ComposerAttachment.cs	原生缓存恢复文件名与缩略图，未等价网页环境绑定、原始上下文 ID 和远程附件标识。
 fc7df8c5ec82f143	apps/web/src/components/composerFooterLayout.test.ts	14	partial_verified	composer	原生固定列记忆半 DIP 来回变化后的稳定几何，不具备上游渐进折叠或移动端溢出解法。
 63c0db9b41f65f17	apps/web/src/components/composerInlineTokenPaste.test.ts	30	partial_verified	composer	原生保留完全未改动的获准剪贴板记录；不是 T3 应用协议会话芯片。
 cffad092cd17c81a	apps/web/src/components/composerInlineTokenPaste.test.ts	44	gap_confirmed		原生不会从公开链接合成会话芯片，保持字面。
@@ -985,6 +988,14 @@ d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	par
 cc6cb5b476174c77	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	76	verified	runtime-indicators	原生两台合成主机仅一台有压力时，警告与无障碍名称都明确标出对应主机。
 ad57f2be63f1db86	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	83	partial_verified	runtime-indicators	原生同轮告警可隐藏，清除后复发重现；没有网页重挂载无清除样本的等价验证。
 73463a3cd0c35d22	apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx	48	gap_confirmed		本机没有提供方安装任务的开始、成功和自动关闭提示；应用自身更新独立。
+a7cc4e73ca06435c	apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx	100	partial_verified	native-update-no-offer	原生无更新时保留检查入口、检查中不可重复触发；不等价网页批量协调器一次自动检查。
+0216f9aeb94266e0	apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx	116	gap_confirmed	-	原生无批量跳过设备确认、设备表格和禁用更新契约。
+e8fd9d74a2856bda	apps/web/src/components/sidebar/mainAppLocation.browser.test.tsx	38	platform_specific	-	原生 Usage 为独立设置窗口内部页，不存在网页文档索引和浏览器返回。
+cf2bc47739593e93	apps/web/src/components/sidebar/mainAppLocation.browser.test.tsx	52	platform_specific	-	原生关闭所属设置窗口而非修改浏览器历史，不影响当前主会话。
+104fbd50641b9e3d	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	36	gap_confirmed	-	原生没有路由或程序激活后的屏外侧栏行揭示。
+c4656aa1092001e5	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	52	partial_verified	native-sidebar-in-place-reveal	可见合成侧栏行只选择一次且保留滚动，没有网页 pendingKey 或滚动方法 instrumentation。
+d8909868c0d82b6e	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	70	gap_confirmed	-	原生没有等待目标行进入投影后再揭示的延迟路由契约。
+ae18b8317232989c	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	88	gap_confirmed	-	原生没有浏览器 content-visibility 与移动端表层开合生命周期。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
 56ff13ce4d837028	apps/web/src/components/ui/sidebar.browser.test.tsx	9	partial_verified	native-sidebar-remount	原生同一工作区内存可恢复状态，无重建 ViewModel 或浏览器持久化契约。
 09a1d56c604f7c20	apps/web/src/components/ui/toast.browser.test.tsx	8	partial_verified	native-composer-inline-feedback	挂载前设置的原生输入框提示会保留；不是主体全局 Toast 队列。

@@ -248,6 +248,11 @@ if (only == "native-thread-pr-row-status")
     ChatControlChecks.T3NativeThreadDetailsPrRowStatus();
     return 0;
 }
+if (only == "native-editor-picker-labels")
+{
+    ChatControlChecks.T3EditorPickerLabels();
+    return 0;
+}
 if (only == "native-sidebar-remount")
 {
     ChatControlChecks.T3NativeSidebarRemount();
@@ -376,6 +381,16 @@ if (only == "native-sidebar-pointer-press")
 if (only == "native-typing-history")
 {
     ChatControlChecks.T3NativeTypingHistory();
+    return 0;
+}
+if (only == "native-update-no-offer")
+{
+    ChatControlChecks.T3NativeUpdateNoOffer();
+    return 0;
+}
+if (only == "native-sidebar-in-place-reveal")
+{
+    ChatControlChecks.T3NativeSidebarInPlaceReveal();
     return 0;
 }
 if (only == "native-ui-language-choices")
