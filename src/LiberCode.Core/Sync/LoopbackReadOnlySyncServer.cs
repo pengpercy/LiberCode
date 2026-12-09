@@ -78,7 +78,18 @@ public sealed class LoopbackReadOnlySyncServer : IAsyncDisposable
         {
             try
             {
-                using var connection = await _listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                TcpClient accepted;
+                try
+                {
+                    accepted = await _listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException) when (token.IsCancellationRequested)
+                {
+                    // Stop can race with an accept after the loop's cancellation check.
+                    return;
+                }
+
+                using var connection = accepted;
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(RequestTimeout);
                 using var tls = new SslStream(connection.GetStream());
