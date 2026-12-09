@@ -4747,3 +4747,69 @@ cd54d3c11e46bae4	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 328116d6766be217	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10684	partial_verified	-	Native keyed tool/reply, typed quota and raw file path display, not T3 full runtime lifecycle/taxonomy or old/new file pairing.
 a4b66663b011544c	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10750	partial_verified	-	Native keyed tool/reply, typed quota and raw file path display, not T3 full runtime lifecycle/taxonomy or old/new file pairing.
 8980a668c1b233c6	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12442	partial_verified	T3CodexMultiFileProjectionTests	Native keyed tool/reply, typed quota and raw file path display, not T3 full runtime lifecycle/taxonomy or old/new file pairing.
+576b8a1d56aa24d3	apps/mobile-nitro/src/features/thread/messageLinks.test.ts	22	partial_verified	-	Native file/HTTP/local thread interpretation; no T3 across-environment fallback or tunnel state.
+e47263a2616704c3	apps/mobile-nitro/src/features/thread/messageLinks.test.ts	59	partial_verified	-	Native file/HTTP/local thread interpretation; no T3 across-environment fallback or tunnel state.
+dd38af7cc170e306	apps/mobile-nitro/src/features/thread/messageLinks.test.ts	70	gap_confirmed	-	Native file/HTTP/local thread interpretation; no T3 across-environment fallback or tunnel state.
+d649474253952f9d	apps/mobile-nitro/src/features/thread/messageLinks.test.ts	76	partial_verified	-	Native file/HTTP/local thread interpretation; no T3 across-environment fallback or tunnel state.
+3ceed76d96ef7640	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	34	partial_verified	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
+ea02d03123cb33dd	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	74	partial_verified	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
+ca2fd76e4f82d4f6	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	96	partial_verified	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
+dce8441006eddbed	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	105	gap_confirmed	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
+2a343949601c293c	apps/web/src/components/promptLinks/copyPromptLink.test.ts	12	gap_confirmed	-	Native sent-message link preserves indentation; no draft/context-chip lowering.
+e53897b8acbbc1d7	apps/web/src/components/promptLinks/copyPromptLink.test.ts	38	partial_verified	-	Native sent-message link preserves indentation; no draft/context-chip lowering.
+93e61ef26517bb09	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	75	gap_confirmed	-	No active iframe measurement or browser revision reader position in native preview.
+cb96d881306e81c1	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	217	gap_confirmed	-	No active iframe measurement or browser revision reader position in native preview.
+ffccf68424913c82	apps/server/src/orchestration-v2/WireProjection.test.ts	172	partial_verified	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+b41bce65fab64f0e	apps/server/src/orchestration-v2/WireProjection.test.ts	196	partial_verified	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+53120dac60bff816	apps/server/src/orchestration-v2/WireProjection.test.ts	284	partial_verified	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+4843f6aa5d70e32a	apps/server/src/orchestration-v2/WireProjection.test.ts	391	partial_verified	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+33a5d85e46c03867	apps/server/src/orchestration-v2/WireProjection.test.ts	407	gap_confirmed	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+eda73354fd7d3129	apps/server/src/orchestration-v2/WireProjection.test.ts	447	partial_verified	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+983608fac9c56d7e	apps/server/src/orchestration-v2/WireProjection.test.ts	452	partial_verified	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+712284011a98a2f1	apps/server/src/orchestration-v2/WireProjection.test.ts	475	gap_confirmed	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+a7ba068d304b8ade	apps/server/src/orchestration-v2/WireProjection.test.ts	749	gap_confirmed	-	Native bounded tool identities and fallback reply checks, not T3 wire patch/body and cursor validation.
+32362bb7b6fc289f	apps/server/src/orchestration-v2/SubagentProjection.test.ts	99	gap_confirmed	-	Native uses provided label and failed summary, no exact grapheme/assembly priority/order.
+23a0debe27fc6ea6	apps/server/src/orchestration-v2/SubagentProjection.test.ts	332	partial_verified	-	Native uses provided label and failed summary, no exact grapheme/assembly priority/order.
+5245a9b25112d46d	apps/server/src/orchestration-v2/SubagentProjection.test.ts	368	gap_confirmed	-	Native uses provided label and failed summary, no exact grapheme/assembly priority/order.
+ef8237fe7abe3a5c	packages/client-runtime/src/providerInstanceIds.test.ts	6	partial_verified	-	Native collision-free numeric suffix different separator/truncation.
+ae1ac424a80157f2	packages/client-runtime/src/composerThreadItems.test.ts	14	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
+b1579f1fb68b8ba3	packages/client-runtime/src/composerThreadItems.test.ts	64	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
+e89b8f9fef747d67	packages/client-runtime/src/composerThreadItems.test.ts	105	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
+74b715ddcd19a167	packages/client-runtime/src/composerThreadItems.test.ts	154	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
+23b7de54fabaaccb	packages/client-runtime/src/state/projectEntities.test.ts	58	partial_verified	-	Direct native revision-owned project read, not immutable shell snapshot.
+a37fd6a37c92f5b4	packages/client-runtime/src/state/projectTrackedFolders.test.ts	6	partial_verified	-	Native project folder dedup, no T3 passive scanned-batch reducer.
+30484f414ed4b699	packages/client-runtime/src/state/projects.test.ts	6	partial_verified	-	Native local path normalization, no same inferred title DTO.
+3c923bf006d7e1d5	packages/client-runtime/src/state/shellReducer.test.ts	367	gap_confirmed	-	No omitted vs empty PR links preservation in a shared shell entity.
+6afe500ca6848c5e	packages/client-runtime/src/state/shell-sync.test.ts	1432	gap_confirmed	-	Native sequence/replay validation, not T3 service boot/relay promotion and sparse patch recovery.
+6fa44b724d8207c6	packages/client-runtime/src/state/shell-sync.test.ts	1518	gap_confirmed	-	Native sequence/replay validation, not T3 service boot/relay promotion and sparse patch recovery.
+ca59da6a89932d16	packages/client-runtime/src/state/shell-sync.test.ts	1616	partial_verified	-	Native sequence/replay validation, not T3 service boot/relay promotion and sparse patch recovery.
+2185da18dce17297	packages/client-runtime/src/state/shell-sync.test.ts	1799	partial_verified	-	Native sequence/replay validation, not T3 service boot/relay promotion and sparse patch recovery.
+bf39b9df521b5787	packages/client-runtime/src/state/shell-sync.test.ts	2194	gap_confirmed	-	Native sequence/replay validation, not T3 service boot/relay promotion and sparse patch recovery.
+72158b236023a019	packages/client-runtime/src/state/shell-sync.test.ts	2261	gap_confirmed	-	Native sequence/replay validation, not T3 service boot/relay promotion and sparse patch recovery.
+0c9478a891ac6394	apps/web/src/components/pullRequest/pullRequestProjectAssignment.logic.test.ts	48	gap_confirmed	-	Native single checkout PR visibility, no shared alias/failed-host hold.
+b7da1e717813d6b6	apps/web/src/components/pullRequest/pullRequestProjectAssignment.logic.test.ts	68	gap_confirmed	-	Native single checkout PR visibility, no shared alias/failed-host hold.
+7c9618b148ad82f5	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12498	partial_verified	-	Native file paths only, no T3 patch-like added line body classification.
+2380805fc55212f9	apps/server/src/provider/CodexManagedErrors.test.ts	3	partial_verified	-	Native exact managed limit tags produce safe label without guessing retry time, not complete error policy.
+fa60fbaaee0f88e9	apps/server/src/provider/CodexManagedErrors.test.ts	34	partial_verified	-	Native exact managed limit tags produce safe label without guessing retry time, not complete error policy.
+5b35537f255c7f06	apps/server/src/provider/CodexManagedErrors.test.ts	52	partial_verified	T3CodexManagedErrorPresentationTests	Native exact managed limit tags produce safe label without guessing retry time, not complete error policy.
+01415e50b05f00ad	packages/shared/src/codexArtifactTemplates.test.ts	51	gap_confirmed	-	Native artifact is inert, no template draft append.
+5b939113f90ce848	apps/server/src/provider/acp/AntigravityEditLocation.test.ts	17	gap_confirmed	-	No exact pre-edit location and multi-replacement line shifting in native read-only presentation.
+fcaa227b9fcbbaa9	apps/server/src/provider/acp/AntigravityEditLocation.test.ts	70	gap_confirmed	-	No exact pre-edit location and multi-replacement line shifting in native read-only presentation.
+34a442ff61024aa8	apps/server/src/provider/acp/AntigravityEditLocation.test.ts	106	gap_confirmed	-	No exact pre-edit location and multi-replacement line shifting in native read-only presentation.
+fa20fe47e18561a5	packages/effect-codex-app-server/src/_internal/stdio.test.ts	64	partial_verified	-	Native generic safe process-exit status, not exact stderr-empty format.
+bd8500ac54627c30	packages/effect-codex-app-server/src/client.test.ts	166	partial_verified	-	Native ignores unmatched notifications, not same warn-once codec.
+f81421a412916e41	packages/effect-codex-app-server/src/schema.test.ts	81	gap_confirmed	-	No structurally typed misalignment schema parity.
+4fd1eb93940ec799	apps/server/src/textGeneration/CodexTextGeneration.test.ts	281	gap_confirmed	-	No equivalent provider-generated title selection DTO.
+4e21d2c3b42c547f	packages/client-runtime/src/state/threadInbox.test.ts	113	gap_confirmed	-	Native starting/failed labels and pending activity priority differ; no stable-return timing.
+62a05c53d7ff0b40	packages/client-runtime/src/state/threadInbox.test.ts	148	gap_confirmed	-	Native starting/failed labels and pending activity priority differ; no stable-return timing.
+d339c2072ab4eb02	packages/client-runtime/src/state/threadInbox.test.ts	178	partial_verified	-	Native starting/failed labels and pending activity priority differ; no stable-return timing.
+26cfc11d7d0b3ed4	packages/client-runtime/src/state/threadInbox.test.ts	198	partial_verified	-	Native starting/failed labels and pending activity priority differ; no stable-return timing.
+1365cdc7dfcf155c	packages/client-runtime/src/state/olderSettledThreads.test.ts	84	gap_confirmed	-	Native paging for existing local rows, no remote loading frontier/order/generation.
+e48b5c1475b748eb	packages/client-runtime/src/state/olderSettledThreads.test.ts	99	gap_confirmed	-	Native paging for existing local rows, no remote loading frontier/order/generation.
+515439511c401ea7	packages/client-runtime/src/state/olderSettledThreads.test.ts	164	gap_confirmed	-	Native paging for existing local rows, no remote loading frontier/order/generation.
+00d6493866318a55	packages/client-runtime/src/state/olderSettledThreads.test.ts	183	partial_verified	-	Native paging for existing local rows, no remote loading frontier/order/generation.
+dc2a124fc24640ca	packages/client-runtime/src/state/olderSettledThreads.test.ts	322	gap_confirmed	-	Native paging for existing local rows, no remote loading frontier/order/generation.
+18f8da499fca260b	packages/client-runtime/src/state/olderSettledThreads.test.ts	393	gap_confirmed	-	Native paging for existing local rows, no remote loading frontier/order/generation.
+246b2abc14497e68	packages/client-runtime/src/platform/shellCacheEncoding.test.ts	149	gap_confirmed	-	No warm shell encoder for mixed row replacements.
+111ba5c8ab56be43	packages/client-runtime/src/platform/threadCacheEncoding.test.ts	81	gap_confirmed	-	No rich incremental exact JSON parity across local cache states.
+e10a3f5abee194b3	apps/server/src/persistence/Migrations/085_TurnItemCounts.test.ts	11	gap_confirmed	-	No T3 durable scoped turn-item count migration.
