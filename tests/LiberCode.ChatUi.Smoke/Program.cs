@@ -483,6 +483,11 @@ if (only == "native-terminal-history-attachment")
     ChatControlChecks.T3NativeTerminalHistoryAttachment();
     return 0;
 }
+if (only == "native-panel-terminal-focus-on-close")
+{
+    ChatControlChecks.T3PanelTerminalFocusOnClose();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

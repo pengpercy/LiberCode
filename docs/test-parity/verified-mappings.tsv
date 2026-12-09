@@ -927,6 +927,9 @@ fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.t
 71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	gap_confirmed		没有原生已渲染文件在行消失时迁移当前命中的规则。
 725293bf5da53f72	apps/web/src/components/files/binaryPreview.worker.test.ts	26	gap_confirmed	-	没有 TAR 条目枚举/大小检查及按条目保留。
 2fedeb0e4c5469ef	apps/web/src/components/files/binaryPreview.worker.test.ts	113	gap_confirmed	-	不读取 GZIP 根记录判断 TAR，也无同样首部验证。
+378209a03d3160f6	apps/web/src/components/files/largeText.worker.test.ts	46	partial_verified	T3LargeTextWorkerContentBoundaryTests	保留原生有界 TSV 行和内部 BOM，不涵盖 worker 页面索引。
+1836488f3f3de41f	apps/web/src/components/files/largeText.worker.test.ts	60	partial_verified	T3LargeTextWorkerContentBoundaryTests	离线验证带引号跨行、空记录和分号 CSV，不分块读取。
+cffe3ee10d3483b1	apps/web/src/components/files/largeText.worker.test.ts	90	partial_verified	T3LargeTextWorkerContentBoundaryTests	验证两行 CP949 单元格，未验证 worker 流式加载分页。
 7b66baf2f5c93740	apps/web/src/components/files/office/sheet-resize.browser.test.ts	8	gap_confirmed		无 XLSX canvas 的 Shift+点击抑制和普通链接打开；原生 ODS 为只读文字。
 ef3e8f5c697bfc4a	apps/web/src/components/files/office/sheet-viewport.test.ts	4	gap_confirmed	-	原生 ODS 文本预览无可复用位图范围内的视口限制。
 20714514a9ac83e5	apps/web/src/components/files/office/sheet-viewport.test.ts	14	gap_confirmed	-	原生无异步表格位图或跨帧缓存的视口重用。
@@ -1077,6 +1080,8 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 0a114a60583c81c1	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	491	gap_confirmed		无同一网页授权读取失败与重查联动。
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
+553ab0567da91b95	apps/web/src/components/settings/ProjectSettingsPanel.logic.test.ts	51	partial_verified	-	原生精确选择现有检出而不重写分组，非跨环境同 ID 快照投影。
+43d7d116cf5e478a	apps/web/src/components/settings/ProjectSettingsPanel.logic.test.ts	94	gap_confirmed	-	移除确认未按环境、项目和会话层级计算展示统计。
 e3896a7cd76c3ed0	apps/web/src/components/settings/ProviderInstanceCard.environment.browser.test.tsx	15	gap_confirmed	-	独立遮蔽密钥栏不等价支持重命名与敏感标记的脱敏环境行编辑器。
 5d278d88355523dd	apps/web/src/components/settings/ProviderInstanceCard.environment.browser.test.tsx	58	gap_confirmed	-	原生无保留同组未提交环境行的服务器回显重置策略。
 9e5079c3d18eda8c	apps/web/src/components/settings/ProviderInstanceCard.test.ts	16	partial_verified	ProviderSettingsViewModel.cs	原生独立保存遮蔽字段，无网页有序环境数组与敏感标记。
@@ -1161,6 +1166,9 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+92f1e9116d73f1b4	apps/web/src/components/settings/settingsScope.test.ts	65	partial_verified	-	分组保留所有同组检出，尚无聚合环境路由。
+9ae191bac25db612	apps/web/src/components/settings/settingsScope.test.ts	74	partial_verified	-	具体本机检出精确选择和保存，缺少 T3 路由键复合信息。
+5995061a5ebd4aab	apps/web/src/components/settings/settingsScope.test.ts	91	gap_confirmed	-	没有相同失效范围规则与不可用态。
 b994ac15030a29d5	apps/web/src/components/settings/settingsScopeNavigation.test.ts	76	partial_verified	-	设备切换清当前范围，不同步 URL 查询。
 7b794d950e1f0146	apps/web/src/components/settings/settingsScopeNavigation.test.ts	88	partial_verified	-	原生分类切换保留部分范围状态，无统一路由。
 7793bd9a1a05be7f	apps/web/src/components/settings/settingsScopeNavigation.test.ts	101	gap_confirmed	-	没有同 URL 机制保留计划任务分类。
@@ -1513,6 +1521,10 @@ ecb75131bc66ea1a	apps/web/src/lib/softwareKeyboard.test.ts	81	platform_specific	
 0335b1781bd7ab8e	apps/web/src/lib/terminalFocus.browser.test.ts	160	partial_verified	native-terminal-focus	切换原生右区到终端目标从输入区域转移焦点；未验证网页记忆与导航优先级。
 c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	gap_confirmed		无 T3 目标抽屉终端关闭后的恢复优先级算法。
 470145019663e669	apps/web/src/lib/terminalFocus.browser.test.ts	188	gap_confirmed		无等待挂起终端注册与输入取消协议。
+9a69e8d0545a8581	apps/web/src/lib/terminalFocus.test.ts	27	gap_confirmed	-	可见终端焦点不支持精确待挂载的延迟标识。
+e55f10074a34a22b	apps/web/src/lib/terminalFocus.test.ts	58	gap_confirmed	-	无基于最新请求的延迟焦点登记。
+d5e0d89bbfcc944a	apps/web/src/lib/terminalFocus.test.ts	82	gap_confirmed	-	切换会话不恢复其已活动终端焦点。
+36234d2e67eadc57	apps/web/src/lib/terminalFocus.test.ts	95	partial_verified	T3PanelTerminalFocusOnClose	关闭非活动标签不抢焦点；关闭活动标签回到剩余终端时聚焦，缺少持久跨会话范围。
 88d710ed59051391	apps/web/src/lib/threadContextAttachment.test.ts	9	gap_confirmed	-	没有保持结构化继承行及排除提供方会话的 NDJSON 附件。
 2757b3198dc0c058	apps/web/src/lib/threadContextAttachment.test.ts	65	gap_confirmed	-	没有按环境、会话和更新时间生成该附件的名称。
 33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	gap_confirmed		聊天工具行没有根据编辑前后片段重建补丁。
@@ -1522,9 +1534,12 @@ e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	partial_verified	T3Rec
 c81cfdf7da598908	apps/web/src/lib/toolCallDiff.test.ts	105	partial_verified	T3RecordedToolDiffBoundariesTests	本机纯 parser 区分块内文字伪头，不执行 T3 聊天工作区相对头改写。
 ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 OpenCode Index 输出拆分及合成模式。
 9fa339d0bc28c2e7	apps/web/src/lib/toolCallDiff.test.ts	216	partial_verified	T3RecordedToolDiffBoundariesTests	本机短合法及未知输出保持字面，非完整上游渲染矩阵。
-f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed		无 T3 工作区区域 F6 循环。
+f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed	-	缺少全工作区双向焦点循环。
 e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
+2ee042d8ba45bda4	apps/web/src/lib/workspaceFocus.browser.test.ts	80	partial_verified	-	局部弹窗绑定焦点，不是统一工作区顺序。
 4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	gap_confirmed		无区域消失时主动退回主输入的确定规则；只保留已有焦点。
+550127c464d3d5ce	apps/web/src/lib/workspaceFocus.browser.test.ts	134	gap_confirmed	-	侧聊入口没有 T3 对应焦点恢复。
+a2defcaf41c870e9	apps/web/src/lib/workspaceFocus.browser.test.ts	157	gap_confirmed	-	无等待工作区焦点区域挂载的机制。
 c38147fccd21dc71	apps/web/src/markdown-clipboard.browser.test.ts	5	partial_verified	Composer.AttachmentImport.cs; Composer.ContextClipboard.cs	原生纯文本保留代码及裸链接，未从富文本还原同名不同目标和嵌套链接。
 f11d802ecca982d0	apps/web/src/markdown-clipboard.test.ts	170	gap_confirmed		无网页多行 heading DOM 反序列化。
 e8269fa415a08bc6	apps/web/src/markdown-clipboard.test.ts	187	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生独立复制代码内容免去围栏；不是浏览器 DOM 选区合同。
@@ -1687,6 +1702,10 @@ c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	gap_confirmed		无编�
 d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	partial_verified	T3TerminalLinkSelectionBoundaryTests	原生手动可取得跨行原文，保留换行；无 T3 wrapped link 重组和从任一行定位。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	gap_confirmed		无 TypeScript 位置转换或自动解析工作区目标。
+c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	gap_confirmed	-	原生 Ctrl+箭头不会保留 Ghostty 同样修饰符。
+3fac0b1ed707b66a	apps/web/src/terminal/ghostty/core.test.ts	103	gap_confirmed	-	无 macOS Option/Cmd 在命令提示行和全屏应用间不同编码。
+009b8205e8224dd7	apps/web/src/terminal/ghostty/core.test.ts	132	partial_verified	-	原生支持逻辑键常用序列，不是上游全部物理码和 Kitty 模式。
+41ff50362ea9b369	apps/web/src/terminal/ghostty/core.test.ts	169	partial_verified	-	原生保留 OS 交付文本，未验证指定 macOS Option 键模式。
 08b3fba784ec24f8	apps/web/src/terminal/ghostty/core.test.ts	189	partial_verified	T3NativeTerminalRenderBoundariesTests	原生宽字符占位与样式存在，无 WASM 共享内存增长和选择恢复。
 9b6bd9e7db4448ab	apps/web/src/terminal/ghostty/core.test.ts	232	verified	T3NativeTerminalRenderBoundariesTests	前景与背景独立携带和复位，空格恢复默认主题。
 412696f7e4941c27	apps/web/src/terminal/ghostty/core.test.ts	252	partial_verified	-	原生主题调色盘用于重绘，未证明程序更新调色盘事件。
