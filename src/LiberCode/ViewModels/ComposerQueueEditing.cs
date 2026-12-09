@@ -1,3 +1,6 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Orchestration;
@@ -7,14 +10,22 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private (string ThreadId, QueuedPrompt Prompt)? _queueEdit;
+    private sealed record QueuedEdit(string ThreadId, QueuedPrompt Prompt, long Visit, bool EmptyDraft);
+    private QueuedEdit? _queueEdit;
+    private static readonly ComposerDraftWriteGuard MissingQueuedEditDraft = new(null, null, null);
+    private bool _queueEditDraftChanged;
     [ObservableProperty] private string _queuedEditText = "";
     public bool IsEditingQueuedPrompt => _queueEdit is { } edit && ActiveThread?.ThreadId == edit.ThreadId;
     public string QueueHeaderLabel => TimelineWorkText.Format("排队消息（{0}）", QueuedPrompts.Count);
 
     private void OpenQueuedPromptEditor(string threadId, QueuedPrompt prompt)
     {
-        _queueEdit = (threadId, prompt);
+        if (_queueEdit is not null) CancelQueuedPromptEdit();
+        _queueEdit = new(threadId, prompt, _composerDraftVisit, CanRecoverQueuedEditToEmptyDraft(threadId) &&
+            QueueEditPersistentDraftIsAbsent(threadId));
+        _queueEditDraftChanged = false;
+        PropertyChanged += TrackQueuedEditDraftProperty;
+        Attachments.CollectionChanged += TrackQueuedEditDraftAttachments;
         QueuedEditText = prompt.Text;
         OnPropertyChanged(nameof(IsEditingQueuedPrompt));
     }
@@ -22,6 +33,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CancelQueuedPromptEdit()
     {
+        PropertyChanged -= TrackQueuedEditDraftProperty;
+        Attachments.CollectionChanged -= TrackQueuedEditDraftAttachments;
         _queueEdit = null;
         QueuedEditText = "";
         OnPropertyChanged(nameof(IsEditingQueuedPrompt));
@@ -34,8 +47,7 @@ public sealed partial class MainWindowViewModel
         var index = QueuedPrompts.IndexOf(edit.Prompt);
         if (index < 0)
         {
-            CancelQueuedPromptEdit();
-            AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
+            EndExpiredQueuedPromptEdit(edit);
             return;
         }
         var text = ComposerSlashCommands.TextForSubmission(QueuedEditText);
@@ -75,10 +87,64 @@ public sealed partial class MainWindowViewModel
         QueuedPrompts.Move(index, index + 1);
     }
 
+    private void TrackQueuedEditDraftProperty(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ComposerText) or nameof(ReplyDraft)) _queueEditDraftChanged = true;
+    }
+
+    private void TrackQueuedEditDraftAttachments(object? sender, NotifyCollectionChangedEventArgs args) =>
+        _queueEditDraftChanged = true;
+
+    private bool CanRecoverQueuedEditToEmptyDraft(string threadId) =>
+        ActiveThread?.ThreadId == threadId && ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null &&
+        !ComposerImportInProgress() && !IsBrowsingComposerHistory && !_archivedThreads.Contains(threadId) &&
+        !_missingRestoredComposerReplies.ContainsKey(threadId) && !_composerTextDraftRetries.ContainsKey(threadId) &&
+        (_pendingComposerTextDraft is not { IsProject: false } pending || pending.Id != threadId);
+
+    private bool QueueEditPersistentDraftIsAbsent(string threadId)
+    {
+        try { return PersistentEngine is not { } store || store.ReadComposerDraftWriteGuard(threadId) == MissingQueuedEditDraft; }
+        catch (DbException) { return false; }
+    }
+
+    private void EndExpiredQueuedPromptEdit(QueuedEdit edit)
+    {
+        if (!ReferenceEquals(_queueEdit, edit)) return;
+        var text = QueuedEditText;
+        var canKeep = edit.EmptyDraft && !_queueEditDraftChanged && edit.Visit == _composerDraftVisit &&
+            !_savingComposerQueue && CanRecoverQueuedEditToEmptyDraft(edit.ThreadId) &&
+            _queues.TryGetValue(edit.ThreadId, out var queue) && !queue.Any(prompt => prompt.Id == edit.Prompt.Id) &&
+            !string.IsNullOrWhiteSpace(text) && text != edit.Prompt.Text &&
+            !StoredComposerPrompt.RequiresCommandReview(text.TrimStart()) &&
+            ComposerSubmissionValidator.ValidateProviderTurn(text, null).CanDispatch;
+        CancelQueuedPromptEdit();
+        if (canKeep && _queueEdit is null && edit.Visit == _composerDraftVisit &&
+            CanRecoverQueuedEditToEmptyDraft(edit.ThreadId) && _queues.TryGetValue(edit.ThreadId, out var currentQueue) &&
+            !currentQueue.Any(prompt => prompt.Id == edit.Prompt.Id))
+        {
+            try
+            {
+                // An empty visual draft does not establish ownership of a sibling window's durable draft.
+                if (PersistentEngine is not { } store ||
+                    store.TryRetryComposerDraftWrite(edit.ThreadId, MissingQueuedEditDraft, text))
+                {
+                    SetComposerDraftFields(text, null, persist: false);
+                    AttachmentFeedback = UiText.T("排队消息已离开队列，编辑内容已保留为草稿。");
+                    return;
+                }
+            }
+            catch (DbException) { }
+        }
+        AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
+    }
+
     private void RefreshQueuedPromptEditor()
     {
-        if (_queueEdit is { } edit && (ActiveThread?.ThreadId != edit.ThreadId || !QueuedPrompts.Contains(edit.Prompt)))
-            CancelQueuedPromptEdit();
+        if (_queueEdit is { } edit)
+        {
+            if (ActiveThread?.ThreadId != edit.ThreadId || edit.Visit != _composerDraftVisit) CancelQueuedPromptEdit();
+            else if (!QueuedPrompts.Contains(edit.Prompt)) EndExpiredQueuedPromptEdit(edit);
+        }
         OnPropertyChanged(nameof(QueueHeaderLabel));
     }
 }
