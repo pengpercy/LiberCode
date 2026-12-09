@@ -4993,3 +4993,68 @@ c817c6111cfba54d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 cef2fba750e86ff8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13830	gap_confirmed	-	Native generic local EOF/failure behavior, not T3 parent wake/workflow/tool-output classification.
 46ee2f817796f202	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14177	gap_confirmed	-	Native generic local EOF/failure behavior, not T3 parent wake/workflow/tool-output classification.
 96d63bd20330a624	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14221	partial_verified	-	Native generic local EOF/failure behavior, not T3 parent wake/workflow/tool-output classification.
+41192f20b811b779	apps/web/src/components/files/office/sheet-cells.test.ts	13	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+70fef47c4839a0ad	apps/web/src/components/files/office/sheet-cells.test.ts	72	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+e24a05439561d38e	apps/web/src/components/files/office/sheet-cells.test.ts	90	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+3b7b73c98d83c421	apps/web/src/components/files/office/sheet-cells.test.ts	106	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+df9b6e3465ee146c	apps/web/src/components/files/office/sheet-cells.test.ts	114	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+58254693fd0a62bb	apps/web/src/components/files/office/sheet-cells.test.ts	121	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+4a30d6fcfa044c62	apps/web/src/components/files/office/sheet-cells.test.ts	128	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+094e32eeffaf212b	apps/web/src/components/files/PdfViewer.browser.test.tsx	80	gap_confirmed	-	Native gated local PDF status, not fit-width/find or oversized authorized browser load.
+d400f027d5b3a772	apps/web/src/components/files/PdfViewer.browser.test.tsx	150	partial_verified	-	Native gated local PDF status, not fit-width/find or oversized authorized browser load.
+3a74765892f8090f	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	36	gap_confirmed	-	Native inert document text no iframe focus/link/scroll script.
+0313d12f5ce2bd29	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	97	gap_confirmed	-	Native inert document text no iframe focus/link/scroll script.
+5b0089ae84c4686d	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	150	gap_confirmed	-	Native inert document text no iframe focus/link/scroll script.
+0fc0cb7cfd08c836	packages/effect-acp/src/protocol.test.ts	55	partial_verified	-	Native bounded ID correlation and passive same-session display, not full extension error/ID codec.
+8a126dca76ba0fea	packages/effect-acp/src/protocol.test.ts	378	partial_verified	-	Native bounded ID correlation and passive same-session display, not full extension error/ID codec.
+b1fc343ceb1ec67e	packages/effect-acp/src/protocol.test.ts	432	gap_confirmed	-	Native bounded ID correlation and passive same-session display, not full extension error/ID codec.
+1a46170f7b7d77a0	packages/effect-acp/src/protocol.test.ts	680	gap_confirmed	-	Native bounded ID correlation and passive same-session display, not full extension error/ID codec.
+85009da16b1bf57d	apps/server/src/provider/acp/AntigravityProtocol.test.ts	31	partial_verified	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+de1450d039a2902d	apps/server/src/provider/acp/AntigravityProtocol.test.ts	63	gap_confirmed	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+b305e619489a43b7	apps/server/src/provider/acp/AntigravityProtocol.test.ts	293	partial_verified	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+1cfa61b1b5611e17	apps/server/src/provider/acp/AntigravityProtocol.test.ts	447	gap_confirmed	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+057f7598e33795e5	apps/server/src/provider/acp/AntigravityProtocol.test.ts	462	gap_confirmed	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+c3f42d400675b937	apps/server/src/provider/acp/AntigravityProtocol.test.ts	497	partial_verified	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+23c4cb672ab095d8	apps/server/src/provider/acp/AntigravityProtocol.test.ts	529	partial_verified	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+0be65ea4098c60a5	apps/server/src/provider/acp/AntigravityProtocol.test.ts	731	partial_verified	-	Native typed tool display and bounded output, not aliases or full Antigravity replay metadata.
+7966701d96d60704	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	878	gap_confirmed	-	Native live catalog separates choice labels and offers guarded fallback, not full default/parameter/input dependency contract.
+288ae6337755091c	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	956	partial_verified	T3AcpRegistryModelSnapshotLabelTests	Native live catalog separates choice labels and offers guarded fallback, not full default/parameter/input dependency contract.
+446647183a90d945	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1058	partial_verified	-	Native live catalog separates choice labels and offers guarded fallback, not full default/parameter/input dependency contract.
+507d21338ea93e52	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1134	partial_verified	-	Native live catalog separates choice labels and offers guarded fallback, not full default/parameter/input dependency contract.
+7623ab738ac1eb3a	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1197	partial_verified	-	Native live catalog separates choice labels and offers guarded fallback, not full default/parameter/input dependency contract.
+8e676cc1ab8ee1de	apps/server/src/pullRequest/pullRequestReviewGuideNormalize.test.ts	100	gap_confirmed	-	No generated stop for omitted changed files.
+728d30b9e782036c	apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts	367	gap_confirmed	-	No T3 guide generation route from validated host/changed lines; native only local passive diff.
+d4b677587a3acccf	apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts	405	gap_confirmed	-	No T3 guide generation route from validated host/changed lines; native only local passive diff.
+b360da996a980b8a	apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts	454	gap_confirmed	-	No T3 guide generation route from validated host/changed lines; native only local passive diff.
+34bb317336a3c88d	apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts	501	gap_confirmed	-	No T3 guide generation route from validated host/changed lines; native only local passive diff.
+7d0762a723e1f4ae	apps/mobile/src/features/pull-requests/guide/useReviewGuide.test.tsx	134	gap_confirmed	-	No T3 visible-guide polling across timeout/blur/end.
+b25473365540d4b9	apps/mobile/src/features/pull-requests/guide/useReviewGuide.test.tsx	164	gap_confirmed	-	No T3 visible-guide polling across timeout/blur/end.
+35510e7c014513aa	apps/web/src/components/pullRequest/PullRequestReviewAnnotation.browser.test.tsx	27	gap_confirmed	-	No native review reply editor.
+7cdc7b5a728b0ec5	apps/mobile/src/features/pull-requests/pullRequestStatus.test.ts	28	gap_confirmed	-	Native aggregate no green when not all checks passed, no approval precedence/latest verdict.
+c0789d0ee4b43599	apps/mobile/src/features/pull-requests/pullRequestStatus.test.ts	40	gap_confirmed	-	Native aggregate no green when not all checks passed, no approval precedence/latest verdict.
+707f11256f06cbee	apps/mobile/src/features/pull-requests/pullRequestStatus.test.ts	61	gap_confirmed	-	Native aggregate no green when not all checks passed, no approval precedence/latest verdict.
+755a21a3b420e3c7	apps/mobile/src/features/pull-requests/pullRequestStatus.test.ts	81	partial_verified	-	Native aggregate no green when not all checks passed, no approval precedence/latest verdict.
+ab97cc2f6f62e082	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14341	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+80942c3af8cdb50f	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14431	partial_verified	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+55bfd7ec775fdc7d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14487	partial_verified	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+850b1d628cbbb720	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14536	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+f36354ca141835ad	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14598	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+de2785e53f8dcf59	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14645	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+d6f470605b5d554e	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14922	partial_verified	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+6c94d2ef38722022	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15066	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+279dc7989a968b74	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15143	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+388db03f19a2b78b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15226	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+4e29e39c638401ae	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15290	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+520ac0066dea9987	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15436	gap_confirmed	-	Native app-owned delegated wake differs from model-provider native wake buffering, receipt correlation and absorbed continuation.
+592ef381d3ae21d7	apps/web/src/lib/diffFileContents.test.ts	59	gap_confirmed	-	No before/after source revalidation against stale partial patch.
+8b3e22ae4c10c9aa	apps/web/src/lib/diffFileContents.test.ts	68	gap_confirmed	-	No same-coordinate validation for changed source.
+965dbaca586feed7	apps/web/src/lib/diffFileContents.test.ts	85	gap_confirmed	-	No whitespace-ignored independent source context validation.
+ff9a83cfd33d1fc3	apps/web/src/components/diffs/StyledDiffCodeView.browser.test.tsx	80	partial_verified	-	Native per-file collapse and view state, not duplicate-path occurrence identity.
+00dd49feeca596da	apps/mobile/src/features/diffs/nativeReviewDiffSource.test.ts	13	gap_confirmed	-	Native display cap differs from aggregate LRU and over-budget source cache policy.
+0fe273e4929c0498	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	50	gap_confirmed	-	No compact adapter identity across paging and filtering.
+bd1d4fc21465ef43	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	141	partial_verified	-	Native patch fingerprint and row identity; no same separately cached section/file layout.
+1d73a32b3c70dc08	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	163	partial_verified	-	Native invalidates exact patch on changed bytes; no retained mobile partial line draft.
+6494dbddaf7cc786	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	221	gap_confirmed	-	No large-file-preserving eager word diff budget.
+7376893988d63c59	apps/web/src/components/diffs/DiffFileLoadingBoundary.browser.test.tsx	32	gap_confirmed	-	No per-file intersection-triggered loading once across parent redraw.
+89e7bea46697ccd6	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	21	gap_confirmed	-	Native line scroll helper not file-ID immediate reveal.
+916e8aafc1aeba9a	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	38	gap_confirmed	-	No deferred file-ID reveal registration.
