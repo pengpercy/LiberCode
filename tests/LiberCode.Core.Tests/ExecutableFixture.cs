@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace LiberCode.Core.Tests;
@@ -5,29 +6,35 @@ namespace LiberCode.Core.Tests;
 /// <summary>
 /// Writes executable shell fixtures and launches them safely.
 /// Linux can report ETXTBSY ("Text file busy") when a freshly written script is
-/// exec'd while a write handle on it is still being released, which makes
-/// fixture tests flaky under parallel runs. Fixtures are written synchronously
-/// with a flushed, fully closed handle, and launches retry that specific error.
+/// exec'd while a forked child still holds a writable descriptor. Have a
+/// separate process write the fixture so the parallel test host never owns
+/// that descriptor, and wait for the writer to exit before returning the path.
 /// </summary>
 internal static class ExecutableFixture
 {
-    public static Task<string> WriteAsync(string path, string script)
+    public static async Task<string> WriteAsync(string path, string script)
     {
         if (OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("POSIX shell fixtures require Unix file permissions.");
 
-        // Write synchronously with a flushed, fully closed handle: an async write can
-        // still have its handle close pending after the await completes, and Linux then
-        // reports ETXTBSY when the script is exec'd.
-        using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.WriteThrough))
+        var start = new ProcessStartInfo("/bin/sh")
         {
-            var bytes = Encoding.UTF8.GetBytes(script);
-            stream.Write(bytes, 0, bytes.Length);
-            stream.Flush(flushToDisk: true);
-        }
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+        };
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("umask 077; /bin/cat > \"$1\" && /bin/chmod 700 \"$1\"");
+        start.ArgumentList.Add("executable-fixture");
+        start.ArgumentList.Add(Path.GetFullPath(path));
 
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return Task.FromResult(path);
+        using var writer = Process.Start(start) ?? throw new IOException("Could not start the fixture writer.");
+        using (var input = writer.StandardInput)
+            await input.WriteAsync(script);
+        await writer.WaitForExitAsync();
+        if (writer.ExitCode != 0)
+            throw new IOException($"The fixture writer exited with status {writer.ExitCode}.");
+        return path;
     }
 
     /// <summary>
