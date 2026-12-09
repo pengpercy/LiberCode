@@ -1887,6 +1887,30 @@ e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verif
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 9fdcf480543f9a6d	packages/client-runtime/src/state/customSnooze.test.ts	31	verified	T3ClientCustomSnoozeParityTests.RejectsNonexistentLocalTimeAcrossDaylightSaving	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 46af55610e9074f7	packages/client-runtime/src/state/customSnooze.test.ts	41	verified	T3ClientCustomSnoozeParityTests.TreatsDurationDayAs24HoursAcrossDaylightSaving	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
+8fdf5cb44bc4e8ab	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	118	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+92365b5dadc68c9f	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	148	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+db19ec97a49932de	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	163	partial_verified	-	本机归档和单项标识存在，不等同 T3 生命周期传入事件。
+545dd13cced1fc09	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	178	partial_verified	-	本机归档和单项标识存在，不等同 T3 生命周期传入事件。
+c2e7d7421d354bc2	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	220	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+cc7a10c239c21ac6	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	253	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+80218c317bf742e8	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	362	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+9376a599278cc3e3	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	397	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+788ad3a42d99d64f	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	417	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+fe60713cc88ce9f2	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	442	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+3594bb908758c8af	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	547	gap_confirmed	-	没有相同 V2 跨运行有序、回退和继承投影。
+32408a43a7b695d6	packages/client-runtime/src/state/orchestrationV2Projection.test.ts	585	partial_verified	T3NativeIndexedActivityUpdateTests	离线证明本机索引只读取目标项，非多运行序号投影。
+7956b34c1f40c640	packages/client-runtime/src/state/pullRequests.test.ts	81	partial_verified	-	本机读取和刷新忽略过时结果，不涵盖跨环境写读排序。
+0af7ef2fa04f2c59	packages/client-runtime/src/state/pullRequests.test.ts	259	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+58d1a47849462075	packages/client-runtime/src/state/pullRequests.test.ts	431	partial_verified	-	本机读取和刷新忽略过时结果，不涵盖跨环境写读排序。
+f94fef955fb99ba7	packages/client-runtime/src/state/pullRequests.test.ts	529	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+a11dd6f705f41ed7	packages/client-runtime/src/state/pullRequests.test.ts	644	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+91a40e7ff3812e99	packages/client-runtime/src/state/pullRequests.test.ts	706	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+263df962e8490204	packages/client-runtime/src/state/pullRequests.test.ts	786	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+8acaaec6fb8b28cd	packages/client-runtime/src/state/pullRequests.test.ts	839	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+3de2407f82626393	packages/client-runtime/src/state/pullRequests.test.ts	913	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+ae5973643ab3526a	packages/client-runtime/src/state/pullRequests.test.ts	1004	partial_verified	-	本机读取和刷新忽略过时结果，不涵盖跨环境写读排序。
+7f12f84a80bda7ea	packages/client-runtime/src/state/pullRequests.test.ts	1054	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
+e198fca0502a6b2b	packages/client-runtime/src/state/pullRequests.test.ts	1105	gap_confirmed	-	没有对应的跨身份路由、跟踪缓存及多客户端同步。
 920838053cc4582a	packages/client-runtime/src/state/runtime.test.ts	189	partial_verified	-	原生丢弃旧整次刷新并保留展示，不等同按文件指纹和局部合并。
 9f459e0648cdce50	packages/client-runtime/src/state/runtime.test.ts	244	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
 873a62d25269459f	packages/client-runtime/src/state/runtime.test.ts	348	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
@@ -1899,6 +1923,32 @@ abea1348fa7383c3	packages/client-runtime/src/state/runtime.test.ts	1272	gap_conf
 727a380f9fb0bcda	packages/client-runtime/src/state/runtime.test.ts	1374	partial_verified	-	原生丢弃旧整次刷新并保留展示，不等同按文件指纹和局部合并。
 816fe5d56e5ff164	packages/client-runtime/src/state/runtime.test.ts	1470	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
 482d17b5030fbf38	packages/client-runtime/src/state/runtime.test.ts	1621	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+f09bd5461733d599	packages/client-runtime/src/state/shell-sync.test.ts	138	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+7c4e2b2469d1f0ea	packages/client-runtime/src/state/shell-sync.test.ts	320	partial_verified	-	本机验证并协调只读快照/回放身份，未涵盖 T3 跨源缓存或重连。
+d82367f88e6d1d48	packages/client-runtime/src/state/shell-sync.test.ts	386	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+706583498124925b	packages/client-runtime/src/state/shell-sync.test.ts	459	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+c1c387a6ad8a1c10	packages/client-runtime/src/state/shell-sync.test.ts	772	partial_verified	-	本机验证并协调只读快照/回放身份，未涵盖 T3 跨源缓存或重连。
+07104caae0404f2a	packages/client-runtime/src/state/shell-sync.test.ts	816	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+df96ca89ae614b9e	packages/client-runtime/src/state/shell-sync.test.ts	923	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+8c8ef1e8851019aa	packages/client-runtime/src/state/shell-sync.test.ts	958	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+767291a33b55a070	packages/client-runtime/src/state/shell-sync.test.ts	993	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+f82efd21ab653cf8	packages/client-runtime/src/state/shell-sync.test.ts	1060	partial_verified	-	本机验证并协调只读快照/回放身份，未涵盖 T3 跨源缓存或重连。
+8944ed9a409896d5	packages/client-runtime/src/state/shell-sync.test.ts	1091	partial_verified	-	本机验证并协调只读快照/回放身份，未涵盖 T3 跨源缓存或重连。
+e0601b4db3e1ff34	packages/client-runtime/src/state/shell-sync.test.ts	1339	gap_confirmed	-	没有对应环境壳订阅阶段、起源切换或恢复 watchdog。
+035f7d8c6e74be3d	packages/client-runtime/src/state/steadyShells.test.ts	99	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+b095628190978db8	packages/client-runtime/src/state/steadyShells.test.ts	118	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+0ebc8a320de6b438	packages/client-runtime/src/state/steadyShells.test.ts	129	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+712309c1a83386d2	packages/client-runtime/src/state/steadyShells.test.ts	138	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+11dde16570b59447	packages/client-runtime/src/state/steadyShells.test.ts	159	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+ec9463ca3db7ff71	packages/client-runtime/src/state/steadyShells.test.ts	230	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+670e99e452fffd5a	packages/client-runtime/src/state/steadyShells.test.ts	268	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+a6e6031a1688ce94	packages/client-runtime/src/state/steadyShells.test.ts	282	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+e7faac7a75b3c0db	packages/client-runtime/src/state/steadyShells.test.ts	320	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+ec5db92ca24a9478	packages/client-runtime/src/state/steadyShells.test.ts	360	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+5feea632e2be00d1	packages/client-runtime/src/state/steadyShells.test.ts	390	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+4df06cba7c63e065	packages/client-runtime/src/state/steadyShells.test.ts	535	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+e35e7c5ea07ac1b2	packages/client-runtime/src/state/steadyShells.test.ts	545	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
+bc5161812a53d025	packages/client-runtime/src/state/steadyShells.test.ts	556	gap_confirmed	-	本机侧栏投影缺跨环境缓存、重连代数和尾段释放。
 4eefa8ed75170d8a	packages/client-runtime/src/state/terminal.test.ts	69	gap_confirmed	-	未实现对应远端恢复、输入送达、作用域状态和重新附接。
 004fae065da3a41c	packages/client-runtime/src/state/terminal.test.ts	200	partial_verified	-	原生显示复用、窗口变化与所有权隔离部分对应；不等同版本化输出 Cursor 和重放协议。
 21900d1ea43f73b3	packages/client-runtime/src/state/terminal.test.ts	225	gap_confirmed	-	未实现对应远端恢复、输入送达、作用域状态和重新附接。
@@ -2172,6 +2222,18 @@ fe43c8160f3361fc	packages/client-runtime/src/work-log/threadFeed.test.ts	1164	pa
 84c060c14509b5a5	packages/client-runtime/src/work-log/threadFeed.test.ts	1367	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
 09753542b1030be4	packages/client-runtime/src/work-log/threadFeed.test.ts	1452	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
 140367d3167afe46	packages/client-runtime/src/work-log/threadFeed.test.ts	1507	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
+e6398fc36e27cb17	packages/client-runtime/src/work-log/threadFeed.test.ts	1538	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
+231cdf0323cca563	packages/client-runtime/src/work-log/threadFeed.test.ts	1604	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
+d6dc02e8e5671961	packages/client-runtime/src/work-log/threadFeed.test.ts	1626	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
+626c0a9e04599f44	packages/client-runtime/src/work-log/threadFeed.test.ts	1739	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
+2bd6e05a96120670	packages/client-runtime/src/work-log/threadFeed.test.ts	1781	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
+e11d2cb3d9ebea44	packages/client-runtime/src/work-log/threadFeed.test.ts	1866	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
+f7b62d86f32f2896	packages/client-runtime/src/work-log/threadFeed.test.ts	1973	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
+1b7cb56cf3da179a	packages/client-runtime/src/work-log/threadFeed.test.ts	2006	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
+5c3f11eff1e5a5e2	packages/client-runtime/src/work-log/threadFeed.test.ts	2038	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
+79057b51b6375dc5	packages/client-runtime/src/work-log/threadFeed.test.ts	2095	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
+1b7d13e1481af38a	packages/client-runtime/src/work-log/threadFeed.test.ts	2205	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
+7d1b3f7e358dfb73	packages/client-runtime/src/work-log/threadFeed.test.ts	2325	partial_verified	T3NativeFeedFailureGroup	验证原生混合成败记录仍按顺序在组内，终答不受影响；非 T3 内部聚合标签。
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 247965b6fdfdcf2b	packages/provider-acp/src/server/runtimeModel.test.ts	47	partial_verified	T3AcpPassiveRuntimeProjectionTests	空文本保持消息回路静默，没有相同回放计时器。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
@@ -2387,6 +2449,18 @@ c71035ee2d7cdde8	packages/provider-opencode/src/server/OpenCodeRuntime.cliParser
 949f9f70ec437980	packages/provider-opencode/src/server/OpenCodeServerLedger.test.ts	144	partial_verified	-	只管理已确认关联的原有进程；没有与 T3 等价的旧记录回收机制。
 78e09472eba9c36e	packages/provider-opencode/src/server/OpenCodeServerLedger.test.ts	163	partial_verified	-	原生不扫描其他运行组，但没有同样的持久父级规则。
 74833197a001fad2	packages/provider-opencode/src/server/OpenCodeServerLedger.test.ts	185	gap_confirmed	-	没有相同的进程组退出即收尾观察。
+d269ea1a4f8c7c1e	packages/provider-opencode/src/server/adapter.test.ts	339	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+ed38fcba2e8b3d35	packages/provider-opencode/src/server/adapter.test.ts	431	partial_verified	-	部分本机已有错误和正文/身份边界，不涵盖 T3 完整归一和重新连接。
+d937c409ba2ec591	packages/provider-opencode/src/server/adapter.test.ts	476	partial_verified	-	部分本机已有错误和正文/身份边界，不涵盖 T3 完整归一和重新连接。
+e4c60d5bb7582e15	packages/provider-opencode/src/server/adapter.test.ts	497	partial_verified	-	部分本机已有错误和正文/身份边界，不涵盖 T3 完整归一和重新连接。
+8fe3259c0ac859a6	packages/provider-opencode/src/server/adapter.test.ts	539	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+ec49b9108c45d16d	packages/provider-opencode/src/server/adapter.test.ts	593	partial_verified	-	部分本机已有错误和正文/身份边界，不涵盖 T3 完整归一和重新连接。
+3d9cbf46abbc5d35	packages/provider-opencode/src/server/adapter.test.ts	653	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+b6bb62c8dd09cfd9	packages/provider-opencode/src/server/adapter.test.ts	741	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+078e072fe77772fa	packages/provider-opencode/src/server/adapter.test.ts	853	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+fd7667269b41b956	packages/provider-opencode/src/server/adapter.test.ts	891	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+40c7683b4508d6cd	packages/provider-opencode/src/server/adapter.test.ts	1040	gap_confirmed	-	没有相同模式可见性、动态恢复、子项和上下文处理。
+d2dbf30e211e4473	packages/provider-opencode/src/server/adapter.test.ts	1142	partial_verified	T3OpenCodeQuestionPresentationTests	离线保留选项顺序及自定义、多选标志，不发送回复。
 da81c86bdde93134	packages/provider-opencode/src/server/openCode2Catalog.test.ts	67	partial_verified	T3OpenCodeV2CatalogProjectionTests	纯离线投影按提供方分开同名模型；没有连接目录或发送能力。
 9b0e6f8b0b62ec1e	packages/provider-opencode/src/server/openCode2Catalog.test.ts	85	gap_confirmed	-	没有连接期间的目录重试和插件启用流程。
 491b6d224587adfd	packages/provider-opencode/src/server/status.test.ts	42	gap_confirmed	-	没有 OpenCode Go 本机用量和重置快照。

@@ -513,6 +513,11 @@ if (only == "native-repository-draft-scope")
     ChatControlChecks.T3NativeRepositoryDraftScope();
     return 0;
 }
+if (only == "native-feed-failure-group")
+{
+    ChatControlChecks.T3NativeFeedFailureGroup();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
