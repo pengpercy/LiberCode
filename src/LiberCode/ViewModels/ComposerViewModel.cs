@@ -1139,8 +1139,9 @@ public sealed partial class MainWindowViewModel
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);
 
-        bool DraftStillOwned() => ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit &&
-            ComposerText == originalText && Equals(ReplyDraft, submission.ReplyTo) && Attachments.SequenceEqual(submission.Attachments);
+        bool DraftStillOwned() => ComposerDraftOwnership.IsUnchanged(originatingContext, ComposerContextId,
+            originatingVisit, _composerDraftVisit, originalText, ComposerText, submission.ReplyTo, ReplyDraft,
+            submission.Attachments, Attachments);
 
         bool StoppedFollowUp()
         {

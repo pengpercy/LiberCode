@@ -318,6 +318,21 @@ if (only == "native-queued-edit-metadata")
     ChatControlChecks.T3NativeQueuedEditMetadataBoundary();
     return 0;
 }
+if (only == "native-model-pick-retry")
+{
+    ChatControlChecks.T3NativeModelPickRetry();
+    return 0;
+}
+if (only == "native-turn-status-and-detail")
+{
+    ChatControlChecks.T3NativeTurnStatusAndDetail();
+    return 0;
+}
+if (only == "native-deferred-draft-owner")
+{
+    ChatControlChecks.T3NativeDeferredDraftOwner();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

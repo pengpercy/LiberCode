@@ -612,7 +612,9 @@ d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	356
 813cd3b239430aac	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	107	partial_verified	Composer.axaml; ComposerViewModel.cs	原生按活动会话绑定队列集合，没有验证流式输入期间的重绘次数。
 bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	167	gap_confirmed	-	原生编辑任一队列行都会锁定运行入口，不等价于 T3 首行专属键盘规则。
 82fd0e2a178702c5	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	203	verified	native-inert-queue-skill	原生真实队列行显示冻结用例的首行缩进与换行。
+6a8995649cebea8f	apps/web/src/components/chat/ThreadActivityAnnouncer.browser.test.tsx	64	partial_verified	native-turn-status-and-detail	原生已有回复可与等待状态并存，离开等待后更新详情；没有网页独立区域与延迟朗读。
 48a09db3345979dd	apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx	104	verified	native-thread-details-reopen	原生窄窗详情通过工具栏打开、关闭后可再次打开，保留同一会话与草稿。
+bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	115	gap_confirmed	-	原生只呈现选中的单一提供方实例，没有 Hub 跨提供方账户按模型聚合。
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	gap_confirmed	-	原生夹具补充明确重访的未读投影，未对齐后台完成、重新前台联动的访问水位。
@@ -630,6 +632,7 @@ a8bd2f17ee682037	apps/web/src/components/chat/chatCanvasLayout.test.ts	112	parti
 e621d5f15303dba9	apps/web/src/components/chat/composerAttachmentFiles.test.ts	27	partial_verified	T3ComposerAttachmentMetadataTests	原生检查已知位图 MIME 与扩展名，HEIC 规则不同。
 77eef9d21cc7fdec	apps/web/src/components/chat/composerAttachmentFiles.test.ts	49	partial_verified	Composer.AttachmentImport.cs	原生已取得的 IStorageFile 优先，不具备同等 PDF 特判。
 15622b8ffdcb1248	apps/web/src/components/chat/composerAttachmentFiles.test.ts	60	partial_verified	Composer.AttachmentImport.cs	原生保留普通文字和位图分支，无网页 HTML、Word 或 QQ 剪贴板分类。
+70dc2976b6503f94	apps/web/src/components/chat/composerAttachmentReferences.test.ts	19	partial_verified	native-deferred-draft-owner	原生延迟归属与切换会话隔离，未执行图片压缩或网页内联、光标行为。
 2901e8061539bf34	apps/web/src/components/chat/composerCommandKey.test.ts	83	gap_confirmed	-	原生没有该行内预测和 Tab 或右方向键填入逻辑。
 038ea0b698d45375	apps/web/src/components/chat/composerCommandKey.test.ts	92	partial_verified	composer-menu-keys	原生预编辑和带修饰键的方向键不被建议列表抢占；无行内预测及网页 keyCode 229。
 09b302bedefd5f62	apps/web/src/components/chat/composerCommandKey.test.ts	125	gap_confirmed	-	原生输入框不是可选富文本编辑器，无该有序列表续行策略。
@@ -643,6 +646,10 @@ c33b8e0fca092b8c	apps/web/src/components/chat/composerPromptHistory.test.ts	27	p
 57855fa0ead13789	apps/web/src/components/chat/composerPromptHistory.test.ts	53	verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向后回溯并维持文字顺序。
 9b8a7bf06ddfce42	apps/web/src/components/chat/composerPromptHistory.test.ts	62	partial_verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向前回到空输入；不涉及 T3 结构化引用。
 68b7b043eb9df697	apps/web/src/components/chat/composerPromptHistory.test.ts	72	partial_verified	ComposerTextDraft.cs; ComposerHistory.cs	原生文字编辑后丢弃历史游标，尚无本批界面回归验证。
+26ec235103ffe7ef	apps/web/src/components/chat/composerSend.logic.test.ts	11	partial_verified	T3ComposerPreparedDraftOwnershipTests	原生按草稿、归属、回复与附件身份区分编辑和非草稿元数据，不等价网页上传与上下文元数据表。
+1831aca67c5cea5a	apps/web/src/components/chat/composerSend.logic.test.ts	76	gap_confirmed	-	原生无网页新 Git 会话启动的完整分支和模型组合门控。
+76de43554de04597	apps/web/src/components/chat/composerSend.logic.test.ts	80	gap_confirmed	-	原生无先阻止并要求服务器升级、再检查草稿的网页优先级契约。
+2df2a2675b862342	apps/web/src/components/chat/composerSend.logic.test.ts	90	gap_confirmed	-	原生可选工作树及选择回退不等价 T3 新 Git 会话所需的分支/模型矩阵。
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
@@ -693,6 +700,8 @@ df43db82f85c523f	apps/web/src/components/chat/timelineViewport.browser.test.tsx	
 a963708cf6879bdd	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	113	gap_confirmed	-	原生无网页历史尾部和新增标记跟踪器。
 f0b751d2fc8cc75b	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	163	partial_verified	native-turn-detail-caption	原生同一可见状态不重复更新，未验证屏幕阅读器或网页多级播报的逐条顺序。
 6c6a92cc468e4d41	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	174	gap_confirmed	-	当前夹具不验证打开时已有历史的播报抑制。
+e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
+d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	139	gap_confirmed	-	原生队列编辑是文字编辑，保留原模型，未提供独立排队模型选择。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
 9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
 6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。
@@ -1192,6 +1201,7 @@ ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 Op
 f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed		无 T3 工作区区域 F6 循环。
 e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
 4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	gap_confirmed		无区域消失时主动退回主输入的确定规则；只保留已有焦点。
+c38147fccd21dc71	apps/web/src/markdown-clipboard.browser.test.ts	5	partial_verified	Composer.AttachmentImport.cs; Composer.ContextClipboard.cs	原生纯文本保留代码及裸链接，未从富文本还原同名不同目标和嵌套链接。
 f11d802ecca982d0	apps/web/src/markdown-clipboard.test.ts	170	gap_confirmed		无网页多行 heading DOM 反序列化。
 e8269fa415a08bc6	apps/web/src/markdown-clipboard.test.ts	187	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生独立复制代码内容免去围栏；不是浏览器 DOM 选区合同。
 180385cfe5816154	apps/web/src/markdown-clipboard.test.ts	194	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生保留作者源 Markdown 实字节；不做 DOM 的通用重转义。
