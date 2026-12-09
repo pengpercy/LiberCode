@@ -5058,3 +5058,66 @@ bd1d4fc21465ef43	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts
 7376893988d63c59	apps/web/src/components/diffs/DiffFileLoadingBoundary.browser.test.tsx	32	gap_confirmed	-	No per-file intersection-triggered loading once across parent redraw.
 89e7bea46697ccd6	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	21	gap_confirmed	-	Native line scroll helper not file-ID immediate reveal.
 916e8aafc1aeba9a	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	38	gap_confirmed	-	No deferred file-ID reveal registration.
+d0d32898962e2379	apps/web/src/components/files/officeArchive.test.ts	55	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+3924040d8d3ef748	apps/web/src/components/files/officeArchive.test.ts	85	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+2e1b3da306b5b839	apps/web/src/components/files/officeArchive.test.ts	100	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+258e5d6bcdaa30d8	apps/web/src/components/files/officeArchive.test.ts	117	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+ae08bf0cbb84fb57	apps/web/src/components/files/officeArchive.test.ts	136	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+efc14369687b0c5b	apps/web/src/components/files/officeArchive.test.ts	183	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+d0795d28a60639ca	apps/web/src/components/files/officeArchive.test.ts	198	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+f1094d1d54feaa3f	apps/web/src/components/files/officeEncryptedStreams.test.ts	62	gap_confirmed	-	Native OLE MIME classifier, not structured stream presentation.
+5ebb4ff0dfb6b3b1	apps/web/src/components/files/epubMedia.test.ts	4	gap_confirmed	-	Native EPUB text, no temporal media fragments.
+8fad4b1a924c6cba	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx	69	gap_confirmed	-	No same drag-without-open row lifetime.
+435eb75b0160e78c	apps/web/src/components/files/fileTreeDragMention.test.ts	20	gap_confirmed	-	Native external attachment drag and independent mentions, not inspector row typed drag.
+23095071abcf5aff	apps/web/src/components/files/projectFilesQueryState.picker.browser.test.tsx	70	partial_verified	-	Native stale search guard, not highlight/Enter chooser contract.
+610768ead73370d9	apps/server/src/provider/acp/AntigravityProtocol.test.ts	771	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+db28c8a663b99992	apps/server/src/provider/acp/AntigravityProtocol.test.ts	793	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+05880818f0d376bc	apps/server/src/provider/acp/AntigravityProtocol.test.ts	179	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+af32a7d6ce185b3c	apps/server/src/provider/acp/AntigravityProtocol.test.ts	195	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+89cccc67bcef3440	apps/server/src/provider/acp/AntigravityProtocol.test.ts	210	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+9a7586571f87879d	apps/server/src/provider/acp/AntigravityProtocol.test.ts	248	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+37093430e46d17ff	apps/server/src/provider/acp/AntigravityProtocol.test.ts	318	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+907d93c717f4974b	apps/server/src/provider/acp/AntigravityProtocol.test.ts	559	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+0f61efce349a93fc	apps/server/src/provider/acp/AntigravityProtocol.test.ts	602	partial_verified	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+e6c43b44e7529447	apps/server/src/provider/acp/AntigravityProtocol.test.ts	632	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+dfea2575074e5c39	apps/server/src/provider/acp/AntigravityProtocol.test.ts	694	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+6fdb620f944c6467	apps/server/src/provider/acp/AntigravityProtocol.test.ts	719	partial_verified	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
+7a7aa04684e44d98	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	4827	partial_verified	-	Native matching selected-session config projection, not T3 late-adoption reapplication.
+465ab241af0de1bd	packages/contracts/src/acpRegistry.test.ts	15	gap_confirmed	-	Native generic icon only, no official per-agent icon DTO.
+f63bcec076d1b0f6	apps/web/src/components/settings/AcpRegistryIcon.test.ts	25	gap_confirmed	-	No T3 per-agent icon mapping and URL allowlist UI.
+bb3006890b9122e7	packages/client-runtime/src/pullRequestChecks.test.ts	10	gap_confirmed	-	No T3 stale/current checks incremental merging.
+c64c4380ffa86577	packages/client-runtime/src/pullRequestChecks.test.ts	31	gap_confirmed	-	No T3 stale/current checks incremental merging.
+45bb4ef96c61b8e0	packages/source-control-core/src/server/pullRequestChecks.test.ts	30	gap_confirmed	-	Native flat labels/status, no full ordered rerun, timing or duplicate-name job disambiguation.
+b821b0fa753cbffc	packages/source-control-core/src/server/pullRequestChecks.test.ts	45	gap_confirmed	-	Native flat labels/status, no full ordered rerun, timing or duplicate-name job disambiguation.
+cce2403ac1c622f5	packages/source-control-core/src/server/pullRequestChecks.test.ts	57	gap_confirmed	-	Native flat labels/status, no full ordered rerun, timing or duplicate-name job disambiguation.
+52389b2a2b0fe5b0	packages/source-control-core/src/server/pullRequestChecks.test.ts	70	gap_confirmed	-	Native flat labels/status, no full ordered rerun, timing or duplicate-name job disambiguation.
+e69b268ed43f25e2	packages/source-control-core/src/server/pullRequestChecks.test.ts	76	gap_confirmed	-	Native flat labels/status, no full ordered rerun, timing or duplicate-name job disambiguation.
+3153d3b952dc5df7	apps/web/src/components/pullRequest/PullRequestDetailPanel.activity.browser.test.tsx	198	gap_confirmed	-	No native persistent unsubmitted review draft during remount/PR switch.
+b91c94707715e42c	apps/mobile/src/features/pull-requests/pullRequestDescription.test.ts	6	partial_verified	-	Native safe body Markdown, no extracted screenshot entity positioning/dedup.
+26340e38de2dec27	apps/mobile/src/features/pull-requests/pullRequestDescriptionContent.test.ts	7	gap_confirmed	-	No embedded/autodetected mixed media dedup.
+da02bf456493edb9	apps/mobile/src/features/pull-requests/pullRequestDiffComments.test.ts	27	partial_verified	-	Native side-specific immutable line anchors; no pending annotation load/thread attachment parity.
+033ad7152a217c72	apps/mobile/src/features/pull-requests/pullRequestDiffComments.test.ts	42	partial_verified	-	Native side-specific immutable line anchors; no pending annotation load/thread attachment parity.
+c5867c40db8470c5	apps/web/src/components/diffs/codeViewContextExpansion.browser.test.ts	29	gap_confirmed	-	Native unfolds loaded content only, no partial patch remote context reload.
+610d10fe206a9f1a	apps/web/src/components/diffs/useReviewFilePatches.browser.test.tsx	74	partial_verified	-	Native stable checkout scope/rows and error, no lazy patch open/retry rules.
+bac30ad92ba471b9	apps/web/src/components/diffs/AnnotatableCodeView.browser.test.tsx	142	partial_verified	-	Native exact patch fingerprint anchors, no selected-line provisional fetch honoring.
+3bf16b69c9cab3b2	apps/web/src/components/diffs/DiffCommentAnnotation.browser.test.tsx	8	gap_confirmed	-	No matching annotation Escape focus lifecycle.
+9ace0a4ff73acc66	apps/mobile/src/features/pull-requests/pullRequestDiffPages.test.ts	32	partial_verified	-	Native loaded snapshot refresh, no withheld-page merge/invalidation/explicit file replacement.
+83fbc4a162b9ed8a	apps/mobile/src/features/pull-requests/pullRequestDiffPages.test.ts	65	gap_confirmed	-	Native loaded snapshot refresh, no withheld-page merge/invalidation/explicit file replacement.
+93f8496fc38a1de5	apps/mobile/src/features/pull-requests/pullRequestDiffPages.test.ts	79	gap_confirmed	-	Native loaded snapshot refresh, no withheld-page merge/invalidation/explicit file replacement.
+d6e2f01513017e86	apps/mobile/src/features/pull-requests/pullRequestDiffHighlightFiles.test.ts	144	gap_confirmed	-	No T3 page-shared source cache, complete patch reconstruction and authoritative source selection.
+812408c516685f6a	apps/mobile/src/features/pull-requests/pullRequestDiffHighlightFiles.test.ts	198	gap_confirmed	-	No T3 page-shared source cache, complete patch reconstruction and authoritative source selection.
+3e6a3e62a007e304	apps/mobile/src/features/pull-requests/pullRequestDiffHighlightFiles.test.ts	220	gap_confirmed	-	No T3 page-shared source cache, complete patch reconstruction and authoritative source selection.
+36ef5c79986d3adc	apps/mobile/src/features/diffs/nativeReviewDiffSurface.test.tsx	369	platform_specific	-	Mobile native bridge asynchronous decode/reset-key ordering, not desktop Avalonia layout.
+1eed089de1374569	apps/mobile/src/features/diffs/nativeReviewDiffSurface.test.tsx	381	platform_specific	-	Mobile native bridge asynchronous decode/reset-key ordering, not desktop Avalonia layout.
+5903d2188dd9edc0	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15728	partial_verified	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+7c9922b9556901a6	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15765	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+ade988fd8d0b2ea0	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	15968	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+5bbc37b090384636	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	16124	partial_verified	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+767bd6f64aee16f6	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	16250	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+dc0af948c9d8e9d9	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	16467	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+29314d274117f510	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	16654	partial_verified	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+f6a3ceb319bf99f3	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	16737	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+edb0dce9eec1a23f	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	16906	partial_verified	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+0317ff3320548556	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17119	partial_verified	T3ClaudeChildModelMetadataTests	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+6882c38df94f5bbb	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17246	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
+93ff668e2b8f678a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17432	gap_confirmed	-	Native typed child ownership/metadata and terminal statuses, not Claude SDK idle task roster or late output lifecycle.
