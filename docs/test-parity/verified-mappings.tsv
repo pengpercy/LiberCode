@@ -3406,3 +3406,75 @@ d0fc67ac3662084d	packages/client-runtime/src/work-log/itemDetail.test.ts	313	par
 de87eb37f7e14e93	packages/client-runtime/src/work-log/itemDetail.test.ts	326	gap_confirmed	-	Arbitrary MCP app result text is not projected; native intentionally preserves passive metadata boundary.
 c7deea02a13fdf88	packages/client-runtime/src/work-log/itemDetail.test.ts	391	gap_confirmed	-	No typed omitted reasoning/checkpoint/subagent fields and lazy fetch.
 98b7054dfcf13d85	packages/client-runtime/src/work-log/itemDetail.test.ts	464	gap_confirmed	-	No typed omitted reasoning/checkpoint/subagent fields and lazy fetch.
+5c8a17ccc73a811a	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	518	gap_confirmed	-	No pre-turn same-session model and variant setter.
+861dbcec160f5001	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	547	partial_verified	-	Native omits all variants from payload; no per-model catalog validation.
+b3a3a48795081934	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	562	partial_verified	-	Native preserves literal indentation; adapter does not normalize outer blank lines.
+4d0e7834ea7a52d7	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	580	partial_verified	-	Empty native input has no parts; no explicit V2 resume prompt lifecycle.
+13b091fa78318297	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	594	partial_verified	-	Native routes by session and aborts by the same identity; no forked row terminal attribution.
+b848afb981a996d5	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	613	partial_verified	OtherProviderUsageLimitTests	Terminal quota category exists; no retry-scheduled lifecycle/failure code projection.
+8a4fea9f7da025ca	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	684	partial_verified	T3OpenCodeWeeklyResetProjectionTests	Canonical weekly UTC reset and cutoff synthetic fixture; no whole V2 failed-event metadata flow.
+72f8cf4429e9f055	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	712	gap_confirmed	-	No unknown/interrupted terminal SSE handling; only generic disconnect and POST completion.
+68edbf1d4cb0c595	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	725	partial_verified	-	Native aborts its own pending request on teardown; no external-server cross-session close manager.
+671f796feec7efd7	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	823	gap_confirmed	-	No OpenCode background-shell launch inventory.
+1609f0184fc0619f	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1033	gap_confirmed	-	No OpenCode background-shell inventory recovery.
+4dfa68f99bebf7e6	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	1233	gap_confirmed	-	No OpenCode background-shell failed-entry continuation.
+0fc259aeffda7e88	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	170	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover paginated changed paths without hunks.
+a979818ec86561e9	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	195	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover stale continuation rejection.
+e10240e904e8c9d1	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	258	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover rename and fork object identity.
+5321ff964d0493df	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	298	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover new/deleted side.
+7802078a06844994	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	314	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover unavailable/oversized/binary/mismatched blob.
+201e07d6eab277f9	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	332	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover staging host pinning.
+9cca2aefad24ad81	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	367	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover allowed host rejection.
+416c6835ee381233	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	379	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover auth/rate classification.
+c492fbee18eb5ae3	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	401	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover no-follow redirect/token.
+01eef1ff48ef6600	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	417	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover API-only renumber redirect.
+e11a9578fd25f12d	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	452	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover stack open heads.
+4e28cdafb7c2d946	packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.test.ts	472	gap_confirmed	-	No named gitcafe adapter; native GitHub CLI and GitLab.com cannot cover root-version comments.
+f4d301c824c90089	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	44	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover casefold published owner.
+3afe3b373fb9ccf2	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	163	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover missing wildcard check.
+6d942a9e4e8cdbde	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	242	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover delete on merge.
+ce4a9eb85570de9e	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	276	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover readiness/draft/mergeability.
+1af284df09ab3c08	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	379	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover required label/author lookup.
+cfd3790385efffa0	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	412	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover author/assignee choices.
+7099b77df17bdd61	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	447	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover file/commit references.
+1c0bd6f3507e061e	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	500	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover head-only refresh.
+fa3bcf50b15e4fe4	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	585	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover merged PR after head deletion.
+fb940c77b8ad2dea	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	656	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover reviews/reactions and resolution.
+f9617b922af178a0	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	815	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover distinct reviewer candidates.
+40c5fecccf0449f0	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	854	gap_confirmed	-	No named forgejo adapter; native GitHub CLI and GitLab.com cannot cover server-port identity discovery.
+177fb64c0e2e18bb	packages/provider-pi/src/server/adapter.test.ts	1515	gap_confirmed	-	No T3 MCP extension startup argument contract.
+7c76be7fb2a9ece0	packages/provider-pi/src/server/adapter.test.ts	2282	partial_verified	-	Native retains literal tool name and ID only; no namespaced tool metadata.
+0f22da8b68280f7f	packages/provider-pi/src/server/adapter.test.ts	2323	gap_confirmed	-	No caller-parent identity graph.
+82744c346e07543e	packages/provider-pi/src/server/adapter.test.ts	2386	gap_confirmed	-	No Pi tool-result asset references; uploads are a separate path.
+bef835d0a1519ddf	packages/provider-pi/src/server/adapter.test.ts	2503	gap_confirmed	-	No structured cap/read mirror or failure flag projection.
+33204431ff2a6575	packages/provider-pi/src/server/adapter.test.ts	2602	gap_confirmed	-	No MCP bridge screenshot projection.
+b38b895a90e0764d	packages/provider-pi/src/server/adapter.test.ts	2668	gap_confirmed	-	No official Pi subagent result observer.
+48c8029b7e687de7	packages/provider-pi/src/server/adapter.test.ts	2760	gap_confirmed	-	No asynchronous pi-subagents workflow membership projection.
+103696410191f518	packages/provider-pi/src/server/adapter.test.ts	2892	gap_confirmed	-	No Pi tool-result change/diff/content fields.
+7f26ff4f69d3fb20	packages/provider-pi/src/server/adapter.test.ts	2987	gap_confirmed	-	No extension rewind/summarize dispatch.
+7792b4cd427a5d78	packages/provider-pi/src/server/adapter.test.ts	3098	partial_verified	-	Native initial turn selection, but not reapplication after Pi changes the model.
+37193fb635f5d116	packages/provider-pi/src/server/adapter.test.ts	3139	gap_confirmed	-	No turn usage or cache-read ratio normalization.
+1465f9f73de68697	packages/provider-muse/src/server/adapter.test.ts	385	gap_confirmed	-	No native sessionMcp configuration/capability.
+b4ec4b5e852d6fdc	packages/provider-muse/src/server/adapter.test.ts	424	partial_verified	-	Native fixed ask-me, plan deny, and resume approval state only; not T3 mode matrix.
+32cadc1bc901c0d8	packages/provider-muse/src/server/adapter.test.ts	910	gap_confirmed	-	No view/gap broken-thread lockout.
+5f069098227f3fe3	packages/provider-muse/src/server/adapter.test.ts	930	partial_verified	-	Native requirement identity/cancellation only; no superseding update or resolution barrier.
+9ca005606ea72c57	packages/provider-muse/src/server/adapter.test.ts	978	gap_confirmed	-	No held-report takeover or approval transfer; native declines overlap.
+e51d302415a6c1cf	packages/provider-muse/src/server/adapter.test.ts	1015	gap_confirmed	-	Delegated work not implemented; no workflow auto-op.
+57d9098de4939afe	packages/provider-muse/src/server/adapter.test.ts	1069	gap_confirmed	-	No delegated workflow pending-after-completion lifecycle.
+d0fc05c0afec25ff	packages/provider-muse/src/server/adapter.test.ts	1106	gap_confirmed	-	Muse native userInput is unsupported.
+d54837c3e3cf46fe	packages/provider-muse/src/server/adapter.test.ts	1156	partial_verified	-	Native owner/turn isolation but no steer/confirmed interrupt.
+a2f77ff1bed68e68	packages/provider-muse/src/server/adapter.test.ts	1192	partial_verified	-	Native exact saved session resumes; no historical snapshot rows.
+1d198a4c1bac2373	packages/provider-muse/src/server/adapter.test.ts	1231	partial_verified	-	Fresh native host per turn is not shared idle-host disconnect recovery.
+5cc0a4379cdb45f4	packages/provider-muse/src/server/adapter.test.ts	1271	gap_confirmed	-	No Muse native interruption admission serialization.
+cc76ebf60f835e65	packages/provider-acp/src/server/runtimeModel.test.ts	299	partial_verified	-	Native presents raw permission request tool fields without T3 pending command normalization.
+35a477dc946695bb	packages/provider-acp/src/server/runtimeModel.test.ts	338	gap_confirmed	-	No tracked call merge precedence.
+24ef94b7eaba7847	packages/provider-acp/src/server/runtimeModel.test.ts	388	gap_confirmed	-	No cumulative paths for ID-only requests.
+b68a0a0672de7ff0	packages/provider-acp/src/server/runtimeModel.test.ts	405	gap_confirmed	-	No dropped-call unknown-path sentinel.
+dec56856b1276424	packages/provider-acp/src/server/runtimeModel.test.ts	419	gap_confirmed	-	No execution-history path union.
+5b33ca4bbf1cf78c	packages/provider-acp/src/server/runtimeModel.test.ts	940	gap_confirmed	-	No structured ACP Codex MCP identity mapping.
+2877d4c291ee5113	packages/provider-acp/src/server/runtimeModel.test.ts	957	gap_confirmed	-	No structured Antigravity wrapper identity mapping.
+efe87325ce7f07fc	packages/provider-acp/src/server/runtimeModel.test.ts	979	gap_confirmed	-	No structured fallback marker.
+6eed31fa46c6d694	packages/provider-acp/src/server/runtimeModel.test.ts	997	gap_confirmed	-	No Pi title fallback for structured ACP MCP identity.
+8740a0e1d0fdca09	packages/provider-acp/src/server/runtimeModel.test.ts	1022	gap_confirmed	-	No registry naming aliases.
+cd351cf39c61bb49	packages/provider-acp/src/server/runtimeModel.test.ts	1054	gap_confirmed	-	No proxy identity/arguments projection.
+25b2d9bb51938d5d	packages/provider-acp/src/server/runtimeModel.test.ts	1110	gap_confirmed	-	No Kiro at-scoped structured MCP identity.
