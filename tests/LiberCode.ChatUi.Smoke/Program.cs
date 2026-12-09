@@ -418,6 +418,16 @@ if (only == "native-provider-form-projection")
     ChatControlChecks.T3ProviderFormDraftProjection();
     return 0;
 }
+if (only == "native-provider-readiness-precedence")
+{
+    ChatControlChecks.T3ProviderReadinessPrecedence();
+    return 0;
+}
+if (only == "native-provider-panel-device-scope")
+{
+    ChatControlChecks.T3ProviderPanelDeviceScope();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
