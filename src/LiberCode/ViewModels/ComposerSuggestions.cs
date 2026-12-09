@@ -151,8 +151,12 @@ public sealed partial class MainWindowViewModel
                 candidates = trigger.Prefix == '/' ? LocalComposerCommands().Concat(providerItems) : providerItems;
             }
             ct.ThrowIfCancellationRequested();
-            ChangeSuggestions(trigger.Prefix == '/' ? FilterSlashSuggestions(candidates, trigger)
-                : FilterSuggestions(candidates, trigger.Prefix == '@' ? trigger.Query.Replace('\\', '/') : trigger.Query));
+            ChangeSuggestions(trigger.Prefix switch
+            {
+                '/' => FilterSlashSuggestions(candidates, trigger),
+                '$' => FilterSkillSuggestions(candidates, trigger.Query),
+                _ => FilterSuggestions(candidates, trigger.Query.Replace('\\', '/'))
+            });
             ComposerSuggestionStatus = UiText.T(trigger.Prefix switch
             {
                 '@' => "未找到匹配的项目文件", '$' => "当前智能体没有匹配的技能", _ => "未找到匹配的命令"
@@ -193,6 +197,13 @@ public sealed partial class MainWindowViewModel
                 : ComposerSlashCommands.IsReservedProviderCommand(item.InsertText[1..])
                     ? ComposerSlashCandidateKind.Local : ComposerSlashCandidateKind.Provider,
             LeadingOnly: item.InsertText is "/clear" or "/side" or "/btw"), trigger.Query, atPromptStart: trigger.Start == 0);
+
+    private static IReadOnlyList<ComposerSuggestion> FilterSkillSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) =>
+        ProviderSkillSearch.Rank(candidates.Where(item => item.SelectedSkill is not null), item =>
+        {
+            var skill = item.SelectedSkill!;
+            return new(skill.Name, item.Label, skill.ShortDescription, skill.Description, skill.Scope);
+        }, query, limit: 25);
 
     private static IReadOnlyList<ComposerSuggestion> FilterSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) => candidates
         .Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Detail.Contains(query, StringComparison.OrdinalIgnoreCase) ||

@@ -993,6 +993,9 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
 18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
 e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	gap_confirmed	-	原生显示完整评论 Markdown，没有主机专属的精简评论摘录投影。
+ead5cd1acf3a8a9c	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	138	partial_verified	ProviderSettingsViewModel.cs	原生会派生未占用 ID，命名与网页选择步骤不同。
+659134848f91b0d3	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	159	gap_confirmed	-	原生无网页远程原子创建成功后打开保留元数据的登录步骤。
+083e8de5dce60433	apps/web/src/components/settings/AddProviderInstanceDialog.environment.browser.test.tsx	193	partial_verified	ProviderDevicesViewModel.cs	原生按设备关联命令，非网页参数与环境密钥格式的环境创建。
 3e6561dadf5b4781	apps/web/src/components/settings/AddProviderInstanceDialog.test.ts	9	gap_confirmed	-	原生自动分配实例 ID，无网页身份步骤的输入校验并阻止下一步。
 93fc2db2037b1e0a	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	48	partial_verified	PickerShortcutProfileImport.cs	原生可停用或回退到默认键，没有网页条件的取消分配再恢复。
 c55d2f6820f3ce32	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	92	gap_confirmed	-	原生无条件表达式编辑器和关闭解析失败编辑器后的保存重启用。
@@ -1015,6 +1018,8 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 0a114a60583c81c1	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	491	gap_confirmed		无同一网页授权读取失败与重查联动。
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
+e3896a7cd76c3ed0	apps/web/src/components/settings/ProviderInstanceCard.environment.browser.test.tsx	15	gap_confirmed	-	独立遮蔽密钥栏不等价支持重命名与敏感标记的脱敏环境行编辑器。
+5d278d88355523dd	apps/web/src/components/settings/ProviderInstanceCard.environment.browser.test.tsx	58	gap_confirmed	-	原生无保留同组未提交环境行的服务器回显重置策略。
 9e5079c3d18eda8c	apps/web/src/components/settings/ProviderInstanceCard.test.ts	16	partial_verified	ProviderSettingsViewModel.cs	原生独立保存遮蔽字段，无网页有序环境数组与敏感标记。
 3ad6f8c1e909f331	apps/web/src/components/settings/ProviderInstanceCard.test.ts	29	partial_verified	ProviderSecrets.cs	原生本地值替换，不处理网页序列化脱敏标记。
 b4880414ba27ebb9	apps/web/src/components/settings/ProviderInstanceCard.test.ts	46	gap_confirmed	-	原生实例设置不能用密钥提供者引用替换旧值。
@@ -1024,12 +1029,19 @@ b4880414ba27ebb9	apps/web/src/components/settings/ProviderInstanceCard.test.ts	4
 bd51935bc186370c	apps/web/src/components/settings/ProviderSettingsForm.test.ts	55	gap_confirmed	-	原生不存在该 Claude 字段的配置模式拒绝类型。
 1572a31b9acbf530	apps/web/src/components/settings/ProviderSettingsForm.test.ts	81	gap_confirmed	-	原生逗号分隔自定义模型行无网页发布回显后的行身份映射。
 f4dce7186c5b59f0	apps/web/src/components/settings/ProviderSettingsForm.test.ts	91	gap_confirmed	-	原生无按外部发布值重置网页编辑行身份。
+37bfd5b81a000851	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	252	partial_verified	ProviderSettingsViewModel.cs	原生按精确 ID 查找且缺失不替换其他账号，未呈现对应的不可用网页状态。
+1f075937234a3da1	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	262	partial_verified	ProviderSettingsViewModel.cs	原生精确替换本机条目，非网页单环境写入。
+b1fc6ece7b081797	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	287	gap_confirmed	-	原生无目标环境与 ACP 实例请求绑定的网页授权提交。
+4f28798ab174e864	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	324	partial_verified	ProviderSettingsViewModel.cs	原生有独立的 CLI 与登录选择，未等价重连和切换已有 CLI 的网页流程。
+910b3553cd663d35	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	373	gap_confirmed	-	原生移除入口尚无对应确认对话。仅核对源码，未触发移除。
+251020d5d408ee9e	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	397	partial_verified	ProviderSettingsViewModel.cs	原生旧异步结果不替换新行，但没有网页服务器时间戳覆盖规则。
 ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	21	gap_confirmed	-	原生无对项目的所有 checkout 批量应用提供方覆盖。
 27099468f4fbc940	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	40	gap_confirmed	-	原生无清空最后一个实例时仍发布空映射的对应协议。
 04f01665b029d82c	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	59	gap_confirmed	-	原生为按设备识别，无网页新式管理权限对旧编排授权的区分。
 0f48f5e2da2a8c43	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	73	gap_confirmed	-	原生无旧服务端编排许可的条件回退。
 87ea795267aa3c7c	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	82	gap_confirmed	-	原生无由网页环境会话授予范围推导的同一权限契约。
 47951213da9c4957	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	108	partial_verified	native-provider-panel-device-scope	原生先本机并按合成设备标识隔离同名节点，无网页置顶与排序规则。
+0682944adcacd5d0	apps/web/src/components/settings/ProviderSetupSection.browser.test.tsx	186	partial_verified	ProviderSettingsViewModel.cs	原生不将未验证视为认证成功，但无按环境提交回调及验证状态结束通知。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
@@ -1453,7 +1465,9 @@ f7b1be7f4d3de3f9	apps/web/src/providerInstances.test.ts	247	partial_verified	T3P
 8797c6149117715a	apps/web/src/providerInstances.test.ts	265	partial_verified	T3ProviderInstancePresentationTests	真实类型基础模型字段能往返和检查，无 T3 任意或陈旧 slug。
 a14d12138f3897c3	apps/web/src/providerInstances.test.ts	282	gap_confirmed		保存的原生失效线程显示原身份，无 T3 自动替换。
 88981e7131995767	apps/web/src/providerInstances.test.ts	305	partial_verified	T3ProviderInstancePresentationTests	已有原生路由显式 chooser ready，没有执行真实 provider。
-92e5de755e1ec84f	apps/web/src/providerModels.test.ts	34	partial_verified	native-model-pick-persistence	原生已验证同拼写别名，但网页大小写不同仍解析显式别名未对齐。
+92e5de755e1ec84f	apps/web/src/providerModels.test.ts	34	verified	T3ProviderModelAliasLookupTests	显式同实例已声明别名忽略大小写匹配，精确项优先、歧义不扩散，不声称全部名称规范化。
+1d3de2347f1de08b	apps/web/src/providerSkillSearch.test.ts	17	verified	T3ProviderSkillSearchTests	纯生产排序支持固定货币前缀的技能查询，无安装或实际执行。
+e4f2a7736ae421c6	apps/web/src/providerSkillSearch.test.ts	22	verified	T3ProviderSkillSearchTests	合成缩写返回准确匹配，精确结果优先，不声明全部并列顺序与网页相同。
 b558cc8518671769	apps/web/src/questionAttachments.test.ts	32	partial_verified	question-collapse	合成同字段 ID 的不同本机问题各持附件，普通草稿独立；无网页草稿键和 URL 回收。
 b2ae3e57cc7881a6	apps/web/src/questionAttachments.test.ts	71	partial_verified	question-collapse	已退役的本机选择器拒绝迟到输入，不能解除下一选择器；没有上游下载/搁置转移。
 3ea0c58a6bfc49a6	apps/web/src/questionAttachments.test.ts	87	partial_verified	question-collapse	本机精确请求取消只清自身附件快照，不验证跨设备答案广播。

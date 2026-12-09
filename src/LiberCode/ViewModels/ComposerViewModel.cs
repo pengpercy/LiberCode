@@ -625,8 +625,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private static ModelDescriptor? FindPickerModel(ProviderInstanceInfo? provider, string id) =>
-        provider?.Models.FirstOrDefault(model => model.Id == id)
-        ?? provider?.Models.FirstOrDefault(model => model.Aliases?.Contains(id, StringComparer.Ordinal) == true);
+        ProviderModelAliasLookup.Resolve(provider, id);
 
     private bool IsFavorite(ProviderInstanceInfo provider, ModelDescriptor model) =>
         ModelFavoriteCatalog.IsFavorite(_favorites, provider, model);
