@@ -516,14 +516,25 @@ public sealed partial class ProviderSetup
             return (ProviderHealth.Unverified, [], methods, version, null);
         if (driver == ProviderDriverKind.Antigravity && !ReportsAntigravityInventory(session))
             return (ProviderHealth.ModelCatalogUnavailable, [], methods, version, null);
+        return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready,
+            ReadAcpDiscoveredCatalog(driver, session), methods, version, null);
+    }
+
+    internal static IReadOnlyList<ModelDescriptor> ReadAcpDiscoveredCatalog(ProviderDriverKind driver, JsonElement session)
+    {
         var models = AcpClientDriver.EnumerateConfigChoices(AcpClientDriver.FindSessionConfig(session, "model"))
             .Select(item => Model(driver, Text(item, "value"), Text(item, "name"))).Where(model => model.Id.Length > 0).ToArray();
         if (models.Length == 0)
             models = Models(Field(Field(session, "models"), "availableModels"), driver, item => Text(item, "modelId"), "name").ToArray();
         var active = Text(AcpClientDriver.FindSessionConfig(session, "model"), "currentValue");
         if (active.Length == 0) active = Text(Field(session, "models"), "currentModelId");
-        return (driver == ProviderDriverKind.AcpRegistry ? ProviderHealth.ReadyWithUnknownLogin : ProviderHealth.Ready,
-            models.Select(model => model.Id == active ? WithAcpModelOptions(model, session) : model).ToArray(), methods, version, null);
+
+        // Antigravity can repeat a model in multiple native option groups. Preserve
+        // the first label, while distinct native IDs remain separate choices.
+        var choices = driver == ProviderDriverKind.Antigravity
+            ? models.DistinctBy(model => model.Id, StringComparer.Ordinal)
+            : models.AsEnumerable();
+        return choices.Select(model => model.Id == active ? WithAcpModelOptions(model, session) : model).ToArray();
     }
 
     public async Task<ModelDescriptor?> ReadAcpModelOptionsAsync(ProviderInstanceInfo instance, ModelDescriptor model,
