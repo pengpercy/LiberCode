@@ -115,13 +115,22 @@ internal sealed class WorkspaceCommandPalette : Window
     private void Refresh()
     {
         var selected = _items.SelectedItem as WorkspacePaletteItem;
-        var query = _displayQuery = new ThreadSearchQuery(_query.Text ?? "");
-        var catalog = query.HasPaletteTerms ? _catalog.Concat(WorkspaceResults()) : _catalog;
-        var list = RankItems(catalog, query);
+        var list = RankQuery(_catalog, WorkspaceResults(), _query.Text ?? "", out _displayQuery);
         _items.ItemsSource = list;
         var index = Array.IndexOf(list, selected);
         _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
         _status.Text = list.Length == 0 ? UiText.T("未找到匹配的命令。") : UiText.T("使用方向键浏览，Enter 执行，Esc 关闭。");
+    }
+
+    internal static WorkspacePaletteItem[] RankQuery(IEnumerable<WorkspacePaletteItem> catalog,
+        IEnumerable<WorkspacePaletteItem> workspace, string rawQuery, out ThreadSearchQuery query)
+    {
+        var actionsOnly = rawQuery.StartsWith('>');
+        query = new ThreadSearchQuery(actionsOnly ? rawQuery[1..] : rawQuery);
+        // The same stripped query drives the matcher and visible highlight spans.
+        var candidates = actionsOnly ? catalog.Where(item => item.Kind == 0)
+            : query.HasPaletteTerms ? catalog.Concat(workspace) : catalog;
+        return RankItems(candidates, query);
     }
 
     internal static WorkspacePaletteItem[] RankItems(IEnumerable<WorkspacePaletteItem> catalog, ThreadSearchQuery query) =>

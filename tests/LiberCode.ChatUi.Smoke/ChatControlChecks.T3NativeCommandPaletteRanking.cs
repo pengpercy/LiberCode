@@ -16,6 +16,7 @@ internal static partial class ChatControlChecks
             .Single(item => item.GetParameters().Length == 11);
         var label = itemType.GetProperty("Label")!;
         var rank = paletteType.GetMethod("RankItems", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var rankQuery = paletteType.GetMethod("RankQuery", BindingFlags.Static | BindingFlags.NonPublic)!;
 
         var upload = Item("Upload file");
         var thread = Item("Upgrade to pnpm 12", kind: 1);
@@ -39,6 +40,38 @@ internal static partial class ChatControlChecks
 
         Require(Rank("project", Item("Project settings", available: () => false)).Length == 0,
             "ranking still filters unavailable commands without executing them");
+
+        // Frozen Nitro commandPaletteItems.test.ts:23. These rows are inert.
+        var settings = Item("Settings");
+        var disabled = Item("Settings unavailable", available: () => false);
+        var settingsThread = Item("Settings thread", kind: 1);
+        var settingsProject = Item("Settings project", kind: 2);
+        var actions = new[] { settings, disabled };
+        var workspace = new[] { settingsThread, settingsProject };
+        Require(Query(">set", actions, workspace, out var displayQuery).SequenceEqual(["Settings"]) &&
+            displayQuery.PaletteHighlightSpans("Settings").SequenceEqual([new SearchSpan(0, 3)]),
+            "the leading actions marker excludes threads/projects and filters disabled actions without affecting highlights");
+        Require(Query(">", actions, workspace, out _).SequenceEqual(["Settings"]) &&
+            Query("", actions, workspace, out _).SequenceEqual(["Settings"]),
+            "marker-only and blank queries retain the available default actions");
+        Require(Query("set", actions, workspace, out _).ToHashSet()
+            .SetEquals(["Settings", "Settings thread", "Settings project"]),
+            "ordinary searches continue to show matching commands, threads, and projects");
+
+        string[] Query(string raw, object[] catalog, object[] workspaceItems, out ThreadSearchQuery display)
+        {
+            object?[] inputs = [ToCatalog(catalog), ToCatalog(workspaceItems), raw, null];
+            var matches = (Array)rankQuery.Invoke(null, inputs)!;
+            display = (ThreadSearchQuery)inputs[3]!;
+            return matches.Cast<object>().Select(match => (string)label.GetValue(match)!).ToArray();
+        }
+
+        Array ToCatalog(object[] rows)
+        {
+            var catalog = Array.CreateInstance(itemType, rows.Length);
+            for (var i = 0; i < rows.Length; i++) catalog.SetValue(rows[i], i);
+            return catalog;
+        }
 
         object Item(string title, string aliases = "", int kind = 0, int seconds = 0, Func<bool>? available = null) =>
             construct.Invoke([title, "", aliases, null,
