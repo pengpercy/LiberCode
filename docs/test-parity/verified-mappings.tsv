@@ -3729,3 +3729,69 @@ cc5bd7bb7bf0f360	packages/provider-acp-registry/src/server/AcpRegistrySupport.te
 64f4ed00b4796c3f	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	649	partial_verified	-	Managed defaults and explicit override; no older competing PATH test.
 f06ff44b8b524890	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	733	partial_verified	-	Streaming TAR root skip and extraction budget without threshold fixture.
 0cbb61264743d9f1	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	803	partial_verified	-	Native refuses all archive links; not T3 specific target handling.
+10c79570bcbb9296	apps/mobile/src/lib/composerFiles.test.ts	198	gap_confirmed	-	Native does not convert HEIC to an owned JPEG.
+7a5f087edf453154	apps/mobile/src/lib/composerFiles.test.ts	228	partial_verified	-	Exact PNG staging without equivalent mobile picker protocol.
+5e90ab63a3ded2ee	apps/mobile/src/lib/composerFiles.test.ts	284	partial_verified	-	Ordered mixed native staging, not mobile picker metadata/DTO.
+2711b5145fd53adc	apps/mobile/src/lib/composerFiles.test.ts	319	partial_verified	-	Native actual-byte size bound, not negotiated mobile video cap.
+3a9857a5855888c5	apps/mobile/src/lib/composerFiles.test.ts	352	partial_verified	-	Native recognized MIME from actual bytes, not mobile picker metadata.
+29a9689a341017e1	apps/mobile/src/lib/composerFiles.test.ts	383	partial_verified	-	Native SVG is a file with inert preview, not mobile status/deletion.
+a58ac863c251ae1e	apps/mobile/src/lib/composerFiles.test.ts	401	gap_confirmed	-	Native rejects oversized raster instead of preserving a generic file.
+9e17f9d2050b5cce	apps/mobile/src/lib/composerFiles.test.ts	429	partial_verified	-	Native owned staging cleanup, not Expo cache lifecycle.
+68727d26fb4c7985	apps/mobile/src/lib/composerFiles.test.ts	463	partial_verified	-	Native thumbnail vs accepted-payload resize and fallback.
+cd222de502052b67	apps/mobile/src/lib/composerFiles.test.ts	518	partial_verified	-	Native streamed copy, not OS picker copy without byte reads.
+ad4a5b53589274f3	apps/mobile/src/lib/composerFiles.test.ts	550	platform_specific	-	Android ContentProvider metadata.
+d193378a253ec493	apps/mobile/src/lib/composerFiles.test.ts	587	partial_verified	-	Native chooser cancellation imports nothing, not mobile foreground handoff.
+5ead7285fb7a4113	apps/server/src/assets/AssetAccess.test.ts	1341	partial_verified	-	Native local document display, not negotiated inline attachment.
+e1b9018e46c9f675	apps/server/src/assets/AssetAccess.test.ts	1393	gap_confirmed	-	No original file download disposition service.
+3b9249d328d8c55c	apps/server/src/assets/AssetAccess.test.ts	1421	partial_verified	-	Native MIME/decode type, not HTTP query authority.
+c91cc7ab907f5eb9	apps/server/src/assets/AssetAccess.test.ts	1442	partial_verified	-	Native icon then name fallback, not signed capability.
+026fb90e39f3e86c	apps/server/src/assets/AssetAccess.test.ts	1500	gap_confirmed	-	No credentialed host-driver media.
+17c7e548e2d99937	apps/server/src/assets/AssetAccess.test.ts	1571	partial_verified	-	Native local refusal forwards no credentials; no T3 host authority lookup.
+b90c654804e99cfd	apps/server/src/assets/AssetAccess.test.ts	1591	gap_confirmed	-	No authenticated host validators or upstream 304.
+c5059fc27a547ae0	apps/server/src/assets/AssetAccess.test.ts	1839	gap_confirmed	-	No bucketed HTML URLs separate from retry identities.
+41db6fc6e7faf40d	apps/server/src/assets/AssetAccess.test.ts	1891	gap_confirmed	-	No byte-backed weak ETag/HEAD/304 service.
+12dfb9d4d19f0ee3	apps/server/src/assets/AssetAccess.test.ts	1944	gap_confirmed	-	No signed CSS dependency revalidation.
+b45ba4f371423a10	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2086	partial_verified	-	Native permission answer failure triggers cleanup; not V2 protocol event.
+ee497897947bf73b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2125	partial_verified	-	Native rejects unsupported forms with generic result, not detailed gateway reason.
+8cf50186904aac62	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2163	gap_confirmed	-	No association of child approval to parent.
+0385900bce676365	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2209	gap_confirmed	-	Native one-time decision only, not session rule.
+9dfba66233e9e15b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2246	gap_confirmed	-	Exact workdir required, no sibling scope extension.
+b24590210eaed1a0	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2344	gap_confirmed	-	No steer reconnect reconciliation.
+ee2e6c7d0e668cdd	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2429	gap_confirmed	-	No disconnected turn result reconciliation.
+254259e3f38da769	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2474	gap_confirmed	-	No execution-free status reconciliation.
+1da09a51c1ad488b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2521	gap_confirmed	-	No event after request completion settles turn.
+ad3d2c5693c47cde	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2564	gap_confirmed	-	No dynamic skill discovery at scan completion.
+8920bfc1d403a284	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2600	gap_confirmed	-	No owned turn reconnection budget.
+a34dfc294bcb785b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	2644	gap_confirmed	-	No separate owned/external status-based reconciliation budgets.
+07cb50ed243c7500	packages/provider-pi/src/server/adapter.test.ts	5009	partial_verified	-	Explicit native owned compaction preserves active request; no extension-started recovery.
+e6b5389f883ab132	packages/provider-pi/src/server/adapter.test.ts	5055	gap_confirmed	-	No detached compaction prompt wait.
+89335a2a421c5280	packages/provider-pi/src/server/adapter.test.ts	5133	gap_confirmed	-	No rejected-race adjudication.
+de0ce75ca0d06be2	packages/provider-pi/src/server/adapter.test.ts	5195	gap_confirmed	-	No queued steer during compaction.
+279fa41271e730d4	packages/provider-pi/src/server/adapter.test.ts	5268	gap_confirmed	-	No unread steer presentation.
+ddc326d0c2f1fced	packages/provider-pi/src/server/adapter.test.ts	5324	gap_confirmed	-	No steer relocation after reply completion.
+be080682188a3660	packages/provider-pi/src/server/adapter.test.ts	5369	gap_confirmed	-	No general stale idle-probe reducer.
+1cbc6d0529316bf5	packages/provider-pi/src/server/adapter.test.ts	5524	partial_verified	-	Native line reassembly exists, no oversized-record drop and warning.
+42552eeabd19c6ee	packages/provider-pi/src/server/adapter.test.ts	5615	gap_confirmed	-	Native generic disconnect lacks child exit status.
+612bc0502452be66	packages/provider-pi/src/server/adapter.test.ts	5646	gap_confirmed	-	No Pi process-group wait grace contract.
+191031fc23224086	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1782	gap_confirmed	-	No durable queued teardown restoration.
+ac4d3c19d9ae1fb3	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1870	gap_confirmed	-	No failed-to-start settle script release.
+2cce7e1418e48727	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1907	partial_verified	-	Native timer/explicit snooze, not request-kind/arrival attribution.
+06bbed0f3d88a43e	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	332	gap_confirmed	-	No restart-continuation wait independent of run ID.
+29ea53a095aee17d	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	521	gap_confirmed	-	No awaited delegation after parent terminal.
+65b8d308a324a016	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	609	partial_verified	-	Scoped wait avoids consuming following queued send, not delegated lifecycle.
+f8c93dd4df1492f1	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	694	partial_verified	-	Native persists ParentRunId but does not wait across runs.
+8cb178fd4d8dba6e	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	790	gap_confirmed	-	No cross-run wait for later delegated result.
+92b596bc43709ee4	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	1012	gap_confirmed	-	No reactive settleAfterRun matrix.
+82aca21f08548cdc	apps/server/src/orchestration-v2/ThreadManagementService.test.ts	1160	gap_confirmed	-	No steering invalidation of requested settle token.
+f362ddad9c858201	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	870	partial_verified	-	Native alphabetical distinct items and substring filter, no ranked bounded rich list.
+65020d6291485042	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	943	partial_verified	T3AcpRegistryPinnedRecipeMetadataTests	Catalog rejects invalid version label but not explicit blank name.
+3fb542260dc19ee3	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	986	partial_verified	T3AcpRegistryPinnedRecipeMetadataTests	Native skips unpinned latest, not T3 resolver state.
+194f5f568a74dc38	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1011	partial_verified	-	Native checks declared hash before extraction, no executed download.
+c584ad764801b4f1	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1053	gap_confirmed	-	No disk archive/index cache or offline fallback.
+497cfc411e211e09	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1092	partial_verified	-	Native bounds declared fetch target; no executing archive test.
+086387351888b058	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1129	partial_verified	-	Native receipt overrides, not selected complete environment resolution.
+9ecd28fac009d24d	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1169	gap_confirmed	-	No uninstall reference manager.
+cf927be2d91c3074	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1235	partial_verified	-	Receipt resolution separate from install gate, not concurrency proof.
+83d60dcc88c1b3a2	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1305	gap_confirmed	-	Direct fetch lacks disk offline/backoff.
+a12b356ec9666716	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1400	gap_confirmed	-	No managed package/bin listing.
+c984403c6cd8cdfa	packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts	1504	platform_specific	-	T3 Node report API unavailable in native architecture detection.
