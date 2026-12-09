@@ -477,6 +477,8 @@ d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navi
 31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。
 8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	gap_confirmed		无图片或自定义答案与普通稿的自动转移。
 62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	gap_confirmed		无撤销返还图片和会话芯片。
+f8b7c03d636a1466	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	9	gap_confirmed		本机有只读适屏、缩放和退出，不支持上游绘制、橡皮焦点或 Enter 保存。
+a47c933cf67fbd86	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	67	gap_confirmed		没有文字批注、色板和合成保存，惰性合成图片查看不等价。
 0825157b86e122f9	apps/web/src/components/chat/MarkdownCodeBlock.browser.test.tsx	9	verified	markdown-code-fence	真实原生复制按钮与上游相同省略围栏结束结构换行，正文有意留白仍保留。
 9d04644fe703bfd0	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	7	verified	TranscriptMarkdownFenceTests; markdown	共享原生解析区分完整、未闭合围栏，覆盖 LF、CRLF、CR。
 b8d5c044c55e181c	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	37	verified	TranscriptMarkdownFenceTests; markdown	下一层外侧围栏开头不能闭合引用里的代码。
@@ -560,6 +562,7 @@ c49f3f18b74428f2	apps/web/src/components/chat/chatCanvasLayout.test.ts	72	gap_co
 916089397df16f90	apps/web/src/components/chat/chatCanvasLayout.test.ts	94	gap_confirmed		无独立内嵌 HTML 预览栏展开合同。
 a8bd2f17ee682037	apps/web/src/components/chat/chatCanvasLayout.test.ts	112	partial_verified	native-chat-canvas-layout	同一原生窗口宽窄切换同时保留阅读栏上限和边栏内容；非网页固定 48px 等几何。
 6c8a039b1c88d2f9	apps/web/src/components/chat/chatCanvasLayout.test.ts	115	partial_verified	native-chat-canvas-layout	原生在窄窗保持不重叠并记住详情偏好；非上游浮窗左右填充。
+ce8e352112ebcfb3	apps/web/src/components/chat/composerContextUndo.test.ts	44	partial_verified	native-literal-context-undo	真实本机 undo/redo 恢复字面标记和输入，不恢复 T3 图片字节、附件或批注对象。
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
@@ -644,6 +647,7 @@ dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	1
 9dc1f5ca71b73d3f	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	13	partial_verified	T3RenderedMarkdownFindBoundaryTests	公开原生聊天正文投影中，稀疏多块可沿两方向查找循环；文件预览暂无 Markdown 命中。
 fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	28	gap_confirmed		没有原生文件渲染单元重新计数时保留远处命中。
 71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	gap_confirmed		没有原生已渲染文件在行消失时迁移当前命中的规则。
+7b66baf2f5c93740	apps/web/src/components/files/office/sheet-resize.browser.test.ts	8	gap_confirmed		无 XLSX canvas 的 Shift+点击抑制和普通链接打开；原生 ODS 为只读文字。
 9d978001d9840afc	apps/web/src/components/files/pdfLayout.test.ts	17	gap_confirmed		不内嵌 PDF，因此未移植混合页高和间距。
 1056a4570f1bc4ba	apps/web/src/components/files/pdfLayout.test.ts	21	gap_confirmed		无本机 PDF 页面位置、跳转和当前页。
 d73be17a69e146aa	apps/web/src/components/files/pdfLayout.test.ts	27	gap_confirmed		无本机窗口范围内虚拟挂载 PDF 页面。
@@ -651,6 +655,7 @@ b0ac5ec3815eae77	apps/web/src/components/files/pdfLayout.test.ts	40	gap_confirme
 46df19ace1744c5b	apps/web/src/components/files/pdfLayout.test.ts	48	gap_confirmed		无同一内嵌页面搜索与高亮。
 2e442cae0930c32a	apps/web/src/components/issue/IssueListFilterPickers.logic.test.ts	11	gap_confirmed		无 T3 问题标签选择器及描述/颜色；原生 GitLab 列表文本筛选仅相邻验证。
 4b502e1c0fead41e	apps/web/src/components/issue/issuesSearch.logic.test.ts	7	gap_confirmed		仅筛当前项目已加载行，无按环境合并和未加载隐藏项目恢复协议。
+41e9106dd1c6ba1c	apps/web/src/components/media/AttachmentImage.browser.test.tsx	34	partial_verified	native-attachment-image-placeholder	无可用原件的 HEIC/TIFF 显示原生安全占位和文件身份；未执行浏览器转码或 blob 清理。
 54986033504d9d4c	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	330	gap_confirmed		无网页向导中分组默认/安装/设置界面。
 7ccb50896a106ef8	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	363	gap_confirmed		无相同网页授权码与复制流程。
 9d01b77f2ea22f19	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	414	gap_confirmed		无网页登录顺序协调。
@@ -1181,6 +1186,7 @@ f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confir
 8f0fa1a98d13d39a	packages/client-runtime/src/diffFileOrder.test.ts	132	gap_confirmed		原生使用给定顺序，非上游层级及测试覆盖关联。
 54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
 ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_verified	T3NativeFilePreviewReadTests	原生按既有字节预算截取、拒绝超大文件、预取消不留副作用；不是网页响应流中的 cancel。
+8058d8750ad823ef	packages/client-runtime/src/imageAttachmentSize.test.ts	6	partial_verified	native-attachment-preview-sizing	本机预览等比缩放不放大；保留原附件，没有 T3 发送附件限制与舍入规则。
 c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	partial_verified	T3ModelSearchNormalizationTests	同一查询精确命中优先且仍接受模糊命中，未映射跨查询的数字得分。
 cd73f84ff3825c72	packages/client-runtime/src/modelSearch.test.ts	31	verified	T3ModelSearchNormalizationTests	组合和分解重音的模型名称、查询可双向匹配，保持原名称和非重音区别。
 e7b87f72dec03f46	packages/client-runtime/src/modelSearch.test.ts	129	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的 Opus 名称序列保持对应顺序。

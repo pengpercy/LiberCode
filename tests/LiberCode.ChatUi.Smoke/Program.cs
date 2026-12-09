@@ -159,6 +159,30 @@ if (only == "native-thread-toolbar-navigation")
 if (only == "native-palette-contrast")
 {
     ChatControlChecks.T3BuiltInPaletteContrast();
+    ChatControlChecks.T3NativeExpandedImage();
+    ChatControlChecks.T3NativeAttachmentImagePlaceholder();
+    ChatControlChecks.T3NativeLiteralContextUndo();
+    ChatControlChecks.T3AttachmentPreviewSizing();
+    return 0;
+}
+if (only == "native-expanded-image")
+{
+    ChatControlChecks.T3NativeExpandedImage();
+    return 0;
+}
+if (only == "native-attachment-image-placeholder")
+{
+    ChatControlChecks.T3NativeAttachmentImagePlaceholder();
+    return 0;
+}
+if (only == "native-literal-context-undo")
+{
+    ChatControlChecks.T3NativeLiteralContextUndo();
+    return 0;
+}
+if (only == "native-attachment-preview-sizing")
+{
+    ChatControlChecks.T3AttachmentPreviewSizing();
     return 0;
 }
 if (only == "diff-hunks")
@@ -286,6 +310,10 @@ if (only is null)
     ChatControlChecks.T3NativeInspectorExplicitReopen();
     ChatControlChecks.T3NativeThreadToolbarNavigation();
     ChatControlChecks.T3BuiltInPaletteContrast();
+    ChatControlChecks.T3NativeExpandedImage();
+    ChatControlChecks.T3NativeAttachmentImagePlaceholder();
+    ChatControlChecks.T3NativeLiteralContextUndo();
+    ChatControlChecks.T3AttachmentPreviewSizing();
     ChatControlChecks.T3NativeCatalogSelectionBoundary();
     ChatControlChecks.T3NativeComposerListLiteral();
     ChatControlChecks.T3SubagentHistoryPresentation();
