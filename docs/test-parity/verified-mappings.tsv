@@ -528,6 +528,12 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 d10925f3301f61b2	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	74	gap_confirmed	-	原生无区分自己的输入引发移动与被动移动的保护例外。
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
 055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
+e6f064e36fb0997b	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	244	partial_verified	-	侧栏有等审批状态，没有系统角标与禁用时清除。
+2d6c90b22d76a833	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	264	gap_confirmed	-	无按排队请求标识通知一次的记录。
+a42c55e22d048d5f	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	283	partial_verified	LocalThreadActivityTests	有父子活动状态优先级，不含跨断开监控完成通知去重。
+800780b39d0126bf	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	346	gap_confirmed	-	离线完成没有跨重连通知一次的台账。
+b1d4c632a6df58d8	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	393	partial_verified	T3NativeVisitProjection	本窗口会清自己已阅行，不含跨客户端通知撤销。
+02b4a85db8ea556d	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	421	gap_confirmed	-	无 Windows 通知标签替换。
 709ea2f93426386c	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	49	gap_confirmed	-	本机暂缓未读状态不等价通知层压制已完成而仍允许需注意。
 f1d24bc8d3bc7844	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	59	gap_confirmed	-	无网页当次完成通知分类。
 ec83262f72183c9b	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	70	gap_confirmed	-	无网页按更新回合序号区分连续完成通知。
@@ -540,6 +546,14 @@ fa62336aec7ca4f3	apps/web/src/components/ThreadNotificationCoordinator.logic.tes
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
 f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
+627c129d14e6d173	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	406	gap_confirmed	-	未证明快速切换后的退出终端关闭只作用于原会话。
+a9f636bf6968a1ab	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	425	partial_verified	-	原生支持终端焦点，快捷键优先级窗口契约不同。
+f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	460	gap_confirmed	-	未确认相同环境中的目标路径才激活。
+73034996a78a1bcd	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	565	gap_confirmed	-	没有绑定原进程的分块粘贴。
+40cf95a7fb74bf18	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	587	partial_verified	T3NativeTerminalHiddenProjection	隐藏保留同一个终端视图和内存输出，不覆盖可写进程及分块粘贴。
+25af6699fb668092	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	662	partial_verified	T3NativeTerminalHiddenProjection	保留原生网格和历史，未同等处理重连错误去重。
+a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	719	gap_confirmed	-	没有 Ctrl+C 用于取消分块粘贴且抑制过时错误。
+462901b2672c6676	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	772	gap_confirmed	-	没有重新连接代数丢弃旧分块与重新接受中断。
 3b59df39cc2abe38	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	169	gap_confirmed	-	原生回复引用不是可编辑的独立引用批注；缺少来源临时不可见时的批注草稿。
 b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	gap_confirmed	-	原生没有该批注编辑器与独立保存快捷键。
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
@@ -739,6 +753,7 @@ f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	ga
 b133cb68d7fe58e0	apps/web/src/components/chat/optimisticUserMessages.test.ts	61	partial_verified	MainWindowViewModel.cs	原生切换会话时换可见投影，但仍保留原会话的存续回合状态。
 30c0275567dfd816	apps/web/src/components/chat/optimisticUserMessages.test.ts	70	partial_verified	ConversationPreview.cs	原生迟到数据不会出现在非所属会话的视图，后台所属对象仍可更新，不是网页丢弃策略。
 56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	gap_confirmed		原生时间线 PageUp/Down 只处理自己子树；输入框到顶或底不会转交，滚轮边缘不是键盘路径。
+2dfb2582371ee58f	apps/web/src/components/chat/preparingComposerImages.browser.test.tsx	49	partial_verified	ComposerAttachmentImport	准备过程中保存草稿和阻止提前送出，但没有完成后续发。
 134de3d09d3ac9e9	apps/web/src/components/chat/preparingComposerImages.test.ts	24	partial_verified	ComposerAttachmentImport.cs; ComposerViewModel.cs	原生有准备和取消，期间拒绝发送；没有网页暂存后自动续发。
 9a21b85cf0e07ed8	apps/web/src/components/chat/preparingComposerImages.test.ts	65	gap_confirmed	-	原生校验所有权与显示进度，不等价网页对编辑和取消的待发监听结果。
 113c2b940142b21e	apps/web/src/components/chat/preparingComposerImages.test.ts	127	gap_confirmed	-	原生问题附件独立选择，没有准备中图片按标识从草稿归还回答。
@@ -751,6 +766,7 @@ b1b45e21853bbae4	apps/web/src/components/chat/queuedMessageEdit.test.ts	122	part
 886c7bc3a16f5c39	apps/web/src/components/chat/runtimeModeConfig.test.ts	43	gap_confirmed	-	原生读取当前提供方，不按会话所属混合提供方解析文件限制。
 6b51815c4dc74471	apps/web/src/components/chat/tablePng.browser.test.ts	71	gap_confirmed	-	原生未提供带背景和像素单位的 PNG 表格导出。
 66dad4cded131e4a	apps/web/src/components/chat/tablePng.browser.test.ts	95	gap_confirmed	-	原生表格单元不换行且无 PNG，未呈现浏览器多行像素布局。
+d462161ed45f5c12	apps/web/src/components/chat/threadContextDrag.browser.test.tsx	28	gap_confirmed	-	本机在项目间移动会话，不支持拖进现有草稿。
 b7d18e1f9338fddc	apps/web/src/components/chat/threadDetailsItems.test.ts	10	gap_confirmed	-	原生详情固定分组，没有 T3 用量、上下文和 Labs 开关的显示覆盖。
 828b6a736ba6bc2e	apps/web/src/components/chat/threadDetailsItems.test.ts	23	gap_confirmed	-	原生详情没有从保存列表补齐顺序及剔除未知条目的 registry。
 ab95fca552f53db3	apps/web/src/components/chat/threadDetailsItems.test.ts	45	gap_confirmed	-	原生无详情块排序拖动及默认顺序规范化存储。
@@ -1300,6 +1316,12 @@ b24b62ef821b98b5	apps/web/src/hooks/useThreadActions.permissions.test.ts	339	par
 079479f3bbbdfd9e	apps/web/src/hooks/useThreadActions.permissions.test.ts	460	gap_confirmed	-	原生无法在会话删除时按仅共享的侧聊与子代理规划回收。
 ecec464654a07d3f	apps/web/src/hooks/useThreadActions.permissions.test.ts	480	gap_confirmed	-	原生无远程遗漏子代理族谱加载成功或失败后的共享回收确认。
 16cdc21c4c845b8a	apps/web/src/hooks/useThreadActions.permissions.test.ts	504	gap_confirmed	-	原生无共享普通分叉导致保留对应工作树的删除决策分支。
+7e5d7d0a31c2ce2a	apps/web/src/hooks/useThreadActions.undo.test.ts	141	gap_confirmed	-	置顶会清取消稍后提醒，没有先后反向次序。
+16af3f3b2109bf71	apps/web/src/hooks/useThreadActions.undo.test.ts	163	gap_confirmed	-	无归档撤销通知和按需返回路由。
+b0c5d9e17f4e1b1c	apps/web/src/hooks/useThreadActions.undo.test.ts	207	gap_confirmed	-	没有归档时监听替换草稿路由。
+d3c99a4ee07f0ebb	apps/web/src/hooks/useThreadActions.undo.test.ts	233	gap_confirmed	-	本地删除选择不是缺失路由监听和清理。
+3003c794f895bd6a	apps/web/src/hooks/useThreadActions.undo.test.ts	252	gap_confirmed	-	没有动作完成后回退原置顶和稍后提醒。
+62eaaeb83a268a90	apps/web/src/hooks/useThreadActions.undo.test.ts	271	partial_verified	-	右键菜单能唤醒，无从通知提早唤醒。
 5effc296f25c3ec2	apps/web/src/hooks/useWorkspaceRevision.test.ts	14	gap_confirmed		本机请求编号只过滤旧结果，不连接首批历史与语义版本。
 d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirmed		无首次历史空基线与之后第一次变更的协议。
 4c744a56dab81a44	apps/web/src/i18n/locales.test.ts	6	partial_verified	native-ui-language-choices	原生语言菜单固定，已支持明确选项即时切换资源；无浏览器语言序列与德语项。
@@ -1405,6 +1427,8 @@ ecb75131bc66ea1a	apps/web/src/lib/softwareKeyboard.test.ts	81	platform_specific	
 0335b1781bd7ab8e	apps/web/src/lib/terminalFocus.browser.test.ts	160	partial_verified	native-terminal-focus	切换原生右区到终端目标从输入区域转移焦点；未验证网页记忆与导航优先级。
 c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	gap_confirmed		无 T3 目标抽屉终端关闭后的恢复优先级算法。
 470145019663e669	apps/web/src/lib/terminalFocus.browser.test.ts	188	gap_confirmed		无等待挂起终端注册与输入取消协议。
+88d710ed59051391	apps/web/src/lib/threadContextAttachment.test.ts	9	gap_confirmed	-	没有保持结构化继承行及排除提供方会话的 NDJSON 附件。
+2757b3198dc0c058	apps/web/src/lib/threadContextAttachment.test.ts	65	gap_confirmed	-	没有按环境、会话和更新时间生成该附件的名称。
 33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	gap_confirmed		聊天工具行没有根据编辑前后片段重建补丁。
 e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	partial_verified	T3RecordedToolDiffBoundariesTests	本机既有补丁原文与纯工具解析区分重命名和增删，但非聊天行重建。
 89009869c188d514	apps/web/src/lib/toolCallDiff.test.ts	44	gap_confirmed		无整个新增或删除文件的内容转补丁。
@@ -1585,6 +1609,13 @@ aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 
 86c47e294c74f575	apps/web/src/themePalette.test.ts	155	gap_confirmed		无导入集合原子替换与清除旧变体。
 4bcfb060a4182179	apps/web/src/themePalette.test.ts	249	gap_confirmed		无可导入主题写时规范化及迁移。
 6a929b36e46aab39	apps/web/src/themePalette.test.ts	309	gap_confirmed		无外部主题库与读取失败禁止覆盖的契约。
+40285249a2688b73	apps/web/src/threadRoutes.test.ts	18	partial_verified	T3NativeThreadLinkTests	本地链接解析与窗内导航，不同于网页绝对路由及严格编码路径。
+03df7418db143035	apps/web/src/threadRoutes.test.ts	46	partial_verified	-	本机草稿晋升选择新会话，无跨环境路由助手。
+342e0626485ff3b7	apps/web/src/threadRoutes.test.ts	68	gap_confirmed	-	无缓存与在线壳地址权威切换。
+da92d4dff8efe34c	apps/web/src/threadRoutes.test.ts	86	gap_confirmed	-	无加载中、不存在和远端不可达的路由状态区分。
+afaf334e0efc2186	apps/web/src/threadRoutes.test.ts	118	gap_confirmed	-	没有壳列表之外的远程详情先加载。
+9fd15805b72ed457	apps/web/src/threadRoutes.test.ts	162	partial_verified	-	本地可判断已归档和不可用，但不等待远程确认后跳转。
+d42dba7e68266eec	apps/web/src/threadRoutes.test.ts	206	gap_confirmed	-	无等待在线会话壳完成再重定向。
 508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 08b6facae3d2cd42	apps/web/src/vscodeThemeImport.test.ts	63	gap_confirmed		无 VS Code JSONC 主题导入。
 f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。

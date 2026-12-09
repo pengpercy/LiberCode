@@ -443,6 +443,11 @@ if (only == "native-permission-preview-focus")
     ChatControlChecks.T3PermissionPreviewFocus();
     return 0;
 }
+if (only == "native-terminal-hidden-projection")
+{
+    ChatControlChecks.T3NativeTerminalHiddenProjection();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
