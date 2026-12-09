@@ -3604,3 +3604,65 @@ a35c19c320ef2964	packages/provider-pi/src/server/adapter.test.ts	3195	partial_ve
 5a13e3966a746e76	packages/provider-pi/src/server/adapter.test.ts	3903	partial_verified	T3PiToolOutcomeProjectionTests	Explicit error flag and supported numeric shell exit metadata set native failure status; no raw result or running output.
 f566b47b54469d0e	packages/provider-pi/src/server/adapter.test.ts	3988	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
 778ffde2f0fe1b39	packages/provider-pi/src/server/adapter.test.ts	4017	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+863a43cd71067f16	apps/server/src/usage/UsageService.test.ts	1655	gap_confirmed	-	No history approval/read policy for enabled accounts.
+ae3f7f60fb54d128	apps/server/src/usage/UsageService.test.ts	1712	gap_confirmed	-	No multi-provider home/settings precedence or refresh.
+6a269a7b1bd9caaa	apps/server/src/usage/UsageService.test.ts	1797	partial_verified	-	Native preserves the previous timestamped local snapshot during refresh; no provisional transcript scan updates.
+18d0aff53c6f02c6	apps/server/src/usage/UsageService.test.ts	1866	gap_confirmed	-	No model alias/pricing/token grouping.
+d0d0eaf4d32281ec	apps/server/src/usage/UsageService.test.ts	1971	gap_confirmed	-	No historical repricing.
+ad76e5954600963f	apps/server/src/usage/UsageService.test.ts	2015	gap_confirmed	-	No Codex historical coverage/restart/append reconciliation.
+8a1b85d4ecd03f13	apps/server/src/usage/UsageService.test.ts	2138	gap_confirmed	-	No Claude transcript copy/partial merge.
+9c2366e2bbbaa952	apps/server/src/usage/UsageService.test.ts	2197	gap_confirmed	-	No history cache migrations or deleted rollout retention.
+d5858e95b650adee	apps/server/src/usage/UsageService.test.ts	2429	gap_confirmed	-	No configurable deleted-history retention.
+abd9d0544b058fa4	apps/server/src/usage/UsageService.test.ts	2490	gap_confirmed	-	No remote pricing fallback.
+14bf48a56a9f126f	apps/server/src/usage/UsageService.test.ts	2549	gap_confirmed	-	No shared scan single-flight or caller continuity.
+f78f8f50f2934858	apps/server/src/usage/UsageService.test.ts	2627	gap_confirmed	-	No stale-superset cache or explicit bypass.
+e34f9b325dd8a384	apps/server/src/assets/AssetAccess.test.ts	637	partial_verified	-	Native checks actual content type and ordinary file; no linked service.
+8c41813881533474	apps/server/src/assets/AssetAccess.test.ts	677	gap_confirmed	-	No state-directory URL-issuance gate.
+4ed8ee1867e39ff3	apps/server/src/assets/AssetAccess.test.ts	728	partial_verified	-	Native canonicalizes/rechecks file identity; no signed lifetime.
+3026c856f84a31a5	apps/server/src/assets/AssetAccess.test.ts	760	partial_verified	-	Native checks one stream identity, not full/range HTTP consistency.
+7b173c33ae464056	apps/server/src/assets/AssetAccess.test.ts	799	gap_confirmed	-	No signed media-version independence.
+83af3c66d5e24530	apps/server/src/assets/AssetAccess.test.ts	836	partial_verified	-	Native one-read identity verification does not preserve issued URL across changes.
+97dfd1895b5825ad	apps/server/src/assets/AssetAccess.test.ts	886	gap_confirmed	-	Native inert HTML cannot request sibling subresources.
+ead4eb8eb4875c8f	apps/server/src/assets/AssetAccess.test.ts	944	gap_confirmed	-	Native inert HTML has no workspace asset URL rewiring.
+1677cb849414bb46	apps/server/src/assets/AssetAccess.test.ts	1080	gap_confirmed	-	No HTML revision based on fetched dependents.
+e98ec6db328a1578	apps/server/src/assets/AssetAccess.test.ts	1176	partial_verified	-	Native roots are explicit, not issued/signed root scope.
+4e80851e8f8426ab	apps/server/src/assets/AssetAccess.test.ts	1210	gap_confirmed	-	No generated URL for non-HTML workspace resources.
+fb3c68edce6fd8ba	apps/server/src/assets/AssetAccess.test.ts	1281	gap_confirmed	-	No signed MCP inline render intent.
+375b0e651232ce0a	packages/provider-pi/src/server/adapter.test.ts	4072	gap_confirmed	-	No structured questionnaire.
+4bcf3f5157ff060a	packages/provider-pi/src/server/adapter.test.ts	4151	gap_confirmed	-	No typed follow-up input.
+4701347f06384c49	packages/provider-pi/src/server/adapter.test.ts	4291	gap_confirmed	-	No blank placeholder fallback.
+f4569ca218767b0a	packages/provider-pi/src/server/adapter.test.ts	4331	gap_confirmed	-	No typed bridge file-change approval.
+8b8ab5d1be6e51ba	packages/provider-pi/src/server/adapter.test.ts	4362	partial_verified	-	Native imports local active branch; no active adapter runtime snapshot.
+6e3adcd06701eaa4	packages/provider-pi/src/server/adapter.test.ts	4395	gap_confirmed	-	No late prompt acknowledgment session reuse gate.
+a887e1fc9dc2092b	packages/provider-pi/src/server/adapter.test.ts	4560	gap_confirmed	-	No scoped canceled admission while waiting for ack.
+8b51134c46167f42	packages/provider-pi/src/server/adapter.test.ts	4687	partial_verified	-	Scoped manual compaction status, not automatic compaction or token summary.
+19521664946ba185	packages/provider-pi/src/server/adapter.test.ts	4753	gap_confirmed	-	No auto_retry_start/end flow.
+e8c4467955cd301d	packages/provider-pi/src/server/adapter.test.ts	4848	gap_confirmed	-	Agent end does not respect willRetry.
+7a9762485c736db4	packages/provider-pi/src/server/adapter.test.ts	4904	partial_verified	-	Native per-turn disposal on cancel, not confirmed abort/retire equivalence.
+47291b500f5ed740	packages/provider-pi/src/server/adapter.test.ts	4958	gap_confirmed	-	No retry row to settle on Stop.
+3ae3d7f9792568a3	apps/server/src/provider/ProviderInstanceRegistry.test.ts	228	gap_confirmed	-	No registry disposal contract for replaced/removed/failed scopes.
+a8b13370befb84c7	apps/server/src/provider/ProviderInstanceRegistry.test.ts	303	partial_verified	-	Exact instance IDs are native; no stable registry instance and presentation lifecycle.
+3520010e9ddcb19e	apps/server/src/provider/ProviderInstanceRegistry.test.ts	338	gap_confirmed	-	No customModels-specific registry retirement.
+2bddaddc45c3c31a	apps/server/src/provider/ProviderInstanceRegistry.test.ts	364	gap_confirmed	-	No unavailable record guaranteeing blocked driver is not probed.
+42d2f6bfd472fee6	apps/server/src/provider/ProviderInstanceRegistry.test.ts	382	partial_verified	-	Native configured home-path expansion exists, not T3 CLI probe orchestration.
+8d2195980d8fd1d7	apps/server/src/provider/ProviderInstanceRegistry.test.ts	436	gap_confirmed	-	No paired usage/effort fallback from rejected settings.
+5fbc95bd3ade1a40	apps/server/src/provider/ProviderInstanceRegistry.test.ts	474	gap_confirmed	-	No Claude one-probe org login.
+69cc941991f70241	apps/server/src/provider/ProviderInstanceRegistry.test.ts	690	gap_confirmed	-	No Claude consent/reset-credit read.
+b2b5460c02071b54	apps/server/src/provider/ProviderInstanceRegistry.test.ts	721	gap_confirmed	-	No Claude post-reset refresh.
+d776707f6cd091eb	apps/server/src/provider/ProviderInstanceRegistry.test.ts	780	gap_confirmed	-	No Claude first refresh after login/error.
+e2970087cba86f74	apps/server/src/provider/ProviderInstanceRegistry.test.ts	805	partial_verified	-	Native tolerates invalid driver by typed filtering, not preserved shadow availability.
+f7fea30402c64dc1	apps/server/src/provider/ProviderInstanceRegistry.test.ts	917	gap_confirmed	-	No T3 arbitrary registry secret-ref resolution.
+56702fb642be7c89	apps/mobile/src/lib/markdownMedia.test.ts	14	gap_confirmed	-	No extensionless remote image actions.
+da277f31fe76ec21	apps/mobile/src/lib/markdownMedia.test.ts	23	partial_verified	-	Native relative paths use active workspace, not typed draft workspace file.
+66106b1700151ebb	apps/mobile/src/lib/markdownMedia.test.ts	31	gap_confirmed	-	No captured-context PDF routing matrix.
+b7996d412465412a	apps/mobile/src/lib/markdownMedia.test.ts	41	partial_verified	-	Ordinary HTTPS links can open browser, not remote image fallback.
+703b3b527c6c55ea	apps/mobile/src/lib/markdownMedia.test.ts	52	partial_verified	T3NativeMarkdownMediaRouteTests	Inert lexical scheme classification, not unified media/document embed resolver.
+45337afcf2f3a2da	apps/mobile/src/lib/markdownMedia.test.ts	57	partial_verified	T3NativeMarkdownMediaRouteTests	Native lexical file spellings present, no generic Nitro document embed route.
+6d668dd61b1b60d9	apps/mobile/src/lib/markdownMedia.test.ts	72	partial_verified	-	Native file path and line classification, no media-vs-file resolver.
+17ea71f899facad6	apps/mobile/src/lib/markdownMedia.test.ts	86	gap_confirmed	-	No audio embedding class.
+9df0a4bf0487adf7	apps/mobile/src/lib/markdownMedia.test.ts	95	gap_confirmed	-	Lexical classification does not establish native authorization; no equivalent contextual resolver rejection.
+cc153afd20dcc17d	apps/mobile/src/lib/markdownMedia.test.ts	106	partial_verified	-	Once-only PDF destination decode; no native video embed.
+d23c487d4dbfc32d	apps/server/src/keybindings.test.ts	410	gap_confirmed	-	No persistent per-rule when:false unassignment and independent startup restore.
+33fb5a4ced312323	apps/server/src/keybindings.test.ts	451	gap_confirmed	-	Native deliberately rejects unknown import entries rather than preserving adjacent untyped config.
+3fcfa034b0083baf	apps/server/src/keybindings.test.ts	498	partial_verified	-	Native invalid JSON yields no apply plan; no malformed on-disk config byte retention.
+f751dbd351ac7994	packages/contracts/src/keybindings.test.ts	26	gap_confirmed	-	Native fail-closed rejects mixed profiles rather than dropping unknown commands.
