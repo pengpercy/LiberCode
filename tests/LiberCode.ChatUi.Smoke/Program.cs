@@ -408,6 +408,11 @@ if (only == "native-launcher-letter-case")
     ChatControlChecks.T3NativeLauncherLetterCase();
     return 0;
 }
+if (only == "native-citation-history-seek")
+{
+    ChatControlChecks.T3NativeCitationHistorySeek();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

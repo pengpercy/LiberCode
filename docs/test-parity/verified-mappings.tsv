@@ -530,6 +530,7 @@ b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
 e99b71a5316a70ad	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	104	partial_verified	RuntimeIndicators; CommandSyntax	原生有单行省略及独立输出展开，但无宽度相关详情按钮或等待任务弹窗。
 bda441c9482d4ed1	apps/web/src/components/chat/ChatHeader.browser.test.tsx	46	gap_confirmed	-	原生聊天标题栏为静态文字；侧栏改名不是同一入口，也未实现并发改名保护。
+80ece2381b0b5ee7	apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx	45	gap_confirmed	-	原生等待和已提交状态，无子会话失败提示及重试成功后清除提示。
 f1a54cb767946250	apps/web/src/components/chat/CollapsedComposerPromptPreview.browser.test.tsx	31	partial_verified	native-inert-queue-skill	原生匹配范围的排队技能只显示名称且不执行；不含网页折叠输入框与各类芯片。
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
 034d379cd8f476b7	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	46	partial_verified	native-question-digit-focus	原生卡片内数字键切换选项，不截获兄弟控件；与网页全局捕获不同。
@@ -660,6 +661,13 @@ c49f3f18b74428f2	apps/web/src/components/chat/chatCanvasLayout.test.ts	72	gap_co
 916089397df16f90	apps/web/src/components/chat/chatCanvasLayout.test.ts	94	gap_confirmed		无独立内嵌 HTML 预览栏展开合同。
 a8bd2f17ee682037	apps/web/src/components/chat/chatCanvasLayout.test.ts	112	partial_verified	native-chat-canvas-layout	同一原生窗口宽窄切换同时保留阅读栏上限和边栏内容；非网页固定 48px 等几何。
 6c8a039b1c88d2f9	apps/web/src/components/chat/chatCanvasLayout.test.ts	115	partial_verified	native-chat-canvas-layout	原生在窄窗保持不重叠并记住详情偏好；非上游浮窗左右填充。
+085ba41682dc701c	apps/web/src/components/chat/citationProcedure.test.ts	40	partial_verified	native-citation-history-seek	原生能一次投影较早合成历史回复，非网页异步分页。
+b9b61b1ee6aedadf	apps/web/src/components/chat/citationProcedure.test.ts	46	gap_confirmed	-	原生不实现网页对大量延迟折叠回合的一次打开。
+c7d94662493724f6	apps/web/src/components/chat/citationProcedure.test.ts	101	gap_confirmed	-	原生无网页二十次无进展分页预算。
+9523a28e8c346f41	apps/web/src/components/chat/citationProcedure.test.ts	110	partial_verified	native-citation-history-seek	未知原生引用给出反馈且不移视图，不复制网页历史已耗尽状态。
+d7b1609065258d98	apps/web/src/components/chat/citationProcedure.test.ts	136	gap_confirmed	-	原生无网页 deferredTurn 快照分类和折叠分页策略。
+b387183314a4177c	apps/web/src/components/chat/citationProcedure.test.ts	213	gap_confirmed	-	本机活动引用的展开不是网页折叠正文回复展开。
+7a384bbd461f481f	apps/web/src/components/chat/citationProcedure.test.ts	217	partial_verified	native-citation-history-seek	原生先投影来源再出跳转，没有网页异步分页中行挂载与协调。
 807b20949cf5bd02	apps/web/src/components/chat/composerAttachmentFiles.test.ts	9	partial_verified	T3ComposerAttachmentMetadataTests	原生区分已支持的位图与普通附件，没有 T3 第三类。
 e621d5f15303dba9	apps/web/src/components/chat/composerAttachmentFiles.test.ts	27	partial_verified	T3ComposerAttachmentMetadataTests	原生检查已知位图 MIME 与扩展名，HEIC 规则不同。
 77eef9d21cc7fdec	apps/web/src/components/chat/composerAttachmentFiles.test.ts	49	partial_verified	Composer.AttachmentImport.cs	原生已取得的 IStorageFile 优先，不具备同等 PDF 特判。
@@ -711,10 +719,16 @@ f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	ga
 b133cb68d7fe58e0	apps/web/src/components/chat/optimisticUserMessages.test.ts	61	partial_verified	MainWindowViewModel.cs	原生切换会话时换可见投影，但仍保留原会话的存续回合状态。
 30c0275567dfd816	apps/web/src/components/chat/optimisticUserMessages.test.ts	70	partial_verified	ConversationPreview.cs	原生迟到数据不会出现在非所属会话的视图，后台所属对象仍可更新，不是网页丢弃策略。
 56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	gap_confirmed		原生时间线 PageUp/Down 只处理自己子树；输入框到顶或底不会转交，滚轮边缘不是键盘路径。
+134de3d09d3ac9e9	apps/web/src/components/chat/preparingComposerImages.test.ts	24	partial_verified	ComposerAttachmentImport.cs; ComposerViewModel.cs	原生有准备和取消，期间拒绝发送；没有网页暂存后自动续发。
+9a21b85cf0e07ed8	apps/web/src/components/chat/preparingComposerImages.test.ts	65	gap_confirmed	-	原生校验所有权与显示进度，不等价网页对编辑和取消的待发监听结果。
+113c2b940142b21e	apps/web/src/components/chat/preparingComposerImages.test.ts	127	gap_confirmed	-	原生问题附件独立选择，没有准备中图片按标识从草稿归还回答。
 d811d3201d0cc9b8	apps/web/src/components/chat/queuedMessageEdit.test.ts	80	partial_verified	native-queued-edit-metadata	原生文字修改保留既有附件，未执行也未等价混合上传和图片组装。
 2975d28d0639400b	apps/web/src/components/chat/queuedMessageEdit.test.ts	100	partial_verified	native-queued-edit-metadata	原生保留独立排队回复元数据，无网页引文、环境与恢复提升到主草稿。
 b1b45e21853bbae4	apps/web/src/components/chat/queuedMessageEdit.test.ts	122	partial_verified	native-queued-edit-metadata	原生合成文本修改保留原模型和回复，不含网页完整脏状态和元数据组合。
 8eb4b843344f6574	apps/web/src/components/chat/queuedMessageEdit.test.ts	179	partial_verified	native-queued-edit-metadata	排队项消失时只关闭过期编辑，未覆盖网页上传回收。
+1eceac3ac0317d50	apps/web/src/components/chat/runtimeModeConfig.test.ts	21	gap_confirmed	-	原生显示标签不包含多模型支持集合的并集规则。
+1d158c63f94221d3	apps/web/src/components/chat/runtimeModeConfig.test.ts	33	gap_confirmed	-	原生可阻止不支持的选择，不按多个模型能力自动回退。
+886c7bc3a16f5c39	apps/web/src/components/chat/runtimeModeConfig.test.ts	43	gap_confirmed	-	原生读取当前提供方，不按会话所属混合提供方解析文件限制。
 6b51815c4dc74471	apps/web/src/components/chat/tablePng.browser.test.ts	71	gap_confirmed	-	原生未提供带背景和像素单位的 PNG 表格导出。
 66dad4cded131e4a	apps/web/src/components/chat/tablePng.browser.test.ts	95	gap_confirmed	-	原生表格单元不换行且无 PNG，未呈现浏览器多行像素布局。
 b7d18e1f9338fddc	apps/web/src/components/chat/threadDetailsItems.test.ts	10	gap_confirmed	-	原生详情固定分组，没有 T3 用量、上下文和 Labs 开关的显示覆盖。
@@ -760,6 +774,7 @@ e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	
 8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
 e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
 6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	gap_confirmed	-	原生侧栏没有按主会话或面板作用域分流的快捷键白名单。
+e2b450a8c112f78f	apps/web/src/components/chat/useComposerContextImport.browser.test.tsx	63	partial_verified	ComposerAttachmentImport.cs; Composer.ContextClipboard.cs	原生防止迟到附件及粘贴串会话，未实现网页跨环境标记删除撤销及注释恢复矩阵。
 db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	gap_confirmed	-	原生独立恢复每会话草稿模型，但无切换会话后仍按原始模型手动续跑的入口。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
 d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	139	gap_confirmed	-	原生队列编辑是文字编辑，保留原模型，未提供独立排队模型选择。
@@ -1041,6 +1056,13 @@ cf2bc47739593e93	apps/web/src/components/sidebar/mainAppLocation.browser.test.ts
 c4656aa1092001e5	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	52	partial_verified	native-sidebar-in-place-reveal	可见合成侧栏行只选择一次且保留滚动，没有网页 pendingKey 或滚动方法 instrumentation。
 d8909868c0d82b6e	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	70	gap_confirmed	-	原生没有等待目标行进入投影后再揭示的延迟路由契约。
 ae18b8317232989c	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	88	gap_confirmed	-	原生没有浏览器 content-visibility 与移动端表层开合生命周期。
+66ec40471d20fda5	apps/web/src/components/sidebar/updateEverything.logic.test.ts	64	gap_confirmed	-	原生本机稳定版本检查不等价同渠道服务器批量升级候选。
+c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	76	gap_confirmed	-	无按远程设备资格与跳过原因组装更新计划。
+48f445d643e271fa	apps/web/src/components/sidebar/updateEverything.logic.test.ts	139	gap_confirmed	-	无跨设备夜间版回稳定版兼容策略。
+18b8e954056e3e4d	apps/web/src/components/sidebar/updateEverything.logic.test.ts	198	gap_confirmed	-	无跨设备稳定版转夜间版与组织白名单策略。
+7e96e9ebcaeeaa19	apps/web/src/components/sidebar/updateEverything.logic.test.ts	234	gap_confirmed	-	无已连接宿主及子系统的逐台迁移预检。
+836d2f9fb8af12b9	apps/web/src/components/sidebar/updateEverything.logic.test.ts	276	gap_confirmed	-	无本机下载失败后继续的远程和提供方一体化升级。
+4bf25fa5f18e473c	apps/web/src/components/sidebar/updateEverything.logic.test.ts	307	gap_confirmed	-	本机可重试检查或使用缓存，不含重启后重新组装服务器重试目标。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
 56ff13ce4d837028	apps/web/src/components/ui/sidebar.browser.test.tsx	9	partial_verified	native-sidebar-remount	原生同一工作区内存可恢复状态，无重建 ViewModel 或浏览器持久化契约。
 09a1d56c604f7c20	apps/web/src/components/ui/toast.browser.test.tsx	8	partial_verified	native-composer-inline-feedback	挂载前设置的原生输入框提示会保留；不是主体全局 Toast 队列。
