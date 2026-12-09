@@ -903,6 +903,7 @@ a7daea5c1678277b	apps/web/src/components/onboarding/WelcomePage.agents.browser.t
 ac96c652841bd680	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	698	gap_confirmed		无终端登录向导。
 c5e7689ef122e3d1	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	712	partial_verified	provider; T3NativeProviderStatus	原生最新就绪/退出状态独立于缓存，不含 Pro 展示或自动换授权模式。
 81bf9f9ded192fe6	apps/web/src/components/onboarding/WelcomePage.agents.browser.test.tsx	756	gap_confirmed		无自动安装器及模式切换同步。
+2c45938f2f88f377	apps/web/src/components/permissions/usePermissionStatus.test.ts	13	gap_confirmed	-	原生媒体错误后提示，不等价网页自动间隔刷新权限订阅。
 c08e922095265b02	apps/web/src/components/preview/agentOpenedPreviews.test.ts	92	gap_confirmed		无异步移动端设备基线。
 770cbfea663cdcea	apps/web/src/components/preview/agentOpenedPreviews.test.ts	102	gap_confirmed		无移动端会话的状态关闭事件。
 ee80c61f75d415f2	apps/web/src/components/preview/agentOpenedPreviews.test.ts	118	gap_confirmed		无打开外部预览后归不同线程浮窗。
@@ -1033,7 +1034,7 @@ f4dce7186c5b59f0	apps/web/src/components/settings/ProviderSettingsForm.test.ts	9
 1f075937234a3da1	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	262	partial_verified	ProviderSettingsViewModel.cs	原生精确替换本机条目，非网页单环境写入。
 b1fc6ece7b081797	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	287	gap_confirmed	-	原生无目标环境与 ACP 实例请求绑定的网页授权提交。
 4f28798ab174e864	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	324	partial_verified	ProviderSettingsViewModel.cs	原生有独立的 CLI 与登录选择，未等价重连和切换已有 CLI 的网页流程。
-910b3553cd663d35	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	373	gap_confirmed	-	原生移除入口尚无对应确认对话。仅核对源码，未触发移除。
+910b3553cd663d35	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	373	partial_verified	native-provider-removal-review	本机复用确认窗展示目标；取消、缺失和变化目标都不允许继续。未实际删除配置或凭据。
 251020d5d408ee9e	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	397	partial_verified	ProviderSettingsViewModel.cs	原生旧异步结果不替换新行，但没有网页服务器时间戳覆盖规则。
 ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	21	gap_confirmed	-	原生无对项目的所有 checkout 批量应用提供方覆盖。
 27099468f4fbc940	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	40	gap_confirmed	-	原生无清空最后一个实例时仍发布空映射的对应协议。
@@ -1047,6 +1048,7 @@ dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.brow
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
 7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
 7f0745504bcbb849	apps/web/src/components/settings/customModelEditor.logic.test.ts	17	gap_confirmed	-	原生自定义项只解析模型 ID，不往返显示名、选项和默认值。
+7b2fd2419ae1c063	apps/web/src/components/settings/customModelSaves.logic.test.ts	37	gap_confirmed	-	原生保存整个实例，无网页模型异步队列、回执及配置回显对账。
 eaacd0497cca2e0d	apps/web/src/components/settings/environmentsMap.logic.test.ts	148	gap_confirmed		无环境图独立路由边。
 528d6b7f28d62c79	apps/web/src/components/settings/environmentsMap.logic.test.ts	176	gap_confirmed		无跨环境图的转出、缺失、禁用、加载与错误。
 0ff4bcf4cefcac2e	apps/web/src/components/settings/environmentsMap.logic.test.ts	202	gap_confirmed		无图访问等级堆栈。
@@ -1082,6 +1084,7 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+f762255af83a419e	apps/web/src/components/settings/speechModelBrowser.test.ts	65	gap_confirmed	-	原生本机只配置单个语音模型，无语音目录多筛选、排序及活跃项过滤。
 2d1f3bce09c1ad48	apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx	37	gap_confirmed	-	原生输入框保存草稿但侧栏没有草稿预览、关联引用或转正移除组。
 cc6cb5b476174c77	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	76	verified	runtime-indicators	原生两台合成主机仅一台有压力时，警告与无障碍名称都明确标出对应主机。
 ad57f2be63f1db86	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	83	partial_verified	runtime-indicators	原生同轮告警可隐藏，清除后复发重现；没有网页重挂载无清除样本的等价验证。
@@ -1265,6 +1268,14 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
 edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		无环境默认主题 generation 及去重重放收据。
 16785eaab264dcec	apps/web/src/hooks/useDefaultTheme.test.ts	88	gap_confirmed		无服务端双时间戳协调默认主题和自定义外观。
+6c3a3cd225d6e6e8	apps/web/src/hooks/useThreadActions.permissions.test.ts	319	gap_confirmed	-	原生本机会话动作不具备网页远程按环境逐项授权。
+670d32368eea814b	apps/web/src/hooks/useThreadActions.permissions.test.ts	326	gap_confirmed	-	原生无仅远程任务授权即可开启的网页环境动作矩阵。
+b24b62ef821b98b5	apps/web/src/hooks/useThreadActions.permissions.test.ts	339	partial_verified	MainWindow.axaml.cs	本机精确标题、取消不删除，未验证未加载的归档引用。
+0b454526fd287d5f	apps/web/src/hooks/useThreadActions.permissions.test.ts	351	partial_verified	WorkspaceViewModel.cs	本机按记录清理草稿，未实现远程授权删除和跨环境面板清理。
+3094ec1ed1653493	apps/web/src/hooks/useThreadActions.permissions.test.ts	402	partial_verified	WorkspaceWorktreeMaintenance.cs	本机会话删除与工作树回收分离，不包含远程授权条件顺序。
+079479f3bbbdfd9e	apps/web/src/hooks/useThreadActions.permissions.test.ts	460	gap_confirmed	-	原生无法在会话删除时按仅共享的侧聊与子代理规划回收。
+ecec464654a07d3f	apps/web/src/hooks/useThreadActions.permissions.test.ts	480	gap_confirmed	-	原生无远程遗漏子代理族谱加载成功或失败后的共享回收确认。
+16cdc21c4c845b8a	apps/web/src/hooks/useThreadActions.permissions.test.ts	504	gap_confirmed	-	原生无共享普通分叉导致保留对应工作树的删除决策分支。
 5effc296f25c3ec2	apps/web/src/hooks/useWorkspaceRevision.test.ts	14	gap_confirmed		本机请求编号只过滤旧结果，不连接首批历史与语义版本。
 d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirmed		无首次历史空基线与之后第一次变更的协议。
 4c744a56dab81a44	apps/web/src/i18n/locales.test.ts	6	partial_verified	native-ui-language-choices	原生语言菜单固定，已支持明确选项即时切换资源；无浏览器语言序列与德语项。
@@ -1511,6 +1522,7 @@ ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3Sess
 d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	gap_confirmed	-	原生主界面查找键不按 Diff、Files 与 Preview 的当前焦点分流。
 714e734000885c93	apps/web/src/shortcuts/chatRouteCommands.test.ts	31	partial_verified	WorkspaceViewModel.cs	有两个项目时原生先开选择窗口，未等价一个项目直接新建或按浏览器最近项目快捷新建。
 52476c225828047f	apps/web/src/sidebarPendingFileDropStore.test.ts	39	partial_verified	T3SidebarFileDropDraftBoundaryTests	本机草稿连续追加保序并隔离会话；侧栏不接收同样的文件拖入，也没有上游待消费队列。
+e02331f6ac64ae1d	apps/web/src/state/serverProviders.logic.test.ts	17	partial_verified	ProviderSettingsViewModel.cs	原生新增保留其他对象，无网页按仅检查时间变化重排列并复用对象。
 ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	gap_confirmed		无 Windows 路径自动链接识别（能手动选并不等价）。
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	gap_confirmed		无引号路径的链接词法。
 2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	gap_confirmed		无自动检测并排除普通散文。

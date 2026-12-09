@@ -428,6 +428,11 @@ if (only == "native-provider-panel-device-scope")
     ChatControlChecks.T3ProviderPanelDeviceScope();
     return 0;
 }
+if (only == "native-provider-removal-review")
+{
+    await ChatControlChecks.T3ProviderRemovalReview();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

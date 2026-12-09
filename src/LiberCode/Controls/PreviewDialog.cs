@@ -8,9 +8,17 @@ namespace LiberCode.Controls;
 
 internal static partial class PreviewDialog
 {
-    public static Task<bool> ConfirmAsync(Window owner, string title, string confirm)
+    public static Task<bool> ConfirmAsync(Window owner, string title, string confirm,
+        string? detail = null, bool defaultAccept = true)
     {
         var dialog = Create(title, confirm, out var body, out var accept, out var cancel);
+        if (detail is not null)
+            body.Children.Insert(1, new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap });
+        if (!defaultAccept)
+        {
+            accept.IsDefault = false;
+            dialog.Opened += (_, _) => cancel.Focus();
+        }
         accept.Click += (_, _) => dialog.Close(true);
         cancel.Click += (_, _) => dialog.Close(false);
         return dialog.ShowDialog<bool>(owner);

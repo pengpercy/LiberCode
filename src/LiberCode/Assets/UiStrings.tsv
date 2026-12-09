@@ -559,6 +559,8 @@ Registry 智能体 ID（可选）	Registry agent ID (optional)
 点击右上角「添加提供方」，选择并配置你需要使用的模型提供方。	Choose Add provider to set up an agent for this device.
 登录方式	Sign-in method
 移除实例	Remove instance
+移除提供方实例？	Remove provider instance?
+这会移除该实例的配置和此应用保存的凭据。	This removes the instance configuration and credentials saved by this app.
 继续	Continue
 自定义模型 ID	Custom model IDs
 设置范围	Settings scope

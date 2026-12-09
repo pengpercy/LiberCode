@@ -399,10 +399,27 @@ public sealed partial class SettingsViewModel
         if (detection is null) _ = RefreshProviderStatusesAsync();
     }
 
-    [RelayCommand]
-    private void RemoveProviderInstance()
+    internal sealed record ProviderRemovalReview(SettingsProvider Selected, SettingsProvider Registered, long Revision);
+
+    internal async Task<ProviderRemovalReview?> ReviewProviderRemovalAsync(Func<ProviderInstanceInfo, Task<bool>> confirm)
     {
-        if (IsNewProvider || SelectedProvider is not { } selected) return;
+        if (!IsProviderInstanceOpen || IsNewProvider || SelectedProvider is not { } selected)
+            return null;
+        var matches = _allProviders.Where(row => row.Instance.InstanceId == selected.Instance.InstanceId).Take(2).ToArray();
+        if (matches is not [var registered] || registered.Instance.Configuration != selected.Instance.Configuration)
+            return null;
+        var review = new ProviderRemovalReview(selected, registered, _providerConfigurationRevision);
+        return await confirm(registered.Instance) && CanRemoveReviewedProvider(review) ? review : null;
+    }
+
+    private bool CanRemoveReviewedProvider(ProviderRemovalReview review) =>
+        IsProviderInstanceOpen && !IsNewProvider && ReferenceEquals(SelectedProvider, review.Selected) &&
+        _providerConfigurationRevision == review.Revision && _allProviders.Any(row => ReferenceEquals(row, review.Registered));
+
+    internal void RemoveReviewedProvider(ProviderRemovalReview review)
+    {
+        if (!CanRemoveReviewedProvider(review)) return;
+        var selected = review.Registered;
         try
         {
             var remaining = _allProviders.Where(row => row.Instance.InstanceId != selected.Instance.InstanceId).ToArray();

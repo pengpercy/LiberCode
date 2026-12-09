@@ -71,6 +71,21 @@ public partial class SettingsWindow : Window
 
     private void TitleBarPointerPressed(object? sender, PointerPressedEventArgs args) => MainWindow.MoveTitleBar(this, args);
 
+    private async void ConfirmRemoveProvider(object? sender, RoutedEventArgs args)
+    {
+        if (_settings is not { } settings || !IsVisible) return;
+        var review = await settings.ReviewProviderRemovalAsync(instance =>
+        {
+            var provider = instance.DisplayName + " (" + instance.InstanceId + ")";
+            if (instance.Configuration?.RemoteHost is { Length: > 0 } host)
+                provider += " · " + host;
+            var detail = provider + "\n\n" + UiText.T("这会移除该实例的配置和此应用保存的凭据。");
+            return PreviewDialog.ConfirmAsync(this, "移除提供方实例？", "移除实例", detail, defaultAccept: false);
+        });
+        if (review is not null && IsVisible && ReferenceEquals(settings, _settings))
+            settings.RemoveReviewedProvider(review);
+    }
+
     private async void BrowseProviderExecutable(object? sender, RoutedEventArgs args)
     {
         var settings = _settings;
