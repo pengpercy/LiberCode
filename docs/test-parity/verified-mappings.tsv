@@ -396,6 +396,7 @@ b25ef45c38652b06	apps/web/src/components/ChatView.browser.test.tsx	144	partial_v
 c2cbcbfeda140b8c	apps/web/src/components/ChatView.browser.test.tsx	677	gap_confirmed		无同等超限附件自动改为 chip。
 3e13488fbf2625d2	apps/web/src/components/ChatView.browser.test.tsx	824	partial_verified	原生草稿与聊天视图源码	本机删除活动会话后重置选择并回到可用主页；非网页失效路由启动。
 3a8223c90729d192	apps/web/src/components/ChatView.browser.test.tsx	850	gap_confirmed		无 T3 两个 delegated 标签实时重绑远程环境。
+f43e91bbf60bbd66	apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx	80	partial_verified	ProviderContinuationScopeTests	原生冷目标可准备移交内容而不压缩源会话，未等价网页压缩并发送按钮及切换隐藏。
 ae4f42ee3ffe447b	apps/web/src/components/ChatView.logic.browser.test.ts	5	gap_confirmed	-	原生无窗口回焦时按鼠标和键盘区分侧栏焦点的策略。
 bb5be943ea8b5c5f	apps/web/src/components/ChatView.logic.test.ts	109	gap_confirmed		无较晚结算后台轮次的服务端 ACK。
 85669c9514e41938	apps/web/src/components/ChatView.logic.test.ts	135	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生队列支持精确 active receipt，无服务端投影 ACK。
@@ -546,6 +547,8 @@ d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navi
 31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。
 8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	gap_confirmed		无图片或自定义答案与普通稿的自动转移。
 62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	gap_confirmed		无撤销返还图片和会话芯片。
+ab074d9e4a3d4cf1	apps/web/src/components/chat/ComposerPermissionsSection.browser.test.tsx	37	partial_verified	native-permission-preview-focus	原生按键移动焦点和预览，取消保持原模式；未验证网页无障碍描述、开启方式与 Enter 应用。
+7f50eaf5a222d9d7	apps/web/src/components/chat/ComposerPermissionsSection.browser.test.tsx	78	partial_verified	native-permission-preview-focus	原生打开和 Esc 恢复焦点，仍非网页直接上下文条或隐藏不支持项目。
 e8b5572628c7fe1a	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	38	partial_verified	ComposerRunStopStateTests; native-composer-action-visibility	原生主要动作位置和短期重复停止保护，不实际触发动作或复现所有网页替换路径。
 1415258e776745b7	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	109	gap_confirmed	-	原生没有该等待 10 秒重新尝试的动作门控。
 97c7656a27fa382b	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	136	partial_verified	ComposerRunStopStateTests	原生拒绝过期运行的停止身份，但无清空运行 ID 后相同展示逻辑。
@@ -644,7 +647,9 @@ d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	356
 bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	167	gap_confirmed	-	原生编辑任一队列行都会锁定运行入口，不等价于 T3 首行专属键盘规则。
 82fd0e2a178702c5	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	203	verified	native-inert-queue-skill	原生真实队列行显示冻结用例的首行缩进与换行。
 6a8995649cebea8f	apps/web/src/components/chat/ThreadActivityAnnouncer.browser.test.tsx	64	partial_verified	native-turn-status-and-detail	原生已有回复可与等待状态并存，离开等待后更新详情；没有网页独立区域与延迟朗读。
+9ddf9b93bf2dd695	apps/web/src/components/chat/ThreadAutomationsPanel.permissions.browser.test.tsx	67	partial_verified	ScheduledTasksPageViewModel.cs	原生立即运行检查可用项目、模型和空闲状态，未实现网页会话所在环境的任务权限。
 48a09db3345979dd	apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx	104	verified	native-thread-details-reopen	原生窄窗详情通过工具栏打开、关闭后可再次打开，保留同一会话与草稿。
+fbd6e95415be0d3b	apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx	335	partial_verified	native-draft-base-branch	合成草稿可切换基准分支并保留工作树模式，未实现网页详情内的 forceNewWorktree 清除原路径。
 be79e08a7b34334e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	176	gap_confirmed	-	原生本批补状态展示回归，无该行记住合并法及条件判定的可用操作。
 ff7bbbb19c9c2a2e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	246	gap_confirmed	-	原生无从 PR 行将失败检查送入指定草稿的操作。
 08ba845080650c15	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	277	gap_confirmed	-	原生 PR 行无已关联克隆优先合并。
@@ -653,6 +658,7 @@ bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	1
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
 8049d177305c206a	apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx	135	gap_confirmed	-	原生没有回合合并重试成功后清除先前错误并返回源会话的同一路径。
 b61dcabd5f5c2fff	apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx	181	partial_verified	AgentOrchestration.cs	原生可把已有本机子会话放进侧栏或主栏，没有修饰点击和未加载会话的回退。
+289f4541af0e36e0	apps/web/src/components/chat/ThreadRelationshipsControl.remote-parent.browser.test.tsx	87	gap_confirmed	-	原生只显示已加载父会话入口，未实现网页未加载的远程父会话打开路径。
 55bfbe935d0c7e45	apps/web/src/components/chat/ThreadServersPanel.browser.test.tsx	62	gap_confirmed	-	原生只展示本地端口和面板预览，没有远程转发后的系统浏览器入口。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	gap_confirmed	-	原生夹具补充明确重访的未读投影，未对齐后台完成、重新前台联动的访问水位。
 002df79058d9ef7e	apps/web/src/components/chat/VoiceInputSetup.browser.test.tsx	28	gap_confirmed	-	原生无麦克风选择器、保存设备标签及枚举未就绪时的选项。
@@ -1043,6 +1049,7 @@ ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.te
 87ea795267aa3c7c	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	82	gap_confirmed	-	原生无由网页环境会话授予范围推导的同一权限契约。
 47951213da9c4957	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	108	partial_verified	native-provider-panel-device-scope	原生先本机并按合成设备标识隔离同名节点，无网页置顶与排序规则。
 0682944adcacd5d0	apps/web/src/components/settings/ProviderSetupSection.browser.test.tsx	186	partial_verified	ProviderSettingsViewModel.cs	原生不将未验证视为认证成功，但无按环境提交回调及验证状态结束通知。
+e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.test.ts	7	gap_confirmed	-	原生实例独立密钥栏非网页可插拔密钥提供者命名及账户校验。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。

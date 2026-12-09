@@ -433,6 +433,16 @@ if (only == "native-provider-removal-review")
     await ChatControlChecks.T3ProviderRemovalReview();
     return 0;
 }
+if (only == "native-draft-base-branch")
+{
+    ChatControlChecks.T3NativeDraftBaseBranch();
+    return 0;
+}
+if (only == "native-permission-preview-focus")
+{
+    ChatControlChecks.T3PermissionPreviewFocus();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
