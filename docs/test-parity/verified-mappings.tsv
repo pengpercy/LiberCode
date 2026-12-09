@@ -510,10 +510,15 @@ d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navi
 31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。
 8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	gap_confirmed		无图片或自定义答案与普通稿的自动转移。
 62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	gap_confirmed		无撤销返还图片和会话芯片。
+e8b5572628c7fe1a	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	38	partial_verified	ComposerRunStopStateTests; native-composer-action-visibility	原生主要动作位置和短期重复停止保护，不实际触发动作或复现所有网页替换路径。
+1415258e776745b7	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	109	gap_confirmed	-	原生没有该等待 10 秒重新尝试的动作门控。
+97c7656a27fa382b	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	136	partial_verified	ComposerRunStopStateTests	原生拒绝过期运行的停止身份，但无清空运行 ID 后相同展示逻辑。
+cf24c78fe91ebae5	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	150	partial_verified	native-composer-action-visibility	运行归属决定原生动作显示和可用状态，没有浏览器折叠输入框或实际停止调用。
 0da721079bffec24	apps/web/src/components/chat/DraftHeroHeadline.browser.test.tsx	43	gap_confirmed	-	原生要求选项目，没有 T3 的无项目入口或切换后焦点目标。
 7a04166e99040b7b	apps/web/src/components/chat/EffortGlyph.test.ts	21	verified	native-picker-reasoning-bars	原生 Claude 和 Codex 的 xhigh 均显示 4 根全亮推理条；max 符号另外处理。
 f8b7c03d636a1466	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	9	gap_confirmed		本机有只读适屏、缩放和退出，不支持上游绘制、橡皮焦点或 Enter 保存。
 a47c933cf67fbd86	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	67	gap_confirmed		没有文字批注、色板和合成保存，惰性合成图片查看不等价。
+91779ad5e768915c	apps/web/src/components/chat/FileSearchResults.browser.test.tsx	11	partial_verified	native-file-match-display; T3GrepOutputTests	原生输出披露可分组并保留原始行、缩进，没有正则 mark 或匹配数徽标。
 eb91cf428350b188	apps/web/src/components/chat/HighlightedTokens.test.ts	15	verified	T3HighlightedOriginalTextTests	原生生产分词可无损拼回冻结用例原文；不等于 Shiki 嵌入语法高亮。
 0825157b86e122f9	apps/web/src/components/chat/MarkdownCodeBlock.browser.test.tsx	9	verified	markdown-code-fence	真实原生复制按钮与上游相同省略围栏结束结构换行，正文有意留白仍保留。
 9d04644fe703bfd0	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	7	verified	TranscriptMarkdownFenceTests; markdown	共享原生解析区分完整、未闭合围栏，覆盖 LF、CRLF、CR。
@@ -594,6 +599,9 @@ d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	356
 6a5486c9c3d4de06	apps/web/src/components/chat/ProviderStatusBanner.test.ts	40	gap_confirmed	-	原生没有健康但版本不兼容的聊天级提醒和该关闭重置逻辑。
 15114f4020a6d398	apps/web/src/components/chat/ProviderStatusBanner.test.ts	72	gap_confirmed	-	原生没有同一会话不同视图共享该警告关闭状态。
 64cc8f2f3c88376c	apps/web/src/components/chat/ProviderStatusBanner.test.ts	92	gap_confirmed	-	原生缺失或未登录在设置页显示，不按服务能力跳转 Welcome。
+813cd3b239430aac	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	107	partial_verified	Composer.axaml; ComposerViewModel.cs	原生按活动会话绑定队列集合，没有验证流式输入期间的重绘次数。
+bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	167	gap_confirmed	-	原生编辑任一队列行都会锁定运行入口，不等价于 T3 首行专属键盘规则。
+82fd0e2a178702c5	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	203	verified	native-inert-queue-skill	原生真实队列行显示冻结用例的首行缩进与换行。
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
 925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。
@@ -610,6 +618,11 @@ e621d5f15303dba9	apps/web/src/components/chat/composerAttachmentFiles.test.ts	27
 15622b8ffdcb1248	apps/web/src/components/chat/composerAttachmentFiles.test.ts	60	partial_verified	Composer.AttachmentImport.cs	原生保留普通文字和位图分支，无网页 HTML、Word 或 QQ 剪贴板分类。
 ce8e352112ebcfb3	apps/web/src/components/chat/composerContextUndo.test.ts	44	partial_verified	native-literal-context-undo	真实本机 undo/redo 恢复字面标记和输入，不恢复 T3 图片字节、附件或批注对象。
 61bb7e8faeecab79	apps/web/src/components/chat/composerImagePersistence.test.ts	27	partial_verified	native-image-draft-retention	原生切换会话保留未发送图片元数据，删除不复活；不验网页重新读取与 Base64 序列化。
+c33b8e0fca092b8c	apps/web/src/components/chat/composerPromptHistory.test.ts	27	partial_verified	ComposerPromptHistoryTests	原生过滤单附件历史并保留原文，不复原原生元数据；不解析 T3 序列化上下文引用。
+80094c9fdb8cc729	apps/web/src/components/chat/composerPromptHistory.test.ts	36	partial_verified	ComposerPromptHistoryTests	原生过滤智能体唤醒、其他会话和外部投递，未保存对应的定时任务历史来源。
+57855fa0ead13789	apps/web/src/components/chat/composerPromptHistory.test.ts	53	verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向后回溯并维持文字顺序。
+9b8a7bf06ddfce42	apps/web/src/components/chat/composerPromptHistory.test.ts	62	partial_verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向前回到空输入；不涉及 T3 结构化引用。
+68b7b043eb9df697	apps/web/src/components/chat/composerPromptHistory.test.ts	72	partial_verified	ComposerTextDraft.cs; ComposerHistory.cs	原生文字编辑后丢弃历史游标，尚无本批界面回归验证。
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
@@ -625,6 +638,9 @@ be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	parti
 cd00e4094101232c	apps/web/src/components/chat/markdownStreamBlocks.test.ts	58	partial_verified	native-markdown-stream-blocks; T3NativeCommittedMarkdown	原生保留已稳定控件，无网页主题分隔输出契约。
 f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	gap_confirmed	-	未实现 T3 引用、HTML 或双美元内容触发的特定不分块契约。
 56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	gap_confirmed		原生时间线 PageUp/Down 只处理自己子树；输入框到顶或底不会转交，滚轮边缘不是键盘路径。
+1aa4d55c66f1ad00	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	14	verified	native-find-visible-ranges	原生跨格式片段生成冻结输入的三处有序高亮。
+4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	partial_verified	native-find-visible-ranges	保留 CRLF 和其后的范围；无网页跨 CRLF 归一化为空格匹配。
+c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
 d2a5093d098ddc9b	apps/web/src/components/chat/timelineMinimapItems.test.ts	12	partial_verified	T3TimelineMinimapTextTests	原生显示字面文字及链接标签，不打开目标；不包含 T3 结构化引用和附件标签。
 cf52b1801f8e0b88	apps/web/src/components/chat/timelineMinimapItems.test.ts	39	verified	T3TimelineMinimapTextTests	原生缩略图和用户气泡一致保留单个波浪号。
 b5a31d168a819bde	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	19	partial_verified	native-timeline-new-turn-anchor	本机历史延后投影不定位，但不是 T3 已有 live-run hydration。
@@ -1116,6 +1132,8 @@ f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	
 210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
 4517c52b5bcc7af6	apps/web/src/lib/previewAnnotation.test.ts	30	partial_verified	CodexGeneratedImageTests; T3ToolOutputTests	已存在本机合法内联 PNG 字节和类型快照，不含预览注记 ID 命名或网页捕获。
 088c3df616cff5f3	apps/web/src/lib/readableSyntaxTheme.test.ts	23	partial_verified	T3ReadableSyntaxPresentationBoundaryTests	原生 diff 代码块有固定语法角色，源码核对原生代码面板的浅色对比度；不等于 T3 Pierre-light 颜色变换及 diff 行/词背景测试。
+0b31d2a2dfb0db43	apps/web/src/lib/sideChatPane.test.ts	13	partial_verified	native-side-pane-destination	原生已打开父会话时保留主栏并选中侧栏；不验证从子路由推断父会话。
+9676adbcbbb37b80	apps/web/src/lib/sideChatPane.test.ts	30	partial_verified	native-side-pane-destination	原生同一工作区明确打开关联项，不等价 T3 跨环境和主侧栏意图矩阵。
 ab93bcff23a0077f	apps/web/src/lib/softwareKeyboard.test.ts	29	platform_specific		浏览器 VirtualKeyboard API 事件和取消订阅。
 81802e0783ca849a	apps/web/src/lib/softwareKeyboard.test.ts	46	platform_specific		浏览器 VisualViewport 回退以及 overlaysContent。
 23e8c65a7903d86e	apps/web/src/lib/softwareKeyboard.test.ts	61	platform_specific		浏览器键盘停靠状态首次订阅。

@@ -262,6 +262,26 @@ if (only == "native-turn-detail-caption")
     ChatControlChecks.T3NativeTurnDetailCaption();
     return 0;
 }
+if (only == "native-composer-action-visibility")
+{
+    ChatControlChecks.T3NativeComposerActionVisibility();
+    return 0;
+}
+if (only == "native-file-match-display")
+{
+    ChatControlChecks.T3FileMatchDisplay();
+    return 0;
+}
+if (only == "native-find-visible-ranges")
+{
+    ChatControlChecks.T3NativeFindVisibleRanges();
+    return 0;
+}
+if (only == "native-side-pane-destination")
+{
+    ChatControlChecks.T3NativeSidePaneDestination();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
