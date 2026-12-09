@@ -500,6 +500,8 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
 f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
+0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
+e99b71a5316a70ad	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	104	partial_verified	RuntimeIndicators; CommandSyntax	原生有单行省略及独立输出展开，但无宽度相关详情按钮或等待任务弹窗。
 f1a54cb767946250	apps/web/src/components/chat/CollapsedComposerPromptPreview.browser.test.tsx	31	partial_verified	native-inert-queue-skill	原生匹配范围的排队技能只显示名称且不执行；不含网页折叠输入框与各类芯片。
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
 b1fef623761a8969	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	124	partial_verified	native-pending-question-navigation	本机切开再切回保留位置和答案，不验证 React 重挂载或加载。
@@ -507,6 +509,7 @@ d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navi
 31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。
 8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	gap_confirmed		无图片或自定义答案与普通稿的自动转移。
 62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	gap_confirmed		无撤销返还图片和会话芯片。
+7a04166e99040b7b	apps/web/src/components/chat/EffortGlyph.test.ts	21	verified	native-picker-reasoning-bars	原生 Claude 和 Codex 的 xhigh 均显示 4 根全亮推理条；max 符号另外处理。
 f8b7c03d636a1466	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	9	gap_confirmed		本机有只读适屏、缩放和退出，不支持上游绘制、橡皮焦点或 Enter 保存。
 a47c933cf67fbd86	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	67	gap_confirmed		没有文字批注、色板和合成保存，惰性合成图片查看不等价。
 0825157b86e122f9	apps/web/src/components/chat/MarkdownCodeBlock.browser.test.tsx	9	verified	markdown-code-fence	真实原生复制按钮与上游相同省略围栏结束结构换行，正文有意留白仍保留。
@@ -585,6 +588,8 @@ d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	356
 4c4953361499f546	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3700	gap_confirmed		无网页 deferredTurn 锚点工具可见性规则。
 5800b8e39f5115b5	apps/web/src/components/chat/ProposedPlanCard.browser.test.tsx	20	verified	plan-find	相同仅 CR 换行 21 步计划在本机折叠为首段，展开显示最后一步和原文。
 45d456563dfa72d8	apps/web/src/components/chat/ProviderModelPicker.composition.browser.test.tsx	60	verified	ChatControlChecks.T3UiModelPickerComposition	实际 Avalonia 预输入、Enter、Escape 及模型提交。
+59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
+3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
 925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。
 ce1bd837c0e5dbd5	apps/web/src/components/chat/chatCanvasLayout.test.ts	38	gap_confirmed		无可移动播放器导致对话重排的网页契约。
 5eb44b760ea22cd5	apps/web/src/components/chat/chatCanvasLayout.test.ts	47	gap_confirmed		无浮动播放器横跨聊天画布拖动。
@@ -604,8 +609,15 @@ c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verif
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
 26cba0c34f6508cf	apps/web/src/components/chat/copySnapshot.test.ts	11	gap_confirmed		本机图片复制和文字上下文复制分离，未合并原始 PNG、HTML、文本与截图元数据；另有合成回归说明不转出截图私有字段。
+451afdc11c89ea40	apps/web/src/components/chat/draftHeroTransition.test.ts	47	partial_verified	project-workspace-defaults	原生新会话面板同步打开；不含移动端、降动效及浏览器过渡支撑矩阵。
+3f67b877be383491	apps/web/src/components/chat/draftHeroTransition.test.ts	64	gap_confirmed	-	无浏览器过渡快照、等待和 CSS 状态清除逻辑。
+f6f4a6f53d6ff055	apps/web/src/components/chat/draftHeroTransition.test.ts	91	gap_confirmed	-	无草稿路由过渡回调或启动、更新失败时的 Promise 回退。
 91ff0380009cd18b	apps/web/src/components/chat/markdownRenderer.test.tsx	22	gap_confirmed		原生使用单独受限链接/图片处理，无 HTML 和统一 URL 属性回调。
 be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	partial_verified	markdown	同一已挂载控件重复绑定等同源文本及刷新搜索不重建；非跨挂载 React HTML 元素缓存。
+979b89e5ef966a90	apps/web/src/components/chat/markdownStreamBlocks.test.ts	26	partial_verified	native-markdown-stream-blocks	原生每个输入前缀与完整重绘的安全子集一致，没有验证 HTML、数学与链接解析。
+569bbe2c2161e2b4	apps/web/src/components/chat/markdownStreamBlocks.test.ts	51	partial_verified	native-markdown-stream-blocks	同一原生稳定标题保留，未核验网页分段字符串拼接。
+cd00e4094101232c	apps/web/src/components/chat/markdownStreamBlocks.test.ts	58	partial_verified	native-markdown-stream-blocks; T3NativeCommittedMarkdown	原生保留已稳定控件，无网页主题分隔输出契约。
+f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	gap_confirmed	-	未实现 T3 引用、HTML 或双美元内容触发的特定不分块契约。
 56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	gap_confirmed		原生时间线 PageUp/Down 只处理自己子树；输入框到顶或底不会转交，滚轮边缘不是键盘路径。
 b5a31d168a819bde	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	19	partial_verified	native-timeline-new-turn-anchor	本机历史延后投影不定位，但不是 T3 已有 live-run hydration。
 3b763109602843e2	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	28	partial_verified	native-timeline-new-turn-anchor	本机空占位等首条实际用户消息后只定位一次；没有网页 run/message 元数据路径。
@@ -614,6 +626,8 @@ e51cc50c396db8f7	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	3
 e2b4c8ffe9a75261	apps/web/src/components/chat/timelineScrollTarget.test.ts	64	partial_verified	native-timeline-wheel-routing	本机内层步骤可滚时保留滚轮输入；非网页事件树。
 1452556dcc56dd0e	apps/web/src/components/chat/timelineScrollTarget.test.ts	70	partial_verified	native-timeline-wheel-routing	相同方向边缘才传递，显式禁止时不传递；未计所有 DOM 参数。
 59997c9837a19b3b	apps/web/src/components/chat/timelineScrollTarget.test.ts	82	gap_confirmed		无浏览器 iframe-only 方向判定。
+ecc8e56169b893e6	apps/web/src/components/chat/timelineViewport.browser.test.tsx	8	partial_verified	native-timeline-viewport-input	原生滚动条与空白区域的按下行为不同；不验证浏览器事件元组。
+df43db82f85c523f	apps/web/src/components/chat/timelineViewport.browser.test.tsx	35	partial_verified	native-timeline-viewport-input	有焦点的原生按钮消耗空格，不滚动父级；原生无网页链接触发向上导航的 Shift+Space。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
 9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
 6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。

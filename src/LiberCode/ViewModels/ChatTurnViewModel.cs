@@ -155,7 +155,8 @@ public sealed record TimelineNotice(TurnNotice Notice)
         TurnNoticeKind.Interrupted => "本轮已中断",
         _ => "本轮执行失败"
     });
-    public string? Detail => Notice.Detail;
+    public string? Detail => Notice.Kind == TurnNoticeKind.Failed
+        ? TurnErrorNoticeText.Display(Notice.Detail) : Notice.Detail;
 }
 
 public sealed partial class ChatTurnViewModel : ViewModelBase

@@ -242,6 +242,21 @@ if (only == "native-sidebar-remount")
     ChatControlChecks.T3NativeSidebarRemount();
     return 0;
 }
+if (only == "native-turn-error-notices")
+{
+    ChatControlChecks.T3FailedTurnNoticeText();
+    return 0;
+}
+if (only == "native-timeline-viewport-input")
+{
+    ChatControlChecks.T3NativeTimelineViewportInput();
+    return 0;
+}
+if (only == "native-markdown-stream-blocks")
+{
+    ChatControlChecks.T3NativeMarkdownStreamBlocks();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
