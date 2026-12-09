@@ -5561,3 +5561,64 @@ cb50c29a05e6acb5	apps/mobile/src/features/review/reviewModel.test.ts	101	gap_con
 a2bab9b856f04941	apps/mobile/src/features/review/reviewModel.test.ts	129	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
 704ea3d9bd4d0845	apps/mobile/src/features/review/reviewModel.test.ts	157	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
 e1c26e75b666d26c	apps/mobile/src/features/review/reviewModel.test.ts	223	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+3874d609a865e59d	apps/web/src/browserHistoryStore.test.ts	76	partial_verified	-	Native preserves non-sensitive hash routes; no credential scrubbing/visited history.
+d6ed6e1c04253ec5	apps/mobile-nitro/src/navigation/splitView.test.ts	84	partial_verified	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+20ca08b008e8ca48	apps/mobile-nitro/src/navigation/splitView.test.ts	115	platform_specific	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+9cd71889622934c6	apps/mobile-nitro/src/navigation/splitView.test.ts	142	platform_specific	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+f8494d513ec8ea21	apps/mobile-nitro/src/navigation/splitView.test.ts	160	partial_verified	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+23453dd4537bbe5a	apps/mobile-nitro/src/navigation/splitView.test.ts	207	gap_confirmed	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+6e5c388cd4ea6ce8	apps/mobile-nitro/src/navigation/splitView.test.ts	279	platform_specific	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+80a635fac7858227	apps/mobile-nitro/src/navigation/splitView.test.ts	310	gap_confirmed	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+39159c0ee76ed8f8	apps/mobile-nitro/src/navigation/splitView.test.ts	347	partial_verified	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+6a09b79e84f3d250	apps/mobile-nitro/src/navigation/splitView.test.ts	362	gap_confirmed	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+6b259d94c51dd45f	apps/mobile-nitro/src/navigation/splitView.test.ts	395	gap_confirmed	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+27802d4f67072127	apps/mobile-nitro/src/navigation/splitView.test.ts	449	platform_specific	-	Native retains inspector selection/duplicate suppression, not Nitro mobile nested split/route mounting and automatic reveal.
+e1653c55d8f5c1a4	apps/mobile/src/features/terminal/terminalMenu.test.ts	30	gap_confirmed	-	Native last eligible tab and project action menu differ from mobile provisional picker and eligible nearest.
+5962f10360befb61	apps/mobile/src/features/terminal/terminalMenu.test.ts	41	partial_verified	-	Native last eligible tab and project action menu differ from mobile provisional picker and eligible nearest.
+a2a372b7d5dc25f7	apps/mobile/src/features/terminal/terminalMenu.test.ts	75	gap_confirmed	-	Native last eligible tab and project action menu differ from mobile provisional picker and eligible nearest.
+42b16298b509e1ba	apps/mobile/src/features/terminal/terminalMenu.test.ts	96	gap_confirmed	-	Native last eligible tab and project action menu differ from mobile provisional picker and eligible nearest.
+1cec0488b45b7088	apps/mobile/src/features/terminal/terminalLaunchContext.test.ts	6	partial_verified	-	Native fixed local cwd and checkout identity, not restored mounted/server snapshot metadata.
+1215ab0089d6c08b	apps/mobile/src/features/terminal/terminalLaunchContext.test.ts	24	partial_verified	-	Native fixed local cwd and checkout identity, not restored mounted/server snapshot metadata.
+da12dc06a91faabb	apps/web/src/components/terminal/closingTerminals.test.ts	16	partial_verified	-	Native revoked viewport lease prevents old control, not counted pending close IDs.
+2e657a4a100102cf	apps/web/src/lib/projectScriptTerminal.test.ts	6	gap_confirmed	-	No specific idle/panel/pending script session match.
+5ae0d585955ada71	apps/server/src/terminal/Manager.startup.test.ts	42	gap_confirmed	-	No stalled lookup status/timeout snapshot contract.
+2261a5b2323478f2	apps/server/src/terminal/Manager.test.ts	1206	gap_confirmed	-	Native local redraw/startup failure tabs, not service-level metadata/attach/trace counts.
+6a001d1ebf69d9ca	apps/server/src/terminal/Manager.test.ts	1481	partial_verified	-	Native local redraw/startup failure tabs, not service-level metadata/attach/trace counts.
+50f6d9b59378a57c	apps/server/src/terminal/Manager.test.ts	1894	partial_verified	-	Native local redraw/startup failure tabs, not service-level metadata/attach/trace counts.
+52ef20b4d19abc00	apps/mobile/src/features/threads/new-task-context-presentation.test.ts	21	partial_verified	-	Native base input vs prepared worktree separate, not existing T3 branch option projection.
+485bc3882a67b924	apps/mobile/src/features/threads/new-task-flow-provider.test.tsx	360	partial_verified	-	Native exact draft promotion, not first-send evidence.
+48295aa3c0766554	apps/mobile/src/state/pending-new-tasks-model.test.ts	51	partial_verified	-	Native local project defaults/drafts, not pending creation or outbox state.
+6bb02d41aa892099	apps/mobile/src/state/pending-new-tasks-model.test.ts	92	gap_confirmed	-	Native local project defaults/drafts, not pending creation or outbox state.
+ce512dcc5a1dd5d4	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	28	gap_confirmed	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+f77f4c6bdba006d3	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	36	partial_verified	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+cf9e8fca89cfdc2d	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	44	gap_confirmed	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+4a5596186c630e2c	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	56	partial_verified	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+600d515b9a497ac3	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	69	gap_confirmed	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+90ac1284854b9bbf	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	106	partial_verified	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+8dd0b2faee193a63	apps/mobile-nitro/src/features/settings/scheduledTaskDraft.test.ts	114	partial_verified	-	Native project mode and branch/scope restore, not exact T3 draft/default alias or cross-project schema.
+a942a97b669df3df	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2766	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+e937eb1085909245	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2782	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+1e29343f3a437e5c	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2846	partial_verified	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+ab2d5c62f4d6ce77	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2869	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+95dfb2ce2bd40887	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2926	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+2b63705a66777116	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2958	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+fcc9479a18ba4ecb	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2987	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+36ac961a2f7a7db4	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	3068	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+6c0afc143f8f8e42	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	3121	gap_confirmed	-	Native bounded local patch scope, not hosted pagination, participant merges or cache invalidation.
+9eec8cb5cd8ca516	apps/server/src/pullRequest/PullRequestReadCache.test.ts	17	gap_confirmed	-	No T3 read-through persisted PR cache and turnover invalidation.
+5edf07d7e17ac8f8	apps/server/src/pullRequest/PullRequestReadCache.test.ts	49	gap_confirmed	-	No T3 read-through persisted PR cache and turnover invalidation.
+9ff4c503950d2f11	apps/server/src/pullRequest/PullRequestReadCache.test.ts	81	gap_confirmed	-	No T3 read-through persisted PR cache and turnover invalidation.
+8f0c82b9a202ebe3	apps/server/src/usage/UsageLimitSources.test.ts	351	gap_confirmed	-	Native selected account observation/expiry, not external pool or settings source state.
+2ef25084723e9ebb	apps/server/src/usage/UsageLimitSources.test.ts	413	gap_confirmed	-	Native selected account observation/expiry, not external pool or settings source state.
+7adc64cfc8309be7	apps/server/src/usage/UsageLimitSources.test.ts	456	partial_verified	-	Native selected account observation/expiry, not external pool or settings source state.
+bcd6eafd8c86b65c	apps/server/src/usage/UsageLimitSources.test.ts	633	gap_confirmed	-	Native selected account observation/expiry, not external pool or settings source state.
+4194d3ae83f89ef1	packages/client-runtime/src/state/serverUsage.test.ts	268	gap_confirmed	-	No versioned cost-state scan or annual history provisional cache.
+ae83f7774368211e	packages/client-runtime/src/state/serverUsage.test.ts	328	gap_confirmed	-	No versioned cost-state scan or annual history provisional cache.
+6229f2b53ec68db3	packages/client-runtime/src/state/usageAccess.test.ts	81	gap_confirmed	-	No many-provider consent freshness metadata.
+02145080f3006180	packages/client-runtime/src/state/usageAccess.test.ts	89	gap_confirmed	-	No many-provider consent freshness metadata.
+f6217cae77b035bb	apps/mobile/src/widgets/subscriptionUsageWidgetGate.test.ts	52	gap_confirmed	-	No native widget version and stale presence reducer.
+fe56aa7349ab7f58	apps/mobile/src/widgets/subscriptionUsageWidgetGate.test.ts	172	gap_confirmed	-	No native widget version and stale presence reducer.
+51c93a8c2b97151e	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	236	gap_confirmed	-	Native metadata/cache separate, not provider usage DB/historical rebuild.
+f604b084d1bbb08c	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	270	gap_confirmed	-	Native metadata/cache separate, not provider usage DB/historical rebuild.
+443a13ce8fa539fc	apps/mobile/src/features/review/reviewModel.test.ts	254	gap_confirmed	-	No independent failed/loading working tree and branch-range presentation channels.
+fdc0f7c3c81d8b63	apps/mobile/src/features/review/reviewFileVisibility.test.tsx	60	partial_verified	-	Native explicit scope-local expansion retained; not mobile independent section-source lifetime.
