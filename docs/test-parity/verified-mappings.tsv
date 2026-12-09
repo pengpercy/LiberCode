@@ -1719,7 +1719,11 @@ a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	pa
 67959ec0188e3b4c	packages/client-runtime/src/work-log/presentation.test.ts	178	gap_confirmed		无通过对应 Read 工具推导图片等待状态的呈现。
 80d3688019761fe8	packages/client-runtime/src/work-log/presentation.test.ts	229	partial_verified	work	本机只按已有精确路径/文件引用对读取分块去重摘要、保留明细；不计上游所有活动项解析。
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
+247965b6fdfdcf2b	packages/provider-acp/src/server/runtimeModel.test.ts	47	partial_verified	T3AcpPassiveRuntimeProjectionTests	空文本保持消息回路静默，没有相同回放计时器。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。
+48b098c44c2327a6	packages/provider-acp/src/server/runtimeModel.test.ts	96	partial_verified	T3AcpPassiveRuntimeProjectionTests	投影带标识的被动工具事件，未保留对应全部原始字段。
+2ec2bbf2772950f2	packages/provider-acp/src/server/runtimeModel.test.ts	202	partial_verified	T3AcpPassiveRuntimeProjectionTests	取消的工具项会结算且不标成功，不增加独立取消 UI 状态。
+0aa990b2da5bf8ce	packages/provider-acp/src/server/runtimeModel.test.ts	234	partial_verified	T3AcpPassiveRuntimeProjectionTests	支持被动文本内容，不包含该路径完整计划状态。
 c81233fbaec23528	packages/provider-core/src/modelShortName.test.ts	6	partial_verified	T3HandoffModelLabelTests; runtime-indicators	冻结四例在交接标签匹配，仅本机交接展示使用；显式别名和实例标签优先规则保留。
 8f8e15c0ce9c4f72	packages/provider-core/src/server/McpProviderSessions.test.ts	10	gap_confirmed	-	JSON-RPC 请求 ID 直接返回，缺少相同入参、出参和重复条目的结果台账。
 10ce766d96f4e7b7	packages/provider-core/src/server/McpProviderSessions.test.ts	107	gap_confirmed	-	当前按轮次持有桥接器，没有对应的过旧会话、轮次缓存隔离契约。
@@ -1827,6 +1831,12 @@ d793bbac734cf608	packages/provider-core/src/server/usageLimits.test.ts	24	gap_co
 f5090646d263cbe1	packages/provider-core/src/server/usageLimits.test.ts	61	partial_verified	T3UsageLimitWindowEvidenceTests	原生保留未上报的窗口；现有无重置信息更新不会误沿用旧数据。
 e65c215470a62af3	packages/provider-core/src/server/usageLimits.test.ts	78	gap_confirmed	-	原生无探测与实时发布的多时间戳数据合并。
 47bac406c14dad2d	packages/provider-core/src/server/usageLimits.test.ts	107	gap_confirmed	-	原生账户使用量失败后不保留同一网页探测快照。
+1bac36239d17c9c2	packages/provider-cursor/src/server/CursorAgentSdk.test.ts	157	partial_verified	-	原生工作目录与会话存储分开，但未验证迁移目录及历史与重入上下文的完整矩阵。
+2fc2b507a279d784	packages/provider-cursor/src/server/CursorAgentSdk.test.ts	218	gap_confirmed	-	无回到首次消解运行检查点的 Cursor rewind。
+ec8b33d7fbea60b4	packages/provider-cursor/src/server/CursorAgentSdk.test.ts	276	partial_verified	-	可取消当前运行，没有旧已拥有运行逐项恢复契约。
+2bcea4372ec7de05	packages/provider-cursor/src/server/CursorAgentSdk.test.ts	335	gap_confirmed	-	无跨轮跟踪后台 Shell 生命周期和终止所有权。
+e17c78c6787026cf	packages/provider-cursor/src/server/CursorAgentSdk.test.ts	412	gap_confirmed	-	SDK 桥接尚无同轮 Run.steer 和不可用回退。
+641af14bcbf1f75f	packages/provider-cursor/src/server/CursorAgentSdk.test.ts	444	gap_confirmed	-	原生单轮 JSONL 存储非每工作区共享引用计数 SQLite。
 47794da53c7064ac	packages/provider-cursor/src/server/accountUsage.test.ts	84	gap_confirmed	-	原生 Cursor 不支持账户页读取；单轮限额不是账户历史。
 bb37dc33d44e0dd2	packages/provider-cursor/src/server/accountUsage.test.ts	145	gap_confirmed	-	无个人和团队当前用户历史合并。
 9b87dcd6165a8e22	packages/provider-cursor/src/server/accountUsage.test.ts	185	gap_confirmed	-	无账户历史发现时间缓存、失效和凭据隔离路径。
@@ -1849,6 +1859,9 @@ e2df89324454cabb	packages/provider-cursor/src/server/textGeneration.test.ts	199	
 57435ee67e905ec0	packages/provider-cursor/src/server/textGeneration.test.ts	258	gap_confirmed	-	没有专用生成的空结果和不重试矩阵。
 f7d7ebd096295831	packages/provider-cursor/src/server/textGeneration.test.ts	306	gap_confirmed	-	没有该生成服务的拒绝承接已有沙箱策略。
 6d7aae66ee834e3f	packages/provider-cursor/src/server/textGeneration.test.ts	322	gap_confirmed	-	没有独立 sdkRunner.textGenerate 分派。
+00fcc230d448bb23	packages/provider-fx/src/server/acpSupport.test.ts	75	gap_confirmed	-	没有切换应答或目录读回失败后的原始模型与后端恢复。
+57ccba6d89499af7	packages/provider-fx/src/server/acpSupport.test.ts	143	gap_confirmed	-	未投影 Fx 取消结构和独立取消语义。
+0703a0d670166800	packages/provider-fx/src/server/acpSupport.test.ts	190	gap_confirmed	-	没有对应退出码、超时和嵌套命令结果分类。
 78843c98b178979d	packages/provider-fx/src/server/status.test.ts	119	partial_verified	-	原生 CLI 十秒预算但与上游超时状态不同。
 6df3d021651e8703	packages/provider-fx/src/server/status.test.ts	153	partial_verified	T3FxStatusProjectionTests	使用原生模型/分组且过滤未登入后端，不展示上游结构化登录帮助。
 37376f5fd1be2e5f	packages/provider-fx/src/server/status.test.ts	212	partial_verified	T3FxStatusProjectionTests	默认后端未登入时其他已认证模型可选；状态样式与文字分层不同。
@@ -1879,10 +1892,16 @@ a243fa3d75a10d54	packages/provider-opencode/src/server/status.test.ts	494	gap_co
 935bd66ddd3bc518	packages/provider-opencode/src/server/status.test.ts	561	gap_confirmed	-	无本机就绪探测 v2 分类和对应状态投影。
 c5b908f53751a6a3	packages/provider-opencode/src/server/status.test.ts	633	partial_verified	T3OpenCodeStatusCatalogBoundaryTests	保留明确弃用标记，不含上游供应商/时间/价格组合排序。
 85299b639698b1bf	packages/provider-opencode/src/server/status.test.ts	719	partial_verified	AcpOpenCodeStartupTests	原生提示认证被拒并用固定详情，快照类型不同。
-3f2bd364b61c2e0f	packages/provider-opencode/src/server/status.test.ts	737	gap_confirmed	-	配置服务时没有相同的 v2 `/api/info` 识别。
+3f2bd364b61c2e0f	packages/provider-opencode/src/server/status.test.ts	737	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	已识别配置地址的 v2 版本且不误调用 v1，仍缺 v2 权限模式和目录。
 e056a3647e6a48e6	packages/provider-opencode/src/server/status.test.ts	763	gap_confirmed	-	无就绪前已知故障版本门槛。
 3e13712cf7b10592	packages/provider-opencode/src/server/status.test.ts	794	gap_confirmed	-	无事件驱动的会话结束后目录监听。
 7bcfcc80257f69b6	packages/provider-opencode/src/server/status.test.ts	827	gap_confirmed	-	OpenCode 缺少读取失败保留先前目录机制。
+d00ebce4eaf787a8	packages/provider-opencode/src/server/textGeneration.test.ts	263	gap_confirmed	-	没有独立提交文案生成流程的理由变体清理。
+59e9d82dfd46b44d	packages/provider-opencode/src/server/textGeneration.test.ts	287	gap_confirmed	-	没有共享服务上仅取消自身生成会话的契约。
+7d32203a1347bc67	packages/provider-opencode/src/server/textGeneration.test.ts	345	gap_confirmed	-	普通对话期限不是专用生成提示期限。
+6eb1440cced7943c	packages/provider-opencode/src/server/textGeneration.test.ts	373	gap_confirmed	-	无专用生成结果 JSON 提取。
+cdd46924ede1fbde	packages/provider-opencode/src/server/textGeneration.test.ts	407	gap_confirmed	-	普通配置地址范围分别处理，不存在专用生成认证范围。
+7518ac9b60bc248c	packages/provider-opencode/src/server/textGeneration.test.ts	419	gap_confirmed	-	没有在共享配置服务上复用的专用文本生成。
 a7871077259fc23a	packages/provider-opencode/src/server/toolItems.test.ts	13	gap_confirmed	-	此 OpenCode 工具投影不呈现内联图像。
 247b5d06ba40ebb3	packages/provider-opencode/src/server/toolItems.test.ts	48	gap_confirmed	-	没有结构化文件编辑投影。
 dd48d6f7cfa2ca7f	packages/provider-opencode/src/server/toolItems.test.ts	83	gap_confirmed	-	没有工具结果变更列表与补丁投影。
@@ -1896,10 +1915,15 @@ a1165462195a452a	packages/provider-opencode/src/server/usage.test.ts	400	gap_con
 95f4728d498d3d5b	packages/provider-opencode/src/server/usage.test.ts	501	gap_confirmed	-	没有最新扫描失败时拒用旧根记录的场景。
 e7163764d9954ce0	packages/provider-opencode/src/server/usage.test.ts	553	gap_confirmed	-	没有嵌套用量库隔离、被删除库淘汰及窄区间空结果。
 6ebe7caabb6d2441	packages/provider-opencode/src/server/versionProbe.test.ts	26	gap_confirmed	-	启动就绪检查没有此版本分类。
-12ce81d1a58b683a	packages/provider-opencode/src/server/versionProbe.test.ts	38	gap_confirmed	-	没有优先尝试 /api/info 后识别 v2。
-8f79ab6ffec3e4d3	packages/provider-opencode/src/server/versionProbe.test.ts	51	partial_verified	-	可识别 /global/health 的 v1 JSON，但不是相同的 HTML 回退。
+12ce81d1a58b683a	packages/provider-opencode/src/server/versionProbe.test.ts	38	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	先探测 JSON v2 元数据，避免将 v2 状态误作 v1；未接入 v2 完整模型清单。
+8f79ab6ffec3e4d3	packages/provider-opencode/src/server/versionProbe.test.ts	51	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	模拟 HTML 元数据后回退 v1 健康探测；原生继续读取自己模型目录。
 0f89549a80c0163a	packages/provider-opencode/src/server/versionProbe.test.ts	64	partial_verified	AcpOpenCodeStartupTests	确认未登录而非推断版本，路径和错误文本不同。
 58c0a3619c6b7266	packages/provider-opencode/src/server/versionProbe.test.ts	77	partial_verified	T3OpenCodeVersionProbeBoundaryTests	合成传输失败使用通用详情；非法地址约束与上游不同。
+4c95b04c48242ff7	packages/provider-pi/src/server/adapter.test.ts	688	partial_verified	-	原生在启动前拒绝计划模式，没有相同适配器分阶段测试。
+736ee8b67d34bc20	packages/provider-pi/src/server/adapter.test.ts	730	gap_confirmed	-	无闲置阶段独立按键扩展状态。
+505e5ba9ae6fc076	packages/provider-pi/src/server/adapter.test.ts	789	gap_confirmed	-	无保留扩展状态跨失败与下一轮的契约。
+cc23ca666a351999	packages/provider-pi/src/server/adapter.test.ts	868	partial_verified	T3PiImagePresentationTests	原生保留上传图片字节，不把图片本地路径发送进提示。
+6ed27e606925cf5a	packages/provider-pi/src/server/adapter.test.ts	895	verified	T3PiImagePresentationTests	已准入 Pi 图片按实际签名选 MIME，保持原始字节。
 65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
 a75d9ac7b8b030c8	packages/provider-pi/src/server/status.test.ts	189	gap_confirmed	-	无上游兼容版本分类故障。

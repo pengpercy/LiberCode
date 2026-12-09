@@ -41,6 +41,7 @@ public sealed class T3OpenCodeStatusCatalogBoundaryTests
             var path = request.RequestUri!.AbsolutePath;
             var body = path switch
             {
+                "/api/info" => "<html>legacy</html>",
                 "/global/health" => """{"healthy":true,"version":"1.18.32"}""",
                 "/provider" => """{"connected":["fixture"],"all":[{"id":"fixture","models":{""" +
                     Models + """}}]}""",
@@ -49,7 +50,8 @@ public sealed class T3OpenCodeStatusCatalogBoundaryTests
             if (path == "/provider") CatalogReads++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+                Content = new StringContent(body, System.Text.Encoding.UTF8,
+                    path == "/api/info" ? "text/html" : "application/json"),
             });
         }
     }

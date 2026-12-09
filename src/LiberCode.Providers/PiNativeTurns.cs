@@ -109,7 +109,7 @@ public sealed partial class ProviderSetup
         foreach (var image in files.Where(file => file.IsImage))
         {
             var bytes = await File.ReadAllBytesAsync(image.FilePath, ct);
-            images.Add("{\"type\":\"image\",\"mimeType\":" + Quote(image.MimeType) + ",\"data\":" + Quote(Convert.ToBase64String(bytes)) + "}");
+            images.Add(PiImagePresentation(bytes, image.MimeType));
         }
         var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
         yield return new(ProviderStreamEventKind.PermissionNotice, "Pi 会显示扩展发出的确认请求。其他操作由 Pi 的原生规则管理。");

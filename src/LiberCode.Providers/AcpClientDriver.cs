@@ -952,7 +952,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     update.TryGetProperty("content", out var content) &&
                     content.TryGetProperty("text", out var txt))
                 {
-                    return new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, txt.GetString() ?? string.Empty);
+                    // Empty ACP chunks can be transport keepalives, not transcript activity.
+                    return txt.ValueKind == JsonValueKind.String && txt.GetString() is { Length: > 0 } text
+                        ? new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, text) : null;
                 }
 
                 if (kind == "agent_thought_chunk" &&
@@ -975,7 +977,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
 
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
-                    status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed")
+                    status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed" or "cancelled")
                 {
                     var input = update.Field("rawInput");
                     var typedSearch = WorkField("kind") == "search";
@@ -985,7 +987,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         ? AcpLocalGrepOutput(update, path) : null;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
                         Detail: searchOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
-                        ToolFailed: status.GetString() == "failed");
+                        ToolFailed: status.GetString() is "failed" or "cancelled");
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String

@@ -23,7 +23,7 @@ public sealed class T3OpenCodeVersionProbeBoundaryTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.Equal("/global/health", request.RequestUri!.AbsolutePath);
+            Assert.Equal("/api/info", request.RequestUri!.AbsolutePath);
             return Task.FromException<HttpResponseMessage>(
                 new HttpRequestException($"fixture-only transport detail: {request.RequestUri}"));
         }
