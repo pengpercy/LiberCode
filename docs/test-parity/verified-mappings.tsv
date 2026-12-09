@@ -5247,3 +5247,57 @@ c0dcd527d8a119d5	apps/web/src/components/pullRequest/guide/useGuideDiffFiles.bro
 70d7b0d8a4bcfbe7	apps/mobile/src/features/pull-requests/usePullRequestDiff.test.tsx	204	gap_confirmed	-	Mobile completion fallback; native workspace guard not pending PR pages/cursor/reconnect version.
 535579bcb36d176d	apps/mobile/src/features/pull-requests/usePullRequestDiff.test.tsx	223	gap_confirmed	-	Mobile completion fallback; native workspace guard not pending PR pages/cursor/reconnect version.
 a7c03e5a53286ec1	apps/mobile/src/features/pull-requests/usePullRequestDiff.test.tsx	257	gap_confirmed	-	Mobile completion fallback; native workspace guard not pending PR pages/cursor/reconnect version.
+259ffe83225e28cc	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	76	gap_confirmed	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+0977fbbfd42ddf3d	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	91	gap_confirmed	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+a66b71dc2bc4a561	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	113	partial_verified	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+136124e28317d51d	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	133	partial_verified	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+c5b6e0cb5e5f7a38	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	147	gap_confirmed	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+b7f8c729804b61d5	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	169	gap_confirmed	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+ce0e9372603cd5df	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	193	gap_confirmed	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+b8f89e82fd9788ad	apps/mobile-nitro/src/features/pull-requests/pullRequests.test.ts	277	gap_confirmed	-	Native current-root PR list sorting and notices; no T3 joined prov/filter/paging/stats/review timestamp rules.
+76ea46e380c4f847	apps/mobile/src/features/pull-requests/pullRequestFileSections.test.ts	10	gap_confirmed	-	No mobile grouped file order resumed through sections.
+3333ecc8d57cd40d	apps/mobile/src/features/pull-requests/pullRequestNavigation.test.ts	30	gap_confirmed	-	Native ordinary local/browser links, no T3 same-environment PR routing.
+3ec4768d56460b30	apps/mobile/src/features/pull-requests/pullRequestNavigation.test.ts	57	partial_verified	-	Native ordinary local/browser links, no T3 same-environment PR routing.
+68862643b3d29f34	apps/mobile/src/features/pull-requests/pullRequestSavedViews.test.ts	25	gap_confirmed	-	No per-environment saved PR filter controls.
+ccebae37c6759c05	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4616	partial_verified	-	Native typed failure/cancelled status only, nonzero exit on a completion not yet reflected.
+33ae1f2a951797f4	packages/provider-opencode/src/server/driver.test.ts	180	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
+8311757dcba3f9d1	packages/provider-opencode/src/server/driver.test.ts	212	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
+60edde9124c23f23	packages/provider-opencode/src/server/driver.test.ts	279	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
+b9b79576883b4fa5	packages/provider-opencode/src/server/driver.test.ts	411	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
+ad225988f235abb3	packages/provider-opencode/src/server/driver.test.ts	749	gap_confirmed	-	No T3 OpenCode release goal eligibility or autonomous workspace-specific cache/discovery routing.
+86103dbaa7bb2154	packages/provider-opencode/src/server/OpenCodeRuntime.inventory.test.ts	18	partial_verified	-	Native directory-scoped name/description without raw templates, no complete hints/source contract.
+b83d4ab7d5de7e98	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	474	partial_verified	-	Native basic scoped MR IID/draft and reviewers, no T3 version/combined verdict error-tolerant query model.
+bad61314e82e786f	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	496	partial_verified	-	Native basic scoped MR IID/draft and reviewers, no T3 version/combined verdict error-tolerant query model.
+9e7cfa21818df801	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	568	gap_confirmed	-	Native basic scoped MR IID/draft and reviewers, no T3 version/combined verdict error-tolerant query model.
+4744e4267ac82c4b	packages/source-control-gitlab/src/server/gitLabMergeRequestJson.test.ts	635	gap_confirmed	-	Native basic scoped MR IID/draft and reviewers, no T3 version/combined verdict error-tolerant query model.
+16388430c3a37b6c	packages/source-control-gitlab/src/server/gitLabIssueJson.test.ts	7	gap_confirmed	-	No system-note title-change projection.
+6cf978ebe7ea11f7	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	409	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+2a80c88114ce3256	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	537	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+7acc2c9d732e09c5	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	565	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+b6483a0fd69a8c97	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	691	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+57d58b953b593068	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	738	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+b62d423bb13b9143	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	785	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+aa4de8e92954fff3	packages/source-control-gitlab/src/server/GitLabPullRequestProvider.test.ts	882	gap_confirmed	-	No T3 GitLab divergence/cache/discussion/watermark/partial evidence fusion.
+11665943bc48c38f	apps/server/src/usage/usageTranscriptReader.test.ts	79	gap_confirmed	-	No T3 nested zstd usage discovery or DrvFS reported-case key.
+144b07401450ecac	apps/server/src/usage/usageTranscriptReader.test.ts	293	gap_confirmed	-	No T3 nested zstd usage discovery or DrvFS reported-case key.
+f425c1fe2c0fdff5	apps/server/src/usage/usageTranscriptStreaming.test.ts	111	gap_confirmed	-	Native typed live root counters only, not historical scan/cost or per-tool exclusion across other providers.
+fdf62d514b019d8a	apps/server/src/usage/usageTranscriptStreaming.test.ts	154	partial_verified	-	Native typed live root counters only, not historical scan/cost or per-tool exclusion across other providers.
+35cbfc64a684e3e2	apps/server/src/usage/usageTranscriptStreaming.test.ts	176	partial_verified	-	Native typed live root counters only, not historical scan/cost or per-tool exclusion across other providers.
+666cf553b5e95dac	apps/server/src/usage/usageTranscriptStreaming.test.ts	197	partial_verified	T3ClaudeUsageMetadataIsolationTests	Native typed live root counters only, not historical scan/cost or per-tool exclusion across other providers.
+d2b53087257ad73d	apps/server/src/usage/grokTranscriptUsage.test.ts	58	gap_confirmed	-	No T3 historic Grok cost/model/restart counters.
+d02cc52e3f8731ae	apps/server/src/usage/grokTranscriptUsage.test.ts	80	gap_confirmed	-	No T3 historic Grok cost/model/restart counters.
+5923027aea90e209	apps/server/src/usage/grokTranscriptUsage.test.ts	118	gap_confirmed	-	No T3 historic Grok cost/model/restart counters.
+6303d0c7626b876d	apps/server/src/usage/usagePricing.test.ts	36	gap_confirmed	-	Native raw counters, no custom/public/reported price, premium speed and historical invoice ranking.
+aee016e9c7f51af8	apps/server/src/usage/usagePricing.test.ts	56	gap_confirmed	-	Native raw counters, no custom/public/reported price, premium speed and historical invoice ranking.
+80fdf620ce2e20af	apps/server/src/usage/usagePricing.test.ts	90	gap_confirmed	-	Native raw counters, no custom/public/reported price, premium speed and historical invoice ranking.
+c2c30d6749d7e4e9	apps/web/src/components/pullRequest/pullRequestFilesViewed.logic.test.ts	23	gap_confirmed	-	Native file fold not optimistic per-file Viewed and acknowledged rollback.
+af3f4c600fa31b30	apps/web/src/components/pullRequest/pullRequestFilesViewed.logic.test.ts	36	gap_confirmed	-	Native file fold not optimistic per-file Viewed and acknowledged rollback.
+a684427525cf5cc8	apps/web/src/components/pullRequest/pullRequestFilesViewed.logic.test.ts	46	gap_confirmed	-	Native file fold not optimistic per-file Viewed and acknowledged rollback.
+1668db29ea3da81c	apps/web/src/components/pullRequest/pullRequestFilesViewed.logic.test.ts	60	gap_confirmed	-	Native file fold not optimistic per-file Viewed and acknowledged rollback.
+a4a08cf939a08c96	apps/web/src/components/pullRequest/guide/GuideExcerpt.logic.test.ts	17	gap_confirmed	-	No independently expanded multi-hunk guide excerpts.
+024b7e696026a1ac	apps/web/src/components/pullRequest/pullRequestStackSnapshot.test.ts	42	gap_confirmed	-	No native partially linked stack reconstruction by layer.
+ac7163611896689e	apps/web/src/components/pullRequest/pullRequestStackSnapshot.test.ts	50	gap_confirmed	-	No native fresh stack response and confirmed-null fallback distinction.
+32aee8bd7e18567c	apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts	30	gap_confirmed	-	No T3 quoted numeric query preserved by URL scanner.
+3363679f3f3264b4	apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts	35	gap_confirmed	-	No matching route filter/sort/PR ID codec.
+6a6b0610e16ca7f2	apps/web/src/components/pullRequest/pullRequestSavedViews.test.ts	26	gap_confirmed	-	No saved PR filters view apply while preserving selection.
+71328e8ed9c89f54	apps/mobile/src/features/pull-requests/pullRequestFileJump.test.ts	5	platform_specific	-	Mobile sheet pending file selection routing.
