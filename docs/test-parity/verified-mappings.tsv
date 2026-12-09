@@ -470,6 +470,8 @@ c5a6d4b4c6738859	apps/web/src/components/ProviderUpdateLaunchNotification.logic.
 ea047c72d693ecae	apps/web/src/components/ProviderUpdatesAction.browser.test.tsx	131	gap_confirmed	-	本机清单选项不是网页确认管理许可、撤权后筛除并按远程连接刷新模型的逻辑。
 7947dbe5756da5ec	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	201	gap_confirmed		本机显式再次打开文件栏不是浏览器快捷键与远端请求串行。
 e4688558bb947feb	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	227	gap_confirmed		没有跨路由恢复旧 PR 视图列表参数的规则。
+6a668c23e4cec8b3	apps/web/src/components/SavedViewsMenu.browser.test.tsx	74	gap_confirmed	-	原生 PR 列表没有命名筛选方案和重挂载恢复。
+ba77209dc4448776	apps/web/src/components/SavedViewsMenu.browser.test.tsx	94	gap_confirmed	-	原生无独立保存视图更新、名称冲突及删除。
 dc18fb6913715e10	apps/web/src/components/Sidebar.browser.test.tsx	111	partial_verified	WorkspaceSidebar.axaml.cs	原生打开新建对话窗口，未验证网页两种新建样式派发。
 74fd727d781dfce0	apps/web/src/components/Sidebar.browser.test.tsx	161	gap_confirmed	-	原生无网页未发送草稿区及跳转。
 a5171d923b209dba	apps/web/src/components/Sidebar.browser.test.tsx	232	gap_confirmed	-	原生无网页终端焦点快捷键触发时的渲染计数路径。
@@ -526,6 +528,13 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 d10925f3301f61b2	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	74	gap_confirmed	-	原生无区分自己的输入引发移动与被动移动的保护例外。
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
 055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
+709ea2f93426386c	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	49	gap_confirmed	-	本机暂缓未读状态不等价通知层压制已完成而仍允许需注意。
+f1d24bc8d3bc7844	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	59	gap_confirmed	-	无网页当次完成通知分类。
+ec83262f72183c9b	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	70	gap_confirmed	-	无网页按更新回合序号区分连续完成通知。
+2815525f5de19385	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	84	gap_confirmed	-	无网页需注意一段的去重且不压制后续完成这一机制。
+f9647f7de1f57050	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	115	gap_confirmed	-	无通知层对旧代、归档和停止状态的同一过滤。
+9c3bf3e1c9a5eead	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	130	gap_confirmed	-	原生暂缓过期不等价网页通知替换及恢复宽限。
+fa62336aec7ca4f3	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	162	gap_confirmed	-	无唤醒后按发生时间筛选暂缓前／期间事件的网页通知契约。
 0098abe6e4c5cf3b	apps/web/src/components/ThreadStatusIndicators.linkedPr.browser.test.tsx	20	gap_confirmed	-	原生演示 PR 不等价随网页已关联快照改变的状态及可访问名称。
 030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
@@ -785,6 +794,9 @@ e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	
 8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
 e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
 6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	gap_confirmed	-	原生侧栏没有按主会话或面板作用域分流的快捷键白名单。
+bff645312cc88a21	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	80	gap_confirmed	-	原生过期提问附件停止导入，不实现网页待发请求及截图回迁。
+0f42166ce6899f67	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	212	partial_verified	ComposerAttachment.cs; ComposerViewModel.cs	原生按快照内容去重，未等价并行压缩时的预览和状态队列。
+f7090f94c93d9da1	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	292	gap_confirmed	-	原生超限显示错误，无网页路径回退及特定 WebP 压缩。
 e2b450a8c112f78f	apps/web/src/components/chat/useComposerContextImport.browser.test.tsx	63	partial_verified	ComposerAttachmentImport.cs; Composer.ContextClipboard.cs	原生防止迟到附件及粘贴串会话，未实现网页跨环境标记删除撤销及注释恢复矩阵。
 db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	gap_confirmed	-	原生独立恢复每会话草稿模型，但无切换会话后仍按原始模型手动续跑的入口。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
@@ -1052,6 +1064,9 @@ ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.te
 e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.test.ts	7	gap_confirmed	-	原生实例独立密钥栏非网页可插拔密钥提供者命名及账户校验。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
 dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
+c0d03b70bec5aa42	apps/web/src/components/settings/StorageSettings.browser.test.tsx	145	gap_confirmed	-	原生无该浏览器产物的首次保留天数及 Enter 提交。
+f883354e46d28552	apps/web/src/components/settings/StorageSettings.browser.test.tsx	160	gap_confirmed	-	原生设置 Esc 行为不包含保留数值撤销及留在对话框。
+ba1e09f5f88f9437	apps/web/src/components/settings/StorageSettings.browser.test.tsx	218	gap_confirmed	-	原生工作树保留期固定选项不是箭头增加的待提交浏览器天数。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
 7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
 7f0745504bcbb849	apps/web/src/components/settings/customModelEditor.logic.test.ts	17	gap_confirmed	-	原生自定义项只解析模型 ID，不往返显示名、选项和默认值。
@@ -1111,6 +1126,8 @@ c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	
 7e96e9ebcaeeaa19	apps/web/src/components/sidebar/updateEverything.logic.test.ts	234	gap_confirmed	-	无已连接宿主及子系统的逐台迁移预检。
 836d2f9fb8af12b9	apps/web/src/components/sidebar/updateEverything.logic.test.ts	276	gap_confirmed	-	无本机下载失败后继续的远程和提供方一体化升级。
 4bf25fa5f18e473c	apps/web/src/components/sidebar/updateEverything.logic.test.ts	307	gap_confirmed	-	本机可重试检查或使用缓存，不含重启后重新组装服务器重试目标。
+3a19a61d5b0d68ed	apps/web/src/components/threadActionMenu.logic.test.ts	30	gap_confirmed	-	原生会话菜单没有网页统一授权门控与批量反向操作。
+4ed6c1152d48af4c	apps/web/src/components/threadActionMenu.logic.test.ts	69	partial_verified	WorkspaceSidebar.axaml.cs	原生运行时禁用归档，未实现网页转成项目或异地继续的限制。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
 56ff13ce4d837028	apps/web/src/components/ui/sidebar.browser.test.tsx	9	partial_verified	native-sidebar-remount	原生同一工作区内存可恢复状态，无重建 ViewModel 或浏览器持久化契约。
 09a1d56c604f7c20	apps/web/src/components/ui/toast.browser.test.tsx	8	partial_verified	native-composer-inline-feedback	挂载前设置的原生输入框提示会保留；不是主体全局 Toast 队列。
@@ -1343,6 +1360,12 @@ d9824fe2618eba75	apps/web/src/lib/composerContextRecords.test.ts	308	gap_confirm
 cd4160b6f4ab978e	apps/web/src/lib/composerContextRecords.test.ts	316	gap_confirmed		无结构 lookup 与嵌入 legacy 标识升级。
 d5652c574f4b6bec	apps/web/src/lib/composerContextRecords.test.ts	346	gap_confirmed		无网页 review ID 归并。
 ba5a2f1e6db1a8d7	apps/web/src/lib/composerContextRecords.test.ts	397	gap_confirmed		无 reference selection chip 同步富片段。
+36f73d598d714022	apps/web/src/lib/contextWindow.test.ts	43	gap_confirmed	-	原生压缩通知无时间戳前后计数和缺失值隐藏。
+899a193032d3020d	apps/web/src/lib/contextWindow.test.ts	90	partial_verified	T3ContextWindowReportMetadataTests	合成 Core 验证模型容量与当次及累计用量区别，无网页剩余和占用百分比。
+cd2d60722fd50b79	apps/web/src/lib/contextWindow.test.ts	113	gap_confirmed	-	原生序列按会话及回合接收，无按时间戳从多个报告择新。
+343e55ed02024c86	apps/web/src/lib/contextWindow.test.ts	166	gap_confirmed	-	原生分叉来源不带网页上下文缓存时限和恢复压缩字段。
+b60b8f762bdbd995	apps/web/src/lib/contextWindow.test.ts	184	gap_confirmed	-	原生无网页紧凑的上下文用量格式。
+ffa6204b0d6fa093	apps/web/src/lib/contextWindow.test.ts	192	gap_confirmed	-	原生账户配额与模型固定容量不等价网页上下文数字文本。
 720e6bcf4dcce08e	apps/web/src/lib/diffRendering.test.ts	15	gap_confirmed		本机无忽略缩进的 Diff 呈现。
 b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	gap_confirmed		无上游忽略空白归并。
 9dee6a6a44a8ba3c	apps/web/src/lib/diffRendering.test.ts	122	gap_confirmed		无同模式下纯插入重排。
