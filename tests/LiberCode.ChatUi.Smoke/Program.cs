@@ -393,6 +393,11 @@ if (only == "native-sidebar-in-place-reveal")
     ChatControlChecks.T3NativeSidebarInPlaceReveal();
     return 0;
 }
+if (only == "native-sidebar-selection-rows")
+{
+    ChatControlChecks.T3NativeSidebarSelectionRows();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
@@ -451,6 +456,12 @@ if (only == "server-settings-favorites")
     ChatControlChecks.ServerSettingsFavorites();
     return 0;
 }
+if (only == "native-markdown-thread-label")
+{
+    ChatControlChecks.T3MarkdownThreadLabel();
+    return 0;
+}
+
 if (onlyIndex >= 0 && only is not ("messages" or "work" or "composer" or "provider" or "find" or "markdown" or "plan-find" or "streaming-copy" or "touch-actions" or "live-work" or "attachments" or "tool-citation" or "nested-insight" or "plan-export" or "question-collapse" or "reasoning-details" or "chat-browser-links" or "command-syntax" or "context-menu-surface" or "update-dialog-first-open" or "progressive-work" or "scheduled-settings" or "scheduled-targets" or "scheduled-background-lease" or "scheduled-webhook-safety" or "usage-limit" or "provider-retry" or "native-steer" or "sidebar-title" or "runtime-indicators" or "main-window-text-palette" or "window-placement" or "markdown-code-fence" or "picker-shortcut-file" or "project-stash"))
     throw new ArgumentException("Unknown --only test area.");
 

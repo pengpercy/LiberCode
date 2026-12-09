@@ -351,6 +351,8 @@ cb9dbb13fd6efe2a	apps/server/src/workspace/WorkspaceFileSystem.test.ts	242	gap_c
 de69f069e89b37ed	apps/server/src/workspace/WorkspaceFileSystem.test.ts	328	gap_confirmed		原生保留只读安全边界，不接受本机工作区外目标。
 45aa3f99ee22bf65	apps/server/src/workspace/WorkspaceFileSystem.test.ts	363	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生有安全的多字节截止解码；界面读取上限不是上游数值。
 ef54cb23f8c15f81	apps/server/src/workspace/WorkspaceFileSystem.test.ts	383	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生惰性解码拒绝二进制内容；错误行为和上游结果类型不同。
+2c858750b09cdbcc	apps/web/src/browser/browserViewportLayout.test.ts	9	gap_confirmed	-	原生静态网页截图预览无缩放设备轨道跟随指针模型。
+efca61ec3806870d	apps/web/src/browser/browserViewportLayout.test.ts	40	gap_confirmed	-	原生静态图片缩放无隐藏浏览器访客布局生命周期。
 7a8efd98446b49bd	apps/web/src/components/AppSidebarLayout.browser.test.tsx	25	partial_verified	native-sidebar-layout	原生工具栏可收起恢复侧栏和已调宽度；没有该终端焦点 Mod+B 规则。
 67f8e2a7b9ad8262	apps/web/src/components/AppSidebarLayout.browser.test.tsx	47	gap_confirmed		无同样 Linux 网页图标栏、CSS 和头部对齐。
 550546cdcb4a641d	apps/web/src/components/ChatMarkdown.browser.test.tsx	201	gap_confirmed		无聊天选区朗读。
@@ -458,6 +460,14 @@ ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	gap
 3a4e60180207f85e	apps/web/src/components/KeybindingsUpdateToast.logic.test.ts	22	partial_verified	picker-shortcut-file	原生已有快捷键设置去除重复行内提示，原因变化和恢复即时更新；不是全局限时 Toast 或服务端文件监听。
 7947dbe5756da5ec	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	201	gap_confirmed		本机显式再次打开文件栏不是浏览器快捷键与远端请求串行。
 e4688558bb947feb	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	227	gap_confirmed		没有跨路由恢复旧 PR 视图列表参数的规则。
+dc18fb6913715e10	apps/web/src/components/Sidebar.browser.test.tsx	111	partial_verified	WorkspaceSidebar.axaml.cs	原生打开新建对话窗口，未验证网页两种新建样式派发。
+74fd727d781dfce0	apps/web/src/components/Sidebar.browser.test.tsx	161	gap_confirmed	-	原生无网页未发送草稿区及跳转。
+a5171d923b209dba	apps/web/src/components/Sidebar.browser.test.tsx	232	gap_confirmed	-	原生无网页终端焦点快捷键触发时的渲染计数路径。
+a3afe3bcc32fb36f	apps/web/src/components/Sidebar.browser.test.tsx	302	partial_verified	native-sidebar-selection-rows	合成原生行仅更新原与新选择，批量打标不开会话；无网页 settled 派发与渲染计数。
+621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	gap_confirmed	-	原生侧栏处理普通点击，未等价处理网页明确的双击计数。
+6acab0cfa75f7a66	apps/web/src/components/Sidebar.browser.test.tsx	462	gap_confirmed	-	原生本地更多项目入口不包含网页分页失败重试。
+20e673e2616a183f	apps/web/src/components/Sidebar.browser.test.tsx	564	partial_verified	native-sidebar-row-layout	原生两个固定尺寸行已有回归，未复刻网页布局高度组合。
+750f42d60852500b	apps/web/src/components/Sidebar.browser.test.tsx	979	gap_confirmed	-	原生运行圆点不等价网页行四代理数量标记。
 8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	gap_confirmed		无网页活动区整组碰撞。
 ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
@@ -542,6 +552,8 @@ eb91cf428350b188	apps/web/src/components/chat/HighlightedTokens.test.ts	15	verif
 b8d5c044c55e181c	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	37	verified	TranscriptMarkdownFenceTests; markdown	下一层外侧围栏开头不能闭合引用里的代码。
 0049d9f124e0aea1	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	42	verified	TranscriptMarkdownFenceTests; markdown	原生同层引用正确结束围栏，不被不同深度伪闭合。
 ccbc866ad1da341c	apps/web/src/components/chat/MarkdownCopy.browser.test.tsx	24	platform_specific	-	网页不安全来源使用 execCommand 兜底，桌面使用本机剪贴板。
+a90a3e05c5ffaca6	apps/web/src/components/chat/MarkdownThreadLink.browser.test.tsx	91	partial_verified	native-markdown-thread-label	原生已加载会话显示标准标题与无障碍名称，缺失合成记录保留文字；不请求网页元数据。
+f8947096323d066b	apps/web/src/components/chat/MarkdownThreadLink.browser.test.tsx	171	gap_confirmed	-	原生未实现网页跨环境链接阅读与修饰键路由。
 1abdfc9709fedb8e	apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts	6	partial_verified	ChatControlChecks.T3UiLongActiveTools	1,000 条、相等时间戳、展开/折叠、最后活动与前一条思考验证；未移植 React 独立前置思考投影单元。
 afa2ce1efed38c44	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	282	gap_confirmed		无网页检查点编辑和回退选择。
 a2b9486cfab4d477	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	338	partial_verified	native timeline smoke and projection	原生保存同范围会话链接，无网页标题更新或跨机跳转。
@@ -838,6 +850,8 @@ dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	1
 fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	28	gap_confirmed		没有原生文件渲染单元重新计数时保留远处命中。
 71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	gap_confirmed		没有原生已渲染文件在行消失时迁移当前命中的规则。
 7b66baf2f5c93740	apps/web/src/components/files/office/sheet-resize.browser.test.ts	8	gap_confirmed		无 XLSX canvas 的 Shift+点击抑制和普通链接打开；原生 ODS 为只读文字。
+ef3e8f5c697bfc4a	apps/web/src/components/files/office/sheet-viewport.test.ts	4	gap_confirmed	-	原生 ODS 文本预览无可复用位图范围内的视口限制。
+20714514a9ac83e5	apps/web/src/components/files/office/sheet-viewport.test.ts	14	gap_confirmed	-	原生无异步表格位图或跨帧缓存的视口重用。
 9d978001d9840afc	apps/web/src/components/files/pdfLayout.test.ts	17	gap_confirmed		不内嵌 PDF，因此未移植混合页高和间距。
 1056a4570f1bc4ba	apps/web/src/components/files/pdfLayout.test.ts	21	gap_confirmed		无本机 PDF 页面位置、跳转和当前页。
 d73be17a69e146aa	apps/web/src/components/files/pdfLayout.test.ts	27	gap_confirmed		无本机窗口范围内虚拟挂载 PDF 页面。
@@ -954,6 +968,13 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
 18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
 e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	gap_confirmed	-	原生显示完整评论 Markdown，没有主机专属的精简评论摘录投影。
+3ab6cc9a76050aaa	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	22	gap_confirmed	-	原生按设置标题说明搜索，不按渲染出的按键匹配。
+1513938eac41fb1b	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	40	partial_verified	T3KeybindingSettingsRepresentationTests	原生解析平台修饰符，不验证录制、展示再导出。
+63c13559be721655	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	55	gap_confirmed	-	原生设置使用自由文本，无仅按修饰键的录制状态。
+b743d544eb880ae2	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	71	partial_verified	T3KeybindingSettingsRepresentationTests	原生规范化合成符号和物理键，非网页录制流程。
+4734176edf24a90b	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	90	partial_verified	T3KeybindingSettingsRepresentationTests	原生纯匹配验证六种字面／物理输入，不承诺可配置标点的全部往返。
+cbc915fa5acf3bee	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	156	gap_confirmed	-	原生无空格和弦序列化或 when 表达式语法树。
+db9b70b7ce91c0e4	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	221	partial_verified	ModelPickerShortcutTests	原生固定范围键可冲突或禁用，未实现可配上下文条件的冲突交集与标签。
 b32c299248a91cc2	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	337	partial_verified	ProjectSettingsViewModel source	现有原生逐项目归档，不批量跨机器。
 063c1617f727581d	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	352	gap_confirmed		无针对每个成员的项目授权 UI。
 63ff184dd1fac7c7	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	365	partial_verified	ProjectSettingsViewModel source	原生本地项目可重命名，无同一跨机器授权 fanout。
@@ -1201,6 +1222,8 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
 2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
 9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
+a9826242eee25386	apps/web/src/keybindingsFocus.test.ts	40	gap_confirmed	-	原生没有配置式 editableFocus 上下文条件自动推断。
+0cf7fcf7590280a5	apps/web/src/keybindingsFocus.test.ts	58	partial_verified	MainWindow.axaml.cs	原生编辑时可用部分全局键，非网页条件与对应和弦。
 73d962f57a3f7922	apps/web/src/keyboardLayout.test.ts	16	partial_verified	T3ExplicitKeyboardLayoutSymbolsTests	本机匹配显式合成布局字符，不复用旧缓存；不是浏览器布局 API 或键盘采集。
 0060cbe4d67526e6	apps/web/src/lib/assistantTextSelection.test.ts	201	partial_verified	T3AssistantSelectionRangeTests; markdown	选择到下一原生文本块 offset 0 时不额外带分隔，无网页下一答复节点选择。
 6e746e2dd3a727dc	apps/web/src/lib/assistantTextSelection.test.ts	230	partial_verified	T3AssistantSelectionRangeTests; markdown	旧文本或外部正文 select endpoint 被拒绝，非网页 DOM overlap。
