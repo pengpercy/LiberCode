@@ -68,7 +68,28 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
     public bool HasLiveHeader => _liveHeader is not null;
     public bool HeaderFailed => _liveHeader?.IsToolFailed == true;
     // The live header is a status and a program name, rather than shell arguments.
-    public string HeaderLabel => _liveHeader is { IsCommand: true } command ? command.RowLabel : _liveHeader?.Title ?? Label;
+    public string HeaderLabel => _liveHeader switch
+    {
+        { IsCommand: true } command => command.RowLabel,
+        { IsReasoning: true } thought => BoundLiveThought(thought.Title),
+        { } entry => entry.Title,
+        _ => Label,
+    };
+
+    private static string BoundLiveThought(string preview)
+    {
+        const int maxPreview = 200;
+        if (preview.Length <= maxPreview) return preview;
+        // Trim only the live stand-in, without cutting a grapheme or touching the stored detail.
+        var end = 0;
+        while (end < maxPreview)
+        {
+            var next = end + StringInfo.GetNextTextElementLength(preview.AsSpan(end));
+            if (next > maxPreview) break;
+            end = next;
+        }
+        return preview[..end].TrimEnd() + "...";
+    }
     public string? RunningProgram => _liveHeader?.RunningProgram;
     public bool HasRunningProgram => RunningProgram is not null;
     public string HeaderTimestamp => _liveHeader?.Timestamp ?? Timestamp;

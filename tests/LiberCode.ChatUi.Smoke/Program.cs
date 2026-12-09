@@ -518,6 +518,11 @@ if (only == "native-feed-failure-group")
     ChatControlChecks.T3NativeFeedFailureGroup();
     return 0;
 }
+if (only == "native-feed-thought-cap")
+{
+    ChatControlChecks.T3NativeFeedThoughtCap();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
