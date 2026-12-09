@@ -5356,3 +5356,70 @@ bdbbd505c1fb28e0	packages/client-runtime/src/pullRequestQuery.test.ts	134	gap_co
 272c3762973317c0	apps/mobile/src/features/pull-requests/pullRequestFilesViewed.test.ts	5	gap_confirmed	-	No Viewed optimistic overlay retires on next completed unchanged read.
 b9e281cdb4e471f4	packages/client-runtime/src/pullRequestSelection.test.ts	19	gap_confirmed	-	No staged bulk pick baseline diff.
 71dee1559bdb4b53	packages/client-runtime/src/pullRequestReactions.test.ts	23	gap_confirmed	-	No pending-projection reaction pill model.
+2a6372b0be10bd1b	apps/server/src/preview/PreviewFrameWindow.test.ts	81	gap_confirmed	-	Native static preview snapshot only; no streamed frame inflight/ACK adaptation.
+5831edb843bbbe4e	apps/server/src/preview/PreviewFrameWindow.test.ts	88	gap_confirmed	-	Native static preview snapshot only; no streamed frame inflight/ACK adaptation.
+5f0e847702853f5d	apps/server/src/preview/PreviewFrameWindow.test.ts	99	gap_confirmed	-	Native static preview snapshot only; no streamed frame inflight/ACK adaptation.
+f2eb5ae2172166b8	apps/server/src/preview/ServerBrowser.test.ts	1210	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+02aaac2796b33181	apps/server/src/preview/ServerBrowser.test.ts	1245	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+30662a96279c9ac1	apps/server/src/preview/ServerBrowser.test.ts	1273	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+a7ca44b7a1c132e8	apps/server/src/preview/ServerBrowser.test.ts	1336	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+4c320c1b138b627b	apps/server/src/preview/ServerBrowser.test.ts	1387	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+abdd09b0b9def985	apps/server/src/preview/ServerBrowser.test.ts	1453	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+455d882703083b24	apps/server/src/preview/ServerBrowser.test.ts	1557	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+7e2f6769fc7b5c91	apps/server/src/preview/ServerBrowser.test.ts	1623	partial_verified	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+eb4f23eadce62c37	apps/server/src/preview/ServerBrowser.test.ts	1703	gap_confirmed	-	Native completed current-owner bitmap only, not Chromium frame acknowledgments/adaptive resizing/crisp final still.
+663d2eab121f1eac	apps/server/src/orchestration-v2/CommandOutputHub.test.ts	180	partial_verified	-	Native bounded per-item snapshots, not running/finished hub subscriber stream or cancellation tail.
+5ce588e6c8bd5341	apps/server/src/orchestration-v2/CommandOutputHub.test.ts	231	partial_verified	-	Native bounded per-item snapshots, not running/finished hub subscriber stream or cancellation tail.
+12bdfee64d8e7afe	apps/server/src/orchestration-v2/CommandOutputHub.test.ts	247	partial_verified	-	Native bounded per-item snapshots, not running/finished hub subscriber stream or cancellation tail.
+0942e27129de4e47	apps/server/src/orchestration-v2/CommandOutputHub.test.ts	265	partial_verified	-	Native bounded per-item snapshots, not running/finished hub subscriber stream or cancellation tail.
+d196218092015355	packages/client-runtime/src/state/commandOutput.test.ts	6	partial_verified	-	Native VT parse keeps split-control state, local chat output tail does not redraw.
+9bf767fc39b2d05d	apps/server/src/terminal/OutputProtocol.test.ts	71	gap_confirmed	-	Native queued UI invalidation coalesces separately, no per-subscriber ACK, byte and lifetime barrier contract.
+da4d99a9d09bbaff	apps/server/src/terminal/OutputProtocol.test.ts	196	gap_confirmed	-	Native queued UI invalidation coalesces separately, no per-subscriber ACK, byte and lifetime barrier contract.
+c80175f948e48961	apps/server/src/terminal/OutputProtocol.test.ts	342	gap_confirmed	-	Native queued UI invalidation coalesces separately, no per-subscriber ACK, byte and lifetime barrier contract.
+f2fdc18c79c8d134	apps/server/src/terminal/OutputProtocol.test.ts	442	partial_verified	-	Native queued UI invalidation coalesces separately, no per-subscriber ACK, byte and lifetime barrier contract.
+55aee0c4804eecf3	apps/server/src/terminal/OutputProtocol.test.ts	464	gap_confirmed	-	Native queued UI invalidation coalesces separately, no per-subscriber ACK, byte and lifetime barrier contract.
+2d8750ca9c0d78f9	apps/server/src/terminal/OutputProtocol.test.ts	506	gap_confirmed	-	Native queued UI invalidation coalesces separately, no per-subscriber ACK, byte and lifetime barrier contract.
+bf4ca47d46c70637	packages/provider-muse/src/server/status.test.ts	58	partial_verified	-	Native bounded failure before host startup, not exact failed-version SDK fixture.
+aac052b061e22e5e	packages/provider-fx/src/server/maintenance.test.ts	117	gap_confirmed	-	No native Fx release advice/compatibility suppress metadata.
+37c7338766c8ecf7	packages/provider-fx/src/server/maintenance.test.ts	248	gap_confirmed	-	No native Fx release advice/compatibility suppress metadata.
+bfa2d67b7e486239	packages/provider-muse/src/server/maintenance.test.ts	35	gap_confirmed	-	No native Muse release channel advisory.
+e261a5892673db76	apps/server/src/provider/Drivers/AntigravityRuntimeHealth.test.ts	134	partial_verified	-	Native compatibility status predicate only, not replacement/refresh re-probe.
+1a9852c73dea7d1d	apps/server/src/provider/Drivers/AntigravityRuntimeHealth.test.ts	173	partial_verified	-	Native compatibility status predicate only, not replacement/refresh re-probe.
+fef1dca4bb98da34	apps/server/src/provider/ProviderRegistry.test.ts	2987	gap_confirmed	-	No persistent provider update result fresh retirement.
+bff373c32037c130	apps/server/src/provider/providerInstallation.test.ts	332	gap_confirmed	-	No matching typed install refusal for custom binary.
+e48bc14bafc7e62b	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	884	partial_verified	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+ec22a7a0050559e2	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	934	gap_confirmed	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+763410c3b51722ca	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1021	partial_verified	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+3b591abfc200dfaf	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1050	partial_verified	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+a1e7c2dad6187155	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1080	gap_confirmed	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+16dbfca559f3081c	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1133	gap_confirmed	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+7e965e9d67b5db09	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1153	gap_confirmed	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+faf99d8615761ccb	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1160	gap_confirmed	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+ab2f3112fb4be921	packages/source-control-github/src/server/gitHubPullRequestJson.test.ts	1186	gap_confirmed	-	Native capped recent PR list and local patch/rename display, not GitHub API initial budget, search or independent fingerprints.
+7cfefae3960f297b	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	883	gap_confirmed	-	No multi-row read stats/linked results or per-target not-found isolation.
+e6ae2afd8e74aed1	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	992	gap_confirmed	-	No multi-row read stats/linked results or per-target not-found isolation.
+2f4be4270bc90bc1	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1092	gap_confirmed	-	No multi-row read stats/linked results or per-target not-found isolation.
+196fd180bcf75d59	apps/server/src/usage/usageScanCache.test.ts	274	gap_confirmed	-	No versioned historical usage scan/persist/reducer cache.
+8cf0fbd898fbe7cd	apps/server/src/usage/usageScanCache.test.ts	309	gap_confirmed	-	No versioned historical usage scan/persist/reducer cache.
+e565af51f73d93de	apps/server/src/usage/usageScanCache.test.ts	329	gap_confirmed	-	No versioned historical usage scan/persist/reducer cache.
+c737b943a16525b4	apps/server/src/usage/usageScanCache.test.ts	350	gap_confirmed	-	No versioned historical usage scan/persist/reducer cache.
+6e86f63afedca601	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	33	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
+a3689dd46521a0f5	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	43	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
+f3d4992f1d28f897	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	49	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
+401780cd5edb8b3c	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	53	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
+7d199b492caf6b9e	apps/web/src/components/usage/usagePriceForm.test.ts	6	gap_confirmed	-	No editable per-token rate form.
+5970829288990a7f	apps/web/src/components/usage/usagePriceForm.test.ts	22	gap_confirmed	-	No editable per-token rate form.
+3674a9065914b4a2	apps/web/src/components/usage/usagePriceForm.test.ts	34	gap_confirmed	-	No editable per-token rate form.
+4dff5324098c8e14	packages/client-runtime/src/state/serverUsage.test.ts	296	partial_verified	-	Native prior timestamped local stats preserved after fail, not shared server cache contract.
+bc58a3bcc603f2ae	packages/client-runtime/src/pullRequestReactions.test.ts	34	gap_confirmed	-	No native pending reaction membership/ack rules.
+d0868686bc1a3468	packages/client-runtime/src/pullRequestReactions.test.ts	55	gap_confirmed	-	No native pending reaction membership/ack rules.
+da27bb4db4192cba	packages/client-runtime/src/pullRequestAgentTasks.test.ts	14	gap_confirmed	-	No PR helper active/closed selection and selective prompt-tail behavior.
+758d47555595ad26	packages/client-runtime/src/pullRequestAgentTasks.test.ts	38	gap_confirmed	-	No PR helper active/closed selection and selective prompt-tail behavior.
+3485c1113abee410	packages/client-runtime/src/pullRequestAgentTasks.test.ts	60	gap_confirmed	-	No PR helper active/closed selection and selective prompt-tail behavior.
+bbbbb26f4d00cfc7	apps/mobile/src/features/pull-requests/pullRequestAgentTasks.test.ts	6	gap_confirmed	-	No native helper menu with new/active/settled groups.
+a8e08e2832674479	packages/client-runtime/src/pullRequestStack.test.ts	98	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
+6d690dc254161061	packages/client-runtime/src/pullRequestStack.test.ts	131	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
+679bb707dd481968	packages/client-runtime/src/pullRequestStack.test.ts	151	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
+cb60a92e6106e011	packages/client-runtime/src/pullRequestStack.test.ts	159	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
+83d82428ddea8b7d	packages/client-runtime/src/pullRequestStack.test.ts	164	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
+197e4c0d4258a979	packages/client-runtime/src/pullRequestEditing.test.ts	177	gap_confirmed	-	No native editable description draft scoped by PR URL.
