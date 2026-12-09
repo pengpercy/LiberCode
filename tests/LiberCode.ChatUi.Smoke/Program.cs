@@ -55,6 +55,11 @@ if (only == "native-timeline-new-turn-anchor")
     ChatControlChecks.T3TimelineNewTurnAnchor();
     return 0;
 }
+if (only == "native-diff-refresh")
+{
+    ChatControlChecks.T3NativeDiffRefresh();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -148,6 +153,7 @@ if (only is null or "plan-find")
 if (only is null or "markdown")
 {
     ChatControlChecks.T3NativeFenceClosure();
+    ChatControlChecks.T3NativeMarkdownRememberedText();
     ChatControlChecks.StreamedInsights();
 }
 if (only is null)
@@ -167,7 +173,11 @@ if (only is null or "chat-browser-links") ChatControlChecks.ChatBrowserLinks();
 if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColors();
 if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface();
 if (only is null) ChatControlChecks.T3NativeContextMenuKeyboard();
-if (only is null or "update-dialog-first-open") ChatControlChecks.UpdateDialogFirstOpen();
+if (only is null or "update-dialog-first-open")
+{
+    ChatControlChecks.T3GeneratedReleaseNotes();
+    ChatControlChecks.UpdateDialogFirstOpen();
+}
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
 if (only is null or "scheduled-settings") ChatControlChecks.ScheduledSettings();
 if (only is null or "scheduled-targets") ChatControlChecks.ScheduledTargets();
@@ -197,7 +207,12 @@ if (only is null or "runtime-indicators")
 if (only is null or "main-window-text-palette") ChatControlChecks.MainWindowTextPalette();
 if (only is null or "window-placement") ChatControlChecks.WindowPlacement();
 if (only is null or "markdown-code-fence") await ChatControlChecks.MarkdownCodeFence();
-if (only is null or "picker-shortcut-file") ChatControlChecks.PickerShortcutFileImport();
+if (only is null or "picker-shortcut-file")
+{
+    ChatControlChecks.T3ShortcutInlineHelp();
+    ChatControlChecks.PickerShortcutFileImport();
+}
+if (only is null) ChatControlChecks.T3NativeDiffRefresh();
 if (only is null or "project-stash") ChatControlChecks.ProjectStash();
 Console.WriteLine("Chat controls passed (" + Application.Current.RequestedThemeVariant + ").");
 return 0;

@@ -8,6 +8,9 @@ c77aab7aa7937627	apps/desktop/scripts/main-process-bundle.test.mjs	119	platform_
 3c12384f3b5fe170	apps/desktop/src/app/DesktopExitChildren.test.ts	18	platform_specific		Chromium zygote；不能用 LiberCode 通用进程清理充数。
 15d76594f16c0581	apps/desktop/src/app/DesktopWebLinks.test.ts	63	partial_verified	ChatControlChecks.DesktopWebLinkActivation	真实主窗口就绪后按 FIFO 显示，显式确认以前不打开外部浏览器；未覆盖 Electron 渲染器重载/唤起次数和真实 OS URI 投递。
 fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verified	ChatControlChecks.DesktopWebLinkActivation	还在运行的收件器持有待处理链接，等已有替代主窗口后显示；关闭主窗口即退出时不重启进程，也不自动建窗。
+525a0eda77d27451	apps/desktop/src/updates/releaseNotes.test.ts	6	gap_confirmed		无上游原始说明最新八条及 nightly 标签日期推导。
+a91b2a9d7e4f6b07	apps/desktop/src/updates/releaseNotes.test.ts	49	gap_confirmed		未移植原始 HTML 源转换或 DOM 节点筛选。
+bf669eafc7ee6ce8	apps/desktop/src/updates/releaseNotes.test.ts	64	partial_verified	T3ReleaseNotesPresentationTests; update-dialog-first-open	已识别生成版摘要隐藏末尾重复全文，原人工说明、可见条目次序和围栏不变；无上游总数和日期 DTO。
 0a4f342d9a7f91f9	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	18	platform_specific		T3 移动端使用倒计时；本机原生显示经验证的重置绝对时间，并不承诺同一倒计时。
 c6eeb0fcd2853988	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	25	platform_specific		T3 移动端对已过或临近重置有特殊倒计时文案；本机拒绝把已过/未知时间显示为已确认重置。
 db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	partial_verified	ChatControlChecks.AccountUsageSettings	实际额度卡片无可验证重置时不声称有重置时刻；原生文案和移动端返回值不同。
@@ -416,6 +419,7 @@ a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	gap
 df8147b1ef103721	apps/web/src/components/GitActionsControl.logic.test.ts	188	gap_confirmed		本机只显示当前分支，不修改已存线程分支元数据合同。
 2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	partial_verified	T3GitActionsDisplayBoundaryTests	原生离线名称助手为同样占用标签生成下一候选，但未联到生产动作。
 ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	gap_confirmed		本机聚合文件增减，不是 T3 缓存与 files omitted。
+3a4e60180207f85e	apps/web/src/components/KeybindingsUpdateToast.logic.test.ts	22	partial_verified	picker-shortcut-file	原生已有快捷键设置去除重复行内提示，原因变化和恢复即时更新；不是全局限时 Toast 或服务端文件监听。
 8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	gap_confirmed		无网页活动区整组碰撞。
 ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
@@ -532,6 +536,8 @@ c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verif
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
+91ff0380009cd18b	apps/web/src/components/chat/markdownRenderer.test.tsx	22	gap_confirmed		原生使用单独受限链接/图片处理，无 HTML 和统一 URL 属性回调。
+be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	partial_verified	markdown	同一已挂载控件重复绑定等同源文本及刷新搜索不重建；非跨挂载 React HTML 元素缓存。
 b5a31d168a819bde	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	19	partial_verified	native-timeline-new-turn-anchor	本机历史延后投影不定位，但不是 T3 已有 live-run hydration。
 3b763109602843e2	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	28	partial_verified	native-timeline-new-turn-anchor	本机空占位等首条实际用户消息后只定位一次；没有网页 run/message 元数据路径。
 e51cc50c396db8f7	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	37	gap_confirmed		本机不消费 T3 专门的队列启动锚状态。
@@ -549,6 +555,7 @@ e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	
 84359b13560dd783	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	607	gap_confirmed		原生队列项消失后关闭编辑，无跨工作区自动保存失效编辑。
 8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
 18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
+0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
 efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	72	verified	native-diff-reading-position	原生 Diff 重开时各会话和 checkout 恢复自己的滚动位置，不借其他范围的位置。
 63d6b37b4bae09ca	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	87	gap_confirmed		恢复像素偏移，不是文件、侧别和行号跨几何变化定位。
 5bee21d7cf397440	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	390	gap_confirmed		安全本机文字没有 T3 浏览器渲染的 HTML 表格和嵌入栅格；不能以不执行脚本冒充完整渲染。
@@ -1070,6 +1077,10 @@ a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	gap_confirmed		无�
 924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
 54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
 ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_verified	T3NativeFilePreviewReadTests	原生按既有字节预算截取、拒绝超大文件、预取消不留副作用；不是网页响应流中的 cancel。
+c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	partial_verified	T3ModelSearchNormalizationTests	同一查询精确命中优先且仍接受模糊命中，未映射跨查询的数字得分。
+cd73f84ff3825c72	packages/client-runtime/src/modelSearch.test.ts	31	verified	T3ModelSearchNormalizationTests	组合和分解重音的模型名称、查询可双向匹配，保持原名称和非重音区别。
+e7b87f72dec03f46	packages/client-runtime/src/modelSearch.test.ts	129	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的 Opus 名称序列保持对应顺序。
+4468bd22a446ee00	packages/client-runtime/src/modelSearch.test.ts	140	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的精确 GPT、Claude、Grok 查询返回先位。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 5e5be989434ca231	packages/client-runtime/src/state/customSnooze.test.ts	17	verified	T3ClientCustomSnoozeParityTests.ResolvesFractionalHoursFromConfirmation	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。

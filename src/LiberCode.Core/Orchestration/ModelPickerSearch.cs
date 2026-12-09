@@ -83,7 +83,13 @@ public static partial class ModelPickerSearch
         return null;
     }
 
-    private static string Normalize(string? value) => (value ?? "").Trim().ToLowerInvariant();
+    private static string Normalize(string? value)
+    {
+        var lowered = (value ?? "").Trim().ToLowerInvariant();
+        try { return lowered.Normalize(NormalizationForm.FormC); }
+        // A transient incomplete surrogate should not break the whole search.
+        catch (ArgumentException) { return lowered; }
+    }
     private static string[] Tokens(string? value) => WhiteSpace().Split(Normalize(value)).Where(token => token.Length > 0).ToArray();
 
     [GeneratedRegex(@"\s+")]

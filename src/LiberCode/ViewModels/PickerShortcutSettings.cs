@@ -56,13 +56,13 @@ public sealed partial class SettingsViewModel
                 {
                     write("keybindings:" + command, value);
                     _lastPickerBinding[command] = proposed;
-                    row.SetInformationalHelp(PickerShortcutHelp);
+                    row.SetInformationalHelpIfChanged(PickerShortcutHelp);
                     PickerShortcutsChanged?.Invoke();
                 }
                 catch (DbException)
                 {
                     PickerShortcuts.TrySet(command, _lastPickerBinding[command], out var ignored);
-                    row.SetInformationalHelp("无法保存快捷键；上次有效绑定仍然生效。");
+                    row.SetInformationalHelpIfChanged("无法保存快捷键；上次有效绑定仍然生效。");
                 }
             };
         }
@@ -86,7 +86,7 @@ public sealed partial class SettingsViewModel
                 if (issues.TryGetValue(command, out var issue))
                     ShowPickerShortcutIssue(row, command, issue.Reason, issue.ConflictingCommand);
                 else
-                    row.SetInformationalHelp(PickerShortcutHelp);
+                    row.SetInformationalHelpIfChanged(PickerShortcutHelp);
                 _lastPickerBinding[command] = issue is null ? row.Value : fallback;
             }
         }
@@ -100,20 +100,20 @@ public sealed partial class SettingsViewModel
         {
             var conflictingKey = PickerShortcuts.Display(conflictingCommand);
             if (currentKey.Length > 0)
-                row.SetInformationalHelp("与“{0}”的 {1} 冲突，仍使用 {2}。", UiText.T(label), conflictingKey, currentKey);
+                row.SetInformationalHelpIfChanged("与“{0}”的 {1} 冲突，仍使用 {2}。", UiText.T(label), conflictingKey, currentKey);
             else
-                row.SetInformationalHelp("与“{0}”的 {1} 冲突，此动作仍停用。", UiText.T(label), conflictingKey);
+                row.SetInformationalHelpIfChanged("与“{0}”的 {1} 冲突，此动作仍停用。", UiText.T(label), conflictingKey);
             return;
         }
         if (reason == "unsupported")
         {
             if (currentKey.Length > 0)
-                row.SetInformationalHelp("模型选择器不支持此按键，仍使用 {0}。", currentKey);
+                row.SetInformationalHelpIfChanged("模型选择器不支持此按键，仍使用 {0}。", currentKey);
             else
-                row.SetInformationalHelp("模型选择器不支持此按键，此动作仍停用。");
+                row.SetInformationalHelpIfChanged("模型选择器不支持此按键，此动作仍停用。");
             return;
         }
-        row.SetInformationalHelp(reason == "reserved"
+        row.SetInformationalHelpIfChanged(reason == "reserved"
             ? "此快捷键已保留给应用或文本编辑。"
             : "快捷键格式无效；上次有效绑定仍然生效。");
     }

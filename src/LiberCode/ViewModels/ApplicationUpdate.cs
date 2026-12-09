@@ -38,7 +38,7 @@ public sealed partial class MainWindowViewModel
     public bool HasUpdateAvailable => _showUpdateIndicator && _pendingUpdate is not null;
     public bool UpdateHasVersion => _pendingUpdate is not null;
     public bool UpdateHasNotes => !string.IsNullOrWhiteSpace(_pendingUpdate?.ReleaseNotes);
-    public string UpdateReleaseNotes => _pendingUpdate?.ReleaseNotes ?? "";
+    public string UpdateReleaseNotes => ReleaseNotesPresentation.VisibleMarkdown(_pendingUpdate?.ReleaseNotes ?? "");
     public bool UpdateMotionEnabled => _updateMotionEnabled ?? (!OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion());
     public bool IsDownloadingUpdate => _updatePhase == UpdatePhase.Downloading;
     public bool IsPreparingUpdate => IsDownloadingUpdate && _updateDownloadProgress <= 0;

@@ -46,6 +46,21 @@ public sealed class T3ClientCustomSnoozeParityTests
         Assert.Equal(expected, CustomThreadSnooze.FromDuration("1", ThreadSnoozeUnit.Days, before));
     }
 
+    [Fact] // Native neighbor of the Android Compose picker conversion, not a port of it.
+    public void LocalCalendarSeparatelyEnteredDayPreservesMinutesAcrossUtcMidnight()
+    {
+        var fixtureZone = TimeZoneInfo.CreateCustomTimeZone("Fixture-07", TimeSpan.FromHours(-7),
+            "Fixture -07:00", "Fixture -07:00");
+        var confirmed = new DateTimeOffset(2026, 9, 16, 23, 45, 0, TimeSpan.FromHours(-7));
+        var first = CustomThreadSnooze.FromLocalCalendar("2026-09-20", "23:45", confirmed, fixtureZone);
+        var adjacent = CustomThreadSnooze.FromLocalCalendar("2026-09-21", "23:45", confirmed, fixtureZone);
+
+        Assert.Equal(new DateTimeOffset(2026, 9, 21, 6, 45, 0, TimeSpan.Zero), first);
+        Assert.Equal(new DateTimeOffset(2026, 9, 22, 6, 45, 0, TimeSpan.Zero), adjacent);
+        Assert.Equal(new DateTime(2026, 9, 20, 23, 45, 0), TimeZoneInfo.ConvertTime(first!.Value, fixtureZone).DateTime);
+        Assert.Equal(new DateTime(2026, 9, 21, 23, 45, 0), TimeZoneInfo.ConvertTime(adjacent!.Value, fixtureZone).DateTime);
+    }
+
     [Fact] // Additional desktop validation, not a separate upstream case.
     public void ResolvesAmbiguousFallBackToEarlierInstant()
     {

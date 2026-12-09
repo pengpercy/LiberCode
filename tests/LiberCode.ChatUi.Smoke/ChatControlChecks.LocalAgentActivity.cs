@@ -52,7 +52,7 @@ internal static partial class ChatControlChecks
         Change(parent, ThreadStatus.Completed, settled: true);
         Change(child, ThreadStatus.Waiting, settled: false);
         Change(other, ThreadStatus.Waiting, settled: false);
-        Invoke("UpdateThreadRows");
+        Invoke("UpdateThreadRows", false);
         var sidebar = new WorkspaceSidebar { DataContext = vm };
         var window = new Window { Width = 460, Height = 730, Content = sidebar };
         window.Show();
@@ -77,19 +77,19 @@ internal static partial class ChatControlChecks
             Require(Equals(Invoke("ShowProviderQuestion", parent.ThreadId, parentRun, question), true),
                 "the actual provider-question projection accepts an owned synthetic request");
             Change(parent, ThreadStatus.Running, settled: true);
-            Invoke("UpdateThreadRows");
+            Invoke("UpdateThreadRows", false);
             Require((ActionableParent().Status is "等待你的回答" or "Waiting for your answer") &&
                 vm.RunningThreads.All(row => row.Thread.ThreadId != parent.ThreadId) && vm.HasProviderQuestion,
                 "input is displayed even while the settled run is still working");
             Require(Equals(Invoke("ClearProviderQuestion", parent.ThreadId, question), true), "owned request can clear without sending");
             tasks[task.TaskId] = task with { PendingApprovalId = "different-id" };
             Change(parent, ThreadStatus.Completed, settled: true);
-            Invoke("UpdateThreadRows");
+            Invoke("UpdateThreadRows", false);
             Require(!vm.HasProviderQuestion && (OnlyParent().Status is "运行中" or "Working"),
                 "stale approval does not remain actionable and an active owned child still holds the phase");
             tasks[task.TaskId] = task with { State = DelegatedTaskState.Completed, CompletedAt = now };
             pending.Remove(child.ThreadId);
-            Invoke("UpdateThreadRows");
+            Invoke("UpdateThreadRows", false);
             Require(vm.RunningThreads.All(row => row.Thread.ThreadId != parent.ThreadId) &&
                 vm.SettledThreads.Single(row => row.Thread.ThreadId == parent.ThreadId).HasPendingTitleInput == false,
                 "finished activity retires to settled history without creating a message or wake");
@@ -99,7 +99,7 @@ internal static partial class ChatControlChecks
             Require(VisibleTerminalCaption() is "已完成" or "Completed",
                 "unseen completion is labeled independently of its age");
             Change(parent, ThreadStatus.Failed, settled: true);
-            Invoke("UpdateThreadRows");
+            Invoke("UpdateThreadRows", false);
             Pump(80);
             Require(VisibleTerminalCaption() is "失败" or "Failed",
                 "an unseen failure never inherits the completion label");
@@ -109,7 +109,7 @@ internal static partial class ChatControlChecks
             foreach (var liveStatus in new[] { ThreadStatus.Starting, ThreadStatus.Running, ThreadStatus.Waiting })
             {
                 Change(parent, liveStatus, settled: true);
-                Invoke("UpdateThreadRows");
+                Invoke("UpdateThreadRows", false);
                 Require(OnlyParent().IsRunning && !OnlyParent().HasPendingTitleInput,
                     "settled live work remains visible without inventing a pending request");
             }

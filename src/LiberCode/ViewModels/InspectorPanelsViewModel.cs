@@ -458,11 +458,8 @@ public sealed partial class MainWindowViewModel
                 DiffCompareRef = string.IsNullOrWhiteSpace(branch) ? "HEAD" : $"origin/{branch}";
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
-                InspectorDiffFiles.Clear();
                 _diffRowsRequest = request;
-                for (var i = 0; i < entries.Count; i++)
-                    InspectorDiffFiles.Add(new DiffFileGroupViewModel(entries[i], expanded: i == 0));
-                UpdateDiffTestFileVisibility();
+                ApplyInspectorDiffRows(root, DiffCompareRef, entries);
                 InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
             });
         }

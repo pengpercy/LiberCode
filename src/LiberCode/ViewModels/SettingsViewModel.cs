@@ -194,6 +194,16 @@ public sealed partial class SettingRowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Help));
     }
 
+    internal void SetInformationalHelpIfChanged(string format, params object[] arguments)
+    {
+        if (_informationalHelp is { } previous &&
+            string.Equals(previous.Format, format, StringComparison.Ordinal) &&
+            previous.Arguments.SequenceEqual(arguments))
+            return;
+
+        SetInformationalHelp(format, arguments);
+    }
+
     [ObservableProperty]
     private bool _isSearchMatch;
     public bool IsModified => IsToggle ? IsEnabled != _defaultEnabled : Value != _defaultValue;
