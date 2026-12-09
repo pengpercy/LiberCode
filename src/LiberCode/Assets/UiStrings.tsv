@@ -1574,6 +1574,7 @@ Webhook 地址	Webhook URL
 已达到用量限制。	Usage limit reached.
 已达到用量限制。请在 {0} 后重试。	Usage limit reached. Retry after {0}.
 明天 {0}	tomorrow at {0}
+昨天 {0}	yesterday at {0}
 用量限制	Usage limits
 限额重置后自动继续	Resume after usage limits
 休眠至限额重置	Snooze until limits reset

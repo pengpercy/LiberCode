@@ -166,24 +166,24 @@ public static partial class GrepOutput
     {
         if (Parse(output, root ?? ".") is not { } matches) return TimelineToolOutput.RetainTail(output);
         var result = new StringBuilder();
-        string? priorFile = null;
-        foreach (var match in matches)
+        // A provider can interleave paths. Collect each actual display label
+        // once, keeping first-seen group order and provider order within it.
+        foreach (var group in matches.Where(match => match.Line.HasValue)
+                     .GroupBy(match => match.FileName, StringComparer.Ordinal))
         {
-            if (match.Line is not { } line)
+            if (result.Length > 0) result.Append('\n');
+            result.Append(group.Key).Append('\n');
+            foreach (var match in group)
             {
-                if (result.Length > 0) result.Append('\n');
-                result.Append(match.Preview);
-                continue;
+                result.Append("  ").Append(match.Line.GetValueOrDefault().ToString(CultureInfo.InvariantCulture)).Append(':');
+                if (!string.IsNullOrEmpty(match.Preview)) result.Append(' ').Append(match.Preview);
+                result.Append('\n');
             }
-            if (!string.Equals(priorFile, match.FileName, StringComparison.Ordinal))
-            {
-                if (result.Length > 0) result.Append('\n');
-                result.Append(match.FileName).Append('\n');
-                priorFile = match.FileName;
-            }
-            result.Append("  ").Append(line.ToString(CultureInfo.InvariantCulture)).Append(':');
-            if (!string.IsNullOrEmpty(match.Preview)) result.Append(' ').Append(match.Preview);
-            result.Append('\n');
+        }
+        foreach (var note in matches.Where(match => !match.Line.HasValue))
+        {
+            if (result.Length > 0) result.Append('\n');
+            result.Append(note.Preview);
         }
         if (result.Length > 0 && result[^1] == '\n') result.Length--;
         return TimelineToolOutput.RetainTail(result.ToString());

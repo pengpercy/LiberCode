@@ -91,6 +91,22 @@ public sealed class T3GrepOutputTests
     }
 
     [Fact]
+    public void InterleavedNativeSearchOutputGroupsExactLabelsAndPreservesSourceWhitespace()
+    {
+        var projected = OpenCodeServerTurn.ProjectToolActivity(JsonSerializer.SerializeToElement(new
+        {
+            tool = "grep", state = new { status = "completed", input = new { path = "/repo" },
+                output = "src/one.ts:2:  const needle = 1;\r\nsrc/two.ts:7:needle()\r\n" +
+                    "src/one.ts:9:\treturn needle;\r\nsrc/One.ts:11:\r\n" +
+                    "src/one.ts:12:\r\n" },
+        }));
+        Assert.Equal("src/one.ts\n  2:   const needle = 1;\n  9: \treturn needle;\n  12:\n\n" +
+            "src/two.ts\n  7: needle()\n\nsrc/One.ts\n  11:", projected.Detail);
+        Assert.Null(projected.ChangedFiles);
+        Assert.Equal("a.ts\nb.ts", GrepOutput.FormatForTimeline("a.ts\nb.ts", "."));
+    }
+
+    [Fact]
     public void ActualAcpSearchUpdatesUseLocalScopeAndNeverGrantFileAffordances()
     {
         var projected = ParseAcp("Find matches", "src",

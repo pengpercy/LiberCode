@@ -922,7 +922,7 @@ public sealed partial class MainWindowViewModel
                 ? icon : ProjectIconAppearance.Read(value, member.Location));
     }
 
-    private void UpdateThreadRows()
+    private void UpdateThreadRows(bool refreshLabels = false)
     {
         // Unavailable projects do not narrow the live view. Keep them in the
         // saved preference so unarchiving restores their scope without a write.
@@ -939,9 +939,8 @@ public sealed partial class MainWindowViewModel
         if (HasSidebarTagScope)
             _batchSelection.RemoveWhere(id => !IsInSidebarTagScope(id) ||
                 !Threads.Any(thread => thread.ThreadId == id && IsInSidebarProjectAndArchiveScope(thread)));
-        RecentThreads.Clear();
-        RunningThreads.Clear();
-        SettledThreads.Clear();
+        var recent = new List<ThreadRow>();
+        var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
         // Delegated conversations stay available through the parent, including after they settle.
         foreach (var thread in Threads.Where(thread => _delegations.FindByChild(thread.ThreadId) is null &&
@@ -952,10 +951,10 @@ public sealed partial class MainWindowViewModel
             // An owned question or approval requires the user's attention.
             // Keep its actual runtime/stop affordances but don't tuck it away
             // under a collapsed working shelf, even when the parent had settled.
-            if (row.HasPendingTitleInput) RecentThreads.Add(row);
-            else if (row.IsRunning && !thread.IsPinned) RunningThreads.Add(row);
+            if (row.HasPendingTitleInput) recent.Add(row);
+            else if (row.IsRunning && !thread.IsPinned) running.Add(row);
             else if (thread.IsSettled) settled.Add(row);
-            else RecentThreads.Add(row);
+            else recent.Add(row);
         }
 
         // Change only local placement. Remote rows keep their existing
@@ -966,23 +965,29 @@ public sealed partial class MainWindowViewModel
                 _threadUiStates.GetValueOrDefault(row.Thread.ThreadId)?.SettledAt))
             .ThenBy(row => row.Thread.ThreadId, StringComparer.Ordinal)
             .GetEnumerator();
+        var orderedSettled = new List<ThreadRow>(settled.Count);
         foreach (var row in settled)
         {
-            if (row.Project.IsRemote) SettledThreads.Add(row);
-            else if (orderedLocal.MoveNext()) SettledThreads.Add(orderedLocal.Current);
+            if (row.Project.IsRemote) orderedSettled.Add(row);
+            else if (orderedLocal.MoveNext()) orderedSettled.Add(orderedLocal.Current);
         }
-        RefreshShelves();
+        // Replace only changed rows instead of resetting the navigation on an
+        // unrelated title, unread marker, or background update.
+        SyncVisibleRows(RecentThreads, recent, refreshLabels);
+        SyncVisibleRows(RunningThreads, running, refreshLabels);
+        SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
+        RefreshShelves(refreshLabels);
         RefreshSidebarSearch();
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
     }
 
-    private void RefreshShelves()
+    private void RefreshShelves(bool refreshLabels = false)
     {
         // The open conversation remains reachable even when it falls outside the visible page.
-        SyncVisibleRows(VisibleRunningThreads, RunningThreads.Where((row, index) => row.IsSelected || index < _runningLimit));
-        SyncVisibleRows(VisibleSettledThreads, SettledThreads.Where((row, index) => row.IsSelected || index < _settledLimit));
+        SyncVisibleRows(VisibleRunningThreads, RunningThreads.Where((row, index) => row.IsSelected || index < _runningLimit), refreshLabels);
+        SyncVisibleRows(VisibleSettledThreads, SettledThreads.Where((row, index) => row.IsSelected || index < _settledLimit), refreshLabels);
         OnPropertyChanged(nameof(CanShowMoreRunning));
         OnPropertyChanged(nameof(RunningMoreLabel));
         OnPropertyChanged(nameof(CanShowMoreSettled));
@@ -1079,7 +1084,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshLanguage()
     {
         RefreshTimelineWorkspaceForThread();
-        UpdateThreadRows();
+        UpdateThreadRows(refreshLabels: true);
         RefreshPicker();
         RefreshSidebarSearch(reset: true);
         OnPropertyChanged(nameof(SidebarTagFilterLabel));

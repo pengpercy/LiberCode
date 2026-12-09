@@ -722,7 +722,8 @@ public partial class MessagesTimeline : UserControl
     private void AnimateWheel(object? sender, PointerWheelEventArgs args)
     {
         if (args.Delta.Y == 0 || Math.Abs(args.Delta.X) > Math.Abs(args.Delta.Y) ||
-            (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 || HasNestedVerticalScroll(args.Source)) return;
+            (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 ||
+            NestedScrollOwnsWheel(args.Source, args.Delta.Y)) return;
 
         // Precise trackpads already send a stream of small movements with native inertia.
         if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
@@ -754,6 +755,23 @@ public partial class MessagesTimeline : UserControl
     private bool HasNestedVerticalScroll(object? source) => source is Visual visual &&
         visual.GetSelfAndVisualAncestors().TakeWhile(ancestor => ancestor != MessageScroll && ancestor != this)
             .OfType<ScrollViewer>().Any(scroll => scroll.ScrollBarMaximum.Y > 0);
+
+    private bool NestedScrollOwnsWheel(object? source, double deltaY)
+    {
+        if (source is not Visual visual) return false;
+        foreach (var scroll in visual.GetSelfAndVisualAncestors()
+            .TakeWhile(ancestor => ancestor != MessageScroll && ancestor != this).OfType<ScrollViewer>())
+        {
+            if (scroll.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled) continue;
+            if (!scroll.IsScrollChainingEnabled) return true;
+            var canMove = deltaY > 0 ? scroll.Offset.Y > 0 : scroll.Offset.Y < scroll.ScrollBarMaximum.Y;
+            if (scroll.ScrollBarMaximum.Y > 0 && canMove) return true;
+        }
+
+        // At the edge in this direction every nested surface has yielded. Use
+        // the usual timeline wheel path, including release of disclosure repair.
+        return false;
+    }
 
     private bool AnimateScrollInput(double delta, double duration)
     {

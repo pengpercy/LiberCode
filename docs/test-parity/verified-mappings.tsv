@@ -529,6 +529,10 @@ c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verif
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 2d6d48df849343e4	apps/web/src/components/chat/composerTypingGuard.test.ts	12	verified	T3ComposerTypingGuardTests.T3ReleasesOnIdlePreservesEmptyIdentityAndNeverHoldsTheOldRequestAgain	逐条验证 idle 唯一参数、重复释放保持同一空集合，以及已释放的旧请求再次出现时不重拦，只等待新请求。
+34f6ab03f75aaf84	apps/web/src/components/chat/timelineScrollTarget.test.ts	54	partial_verified	native-timeline-wheel-routing	已有横向手势条件；未测试 DOM 和平台轨迹。
+e2b4c8ffe9a75261	apps/web/src/components/chat/timelineScrollTarget.test.ts	64	partial_verified	native-timeline-wheel-routing	本机内层步骤可滚时保留滚轮输入；非网页事件树。
+1452556dcc56dd0e	apps/web/src/components/chat/timelineScrollTarget.test.ts	70	partial_verified	native-timeline-wheel-routing	相同方向边缘才传递，显式禁止时不传递；未计所有 DOM 参数。
+59997c9837a19b3b	apps/web/src/components/chat/timelineScrollTarget.test.ts	82	gap_confirmed		无浏览器 iframe-only 方向判定。
 9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
 6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。
 2b4af3ffaca52bcf	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	330	partial_verified	composer; queued editor source	原生附件稿保持空白和快照，非 T3 bootstrap 流。
@@ -719,6 +723,14 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+156af3e11886db4e	apps/web/src/composer-editor-mentions.test.ts	24	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生文件提及边界，不是 Lexical 芯片。
+4d75496f080bce6f	apps/web/src/composer-editor-mentions.test.ts	32	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生引号包裹路径边界，不是芯片替换。
+d2d2e7c992bc817a	apps/web/src/composer-editor-mentions.test.ts	40	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生 Markdown 文件标记保持对应文字，非全部生成链接分段。
+2b6e405f4ea3be2b	apps/web/src/composer-editor-mentions.test.ts	56	verified	T3ComposerEditorMentionsBoundaryTests	普通 HTTP(S) Markdown 链接保留字面，不作为文件提及。
+55ac1d4e574dc928	apps/web/src/composer-editor-mentions.test.ts	62	partial_verified	T3ComposerEditorMentionsBoundaryTests	本机引用来源和提及分开，没有网页 Lexical 统一分段。
+7ce8f9e739ecb950	apps/web/src/composer-editor-mentions.test.ts	91	partial_verified	T3ComposerEditorMentionsBoundaryTests	本机技能标记保留文字边界，非芯片。
+d99a023c165fa0d3	apps/web/src/composer-editor-mentions.test.ts	101	gap_confirmed		无富文本提及空白边界的选区规则。
+1ebceb2196c36a58	apps/web/src/composer-editor-mentions.test.ts	111	gap_confirmed		无从芯片位置区分选区空白的富文本节点。
 380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	gap_confirmed		无按普通或嵌套项目符号自动续行。
 aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirmed		无继续未选 task 项。
 8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	gap_confirmed		无中间拆分并按原编号续行。
@@ -1036,6 +1048,7 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
+508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
 ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_verified	T3NativeFilePreviewReadTests	原生按既有字节预算截取、拒绝超大文件、预取消不留副作用；不是网页响应流中的 cancel。
 e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verified	T3ClientCustomSnoozeParityTests.RejectsNonFutureCalendarInput	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
@@ -1074,6 +1087,16 @@ b4363a57bbfb8812	packages/client-runtime/src/state/threadSearch.test.ts	144	veri
 07b4db0738f468d3	packages/client-runtime/src/state/threadSearch.test.ts	234	partial_verified	ChatControlChecks.T3SidebarSearch	实际本机项目隔离；不是跨环境项目 RPC。
 d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	gap_confirmed		未实现多来源结果到齐前自由重排、到齐后锁序。
 7d48a02125b76df6	packages/client-runtime/src/state/threadSearch.test.ts	287	partial_verified	T3SidebarThreadSearchTests.DeprioritizesOnlyANativeWakeWithoutAnyUserAuthoredPrompt	本机无人值守唤醒与置顶/settled 词义相近但不等同于 T3 服务端打开次数和时间戳。
+24daf13e8bbae48d	packages/client-runtime/src/state/threadShell.test.ts	73	partial_verified	sidebar-title; WorkspaceViewModel.cs	本机按项目/检出分组，非独立机器配置开关。
+4961064f92a96992	packages/client-runtime/src/state/threadShell.test.ts	97	gap_confirmed		无上游 per-environment shell 重连快照。
+b2fb7fe7632cb23c	packages/client-runtime/src/state/threadShell.test.ts	147	partial_verified	sidebar-title; WorkspaceViewModel.cs	改名时稳定保持旁边本机行实例和原顺序；不是 React Atom 数组。
+1af0825c59500c80	packages/client-runtime/src/state/threadShell.test.ts	170	partial_verified	sidebar-title; WorkspaceViewModel.cs	已有本机分组隐藏委派项；未覆盖隐藏子项与 fork 全序列。
+7be62457d85f613d	packages/client-runtime/src/state/threadShell.test.ts	677	partial_verified	sidebar-title; WorkspaceViewModel.cs	本机会话保持项目范围；非环境+线程复合键。
+80a6abb4c330f5c0	packages/client-runtime/src/state/threadShell.test.ts	725	partial_verified	sidebar-title; WorkspaceViewModel.cs	相同行保持实例；无网页静态/实时快照拆分。
+9b80b314e21367ba	packages/client-runtime/src/state/threadShell.test.ts	774	partial_verified	sidebar-title; WorkspaceViewModel.cs	原生集合稳定更新；非流式 tick 投影。
+9c28e1724484dc16	packages/client-runtime/src/state/threadShell.test.ts	816	gap_confirmed		无独立的 visit shell 拆分。
+a7e0a7da692a5639	packages/client-runtime/src/state/threadShell.test.ts	902	gap_confirmed		无上游重复 departure/continuation 抑制规则。
+e646694bfd469d67	packages/client-runtime/src/state/threadShell.test.ts	950	partial_verified	sidebar-title; WorkspaceViewModel.cs	存在本机子任务正在运行的父行状态；不等于网页完整层级。
 d4318e22f341f6ce	packages/client-runtime/src/state/threadSort.test.ts	31	verified	T3SettledThreadOrderingTests; native-settled-shelf-ordering	本机已结算栏以持久结算时间优先于较新的普通活动，离线生产投影和纯排序测试验证。
 2669a60bcb727974	packages/client-runtime/src/state/threadSort.test.ts	58	partial_verified	T3SettledThreadOrderingTests; native-settled-shelf-ordering	自动结算按已有模型记录的最近用户消息/完成时间，未映射网页 run 启动回退。
 5b66750bba254393	packages/client-runtime/src/state/threadSort.test.ts	80	gap_confirmed		未复制上游活动栏 updated-at 的倒序 ID 平局行为；本机已结算栏为不同路径。
@@ -1097,6 +1120,7 @@ a136ba1fb17ba122	packages/client-runtime/src/state/threadVisits.test.ts	145	gap_
 8db394cf2ea7351f	packages/client-runtime/src/state/threadVisits.test.ts	195	gap_confirmed		无 60 秒流式合并访问上报。
 a635920e84a50483	packages/client-runtime/src/state/threadVisits.test.ts	220	gap_confirmed		无独立访问重试时间窗。
 135993759398da42	packages/client-runtime/src/state/threadVisits.test.ts	271	gap_confirmed		无唤醒绕过访问上报间隔。
+a059b5ffee05d576	packages/client-runtime/src/state/turnItemPresentation.test.ts	72	gap_confirmed		本机准备失败为文字提示，无按工作树准备明确错误码展示的重试按钮。
 7c42055ac9b9d9eb	packages/client-runtime/src/threadRowLayout.test.ts	21	partial_verified	native-sidebar-row-layout	固定原生模板恰有一处可见标题，不解析网页/Mobile 保存布局。
 090d6649d73474f3	packages/client-runtime/src/threadRowLayout.test.ts	55	partial_verified	native-sidebar-row-layout	正常/窄窗口的活动/非活动原生行保留唯一标题和字段顺序；无编辑、保存、恢复语义。
 d2d7923f76272e07	packages/client-runtime/src/turnFoldReplies.test.ts	11	gap_confirmed		无本机存储的已回答问题时间线条目和助手锚点。
@@ -1105,6 +1129,16 @@ a86e50c283595c52	packages/client-runtime/src/turnFoldReplies.test.ts	43	partial_
 7a9cbd75365644af	packages/client-runtime/src/userMessage.test.ts	26	partial_verified	messages	纯附件显示原生类型卡片，非网页引用自动绑定和折叠。
 39104ba91046d6ca	packages/client-runtime/src/userMessage.test.ts	39	partial_verified	messages	正文和未绑定引用保留惰性，实际附件独立显示。
 597288732d7d1e17	packages/client-runtime/src/userMessage.test.ts	77	gap_confirmed		无 T3 guest 自己的话与访客名的独立正文投影。
+5392b93c93f7f50d	packages/client-runtime/src/work-log/itemDetail.test.ts	88	gap_confirmed		无上游通用读取片段合约。
+74d3c6400e339ed9	packages/client-runtime/src/work-log/itemDetail.test.ts	110	gap_confirmed		无上游整文件去行号显示。
+984224240efe6159	packages/client-runtime/src/work-log/itemDetail.test.ts	170	gap_confirmed		无读取续行注释独立显示。
+aa50a0bb5634fe58	packages/client-runtime/src/work-log/itemDetail.test.ts	180	gap_confirmed		无读取标签截断处理。
+a3f0f8c7034ae87e	packages/client-runtime/src/work-log/itemDetail.test.ts	193	gap_confirmed		无通用 Read TSV 解析。
+71f616a4107897f3	packages/client-runtime/src/work-log/itemDetail.test.ts	206	gap_confirmed		无该 OpenCode 通用 Read 行前缀提取。
+7417cd40c2f6a306	packages/client-runtime/src/work-log/itemDetail.test.ts	225	gap_confirmed		无对应的通用 Read 片段边界。
+130a32df188d0ae4	packages/client-runtime/src/work-log/itemDetail.test.ts	235	partial_verified	T3GrepOutputTests	现有本机有界纯文本显示，不代表通用 Read 分派。
+9d011315554ebc10	packages/client-runtime/src/work-log/itemDetail.test.ts	355	partial_verified	T3GrepOutputTests	本机已有搜索结果按精确文件分组，保留原顺序、缩进和空行；无 T3 列号 DTO。
+b294f7a1d3aa88d1	packages/client-runtime/src/work-log/itemDetail.test.ts	367	partial_verified	T3GrepOutputTests	本机文件列表保持原样；不是上游结构化 file_search。
 30bac2734e7ef1c8	packages/client-runtime/src/work-log/presentation.test.ts	18	partial_verified	TimelineWorkText	原生已有展示标签格式清理，非网页全部 Markdown 强调分词。
 a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	partial_verified	ToolActivityProjection	本机真实失败保持独立显示，非 T3 抽取命令和从详情隐去输出合约。
 0050b8d9c49841b3	packages/client-runtime/src/work-log/presentation.test.ts	112	partial_verified	T3NativeWireProjectionTests	本机结构化已知退出优先于纯文本，未证明 T3 各参数所有工具。

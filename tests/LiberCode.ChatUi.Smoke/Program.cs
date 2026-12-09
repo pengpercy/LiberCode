@@ -39,6 +39,11 @@ if (only == "native-settled-shelf-ordering")
     ChatControlChecks.T3NativeSettledShelfOrdering();
     return 0;
 }
+if (only == "native-timeline-wheel-routing")
+{
+    ChatControlChecks.T3TimelineWheelRouting();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -149,6 +154,7 @@ if (only is null or "scheduled-background-lease") ChatControlChecks.ScheduledBac
 if (only is null or "scheduled-webhook-safety") ChatControlChecks.ScheduledWebhookSafety().GetAwaiter().GetResult();
 if (only is null or "usage-limit")
 {
+    ChatControlChecks.T3UsageResetCalendarDay();
     ChatControlChecks.UsageLimitHistory();
     ChatControlChecks.UsageLimitSettings();
     ChatControlChecks.LocalUsageWithUnreadableRecords();
@@ -156,7 +162,12 @@ if (only is null or "usage-limit")
 }
 if (only is null or "provider-retry") ChatControlChecks.ProviderRetryTimeline();
 if (only is null or "native-steer") ChatControlChecks.NativeSteerTimeline();
-if (only is null or "sidebar-title") ChatControlChecks.SidebarTitleForeground();
+if (only is null or "sidebar-title")
+{
+    ChatControlChecks.T3SidebarStableNavigation();
+    ChatControlChecks.SidebarTitleForeground();
+}
+if (only is null) ChatControlChecks.T3TimelineWheelRouting();
 if (only is null or "runtime-indicators")
 {
     ChatControlChecks.RuntimeIndicators();
