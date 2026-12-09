@@ -5423,3 +5423,69 @@ a8e08e2832674479	packages/client-runtime/src/pullRequestStack.test.ts	98	gap_con
 cb60a92e6106e011	packages/client-runtime/src/pullRequestStack.test.ts	159	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
 83d82428ddea8b7d	packages/client-runtime/src/pullRequestStack.test.ts	164	gap_confirmed	-	No T3 stack candidate/event label, retained response and membership state.
 197e4c0d4258a979	packages/client-runtime/src/pullRequestEditing.test.ts	177	gap_confirmed	-	No native editable description draft scoped by PR URL.
+c669f49931ca9d4e	apps/desktop/src/ipc/methods/preview.test.ts	71	gap_confirmed	-	No T3 screenshot IPC reason/stage/guidance; native static read status distinct.
+209bff14ceb8b3ca	apps/desktop/src/preview/DesktopBrowserHost.test.ts	258	gap_confirmed	-	No embedded guest announcement or capture PNG flattening.
+6863f0d37b4d88b1	apps/desktop/src/preview/DesktopBrowserHost.test.ts	354	gap_confirmed	-	No embedded guest announcement or capture PNG flattening.
+b6887780d8f61d0d	apps/server/src/preview/ServerBrowser.test.ts	688	gap_confirmed	-	Native static local snapshots and typed error separate from live page frame/fallback/settle state.
+fc6f233b27df61a0	apps/server/src/preview/ServerBrowser.test.ts	1503	gap_confirmed	-	Native static local snapshots and typed error separate from live page frame/fallback/settle state.
+19a9a8b24236fa7d	apps/server/src/preview/ServerBrowser.test.ts	2002	gap_confirmed	-	Native static local snapshots and typed error separate from live page frame/fallback/settle state.
+a838366607cdc7e7	apps/server/src/preview/ServerBrowser.test.ts	2135	gap_confirmed	-	Native static local snapshots and typed error separate from live page frame/fallback/settle state.
+fac17b9251b43088	apps/server/src/preview/ServerBrowser.test.ts	3034	gap_confirmed	-	Native static local snapshots and typed error separate from live page frame/fallback/settle state.
+962464e6412b51f1	apps/server/src/preview/ServerBrowser.test.ts	4019	partial_verified	-	Native static local snapshots and typed error separate from live page frame/fallback/settle state.
+41b7de51a056638f	apps/server/src/preview/ServerBrowserStream.test.ts	552	gap_confirmed	-	No wire preview pause/resume observer.
+d8a5789f221ee09a	packages/client-runtime/src/preview/serverBrowserStream.test.ts	66	gap_confirmed	-	No pause/reconnect buffer lifetime.
+aa88ba850aac1518	packages/client-runtime/src/preview/serverBrowserStream.test.ts	110	gap_confirmed	-	No pause/reconnect buffer lifetime.
+b284aa996c2a3bd3	apps/server/src/terminal/OutputProtocol.test.ts	525	gap_confirmed	-	Native bounded rendered history, no subscriber UTF-8 charge or early flush.
+69c36f3c36c796a6	apps/server/src/terminal/OutputProtocol.test.ts	556	partial_verified	-	Native bounded rendered history, no subscriber UTF-8 charge or early flush.
+695b5ac954a1ec78	apps/server/src/orchestration-v2/runOutput.test.ts	10	gap_confirmed	-	No T3 closed/open result extra-key projection.
+42bbffa0adfa552a	apps/mobile/src/features/terminal/terminalOutputWriter.test.ts	23	partial_verified	-	Native bounded screen always rendered, not mobile output splice/new writer replay.
+dd8668182f8594a8	apps/mobile/src/features/terminal/useTerminalSurfaceBuffer.test.ts	61	partial_verified	-	Native screen binding resets selection/scroll, not cached mobile target.
+c4dcb1058da192d0	apps/web/src/terminal/ghostty/core.test.ts	347	gap_confirmed	-	No OSC 11 background query.
+44e1ef700f9cc464	apps/web/src/terminal/ghostty/renderer.browser.test.ts	52	gap_confirmed	-	No T3 Ghostty blink-phase paint semantics.
+ded85e9857371031	packages/provider-acp/src/server/clientTerminals.test.ts	130	partial_verified	-	Native bounded typed ACP text, not per-instance byte cap/terminal-ID substitution.
+01ee71b68c0b5df3	packages/provider-acp/src/server/clientTerminals.test.ts	322	partial_verified	-	Native bounded typed ACP text, not per-instance byte cap/terminal-ID substitution.
+eac4ef297ee85d5c	packages/contracts/src/terminal.test.ts	13	gap_confirmed	-	Native VT split escape parsing, not clipped wire history or output chunk contract.
+e328fa23f130f146	packages/contracts/src/terminal.test.ts	40	partial_verified	-	Native VT split escape parsing, not clipped wire history or output chunk contract.
+8398b7d505373c3c	packages/contracts/src/terminal.test.ts	51	gap_confirmed	-	Native VT split escape parsing, not clipped wire history or output chunk contract.
+eb642941e39fc07d	apps/mobile/src/features/threads/new-task-flow-provider.test.tsx	301	partial_verified	-	Native scoped project/picker and effort selection; no mobile mount-key, checkout stream and exact draft override.
+7adf53acc39a6189	apps/mobile/src/features/threads/new-task-flow-provider.test.tsx	397	partial_verified	-	Native scoped project/picker and effort selection; no mobile mount-key, checkout stream and exact draft override.
+6ab30a08d75a541c	apps/mobile/src/features/threads/new-task-flow-provider.test.tsx	458	partial_verified	-	Native scoped project/picker and effort selection; no mobile mount-key, checkout stream and exact draft override.
+9794392eca5c32ac	apps/server/src/telemetry/ProviderDimensions.test.ts	46	gap_confirmed	-	No T3 canonical driver/model analytics label normalization.
+59717f0dfb8dd4fb	apps/server/src/telemetry/ProviderUsageAnalytics.test.ts	194	gap_confirmed	-	No equivalent telemetry metadata allowlist.
+f9fa17898da2a70e	apps/server/src/speech/model.test.ts	6	gap_confirmed	-	No same built-in passive downloadable speech catalog.
+13a6bcf31a5d3003	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1163	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+f9371785dfa2d2a1	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1215	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+929a448ca1fcf4f0	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1255	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+bb1ce3d5dc750e49	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1278	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+1e8ca35a81921144	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1304	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+3cc3a563cc04bcea	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1327	partial_verified	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+debe04a981773681	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1371	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+7ba676c556758f5e	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1427	partial_verified	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+93c20a96a590c5d9	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1467	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+a94b662796795ef4	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1503	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+b403b35c995c1198	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1529	gap_confirmed	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+67e8c28be2d87135	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1552	partial_verified	-	Native capped verified checkout list and read fields only, not stack/read-metadata and paging/search cursor contract.
+c415e2a6a21f0484	apps/mobile-nitro/src/features/usage/usageEnvironmentSelection.test.ts	13	gap_confirmed	-	No T3 selected environments/all membership usage filters.
+b8144fad653a3398	apps/mobile-nitro/src/features/usage/usageEnvironmentSelection.test.ts	19	gap_confirmed	-	No T3 selected environments/all membership usage filters.
+d086f3452b526a75	apps/mobile-nitro/src/features/usage/usageEnvironmentSelection.test.ts	23	gap_confirmed	-	No T3 selected environments/all membership usage filters.
+4da72337c13febdd	apps/mobile-nitro/src/features/usage/usageEnvironmentSelection.test.ts	27	gap_confirmed	-	No T3 selected environments/all membership usage filters.
+d7071f490198bee7	apps/mobile-nitro/src/features/usage/usageLimitsRefresh.test.ts	53	partial_verified	-	Native selection/request generation; no environment aggregate automatic refresh and outcome reconciliation.
+87b039ac1e1a6f47	apps/mobile-nitro/src/features/usage/usageLimitsRefresh.test.ts	69	partial_verified	-	Native selection/request generation; no environment aggregate automatic refresh and outcome reconciliation.
+215911b73b7ed8fa	apps/mobile-nitro/src/features/usage/usageLimitsRefresh.test.ts	96	gap_confirmed	-	Native selection/request generation; no environment aggregate automatic refresh and outcome reconciliation.
+502f809cdcc381cc	apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.test.ts	50	partial_verified	-	Native obscures email and dates per window; no widget identity order/expiry deadlines.
+009ccc1b7b643758	apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.test.ts	77	partial_verified	-	Native obscures email and dates per window; no widget identity order/expiry deadlines.
+021bf65292ec007a	apps/web/src/components/usage/usagePriceTable.test.ts	26	gap_confirmed	-	No per-environment price table/explicit zero save.
+18cd43082a1219ba	apps/web/src/components/usage/usagePriceTable.test.ts	47	gap_confirmed	-	No per-environment price table/explicit zero save.
+17801fd525c9ce05	apps/web/src/components/usage/usagePriceTargets.test.ts	17	gap_confirmed	-	No multi-environment price target patch.
+e562f3aa7478709e	apps/mobile/src/features/review/reviewCommentSelection.test.ts	56	partial_verified	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
+f8e671fd7f631ccc	apps/mobile/src/features/review/reviewCommentSelection.test.ts	79	gap_confirmed	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
+4b9c8ba9237cc4e2	apps/mobile/src/features/review/reviewCommentSelection.test.ts	100	gap_confirmed	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
+17e9971d5075b9a0	apps/mobile/src/features/review/reviewCommentSelection.test.ts	119	gap_confirmed	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
+1d7a4eafe62e6038	apps/mobile/src/features/review/reviewCommentSelection.test.ts	144	gap_confirmed	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
+c4fb892c66f38173	apps/mobile/src/features/review/reviewCommentSelection.test.ts	176	partial_verified	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
+a312d6ec270a4525	packages/client-runtime/src/reviewGuideTour.test.ts	87	partial_verified	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
+f0f4fe79ea177bcd	packages/client-runtime/src/reviewGuideTour.test.ts	104	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
+b845c3075ece4593	packages/client-runtime/src/reviewGuideTour.test.ts	111	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
+b5c99246577fb6a1	packages/client-runtime/src/reviewGuideTour.test.ts	126	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
+dca902ed580740ab	packages/client-runtime/src/reviewGuideTour.test.ts	150	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
+f516e945cade8b24	apps/web/src/reviewCommentContext.test.ts	73	partial_verified	-	Native exact local hunk metadata, not mixed-side serialized comment range.
