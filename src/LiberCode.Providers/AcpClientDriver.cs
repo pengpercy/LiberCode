@@ -954,7 +954,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 {
                     // Empty ACP chunks can be transport keepalives, not transcript activity.
                     return txt.ValueKind == JsonValueKind.String && txt.GetString() is { Length: > 0 } text
-                        ? new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, text) : null;
+                        ? new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, text,
+                            MessageId: WorkField("messageId") is { Length: > 0 and <= 512 } id ? id : null)
+                        : null;
                 }
 
                 if (kind == "agent_thought_chunk" &&

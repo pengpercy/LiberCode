@@ -163,4 +163,46 @@ public sealed partial class ProviderSetup
         return Version.TryParse(triple, out var parsed) && parsed.Build >= 0 && parsed.Major >= 2 ? version : null;
     }
 
+    internal sealed record OpenCodeV2CatalogLabel(string ProviderId, string ModelId, string Name,
+        string? ProviderName, bool IsDeprecated);
+
+    // A passive projection of an already decoded catalog. This is not a
+    // ModelDescriptor and must not publish a selectable configured 2.x model
+    // while the configured-server sender only implements the older protocol.
+    internal static IReadOnlyList<OpenCodeV2CatalogLabel> ProjectOpenCodeV2CatalogLabels(
+        JsonElement modelsEnvelope, JsonElement providersEnvelope)
+    {
+        var rows = Field(modelsEnvelope, "data");
+        if (rows.ValueKind != JsonValueKind.Array) return [];
+        var providerNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Field(providersEnvelope, "data") is { ValueKind: JsonValueKind.Array } providers)
+        {
+            foreach (var provider in providers.EnumerateArray().Take(4096))
+            {
+                var id = CatalogLabel(provider, "id");
+                var name = CatalogLabel(provider, "name");
+                if (id is not null && name is not null) providerNames.TryAdd(id, name);
+            }
+        }
+
+        var labels = new List<OpenCodeV2CatalogLabel>();
+        var seen = new HashSet<(string Provider, string Model)>();
+        foreach (var model in rows.EnumerateArray().Take(4096))
+        {
+            var providerId = CatalogLabel(model, "providerID");
+            var modelId = CatalogLabel(model, "id");
+            var name = CatalogLabel(model, "name");
+            if (providerId is null || modelId is null || name is null || !seen.Add((providerId, modelId))) continue;
+            labels.Add(new(providerId, modelId, name, providerNames.GetValueOrDefault(providerId),
+                Text(model, "status") == "deprecated"));
+        }
+        return labels;
+    }
+
+    private static string? CatalogLabel(JsonElement row, string property)
+    {
+        var value = Text(row, property).Trim();
+        return value.Length is > 0 and <= 256 && !value.Any(char.IsControl) ? value : null;
+    }
+
 }
