@@ -4245,3 +4245,70 @@ adf4c049e4c49464	apps/web/src/bootstrap.test.ts	53	platform_specific	-	Browser J
 4b4da26901c6f953	apps/web/src/bootstrap.test.ts	60	platform_specific	-	Browser JS-chunk bootstrap and reload/error behavior.
 7003158421908efd	apps/web/src/lib/bootError.test.ts	17	platform_specific	-	Native startup diagnostic omits raw URL text but does not implement browser error recovery/redaction presentation.
 5aa3022883f66c8f	apps/web/src/lib/bootError.test.ts	36	partial_verified	-	Native startup diagnostic omits raw URL text but does not implement browser error recovery/redaction presentation.
+086813316acb5362	apps/server/src/orchestration-v2/toolOutputImageBytes.test.ts	51	gap_confirmed	-	Native bounded generated image snapshot is not T3 dynamic-tool structured output image storage/stripping.
+96464b4112c90600	apps/server/src/orchestration-v2/toolOutputImageBytes.test.ts	73	partial_verified	-	Native bounded generated image snapshot is not T3 dynamic-tool structured output image storage/stripping.
+4fa48181c7f615d6	apps/server/src/orchestration-v2/toolOutputImageBytes.test.ts	93	gap_confirmed	-	Native bounded generated image snapshot is not T3 dynamic-tool structured output image storage/stripping.
+ed255de9449ed1cb	apps/server/src/orchestration-v2/toolOutputImageBytes.test.ts	122	gap_confirmed	-	Native bounded generated image snapshot is not T3 dynamic-tool structured output image storage/stripping.
+253d5c9bd3ffb160	apps/server/src/orchestration-v2/toolOutputImageBytes.test.ts	135	gap_confirmed	-	Native bounded generated image snapshot is not T3 dynamic-tool structured output image storage/stripping.
+54249298013db9d1	apps/server/src/persistence/Migrations/133_StripStoredToolOutputImageBytes.test.ts	36	gap_confirmed	-	Native SQLite uses no T3 projection body pagination/migration.
+8db5eef347d14a5e	apps/desktop/src/window/ContextMenuImage.test.ts	117	partial_verified	-	Native dimensions bounded before bitmap allocation; not Chromium clipboard decode thresholds.
+a117e30365d9d665	apps/web/src/components/files/imageDecode.browser.test.ts	5	platform_specific	-	HEIC Chromium CSP decode; native has no verified matching path.
+797e07764c73ff22	apps/web/src/lib/imageCompression.browser.test.ts	43	partial_verified	-	Native preview aspect bound, not browser worker payload replacement or P3/sRGB encoding fidelity.
+cb0faf3a95111b50	apps/web/src/lib/imageCompression.browser.test.ts	67	gap_confirmed	-	Native preview aspect bound, not browser worker payload replacement or P3/sRGB encoding fidelity.
+3f9c8f031d6dcbc4	apps/web/src/proposedPlan.test.ts	7	partial_verified	-	Native literal plan prefixes, not T3 ellipsis or balanced fence after clipping.
+02939fba16b2e2bc	apps/web/src/proposedPlan.test.ts	20	gap_confirmed	-	Native literal plan prefixes, not T3 ellipsis or balanced fence after clipping.
+45ce2ad84e0817ba	apps/web/src/pendingUserInput.test.ts	24	gap_confirmed	-	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+5c66c5348d7476e3	apps/web/src/pendingUserInput.test.ts	69	partial_verified	-	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+47b4271c38e3244e	apps/web/src/pendingUserInput.test.ts	106	partial_verified	-	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+5d1347390e861a85	apps/web/src/pendingUserInput.test.ts	130	partial_verified	T3OptionalSingleChoiceProjectionTests	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+c4282f79140c9fac	apps/web/src/pendingUserInput.test.ts	164	gap_confirmed	-	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+4e52bd9403b565c8	apps/web/src/pendingUserInput.test.ts	170	gap_confirmed	-	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+f4accadaaff1874e	apps/web/src/pendingUserInput.test.ts	179	gap_confirmed	-	Native optional single ACP can skip, no full transcript staging/withdrawal or generic cross-transport parity.
+3fc1a26bcf011753	apps/server/src/provider/AntigravityInstallation.test.ts	269	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+22903c0ac91dea24	apps/server/src/provider/AntigravityInstallation.test.ts	400	partial_verified	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+1d386de0dcce637f	apps/server/src/provider/AntigravityInstallation.test.ts	432	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+fbe58ae340e14578	apps/server/src/provider/AntigravityInstallation.test.ts	512	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+942cd0f186be579e	apps/server/src/provider/AntigravityInstallation.test.ts	562	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+6794674d957dfd34	apps/server/src/provider/AntigravityInstallation.test.ts	667	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+16461e3667522782	apps/server/src/provider/AntigravityInstallation.test.ts	819	partial_verified	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+84c11aac1e58eefd	apps/server/src/provider/AntigravityInstallation.test.ts	918	partial_verified	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+378ad23594ca6ae8	apps/server/src/provider/AntigravityInstallation.test.ts	1184	partial_verified	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+adf0a568c64dd0ac	apps/server/src/provider/AntigravityInstallation.test.ts	1227	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+698ddce997a4cca5	apps/server/src/provider/AntigravityInstallation.test.ts	1264	gap_confirmed	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+bc86e8248e70f02d	apps/server/src/provider/AntigravityInstallation.test.ts	1353	partial_verified	-	Native installed path/status and cache are not T3 managed release, rollback, identity and lease state.
+980dae04c8cddff5	apps/mobile/src/state/workspace-connection-atoms.test.ts	52	gap_confirmed	-	No T3 stable cross-shell selector output.
+ae0aa5122cb0d19d	apps/mobile/src/features/connection/environmentSections.test.ts	40	gap_confirmed	-	Native SSH catalog, no T3 managed Connect section.
+f880ec3d4b9afd2a	apps/mobile/src/features/settings/settings-environment-filter.logic.test.ts	14	gap_confirmed	-	Native singular machine filter, not saved offline multiselect.
+905cb65883470416	apps/mobile/src/features/settings/settings-scoped-server.test.ts	24	gap_confirmed	-	Native targeted checkout configuration, not remote scope/aggregate route and managing labels.
+e99e9739a6745716	apps/mobile/src/features/settings/settings-scoped-server.test.ts	70	partial_verified	-	Native targeted checkout configuration, not remote scope/aggregate route and managing labels.
+46609fa85dd16c06	apps/mobile/src/features/settings/settings-scoped-server.test.ts	110	partial_verified	-	Native targeted checkout configuration, not remote scope/aggregate route and managing labels.
+76f0954b2934dbc7	apps/mobile/src/features/settings/settings-scoped-server.test.ts	135	gap_confirmed	-	Native targeted checkout configuration, not remote scope/aggregate route and managing labels.
+974db4f631f715d2	apps/mobile/src/features/usage/usageEnvironmentSelection.test.ts	12	gap_confirmed	-	No T3 all/exclusion usage machine filter.
+42e34a9a59c97171	apps/mobile/src/connection/network-state.test.ts	143	platform_specific	-	RN mobile shared native adapter and lifecycle/network subscription state.
+8c4fc4c491110e6f	apps/mobile/src/connection/network-state.test.ts	178	platform_specific	-	RN mobile shared native adapter and lifecycle/network subscription state.
+7a47c7320b545588	apps/mobile/src/connection/network-state.test.ts	217	platform_specific	-	RN mobile shared native adapter and lifecycle/network subscription state.
+e1599f9e4152b86f	apps/mobile/src/connection/network-state.test.ts	273	platform_specific	-	RN mobile shared native adapter and lifecycle/network subscription state.
+fca945cb8edffedf	apps/desktop/src/window/DesktopWindow.test.ts	391	partial_verified	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+3f068d8710f3b5e8	apps/desktop/src/window/DesktopWindow.test.ts	447	partial_verified	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+5d9654592c9682af	apps/desktop/src/window/DesktopWindow.test.ts	478	platform_specific	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+a0434c466f2ba65e	apps/desktop/src/window/DesktopWindow.test.ts	647	gap_confirmed	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+e386ecc7f50b5c44	apps/desktop/src/window/DesktopWindow.test.ts	676	partial_verified	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+5ac44b1ba26e7eaf	apps/desktop/src/window/DesktopWindow.test.ts	712	gap_confirmed	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+b2d97c9bee539ef3	apps/desktop/src/window/DesktopWindow.test.ts	773	platform_specific	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+4d77b30fb6777263	apps/desktop/src/window/DesktopWindow.test.ts	997	partial_verified	-	Native same-process center/restore/chrome differs from Electron staged shell, monitor restoration and renderer reload.
+3e02d30501d5e7b7	apps/desktop/src/app/DesktopAppIdentity.test.ts	151	platform_specific	-	Electron V2 profile separation and BrowserWindow product user-agent, not native.
+10094a9508916a57	apps/desktop/src/app/DesktopAppIdentity.test.ts	163	platform_specific	-	Electron V2 profile separation and BrowserWindow product user-agent, not native.
+e8ff71e9857c79bd	apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts	67	platform_specific	-	Electron Chromium color switch on Linux Hyprland.
+d8a4786a70a26985	apps/desktop/src/app/DesktopEnvironment.test.ts	63	gap_confirmed	-	Native isolated preview only; no verified dev/release profile split.
+0b22557a44b3cf5b	apps/server/src/claudeModelOptions.test.ts	69	partial_verified	T3ClaudeGatewayOptionLabelTests	Native opaque gateway ID and explicit max/empty effort preserved; no identical SDK settings object.
+34a850e81d613c5c	apps/mobile/src/lib/modelOptions.test.ts	25	partial_verified	-	Native refresh clears picker cache; no reference identity memoization contract.
+dfaebbc4b0a15271	apps/mobile/src/lib/modelOptions.test.ts	51	partial_verified	-	Native provider groups keep distinct IDs, labels differ.
+af6f10eb5e19171c	apps/mobile/src/lib/modelOptions.test.ts	100	gap_confirmed	-	No T3 continuation group restriction on handoff.
+216738a1fff3f5ba	apps/mobile/src/lib/modelOptions.test.ts	122	gap_confirmed	-	No T3 same-thread driver/group continuation gate.
+0f3c7eb387f486f5	apps/mobile/src/lib/modelOptions.test.ts	144	partial_verified	-	Native unavailable placeholder only, not exact mobile rationale metadata.
+1c128215df5b94cc	apps/mobile/src/lib/modelOptions.test.ts	173	partial_verified	-	Native usable picker guard, but retains invalid saved draft identity.
+e4a6f9c189200b33	apps/mobile/src/lib/modelOptions.test.ts	216	gap_confirmed	-	No native promise to exclude legacy implicit default.
+9c57388b4643073e	apps/mobile/src/lib/modelOptions.test.ts	248	partial_verified	-	Native selection precedence is draft/project/current/first, not same environment/sticky layers.
+b54671423ef4afd4	apps/mobile/src/lib/modelOptions.test.ts	321	gap_confirmed	-	No per-project disabled-provider exclusion on same host.
+0ed845d896792f9c	apps/mobile/src/lib/modelOptions.test.ts	371	partial_verified	-	Native per-instance order, no server model visibility contract.
+11200b08eb99a24b	apps/mobile/src/lib/modelOptions.test.ts	385	partial_verified	-	Stored native aliases can resolve scoped catalog, not hidden canonical-slug policy.
