@@ -5489,3 +5489,75 @@ b845c3075ece4593	packages/client-runtime/src/reviewGuideTour.test.ts	111	gap_con
 b5c99246577fb6a1	packages/client-runtime/src/reviewGuideTour.test.ts	126	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
 dca902ed580740ab	packages/client-runtime/src/reviewGuideTour.test.ts	150	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
 f516e945cade8b24	apps/web/src/reviewCommentContext.test.ts	73	partial_verified	-	Native exact local hunk metadata, not mixed-side serialized comment range.
+4a76465afdee2cbc	apps/web/src/browser/BrowserDeviceToolbar.browser.test.tsx	34	gap_confirmed	-	No per-device width editor commit.
+99f5200df4393a00	apps/web/src/browser/browserViewportActions.test.ts	25	gap_confirmed	-	No per-tab viewport commit ordering.
+1a027205ecd61d9b	apps/web/src/browser/recordingCompositor.browser.test.ts	23	gap_confirmed	-	Native static bitmap; no video composited resize/letterbox.
+e29a9a3c43b11437	apps/web/src/browser/BrowserSurfaceSlot.browser.test.tsx	11	gap_confirmed	-	No detached guest visual overlay placement.
+a980d42d996beb8e	apps/web/src/browser/ElectronBrowserHost.browser.test.tsx	118	partial_verified	-	Native stable row updates for identical presentation state, not Electron guest reorder identity.
+c7a5e1b8d3a86a33	apps/web/src/browser/hostedBrowserWebviewStyle.test.ts	8	gap_confirmed	-	No hidden guest compositor.
+427e4af4dbe2746b	apps/web/src/browserHistoryStore.test.ts	70	partial_verified	-	Native narrow local address normalization, not persisted visits/project ownership or pending queue.
+002f58d6c96258c6	apps/web/src/browserHistoryStore.test.ts	120	gap_confirmed	-	Native narrow local address normalization, not persisted visits/project ownership or pending queue.
+3ec03e23109c603a	apps/web/src/browserHistoryStore.test.ts	152	gap_confirmed	-	Native narrow local address normalization, not persisted visits/project ownership or pending queue.
+22b11318bc7cff26	apps/web/src/browserHistoryStore.test.ts	169	gap_confirmed	-	Native narrow local address normalization, not persisted visits/project ownership or pending queue.
+d144de7519305f5b	apps/web/src/browserHistoryStore.browser.test.ts	41	gap_confirmed	-	No IndexedDB cross-document history or migration.
+b073d3966e874d63	apps/web/src/browserHistoryStore.browser.test.ts	110	gap_confirmed	-	No IndexedDB cross-document history or migration.
+b71132ade73a1290	apps/server/src/terminal/Manager.metadata.test.ts	56	gap_confirmed	-	No stalled metadata feed snapshot/reconnect protocol.
+e5bdde375c344b2c	apps/web/src/components/ThreadTerminalDrawer.test.ts	12	partial_verified	-	Native per-tab buffer retention but resets selection on rebind, no subscription snapshot handoff.
+a374ca5bbfbc8ec2	apps/web/src/state/terminalSessions.test.ts	63	partial_verified	-	Native separate tab screen owners, not reference-stable environment/thread groups.
+f8ab857fe0a0a75f	apps/mobile/src/features/terminal/NativeTerminalSurface.test.tsx	126	platform_specific	-	Mobile native view history and Expo ABI.
+cde0db96125331d0	apps/mobile/src/features/terminal/useTerminalExitNavigation.test.tsx	93	platform_specific	-	Mobile hidden terminal navigation stages.
+e515914fc4f3efbb	apps/web/src/terminal/ghostty/runtimeAbi.test.ts	15	platform_specific	-	Ghostty wasm revision and size, native C# parser.
+cd7060df5e25c7d0	apps/server/src/terminal/Manager.clear.test.ts	21	partial_verified	-	Native split escape/cursor handling, not server queued-title/clear lifecycle.
+3e00b93827d88b65	apps/server/src/terminal/Manager.test.ts	695	gap_confirmed	-	Native independent tab canvas ownership; no shared attached-reader size/answerer or reconnect stream.
+1b22201258769396	apps/server/src/terminal/Manager.test.ts	722	gap_confirmed	-	Native independent tab canvas ownership; no shared attached-reader size/answerer or reconnect stream.
+e6709c3c40443d52	apps/server/src/terminal/Manager.test.ts	763	gap_confirmed	-	Native independent tab canvas ownership; no shared attached-reader size/answerer or reconnect stream.
+affcb311f9f41e02	apps/server/src/terminal/Manager.test.ts	805	gap_confirmed	-	Native independent tab canvas ownership; no shared attached-reader size/answerer or reconnect stream.
+1a9dcfc38a704dc8	apps/server/src/terminal/Manager.test.ts	1131	partial_verified	-	Native independent tab canvas ownership; no shared attached-reader size/answerer or reconnect stream.
+081a1a266a7f118b	apps/mobile/src/features/threads/NewTaskDraftRouteScreen.test.tsx	110	partial_verified	-	Native per-project object selection, not Expo route ref reuse.
+6e34cc5400a1c98d	apps/mobile/src/features/threads/new-task-flow-state.test.ts	21	gap_confirmed	-	Native selected local drafts retained/promoted; no multi-screen mount/discard or remote snapshot status.
+6f3f62e91cce8736	apps/mobile/src/features/threads/new-task-flow-state.test.ts	46	partial_verified	-	Native selected local drafts retained/promoted; no multi-screen mount/discard or remote snapshot status.
+4d5ac34c6900ed51	apps/mobile/src/features/threads/new-task-flow-state.test.ts	75	partial_verified	-	Native selected local drafts retained/promoted; no multi-screen mount/discard or remote snapshot status.
+325378fe81784991	apps/mobile/src/features/threads/new-task-flow-state.test.ts	87	gap_confirmed	-	Native selected local drafts retained/promoted; no multi-screen mount/discard or remote snapshot status.
+d5707dfabced73f5	apps/mobile/src/features/threads/new-task-flow-state.test.ts	106	gap_confirmed	-	Native selected local drafts retained/promoted; no multi-screen mount/discard or remote snapshot status.
+f9be30ffb1939c92	apps/mobile/src/features/threads/new-task-flow-state.test.ts	117	gap_confirmed	-	Native selected local drafts retained/promoted; no multi-screen mount/discard or remote snapshot status.
+cd15ea84a59a767c	apps/mobile/src/features/threads/new-task-context-presentation.test.ts	13	gap_confirmed	-	Native branch preferences/origin default cohort, no typed mobile nonrepo/default/follow current/filter UI.
+345cf024c87e9393	apps/mobile/src/features/threads/new-task-context-presentation.test.ts	43	partial_verified	-	Native branch preferences/origin default cohort, no typed mobile nonrepo/default/follow current/filter UI.
+bb802551ae8754f6	apps/mobile/src/features/threads/new-task-context-presentation.test.ts	52	gap_confirmed	-	Native branch preferences/origin default cohort, no typed mobile nonrepo/default/follow current/filter UI.
+e825fa69522a0b75	apps/mobile/src/features/threads/new-task-context-presentation.test.ts	68	partial_verified	-	Native branch preferences/origin default cohort, no typed mobile nonrepo/default/follow current/filter UI.
+f68aebf59b2f17d9	apps/mobile/src/features/threads/new-task-context-presentation.test.ts	75	gap_confirmed	-	Native branch preferences/origin default cohort, no typed mobile nonrepo/default/follow current/filter UI.
+06d9d7c4e603ad20	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1659	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+ca5e44e0e9ffad72	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1680	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+da8014249deaa4c0	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1705	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+5c930760891b92b4	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2136	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+3a5562a3c768c9fc	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2182	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+1df45ad29313dfa8	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2309	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+72f239a6e3edb0ec	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2333	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+392ec923b062184a	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2360	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+6694b56958621397	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2379	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+e53e4cab212348f0	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2404	gap_confirmed	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+a3b30b0ab723f609	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2423	partial_verified	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+41badeed35efef3b	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2667	partial_verified	-	Native local checkout diff scope and capped hosted list rows, no typed search fallback, commit pinned diff, workflow or paged detail reads.
+52923b7e8639ab28	apps/mobile/src/widgets/subscriptionUsageSnapshot.test.ts	54	partial_verified	-	Native masked selected account/time, no widget payload expiration/freshness across environments.
+b339c58752a9a660	apps/mobile/src/widgets/subscriptionUsageSnapshot.test.ts	68	gap_confirmed	-	Native masked selected account/time, no widget payload expiration/freshness across environments.
+4d6b7b87656ef9d8	apps/mobile/src/widgets/subscriptionUsageSnapshot.test.ts	87	gap_confirmed	-	Native masked selected account/time, no widget payload expiration/freshness across environments.
+c526be67bc1a30a8	apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.test.ts	93	gap_confirmed	-	No per-env widget throttling.
+f46894310a3afe8c	apps/mobile/src/features/usage/usageLimitsRefresh.test.ts	59	gap_confirmed	-	No automatic environment refresh throttle.
+4c72302fc24be0ff	apps/mobile/src/features/threads/UsageLimitRecoveryCard.test.tsx	59	partial_verified	-	Native per-turn typed limit reset presentation, no same single-notice mobile matrix.
+c2a19f462999e7f5	packages/client-runtime/src/state/usageAccess.test.ts	12	gap_confirmed	-	No T3 aggregate environment status/grant state.
+cfaa29c7799b786e	packages/client-runtime/src/state/usageAccess.test.ts	25	gap_confirmed	-	No T3 aggregate environment status/grant state.
+b68d58d168d3996c	packages/client-runtime/src/state/usageAccess.test.ts	33	gap_confirmed	-	No T3 aggregate environment status/grant state.
+836b64a3a829c334	apps/server/src/usage/UsageLimitSources.test.ts	39	gap_confirmed	-	No external usage source URL/schema/display configuration.
+701cb239967faaca	apps/server/src/usage/UsageLimitSources.test.ts	124	gap_confirmed	-	No external usage source URL/schema/display configuration.
+ae377539db8bedf2	apps/server/src/usage/UsageLimitSources.test.ts	202	gap_confirmed	-	No external usage source URL/schema/display configuration.
+ab24398bf7fdef9e	apps/web/src/reviewCommentContext.test.ts	46	gap_confirmed	-	Native parsed local hunk anchors only, no review source-range/typed comment or provenance.
+feb0ac5f5008cf01	apps/web/src/reviewCommentContext.test.ts	60	gap_confirmed	-	Native parsed local hunk anchors only, no review source-range/typed comment or provenance.
+04b0ed4f07b0d2bd	apps/web/src/reviewCommentContext.test.ts	160	partial_verified	-	Native parsed local hunk anchors only, no review source-range/typed comment or provenance.
+3e227fa03c93898b	apps/web/src/reviewCommentContext.test.ts	234	gap_confirmed	-	Native parsed local hunk anchors only, no review source-range/typed comment or provenance.
+fa4ea67e3ebd60fb	apps/web/src/reviewCommentContext.test.ts	266	gap_confirmed	-	Native parsed local hunk anchors only, no review source-range/typed comment or provenance.
+8db1787f8d909639	apps/mobile/src/features/review/reviewModel.test.ts	28	gap_confirmed	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+d2efb3bd0fd4eab2	apps/mobile/src/features/review/reviewModel.test.ts	35	gap_confirmed	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+692688b3e4968a4a	apps/mobile/src/features/review/reviewModel.test.ts	63	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+cb50c29a05e6acb5	apps/mobile/src/features/review/reviewModel.test.ts	101	gap_confirmed	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+a2bab9b856f04941	apps/mobile/src/features/review/reviewModel.test.ts	129	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+704ea3d9bd4d0845	apps/mobile/src/features/review/reviewModel.test.ts	157	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
+e1c26e75b666d26c	apps/mobile/src/features/review/reviewModel.test.ts	223	partial_verified	-	Native bounded flat delta rows and retained checkout keys, not browser/mobile typed section and replay flags.
