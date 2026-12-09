@@ -143,7 +143,7 @@ public sealed partial class ProviderSetup
         var active = Field(state, "model");
         var provider = Text(active, "provider");
         var id = Text(active, "id");
-        if (IsPiDisplayIdentity(provider) && IsPiDisplayIdentity(id) && !models.Any(model => model.SubProvider == provider))
+        if (PiNeedsDefaultModelDiagnostic(provider, id, models))
             return new(ProviderHealth.Ready, [PiDefaultModel, ..models], version,
                 await DescribePiDefaultAsync(launch, args, agentDirectory, provider, cwd, ct), [provider + "/" + id, provider]);
         return new(ProviderHealth.Ready, [PiDefaultModel, ..models], version);
@@ -230,13 +230,20 @@ public sealed partial class ProviderSetup
         return models;
     }
 
+    internal static bool PiNeedsDefaultModelDiagnostic(string provider, string modelId, IReadOnlyList<ModelDescriptor> models) =>
+        IsPiDisplayIdentity(provider) && IsPiDisplayIdentity(modelId) && !models.Any(model => model.SubProvider == provider);
+
+    internal static string PiDefaultModelDiagnostic(string? reason) => reason == "credentials_not_configured"
+        ? "Pi 默认模型（{0}）未配置 {1} 的凭据。请选择其他模型，或在终端中运行 `pi` 并使用 /login，或配置该提供方的 API 密钥。"
+        : "Pi 默认模型（{0}）使用 {1}，但 Pi 中没有该提供方的可用模型。请选择其他模型，或检查该提供方的配置和 Pi 启动参数。";
+
     private static bool IsPiDisplayIdentity(string value) =>
         value.Length <= 256 && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
 
     private static async Task<string> DescribePiDefaultAsync(ProviderLaunch launch, string[] args, string? agentDirectory, string provider,
         string? cwd, CancellationToken ct)
     {
-        const string fallback = "Pi 默认模型（{0}）使用 {1}，但 Pi 中没有该提供方的可用模型。请选择其他模型，或检查该提供方的配置和 Pi 启动参数。";
+        var fallback = PiDefaultModelDiagnostic(null);
         if (args.Contains("--api-key") || provider.StartsWith('-') || provider.Any(char.IsControl))
             return fallback;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -245,9 +252,7 @@ public sealed partial class ProviderSetup
         {
             var check = await RunAsync(launch, ["auth", "check", "--provider", provider, "--json", "--no-refresh",
                 ..PiAgentDirectoryArguments(agentDirectory)], timeout.Token, cwd);
-            return Text(Json(check.Output), "reason") == "credentials_not_configured"
-                ? "Pi 默认模型（{0}）未配置 {1} 的凭据。请选择其他模型，或在终端中运行 `pi` 并使用 /login，或配置该提供方的 API 密钥。"
-                : fallback;
+            return PiDefaultModelDiagnostic(Text(Json(check.Output), "reason"));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return fallback; }
         catch (Exception ex) when (IsPiProbeFailure(ex)) { return fallback; }
